@@ -4,7 +4,8 @@
 A PLATFORM acceptance row needs a real page capture or sandbox probe BEFORE the code. The
 same Shopee / TikTok page is often needed by several slices, so captures are cached
 OUTSIDE the repo (they can hold client data): <root>/<key-slug>/, root =
-$JULI_CAPTURE_DIR or ~/Juli-AI-v2/fasttrack-notes/captures.
+$JULI_CAPTURE_DIR or $JULI_WORK_DIR/_tools/captures (default ~/Juli-AI-v2/work). An entry that
+exists only in the pre-C5 folder is still returned by `get` until it is moved.
 
   put <key> <file-or-dir>...   copy the files into the entry (mtimes are kept, so the entry
                                is as old as the capture) and stamp .meta.json
@@ -26,13 +27,16 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import paths  # noqa: E402
+
 MAX_DAYS = 14
 META = ".meta.json"
 
 
 def cache_root() -> Path:
     env = os.environ.get("JULI_CAPTURE_DIR")
-    return Path(env) if env else Path.home() / "Juli-AI-v2" / "fasttrack-notes" / "captures"
+    return Path(env) if env else paths.tool_dir("captures")
 
 
 def slug(key: str) -> str:
@@ -57,14 +61,28 @@ def put(key: str, sources: list[Path], root: Path | None = None, now: float | No
     return entry
 
 
+def _read_entry(key: str, root: Path | None) -> Path | None:
+    """The entry dir holding a readable stamp: root, else the cache root, else the legacy dir."""
+    roots = [root] if root else [cache_root()]
+    if not root and not os.environ.get("JULI_CAPTURE_DIR"):
+        roots.append(paths.LEGACY_CAPTURES_DIR)
+    for r in roots:
+        entry = r / slug(key)
+        try:
+            float(json.loads((entry / META).read_text())["captured_at"])
+        except (OSError, ValueError, KeyError):
+            continue
+        return entry
+    return None
+
+
 def get(
     key: str, root: Path | None = None, now: float | None = None, max_days: float = MAX_DAYS
 ) -> Path | None:
-    entry = (root or cache_root()) / slug(key)
-    try:
-        captured = float(json.loads((entry / META).read_text())["captured_at"])
-    except (OSError, ValueError, KeyError):
+    entry = _read_entry(key, root)
+    if entry is None:
         return None
+    captured = float(json.loads((entry / META).read_text())["captured_at"])
     age_days = ((now if now is not None else time.time()) - captured) / 86400
     return entry if 0 <= age_days < max_days else None
 

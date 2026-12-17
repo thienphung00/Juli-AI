@@ -17,8 +17,9 @@
 
 Why five shops and 2,000 rows: with one or two shops owning every row, ``shop_id = X`` matches
 half the table or more and a sequential scan of a few dozen pages IS the cheaper plan, so the
-planner rightly ignores any index (see ``fasttrack-notes/2026-11-25/idx/EVIDENCE.md``). 10,000
-rows over five shops (20 % each) is the smallest seed at which the plans below were stable.
+planner rightly ignores any index (see
+``private/archive/fasttrack-notes/2026-11-25/idx/EVIDENCE.md``). 10,000 rows over
+five shops (20 % each) is the smallest seed at which the plans below were stable.
 
 The statements mirror the ORM reads named in each test; the literal ``'shopee'`` stands for
 ``own_platform(...)``, which Postgres evaluates once as an InitPlan parameter.

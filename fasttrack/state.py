@@ -88,6 +88,27 @@ W50b (grill 2026-12-07 G9/G10; components + rules from fasttrack/components.py, 
   msg TO TEXT [--batch B] [--session S]  message to a component or session (ledger + hook show
   msg --read (--batch B | --to X)        unread ones); --read marks them read
 
+G-1217-workspace v3 §3b L1-L5 (batch-1217-workspace-tools):
+  item add|set ... [--spec G-<MMDD>-<slug>@v<N> --row ROW] [--wave N] [--depends a,b]
+                                         link an item to a spec row (item set can backfill it
+                                         without --status); ledger shows [spec row] wN after a,b
+  item set ID --status review            built, under review
+  item set ID --status verified --report P
+                                         the ONLY route to verified: from review, with an
+                                         existing reviewer report (path stored on the item).
+                                         verified (or done) items no longer hold ready/done
+  spec-check G-<MMDD>-<slug>@v<N> [--batch B]
+                                         rows of the spec's §10/§11 tables with no item, items of
+                                         the spec whose row is not in it; exit 1 if any, 2 if the
+                                         spec ($JULI_DESIGN_DIR/grills/<id>/v<N>.md) is missing
+  next --batch B                         todo items whose --depends are all verified or done,
+                                         by wave then id
+  (stale) a doing/review item with no event for 24 h is [STALE] in `ledger` and a BLOCKED
+                                         line in `check --batch`
+  migrate-dir DEST                       copy STATE.json + events.jsonl to DEST (refused if DEST
+                                         has a STATE.json), compare counts, print the export
+                                         line; never deletes the source
+
 W52 live results (owner D359/D360; the deploy workflow's live-check / screen-walk jobs):
   live-result TAG --new N --pre M --metrics K --run-id R [--unverifiable Z] [--disk P]
               [--screens S --screen-mismatches X --screen-failed F]
@@ -110,6 +131,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -129,8 +151,14 @@ MIGRATION_STATUSES = ("claimed", "merged", "live", "released")
 SLICE_STATES = ("in progress", "ready", "done")
 SUITE_LOCK_STALE_HOURS = 6
 ACTIVE_BATCH = ("building", "ready", "pr-open")
-ITEM_STATUSES = ("todo", "doing", "waiting", "done")
+ITEM_STATUSES = ("todo", "doing", "review", "verified", "waiting", "done")
 ITEM_CLOSED = ("done", "dropped")
+# G-1217-workspace v3 §3b L2: a verified item no longer holds back its slice's ready/done
+# (old items are never verified, so they keep today's rule: done or dropped).
+ITEM_PASSES_SLICE = (*ITEM_CLOSED, "verified")
+ITEM_STALE_STATUSES = ("doing", "review")  # L3: no event for STALE_HOURS = a blocker
+DEPS_MET = ("verified", "done")  # L4: `next` dispatches an item once these hold for its depends
+SPEC_REF_RE = re.compile(r"G-\d{4}-[a-z0-9-]+@v\d+")
 LEDGER_MAX_CHARS = 12000
 LEDGER_MAX_FACTS = 10
 LEDGER_FACT_DAYS = 7
@@ -449,7 +477,12 @@ def path_overlaps(st: dict[str, Any], batch: str) -> list[str]:
 
 
 def blockers(
-    st: dict[str, Any], session: str | None, branch: str | None, batch: str | None = None
+    st: dict[str, Any],
+    session: str | None,
+    branch: str | None,
+    batch: str | None = None,
+    *,
+    now: dt.datetime | None = None,
 ) -> tuple[list[str], list[str]]:
     """(blocking, advisory) messages for `session` and/or `batch` working on `branch`."""
     who = batch or session
@@ -488,6 +521,7 @@ def blockers(
                     block.append(f"migration {n} is claimed by {claim_holder(c)}, not {who}")
     if batch:
         block.extend(path_overlaps(st, batch))
+        block.extend(stale_blockers(st, batch, now=now))
         cblock, cadv = component_problems(st, batch, branch)
         block.extend(cblock)
         adv.extend(cadv)
@@ -708,7 +742,10 @@ def gate_problem(sha: str | None, get: Any, pr: int | None = None) -> tuple[str 
             return problem, sha
     else:
         assert sha
-        tree = gs.resolve_tree(sha)
+        try:
+            tree = gs.resolve_tree(sha)
+        except gs.UnresolvedRef as exc:
+            return f"gate not checked: {exc}", sha
     local_ok, rows = gs.gate(tree, state_dir())
     ci_ok, detail = False, ""
     try:
@@ -744,7 +781,10 @@ def ready_gate_problem(
             return problem, merge_sha
     else:
         assert sha
-        tree = gs.resolve_tree(sha)
+        try:
+            tree = gs.resolve_tree(sha)
+        except gs.UnresolvedRef as exc:
+            return f"gate not checked: {exc}", sha
     try:
         ok, detail = gs.fast_gate(str(tree), get, REPO)
     except Exception as exc:  # network / token
@@ -1596,7 +1636,7 @@ def open_items(st: dict[str, Any], track: str, batch: str | None) -> list[dict[s
         for i in st["items"]
         if i.get("track") == track
         and (batch is None or i.get("batch") == batch)
-        and i.get("status") not in ITEM_CLOSED
+        and i.get("status") not in ITEM_PASSES_SLICE
     ]
 
 
@@ -1621,6 +1661,237 @@ def supersede(st: dict[str, Any], old_id: int, new_id: int) -> list[str]:
         batch=old.get("batch"),
     )
     return flipped
+
+
+# --------------------------------------------------------------------------------------
+# G-1217-workspace v3 §3b L1-L5: items linked to a spec row, spec-check, staleness, `next`,
+# and moving the state dir. New item keys (spec, row, wave, depends, report) are optional and
+# written only when given, so a STATE.json from before loads and behaves unchanged.
+# --------------------------------------------------------------------------------------
+
+STALE_ITEM_TAG = "STALE"
+SPEC_ROW_HEADERS = ("#", "row", "item", "id")  # first header cell of a table of row ids
+_SPEC_ROW_ID = re.compile(r"[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*")
+_SPEC_SECTION = re.compile(r"^(#{2,3})\s+(\d+)(?:\.(\d+))?\b")
+_DEFAULT_WORKSPACE = Path.home() / "Juli-AI-v2"
+
+
+def _utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def _parse_ts(ts: str) -> dt.datetime:
+    return dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+
+
+def work_dir() -> Path:
+    """Batch state (`work/<batch>/`), per the workspace writing rules (spec v3 §4)."""
+    return Path(os.environ.get("JULI_WORK_DIR") or _DEFAULT_WORKSPACE / "work")
+
+
+def design_dir() -> Path:
+    """Grill specs live at `<design>/grills/G-<MMDD>-<slug>/v<N>.md`."""
+    return Path(os.environ.get("JULI_DESIGN_DIR") or _DEFAULT_WORKSPACE / "design")
+
+
+def unlabelled_file() -> Path:
+    """Where `decisions-label` lists decisions with no confident component (LOCAL only).
+    Nothing reads it back, so it has no legacy fallback (coordinator s4-1217)."""
+    return work_dir() / "_tools" / "decisions-unlabelled.md"
+
+
+def spec_link_problem(
+    spec: str | None, row: str | None, wave: int | None, has_spec: bool
+) -> str | None:
+    """Why an item's spec link is refused, or None. A row means nothing without its spec."""
+    if spec is not None and not SPEC_REF_RE.fullmatch(spec):
+        return f"--spec {spec!r} is not G-<MMDD>-<slug>@v<N> (e.g. G-1217-etl-two-platform@v7)"
+    if row is not None and not (spec or has_spec):
+        return "--row needs --spec (a row id is only defined inside one spec)"
+    if wave is not None and wave < 0:
+        return f"--wave {wave} must be 0 or more"
+    return None
+
+
+def item_last_event(i: dict[str, Any]) -> str | None:
+    """Every item event (add, set, drop, supersede) stamps updated_at; `at` is the add."""
+    return i.get("updated_at") or i.get("at")
+
+
+def stale_items(
+    st: dict[str, Any], batch: str, *, now: dt.datetime | None = None
+) -> list[tuple[dict[str, Any], float]]:
+    """(item, hours since its last event) for the batch's doing/review items idle for longer
+    than STALE_HOURS: an item must not sit in doing for days unseen (spec v3 §3b L3)."""
+    cur = now or _utcnow()
+    out = []
+    for i in st["items"]:
+        ts = item_last_event(i)
+        if i.get("batch") != batch or i.get("status") not in ITEM_STALE_STATUSES or not ts:
+            continue
+        hours = (cur - _parse_ts(ts)).total_seconds() / 3600
+        if hours > STALE_HOURS:
+            out.append((i, hours))
+    return out
+
+
+def stale_blockers(st: dict[str, Any], batch: str, *, now: dt.datetime | None = None) -> list[str]:
+    return [
+        f"item {i['id']} ({i.get('status')}, track {i.get('track')}) {STALE_ITEM_TAG}: no event "
+        f"for {hours:.0f} h (> {STALE_HOURS} h) — move it on with `state.py item set {i['id']} "
+        "--status …` (or ask/waiting)"
+        for i, hours in stale_items(st, batch, now=now)
+    ]
+
+
+def _dependency_status(st: dict[str, Any], dep: str, batch: str) -> str:
+    """The status of an item named in `depends`: same batch first, then any batch."""
+    same = [i for i in st["items"] if i["id"] == dep and i.get("batch") == batch]
+    found = same or [i for i in st["items"] if i["id"] == dep]
+    return str(found[0].get("status")) if found else "unknown"
+
+
+def next_items(
+    st: dict[str, Any], batch: str
+) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], list[str]]]]:
+    """(dispatchable, waiting) for `next`: todo items whose depends are all verified or done
+    (none = dispatchable), sorted by wave (no wave last) then id; waiting carries the unmet
+    `dep (status)` strings."""
+    ready: list[dict[str, Any]] = []
+    waiting: list[tuple[dict[str, Any], list[str]]] = []
+    todo = [i for i in st["items"] if i.get("batch") == batch and i.get("status") == "todo"]
+    for i in sorted(todo, key=lambda x: (x.get("wave", 10**6), x["id"])):
+        unmet = [
+            f"{d} ({s})"
+            for d in i.get("depends") or []
+            if (s := _dependency_status(st, d, batch)) not in DEPS_MET
+        ]
+        if unmet:
+            waiting.append((i, unmet))
+        else:
+            ready.append(i)
+    return ready, waiting
+
+
+def spec_path(ref: str) -> Path:
+    spec_id, version = ref.rsplit("@", 1)
+    return design_dir() / "grills" / spec_id / f"{version}.md"
+
+
+def parse_spec_rows(text: str) -> tuple[list[str], list[str]]:
+    """(row ids, skipped table headers) of a spec's `## 10.` and `## 11.` sections (and their
+    `### 11.x`). Only tables whose first header cell names row ids (#, Row, Item, Id) count:
+    a `Wave` or `Gap` table lists other things. Fenced blocks are a template, never rows."""
+    rows: list[str] = []
+    skipped: list[str] = []
+    in_fence = in_scope = False
+    table: str | None = None  # None outside a table; else the first header cell
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = _SPEC_SECTION.match(line)
+        if m:
+            in_scope = m.group(2) in ("10", "11")
+            table = None
+            continue
+        row = _ROW_RE.match(line) if in_scope else None
+        if not row:
+            table = None
+            continue
+        cells = split_cells(row.group(1))
+        if table is None:
+            table = cells[0].strip() if cells else ""
+            if table.lower() not in SPEC_ROW_HEADERS:
+                skipped.append(table)
+            continue
+        if _SEP_RE.match(line) or table.lower() not in SPEC_ROW_HEADERS:
+            continue
+        cell = cells[0].replace("**", "").replace("`", "").strip()
+        if _SPEC_ROW_ID.fullmatch(cell) and cell not in rows:
+            rows.append(cell)
+    return rows, skipped
+
+
+def spec_check(
+    st: dict[str, Any], ref: str, rows: list[str], batch: str | None
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """(spec rows with no item, items of this spec whose row is not in it)."""
+    mine = [
+        i
+        for i in st["items"]
+        if i.get("spec") == ref and (batch is None or i.get("batch") == batch)
+    ]
+    covered = {i.get("row") for i in mine}
+    return [r for r in rows if r not in covered], [i for i in mine if i.get("row") not in rows]
+
+
+def spec_check_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """Exit 0 = every row has an item and every item a row; 1 = a list is non-empty;
+    2 = the spec is not found (or the ref is malformed)."""
+    if not SPEC_REF_RE.fullmatch(args.spec):
+        print(f"REFUSED {args.spec!r} is not G-<MMDD>-<slug>@v<N>", file=sys.stderr)
+        return 2
+    path = spec_path(args.spec)
+    if not path.is_file():
+        print(f"REFUSED spec {args.spec} not found at {path}", file=sys.stderr)
+        return 2
+    rows, skipped = parse_spec_rows(path.read_text(encoding="utf-8"))
+    missing, stray = spec_check(st, args.spec, rows, args.batch)
+    scope = f" in {args.batch}" if args.batch else ""
+    print(f"spec {args.spec}: {len(rows)} rows in §10/§11 ({path})")
+    for header in skipped:
+        print(f"  skipped table: {header}")
+    print(f"rows with no item{scope} ({len(missing)}): {', '.join(missing) or '-'}")
+    print(
+        f"items with no row{scope} ({len(stray)}): "
+        + (", ".join(f"{i['id']} ({i.get('row')})" for i in stray) or "-")
+    )
+    bad = bool(missing or stray)
+    print("spec-check: MISSING" if bad else "spec-check: OK")
+    return 1 if bad else 0
+
+
+def _event_lines(path: Path) -> int:
+    if not path.exists():
+        return 0
+    with path.open("rb") as f:
+        return sum(1 for _ in f)
+
+
+def migrate_state_dir(dest: Path) -> int:
+    """Copy STATE.json + events.jsonl to `dest` under the state lock, then compare counts
+    (spec v3 §3b L5: state outside the clone's .git). Never deletes the source."""
+    src = state_dir().resolve()
+    dest = dest.expanduser().resolve()
+    if dest == src:
+        print(f"REFUSED {dest} is the current state dir", file=sys.stderr)
+        return 1
+    if (dest / "STATE.json").exists():
+        print(f"REFUSED {dest} already has a STATE.json", file=sys.stderr)
+        return 1
+    with locked_state(write=False):
+        dest.mkdir(parents=True, exist_ok=True)
+        for name in ("STATE.json", "events.jsonl"):
+            if (src / name).exists():
+                shutil.copy2(src / name, dest / name)
+    old, new = (json.loads((d / "STATE.json").read_text()) for d in (src, dest))
+    pairs = {
+        "events": (_event_lines(src / "events.jsonl"), _event_lines(dest / "events.jsonl")),
+        "items": (len(old.get("items", [])), len(new.get("items", []))),
+        "decisions": (len(old.get("decisions", [])), len(new.get("decisions", []))),
+    }
+    bad = [f"{k} {a} != {b}" for k, (a, b) in pairs.items() if a != b]
+    print(f"migrate-dir {src} -> {dest}")
+    print("counts: " + ", ".join(f"{k} {a} = {b}" for k, (a, b) in pairs.items() if a == b))
+    for x in bad:
+        print(f"MISMATCH {x}", file=sys.stderr)
+    if bad:
+        return 1
+    print(f"source kept. Use the new dir with:\nexport JULI_FASTTRACK_STATE_DIR={dest}")
+    return 0
 
 
 def record_session(
@@ -1699,15 +1970,23 @@ def render_batches_summary(st: dict[str, Any], cmd: str = "python fasttrack/stat
     return "\n".join(lines)
 
 
-def _item_line(i: dict[str, Any]) -> str:
-    extra = f" [D{i['decision']}]" if i.get("decision") else ""
+def _item_line(i: dict[str, Any], stale_h: float | None = None) -> str:
+    extra = f" [{i['spec']} {i.get('row') or '-'}]" if i.get("spec") else ""
+    extra += f" w{i['wave']}" if i.get("wave") is not None else ""
+    extra += f" after {','.join(i['depends'])}" if i.get("depends") else ""
+    extra += f" [{STALE_ITEM_TAG} {stale_h:.0f}h]" if stale_h is not None else ""
+    extra += f" [D{i['decision']}]" if i.get("decision") else ""
     extra += " [CRITICAL]" if i.get("severity") == "critical" else ""
     extra += f" — {i['evidence'][:100]}" if i.get("evidence") else ""
     return f"  {i['id']} ({i.get('status')}) {i.get('track')}: {i.get('text', '')[:160]}{extra}"
 
 
 def render_ledger(
-    st: dict[str, Any], batch: str | None = None, max_chars: int = LEDGER_MAX_CHARS
+    st: dict[str, Any],
+    batch: str | None = None,
+    max_chars: int = LEDGER_MAX_CHARS,
+    *,
+    now: dt.datetime | None = None,
 ) -> str:
     """The batch ledger, most important first, cut to max_chars from the bottom."""
     if not batch:
@@ -1752,10 +2031,14 @@ def render_ledger(
             lines.append(f"  Q{a['id']}: {a['text'][:200]} — rec: {a.get('rec') or '-'}")
             if a.get("goals"):
                 lines.append(f"    {goals_short(a['goals'])}")
-    work = [i for i in items if i.get("status") in ("todo", "doing")]
+    work = [i for i in items if i.get("status") in ("todo", *ITEM_STALE_STATUSES)]
     if work:
-        lines.append("ITEMS TODO / DOING:")
-        lines += [_item_line(i) for i in work]
+        stale = {id(i): h for i, h in stale_items(st, batch, now=now)}
+        lines.append("ITEMS TODO / DOING / REVIEW:")
+        lines += [_item_line(i, stale.get(id(i))) for i in work]
+    verified = [i for i in items if i.get("status") == "verified"]
+    if verified:
+        lines.append(f"ITEMS VERIFIED ({len(verified)}): " + ", ".join(i["id"] for i in verified))
     lines += decision_ledger_lines(st, batch, max_chars)
     answered = [a for a in asks if a.get("status") == "answered"]
     if answered:
@@ -1827,9 +2110,6 @@ def _cap(lines: list[str], max_chars: int, batch: str | None) -> str:
 
 GLOBAL_COMPONENT = "all"
 DECISION_LEDGER_CHARS = 5000
-UNLABELLED_FILE = Path(
-    "/Users/macos/Juli-AI-v2/fasttrack-notes/2026-12-08/w52/decisions-unlabelled.md"
-)
 _DECISION_CITE = re.compile(r"(?<![A-Za-z0-9])D(\d+)(?![A-Za-z0-9])")
 _SCREEN_WAIVER = re.compile(r"(?i)^waived:\s*owner\s+\d{4}-\d{2}-\d{2}\s+\S")
 _LABEL_PATH_TOKEN = re.compile(
@@ -2071,7 +2351,7 @@ def decisions_label_command(st: dict[str, Any], args: argparse.Namespace) -> int
         "unlabelled by best candidate: "
         + (", ".join(f"{c}={n}" for c, n in sorted(per_un.items())) or "-")
     )
-    review = Path(args.review_file) if args.review_file else UNLABELLED_FILE
+    review = Path(args.review_file) if args.review_file else unlabelled_file()
     review.parent.mkdir(parents=True, exist_ok=True)
     review.write_text(
         "# Decisions without a confident component label (LOCAL: may name clients, never commit)\n\n"
@@ -2122,7 +2402,7 @@ def screen_problems(rows: list[dict[str, str]]) -> list[str]:
         if not paths:
             out.append(
                 "row SCREEN: evidence must be an existing capture path (screenshot/notes under "
-                "fasttrack-notes) or `waived: owner <date> <reason>`"
+                "work/<batch>/evidence) or `waived: owner <date> <reason>`"
             )
         out += [f"row SCREEN: {p} does not exist" for p in paths if not p.exists()]
     return out
@@ -2434,10 +2714,77 @@ def msg_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     return 0
 
 
+def _apply_spec_link(rec: dict[str, Any], args: argparse.Namespace) -> None:
+    """Write only the link fields given, so an old record keeps its exact shape."""
+    if args.spec is not None:
+        rec["spec"] = args.spec
+    if args.row is not None:
+        rec["row"] = args.row
+    if args.wave is not None:
+        rec["wave"] = args.wave
+    if args.depends is not None:
+        rec["depends"] = split_list(args.depends)
+
+
+def _verified_problem(it: dict[str, Any], args: argparse.Namespace) -> str | None:
+    """L2: only a reviewer report moves review -> verified; nothing else reaches verified."""
+    if args.report is not None and args.status != "verified":
+        return "--report goes with --status verified (the reviewer's report)"
+    if args.status != "verified":
+        return None
+    if it.get("status") != "review":
+        return (
+            f"item {it['id']} is {it.get('status')}: verified is reached only from review "
+            "(`item set <id> --status review` first)"
+        )
+    if args.report is None:
+        return "verified needs --report <reviewer report path>"
+    if not Path(args.report).is_file():
+        return f"report {args.report} does not exist"
+    return None
+
+
+def item_set(st: dict[str, Any], args: argparse.Namespace) -> int:
+    found = find_items(st, args.item_id, args.batch)
+    if len(found) != 1:
+        print(_item_lookup_problem(args.item_id, found), file=sys.stderr)
+        return 1
+    it = found[0]
+    link = (args.spec, args.row, args.wave, args.depends)
+    if args.status is None and args.evidence is None and all(x is None for x in link):
+        print("REFUSED item set needs --status or a field to set", file=sys.stderr)
+        return 1
+    problem = spec_link_problem(
+        args.spec, args.row, args.wave, has_spec=bool(it.get("spec"))
+    ) or _verified_problem(it, args)
+    if problem:
+        print(f"REFUSED {problem}", file=sys.stderr)
+        return 1
+    _apply_spec_link(it, args)
+    it["updated_at"] = now()
+    if args.evidence is not None:
+        it["evidence"] = args.evidence
+    data: dict[str, Any] = {}
+    if args.status == "verified":
+        it["report"] = data["report"] = str(Path(args.report).resolve())
+    if args.status is not None:
+        it["status"] = args.status
+        event("item-status", id=it["id"], batch=it["batch"], status=args.status, **data)
+        print(f"item {it['id']} -> {args.status}")
+    else:
+        event("item-link", id=it["id"], batch=it["batch"], spec=it.get("spec"), row=it.get("row"))
+        print(f"item {it['id']} updated")
+    return 0
+
+
 def item_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     if args.item_cmd == "add":
         if find_items(st, args.item_id, args.batch):
             print(f"REFUSED item {args.item_id} already exists in {args.batch}", file=sys.stderr)
+            return 1
+        problem = spec_link_problem(args.spec, args.row, args.wave, has_spec=False)
+        if problem:
+            print(f"REFUSED {problem}", file=sys.stderr)
             return 1
         rec: dict[str, Any] = {
             "id": args.item_id,
@@ -2459,21 +2806,18 @@ def item_command(st: dict[str, Any], args: argparse.Namespace) -> int:
         comps = split_list(args.component) or batch_components(st, args.batch)
         if comps:
             rec["components"] = comps
+        _apply_spec_link(rec, args)
         st["items"].append(rec)
-        event("item-add", id=args.item_id, batch=args.batch, track=args.track)
+        event(
+            "item-add",
+            id=args.item_id,
+            batch=args.batch,
+            track=args.track,
+            **{k: rec[k] for k in ("spec", "row") if k in rec},
+        )
         print(f"item {args.item_id} added to {args.batch} (track {args.track})")
         return 0
-    found = find_items(st, args.item_id, args.batch)
-    if len(found) != 1:
-        print(_item_lookup_problem(args.item_id, found), file=sys.stderr)
-        return 1
-    it = found[0]
-    it.update(status=args.status, updated_at=now())
-    if args.evidence is not None:
-        it["evidence"] = args.evidence
-    event("item-status", id=it["id"], batch=it["batch"], status=args.status)
-    print(f"item {it['id']} -> {args.status}")
-    return 0
+    return item_set(st, args)
 
 
 def normalise_slice(slice_id: str, batch: str | None) -> str:
@@ -3008,6 +3352,22 @@ def live_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     return 1 if problems else 0
 
 
+def _add_spec_link_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--spec", help="G-<MMDD>-<slug>@v<N>: the spec this item implements")
+    p.add_argument("--row", help="the spec's §10/§11 row id (ETL-I3, E1); needs --spec")
+    p.add_argument("--wave", type=int, help="orchestration wave (spec §11)")
+    p.add_argument("--depends", help="comma-separated item ids this item waits on")
+
+
+def next_command(st: dict[str, Any], batch: str) -> int:
+    ready, waiting = next_items(st, batch)
+    print(f"next in {batch}: {len(ready)} dispatchable")
+    print("\n".join(_item_line(i) for i in ready) or "  -")
+    for i, unmet in waiting:
+        print(f"waiting: {i['id']} waits on {', '.join(unmet)}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="state.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -3130,6 +3490,7 @@ def main(argv: list[str] | None = None) -> int:
     ia.add_argument("--text", required=True)
     ia.add_argument("--decision", help="D<n> this item is built on")
     ia.add_argument("--component", help="component(s) of the item (default: the batch's)")
+    _add_spec_link_args(ia)
     ia.add_argument(
         "--severity",
         choices=("critical", "normal"),
@@ -3145,8 +3506,12 @@ def main(argv: list[str] | None = None) -> int:
     mg.add_argument("--to", dest="read_to", help="with --read: messages to this recipient")
     iset = isub.add_parser("set")
     iset.add_argument("item_id")
-    iset.add_argument("--status", required=True, choices=ITEM_STATUSES)
+    iset.add_argument("--status", choices=ITEM_STATUSES)
     iset.add_argument("--evidence")
+    iset.add_argument(
+        "--report", help="with --status verified: the reviewer's report (review -> verified)"
+    )
+    _add_spec_link_args(iset)
     iset.add_argument("--batch", help="needed when the id exists in two batches")
     dr = sub.add_parser("drop")
     dr.add_argument("item_id")
@@ -3162,7 +3527,18 @@ def main(argv: list[str] | None = None) -> int:
         help="token-free labelling of every decision with its components (dry run by default)",
     )
     dl.add_argument("--apply", action="store_true", help="write the labels to the state")
-    dl.add_argument("--review-file", help="where unlabelled decisions are listed (LOCAL)")
+    dl.add_argument(
+        "--review-file",
+        help="where unlabelled decisions are listed (LOCAL; default "
+        "$JULI_WORK_DIR/_tools/decisions-unlabelled.md)",
+    )
+    sc = sub.add_parser("spec-check", help="L1: spec rows with no item, items with no row")
+    sc.add_argument("spec", help="G-<MMDD>-<slug>@v<N>")
+    sc.add_argument("--batch", help="only this batch's items")
+    nx = sub.add_parser("next", help="L4: todo items whose depends are verified or done")
+    nx.add_argument("--batch", required=True)
+    md = sub.add_parser("migrate-dir", help="L5: copy the state to DEST and check the counts")
+    md.add_argument("dest", type=Path)
     lg = sub.add_parser("ledger")
     lg.add_argument("--batch")
     lg.add_argument("--max-chars", type=int, default=LEDGER_MAX_CHARS)
@@ -3236,6 +3612,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "decisions":
         with locked_state(write=False) as st:
             return components_command(st, args)
+
+    if args.cmd == "spec-check":
+        with locked_state(write=False) as st:
+            return spec_check_command(st, args)
+
+    if args.cmd == "next":
+        with locked_state(write=False) as st:
+            return next_command(st, args.batch)
+
+    if args.cmd == "migrate-dir":
+        return migrate_state_dir(args.dest)
 
     if args.cmd == "decisions-label" and not args.apply:
         with locked_state(write=False) as st:
