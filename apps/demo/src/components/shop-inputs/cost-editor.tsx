@@ -61,6 +61,7 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
   const [touched, setTouched] = useState(false);
   const [totals, setTotals] = useState<Readonly<Record<string, string>>>({});
   const [packs, setPacks] = useState<Readonly<Record<string, string>>>({});
+  const [rowCosts, setRowCosts] = useState<Readonly<Record<string, string>>>({});
 
   useEffect(() => {
     let live = true;
@@ -98,6 +99,7 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
     setTouched(false);
     setTotals({});
     setPacks({});
+    setRowCosts({});
     void load(id);
   };
 
@@ -167,16 +169,29 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
     }
   };
 
+  // Q164 (a): a pack-unknown row takes its hệ số gói and its giá vốn together: the pack through the
+  // existing pack_count rule first (so the cost reads x pack), then the unit cost for that variation.
+  // Either one alone is still saved: nothing is refused because the other is empty.
   const savePack = async (vid: string) => {
-    const count = Number(packs[vid] ?? "");
-    if (!Number.isInteger(count) || count < 1 || !api.savePack) return;
+    const raw = (packs[vid] ?? "").trim();
+    const count = raw === "" ? null : Number(raw);
+    const cost = parseCost(rowCosts[vid] ?? "");
+    const packOk = count !== null && Number.isInteger(count) && count >= 1;
+    if (!packOk && cost === null) return;
     try {
-      await api.savePack(itemId, vid, count);
+      if (packOk && api.savePack) await api.savePack(itemId, vid, count);
+    } catch {
+      setError("Không lưu được hệ số gói.");
+      return;
+    }
+    try {
+      if (cost !== null && api.saveCost) await api.saveCost(itemId, [vid], cost);
       setPacks((p) => ({ ...p, [vid]: "" }));
+      setRowCosts((c) => ({ ...c, [vid]: "" }));
       setError(null);
       await load(itemId);
     } catch {
-      setError("Không lưu được hệ số gói.");
+      setError("Không lưu được giá vốn.");
     }
   };
 
@@ -262,6 +277,17 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
                       onChange={(e) => setPacks((p) => ({ ...p, [key]: e.target.value }))}
                       style={{ width: 60 }}
                       value={packs[key] ?? ""}
+                    />
+                    <input
+                      aria-label={`Giá vốn 1 đơn vị ${row.name ?? "Mặc định"}`}
+                      inputMode="numeric"
+                      onChange={(e) => setRowCosts((c) => ({ ...c, [key]: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void savePack(key);
+                      }}
+                      placeholder="₫"
+                      style={{ width: 110 }}
+                      value={rowCosts[key] ?? ""}
                     />
                     <button onClick={() => void savePack(key)} type="button">
                       Lưu hệ số

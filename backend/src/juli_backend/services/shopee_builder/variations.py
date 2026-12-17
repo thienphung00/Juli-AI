@@ -192,6 +192,9 @@ def variation_rows(
         (vid, name, sku or _observed_for(observed, vid, entries)) for vid, name, sku in entries
     ]
     rows: list[dict[str, Any]] = []
+    # D488: the sibling names make a pack-less variant beside a pack-stating one "unknown", the
+    # same reading as the cost editor (one unit_cost call, no second rule)
+    siblings = [name for _, name, _ in entries]
     # One variation: the item price is that variation's. Several: each keeps its own snapshot
     # price, or none. The item price is the range (often the largest) and must not be copied.
     one = len(entries) == 1
@@ -200,7 +203,14 @@ def variation_rows(
         own_list, own_now = _dec(snap.get("list_price")), _dec(snap.get("current_price"))
         listed = own_list or own_now or (base_list if one else None)
         selling = own_now or own_list or ((base_now or base_list) if one else None)
-        cost = unit_cost(rules, item_id, variation_id, seller_sku=sku, variation_name=name)
+        cost = unit_cost(
+            rules,
+            item_id,
+            variation_id,
+            seller_sku=sku,
+            variation_name=name,
+            sibling_names=siblings,
+        )
         key = cost_key(item_id, variation_id, sku, cost)
         margin: Decimal | None = None
         profit_unit: Decimal | None = None
