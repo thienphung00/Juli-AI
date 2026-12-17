@@ -549,6 +549,9 @@ async def test_every_sample_read_answers_and_writes_nothing(session, world, trip
 # -- the sample pin: writes reach the sample shop's own rows only (S2-G) --------------------------
 
 
+# Seeds the whole sample shop and runs every sample write against it: 12 s alone, past the 30 s
+# default on a loaded worker. The cost is the heavy setup, so this one test gets its own budget.
+@pytest.mark.timeout(180)
 async def test_every_sample_write_changes_only_the_sample_shops_rows(
     session, world, tripwire, monkeypatch
 ):
