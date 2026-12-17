@@ -7,6 +7,8 @@ import asyncio
 import inspect
 import uuid
 from datetime import date
+from decimal import Decimal
+from types import ModuleType
 from typing import Any
 
 import pandas as pd
@@ -18,8 +20,8 @@ from juli_backend.domains.stock_alert.services import data as stock_data
 from juli_backend.facts.order_status import OrderStatus
 
 
-def _string_constants(module: object) -> set[str]:
-    tree = ast.parse(inspect.getsource(module))  # type: ignore[arg-type]
+def _string_constants(module: ModuleType) -> set[str]:
+    tree = ast.parse(inspect.getsource(module))
     return {
         n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
     }
@@ -229,3 +231,42 @@ def test_dead_service_dirs_are_deleted(name: str) -> None:
     import juli_backend
 
     assert not (Path(juli_backend.__file__).parent / "services" / name).exists()
+
+
+def test_adr038_alias_values_are_pinned() -> None:
+    """The alias key lost its twin with the deleted masker (CL-S1); these values stay."""
+    from juli_backend.core.privacy.deidentify import _stable_alias
+
+    assert _stable_alias("buyer", "7493") == "demo-buyer-adcd4555"
+    assert _stable_alias("product", "x") == "demo-product-74c0c18e"
+
+
+# -- R1-coercion-copies-outside (A4): keep-None copies point at core.money ---------------------
+
+
+def test_keyword_metrics_decimal_is_core_opt_decimal() -> None:
+    from juli_backend.core.money import opt_decimal
+    from juli_backend.domains.market_forecast.services.keywords import metrics
+
+    assert metrics._decimal is opt_decimal
+    assert metrics._decimal(None) is None
+    assert metrics._decimal(0.1) == Decimal("0.1")
+    assert metrics._decimal(0) == Decimal("0")
+
+
+def test_promotion_from_json_reads_none_and_numbers_like_before() -> None:
+    from juli_backend.services.lever_flows.promotion import PromotionProposal
+
+    got = PromotionProposal.from_json(
+        {"lever": "x", "ok": True, "price": 1000.5, "cost": None, "new_price": 900}
+    )
+    assert got is not None
+    assert got.price == Decimal("1000.5")
+    assert got.cost is None
+    assert got.new_price == Decimal("900")
+
+
+def test_promotion_has_no_private_keep_none_coercion() -> None:
+    from juli_backend.services.lever_flows import promotion
+
+    assert "Decimal(str(" not in inspect.getsource(promotion.PromotionProposal.from_json)
