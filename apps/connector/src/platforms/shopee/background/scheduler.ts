@@ -43,6 +43,7 @@ import {
   ORDER_CATCHUP_MAX_DAYS,
   ORDER_CATCHUP_OVERLAP_DAYS,
   ORDER_INCOME_UNSETTLED,
+  ORDER_LINES_COMPLETION,
   UNSETTLED_MAX_PER_RUN,
   ORDER_LINES_BACKFILL,
   ORDERS_JOB_TIMEOUT_MS,
@@ -260,7 +261,7 @@ export function ordersSinceDay(today: string, coveredDay: string | undefined): s
  * ORDER_CATCHUP_MAX_DAYS). Only days older than the usual `sinceDay` extend the read.
  */
 export function orderBackfillSinceDay(today: string, sinceDay: string, holes: Record<string, string[]> | undefined, room: number): string | undefined {
-  const days = [...new Set([...(holes?.[ORDER_LINES_BACKFILL] ?? []), ...(holes?.[ORDER_INCOME_UNSETTLED] ?? [])])].sort();
+  const days = [...new Set([...(holes?.[ORDER_LINES_BACKFILL] ?? []), ...(holes?.[ORDER_INCOME_UNSETTLED] ?? []), ...(holes?.[ORDER_LINES_COMPLETION] ?? [])])].sort();
   const depth = Math.min(ORDER_CATCHUP_MAX_DAYS, Math.floor(Math.max(0, room) / ORDER_BACKFILL_DAY_COST));
   if (days.length === 0 || depth <= 0) return undefined;
   const floor = dayMinus(today, depth);

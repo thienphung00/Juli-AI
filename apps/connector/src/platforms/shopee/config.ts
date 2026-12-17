@@ -362,6 +362,13 @@ export const ORDER_BACKFILL_DAY_COST = 15;
  * queue on the first daily answer that does not name it (0.3.38).
  */
 export const ORDER_INCOME_UNSETTLED = "order_income_unsettled";
+/**
+ * B10-empty-completed-at-x (Q172, 0.3.45): the server's `order_lines_completion` day list names the
+ * order days holding a delivered order stored with no completion time (placed over 7 days ago). Like
+ * ORDER_INCOME_UNSETTLED it only tells the orders job how far back to read the order list (the list
+ * answer carries complete_time once Shopee completes the order); it never widens the income queue.
+ */
+export const ORDER_LINES_COMPLETION = "order_lines_completion";
 export const UNSETTLED_MAX_PER_RUN = 40;
 /** 40 pages x (20-45 s gap + 2 calls) can take ~30 min: the orders job has its own timeout. */
 export const ORDERS_JOB_TIMEOUT_MS = 45 * 60_000;
