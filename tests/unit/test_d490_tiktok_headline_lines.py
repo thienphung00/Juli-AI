@@ -15,9 +15,17 @@ from juli_backend.services.shopee_analytics import materialize, tiktok_days
 from tests.support.builders import make_shop, make_user
 from tests.unit.test_w3_t1_tiktok_layer4 import (
     _line,
-    _own_platform_reads,  # noqa: F401  (autouse fixture)
     _shop_grain,
 )
+
+
+@pytest.fixture(autouse=True)
+def _own_platform_reads(monkeypatch):
+    """Every TikTok shop here reads its own rows (same stand-in as the layer-4 tests)."""
+    from juli_backend.repositories import shopee_analytics as repo
+
+    monkeypatch.setattr(repo, "PLATFORM_SHOPEE", "tiktok")
+
 
 DAY = date(2026, 11, 10)
 DAY2 = DAY + timedelta(days=1)

@@ -103,10 +103,10 @@ def _sources(owner_engine, shop_id: uuid.UUID) -> dict[str, tuple[int, int]]:
     return {r.source: (int(r.orders), int(r.gmv)) for r in rows}
 
 
-def _shop_day_orders(owner_engine, shop_id: uuid.UUID) -> list[int]:
+def _shop_day_orders(owner_engine, shop_id: uuid.UUID) -> list[int | None]:
     with owner_engine.connect() as conn:
         return [
-            int(r[0])
+            None if r[0] is None else int(r[0])
             for r in conn.execute(
                 text(
                     "SELECT orders FROM public.shop_metrics_daily WHERE shop_id = :s AND day = :d"
@@ -144,9 +144,10 @@ async def test_a2_rebuild_as_juli_app_drops_the_stale_sources_and_writes_the_day
 
     assert await _rebuild_as_app(mine) == 1
 
-    # the day without blocks keeps its residual only: the whole headline sits in it
-    assert _sources(owner_engine, mine) == {RESIDUAL: (3, 450_000)}
-    assert _shop_day_orders(owner_engine, mine) == [3]
+    # D490: the headline is the paid order lines, never the analytics row; this day has no order
+    # line, so its headline is unknown (NULL) and the residual (NOT NULL columns) carries 0 / 0
+    assert _sources(owner_engine, mine) == {RESIDUAL: (0, 0)}
+    assert _shop_day_orders(owner_engine, mine) == [None]
     # the other shop is untouched by the rebuild ...
     assert _sources(owner_engine, other) == before_other
     # ... and RLS keeps a DELETE under my scope off its rows
