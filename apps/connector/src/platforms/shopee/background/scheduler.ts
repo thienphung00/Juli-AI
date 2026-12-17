@@ -644,6 +644,8 @@ const READBACK_KICK_MINUTES = 0.1;
 
 export class ReaderScheduler {
   private lock: Promise<unknown> = Promise.resolve();
+  /** R0-sync-outcome-visible: set when this tick sent its run report (a manual sync that ran needs no skip report). */
+  private runReported = false;
 
   constructor(private readonly deps: SchedulerDeps) {}
 
@@ -715,6 +717,7 @@ export class ReaderScheduler {
           const pending = { day: gmt7Date(Math.floor(now / 1000)), at: this.iso() };
           sched = { ...sched, manualPending: pending };
           await this.save(sched);
+          await this.reportManual("manual", "run_running", "queued", pending.day);
         }
         return this.advance(sched, running);
       }
@@ -728,13 +731,19 @@ export class ReaderScheduler {
       const today = gmt7Date(Math.floor(now / 1000));
       const queued = sched.manualPending?.day === today;
       const manual = options.manual === true || queued;
+      this.runReported = false;
       const result = await this.start({ ...options, ...(manual ? { manual: true } : {}), ...(kickReason ? { kickReason } : {}) });
       // the manual sync did not get to start its run (a backfill or fill tab is busy, or a read-back / stock run took
       // the turn): keep it, the busy kick or the end of that run starts it. Otherwise it is consumed.
       const deferred = result === "backfill_busy" || result === "fill_busy" || result.startsWith("readback:") || result.startsWith("stock:");
       if (manual && deferred) await this.setManualPending(today, true);
       else if (queued) await this.setManualPending(today, false);
-      await this.record(trigger, result);
+      // R0-sync-outcome-visible: a manual sync that read nothing (queued, or ended before a run) tells Juli why, every
+      // time; a run it started reports itself when it ends
+      const started = (await this.load()).sched.run?.startedAt === now;
+      const told = manual && (deferred || (!started && !this.runReported));
+      if (told) await this.reportManual(trigger, result, deferred ? "queued" : "not_run", today);
+      await this.record(trigger, result, told);
       return result;
     });
   }
@@ -1234,11 +1243,11 @@ export class ReaderScheduler {
   }
 
   /** Keep the tick (newest last) and tell Juli a skip once per distinct result per day. */
-  private async record(trigger: string, result: string): Promise<void> {
+  private async record(trigger: string, result: string, told = false): Promise<void> {
     const { sched } = await this.load();
     const rec: TickRecord = { at: this.iso(), trigger, result };
     const day = gmt7Date(Math.floor(this.deps.now() / 1000));
-    const skip = SKIP_RESULTS.has(result);
+    const skip = !told && SKIP_RESULTS.has(result);
     const key = `skip:${result}`;
     const report = skip && !(sched.tickReported?.day === day && sched.tickReported.key === key);
     await this.save({
@@ -1250,6 +1259,14 @@ export class ReaderScheduler {
     if (report) {
       await this.deps.sink.reportTick?.({ kind: "skip", trigger, result, day, at: rec.at }).catch(() => undefined);
     }
+  }
+
+  /**
+   * R0-sync-outcome-visible: the seller's "Đồng bộ" read nothing: tell Juli the outcome (`result`) and whether the sync
+   * is kept for later (`queued`) or ended (`not_run`). Sent on every press (a press is rare); best effort.
+   */
+  private async reportManual(trigger: string, result: string, manual: "queued" | "not_run", day: string): Promise<void> {
+    await this.deps.sink.reportTick?.({ kind: "skip", trigger, result, day, at: this.iso(), outcomes: { manual } }).catch(() => undefined);
   }
 
   /** Arm the one-off start alarm (kept across worker restarts) and remember why. */
@@ -1842,6 +1859,7 @@ export class ReaderScheduler {
         ...(run.catchupRead && Object.keys(run.catchupRead).length > 0 ? { read_days: run.catchupRead } : {}),
       };
     }
+    this.runReported = true;
     await this.deps.sink
       .reportTick?.({ kind: "run", trigger, result, day: run.day, at: this.iso(), outcomes, ...(v2 ? { v2 } : {}) })
       .catch(() => undefined);
