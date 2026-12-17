@@ -111,3 +111,87 @@ async def test_a_pack_unknown_variation_saves_its_factor_and_cost_and_profit_rea
                 await outer.rollback()
     finally:
         await engine.dispose()
+
+
+# ------------------------------------------------- the sample shop's bento listing (owner repro)
+
+from juli_backend.services import shop_rules as shop_rules_svc  # noqa: E402
+from juli_backend.services.shop_inputs.versions import (  # noqa: E402
+    Actor,
+    RuleChange,
+    write_versions,
+)
+from tests.support.api import authenticated_client  # noqa: E402
+
+BENTO = [
+    {"variation_id": "501", "name": "Bộ 3 hộp", "sku": "B3", "list_price": 300_000},
+    {"variation_id": "502", "name": "Hộp 1040ml", "sku": "B1040", "list_price": 150_000},
+    {"variation_id": "503", "name": "Hộp 640ml", "sku": "B640", "list_price": 110_000},
+]
+
+
+@pytest.mark.asyncio
+async def test_a_seller_cost_replaces_the_seeded_team_cost_on_a_sample_shop(session, monkeypatch):
+    """The bento listing of the sample shop: seeded team costs exist; the seller saves a new one
+    through the real PUT route and the stored current value is the seller's."""
+    owner, shop = await make_tenant(session, platform="shopee", kind="sample")
+    seed = [RuleChange("sku_cost", f"9100:{v['variation_id']}", D(84_500)) for v in BENTO]
+    await write_versions(
+        session, shop.id, seed, actor=Actor(set_by="team", user_id=None), reason="Dữ liệu mẫu"
+    )
+    stored = await shop_rules_svc.get_rules(session, shop.id)
+
+    async def fake_load(_s, _shop_id, _item_id, *, as_of, now):
+        return cost_editor.EditorData("Bento", BENTO, ProfitRules(), stored)
+
+    monkeypatch.setattr(cost_editor, "load_editor_data", fake_load)
+    async with authenticated_client(session, user=owner, shop=shop) as client:
+        saved = await client.put(
+            "/v1/demo/shopee/builder/products/9100/cost",
+            json={"variation_ids": ["501"], "unit_cost": 90_000},
+        )
+        assert saved.status_code == 200, saved.text
+    now = await shop_rules_svc.get_rules(session, shop.id)
+    assert now.sku_cost["9100:501"].value == 90_000
+    assert now.sku_cost["9100:501"].set_by == "seller"
+    assert now.sku_cost["9100:502"].value == 84_500
+
+
+@pytest.mark.asyncio
+@requires_postgres
+async def test_the_cost_editor_save_works_as_the_runtime_role_under_row_level_security():
+    """Prod holds no 'cost editor' version row on any shop: run the real save as ``juli_app``
+    with the shop context set (an owner connection is exempt from RLS and proves nothing)."""
+    from sqlalchemy import text
+
+    from juli_backend.database.tenant_context import with_shop_scope
+
+    engine = create_async_engine(async_database_url(database_url()))
+    try:
+        async with engine.connect() as conn:
+            outer = await conn.begin()
+            session = AsyncSession(bind=conn, expire_on_commit=False)
+            try:
+                owner, shop = await make_tenant(session, platform="shopee", kind="sample")
+                owner_id, shop_id = owner.id, shop.id
+                await session.flush()
+                await session.execute(text("SET LOCAL ROLE juli_app"))
+                async with with_shop_scope(session, shop_id, restore_role="juli_app"):
+                    out = await cost_editor.save_cost(
+                        session,
+                        shop_id,
+                        item_id="9100",
+                        variation_ids=["501"],
+                        unit=90_000,
+                        rows=BENTO,
+                        rules=ProfitRules(),
+                        user_id=owner_id,
+                    )
+                    assert out["saved"][0]["unit_cost"] == 90_000
+                    stored = await shop_rules_svc.get_rules(session, shop_id)
+                    assert stored.sku_cost["9100:501"].set_by == "seller"
+            finally:
+                await session.close()
+                await outer.rollback()
+    finally:
+        await engine.dispose()
