@@ -253,6 +253,80 @@ def test_export_stock_rows_read_the_edited_row(monkeypatch) -> None:
     assert seen == [(True, True)]
 
 
+def test_stock_tab_route_reads_the_edited_row(monkeypatch) -> None:
+    from datetime import UTC, datetime
+
+    from juli_backend.domains.stock_alert.api import demo_stock_alert as route
+    from juli_backend.domains.stock_alert.services import data, forecast, settings
+
+    seen: list[tuple[bool, bool]] = []
+
+    async def _load_settings(*_a: Any, **_k: Any) -> Any:
+        return object()
+
+    async def _load_states(*_a: Any, **_k: Any) -> Any:
+        seen.append((forecast.is_sale_day(MOVED_TO), forecast.is_sale_day(MOVED_FROM)))
+        raise _Stop
+
+    monkeypatch.setattr(settings, "load_settings", _load_settings)
+    monkeypatch.setattr(data, "load_states", _load_states)
+    monkeypatch.setattr(route, "_now", lambda: datetime(2026, 3, 20, tzinfo=UTC))
+
+    class _Shop:
+        id = uuid.uuid4()
+
+    async def scenario() -> None:
+        engine, factory = await _seeded_then_edited()
+        try:
+            async with factory() as session:
+                with pytest.raises(_Stop):
+                    await route.stock_list(shop=cast(Any, _Shop()), session=session)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+    assert seen == [(True, True)]
+
+
+def test_export_sku_rows_read_the_edited_row(monkeypatch) -> None:
+    from datetime import UTC, datetime
+
+    from juli_backend.domains.stock_alert.services import forecast
+    from juli_backend.services.exports import collect
+
+    seen: list[tuple[bool, bool]] = []
+
+    async def _load_states(*_a: Any, **_k: Any) -> Any:
+        seen.append((forecast.is_sale_day(MOVED_TO), forecast.is_sale_day(MOVED_FROM)))
+        return [], None
+
+    monkeypatch.setattr(collect.stock_data, "load_states", _load_states)
+
+    async def scenario() -> None:
+        engine, factory = await _seeded_then_edited()
+        try:
+            async with factory() as session:
+                await collect._stock_facts(session, uuid.uuid4(), datetime(2026, 3, 20, tzinfo=UTC))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+    assert seen == [(True, True)]
+
+
+def test_a_fresh_cache_makes_no_database_call() -> None:
+    """m1: within the refresh window ``refresh_or_base`` returns before it opens a savepoint."""
+    import time
+
+    calendar.install(calendar.EMPTY, read_at=time.monotonic())
+
+    class _NoDb:
+        def begin_nested(self) -> Any:
+            raise AssertionError("opened a savepoint on a fresh cache")
+
+    asyncio.run(calendar.refresh_or_base(cast(Any, _NoDb())))
+
+
 def test_failed_read_falls_back_to_the_base_rules_for_any_read_error(caplog) -> None:
     """One helper for every reader: a driver, OS or timeout error is logged, never raised."""
     from sqlalchemy.exc import OperationalError

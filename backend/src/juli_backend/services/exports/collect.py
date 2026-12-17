@@ -618,6 +618,7 @@ async def _stock_facts(
 ) -> tuple[dict[tuple[str, str], stock_data.SkuState], date]:
     """The stock alert's own facts of every variation (``stock_alert.data.load_states``: Kho hàng
     first, then sellable; its sell rate and its days-left walk), keyed (item id, model id)."""
+    await sale_calendar.refresh_or_base(session)  # R1-S1: an edited sale day reaches "Theo SKU"
     moment = now.astimezone(UTC).replace(tzinfo=None) if now.tzinfo else now
     today = stock_basis.local_day(moment)
     states, _catalog = await stock_data.load_states(session, shop_id, today, moment)

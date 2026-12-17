@@ -11,8 +11,9 @@ seller template shows and the profit reads until the seller says otherwise: "Com
 "combo" and "set" count - a "Bộ 2 màu" or a size such as "30cm" is not a pack.
 
 ``line_pack_count`` (R0.B12) is the order-line profit reading only: it adds a bare "xN" and fills
-an empty variation name from the catalogue names of the line's variation SKU. The builder, the
-seller template and the unit-cost readers keep ``pack_count_from_name``.
+an empty variation name from the catalogue names of the line's variation SKU. The builder and
+the seller template keep ``pack_count_from_name``; the unit-cost readers use
+``pack_count_of_line_name``.
 """
 
 from __future__ import annotations

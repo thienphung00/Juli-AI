@@ -353,7 +353,11 @@ async def refresh_or_base(session: AsyncSession) -> None:
     """:func:`refresh` for a caller that must not fail over the calendar (Chat, the API reads
     and exports): a failed read leaves the rows read before (or the base rules) and logs
     ``sale_calendar_read_failed`` with the error type. The read runs in a savepoint, so the
-    caller's own transaction survives a failure."""
+    caller's own transaction survives a failure. A read within :data:`REFRESH_SECONDS` costs no
+    round trip (the window is checked before the savepoint opens)."""
+    read_at = _state["read_at"]
+    if isinstance(read_at, float) and time.monotonic() - read_at < REFRESH_SECONDS:
+        return
     try:
         async with session.begin_nested():
             await refresh(session)

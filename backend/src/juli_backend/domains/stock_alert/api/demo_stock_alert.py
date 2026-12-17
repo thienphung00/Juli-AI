@@ -39,6 +39,7 @@ from juli_backend.domains.stock_alert.services import (
     unsubscribe,
 )
 from juli_backend.domains.stock_alert.services import stock_basis as sb
+from juli_backend.facts import calendar as sale_calendar
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +95,7 @@ async def stock_list(
     conf = await settings.load_settings(session, shop_id)
     now = _now()
     today = sb.local_day(now)
+    await sale_calendar.refresh_or_base(session)  # R1-S1: an edited sale day reaches this read
     states, _ = await data.load_states(session, shop_id, today, now)
     stored = await settings.tracking_rows(session, shop_id)
     rows = []
