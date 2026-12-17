@@ -181,7 +181,19 @@ def reference_from_rows(
     # order lines under the sales rule, and a stored line_orders that differs from the recount
     # is stale (a day built before the lines last changed).
     recounted = shop_platform == "tiktok" and p_days == 0 and recount is not None
-    stale = recounted and stored_orders is not None and stored_orders != recount
+    # LC step 1 (D489): like for like. The stored line_orders is built from the sale lines (paid and
+    # NOT cancelled, counts_in_product_sales), so it is compared with that recount, never with the
+    # headline recount that keeps paid-then-cancelled orders. And a day is only stale when a line
+    # was written after its built_at (otherwise the gap is a basis difference, not an old build).
+    sale_recount = _d(daily.get("recount_sale_orders"))
+    lines_after_build = int(daily.get("lines_after_build") or 0)
+    stale = (
+        recounted
+        and stored_orders is not None
+        and sale_recount is not None
+        and stored_orders != sale_recount
+        and lines_after_build > 0
+    )
     per_day = (
         partial
         and daily.get("missing_line_days") is not None
@@ -213,9 +225,15 @@ def reference_from_rows(
         "platform_days": p_days,
         "daily_days": int(daily.get("days") or 0),
         "window_days": wd,
-        "fallback": (daily.get("rule_basis") in ("mixed", "lines"))
-        if rule
-        else ((lines_stand_in or per_day) and partial),
+        # D490: for a TikTok shop (no Seller Centre totals) the paid order lines ARE the headline
+        # basis, so they never "stand in": GMV / đơn / AOV compare as OK, not FALLBACK
+        "fallback": False
+        if recounted
+        else (
+            (daily.get("rule_basis") in ("mixed", "lines"))
+            if rule
+            else ((lines_stand_in or per_day) and partial)
+        ),
         "gmv_rule_basis": daily.get("rule_basis"),
         "per_day_fallback": per_day,
         "lines_basis": recounted,
@@ -223,6 +241,8 @@ def reference_from_rows(
         "stale_lines": stale,
         "stored_line_orders": stored_orders,
         "recount_orders": recount,
+        "recount_sale_orders": sale_recount,
+        "lines_after_build": lines_after_build,
         "tolerated_orders": tolerated,
         "profit": None,
         "margin_gross": None,
@@ -372,12 +392,12 @@ def likely_cause(
         if ref.get("stale_lines") and metric in ("orders", "gmv", "aov"):
             return (
                 f"stale: stored line_orders {ref['stored_line_orders']} != recount "
-                f"{ref['recount_orders']} of the order lines (a day built before its lines "
-                "changed: rebuild_outdated)"
+                f"{ref['recount_sale_orders']} of the sale lines ({ref['lines_after_build']} "
+                "lines written after the day was built: rebuild_outdated)"
             )
         if ref.get("lines_basis"):
             return (
-                "basis: TikTok headline = analytics, stored basis = paid order lines; the gap "
+                "basis: platform day figure (TikTok analytics) vs paid order lines; the gap "
                 f"exceeds the {ref.get('tolerated_orders')} orders the definitions explain "
                 "(cancelled before payment, day boundary)"
             )
@@ -681,6 +701,10 @@ async def sql_rows(session: Any, shop: uuid.UUID, platform: str, win: Window) ->
                     "select count(distinct order_ref) filter (where paid_at is not null and "
                     "qty > 0 and (status is null or status not in "
                     "('returned','refunded_accepted','refunded_not_received'))) recount_orders, "
+                    "count(distinct order_ref) filter (where paid_at is not null and "
+                    "qty > 0 and status is distinct from 'cancelled' and (status is null or "
+                    "status not in ('returned','refunded_accepted','refunded_not_received'))) "
+                    "recount_sale_orders, "
                     "count(distinct order_ref) filter (where paid_at is null and "
                     "status = 'cancelled') cancelled_unpaid_orders "
                     "from order_lines where shop_id=:s and platform=:p and day between :a and :b"
@@ -691,8 +715,24 @@ async def sql_rows(session: Any, shop: uuid.UUID, platform: str, win: Window) ->
         .mappings()
         .one()
     )
+    # LC step 1: lines written after their day was built (the only honest "stale")
+    after = (
+        (
+            await session.execute(
+                text(
+                    "select count(*) lines_after_build from order_lines ol join "
+                    "shop_metrics_daily m on m.shop_id = ol.shop_id and m.day = ol.day and "
+                    "m.order_type='confirmed' where ol.shop_id=:s and ol.platform=:p and "
+                    "ol.day between :a and :b and ol.updated_at > m.built_at"
+                ),
+                {**p, "p": platform},
+            )
+        )
+        .mappings()
+        .one()
+    )
     rule = await gmv_rule_rows(session, shop, platform, win)
-    return dict(plat), {**dict(daily), **dict(recount), **dict(missing), **rule}
+    return dict(plat), {**dict(daily), **dict(recount), **dict(missing), **dict(after), **rule}
 
 
 async def gmv_rule_rows(session: Any, shop: uuid.UUID, platform: str, win: Window) -> dict:
@@ -726,10 +766,12 @@ async def gmv_rule_rows(session: Any, shop: uuid.UUID, platform: str, win: Windo
     ol_rows = (
         await session.execute(
             text(
-                "select day, sum(deal_price * qty) filter (where status is null or status not in "
-                "('returned','refunded_accepted','refunded_not_received')) gmv, "
-                "count(distinct order_ref) filter (where status is null or status not in "
-                "('returned','refunded_accepted','refunded_not_received')) orders "
+                "select day, sum(deal_price * qty) filter (where paid_at is not null and qty > 0 "
+                "and (status is null or status not in "
+                "('returned','refunded_accepted','refunded_not_received'))) gmv, "
+                "count(distinct order_ref) filter (where paid_at is not null and qty > 0 "
+                "and (status is null or status not in "
+                "('returned','refunded_accepted','refunded_not_received'))) orders "
                 "from order_lines where shop_id=:s and platform=:p and day between :a and :b "
                 "group by day"
             ),
