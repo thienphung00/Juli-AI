@@ -35,16 +35,21 @@ L1: imports only ``core``, ``models``, ``repositories``, ``database`` (D459).
 from __future__ import annotations
 
 import functools
+import logging
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.ops_access import ops_role
 from juli_backend.models.sale_calendar import SALE_CALENDAR_PLATFORMS, SaleCalendarEntry
+
+logger = logging.getLogger(__name__)
 
 #: the platform every caller passed before the platform was wired (D487 Q-B)
 DEFAULT_PLATFORM = "shopee"
@@ -340,6 +345,31 @@ async def refresh(
     return snapshot
 
 
+#: what a failed calendar read can raise (the DB driver, or the connect itself)
+_READ_ERRORS = (SQLAlchemyError, OSError, TimeoutError)
+
+
+async def refresh_or_base(session: AsyncSession) -> None:
+    """:func:`refresh` for a caller that must not fail over the calendar (Chat, the API reads
+    and exports): a failed read leaves the rows read before (or the base rules) and logs
+    ``sale_calendar_read_failed`` with the error type. The read runs in a savepoint, so the
+    caller's own transaction survives a failure."""
+    try:
+        async with session.begin_nested():
+            await refresh(session)
+    except _READ_ERRORS as exc:
+        logger.warning("sale_calendar_read_failed", extra={"error_type": type(exc).__name__})
+
+
+async def refresh_or_base_from(factory: Callable[[], Any]) -> None:
+    """:func:`refresh_or_base` on a session of its own (``factory`` = a session factory)."""
+    try:
+        async with factory() as session:
+            await refresh(session)
+    except _READ_ERRORS as exc:
+        logger.warning("sale_calendar_read_failed", extra={"error_type": type(exc).__name__})
+
+
 async def ensure_base_rows(session: AsyncSession, years: Iterable[int]) -> int:
     """Seed the base rows of each (platform, year, kind) that has no row yet, as ``juli_ops``.
 
@@ -399,6 +429,8 @@ __all__ = [
     "is_sale_day",
     "load",
     "refresh",
+    "refresh_or_base",
+    "refresh_or_base_from",
     "reset",
     "sale_days",
 ]

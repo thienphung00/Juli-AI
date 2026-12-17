@@ -1,7 +1,9 @@
 """R1-S1 (D470, R1.S6): an edited ``sale_calendar`` row reaches all three callers, no deploy.
 
 Each caller reads the table once per run (``facts.calendar.refresh``): Chat per ask (within the
-refresh window), the diagnosis build and the stock-alert job on every run (``force``). The
+refresh window), the diagnosis build and the stock-alert job on every run (``force``), the
+plan-stock route and the Kế hoạch export through ``refresh_or_base`` (the lifecycle sweep reads no
+sale day). The
 seeded rows equal the base rules (the golden table holds with them loaded); the owner moves the
 March payday from the 25th to the 24th, and each caller's next run answers the 24th. Synthetic
 data only (SQLite)."""
@@ -187,3 +189,86 @@ def test_stock_alert_job_reads_the_edited_row(monkeypatch) -> None:
     # the 24th is a sale day; the 26th is no longer the spill day of a 25th
     assert seen == [(True, False)]
     assert (summary.shops, summary.failed) == (1, 1)  # _Stop counted as the shop's failure
+
+
+def test_plan_stock_route_reads_the_edited_row(monkeypatch) -> None:
+    from juli_backend.api.routes import demo_shopee_reco_plan as route
+    from juli_backend.domains.stock_alert.services import forecast
+    from juli_backend.services.stock_alert import restock
+
+    seen: list[tuple[bool, bool]] = []
+
+    async def _plan_stock(*_a: Any, **_k: Any) -> Any:
+        seen.append((forecast.is_sale_day(MOVED_TO), forecast.is_sale_day(MOVED_FROM)))
+        return {"ok": True}
+
+    monkeypatch.setattr(restock, "plan_stock", _plan_stock)
+
+    class _Shop:
+        id = uuid.uuid4()
+
+    async def scenario() -> None:
+        engine, factory = await _seeded_then_edited()
+        try:
+            async with factory() as session:
+                await route.get_plan_stock(shop=_Shop(), session=session)  # type: ignore[arg-type]
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+    assert seen == [(True, True)]  # the 24th (moved) and the 25th (spill day) both count
+
+
+def test_export_stock_rows_read_the_edited_row(monkeypatch) -> None:
+    from datetime import UTC, datetime
+
+    from juli_backend.domains.stock_alert.services import forecast
+    from juli_backend.services.exports import collect
+    from juli_backend.services.stock_alert import restock
+
+    seen: list[tuple[bool, bool]] = []
+
+    async def _shop_needs(*_a: Any, **_k: Any) -> Any:
+        seen.append((forecast.is_sale_day(MOVED_TO), forecast.is_sale_day(MOVED_FROM)))
+        raise _Stop
+
+    monkeypatch.setattr(restock, "shop_needs", _shop_needs)
+
+    async def scenario() -> None:
+        engine, factory = await _seeded_then_edited()
+        try:
+            async with factory() as session:
+                with pytest.raises(_Stop):
+                    await collect.stock_rows_of(
+                        session,
+                        uuid.uuid4(),
+                        shop="s",
+                        platform="shopee",
+                        now=datetime(2026, 3, 20, tzinfo=UTC),
+                    )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+    assert seen == [(True, True)]
+
+
+def test_failed_read_falls_back_to_the_base_rules_for_any_read_error(caplog) -> None:
+    """One helper for every reader: a driver, OS or timeout error is logged, never raised."""
+    from sqlalchemy.exc import OperationalError
+
+    class _Fails:
+        def __init__(self, exc: BaseException) -> None:
+            self.exc = exc
+
+        async def __aenter__(self) -> Any:
+            raise self.exc
+
+        async def __aexit__(self, *_a: Any) -> None:
+            return None
+
+    for exc in (OperationalError("SELECT", {}, Exception("x")), OSError("down"), TimeoutError()):
+        asyncio.run(calendar.refresh_or_base_from(lambda e=exc: _Fails(e)))  # type: ignore[misc]
+    types = [r.error_type for r in caplog.records if r.getMessage() == "sale_calendar_read_failed"]
+    assert types == ["OperationalError", "OSError", "TimeoutError"]
+    assert calendar.current() is calendar.EMPTY

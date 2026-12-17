@@ -18,8 +18,6 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy.exc import SQLAlchemyError
-
 from juli_backend.facts import calendar as sale_calendar
 from juli_backend.services.analytics_agent import (
     advisor,
@@ -387,11 +385,7 @@ async def _refresh_sale_calendar(read_session_factory: SessionFactory | None) ->
     fails over the calendar; the error type is logged."""
     if read_session_factory is None:
         return
-    try:
-        async with read_session_factory() as session:
-            await sale_calendar.refresh(session)
-    except SQLAlchemyError as exc:
-        logger.warning("sale_calendar_read_failed", extra={"error_type": type(exc).__name__})
+    await sale_calendar.refresh_or_base_from(read_session_factory)
 
 
 async def run(
