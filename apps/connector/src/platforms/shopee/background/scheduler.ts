@@ -71,6 +71,7 @@ import {
   READER_DATASETS,
   READER_IDS,
   READER_RELOAD_ONCE,
+  PASSWORD_MODAL_WAIT_MS,
   READER_JOB_TIMEOUT_MS,
   READER_LOAD_GRACE_MS,
   READER_PAGE_GAP_JITTER_MS,
@@ -1399,7 +1400,8 @@ export class ReaderScheduler {
               : jobId && READER_RELOAD_ONCE.includes(jobId) && !current.reopened
                 ? READER_CAPTURE_JOB_TIMEOUT_MS
                 : READER_JOB_TIMEOUT_MS;
-      if (now - current.openedAt > limit) {
+      // Q169: a page waiting on the seller's password confirmation gets that wait on top
+      if (now - current.openedAt > limit + (current.waiting ? PASSWORD_MODAL_WAIT_MS : 0)) {
         if (jobId === "ads" && !current.reopened) return this.retryAds(sched, run);
         // 0.3.29 (F4.6): a page that captures its own request gets one more page load (navigation only) in this run
         const again = await this.reloadJob(sched, run);
@@ -2073,6 +2075,22 @@ export class ReaderScheduler {
   }
 
   /** A page hook's answer for the job it was sent. True when the tab is the scheduler's own. */
+  /**
+   * R0-password-modal-wait (Q169): the page hook waits on Seller Centre's password re-check modal
+   * (the seller types it in the open tab; the Connector never does). Noted on the current page so
+   * its timeout grows by the wait and the popup asks the seller. Another tab's note is ignored.
+   */
+  onWaiting(tabId: number, message: { reason?: unknown }): Promise<boolean> {
+    return this.exclusive(async () => {
+      const { sched } = await this.load();
+      const run = sched.run;
+      if (!run?.current || run.current.tabId !== tabId || message.reason !== "password_modal") return false;
+      run.current = { ...run.current, waiting: { reason: "password_modal", at: this.deps.now() } };
+      await this.save(sched);
+      return true;
+    });
+  }
+
   onResult(tabId: number, message: { job?: unknown; status?: unknown; detail?: unknown; responses?: unknown }): Promise<boolean> {
     return this.exclusive(async () => {
       const { state, sched } = await this.load();

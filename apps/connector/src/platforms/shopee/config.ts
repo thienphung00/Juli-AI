@@ -312,6 +312,12 @@ export const READER_LOAD_GRACE_MS = 25_000;
 /** How long the page hook waits for the page's own first call (session, request template). */
 export const READER_TEMPLATE_WAIT_MS = 40_000;
 export const READER_POLL_MS = 500;
+/**
+ * R0-password-modal-wait (Q169, owner 2026-12-17): on Seller Centre's password re-check modal a
+ * reader waits this long (looking only: never typed into or clicked) for the seller to confirm in
+ * the open tab, then reads on in the same run; the scheduler adds it to the page's timeout.
+ */
+export const PASSWORD_MODAL_WAIT_MS = 3 * 60_000;
 /** Cool-downs after a stop: a CAPTCHA is left alone for days; a login wall is retried sooner. */
 export const READER_BLOCK_CAPTCHA_MS = 72 * 3_600_000;
 export const READER_BLOCK_LOGIN_MS = 6 * 3_600_000;

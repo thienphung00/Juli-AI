@@ -4,6 +4,7 @@
 // (blocked_password_recheck:password_modal). The clock is the harness's own (fake) clock.
 import { describe, expect, it } from "vitest";
 import { PASSWORD_MODAL_WAIT_MS } from "../src/platforms/shopee/config";
+import { isPageMessage } from "../src/platforms/shopee/content/messages";
 import { runLine } from "../src/platforms/shopee/popup/guide";
 import {
   type FetchedReaderResponse,
@@ -77,5 +78,11 @@ describe("R0-password-modal-wait: a bounded wait on the password re-check", () =
       run: { day: "2026-12-17", startedAt: NOW, index: 0, jobs: [{ id: "shop_totals" }], outcomes: {}, current: { tabId: 1, openedAt: NOW, waiting: { reason: "password_modal", at: NOW } } },
     } as unknown as ReaderSchedule;
     expect(runLine(readers, NOW)).toMatch(/mật khẩu Shopee.*tab Seller Centre/);
+  });
+
+  it("the page's wait note reaches the content script (a known message kind)", () => {
+    const self = {};
+    const event = { source: self, origin: SC, data: { channel: "c", kind: "reader-waiting", reason: "password_modal" } };
+    expect(isPageMessage(event, self, SC, "c")).toBe(true);
   });
 });
