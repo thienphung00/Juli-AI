@@ -5,6 +5,7 @@ import {
   FILL_REQUEST_RESERVE,
   READER_BLOCK_CAPTCHA_MS,
   READER_BLOCK_LOGIN_MS,
+  PASSWORD_MODAL_WAIT_MS,
   READER_JOB_TIMEOUT_MS,
   READER_LOAD_GRACE_MS,
   READER_PAGE_GAP_JITTER_MS,
@@ -585,6 +586,28 @@ describe("timeouts and closed tabs", () => {
     expect(ctx.tabs.closed).toEqual([tab.id]);
     expect((await ctx.read())?.run?.outcomes.products).toBe("timeout");
     expect((await ctx.read())?.blocked).toBeUndefined();
+  });
+
+  it("R0-password-modal-wait: a page waiting on the password modal gets the wait on top of its cap", async () => {
+    const ctx = setup();
+    await ctx.scheduler.tick();
+    const tab = ctx.tabs.current;
+    await ctx.scheduler.onTabReady(tab.id, tab.url);
+    await ctx.scheduler.onWaiting(tab.id, { reason: "password_modal" });
+    expect((await ctx.read())?.run?.current?.waiting).toMatchObject({ reason: "password_modal" });
+    ctx.clock.now += READER_JOB_TIMEOUT_MS + 1000;
+    expect(await ctx.scheduler.tick()).toBe("waiting");
+    ctx.clock.now += PASSWORD_MODAL_WAIT_MS;
+    expect(await ctx.scheduler.tick()).toBe("timeout");
+  });
+
+  it("R0-password-modal-wait: a wait note from another tab changes nothing", async () => {
+    const ctx = setup();
+    await ctx.scheduler.tick();
+    const tab = ctx.tabs.current;
+    await ctx.scheduler.onTabReady(tab.id, tab.url);
+    await ctx.scheduler.onWaiting(tab.id + 99, { reason: "password_modal" });
+    expect((await ctx.read())?.run?.current?.waiting).toBeUndefined();
   });
 
   it("the seller closing the tab moves on without blocking", async () => {
