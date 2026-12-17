@@ -6,8 +6,9 @@ the refund cost rule, no tax). For a shop whose daily analytics rows
 (``analytics_performance_intervals``) cover the day, :func:`overlay` then writes TikTok's own
 numbers on those rows:
 
-- headline GMV / đơn / units = the day's shop-grain analytics row (an order with two products is
-  one đơn); views / clicks = the products' A-34 totals; ``complete`` True, sources ``analytics``;
+- headline GMV / đơn / AOV stay the order-line figures (D490: paid lines, a paid-then-cancelled
+  order kept on its placed day, the same rule as Shopee); units = the day's shop-grain analytics
+  row; views / clicks = the products' A-34 totals; ``complete`` True, sources ``analytics``;
 - product rows = each product's A-34 total, with the order lines' line figures; the residual row
   holds the gap to the shop total;
 - source rows (decision #7) from the A-34 channel blocks the poll keeps (``A34_BLOCKS``), read
@@ -346,12 +347,12 @@ def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date
     """Put the day's analytics on its order-line ``DayRows`` (pure; see the module docstring)."""
     from juli_backend.services.shopee_analytics.materialize import DayRows
 
-    gmv, orders = analytics.gmv, analytics.orders
+    # D490 (option A): the headline GMV / đơn / AOV stay the order-line figures the builder
+    # already wrote (paid lines, a paid-then-cancelled order kept on its placed day: the one
+    # Shopee rule); the analytics day only supplies units, views, clicks and the product figures.
+    gmv, orders = rows.shop["gmv"], rows.shop["orders"]
     shop = dict(rows.shop)
     shop.update(
-        gmv=gmv,
-        orders=orders,
-        aov=_stored_aov(gmv, orders),
         units=analytics.units,
         views=analytics.views,
         product_clicks=analytics.clicks,
@@ -360,8 +361,6 @@ def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date
     shop["detail"] = {**shop["detail"], SHOP_TAB_ORDERS_KNOWN_KEY: False}
     shop["sources"] = {
         **shop["sources"],
-        "gmv": ROW_SOURCE,
-        "orders": ROW_SOURCE,
         "views": ROW_SOURCE,
         "product_clicks": ROW_SOURCE,
     }

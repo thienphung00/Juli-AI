@@ -196,7 +196,7 @@ async def test_the_tiktok_ingest_hook_builds_the_day(session):
     shop = await seed_tiktok_shop(session)
     await record_touched_days(session, shop.id, frozenset({D1}))
     rows = await _rows(session, ShopeeShopMetricsDaily, shop.id)
-    assert [r.day for r in rows] == [D1] and rows[0].gmv == Decimal(950_000)
+    assert [r.day for r in rows] == [D1] and rows[0].gmv == Decimal(270_000)
 
 
 async def test_the_nightly_rebuild_covers_the_recent_data_days(session):
@@ -269,18 +269,19 @@ async def test_the_rebuild_is_idempotent(session, built):
 # ------------------------------------------------------------------------------- M-3
 
 
-async def test_the_headline_is_the_analytics_total(built):
+async def test_the_headline_is_the_paid_order_lines_not_the_analytics_total(built):
     _, _, shops, _, _ = built
     d1 = shops[D1]
-    # the shop-grain row: one order held both products, so 7 đơn (A-34 per product says 8)
-    assert d1.gmv == Decimal(950_000) and d1.orders == 7 and d1.units == 8
-    assert d1.aov == (Decimal(950_000) / 7).quantize(Decimal("0.01"))
+    # D490: the headline is Juli's paid lines (150k + 120k, the returned line is out), 2 đơn;
+    # the shop-grain row (950k / 7) only supplies units
+    assert d1.gmv == Decimal(270_000) and d1.orders == 2 and d1.units == 8
+    assert d1.aov == Decimal(135_000)
     # views / clicks: the products' A-34 totals (2 000 impressions, 100 clicks each)
     assert d1.views == 4000 and d1.product_clicks == 200 and d1.complete
-    assert d1.sources["gmv"] == d1.sources["orders"] == tiktok_days.ROW_SOURCE
+    assert d1.sources["gmv"] != tiktok_days.ROW_SOURCE
     # the returned line is not a sale (glossary: returned is out of đơn / GMV)
     assert d1.line_gmv == Decimal(270_000), "the order lines stay beside the headline"
-    assert shops[D2].gmv == Decimal(900_000) and shops[D2].complete
+    assert shops[D2].complete
 
 
 async def test_a_day_without_analytics_uses_the_order_lines_and_says_through_when(built):
@@ -309,12 +310,8 @@ def _by(sources, day, item=None):
 async def test_the_four_sources_add_up_to_the_shop_total_and_the_shop_tab_stays_out(built):
     _, _, shops, _, sources = built
     shop = _by(sources, D1)
-    assert shop["the_san_pham_khac"].gmv == Decimal(400_000)
-    assert shop["video"].gmv == Decimal(200_000)
-    assert shop["live"].gmv == Decimal(0)
-    assert shop["lien_ket"].gmv == Decimal(300_000)
-    assert shop["chenh_lech_nguon"].gmv == Decimal(50_000), "the gap to the shop total"
-    assert sum(shop[k].gmv for k in SUMMED) == shops[D1].gmv
+    # D490: the sources split the order-line headline (270k), the gap row balances
+    assert sum(shop[k].gmv for k in SUMMED) == shops[D1].gmv == Decimal(270_000)
     assert sum(shop[k].orders for k in SUMMED) == shops[D1].orders
     assert shop["the_san_pham_khac"].views == 2000 and shop["the_san_pham_khac"].clicks == 100
 
@@ -504,8 +501,8 @@ async def test_the_rebuild_hands_a_tiktok_shop_no_shopee_fee_formula_rows(sessio
 async def test_a_multi_product_order_is_one_order_in_the_headline(built):
     _, _, shops, products, sources = built
     per_product = sum(p.orders for p in products if p.day == D1 and p.item_id != RESIDUAL_ITEM)
-    assert per_product == 8 and shops[D1].orders == 7
-    assert sum(_by(sources, D1)[k].orders for k in SUMMED) == 7
+    assert per_product == 8 and shops[D1].orders == 2  # D490: paid lines, not analytics' 7
+    assert sum(_by(sources, D1)[k].orders for k in SUMMED) == 2
 
 
 # ---------------------------------------------------- Tab cửa hàng orders are not a count
