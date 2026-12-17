@@ -461,7 +461,11 @@ export const FRESH_LANE_CAPS: Readonly<Partial<Record<ReaderId, number>>> = {
 export const FRESH_LANE_AFFILIATE_CAP = 100;
 /** The page-load charge of one catch-up job (the core's READER_PAGE_LOAD_COST, repeated here so the plan is pure). */
 export const READER_PAGE_LOAD_COST_CATCHUP_TAB = 10;
-/** Standby takeover (contract 2.4): the standby asks again at this GMT+7 minute of the day (09:30). */
+/**
+ * Standby takeover (contract 2.4): the standby asks again at this GMT+7 minute of the day (09:30). The backend hands the day
+ * over sooner when the primary has been silent for 3 h (D401 / Q110: read_day_claims.PRIMARY_HANDOFF, read_lease.READ_LEASE_SILENT);
+ * 48 h of silence stays the fallback. The Connector only obeys the role and `skip_reads` it is given.
+ */
 export const STANDBY_TAKEOVER_MINUTE_GMT7 = 9 * 60 + 30;
 /** Main pass (contract 9): not before 06:35 GMT+7 plus 0-25 minutes of jitter. */
 export const MAIN_PASS_MINUTE_GMT7 = 6 * 60 + 35;
