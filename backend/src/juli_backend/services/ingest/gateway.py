@@ -368,9 +368,10 @@ def validate_rows(spec: DatasetSpec, body: IngestBody, now: datetime) -> list[Da
         and not (spec.name in PROGRAMME_SNAPSHOT_DATASETS and _no_numbers(body.rows))
     ):
         raise IngestRejected("order_type_required")
-    if not spec.has_order_type and _posted_order_type(spec.name, body.order_type) is not None:
+    posted_order_type = _posted_order_type(spec.name, body.order_type)
+    if not spec.has_order_type and posted_order_type is not None:
         raise IngestRejected("order_type_not_allowed")
-    if spec.name in ADS_ONLY_DATASETS and body.order_type == "confirmed":
+    if spec.name in ADS_ONLY_DATASETS and posted_order_type == "confirmed":
         # D-2: the ads reports count placed (or paid) orders; a "confirmed" label would let
         # their figures into confirmed totals.
         raise IngestRejected("ads_order_type_confirmed")
