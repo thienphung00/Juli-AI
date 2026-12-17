@@ -58,7 +58,7 @@ import {
   voucherPerformanceParams,
 } from "./promotion-map";
 import { trimReturnList } from "./return-map";
-import { cardOrdersWithoutSku, incomeNotFinal, type PageItem, pageIncomeFinal, plainLabel, trimOrderCards, trimOrderDetail, trimOrderIndex, PAGE_LINES_GIVEN_UP, withPageSkus, withUnresolvedSkus } from "./orders-map";
+import { cardOrdersWithoutSku, incomeNotFinal, type PageItem, pageIncomeFinal, pageStatesNoSku, plainLabel, trimOrderCards, trimOrderDetail, trimOrderIndex, PAGE_LINES_GIVEN_UP, withPageSkus, withUnresolvedSkus } from "./orders-map";
 import type { Pacer } from "./runner";
 import { itemRowsIn } from "./map";
 import { buildBackfillDayPlan } from "./sync";
@@ -1805,7 +1805,9 @@ function readOrderPage(
     const matched = withPageSkus(stored, env.orderPageItems?.() ?? []);
     // 0.3.32: the last allowed read (PAGE_FIX_MAX_FAILS) that still cannot match posts the lines
     // without a SKU (never a made-up one): the order is not read again for them
-    const fixed = matched ?? (job.fixLast?.[0] ? withUnresolvedSkus(stored) : null);
+    // B10-shopee-order-income-unmatched: a line the page shows without a SKU is posted without one on this read
+    const pageItems = env.orderPageItems?.() ?? [];
+    const fixed = matched ?? (job.fixLast?.[0] || pageStatesNoSku(stored, pageItems) ? withUnresolvedSkus(stored) : null);
     if (fixed) collected.push({ endpoint: "order_detail", url: `${env.origin}${READER_PAGES.order_income.path}${opened}`, status: 200, body: fixed, capturedAt: at, source: "page", orderId: opened, ...sn });
     note = matched ? undefined : fixed ? PAGE_LINES_GIVEN_UP : linesMissNote(env.orderPageItems?.() ?? [], stored);
   }
@@ -1884,7 +1886,7 @@ async function readOrderIncome(
     // the page's product lines match its answer (same wait), so a half-drawn page is not "unmatched".
     const incomeReady = () => job.incomeFor?.[0] === false || pageIncomeFinal(env.orderPageIncome?.() ?? []);
     const stored = job.fixBodies?.[0];
-    const linesReady = () => !stored || withPageSkus(stored, env.orderPageItems?.() ?? []) !== null;
+    const linesReady = () => !stored || withPageSkus(stored, env.orderPageItems?.() ?? []) !== null || pageStatesNoSku(stored, env.orderPageItems?.() ?? []);
     if (!(incomeReady() && linesReady())) await env.waitFor(() => incomeReady() && linesReady(), PAGE_INCOME_WAIT_MS);
     return readOrderPage(env, ids, collected, sns, job);
   }
