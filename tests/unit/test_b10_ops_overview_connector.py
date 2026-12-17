@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from juli_backend.models.ingest import IngestToken
 from juli_backend.models.ops import OpsShopDailySummary
@@ -28,7 +28,9 @@ from juli_backend.services.ops import overview
 from juli_backend.services.shopee_analytics import nightly
 from tests.support.builders import make_shop, make_user
 
-NOW = datetime(2026, 12, 17, 6, 0)
+NOW = datetime(2026, 12, 17, 6, 0)  # naive UTC, as stored
+#: what callers pass (``overview._naive_utc`` reads a naive value as local time)
+AT = NOW.replace(tzinfo=UTC)
 
 
 async def _shopee_shop(session):
@@ -57,9 +59,9 @@ async def _token(session, shop_id, *, revoked: bool = False, expired: bool = Fal
 
 
 async def _row(session, shop_id) -> dict:
-    await overview.refresh_shop_summary(session, shop_id, now=NOW)
+    await overview.refresh_shop_summary(session, shop_id, now=AT)
     await session.flush()
-    data = await overview.build_overview(session, now=NOW)
+    data = await overview.build_overview(session, now=AT)
     return {r["shop_id"]: r for r in data["shops"]}[str(shop_id)]
 
 
@@ -124,9 +126,9 @@ async def test_a_disconnected_shops_old_summary_does_not_set_the_header(session)
         )
     )
     await session.flush()
-    await overview.refresh_shop_summary(session, connected.id, now=NOW)
+    await overview.refresh_shop_summary(session, connected.id, now=AT)
     await session.flush()
-    data = await overview.build_overview(session, now=NOW)
+    data = await overview.build_overview(session, now=AT)
     assert data["generated_at"] == NOW.isoformat()
 
 
@@ -139,7 +141,7 @@ async def test_the_header_falls_back_to_all_shops_when_none_is_connected(session
         )
     )
     await session.flush()
-    data = await overview.build_overview(session, now=NOW)
+    data = await overview.build_overview(session, now=AT)
     assert data["generated_at"] == old.isoformat()
 
 
