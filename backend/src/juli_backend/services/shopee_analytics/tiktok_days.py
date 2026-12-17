@@ -350,7 +350,12 @@ def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date
     # D490 (option A): the headline GMV / đơn / AOV stay the order-line figures the builder
     # already wrote (paid lines, a paid-then-cancelled order kept on its placed day: the one
     # Shopee rule); the analytics day only supplies units, views, clicks and the product figures.
-    gmv, orders = rows.shop["gmv"], rows.shop["orders"]
+    # A day the order lines do not cover (no line, outside the order sync's span: Shopee's
+    # ``gmv_window`` unknown day) has a NULL headline; analytics being active does not cover it.
+    # The source / residual rows (NOT NULL columns) then carry 0 and no channel split.
+    unknown = rows.shop["gmv"] is None
+    gmv = ZERO if unknown else rows.shop["gmv"]
+    orders = 0 if rows.shop["orders"] is None else rows.shop["orders"]
     shop = dict(rows.shop)
     shop.update(
         units=analytics.units,
@@ -398,7 +403,7 @@ def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date
     products.append({**residual, "gmv": gap, "source": ROW_SOURCE})
     shop_profit = None if shop["detail"].get("profit_partial") else shop["profit"]
     channels = {key: analytics.channel_sum(key) for key in (*SUM_SOURCES, SHOP_TAB_SOURCE)}
-    has_blocks = any(v is not None for v in channels.values())
+    has_blocks = not unknown and any(v is not None for v in channels.values())
     sources = _scope_sources(
         channels if has_blocks else None,
         gmv=gmv,

@@ -174,3 +174,42 @@ async def test_the_residual_product_row_is_never_negative(session):
         )
     ).scalars()
     assert all(r.gmv >= 0 and r.orders >= 0 for r in srcs)
+
+
+async def _span_seed(session):
+    """Lines on DAY and DAY+3 (the order sync's span is DAY..DAY+3); analytics on DAY+1 (inside
+    the span, no line: a stated 0) and on DAY+6 (after the last line: not covered, unknown)."""
+    shop = await make_shop(session, await make_user(session), platform="tiktok")
+    sid = shop.id
+    session.add_all(
+        [_line(sid, 1, DAY, "p1", deal=100_000), _line(sid, 2, DAY + timedelta(days=3), "p1")]
+    )
+    await _shop_grain(session, sid, DAY + timedelta(days=1), gmv=7_000_000, orders=30, items=33)
+    await _shop_grain(session, sid, DAY + timedelta(days=6), gmv=8_000_000, orders=35, items=38)
+    await session.flush()
+    return shop
+
+
+async def test_a_covered_day_with_no_paid_line_is_a_stated_zero(session):
+    """Shopee's rule: inside the order sync's span a day without a line is 0, whatever the
+    analytics say."""
+    shop = await _span_seed(session)
+    await materialize.rebuild_days(session, shop.id, [DAY + timedelta(days=1)])
+    d = (await _days(session, shop.id))[DAY + timedelta(days=1)]
+    assert (d.gmv, d.orders) == (Decimal(0), 0)
+    assert d.units == 33  # the traffic-side analytics fields are unchanged
+
+
+async def test_an_analytics_day_outside_the_order_span_is_unknown_not_zero(session):
+    """Analytics being active does not make a day covered: no line and past the span = unknown
+    (NULL), never 0 and never the analytics figure; and a window with such a day has no total."""
+    from juli_backend.services.metrics.gmv_window import DayFigure, gmv_window
+
+    shop = await _span_seed(session)
+    late = DAY + timedelta(days=6)
+    await materialize.rebuild_days(session, shop.id, [late])
+    d = (await _days(session, shop.id))[late]
+    assert d.gmv is None and d.orders is None
+    assert d.units == 38
+    window = gmv_window([DAY, late], {}, {DAY: DayFigure(Decimal(100_000), Decimal(1))}, [DAY])
+    assert window.gmv is None and window.missing_days == (late,)
