@@ -63,6 +63,12 @@ CHECKS: tuple[EnvCheck, ...] = (
         "agent writes go to the sandbox merchant only (expected until the owner turns it on)",
         truthy=_WRITE_TRUTHY,
     ),
+    # R0-tiktok-ads: the TikTok Business app (ads). Info, not required: without it the ads
+    # connect start answers 503 and the daily ads job has no grant to read; shops still sync.
+    EnvCheck("TIKTOK_BUSINESS_APP_ID", "info", "TikTok ads connect and the daily ads pull are off"),
+    EnvCheck(
+        "TIKTOK_BUSINESS_APP_SECRET", "info", "TikTok ads connect and the daily ads pull are off"
+    ),
 )
 
 

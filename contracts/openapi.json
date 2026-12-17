@@ -10794,6 +10794,50 @@
         "title": "TickBudget",
         "type": "object"
       },
+      "TikTokAdsStatusOut": {
+        "properties": {
+          "advertiser_count": {
+            "title": "Advertiser Count",
+            "type": "integer"
+          },
+          "connected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connected At"
+          },
+          "last_sync_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sync Day"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "advertiser_count",
+          "last_sync_day",
+          "connected_at"
+        ],
+        "title": "TikTokAdsStatusOut",
+        "type": "object"
+      },
       "TikTokBusinessAccountHolderCallbackResult": {
         "description": "Infrastructure-only account-holder callback response (no persisted tokens).",
         "properties": {
@@ -12452,7 +12496,7 @@
     },
     "/v1/auth/tiktok/business/callback": {
       "get": {
-        "description": "Accept TikTok Business advertiser OAuth redirect and exchange the code.\n\nTikTok appends ``auth_code`` to the advertiser redirect URL; ``code`` is accepted too.",
+        "description": "Accept the TikTok Business advertiser OAuth redirect and store the grant.\n\nTikTok appends ``auth_code`` to the advertiser redirect URL; ``code`` is accepted too. Order:\nverify the signed state (user + shop), check that user may still write that shop, and only\nthen exchange the code; store the grant and its links on that shop, commit, queue the\nbackfill.",
         "operationId": "tiktok_business_advertiser_oauth_callback_v1_auth_tiktok_business_callback_get",
         "parameters": [
           {
@@ -12534,8 +12578,19 @@
     },
     "/v1/auth/tiktok/business/start": {
       "get": {
-        "description": "The advertiser authorization URL for the signed-in seller (the user comes from the JWT\nonly; there is no user parameter). Answered as JSON so the browser's XHR can carry the bearer\ntoken and then navigate.",
+        "description": "The advertiser authorization URL for the signed-in seller and the shop in ``X-Shop-Id``\n(the user comes from the JWT only, the shop from the authorized header; a read-only shop is\nrefused with 403). Answered as JSON so the browser's XHR can carry the bearer token and then\nnavigate.",
         "operationId": "tiktok_business_advertiser_oauth_start_v1_auth_tiktok_business_start_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shop-id",
+            "required": true,
+            "schema": {
+              "title": "X-Shop-Id",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -12546,6 +12601,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -38751,6 +38816,70 @@
         ]
       }
     },
+    "/v1/ops/shops/{shop_id}/tiktok-ads": {
+      "get": {
+        "operationId": "ops_tiktok_ads_status_v1_ops_shops__shop_id__tiktok_ads_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shop_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Shop Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Cf-Access-Jwt-Assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TikTokAdsStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ops Tiktok Ads Status",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
     "/v1/ops/shops/{shop_id}/vat-rates": {
       "get": {
         "description": "F6.3: ``{\"default\": 8 | null, \"rates\": [{\"scope_ref\", \"value\"}]}`` (percent).",
@@ -41094,6 +41223,53 @@
         "summary": "Unsubscribe Member",
         "tags": [
           "stock-alert"
+        ]
+      }
+    },
+    "/v1/tiktok-ads/status": {
+      "get": {
+        "operationId": "tiktok_ads_status_v1_tiktok_ads_status_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shop-id",
+            "required": true,
+            "schema": {
+              "title": "X-Shop-Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TikTokAdsStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Tiktok Ads Status",
+        "tags": [
+          "tiktok-ads"
         ]
       }
     },

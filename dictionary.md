@@ -337,6 +337,31 @@ missing, draft per Design context, then add a keyed entry here in the same chang
 - VI: Không thể bắt đầu kết nối TikTok. Vui lòng thử lại.
 - Definition: Shown when `GET /v1/auth/tiktok/start` does not return an authorize URL (issue #1970) — the seller stays on the page with the control still usable. Never falls back to a hand-built TikTok URL: the authorize URL is only trustworthy with the server-signed state in it.
 
+**`auth.connect_tiktok_ads`**
+- EN: Connect TikTok ads
+- VI: Kết nối quảng cáo TikTok
+- Definition: R0-tiktok-ads (ADR-125): the seller's control beside `auth.connect_shop` that starts the TikTok Business advertiser handshake (`GET /v1/auth/tiktok/business/start`, a signed state naming the seller and the shop). Read-only: Juli only reads ad spend; it never changes a campaign.
+
+**`auth.connect_tiktok_ads.connected`**
+- EN: TikTok ads connected
+- VI: Đã kết nối quảng cáo TikTok
+- Definition: The control's resting label once `GET /v1/tiktok-ads/status` answers `connected`.
+
+**`auth.connect_tiktok_ads.reconnect`**
+- EN: Reconnect
+- VI: Kết nối lại
+- Definition: The control's label when the status is `needs_reauth` (TikTok rejected the token; owner Q153) or `error`; pressing it starts the same handshake again.
+
+**`auth.connect_tiktok_ads.failed`**
+- EN: Could not connect. Please try again.
+- VI: Chưa kết nối được. Vui lòng thử lại.
+- Definition: Shown when the start route returns no authorize URL; the control stays usable.
+
+**`ops.shop.tiktok_ads_status`**
+- EN: TikTok ads: Connected · Not connected · Needs reconnecting · Connection error
+- VI: Quảng cáo TikTok: Đã kết nối · Chưa kết nối · Cần kết nối lại · Lỗi kết nối
+- Definition: The Ops shop page's read-only line (no action) from `GET /v1/ops/shops/{id}/tiktok-ads`, followed by " · Đồng bộ gần nhất {day}" (EN: "· Last synced {day}") when a day is stored (D473).
+
 **`auth.trial_signup`**
 - EN: Try Juli free for 3 months
 - VI: Dùng thử Juli miễn phí 3 tháng

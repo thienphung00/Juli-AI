@@ -55,10 +55,19 @@ def account_holder_redirect_uri() -> str:
 
 
 def advertiser_authorize_url(
-    user_id: uuid.UUID, *, app_id: str, app_secret: str, now: int | None = None
+    user_id: uuid.UUID,
+    *,
+    shop_id: uuid.UUID,
+    app_id: str,
+    app_secret: str,
+    now: int | None = None,
 ) -> str:
-    """The advertiser authorization URL for ``user_id`` (taken from the verified JWT only)."""
-    state = mint_oauth_state(user_id, secret=app_secret, flow=ADVERTISER_FLOW, now=now)
+    """The advertiser authorization URL for ``user_id`` (taken from the verified JWT only) and the
+    shop it connects ads for (R0: the state's ``business_id`` slot carries the shop id, DESIGN §3;
+    the callback stores the grant on that shop only)."""
+    state = mint_oauth_state(
+        user_id, secret=app_secret, flow=ADVERTISER_FLOW, now=now, business_id=shop_id
+    )
     query = urlencode({"app_id": app_id, "state": state, "redirect_uri": advertiser_redirect_uri()})
     return f"{ADVERTISER_AUTHORIZE_URL}?{query}"
 

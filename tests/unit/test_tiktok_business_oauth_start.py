@@ -23,7 +23,8 @@ from juli_backend.services.tiktok.business_oauth_start import (
     ACCOUNT_HOLDER_FLOW,
     ADVERTISER_FLOW,
 )
-from tests.support.api import build_app, client_for
+from tests.support.api import authenticate, build_app, client_for
+from tests.support.builders import make_tenant
 
 APP_ID = "test_business_app_id"
 APP_SECRET = "test_business_app_secret"
@@ -43,6 +44,12 @@ async def seller(session):
     session.add(user)
     await session.flush()
     return user
+
+
+@pytest_asyncio.fixture
+async def seller_shop(session):
+    """R0-tiktok-ads: the advertiser start and callback act for one of the seller's shops."""
+    return await make_tenant(session)
 
 
 @pytest.fixture
@@ -67,8 +74,9 @@ class TestStartLinks:
         assert response.status_code == 401
 
     @pytest.mark.asyncio
-    async def test_advertiser_start_signs_a_state_for_the_jwt_user(self, app, seller):
-        app.dependency_overrides[get_current_user] = lambda: seller
+    async def test_advertiser_start_signs_a_state_for_the_jwt_user(self, app, seller_shop):
+        seller, shop = seller_shop
+        authenticate(app, user=seller, shop=shop)
         async with client_for(app) as client:
             response = await client.get("/v1/auth/tiktok/business/start")
         assert response.status_code == 200
@@ -77,7 +85,7 @@ class TestStartLinks:
         query = _query(url)
         assert (query["app_id"], query["redirect_uri"]) == (APP_ID, ADVERTISER_REDIRECT)
         state = verify_oauth_state(query["state"], secret=APP_SECRET, expected_flow=ADVERTISER_FLOW)
-        assert state.user_id == seller.id
+        assert (state.user_id, state.business_id) == (seller.id, shop.id)
 
     @pytest.mark.asyncio
     async def test_account_holder_start_signs_a_state_and_asks_the_app_scopes(self, app, seller):
@@ -99,10 +107,11 @@ class TestStartLinks:
 
     @pytest.mark.asyncio
     async def test_start_without_app_credentials_is_503_not_a_broken_link(
-        self, app, seller, monkeypatch
+        self, app, seller_shop, monkeypatch
     ):
         monkeypatch.delenv("TIKTOK_BUSINESS_APP_SECRET")
-        app.dependency_overrides[get_current_user] = lambda: seller
+        seller, shop = seller_shop
+        authenticate(app, user=seller, shop=shop)
         async with client_for(app) as client:
             response = await client.get("/v1/auth/tiktok/business/start")
         assert response.status_code == 503
@@ -127,8 +136,13 @@ class TestAdvertiserCallbackParameters:
         return mock
 
     @pytest.mark.asyncio
-    async def test_the_auth_code_parameter_tiktok_appends_is_accepted(self, app, seller, exchange):
-        state = mint_oauth_state(seller.id, secret=APP_SECRET, flow=ADVERTISER_FLOW)
+    async def test_the_auth_code_parameter_tiktok_appends_is_accepted(
+        self, app, seller_shop, exchange
+    ):
+        seller, shop = seller_shop
+        state = mint_oauth_state(
+            seller.id, secret=APP_SECRET, flow=ADVERTISER_FLOW, business_id=shop.id
+        )
         async with client_for(app) as client:
             response = await client.get(
                 "/v1/auth/tiktok/business/callback", params={"auth_code": "ac1", "state": state}
@@ -157,11 +171,14 @@ class TestAdvertiserCallbackParameters:
         exchange.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_a_token_juli_cannot_store_is_reported_not_ok(self, app, seller, exchange):
-        """The long-term advertiser token has no refresh token and no expiry (corpus:
-        obtain-a-long-term-access-token); until its storage lands the callback says so."""
-        exchange.return_value = {"access_token": "ROW_secret_access", "advertiser_ids": ["71"]}
-        state = mint_oauth_state(seller.id, secret=APP_SECRET, flow=ADVERTISER_FLOW)
+    async def test_a_token_juli_cannot_store_is_reported_not_ok(self, app, seller_shop, exchange):
+        """R0-tiktok-ads: the long-term advertiser token (no refresh, no expiry) is stored now;
+        an answer naming no ad account is what Juli cannot store, and the callback says so."""
+        exchange.return_value = {"access_token": "ROW_secret_access", "advertiser_ids": []}
+        seller, shop = seller_shop
+        state = mint_oauth_state(
+            seller.id, secret=APP_SECRET, flow=ADVERTISER_FLOW, business_id=shop.id
+        )
         async with client_for(app) as client:
             response = await client.get(
                 "/v1/auth/tiktok/business/callback", params={"auth_code": "ac1", "state": state}
