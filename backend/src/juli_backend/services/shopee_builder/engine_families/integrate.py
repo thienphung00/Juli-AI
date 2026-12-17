@@ -29,6 +29,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Literal, cast
 
+from juli_backend.core.money import ZERO
 from juli_backend.services.metrics.compute import ratio_value
 from juli_backend.services.shopee_analytics import forecast_base, funnel, loaders
 from juli_backend.services.shopee_analytics.compute import campaign_of
@@ -86,7 +87,6 @@ from juli_backend.services.shopee_recommendations.env import RecoEnv
 from juli_backend.services.shopee_recommendations.evaluate import campaign_profile
 from juli_backend.services.shopee_recommendations.forecast import coverage
 
-ZERO = Decimal(0)
 #: Ad type of a Dịch vụ Hiển thị Sản phẩm campaign, past or new (``measure.ad_rates``).
 AD_TYPE = "product_search"
 _BASIS_ORDER: tuple[Basis, ...] = (

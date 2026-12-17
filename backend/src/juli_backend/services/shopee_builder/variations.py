@@ -128,6 +128,7 @@ def unit_margin(
     return pb.contribution / revenue, pb.contribution, None
 
 
+# Not kernel ``opt_decimal``: positive-only (0 and negatives read as unknown), R1.K4.
 def _dec(value: Any) -> Decimal | None:
     if value is None:
         return None

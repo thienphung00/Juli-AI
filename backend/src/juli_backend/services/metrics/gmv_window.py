@@ -26,9 +26,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Protocol
 
+from juli_backend.core.money import ZERO
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
-
-ZERO = Decimal(0)
 
 #: basis of the window figure
 SELLER_CENTRE = "seller_centre"  # every day from Seller Centre

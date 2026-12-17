@@ -27,6 +27,7 @@ from typing import Any
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import dec_or_zero, opt_decimal
 from juli_backend.models.ingest import PLATFORM_SHOPEE, PlatformDailyMetric
 from juli_backend.models.models import Shop
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
@@ -118,12 +119,9 @@ CARD_CHILDREN: tuple[str, ...] = ("search", "recommend", "cart", "my_orders", "p
 TRANG_SHOP_SEGMENT = "shop_page"
 
 
-def _d(value: Any) -> Decimal | None:
-    return None if value is None else Decimal(str(value))
-
-
-def _z(value: Any) -> Decimal:
-    return ZERO if value is None else Decimal(str(value))
+#: Kernel coercions (R1): ``_d`` keeps None, ``_z`` reads None as 0. Local names kept for F1.
+_d = opt_decimal
+_z = dec_or_zero
 
 
 def campaign_day_spend(extra: Any) -> Decimal:

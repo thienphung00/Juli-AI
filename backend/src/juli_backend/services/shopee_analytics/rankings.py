@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from juli_backend.core.money import opt_decimal
 from juli_backend.services.shop_diagnosis.confidence import Confidence, volume_label
 from juli_backend.services.shop_diagnosis.config import ShopDiagnosisConfig
 from juli_backend.services.shopee_analytics import funnel
@@ -174,8 +175,8 @@ def _ratio(value: Any) -> int | float | None:
     return frac(value)
 
 
-def _dec(value: Any) -> Decimal | None:
-    return None if value is None else Decimal(str(value))
+#: Kernel coercion (R1): None stays None. Local name kept for F1.
+_dec = opt_decimal
 
 
 def _funnel_sum(rows: Any) -> tuple[Decimal | None, Decimal | None]:

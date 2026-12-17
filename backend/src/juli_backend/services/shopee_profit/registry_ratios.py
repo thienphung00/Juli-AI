@@ -10,12 +10,8 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
+from juli_backend.core.money import opt_decimal, pct_points
 from juli_backend.services.metrics.compute import raw_value
-from juli_backend.services.shopee_profit.money import pct_points
-
-
-def _d(value: Any) -> Decimal | None:
-    return None if value is None else Decimal(str(value))
 
 
 def _read(
@@ -23,8 +19,8 @@ def _read(
 ) -> Decimal | None:
     out = raw_value(
         metric_id,
-        {k: _d(v) for k, v in components.items()},
-        given={k: _d(v) for k, v in (given or {}).items()},
+        {k: opt_decimal(v) for k, v in components.items()},
+        given={k: opt_decimal(v) for k, v in (given or {}).items()},
     )
     return out if isinstance(out, Decimal) else None
 

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING, Literal
 
+from juli_backend.core.money import ONE, ZERO, rate_div
 from juli_backend.services.shopee_analytics.forecast_base import MIN_EVENTS
 from juli_backend.services.shopee_builder.engine.contract import Band
 from juli_backend.services.shopee_builder.engine_families import common
@@ -16,13 +17,6 @@ from juli_backend.services.shopee_profit import registry_ratios as rr
 
 if TYPE_CHECKING:  # ``facts`` imports this module's history types
     from juli_backend.services.shopee_builder.engine_families.facts import OwnProduct
-
-ZERO = Decimal(0)
-ONE = Decimal(1)
-
-
-def _div(a: Decimal, b: Decimal) -> Decimal | None:
-    return None if b <= 0 else a / b
 
 
 # -- ads: CPM, ad funnel rates, spend a ROAS target lets Shopee use ------------------------------
@@ -113,7 +107,7 @@ def spend_utilisation(
             continue
         spent += c.spend
         budget += c.daily_budget * c.days
-    ratio = _div(spent, budget)
+    ratio = rate_div(spent, budget)
     return None if ratio is None else common.clamp01(ratio)
 
 
@@ -126,7 +120,7 @@ def spend_utilisation_system(campaigns: Iterable[AdCampaignHist]) -> Decimal | N
             continue
         spent += c.spend
         budget += c.daily_budget * c.days
-    ratio = _div(spent, budget)
+    ratio = rate_div(spent, budget)
     return None if ratio is None else common.clamp01(ratio)
 
 

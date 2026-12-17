@@ -33,12 +33,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 
+from juli_backend.core.money import ZERO
 from juli_backend.services.ingest.schemas import ShopeeAffiliateOrderLineRow
 
 #: Relative gap under which a column "matches" the bill.
 TOLERANCE = Decimal("0.005")
 CONFIRMED_BY_OWNER = False
-ZERO = Decimal(0)
 
 RULE_COLUMN = "Chi phí(₫)"
 RULE_FIELD = "cost"

@@ -31,6 +31,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
+from juli_backend.core.money import ONE, ZERO
 from juli_backend.services.shopee_builder import specs as sp
 from juli_backend.services.shopee_builder.engine.contract import (
     CARD_SOURCES,
@@ -46,8 +47,6 @@ from juli_backend.services.shopee_builder.engine_families.common import point
 from juli_backend.services.shopee_builder.engine_families.facts import AdsEditFacts, ProductAdRow
 from juli_backend.services.shopee_recommendations.ads_cost import budget_raise_extra_per_day
 
-ZERO = Decimal(0)
-ONE = Decimal(1)
 DEFAULT_DAYS = 30
 KIND_LABEL = "Dịch vụ hiển thị"
 
