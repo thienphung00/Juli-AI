@@ -28,8 +28,8 @@ from typing import Any
 
 REDACTED = "[ẩn]"
 
-#: Same key and output as ``services/analytics_kpi_masking/mask.py::stable_alias``
-#: (ADR-038); a test pins the two equal. Moving it to a secret is P50 DEBT.
+#: The ADR-038 alias key (the former ``services/analytics_kpi_masking`` copy was deleted, CL-S1).
+#: Moving it to a secret is P50 DEBT.
 _ALIAS_KEY = b"juli-demo-analytics-identity-v1"
 
 #: Keys whose value is buyer / recipient personal data (D25.6, ops console).

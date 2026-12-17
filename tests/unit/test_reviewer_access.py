@@ -432,7 +432,6 @@ async def test_reviewer_cannot_use_the_ops_console(session, world, monkeypatch):
 
 def test_reviewer_labels_are_stable_and_neutral():
     """P74-A (D77): own labels, stable per raw value, no "demo"; ADR-038 analytics unchanged."""
-    from juli_backend.services.analytics_kpi_masking.mask import stable_product_title
     from juli_backend.services.reviewer.masking import REVIEWER_SHOP_LABEL, id_alias, title_alias
 
     assert title_alias("shop", rv.SHOP_NAME) == REVIEWER_SHOP_LABEL
@@ -444,5 +443,3 @@ def test_reviewer_labels_are_stable_and_neutral():
     assert re.fullmatch(r"id-[0-9a-f]{8}", id_alias("id", rv.TIKTOK_PRODUCT_ID))
     for value in (title_alias("product", "x"), id_alias("product", "x"), id_alias("id", "1")):
         assert "demo" not in value.lower()
-    # The seller / ops analytics mask (ADR-038) keeps its own labels, neutral since P74-B.
-    assert re.fullmatch(r"Sản phẩm \d{3}", stable_product_title("x"))
