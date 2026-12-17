@@ -18,7 +18,7 @@ How: each commit is exported with `git archive <sha>` into `$TMPDIR` and a worke
 runs with `PYTHONPATH` pinned to that export, so the code under test is that commit's. The
 worker opens the RO DSN (`~/.juli-prod-ro.dsn`, never printed) as `live_check.py` does: READ ONLY
 transactions, rolled back. Nothing is written. Shops print as `shop N (platform)`, never an id.
-Output holds shop data: keep `--out` under `~/Juli-AI-v2/fasttrack-notes/`.
+Output holds shop data: keep `--out` under `$JULI_WORK_DIR/<batch>/live/` (default `~/Juli-AI-v2/work`).
 """
 
 from __future__ import annotations
@@ -246,7 +246,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--window", choices=("7d", "28d"), default="7d")
     ap.add_argument("--end", help="last day YYYY-MM-DD (default: yesterday, Vietnam)")
     ap.add_argument("--reasons", type=Path, help="file of `metric: reason` lines")
-    ap.add_argument("--out", type=Path, help="write the report here (under fasttrack-notes/)")
+    ap.add_argument(
+        "--out", type=Path, help="write the report here (under $JULI_WORK_DIR/<batch>/live/)"
+    )
     ap.add_argument(
         "--limit-seconds", type=float, default=300, help="statement timeout per read (default 300)"
     )

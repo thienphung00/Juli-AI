@@ -22,7 +22,7 @@ Read-only like `dryrun_job.py`: the RO DSN (`~/.juli-prod-ro.dsn`), one connecti
 `SET TRANSACTION READ ONLY` first, `default_transaction_read_only` on, a statement timeout,
 always rolled back. A write gives SQLSTATE 25006. Only the exception type and SQLSTATE are
 printed on error, never the DSN. The report goes to a local file (default
-`~/Juli-AI-v2/fasttrack-notes/shape-probes/`), never inside the repo; stdout gets its path and a
+`$JULI_WORK_DIR/_tools/shape-probes/`, default `~/Juli-AI-v2/work`), never inside the repo; stdout gets its path and a
 one-line summary. The shop id is shown only as its hash.
 Exit 0 ok; 1 database error; 2 usage (bad DSN file, unknown table, `--out` inside the repo).
 """
@@ -58,7 +58,14 @@ sys.modules.setdefault("dryrun_job", dryrun)
 _spec.loader.exec_module(dryrun)
 
 SRC_ROOT = REPO / "backend" / "src" / "juli_backend"
-DEFAULT_OUT_DIR = Path.home() / "Juli-AI-v2" / "fasttrack-notes" / "shape-probes"
+sys.path.insert(0, str(_HERE.parent))
+import paths  # noqa: E402
+
+
+def default_out_dir() -> Path:
+    return paths.tool_dir("shape-probes")
+
+
 ENUM_MAX_DISTINCT = 30
 DEFAULT_PARTIAL_RATIO = 0.5
 HASH_LEN = 10
@@ -511,7 +518,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"usage error: {type(exc).__name__}", file=sys.stderr)
         return 2
     stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
-    out = a.out or DEFAULT_OUT_DIR / f"shape-{a.table.replace('.', '_')}-{stamp}.md"
+    out = a.out or default_out_dir() / f"shape-{a.table.replace('.', '_')}-{stamp}.md"
     if _inside_repo(out):
         print("usage error: --out is inside the repo; keep probe output local", file=sys.stderr)
         return 2
