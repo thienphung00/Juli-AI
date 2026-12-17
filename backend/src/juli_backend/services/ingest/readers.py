@@ -12,12 +12,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from decimal import Decimal
-from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import opt_decimal
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.platform_data import PlatformPeriodMetric, PlatformPromotion
 from juli_backend.services.ingest.mapping import SHOPEE_PROMO_TYPES, STREAM_ADS
@@ -42,8 +41,7 @@ VOUCHER = SHOPEE_PROMO_TYPES["Voucher"]
 EXPORT_ORDER_TYPE = "confirmed"
 
 
-def _number(value: Any) -> Decimal | None:
-    return None if value is None else Decimal(str(value))
+_number = opt_decimal  # the kernel keep-None coercion (R1-coercion-copies-outside)
 
 
 async def load_ad_spend(
