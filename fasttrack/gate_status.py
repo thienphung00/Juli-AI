@@ -19,7 +19,12 @@ The gate is complete when EITHER source says so (phase 2, owner 2026-11-17; W52 
 
 Keyed by TREE, so a merge commit whose tree equals the tested PR merge commit is covered.
 --no-ci skips the GitHub lookup (predeploy.sh uses it for its local verdict).
-Exit 0 = valid for a tag, 1 = not.
+Exit 0 = valid for a tag, 1 = not, 2 = the sha is not in this clone.
+
+A sha this clone does not have (a PR merge commit lives only on refs/pull/N/merge) is never
+used as a tree key: that looked up fasttrack-gate-<commit sha>, which never exists, and printed
+a false "ci MISSING" (#2443; ETL v7 §11.2 P2-gate-status-merge-sha). With --pr N the merge ref
+is fetched first; without it the sha is refused with the fetch to run.
 
 Trust: a same-repo branch with push access can forge a gate artifact through a modified
 fasttrack-pr.yml (the transition source). Train and dispatched-gate runs count only from the deploy
@@ -53,9 +58,56 @@ ARTIFACT_PREFIX = "fasttrack-gate-"
 FAST_PREFIX = "fasttrack-fast-"  # W52 T2: the fast PR check's record (state.py ready)
 
 
-def resolve_tree(ref: str) -> str:
-    out = subprocess.run(["git", "rev-parse", f"{ref}^{{tree}}"], capture_output=True, text=True)
-    return out.stdout.strip() if out.returncode == 0 else ref
+GitRunner = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
+
+
+class UnresolvedRef(Exception):
+    """The ref is not an object of this clone; the message names it and the fetch to run."""
+
+    def __init__(self, ref: str, message: str) -> None:
+        super().__init__(message)
+        self.ref = ref
+
+
+def _git(args: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], capture_output=True, text=True)
+
+
+def _local_tree(ref: str, run: GitRunner) -> str | None:
+    out = run(["rev-parse", "--verify", "--quiet", f"{ref}^{{tree}}"])
+    tree = out.stdout.strip()
+    return tree if out.returncode == 0 and tree else None
+
+
+def resolve_tree(ref: str, *, pr: int | None = None, run: GitRunner | None = None) -> str:
+    """The tree of a commit (or a tree) in this clone. A missing ref is fetched from
+    refs/pull/<pr>/merge when the PR is known, else refused: never returned as a tree."""
+    git = run or _git
+    tree = _local_tree(ref, git)
+    if tree:
+        return tree
+    if pr is None:
+        raise UnresolvedRef(
+            ref,
+            f"{ref} is not in this clone (a PR merge commit?): run `git fetch origin "
+            "refs/pull/<N>/merge` or pass --pr N; the raw sha is never used as a tree",
+        )
+    fetched = git(["fetch", "--quiet", "origin", f"refs/pull/{pr}/merge"])
+    if fetched.returncode != 0:
+        raise UnresolvedRef(
+            ref,
+            f"{ref} is not in this clone and `git fetch origin refs/pull/{pr}/merge` failed: "
+            f"{fetched.stderr.strip()[:160]}",
+        )
+    tree = _local_tree(ref, git)
+    if tree:
+        return tree
+    head = git(["rev-parse", "FETCH_HEAD"]).stdout.strip()
+    raise UnresolvedRef(
+        ref,
+        f"PR #{pr}'s merge commit is now {head[:12]}, not {ref[:12]} (the base moved): "
+        f"check {head} instead",
+    )
 
 
 def default_state_dir() -> Path:
@@ -238,15 +290,29 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-ci", action="store_true", help="local records only, no GitHub lookup")
     p.add_argument("--ci-only", action="store_true", help="deploy decision: GitHub only, exit 0")
     p.add_argument("--github-output", type=Path, help="with --ci-only: append gate= and tree=")
+    p.add_argument(
+        "--pr", type=int, help="the PR whose merge commit this is: fetched when not local"
+    )
     a = p.parse_args(argv)
-    tree = resolve_tree(a.ref)
+    try:
+        tree = resolve_tree(a.ref, pr=a.pr)
+    except UnresolvedRef as exc:
+        if not a.ci_only:
+            print(f"gate_status: {exc}", file=sys.stderr)
+            return 2
+        tree, unresolved = "", str(exc)
+    else:
+        unresolved = None
     if a.ci_only:
         repo = os.environ.get("GITHUB_REPOSITORY", "thienphung00/Juli-AI")
-        try:
-            mode, detail = deploy_gate_mode(tree, _github_get(), repo)
-        except Exception as exc:
-            mode, detail = "none", f"could not build a GitHub client ({str(exc)[:160]})"
-        print(f"deploy gate for tree {tree}: {mode} — {detail}")
+        if unresolved:  # fail closed: the full gate runs (this step always exits 0)
+            mode, detail = "none", unresolved
+        else:
+            try:
+                mode, detail = deploy_gate_mode(tree, _github_get(), repo)
+            except Exception as exc:
+                mode, detail = "none", f"could not build a GitHub client ({str(exc)[:160]})"
+        print(f"deploy gate for tree {tree or a.ref}: {mode} — {detail}")
         print(
             "test jobs: "
             + (
