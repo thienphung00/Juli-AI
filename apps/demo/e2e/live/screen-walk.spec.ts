@@ -221,7 +221,12 @@ test("screen walk: shop headline vs live_check API values", async ({ page }) => 
       const shown = parseShown(text);
       const raw = shop.values[h.metric] ?? null;
       const want = raw === null ? null : Number(raw);
-      const ok = shown.value === null || want === null ? shown.value === want : Math.abs(shown.value - want) <= shown.tolerance;
+      // LC-screenwalk-empty-zero: a shop the API check skipped (no data) has no reference value; the
+      // tiles then show their empty state, which is 0 or "—" and both are right.
+      const emptyState = shop.skipped === true && want === null && (shown.value === null || shown.value === 0);
+      const ok =
+        emptyState ||
+        (shown.value === null || want === null ? shown.value === want : Math.abs(shown.value - want) <= shown.tolerance);
       if (!ok) mismatches += 1;
       rows.push(`  ${h.metric.padEnd(8)} screen=${text.trim() || "—"} api=${raw ?? "—"} ${ok ? "OK" : "MISMATCH"}`);
     }

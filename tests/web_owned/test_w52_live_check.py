@@ -1050,10 +1050,18 @@ def test_api_moved_step_behaviour(tmp_path: Path, lane_repo: dict[str, Any]) -> 
 
 
 # ------------------------------------------------- B7: TikTok lines basis (D381 / D382)
-def _tiktok_ref(stored: int, recount: int, cancelled_unpaid: int = 0) -> dict[str, Any]:
+def _tiktok_ref(
+    stored: int,
+    recount: int,
+    cancelled_unpaid: int = 0,
+    sale_recount: int | None = None,
+    lines_after_build: int = 0,
+) -> dict[str, Any]:
     win = live.Window(dt.date(2026, 12, 1), dt.date(2026, 12, 7))
     daily = {
         "line_gmv": stored * 100_000, "line_orders": stored, "recount_orders": recount,
+        "recount_sale_orders": recount if sale_recount is None else sale_recount,
+        "lines_after_build": lines_after_build,
         "cancelled_unpaid_orders": cancelled_unpaid, "line_days": 7, "days": 7,
     }  # fmt: skip
     return live.reference_from_rows({"gmv": None, "orders": None, "days": 0}, daily, win, "tiktok")
@@ -1079,10 +1087,99 @@ def test_tiktok_headline_equal_to_the_recount_is_ok() -> None:
 
 
 def test_stored_line_orders_that_differ_from_the_recount_are_stale() -> None:
-    ref = _tiktok_ref(stored=125, recount=157)
+    ref = _tiktok_ref(stored=125, recount=157, lines_after_build=4)
     got = _status(live.compare(_tiktok_api(157), ref), "orders")  # the API agrees with the recount
     assert got.status == live.MISMATCH
     assert got.cause.startswith("stale: stored line_orders 125 != recount 157")
+
+
+def test_a_gap_without_lines_written_after_the_build_is_not_stale() -> None:
+    ref = _tiktok_ref(stored=125, recount=157, lines_after_build=0)
+    assert not ref["stale_lines"]
+    got = _status(live.compare(_tiktok_api(157), ref), "orders")
+    assert not got.cause.startswith("stale")
+
+
+def test_paid_then_cancelled_in_the_headline_recount_is_not_stale() -> None:
+    # stored 275 excludes 31 paid-then-cancelled; the headline recount (306) keeps them. Like for
+    # like (sale recount 275) there is nothing to rebuild, even with lines written after the build.
+    ref = _tiktok_ref(stored=275, recount=306, sale_recount=275, lines_after_build=0)
+    assert not ref["stale_lines"]
+    ref = _tiktok_ref(stored=275, recount=306, sale_recount=275, lines_after_build=3)
+    assert not ref["stale_lines"]  # stored == sale recount: nothing to rebuild
+    assert ref["orders"] == Decimal(306)
+
+
+class _SqliteSession:
+    """Runs the live_check SQL (portable FILTER aggregates) on an in-memory sqlite copy of the
+    order_lines / platform_daily_metrics columns it reads, behind the async-session surface."""
+
+    def __init__(self, lines: list[tuple[Any, ...]]) -> None:
+        import sqlite3
+
+        sqlite3.register_converter("DATE", lambda b: dt.date.fromisoformat(b.decode()))
+        sqlite3.register_adapter(dt.date, lambda d: d.isoformat())
+        self.db = sqlite3.connect(":memory:", detect_types=sqlite3.PARSE_DECLTYPES)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute(
+            "create table order_lines (shop_id, platform, day DATE, order_ref, status, "
+            "paid_at, qty, deal_price)"
+        )
+        self.db.execute(
+            "create table platform_daily_metrics (shop_id, platform, dataset, stream, segment, "
+            "order_type, day DATE, gmv, orders, visitors, clicks)"
+        )
+        self.db.executemany("insert into order_lines values (?,?,?,?,?,?,?,?)", lines)
+
+    async def execute(self, stmt: Any, params: dict[str, Any]) -> Any:
+        rows = self.db.execute(str(stmt), {k: str(v) if k == "s" else v for k, v in params.items()})
+        out = [  # sqlite loses the DATE type through min()/max(): turn the iso strings back
+            {
+                k: dt.date.fromisoformat(v) if k in ("first_day", "last_day") else v
+                for k, v in r.items()
+            }
+            for r in (dict(r) for r in rows.fetchall())
+        ]
+
+        class _R:
+            def mappings(self_inner) -> Any:
+                class _M(list):
+                    def one(self_m) -> Any:
+                        return self_m[0]
+
+                return _M(out)
+
+        return _R()
+
+
+def _rule(lines: list[tuple[Any, ...]]) -> dict[str, Any]:
+    import asyncio
+
+    day = dt.date(2026, 12, 10)
+    sess = _SqliteSession([("shop", "tiktok", day, *ln) for ln in lines])
+    win = live.Window(day, day)
+    return asyncio.run(live.gmv_rule_rows(sess, "shop", "tiktok", win))  # type: ignore[arg-type]
+
+
+PAID = "2026-12-10T01:00:00"
+
+
+def test_a_cancelled_before_payment_line_is_not_in_the_reference() -> None:
+    got = _rule([("o1", "completed", PAID, 1, 100), ("o2", "cancelled", None, 1, 70)])
+    assert (got["rule_gmv"], got["rule_orders"]) == (Decimal(100), Decimal(1))
+
+
+def test_a_paid_then_cancelled_line_is_in_the_reference() -> None:
+    got = _rule([("o1", "completed", PAID, 1, 100), ("o2", "cancelled", PAID, 2, 70)])
+    assert (got["rule_gmv"], got["rule_orders"]) == (Decimal(240), Decimal(2))
+
+
+def test_a_refund_status_and_a_zero_qty_line_stay_out_of_the_reference() -> None:
+    got = _rule([
+        ("o1", "completed", PAID, 1, 100), ("o2", "returned", PAID, 1, 50),
+        ("o3", "completed", PAID, 0, 30),
+    ])  # fmt: skip
+    assert (got["rule_gmv"], got["rule_orders"]) == (Decimal(100), Decimal(1))
 
 
 def test_a_real_gap_fails_and_never_says_the_lines_do_not_cover_the_window() -> None:
@@ -1092,7 +1189,7 @@ def test_a_real_gap_fails_and_never_says_the_lines_do_not_cover_the_window() -> 
         got = _status(checks, metric)
         assert got.status == live.MISMATCH
         assert "do not cover" not in got.cause
-        assert got.cause.startswith("basis: TikTok headline = analytics")
+        assert got.cause.startswith("basis: platform day figure (TikTok analytics)")
 
 
 def test_the_documented_definitions_do_not_fail_but_one_more_order_does() -> None:
@@ -1616,3 +1713,23 @@ def test_b10_live_result_at_the_disk_alert_adds_one_critical_item(repo: dict) ->
     assert [(i["severity"], i["track"], i["status"]) for i in disk] == [
         ("critical", "c-infra", "todo")
     ]
+
+
+def test_d490_a_tiktok_lines_headline_is_ok_not_fallback_and_shopee_keeps_fallback() -> None:
+    """D490: the paid order lines are the TikTok headline basis, so GMV / đơn / AOV compare as OK
+    (never FALLBACK); a Shopee shop on the same ``lines`` rule basis stays FALLBACK."""
+    win = live.Window(dt.date(2026, 12, 10), dt.date(2026, 12, 16))
+    daily = {
+        "line_gmv": 87_214_342, "line_orders": 275, "recount_orders": 306, "line_days": 7,
+        "days": 7, "cancelled_unpaid_orders": 18,
+        "rule_gmv": 96_124_709, "rule_orders": 306, "rule_basis": "lines",
+    }  # fmt: skip
+    api = _aov_api("96124709", 306, str(Decimal(96_124_709) / 306))
+    tt = live.reference_from_rows({"gmv": None, "orders": None, "days": 0}, daily, win, "tiktok")
+    assert tt["fallback"] is False
+    got = {
+        c.metric: c.status for c in live.compare(api, tt) if c.metric in ("gmv", "orders", "aov")
+    }
+    assert got == {"gmv": live.OK, "orders": live.OK, "aov": live.OK}
+    sp = live.reference_from_rows({"gmv": 1, "orders": 1, "days": 0}, daily, win, "shopee")
+    assert sp["fallback"] is True

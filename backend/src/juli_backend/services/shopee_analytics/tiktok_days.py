@@ -6,8 +6,9 @@ the refund cost rule, no tax). For a shop whose daily analytics rows
 (``analytics_performance_intervals``) cover the day, :func:`overlay` then writes TikTok's own
 numbers on those rows:
 
-- headline GMV / đơn / units = the day's shop-grain analytics row (an order with two products is
-  one đơn); views / clicks = the products' A-34 totals; ``complete`` True, sources ``analytics``;
+- headline GMV / đơn / AOV stay the order-line figures (D490: paid lines, a paid-then-cancelled
+  order kept on its placed day, the same rule as Shopee); units = the day's shop-grain analytics
+  row; views / clicks = the products' A-34 totals; ``complete`` True, sources ``analytics``;
 - product rows = each product's A-34 total, with the order lines' line figures; the residual row
   holds the gap to the shop total;
 - source rows (decision #7) from the A-34 channel blocks the poll keeps (``A34_BLOCKS``), read
@@ -346,12 +347,17 @@ def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date
     """Put the day's analytics on its order-line ``DayRows`` (pure; see the module docstring)."""
     from juli_backend.services.shopee_analytics.materialize import DayRows
 
-    gmv, orders = analytics.gmv, analytics.orders
+    # D490 (option A): the headline GMV / đơn / AOV stay the order-line figures the builder
+    # already wrote (paid lines, a paid-then-cancelled order kept on its placed day: the one
+    # Shopee rule); the analytics day only supplies units, views, clicks and the product figures.
+    # A day the order lines do not cover (no line, outside the order sync's span: Shopee's
+    # ``gmv_window`` unknown day) has a NULL headline; analytics being active does not cover it.
+    # The source / residual rows (NOT NULL columns) then carry 0 and no channel split.
+    unknown = rows.shop["gmv"] is None
+    gmv = ZERO if unknown else rows.shop["gmv"]
+    orders = 0 if rows.shop["orders"] is None else rows.shop["orders"]
     shop = dict(rows.shop)
     shop.update(
-        gmv=gmv,
-        orders=orders,
-        aov=_stored_aov(gmv, orders),
         units=analytics.units,
         views=analytics.views,
         product_clicks=analytics.clicks,
@@ -360,8 +366,6 @@ def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date
     shop["detail"] = {**shop["detail"], SHOP_TAB_ORDERS_KNOWN_KEY: False}
     shop["sources"] = {
         **shop["sources"],
-        "gmv": ROW_SOURCE,
-        "orders": ROW_SOURCE,
         "views": ROW_SOURCE,
         "product_clicks": ROW_SOURCE,
     }
@@ -393,12 +397,13 @@ def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date
             }
         )
     residual = next(p for p in rows.products if p["item_id"] == RESIDUAL_ITEM)
-    products.append(
-        {**residual, "gmv": gmv - sum((p["gmv"] for p in products), ZERO), "source": ROW_SOURCE}
-    )
+    # D490: the headline is the order-line GMV; the products' analytics GMV can add up to more on a
+    # day, and the residual ("other products") is never negative: clamped to 0
+    gap = max(gmv - sum((p["gmv"] for p in products), ZERO), ZERO)
+    products.append({**residual, "gmv": gap, "source": ROW_SOURCE})
     shop_profit = None if shop["detail"].get("profit_partial") else shop["profit"]
     channels = {key: analytics.channel_sum(key) for key in (*SUM_SOURCES, SHOP_TAB_SOURCE)}
-    has_blocks = any(v is not None for v in channels.values())
+    has_blocks = not unknown and any(v is not None for v in channels.values())
     sources = _scope_sources(
         channels if has_blocks else None,
         gmv=gmv,
