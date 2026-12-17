@@ -91,3 +91,15 @@ async def test_a_failed_write_hook_is_an_error_without_values(session, monkeypat
     record = _line(caplog, "shopee_metrics_rebuild_failed")
     assert record.levelno == logging.ERROR and SECRET not in record.getMessage()
     assert record.exc_info is None
+
+
+async def test_a_failed_mark_logs_type_and_location_without_values(session, monkeypatch, caplog):
+    """``mark_failed``'s own line follows the same safe-logging rule (verifier finding, t2)."""
+    shop = await _seeded(session)
+    monkeypatch.setattr(materialize, "mark_outdated", _boom)
+    with caplog.at_level(logging.WARNING, logger=materialize.__name__):
+        await materialize.mark_failed(session, shop.id, DAYS)
+    record = _line(caplog, "shopee_metrics_mark_outdated_failed")
+    assert record.exc_info is None and SECRET not in record.getMessage()
+    assert "type=SQLAlchemyError" in record.getMessage()
+    assert getattr(record, "error_type", None) == "SQLAlchemyError"
