@@ -1098,7 +1098,8 @@ export class ReaderScheduler {
     const query: ReadDaysQuery = {
       pass: pass === "stock" ? "main" : pass,
       budgetLeft: readerRequestsLeft(state, today),
-      blocked: this.blockedSections(sched, today, pass === "manual"),
+      // R0-stale-blocked-sections: a re-read starts because the wall cleared, so it is "pressed" too
+      blocked: this.blockedSections(sched, today, pass === "manual" || pass === "reread"),
     };
     try {
       answer = await this.deps.sink.readDays?.(query);
@@ -1153,7 +1154,7 @@ export class ReaderScheduler {
 
   /**
    * Sections blocked now on this computer (contract 2.1): a cool-down in force, or a wall today's run left.
-   * `pressed` (a manual press or its queued rerun, 0.3.44): the seller may just have cleared the wall, so the walls
+   * `pressed` (a manual press or its queued rerun, 0.3.44; the re-read after a block cleared): the wall may be gone, so the walls
    * today's earlier run left are not sent; one still there is found again by the run and reported then.
    */
   private blockedSections(sched: ReaderSchedule, today: string, pressed = false): string[] {
