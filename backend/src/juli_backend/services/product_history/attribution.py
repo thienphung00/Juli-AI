@@ -5,7 +5,8 @@ Each field of an observed change gets one label:
 - ``juli`` -- the value now on TikTok hashes to the ``after_hash`` of a Juli
   write (``run_write_values``) of that product and field recorded inside the
   tolerance window ``[occurred_at - 72 h, occurred_at + 1 h]`` (listing edits
-  can sit in TikTok review for hours; clocks skew). A write with no recorded
+  can sit in TikTok review for hours; clocks skew), or without a look-back while the write's card
+  is still on its open execution (``WriteRecord.open_execution``). A write with no recorded
   after-value counts, as it always has (``_value_matches``: not comparable);
 - ``seller_revert`` -- otherwise, the value equals the ``before_hash`` of the
   **most recent** Juli write of that (product, field), whatever its age: the
@@ -41,7 +42,11 @@ from juli_backend.models.history import (
     KIND_CONTENT,
     KIND_PRICE,
 )
-from juli_backend.services.product_history.normalize import ProductFields, field_value_hash
+from juli_backend.services.product_history.normalize import (
+    ProductFields,
+    field_value_hash,
+    plain_field_hash,
+)
 
 #: A Juli write counts for a change TikTok dated up to this long after the write ...
 JULI_WRITE_LOOKBACK = timedelta(hours=72)
@@ -62,6 +67,9 @@ class WriteRecord:
     before_hash: str | None = None
     after_hash: str | None = None
     workflow_run_id: uuid.UUID | None = None
+    #: the write's card is still on its open execution (approved, not closed): the value may
+    #: still be in TikTok review, so the fixed look-back does not apply to it
+    open_execution: bool = False
 
     @classmethod
     def of(cls, row: Any) -> WriteRecord:
@@ -95,6 +103,14 @@ def attribution_fields(kind: str, fields: Sequence[str]) -> list[str]:
     return names or ["product"]
 
 
+def _plain_equal(field: str, value: Any, state: ProductFields) -> bool:
+    """A description equal as plain text (TikTok returns what Juli sent HTML-wrapped)."""
+    if field != "description" or value is None:
+        return False
+    mine = plain_field_hash(field, value)
+    return mine is not None and mine == state.plain_hash(field)
+
+
 def _naive(value: datetime) -> datetime:
     return value.replace(tzinfo=None) if value.tzinfo is not None else value
 
@@ -120,16 +136,21 @@ def label_field(
     )
     earliest = occurred - JULI_WRITE_LOOKBACK
     for write in mine:
-        if _naive(write.recorded_at) < earliest:
+        if _naive(write.recorded_at) < earliest and not write.open_execution:
             continue
         if write.after_value is None and write.after_hash is None:
             return ATTRIBUTION_JULI
-        if write.after() == state.field_hash(field, like=write.after_value):
+        if write.after() == state.field_hash(field, like=write.after_value) or _plain_equal(
+            field, write.after_value, state
+        ):
             return ATTRIBUTION_JULI
     if mine:
         last = mine[-1]
         before = last.before()
-        if before is not None and before == state.field_hash(field, like=last.before_value):
+        if before is not None and (
+            before == state.field_hash(field, like=last.before_value)
+            or _plain_equal(field, last.before_value, state)
+        ):
             return ATTRIBUTION_SELLER_REVERT
     return ATTRIBUTION_SELLER_CHANGE
 

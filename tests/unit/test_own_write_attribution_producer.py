@@ -10,11 +10,13 @@ claim is in ``tests/integration/test_change_attribution_db.py``.
 from __future__ import annotations
 
 import calendar
+import json
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import select
 
+from juli_backend.models.models import ToolExecution
 from juli_backend.models.run_changes import RunWriteValue
 from juli_backend.services.agent.runner.write_capture import FieldWrite
 from juli_backend.services.product_history import store
@@ -22,16 +24,40 @@ from juli_backend.services.product_history.normalize import normalize_detail
 from juli_backend.services.run_changes.recorder import SqlWriteValueRecorder
 from tests.support.builders import make_product, make_tenant
 from tests.support.builders import make_workflow_run as _make_workflow_run
-from tests.unit.test_change_attribution import T0, _raw
+from tests.unit.test_change_attribution import T0, _card, _raw
 
 
-async def _setup(session):
+async def _setup(session, *, status="completed", card_status=None):
     _, shop = await make_tenant(session)
     product = await make_product(session, shop)
+    card = None
+    if card_status is not None:
+        card = await _card(session, shop, product)
+        card.status = card_status
     run = await _make_workflow_run(
-        session, shop, product=product, status="completed", subject_ref="own-write"
+        session,
+        shop,
+        product=product,
+        status=status,
+        subject_ref="own-write",
+        action_card_id=None if card is None else card.id,
     )
-    return shop, product, run
+    return shop, product, run, card
+
+
+async def _sent(session, shop, run, product, **payload):
+    """The ledger row of the write the run is sending (what the runner stores before the call)."""
+    session.add(
+        ToolExecution(
+            shop_id=shop.id,
+            approval_id="appr-own-write",
+            tool_name="update_product_listing",
+            payload_json=json.dumps({"product_id": product.tiktok_product_id, **payload}),
+            status="running",
+            workflow_run_id=run.id,
+        )
+    )
+    await session.flush()
 
 
 async def _juli_writes(session, shop, product, run, writes):
@@ -67,7 +93,7 @@ async def _baseline(session, shop, product, **fields):
 
 @pytest.mark.asyncio
 async def test_control_read_back_equal_to_the_write_is_juli(session):
-    shop, product, run = await _setup(session)
+    shop, product, run, _ = await _setup(session)
     base = await _baseline(session, shop, product, title="Cũ")
     rec = await _juli_writes(
         session, shop, product, run, [FieldWrite("title", "Cũ", "Mới", "read_back")]
@@ -82,7 +108,7 @@ async def test_control_read_back_equal_to_the_write_is_juli(session):
 @pytest.mark.asyncio
 async def test_suspect_hash_intended_description_read_back_wrapped_in_html(session):
     """The review case: Juli's after is the value it SENT; TikTok later shows it as HTML."""
-    shop, product, run = await _setup(session)
+    shop, product, run, _ = await _setup(session)
     base = await _baseline(session, shop, product, description="<p>cũ</p>")
     rec = await _juli_writes(
         session, shop, product, run, [FieldWrite("description", "cũ", "mới", "intended")]
@@ -97,8 +123,9 @@ async def test_suspect_hash_intended_description_read_back_wrapped_in_html(sessi
 @pytest.mark.asyncio
 async def test_suspect_window_read_before_the_write_row_was_recorded(session):
     """A webhook read lands between the vendor write and the recorder's INSERT."""
-    shop, product, run = await _setup(session)
+    shop, product, run, card = await _setup(session, status="running", card_status="approved")
     base = await _baseline(session, shop, product, title="Cũ")
+    await _sent(session, shop, run, product, title="Mới")
     rec = await _juli_writes(
         session, shop, product, run, [FieldWrite("title", "Cũ", "Mới", "read_back")]
     )
@@ -107,11 +134,12 @@ async def test_suspect_window_read_before_the_write_row_was_recorded(session):
     )
     [row] = out.changes
     assert row.attribution == "juli", row.field_attribution
+    assert row.details["card_id"] == str(card.id)
 
 
 @pytest.mark.asyncio
 async def test_suspect_window_update_time_after_a_long_review(session):
-    shop, product, run = await _setup(session)
+    shop, product, run, card = await _setup(session, card_status="approved")
     base = await _baseline(session, shop, product, title="Cũ")
     rec = await _juli_writes(
         session, shop, product, run, [FieldWrite("title", "Cũ", "Mới", "intended")]
@@ -120,12 +148,99 @@ async def test_suspect_window_update_time_after_a_long_review(session):
     out = await _read(session, shop, product, base.snapshot, seen, update_at=seen, title="Mới")
     [row] = out.changes
     assert row.attribution == "juli", row.field_attribution
+    assert row.details["card_id"] == str(card.id)
 
 
 @pytest.mark.asyncio
 async def test_suspect_missing_row_is_a_seller_change_by_design(session):
-    shop, product, run = await _setup(session)
+    shop, product, run, _ = await _setup(session)
     base = await _baseline(session, shop, product, title="Cũ")
     out = await _read(session, shop, product, base.snapshot, T0 + timedelta(minutes=5), title="Mới")
     [row] = out.changes
     assert row.attribution == "seller_change"
+
+
+@pytest.mark.asyncio
+async def test_a_seller_edit_during_an_open_run_with_another_value_stays_a_seller_change(session):
+    shop, product, run, _ = await _setup(session, status="running", card_status="approved")
+    base = await _baseline(session, shop, product, title="Cũ")
+    await _sent(session, shop, run, product, title="Mới")
+    out = await _read(
+        session, shop, product, base.snapshot, T0 + timedelta(minutes=5), title="Khác"
+    )
+    [row] = out.changes
+    assert row.attribution == "seller_change"
+
+
+@pytest.mark.asyncio
+async def test_after_the_card_closes_the_lookback_applies_again(session):
+    shop, product, run, card = await _setup(session, card_status="approved")
+    card.metadata_json = json.dumps({"lifecycle": {"closed_at": "2026-12-01T00:00:00"}})
+    base = await _baseline(session, shop, product, title="Cũ")
+    rec = await _juli_writes(
+        session, shop, product, run, [FieldWrite("title", "Cũ", "Mới", "intended")]
+    )
+    seen = rec + timedelta(hours=80)
+    out = await _read(session, shop, product, base.snapshot, seen, update_at=seen, title="Mới")
+    [row] = out.changes
+    assert row.attribution == "seller_change"
+
+
+async def _created(session, shop, run, tool, **outcome):
+    """The ledger row a succeeded creation leaves (outcome keys as prod holds them)."""
+    session.add(
+        ToolExecution(
+            shop_id=shop.id,
+            approval_id="appr-created",
+            tool_name=tool,
+            payload_json="{}",
+            outcome_json=json.dumps({"ok": True, **outcome}),
+            status="succeeded",
+            workflow_run_id=run.id,
+        )
+    )
+    await session.flush()
+
+
+@pytest.mark.asyncio
+async def test_a_product_juli_created_is_juli_with_the_card_not_a_seller_creation(session):
+    """The 2026-12-08 sandbox cards: create_product came back as a ``creation`` seller_change."""
+    shop, product, run, card = await _setup(session, card_status="approved")
+    await _created(session, shop, run, "create_product", tiktok_product_id="tt-made-1")
+    out = await _read(session, shop, _Pid("tt-made-1"), None, T0)
+    [row] = out.changes
+    assert (row.kind, row.attribution, row.juli_write) == ("creation", "juli", True)
+    assert row.details["card_id"] == str(card.id)
+    other = await _read(session, shop, _Pid("tt-seller-2"), None, T0)
+    assert other.changes[0].attribution == "seller_change"
+
+
+class _Pid:
+    def __init__(self, tiktok_product_id):
+        self.tiktok_product_id = tiktok_product_id
+
+
+@pytest.mark.asyncio
+async def test_a_discount_juli_created_is_juli_in_every_webhook_row(session):
+    shop, product, run, card = await _setup(session, card_status="approved")
+    await _created(session, shop, run, "create_product_discount", activity_id="act-1")
+    for change_type, activity in (("start", "act-1"), ("update", "act-1"), ("start", "act-9")):
+        row = await store.record_change(
+            session,
+            shop_id=shop.id,
+            tiktok_product_id=product.tiktok_product_id,
+            kind="promotion",
+            fields=[change_type, "direct_discount"],
+            occurred_at=T0,
+            detected_at=T0,
+            source="webhook_63",
+            juli_write=False,
+            details={"activity_id": activity},
+            dedup_key=f"promo:{activity}:{change_type}",
+        )
+        assert row is not None
+        if activity == "act-1":
+            assert (row.attribution, row.juli_write) == ("juli", True)
+            assert row.details["card_id"] == str(card.id)
+        else:
+            assert (row.attribution, row.juli_write) == ("seller_change", False)
