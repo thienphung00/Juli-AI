@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from juli_backend.core.pack_text import pack_count_from_name
+from juli_backend.core.pack_text import pack_count_of_line_name
 from juli_backend.services.ingest.item_ids import is_placeholder_item
 from juli_backend.services.shopee_analytics.rules_view import ProfitRules, resolve_unit_cost
 from juli_backend.services.shopee_profit.money import ZERO
@@ -77,7 +77,7 @@ def unit_cost(
     components = rules.pack_components.get(scope) or rules.pack_components.get(item_id) or ()
     if scope in rules.pack_count:
         pack, source = rules.pack_count[scope], SOURCE_SET
-    elif (named := pack_count_from_name(variation_name)) is not None:
+    elif (named := pack_count_of_line_name(variation_name)) is not None:
         pack, source = named, SOURCE_NAME
     else:
         pack = 1

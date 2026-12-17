@@ -162,3 +162,24 @@ async def test_the_route_divides_a_total_by_the_pack_and_saves_a_pack_through_th
         pack = await client.put(url, json={"pack_variation_id": "d", "pack_count": 12})
         assert pack.status_code == 200, pack.text
         assert pack.json() == {"scope_ref": "11:d", "pack_count": 12}
+
+
+def test_a_bare_xn_name_is_read_with_the_same_parser_as_order_line_costing():
+    # F1: "Hộp x3" beside "Combo 20 gói" is pack 3 in the editor, as order lines cost it
+    rows = [
+        {"variation_id": "a", "name": "Combo 20 gói", "sku": "G-A", "list_price": 1},
+        {"variation_id": "e", "name": "Hộp x3", "sku": "G-E", "list_price": 1},
+    ]
+    out = _by_id(cost_editor.preview(ProfitRules(), "11", ["a", "e"], D(1_647), rows))
+    assert (out["e"]["pack_count"], out["e"]["pack_source"]) == (3, "name")
+    assert (out["e"]["total"], out["e"]["applies"]) == (4_941, True)
+    assert cost_editor.unit_from_total(ProfitRules(), "11", "e", 4_941, rows) == D(1_647)
+
+
+def test_a_dimension_is_not_a_pack_so_it_stays_unknown_beside_a_pack_sibling():
+    rows = [
+        {"variation_id": "a", "name": "Combo 20 gói", "sku": "G-A", "list_price": 1},
+        {"variation_id": "f", "name": "Khung 30 x 40", "sku": "G-F", "list_price": 1},
+    ]
+    out = _by_id(cost_editor.preview(ProfitRules(), "11", ["a", "f"], D(1_647), rows))
+    assert out["f"]["pack_source"] == "unknown" and out["f"]["applies"] is False
