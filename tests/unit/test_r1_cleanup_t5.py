@@ -270,3 +270,40 @@ def test_promotion_has_no_private_keep_none_coercion() -> None:
     from juli_backend.services.lever_flows import promotion
 
     assert "Decimal(str(" not in inspect.getsource(promotion.PromotionProposal.from_json)
+
+
+# -- Q167 follow-up: the sample catalogue seeds the SINGLE item's cost for a pack name -----------
+
+#: (name, cost) of every sample variation before Q167, the numbers a reload wrote (pinned for the
+#: variations whose name states no pack: they must not move).
+_NO_PACK_COSTS = {
+    "500ml hương chanh": 27_000,
+    "500ml hương trà xanh": 27_000,
+    "Size M 45x55cm": 19_500,
+    "Size L 55x65cm": 23_500,
+    "Hộp 640ml": 84_500,
+    "Hộp 1040ml": 109_500,
+}
+
+
+def test_sample_pack_names_carry_the_single_items_cost() -> None:
+    from juli_backend.core.pack_text import pack_count_of_line_name
+    from juli_backend.services.sample_shop.catalog import PRODUCTS
+
+    packs = 0
+    for product in PRODUCTS:
+        for v in product.variations:
+            n = pack_count_of_line_name(v.name)
+            if n and n > 1:
+                packs += 1
+                assert v.cost * n <= v.price, (v.name, v.cost, n, v.price)
+    assert packs >= 3  # Combo 3 chai, Bộ 5 khăn x2, Bộ 3 hộp
+
+
+def test_sample_variations_without_a_pack_keep_their_cost() -> None:
+    from juli_backend.services.sample_shop.catalog import PRODUCTS
+
+    got = {v.name: v.cost for p in PRODUCTS for v in p.variations}
+    for name, cost in _NO_PACK_COSTS.items():
+        assert got[name] == cost, name
+    assert got["Combo 3 chai"] == 27_000  # the single bottle, as before
