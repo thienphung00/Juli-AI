@@ -1253,7 +1253,7 @@ async function readShopTotals(env: ReaderEnv, days: string[], collected: ReaderR
  * template; it is replayed for pages 1..PRODUCT_PERIOD_MAX_PAGES with only the range, the page and
  * the order kept as the recorded request sent them (confirmed sales descending). One answer holds
  * the placed, paid and confirmed values of every item, so placed needs no second read. Stops at
- * the page the answer's own `total` says is the last.
+ * the page the answer's own `total` says is the last, or at an empty page (D469 D16; a short page does not stop it).
  */
 async function readProductPeriod(env: ReaderEnv, collected: ReaderResponse[]): Promise<void> {
   await waitForPage(env, ["product_performance"], collected);
@@ -1290,7 +1290,8 @@ async function readProductPeriod(env: ReaderEnv, collected: ReaderResponse[]): P
     const items = isRecord(result) && Array.isArray(result.items) ? result.items : [];
     seen += items.length;
     const total = totalOf(response.body, isRecord(result) ? result : undefined);
-    if (items.length < PRODUCT_PERIOD_PAGE_SIZE || (total !== undefined && seen >= total)) break;
+    // D469 D16: an empty page ends the table, or the last page the answer's own total names; a short page does not
+    if (items.length === 0 || (total !== undefined && seen >= total)) break;
   }
 }
 
