@@ -991,12 +991,8 @@ async def mark_failed(session: AsyncSession, shop_id: uuid.UUID, days: Iterable[
     try:
         async with session.begin_nested():
             await mark_outdated(session, shop_id, wanted)
-    except (SQLAlchemyError, RuntimeError):
-        logger.warning(
-            "shopee_metrics_mark_outdated_failed",
-            extra={"shop_id": str(shop_id), "days": len(wanted)},
-            exc_info=True,
-        )
+    except (SQLAlchemyError, RuntimeError) as exc:
+        _rebuild_failed("shopee_metrics_mark_outdated_failed", exc, shop_id, days=len(wanted))
 
 
 async def rebuild_recent(
