@@ -303,7 +303,7 @@
   "modules": 18,
   "pages": 52,
   "routes": 382,
-  "services": 75,
+  "services": 73,
   "tables": 158,
   "tasks": 48
  },
@@ -347,7 +347,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 715,
+   "files": 712,
    "layer": "contract",
    "module": "core",
    "repo": "juli-backend"
@@ -361,7 +361,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 144,
+   "files": 141,
    "layer": "contract",
    "module": "data",
    "repo": "juli-backend"
@@ -25055,11 +25055,6 @@
    8
   ],
   [
-   "seeds",
-   "agent",
-   1
-  ],
-  [
    "shop_diagnosis",
    "optimize_product",
    3
@@ -25703,13 +25698,6 @@
    },
    "module": "data",
    "service": "analytics_kpi_cache",
-   "tables": []
-  },
-  {
-   "files": 2,
-   "imports": {},
-   "module": "data",
-   "service": "analytics_kpi_masking",
    "tables": []
   },
   {
@@ -26358,15 +26346,6 @@
    },
    "module": "metrics",
    "service": "scoring",
-   "tables": []
-  },
-  {
-   "files": 3,
-   "imports": {
-    "agent": 1
-   },
-   "module": "core",
-   "service": "seeds",
    "tables": []
   },
   {
