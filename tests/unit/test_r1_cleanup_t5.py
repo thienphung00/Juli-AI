@@ -324,3 +324,13 @@ def test_sample_pack_cost_times_pack_is_the_old_whole_set_cost() -> None:
                 old_whole_set = {"Bộ 3 hộp": 229_500, "Bộ 5 khăn xám": 35_500}.get(v.name)
                 if old_whole_set is not None:
                     assert abs(v.cost * n - old_whole_set) <= 500, v.name
+
+
+def test_ingest_readers_number_is_core_opt_decimal() -> None:
+    from juli_backend.core.money import opt_decimal
+    from juli_backend.services.ingest import readers
+
+    assert readers._number is opt_decimal
+    assert readers._number(None) is None
+    assert readers._number(12.5) == Decimal("12.5")
+    assert readers._number("7") == Decimal("7")
