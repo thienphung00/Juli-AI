@@ -203,3 +203,25 @@ async def test_the_nightly_task_passes_the_ops_summary_refresh(monkeypatch):
     monkeypatch.setattr(task, "_assign_keyword_roles", no_roles)
     await task._run(lambda: _Session())
     assert seen["summary_fn"] is overview.refresh_shop_summary
+
+
+async def test_an_expired_shops_old_summary_does_not_set_the_header(session):
+    """The header's time is over ``ok`` shops only, as ``_data_through`` is: an expired shop's
+    stale summary (never refreshed) must not pin it either (verifier finding, t2)."""
+    connected = await _shopee_shop(session)
+    await _token(session, connected.id)
+    session.add(ShopeeConnectorState(shop_id=connected.id, heartbeat_at=NOW - timedelta(hours=1)))
+    expired = await _shopee_shop(session)
+    session.add(
+        OpsShopDailySummary(
+            shop_id=expired.id,
+            payload={"connection": overview.CONN_EXPIRED},
+            data_through=date(2026, 11, 5),
+            generated_at=NOW - timedelta(days=41),
+        )
+    )
+    await session.flush()
+    await overview.refresh_shop_summary(session, connected.id, now=AT)
+    await session.flush()
+    data = await overview.build_overview(session, now=AT)
+    assert data["generated_at"] == NOW.isoformat()
