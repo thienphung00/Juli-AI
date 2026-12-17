@@ -38,6 +38,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.observability import describe_error
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.models import Shop
 from juli_backend.models.shopee_metrics import (
@@ -956,13 +957,30 @@ async def rebuild_outdated(
     try:
         async with session.begin_nested():
             return await rebuild_days(session, shop_id, days)
-    except (SQLAlchemyError, RuntimeError, ArithmeticError, LookupError, TypeError, ValueError):
-        logger.warning(
-            "shopee_metrics_outdated_rebuild_failed",
-            extra={"shop_id": str(shop_id), "days": len(days)},
-            exc_info=True,
-        )
+    except (
+        SQLAlchemyError,
+        RuntimeError,
+        ArithmeticError,
+        LookupError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        _rebuild_failed("shopee_metrics_outdated_rebuild_failed", exc, shop_id, days=len(days))
+        # B10: a day of an older rows_v is marked too, so the Ops outdated-days alert lists it
+        await mark_failed(session, shop_id, days)
         return 0
+
+
+def _rebuild_failed(event: str, exc: BaseException, shop_id: uuid.UUID, **extra: Any) -> None:
+    """B10-nightly-rebuild-warnings-x: a day-rebuild failure is an ERROR naming the exception
+    type and package frames (``core.observability.describe_error``), never its text: a message
+    can carry client values. The days stay marked for :func:`rebuild_outdated` and the Ops alert."""
+    logger.error(
+        "%s %s",
+        event,
+        describe_error(exc),
+        extra={"shop_id": str(shop_id), "error_type": type(exc).__name__, **extra},
+    )
 
 
 async def mark_failed(session: AsyncSession, shop_id: uuid.UUID, days: Iterable[date]) -> None:
@@ -1000,12 +1018,15 @@ async def rebuild_recent(
     try:
         async with session.begin_nested():
             return await rebuild_days(session, shop_id, wanted)
-    except (SQLAlchemyError, RuntimeError, ArithmeticError, LookupError, TypeError, ValueError):
-        logger.warning(
-            "shop_metrics_nightly_rebuild_failed",
-            extra={"shop_id": str(shop_id), "days": len(wanted)},
-            exc_info=True,
-        )
+    except (
+        SQLAlchemyError,
+        RuntimeError,
+        ArithmeticError,
+        LookupError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        _rebuild_failed("shop_metrics_nightly_rebuild_failed", exc, shop_id, days=len(wanted))
         await mark_failed(session, shop_id, wanted)
         return 0
 
@@ -1056,12 +1077,17 @@ async def after_ingest(
                 await mark_outdated(session, shop_id, ordered[:-HOOK_MAX_DAYS])
         async with session.begin_nested():
             await rebuild_days(session, shop_id, days)
-    except (SQLAlchemyError, RuntimeError, ArithmeticError, LookupError, TypeError, ValueError):
+    except (
+        SQLAlchemyError,
+        RuntimeError,
+        ArithmeticError,
+        LookupError,
+        TypeError,
+        ValueError,
+    ) as exc:
         # the ingest must not fail because a derived table did
-        logger.warning(
-            "shopee_metrics_rebuild_failed",
-            extra={"shop_id": str(shop_id), "dataset": dataset, "days": len(days)},
-            exc_info=True,
+        _rebuild_failed(
+            "shopee_metrics_rebuild_failed", exc, shop_id, dataset=dataset, days=len(days)
         )
         await mark_failed(session, shop_id, days)
         return
@@ -1148,12 +1174,15 @@ async def after_rules_change(
     try:
         async with session.begin_nested():
             written = await rebuild_days(session, shop_id, days)
-    except (SQLAlchemyError, RuntimeError, ArithmeticError, LookupError, TypeError, ValueError):
-        logger.warning(
-            "shopee_metrics_rule_rebuild_failed",
-            extra={"shop_id": str(shop_id), "days": len(days)},
-            exc_info=True,
-        )
+    except (
+        SQLAlchemyError,
+        RuntimeError,
+        ArithmeticError,
+        LookupError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        _rebuild_failed("shopee_metrics_rule_rebuild_failed", exc, shop_id, days=len(days))
         await _clear_days(session, shop_id, days)
         return RuleRebuild(cleared=len(days))
     return RuleRebuild(days=written)
