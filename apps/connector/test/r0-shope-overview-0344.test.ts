@@ -237,6 +237,61 @@ describe("C2: a manual Đồng bộ met by a busy backfill is queued, not droppe
   });
 });
 
+describe("R0-sync-outcome-visible: every Đồng bộ that reads nothing tells Juli why", () => {
+  const skipsOf = (ctx: Ctx) => ctx.ticks.filter((t) => t.kind === "skip" && t.trigger.startsWith("manual"));
+
+  it("a press met by a busy backfill reports the outcome and that it is queued, on every press (no once-a-day cut)", async () => {
+    const busy = { on: false };
+    const ctx = setup({ readers: ["shop_totals"], answer: v2Answer({ missing: { shop_overview: HOLES } }), busy });
+    await ctx.scheduler.tick();
+    await drive(ctx);
+    busy.on = true;
+    ctx.ticks.length = 0;
+    expect(await ctx.scheduler.tick({ manual: true })).toBe("backfill_busy");
+    ctx.clock.now += GAP;
+    expect(await ctx.scheduler.tick({ manual: true })).toBe("backfill_busy");
+    const skips = skipsOf(ctx);
+    expect(skips).toHaveLength(2);
+    expect(skips[0]).toMatchObject({ result: "backfill_busy", outcomes: { manual: "queued" } });
+  });
+
+  it("a press whose queued run then ends on the spent budget reports budget_spent_today (not a skip the server never sees)", async () => {
+    const busy = { on: false };
+    const ctx = setup({ readers: ["shop_totals"], answer: v2Answer({ missing: { shop_overview: HOLES } }), busy });
+    await ctx.scheduler.tick();
+    await drive(ctx);
+    busy.on = true;
+    await ctx.scheduler.tick({ manual: true });
+    busy.on = false;
+    ctx.storage.data.budget = { day: TODAY, used: 800 };
+    ctx.ticks.length = 0;
+    expect(await ctx.scheduler.tick({ trigger: "kick" })).toBe("budget_spent_today");
+    expect(ctx.ticks.filter((t) => t.kind === "skip")).toEqual([
+      expect.objectContaining({ result: "budget_spent_today", outcomes: { manual: "not_run" } }),
+    ]);
+  });
+
+  it("a press while a run is going reports run_running and that it is queued", async () => {
+    const ctx = setup({ readers: ["shop_totals", "vouchers"], answer: v2Answer({ missing: { shop_overview: HOLES } }) });
+    await ctx.scheduler.tick();
+    ctx.ticks.length = 0;
+    await ctx.scheduler.tick({ manual: true });
+    expect(skipsOf(ctx)).toEqual([expect.objectContaining({ trigger: "manual", result: "run_running", outcomes: { manual: "queued" } })]);
+  });
+
+  it("a press that starts a run sends no skip (its run report says how it went)", async () => {
+    const ctx = setup({ readers: ["shop_totals"], answer: v2Answer({ missing: { shop_overview: HOLES } }) });
+    await ctx.scheduler.tick();
+    await drive(ctx);
+    ctx.ticks.length = 0;
+    ctx.clock.now += GAP;
+    await ctx.scheduler.tick({ manual: true });
+    await drive(ctx);
+    expect(skipsOf(ctx)).toEqual([]);
+    expect(ctx.ticks.some((t) => t.kind === "run")).toBe(true);
+  });
+});
+
 describe("C4: a manual rerun keeps reading the order list", () => {
   it("orders (and order_income) stay in the manual rerun after the day's orders were read", async () => {
     const ctx = setup({ readers: ["orders", "order_income", "shop_totals"], answer: v2Answer({ missing: { shop_overview: HOLES } }) });
