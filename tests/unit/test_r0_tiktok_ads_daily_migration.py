@@ -40,15 +40,22 @@ def test_158_fits_alembic_and_chains_on_157():
     assert mig.down_revision == "157_r1_sale_calendar"
 
 
-def test_158_is_the_only_child_of_157_and_has_no_child():
-    """ETL-B12: the parked 155 re-parented on the tip; no second child of 157 forks the chain."""
-    parents = {}
+def test_158_is_the_only_child_of_157_and_the_chain_has_one_head():
+    """ETL-B12: the parked 155 re-parented on the tip; no second child of 157 forks the chain.
+
+    The head is never pinned (R1): later migrations may chain on 158; only one head may exist.
+    """
+    parents, revisions = {}, set()
     for path in MIGRATION.parent.glob("*.py"):
-        match = re.search(r'^down_revision[^=]*=\s*"([^"]+)"', path.read_text("utf-8"), re.M)
-        if match:
-            parents.setdefault(match.group(1), []).append(path.name)
+        text = path.read_text("utf-8")
+        rev = re.search(r'^revision[^=]*=\s*"([^"]+)"', text, re.M)
+        down = re.search(r'^down_revision[^=]*=\s*"([^"]+)"', text, re.M)
+        if rev:
+            revisions.add(rev.group(1))
+        if down:
+            parents.setdefault(down.group(1), []).append(path.name)
     assert parents["157_r1_sale_calendar"] == [MIGRATION.name]
-    assert "158_b12_tiktok_ads_daily" not in parents
+    assert len(revisions - set(parents)) == 1
 
 
 def test_the_sql_is_literal():
