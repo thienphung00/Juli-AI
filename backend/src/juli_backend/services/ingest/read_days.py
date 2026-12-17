@@ -648,27 +648,6 @@ async def covered_days(
             .distinct()
         )
         covered.setdefault("order_lines", set()).difference_update(d for (d,) in unknown)
-        if settle:
-            # Q172 (B10-empty-completed-at-x): a delivered order with no completion time placed
-            # over DELIVERED_NO_COMPLETION_DAYS ago puts its day back on the order list read
-            # (Shopee's list answer carries complete_time once the order completes) until a
-            # completion time arrives. Inside N days the settled re-read (R0.B6) reads it anyway.
-            moment = (now or datetime.now(UTC)).astimezone(UTC)
-            waiting = await session.execute(
-                select(ShopeeOrderLine.day)
-                .where(
-                    ShopeeOrderLine.shop_id == shop_id,
-                    ShopeeOrderLine.platform == platform,
-                    ShopeeOrderLine.status == OrderStatus.DELIVERED.value,
-                    ShopeeOrderLine.completed_at.is_(None),
-                    ShopeeOrderLine.ordered_at
-                    < moment - timedelta(days=DELIVERED_NO_COMPLETION_DAYS),
-                    ShopeeOrderLine.day >= first,
-                    ShopeeOrderLine.day <= last,
-                )
-                .distinct()
-            )
-            covered["order_lines"].difference_update(d for (d,) in waiting)
     for dataset, by_day in reads.items():
         # D416 + R2-1: a day last read partial is read again until 2 settled partial reads
         again, done = reread_incomplete(by_day)
@@ -872,6 +851,39 @@ async def unsettled_orders(
         .order_by(func.min(ShopeeOrderLine.day), ShopeeOrderLine.order_ref)
     )
     return [(ref, day) for ref, day in rows]
+
+
+#: Q172 (B10-empty-completed-at-x): the order days to read the order list back to, so a delivered
+#: order stored with no completion time gets one (Shopee's list answer carries ``complete_time``
+#: once the order completes). Handed out to a Connector at least ``VERSION_0_3_45`` (it reads the
+#: list back to the oldest such day its budget affords) until the completion time arrives.
+ORDER_LINES_COMPLETION = "order_lines_completion"
+
+
+async def completion_pending_days(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, *, now: datetime | None = None
+) -> list[date]:
+    """Q172: the window's order days holding an order stored ``delivered`` with no completion
+    time, placed over :data:`DELIVERED_NO_COMPLETION_DAYS` ago, oldest first. N is the existing
+    "delivered with no completion" age (the payment read uses it too): inside it the orders job's
+    usual read-back (its covered day minus 3 days overlap) lists the order again anyway, and the
+    re-read then has a fair chance of finding the completion. A settlement does not matter here."""
+    moment = (now or datetime.now(UTC)).astimezone(UTC)
+    today = vietnam_today(moment)
+    rows = await session.execute(
+        select(ShopeeOrderLine.day)
+        .where(
+            ShopeeOrderLine.shop_id == shop_id,
+            ShopeeOrderLine.platform == platform,
+            ShopeeOrderLine.status == OrderStatus.DELIVERED.value,
+            ShopeeOrderLine.completed_at.is_(None),
+            ShopeeOrderLine.ordered_at < moment - timedelta(days=DELIVERED_NO_COMPLETION_DAYS),
+            ShopeeOrderLine.day >= today - timedelta(days=WINDOW_DAYS),
+            ShopeeOrderLine.day <= today - timedelta(days=1),
+        )
+        .distinct()
+    )
+    return sorted(d for (d,) in rows)
 
 
 async def unsettled_status(
@@ -1081,6 +1093,10 @@ async def read_days(
     backfill = await order_lines_backfill_days(session, shop_id, platform, today)
     if backfill:
         datasets[ORDER_LINES_BACKFILL] = {"missing": [d.isoformat() for d in backfill]}
+    if min_version.at_least(connector_version, min_version.VERSION_0_3_45):
+        pending = await completion_pending_days(session, shop_id, platform, now=now)
+        if pending:
+            datasets[ORDER_LINES_COMPLETION] = {"missing": [d.isoformat() for d in pending]}
     answer: dict[str, object] = {
         "as_of": today.isoformat(),
         "window_days": LONG_WINDOW_DAYS if v2 else WINDOW_DAYS,

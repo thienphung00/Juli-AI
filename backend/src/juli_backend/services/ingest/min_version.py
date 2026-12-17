@@ -49,6 +49,9 @@ VERSION_0_3_42 = (0, 3, 42)
 #: first); an older Connector's other posts are accepted unchanged and nothing is refused for a
 #: partial payload. No forced minimum: the minimum above does not move.
 VERSION_0_3_43 = (0, 3, 43)
+#: Q172 (B10-empty-completed-at-x): the first Connector that reads the order list back to the
+#: ``order_lines_completion`` days (delivered orders stored with no completion time).
+VERSION_0_3_45 = (0, 3, 45)
 #: R0: dataset -> the first Connector version that may post it (the gateway reads this).
 DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
     "sku_performance": VERSION_0_3_43,
