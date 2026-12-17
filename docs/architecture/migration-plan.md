@@ -1,3 +1,5 @@
+> **Superseded (2026-12-17):** the current architecture is `docs/architecture/generated/architecture.json` (regenerated in CI); the target architecture lives in the private design workspace (`design/architecture`). Kept for history; do not update.
+
 # Repository Migration Plan
 
 > **Tier 1 — path mapping & migration sequence.** Read [`EXECUTION.md`](../../EXECUTION.md)
