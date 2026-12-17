@@ -10,9 +10,12 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 
 from juli_backend.services.ingest import read_days
-from tests.unit.test_connector_b8_t2_settle_a7 import gate  # noqa: F401
+from tests.unit import test_connector_b8_t2_settle_a7 as _settle
 from tests.unit.test_connector_read_days import _order_line
 from tests.unit.test_shopee_file_datasets import _shop
+
+#: the module's own fixture, re-exported under its name so pytest collects it here
+gate = _settle.gate
 
 NOW = datetime(2026, 11, 20, 3, 0, tzinfo=UTC)  # the gate fixture pins today to 2026-11-20
 OLD = datetime(2026, 11, 5, 10, 0)  # placed 15 days ago

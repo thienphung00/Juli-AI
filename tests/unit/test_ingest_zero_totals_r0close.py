@@ -12,9 +12,13 @@ from decimal import Decimal
 
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.services.ingest import read_days
-from tests.unit.test_connector_b8_t2_settle_a7 import DAY, TODAY, _raw, gate  # noqa: F401
+from tests.unit import test_connector_b8_t2_settle_a7 as _settle
+from tests.unit.test_connector_b8_t2_settle_a7 import DAY, TODAY, _raw
 from tests.unit.test_connector_read_days import _order_line
 from tests.unit.test_shopee_file_datasets import _shop
+
+#: the module's own fixture, re-exported under its name so pytest collects it here
+gate = _settle.gate
 
 SETTLED = datetime(2026, 11, 19, 23, 40)  # D+2 06:40 VN: the day has settled
 LATER = datetime(2026, 11, 20, 23, 40)
