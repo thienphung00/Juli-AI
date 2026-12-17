@@ -157,6 +157,8 @@ export interface ReaderRun {
     reopened?: boolean;
     /** R0-password-modal-wait (Q169): the page is waiting on the seller (password re-check modal) since `at`. */
     waiting?: { reason: "password_modal"; at: number };
+    /** F2: the time already spent waiting on the modal (added to the page's timeout once it closed). */
+    waitedMs?: number;
   };
   /** No page is opened before this time (ms since epoch): the gap between pages. */
   nextAt?: number;

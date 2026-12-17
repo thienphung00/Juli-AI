@@ -231,7 +231,7 @@ export interface ReaderEnv {
   /** Seller Centre's "enter your Shopee password" re-confirmation modal is showing (never typed into). */
   passwordModalVisible?: () => boolean;
   /** R0-password-modal-wait (Q169): the job is waiting on the seller (the page hook tells the scheduler). */
-  onWaiting?: (reason: "password_modal") => void;
+  onWaiting?: (reason: "password_modal" | "cleared") => void;
   /** Request headers the page sent on its own /api/mydata calls (a template for endpoints it never called). */
   mydataHeaders?: () => Record<string, string> | undefined;
   /** The tab's current path (a client-side redirect to a login or verification page). */
@@ -485,7 +485,10 @@ async function passwordModalWait(env: ReaderEnv, collected: ReaderResponse[]): P
   const modal = () => env.passwordModalVisible?.() === true;
   if (!modal()) return;
   env.onWaiting?.("password_modal");
-  if (await env.waitFor(() => !modal(), PASSWORD_MODAL_WAIT_MS)) return;
+  if (await env.waitFor(() => !modal(), PASSWORD_MODAL_WAIT_MS)) {
+    env.onWaiting?.("cleared"); // F2: the scheduler drops the wait (only the time waited counts)
+    return;
+  }
   throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
 }
 

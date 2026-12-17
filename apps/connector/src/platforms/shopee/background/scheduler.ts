@@ -1402,7 +1402,7 @@ export class ReaderScheduler {
                 ? READER_CAPTURE_JOB_TIMEOUT_MS
                 : READER_JOB_TIMEOUT_MS;
       // Q169: a page waiting on the seller's password confirmation gets that wait on top
-      if (now - current.openedAt > limit + (current.waiting ? PASSWORD_MODAL_WAIT_MS : 0)) {
+      if (now - current.openedAt > limit + (current.waiting ? PASSWORD_MODAL_WAIT_MS : 0) + (current.waitedMs ?? 0)) {
         if (jobId === "ads" && !current.reopened) return this.retryAds(sched, run);
         // 0.3.29 (F4.6): a page that captures its own request gets one more page load (navigation only) in this run
         const again = await this.reloadJob(sched, run);
@@ -2085,8 +2085,16 @@ export class ReaderScheduler {
     return this.exclusive(async () => {
       const { sched } = await this.load();
       const run = sched.run;
-      if (!run?.current || run.current.tabId !== tabId || message.reason !== "password_modal") return false;
-      run.current = { ...run.current, waiting: { reason: "password_modal", at: this.deps.now() } };
+      if (!run?.current || run.current.tabId !== tabId) return false;
+      if (message.reason === "cleared") {
+        // F2: the modal is gone: no more waiting line, and only the time actually waited extends the cap
+        const { waiting, ...rest } = run.current;
+        if (!waiting) return false;
+        const waited = Math.min(PASSWORD_MODAL_WAIT_MS, Math.max(0, this.deps.now() - waiting.at));
+        run.current = { ...rest, waitedMs: (rest.waitedMs ?? 0) + waited };
+      } else if (message.reason === "password_modal") {
+        run.current = { ...run.current, waiting: { reason: "password_modal", at: this.deps.now() } };
+      } else return false;
       await this.save(sched);
       return true;
     });
