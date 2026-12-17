@@ -534,6 +534,10 @@ export interface SkuCost {
     readonly cogs_source: string | null;
     readonly packaging: N;
     readonly packaging_source: string | null;
+    readonly pack_count?: number | null;
+    readonly pack_source?: string | null;
+    /** Set only when the pack could not be resolved ("Chưa rõ hệ số gói"). */
+    readonly pack_label?: string | null;
     readonly label: string | null;
   };
   readonly fee: {

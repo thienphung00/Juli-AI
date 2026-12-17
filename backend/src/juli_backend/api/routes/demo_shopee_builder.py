@@ -87,8 +87,32 @@ class CostBody(BaseModel):
     variation_ids: list[Annotated[str, Field(max_length=64)]] | None = Field(
         default=None, max_length=cost_editor.MAX_VARIATIONS
     )
-    unit_cost: float | int | str
+    unit_cost: float | int | str | None = None
+    #: D488: the TOTAL of one variation's pack instead of ``unit_cost``; the server divides it by
+    #: that row's pack (refused where the pack is unknown) and saves the unit for that variation.
+    total: float | int | str | None = None
+    total_variation_id: Annotated[str, Field(max_length=64)] | None = None
+    #: D488: the pack of one pack-unknown variation (the existing ``pack_count`` rule), saved
+    #: through this same route instead of a cost.
+    pack_variation_id: Annotated[str, Field(max_length=64)] | None = None
+    pack_count: int | None = Field(default=None, ge=1, le=100)
     as_of: date | None = None
+
+
+def _unit_of(
+    body: CostBody, item_id: str, data: cost_editor.EditorData
+) -> tuple[list[str] | None, Any]:
+    """The (variation ids, unit) a cost body means; a total is divided by the row's pack."""
+    if body.total is not None:
+        if not body.total_variation_id:
+            raise cost_editor.CostEditorError("Phân loại không hợp lệ, hãy lưu theo cả sản phẩm")
+        unit = cost_editor.unit_from_total(
+            data.rules, item_id, body.total_variation_id, body.total, data.rows
+        )
+        return [body.total_variation_id], unit
+    if body.unit_cost is None:
+        raise cost_editor.CostEditorError("Giá vốn phải là một số")
+    return body.variation_ids, body.unit_cost
 
 
 async def _cost_data(
@@ -130,9 +154,8 @@ async def builder_cost_preview(
     """``unit x pack`` per variation of a cost, nothing written."""
     data = await _cost_data(session, shop.id, item_id, body.as_of)
     try:
-        previews = cost_editor.preview(
-            data.rules, item_id, body.variation_ids, body.unit_cost, data.rows
-        )
+        ids, unit = _unit_of(body, item_id, data)
+        previews = cost_editor.preview(data.rules, item_id, ids, unit, data.rows)
     except cost_editor.CostEditorError as exc:
         raise HTTPException(422, detail=str(exc)) from None
     return {"previews": previews}
@@ -151,12 +174,25 @@ async def builder_cost_save(
     shop_id, user_id = shop.id, user.id
     data = await _cost_data(session, shop_id, item_id, body.as_of)
     try:
+        if body.pack_count is not None:
+            out = await cost_editor.save_pack(
+                session,
+                shop_id,
+                item_id=item_id,
+                variation_id=body.pack_variation_id or "",
+                pack=body.pack_count,
+                rows=data.rows,
+                user_id=user_id,
+            )
+            await session.commit()
+            return out
+        ids, unit = _unit_of(body, item_id, data)
         out = await cost_editor.save_cost(
             session,
             shop_id,
             item_id=item_id,
-            variation_ids=body.variation_ids,
-            unit=body.unit_cost,
+            variation_ids=ids,
+            unit=unit,
             rows=data.rows,
             rules=data.rules,
             user_id=user_id,

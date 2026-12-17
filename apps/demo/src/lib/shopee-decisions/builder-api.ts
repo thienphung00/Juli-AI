@@ -624,6 +624,10 @@ export interface BuilderApi {
   costPreview?(itemId: string, variationIds: readonly string[] | null, unitCost: number): Promise<CostPreviewResult>;
   saveCost?(itemId: string, variationIds: readonly string[] | null, unitCost: number): Promise<CostSaved>;
   clearCost?(itemId: string, variationIds: readonly string[] | null): Promise<void>;
+  /** D488: the TOTAL of one variation's pack; the server divides it by that row's pack. */
+  saveCostTotal?(itemId: string, variationId: string, total: number): Promise<CostSaved>;
+  /** D488: the seller states the pack of a pack-unknown variation (the `pack_count` rule). */
+  savePack?(itemId: string, variationId: string, packCount: number): Promise<unknown>;
   exclusions(): Promise<ExclusionList>;
   exclude(itemId: string, reason: string, note?: string | null): Promise<ExclusionRow>;
   undoExclusion(itemId: string, note?: string | null): Promise<void>;
@@ -764,6 +768,10 @@ export function createBuilderApi(options: BuilderClientOptions): BuilderApi {
             call<CostPreviewResult>("POST", `/builder/products/${item(id)}/cost/preview`, { variation_ids: variationIds, unit_cost: unitCost }),
           saveCost: (id: string, variationIds: readonly string[] | null, unitCost: number) =>
             call<CostSaved>("PUT", `/builder/products/${item(id)}/cost`, { variation_ids: variationIds, unit_cost: unitCost }),
+          saveCostTotal: (id: string, variationId: string, total: number) =>
+            call<CostSaved>("PUT", `/builder/products/${item(id)}/cost`, { total, total_variation_id: variationId }),
+          savePack: (id: string, variationId: string, packCount: number) =>
+            call<unknown>("PUT", `/builder/products/${item(id)}/cost`, { pack_variation_id: variationId, pack_count: packCount }),
           clearCost: async (id: string, variationIds: readonly string[] | null) => {
             const params = new URLSearchParams();
             for (const v of variationIds ?? []) params.append("variation_ids", v);

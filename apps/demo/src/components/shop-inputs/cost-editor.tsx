@@ -25,6 +25,10 @@ type Level = "variation" | "product";
 
 const PREVIEW_DELAY_MS = 250;
 
+/** D488: a variant with no pack word beside siblings that state one. */
+const UNKNOWN_PACK = "unknown";
+const UNKNOWN_LABEL = "Chưa rõ hệ số gói";
+
 const SET_BY_LABEL: Readonly<Record<string, string>> = { seller: "Người bán", team: "Juli" };
 
 /** Whole dong, with or without thousands separators ("10.200" = "10200"); null for anything else. */
@@ -53,6 +57,10 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [previews, setPreviews] = useState<Readonly<Record<string, CostPreviewRow>>>({});
   const [error, setError] = useState<string | null>(null);
+  // D488: until the seller ticks or unticks a row, every row with a readable pack follows the typed cost
+  const [touched, setTouched] = useState(false);
+  const [totals, setTotals] = useState<Readonly<Record<string, string>>>({});
+  const [packs, setPacks] = useState<Readonly<Record<string, string>>>({});
 
   useEffect(() => {
     let live = true;
@@ -87,10 +95,22 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
     setText("");
     setSelected(new Set());
     setPreviews({});
+    setTouched(false);
+    setTotals({});
+    setPacks({});
     void load(id);
   };
 
   const unit = parseCost(text);
+  const readable = (data?.variations ?? [])
+    .filter((r) => r.variation_id !== "" && r.pack_source !== UNKNOWN_PACK)
+    .map((r) => r.variation_id);
+
+  // D488 suggest: typing one unit cost pre-ticks every row with a readable pack (nothing is written)
+  const typeCost = (value: string) => {
+    setText(value);
+    if (!touched && level === "variation" && parseCost(value) !== null) setSelected(new Set(readable));
+  };
   const ids: readonly string[] | null = level === "product" ? null : [...selected];
 
   // The server's unit x pack of what is typed, for the selected variations (or the whole product).
@@ -115,6 +135,7 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
       await api.saveCost(itemId, ids, unit);
       setText("");
       setPreviews({});
+      setTouched(false);
       setError(null);
       await load(itemId);
     } catch {
@@ -133,14 +154,42 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
     }
   };
 
-  const toggle = (vid: string) =>
+  const saveTotal = async (vid: string) => {
+    const total = parseCost(totals[vid] ?? "");
+    if (total === null || !api.saveCostTotal) return;
+    try {
+      await api.saveCostTotal(itemId, vid, total);
+      setTotals((t) => ({ ...t, [vid]: "" }));
+      setError(null);
+      await load(itemId);
+    } catch {
+      setError("Không lưu được giá vốn.");
+    }
+  };
+
+  const savePack = async (vid: string) => {
+    const count = Number(packs[vid] ?? "");
+    if (!Number.isInteger(count) || count < 1 || !api.savePack) return;
+    try {
+      await api.savePack(itemId, vid, count);
+      setPacks((p) => ({ ...p, [vid]: "" }));
+      setError(null);
+      await load(itemId);
+    } catch {
+      setError("Không lưu được hệ số gói.");
+    }
+  };
+
+  const toggle = (vid: string) => {
+    setTouched(true);
     setSelected((prev) => {
       const next = new Set(prev);
       if (!next.delete(vid)) next.add(vid);
       return next;
     });
+  };
 
-  const choosable = (data?.variations ?? []).filter((r) => r.variation_id !== "").map((r) => r.variation_id);
+  const choosable = readable;
   const allChosen = choosable.length > 0 && choosable.every((v) => selected.has(v));
 
   const picked = products.find((p) => p.item_id === itemId) ?? null;
@@ -179,7 +228,14 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
       {error ? <span role="alert">{error}</span> : null}
       {data && level === "variation" && choosable.length > 0 ? (
         <label style={line}>
-          <input checked={allChosen} onChange={() => setSelected(allChosen ? new Set() : new Set(choosable))} type="checkbox" />
+          <input
+            checked={allChosen}
+            onChange={() => {
+              setTouched(true);
+              setSelected(allChosen ? new Set() : new Set(choosable));
+            }}
+            type="checkbox"
+          />
           Chọn tất cả
         </label>
       ) : null}
@@ -188,14 +244,48 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
             const key = row.variation_id;
             const total = totalOf(row);
             const stored = row.cost_source === "variation" ? row.unit_cost : null;
+            const unknown = row.pack_source === UNKNOWN_PACK;
+            // an unsaved suggestion is greyed; what is stored is plain
+            const suggested = unit !== null && !unknown && previews[key]?.applies === true && (level === "product" || selected.has(key));
             return (
               <div data-testid="cost-row" key={key || "default"} style={line}>
-                {level === "variation" && key !== "" ? (
+                {level === "variation" && key !== "" && !unknown ? (
                   <input aria-label={`Chọn ${row.name ?? "Mặc định"}`} checked={selected.has(key)} onChange={() => toggle(key)} type="checkbox" />
                 ) : null}
                 <b>{row.name ?? "Mặc định"}</b>
-                <span>×{row.pack_count}</span>
-                <span data-testid="cost-total">{total === null ? "—" : fmtVnd(total)}</span>
+                {unknown ? (
+                  <>
+                    <span data-testid="pack-unknown">{UNKNOWN_LABEL}</span>
+                    <input
+                      aria-label={`Hệ số gói ${row.name ?? "Mặc định"}`}
+                      inputMode="numeric"
+                      onChange={(e) => setPacks((p) => ({ ...p, [key]: e.target.value }))}
+                      style={{ width: 60 }}
+                      value={packs[key] ?? ""}
+                    />
+                    <button onClick={() => void savePack(key)} type="button">
+                      Lưu hệ số
+                    </button>
+                  </>
+                ) : (
+                  <span>×{row.pack_count}</span>
+                )}
+                <span className={suggested ? "sd-muted" : undefined} data-testid="cost-total">
+                  {total === null ? "—" : fmtVnd(total)}
+                </span>
+                {!unknown && key !== "" ? (
+                  <input
+                    aria-label={`Giá cả gói ${row.name ?? "Mặc định"}`}
+                    inputMode="numeric"
+                    onChange={(e) => setTotals((t) => ({ ...t, [key]: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void saveTotal(key);
+                    }}
+                    placeholder="₫"
+                    style={{ width: 110 }}
+                    value={totals[key] ?? ""}
+                  />
+                ) : null}
                 {stored !== null ? <span className="sd-muted">{whenText(row)}</span> : null}
               </div>
             );
@@ -206,7 +296,7 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
           <input
             aria-label="Giá vốn 1 đơn vị"
             inputMode="numeric"
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => typeCost(e.target.value)}
             placeholder="₫"
             style={{ width: 130 }}
             value={text}

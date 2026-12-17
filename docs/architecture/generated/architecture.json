@@ -153,7 +153,12 @@
  ],
  "checks": {
   "backend_files_in_two_modules": [],
-  "backend_files_without_module": [],
+  "backend_files_without_module": [
+   "backend/src/juli_backend/facts/__init__.py",
+   "backend/src/juli_backend/facts/anchor.py",
+   "backend/src/juli_backend/facts/order_status.py",
+   "backend/src/juli_backend/facts/stock_history.py"
+  ],
   "migration_heads": [
    "156_source_daily_delete_grant"
   ],
@@ -341,7 +346,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 710,
+   "files": 714,
    "layer": "contract",
    "module": "core",
    "repo": "juli-backend"
@@ -362,7 +367,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included) and its Excel exports",
-   "files": 890,
+   "files": 891,
    "layer": "surface",
    "module": "demo",
    "repo": "juli-web"
@@ -24216,7 +24221,7 @@
   [
    "analytics_agent",
    "shopee_profit",
-   13
+   12
   ],
   [
    "analytics_agent",
@@ -24516,7 +24521,7 @@
   [
    "exports",
    "shopee_profit",
-   7
+   6
   ],
   [
    "exports",
@@ -24607,11 +24612,6 @@
    "ingest",
    "shopee_recommendations",
    6
-  ],
-  [
-   "ingest",
-   "stock_alert",
-   1
   ],
   [
    "ingest_dispatch",
@@ -24826,7 +24826,7 @@
   [
    "ops",
    "shopee_analytics",
-   4
+   3
   ],
   [
    "ops",
@@ -25111,7 +25111,7 @@
   [
    "shop_inputs",
    "shopee_profit",
-   4
+   2
   ],
   [
    "shop_inputs",
@@ -25226,7 +25226,7 @@
   [
    "shopee_analytics",
    "shopee_profit",
-   91
+   92
   ],
   [
    "shopee_analytics",
@@ -25276,7 +25276,7 @@
   [
    "shopee_builder",
    "shopee_profit",
-   22
+   19
   ],
   [
    "shopee_builder",
@@ -25452,11 +25452,6 @@
    "shopee_recommendations",
    "stock_alert",
    2
-  ],
-  [
-   "stock_alert",
-   "ingest",
-   1
   ],
   [
    "stock_alert",
@@ -25677,7 +25672,7 @@
     "shopee_analytics": 16,
     "shopee_builder": 17,
     "shopee_kpi": 1,
-    "shopee_profit": 13,
+    "shopee_profit": 12,
     "shopee_recommendations": 25,
     "stock_alert": 3
    },
@@ -25923,7 +25918,7 @@
    "imports": {
     "metrics": 7,
     "shopee_analytics": 9,
-    "shopee_profit": 7,
+    "shopee_profit": 6,
     "shopee_recommendations": 3,
     "stock_alert": 4
    },
@@ -25995,8 +25990,7 @@
     "shop_keywords": 2,
     "shopee_analytics": 3,
     "shopee_profit": 9,
-    "shopee_recommendations": 6,
-    "stock_alert": 1
+    "shopee_recommendations": 6
    },
    "module": "connector",
    "service": "ingest",
@@ -26163,7 +26157,7 @@
     "optimize_product": 2,
     "shop_rules": 6,
     "shop_team": 1,
-    "shopee_analytics": 4,
+    "shopee_analytics": 3,
     "shopee_profit": 1,
     "subscriptions": 1
    },
@@ -26392,7 +26386,7 @@
     "shop_rules": 12,
     "shopee_analytics": 2,
     "shopee_builder": 1,
-    "shopee_profit": 4,
+    "shopee_profit": 2,
     "shopee_recommendations": 2
    },
    "module": "shopee",
@@ -26478,7 +26472,7 @@
     "shop_inputs": 2,
     "shopee_builder": 6,
     "shopee_kpi": 1,
-    "shopee_profit": 91,
+    "shopee_profit": 92,
     "shopee_recommendations": 6,
     "stock_alert": 1
    },
@@ -26506,7 +26500,7 @@
     "ops": 2,
     "shop_rules": 1,
     "shopee_analytics": 34,
-    "shopee_profit": 22,
+    "shopee_profit": 19,
     "shopee_recommendations": 63,
     "stock_alert": 1
    },
@@ -26653,7 +26647,6 @@
   {
    "files": 15,
    "imports": {
-    "ingest": 1,
     "metrics": 1,
     "ops": 3,
     "reviewer": 1,

@@ -610,8 +610,8 @@ def _variation_set(spec: sp.VariationSetSpec, ctx: BuilderContext) -> Translatio
     best: tuple[int, float] | None = None
     from decimal import Decimal
 
+    from juli_backend.core.pack_text import pack_count_from_name
     from juli_backend.services.shopee_builder.variations import unit_margin
-    from juli_backend.services.shopee_profit.pack import pack_count_from_name
     from juli_backend.services.shopee_recommendations.unit_cost import UnitCost, unit_cost
 
     base_row = max(rows, key=lambda r: r["selling_price"] or 0, default=None)

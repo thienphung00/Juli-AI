@@ -44,7 +44,6 @@ from juli_backend.services.shopee_profit.income import (
 from juli_backend.services.shopee_profit.pack import (
     Component,
     components_cost,
-    pack_cogs,
     pack_count_from_name,
     parse_components,
 )
@@ -121,7 +120,6 @@ def test_the_pack_count_is_read_from_the_variation_name(name, count):
 
 
 def test_the_pack_cost_is_one_item_times_the_count_or_the_sum_of_the_components():
-    assert pack_cogs(D(30_000), 3) == D(90_000) and pack_cogs(None, 3) is None
     parts = (Component("A", 2), Component("B", 1))
     assert components_cost(parts, {"A": D(10_000), "B": D(5_000)}) == D(25_000)
     assert components_cost(parts, {"A": D(10_000)}) is None  # a part with no cost: unknown
