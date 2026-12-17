@@ -137,6 +137,33 @@ async def _take(
     return result.scalar_one_or_none() == token_id
 
 
+async def release_on_pairing(
+    session: AsyncSession, *, shop_id: uuid.UUID, new_token_id: uuid.UUID
+) -> None:
+    """R0-lease-stale-token: a new pairing frees the shop's read lease held by another token.
+
+    Pairing is the seller's own act on the computer they want to read from; an old install (a
+    different install id, so not superseded) must not keep the day for 3 h. The next asker takes
+    the day as on a free day (``_take``). No row, or the lease already the new token's: nothing."""
+    state = ShopeeConnectorState
+    result = await session.execute(
+        update(state)
+        .where(
+            state.shop_id == shop_id,
+            state.read_lease_token_id.is_not(None),
+            state.read_lease_token_id != new_token_id,
+        )
+        .values(read_lease_token_id=None, read_lease_day=None, read_lease_seen_at=None)
+        .returning(state.shop_id)
+        .execution_options(synchronize_session=False)
+    )
+    if result.scalar_one_or_none() is not None:
+        logger.info(
+            "connector_read_lease_released",
+            extra={"shop_id": str(shop_id), "reason": "pairing", "token_id": str(new_token_id)},
+        )
+
+
 async def _holder_gone(
     session: AsyncSession, holder: uuid.UUID, seen_at: datetime | None, stamp: datetime
 ) -> tuple[str | None, datetime | None]:

@@ -40,6 +40,8 @@ window.addEventListener("message", (event: MessageEvent) => {
         .sendMessage({ type: "fill-job-report", jobId, status: "saved", capturedRef: data.ref })
         .catch(() => undefined);
     }
+  } else if (data.kind === "reader-waiting") {
+    void chrome.runtime.sendMessage({ type: "reader-waiting", reason: data.reason }).catch(() => undefined);
   } else if (data.kind === "reader-result") {
     void chrome.runtime
       .sendMessage({

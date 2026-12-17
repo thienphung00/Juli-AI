@@ -105,3 +105,27 @@ describe("sku_performance rows the backend would refuse", () => {
     expect(rows[0]?.placed_units).toBe(5);
   });
 });
+
+describe("R0-sku-perf-invalid-rows: a busy day's models never refuse the whole post", () => {
+  it("drops a negative count or amount (the backend allows >= 0 only) and keeps the rest of the row", () => {
+    const row = sku([{ id: 1, models: [model(9, { placed_sales: -50000, paid_units: -1, confirmed_buyers: -2 })] }])?.rows[0] as Record<string, unknown>;
+    expect(row).not.toHaveProperty("placed_sales");
+    expect(row).not.toHaveProperty("paid_units");
+    expect(row).not.toHaveProperty("confirmed_buyers");
+    expect(row).toMatchObject({ placed_units: 5, paid_sales: 400000, confirmed_sales: 300000 });
+  });
+
+  it("the 12-15 shape (rate above 1, repeated model, a negative amount) maps to rows the backend rules accept", () => {
+    const skus = sku([
+      { id: 1, models: [model(9, { placed_to_paid_buyers_rate: 1.4, placed_to_confirmed_buyers_rate: 75 }), model(9), model(10, { paid_sales: -1 })] },
+    ]);
+    expect(skus?.rows.map((r) => `${r.item_id}:${r.model_id}`)).toEqual(["1:9", "1:10"]);
+    for (const row of skus?.rows ?? []) {
+      for (const [field, value] of Object.entries(row)) {
+        if (typeof value !== "number") continue;
+        expect(value, field).toBeGreaterThanOrEqual(0);
+        if (field.endsWith("_rate")) expect(value, field).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+});

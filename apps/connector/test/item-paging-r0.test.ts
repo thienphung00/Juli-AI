@@ -1,4 +1,4 @@
-// R0.N1: item_performance pages until a short or empty page, at most 100 pages (was 5). Fixtures synthetic.
+// R0.N1: item_performance pages until an empty page (D469 D16; a short page no longer ends it), at most 100 pages (was 5). Fixtures synthetic.
 import { describe, expect, it } from "vitest";
 import { Pacer, runDay, type DayRequest } from "../src/platforms/shopee/runner";
 import { buildBackfillDayPlan, ITEM_PERFORMANCE_MAX_PAGES } from "../src/platforms/shopee/sync";
@@ -25,16 +25,16 @@ async function run(products: number) {
 }
 
 describe("R0.N1 item_performance paging", () => {
-  it("a 137-product shop: 14 requests, 137 rows", async () => {
+  it("a 137-product shop: 15 requests (the fifteenth is empty), 137 rows", async () => {
     const r = await run(137);
-    expect(r.sent).toHaveLength(14);
+    expect(r.sent).toHaveLength(15);
     expect(r.got.reduce((a, b) => a + b, 0)).toBe(137);
   });
   it("a 50-product shop: 6 requests (the sixth is empty)", async () => {
     expect((await run(50)).sent).toHaveLength(6);
   });
-  it("a small shop costs one request", async () => {
-    expect((await run(3)).sent).toHaveLength(1);
+  it("a small shop costs two requests (its page and the empty one, D16)", async () => {
+    expect((await run(3)).sent).toHaveLength(2);
   });
   it("the cap stops at 100 pages", async () => {
     const r = await run(5000);

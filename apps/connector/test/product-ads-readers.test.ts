@@ -227,6 +227,17 @@ describe("the product table reader", () => {
     expect(h.sent).toHaveLength(2);
   });
 
+  it("D16 (R0-paging-until-empty): a short page with no total stated does not end the read; the first empty page does", async () => {
+    const sizes = [10, 6, 10];
+    const h = harness({ product_performance: template }, (request) => {
+      const n = Number(new URL(request.url).searchParams.get("page_num"));
+      return { body: { code: 0, result: { items: Array.from({ length: sizes[n - 1] ?? 0 }, (_, i) => item(n * 100 + i)) } } };
+    });
+    const outcome = await runReaderJob({ id: "product_period" }, h.env);
+    expect(outcome.status).toBe("done");
+    expect(h.sent).toHaveLength(4);
+  });
+
   it("stops the shop on a rate answer and never posts a half page past it", async () => {
     const h = harness({ product_performance: template }, () => ({ status: 429, body: { error: 429 } }));
     const outcome = await runReaderJob({ id: "product_period" }, h.env);

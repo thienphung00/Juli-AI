@@ -427,6 +427,10 @@ export function runLine(readers: ReaderSchedule | null | undefined, nowMs: numbe
   const job = run.jobs[Math.min(run.index, run.jobs.length - 1)];
   const title = job ? READER_GUIDE[job.id].title : "";
   const step = Math.min(run.index + 1, run.jobs.length);
+  // Q169: the background tab shows the password re-check; Juli waits for the seller, never types it
+  if (run.current?.waiting?.reason === "password_modal") {
+    return `Đang chờ bạn: nhập mật khẩu Shopee trong tab Seller Centre đang mở (${title}). Juli chờ tối đa 3 phút rồi đọc tiếp, không tự gõ mật khẩu.`;
+  }
   return `Đang đọc trang ${step}/${run.jobs.length} trong một tab nền: ${title}. Không cần làm gì, có thể tiếp tục dùng Chrome.`;
 }
 

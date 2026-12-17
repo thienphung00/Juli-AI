@@ -150,7 +150,16 @@ export interface ReaderRun {
   index: number;
   /** batch 8 (G8): a traffic job of this run already got the Flash Sale pass (one pass per run). */
   flashPass?: boolean;
-  current?: { tabId: number; openedAt: number; sentAt?: number; reopened?: boolean };
+  current?: {
+    tabId: number;
+    openedAt: number;
+    sentAt?: number;
+    reopened?: boolean;
+    /** R0-password-modal-wait (Q169): the page is waiting on the seller (password re-check modal) since `at`. */
+    waiting?: { reason: "password_modal"; at: number };
+    /** F2: the time already spent waiting on the modal (added to the page's timeout once it closed). */
+    waitedMs?: number;
+  };
   /** No page is opened before this time (ms since epoch): the gap between pages. */
   nextAt?: number;
   /** 0.3.39 (D379): per job index, the tab opens that failed so far in this run (OPEN_RETRY_DELAYS_MS). */
