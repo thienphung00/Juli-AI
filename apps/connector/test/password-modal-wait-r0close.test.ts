@@ -62,7 +62,7 @@ describe("R0-password-modal-wait: a bounded wait on the password re-check", () =
     const outcome = await runReaderJob({ id: "shop_totals", days: DAYS }, h.env);
     expect(outcome.status).not.toBe("blocked_password_recheck");
     expect(h.sent.length).toBeGreaterThan(0);
-    expect(h.waits).toEqual(["password_modal"]);
+    expect(h.waits).toEqual(["password_modal", "cleared"]); // F2: the scheduler drops the wait
   });
 
   it("the modal stays: the job stops as before, after the whole wait and with nothing sent", async () => {

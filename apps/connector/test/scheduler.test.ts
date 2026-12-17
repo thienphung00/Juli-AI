@@ -601,6 +601,21 @@ describe("timeouts and closed tabs", () => {
     expect(await ctx.scheduler.tick()).toBe("timeout");
   });
 
+  it("R0-password-modal-wait (F2): the modal gone clears the wait; only the time actually waited is added", async () => {
+    const ctx = setup();
+    await ctx.scheduler.tick();
+    const tab = ctx.tabs.current;
+    await ctx.scheduler.onTabReady(tab.id, tab.url);
+    await ctx.scheduler.onWaiting(tab.id, { reason: "password_modal" });
+    ctx.clock.now += 60_000;
+    await ctx.scheduler.onWaiting(tab.id, { reason: "cleared" });
+    expect((await ctx.read())?.run?.current?.waiting).toBeUndefined();
+    ctx.clock.now += READER_JOB_TIMEOUT_MS - 60_000 + 30_000; // the cap plus 30 s, inside the 60 s waited
+    expect(await ctx.scheduler.tick()).toBe("waiting");
+    ctx.clock.now += 31_000;
+    expect(await ctx.scheduler.tick()).toBe("timeout");
+  });
+
   it("R0-password-modal-wait: a wait note from another tab changes nothing", async () => {
     const ctx = setup();
     await ctx.scheduler.tick();
