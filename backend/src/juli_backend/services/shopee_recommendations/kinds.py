@@ -584,8 +584,7 @@ WIRING: Mapping[str, tuple[str, ...]] = SECTION8
 #: Connector fill (or the same Seller Centre page done by hand + "Đã làm"). A kind is
 #: ``connector_native`` only when a Seller Centre capture shows its form takes a future start
 #: time; without one it is ``connector_non_native`` and its fill job is held until the planned
-#: start (VN). D413 capture
-#: ``private/archive/fasttrack-notes/batch-9/captures/sc-native-schedule-2026-12-10.md``
+#: start (VN). D413 capture ``fasttrack-notes/batch-9/captures/sc-native-schedule-2026-12-10.md``
 #: (read only, 10/12/2026): these kinds' forms keep a future start and list it as upcoming.
 #: Stay non-native: program_registration / mega_sale (Shopee sets the window), affiliate_sample
 #: (partial), every ads edit kind, affiliate_commission and every listing kind. A native kind's

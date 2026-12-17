@@ -14,10 +14,9 @@ What it detects
   * a *LEAD*/*COVER* ..._DAYS constant or default equal to the registry PARAMS value.
 
 Known violations are the explicit ALLOWED_RATIOS / ALLOWED_CONSTANTS rows below, each with
-the item number of private/archive/fasttrack-notes/2026-12-03/pipeline-order-audit.md
-section 3 (the rows were counted by this scan; the audit lists files, the scan finds more).
-The match is exact: a NEW use fails, and a row whose violation was fixed fails as stale,
-so the list can only shrink.
+the item number of fasttrack-notes/2026-12-03/pipeline-order-audit.md section 3 (the rows were
+counted by this scan; the audit lists files, the scan finds more). The match is exact: a NEW use
+fails, and a row whose violation was fixed fails as stale, so the list can only shrink.
 """
 
 from __future__ import annotations

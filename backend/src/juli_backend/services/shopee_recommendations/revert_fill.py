@@ -1,6 +1,6 @@
 """batch-1118g F3.1 / F3.2: revert-fill jobs and read-back jobs of an EXECUTED card.
 
-Contract (``private/archive/fasttrack-notes/2026-11-18/briefs-1118g/_common.md`` B and C):
+Contract (``fasttrack-notes/2026-11-18/briefs-1118g/_common.md`` B and C):
 
 * ``revert_fill`` queues the undo of an executed card. Text kinds (title, description first line)
   keep their kind and carry ``payload.mode = "revert"`` with the captured before value;
