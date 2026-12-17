@@ -13,6 +13,7 @@ from collections import defaultdict
 from decimal import Decimal
 from typing import Any
 
+from juli_backend.facts.order_status import OrderStatus
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_analytics.fmt import ORDER_BASIS, num
 from juli_backend.services.shopee_profit.money import ZERO
@@ -20,15 +21,9 @@ from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 
 KEY_CHARS = 12
 SORTS = ("date", "gmv", "contribution")
-STATUSES = (
-    "delivered",
-    "refunded_accepted",
-    "in_transit",
-    "cancelled",
-    "refunded_not_received",
-    "returned",
-    "unknown",  # a status no mapping knows (stored NULL): shown "-", filterable (T8 round 3)
-)
+#: the filter vocabulary: every ``OrderStatus`` value in enum order (``unknown``: a status no
+#: mapping knows, stored NULL, shown "-" and filterable, T8 round 3)
+STATUSES = tuple(status.value for status in OrderStatus)
 MAX_LIMIT = 500
 
 

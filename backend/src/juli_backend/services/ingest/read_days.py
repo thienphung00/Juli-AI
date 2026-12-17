@@ -29,6 +29,7 @@ from typing import Any
 from sqlalchemy import exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.facts.order_status import OrderStatus
 from juli_backend.models.ingest import (
     SEGMENT_ALL,
     SOURCE_EXTENSION,
@@ -746,7 +747,7 @@ def _unsettled_condition(shop_id: uuid.UUID, platform: str, now: datetime):
     return (
         ShopeeOrderLine.shop_id == shop_id,
         ShopeeOrderLine.platform == platform,
-        ShopeeOrderLine.status.is_distinct_from("cancelled"),
+        ShopeeOrderLine.status.is_distinct_from(OrderStatus.CANCELLED.value),
         or_(
             ShopeeOrderLine.completed_at < moment - SETTLE_AFTER,
             (ShopeeOrderLine.completed_at.is_(None))
@@ -820,7 +821,7 @@ async def unsettled_status(
             ).where(
                 ShopeeOrderLine.shop_id == shop_id,
                 ShopeeOrderLine.platform == platform,
-                ShopeeOrderLine.status.is_distinct_from("cancelled"),
+                ShopeeOrderLine.status.is_distinct_from(OrderStatus.CANCELLED.value),
                 ShopeeOrderLine.completed_at < moment - UNSETTLED_FLAG_AFTER,
                 ShopeeOrderLine.day >= today - timedelta(days=WINDOW_DAYS),
                 ~settled,

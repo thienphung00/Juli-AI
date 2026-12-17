@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.facts.anchor import default_as_of
 from juli_backend.services.shopee_analytics import loaders, service
 from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit import fee_backtest
@@ -23,7 +24,7 @@ class NoShopeeData(LookupError):
 async def run(
     session: AsyncSession, shop_id: uuid.UUID, *, as_of: date | None, days: int = DEFAULT_DAYS
 ) -> dict[str, Any]:
-    anchor = as_of or await loaders.default_as_of(session, shop_id)
+    anchor = as_of or await default_as_of(session, shop_id)
     if anchor is None:
         raise NoShopeeData(str(shop_id))
     ctx = await loaders.load_context(session, shop_id)

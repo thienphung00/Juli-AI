@@ -16,8 +16,9 @@ Kế hoạch each picked their own GMV, window and AOV. Now:
 - **Funnel** (lượt xem, CTR, CTOR) from the stored source funnel when the window has its rows
   (P98 / ADR-122 d.2, :mod:`.funnel`), else the shop flow table; CTOR = shop đơn ÷ lượt nhấp, so
   CTOR x CTR x views x AOV is the headline GMV.
-- **One window**: the screens resolve their window from :func:`windows.choose_anchor` (30 days
-  ending on the last complete day every live daily dataset posted); the payload names that day.
+- **One window**: the screens resolve their window from the one anchor
+  (:mod:`juli_backend.facts.anchor`): 30 days ending on the last day with Shopee's daily
+  totals, or the last complete materialized day when that differs; the payload names that day.
 
 Pure over a :class:`PeriodView`; no I/O.
 """

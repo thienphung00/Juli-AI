@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.facts.anchor import default_as_of
 from juli_backend.repositories import PlatformDailyMetricsRepo, PlatformPromotionsRepo
 from juli_backend.services import shop_rules
 from juli_backend.services.shop_proposals import lifecycle
@@ -213,7 +214,7 @@ async def load_env(
 ) -> RecoEnv | None:
     """The environment for ``as_of`` (default: the newest day the shop has data for); None when
     the shop has no Shopee numbers."""
-    anchor = as_of or await loaders.default_as_of(session, shop_id)
+    anchor = as_of or await default_as_of(session, shop_id)
     if anchor is None:
         return None
     window = Window(anchor - timedelta(days=config.HISTORY_DAYS - 1), anchor)

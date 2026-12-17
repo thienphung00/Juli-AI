@@ -12,13 +12,13 @@ from typing import Any
 
 import pytest
 
+from juli_backend.facts.order_status import status_from_stored as compute_status
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.services.ingest import canonical
 from juli_backend.services.ingest.canonical import (
     FEE_OTHER,
     OrderLine,
     OrderSettlement,
-    compute_status,
     day_of,
     profit_order_lines,
     replaces,

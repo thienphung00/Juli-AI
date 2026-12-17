@@ -84,8 +84,10 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   they are marked outdated for `rebuild_outdated`); `nightly.py` (`shopee-layer4-rebuild` beat)
   rebuilds every active Shopee shop's last 14 data days;
   `scripts/backfill_shopee_metrics.py` backfills a shop.
-- `windows.choose_anchor` / `loaders.load_anchor` -- the one window end: the last day every live daily
-  dataset posted (or the last complete materialized day); the payload names it.
+- `juli_backend.facts.anchor` (R1.F5) -- the one window end: `load_anchor` (the last day with
+  `shop_overview`, replaced by the last complete materialized day when that differs), `anchor_day`
+  (+ the layer-4 fallback), `default_as_of`, `anchor_for` (the payload's anchor). `windows.choose_anchor`
+  and `loaders.load_anchor` are shims; the payload names the day.
 
 ## Missing days and unknown costs (P100-A, B.17)
 
@@ -208,7 +210,7 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
 The seller analytics routes (`/demo/shopee/overview` ... `kol-section`, not the two exports) are open
 to TikTok shops (`capability_gate.ANALYTICS_DATA_PLATFORMS`) and read the platform-neutral layer-4
 rows. A shop with no raw anchor anchors on its newest complete layer-4 day (`queries.resolve_window`,
-`queries.default_anchor`; a Shopee shop resolves as before). `channel_split` / `metric_view` take
+`facts.anchor.anchor_day`; a Shopee shop resolves as before). `channel_split` / `metric_view` take
 `platform`: on TikTok the shop total leaves out Tab cửa hàng (`channel_split.total_base`), Organic =
 Thẻ sản phẩm + Video + LIVE, Quảng cáo is `None`, and a row / luồng whose cell is missing carries
 `unavailable` (metric -> registry reason code). Shopee payloads gain no field. No data answers 409

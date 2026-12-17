@@ -132,7 +132,8 @@ def sale_days_vi(w: Windows, *, with_sale_prev: bool = False) -> str | None:
 
 
 def anchor_for(preset: str, as_of: date, latest: date | None) -> date:
-    """as_of = the newest complete calendar day (yesterday, VN). Calendar presets keep it even
+    """Chat's calendar-preset anchor (not the screens' anchor: ``facts.anchor``).
+    as_of = the newest complete calendar day (yesterday, VN). Calendar presets keep it even
     when the data stops earlier; the others never run past the newest complete data day."""
     if preset in CALENDAR_PRESETS or latest is None:
         return as_of

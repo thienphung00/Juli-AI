@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from decimal import Decimal
 from statistics import median
 
+from juli_backend.facts.order_status import CANCELLED_PLATFORM_STATUS as CANCELLED
 from juli_backend.services.optimize_product.config import StageDiagnosisConfig
 
-CANCELLED = "CANCELLED"
 HISTOGRAM = "histogram"
 MEAN_FALLBACK = "mean_fallback"
 

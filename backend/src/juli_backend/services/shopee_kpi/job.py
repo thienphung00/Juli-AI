@@ -113,7 +113,8 @@ class KpiInputs:
     levers: list[expected_move.LeverEffect]
 
     def default_as_of(self) -> date:
-        """The last day every contract flow with data has."""
+        """The last day every contract flow with data has (not the screens' anchor)."""
+        # a different concept from ``facts.anchor`` (the KPI contract's own last common day)
         last = [max(s) for f in self.terms.flows if (s := self.series.get(f.flow))]
         if not last:
             raise NoMetrics(str(self.contract.shop_id))

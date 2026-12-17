@@ -23,6 +23,10 @@ from decimal import Decimal
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.facts.order_status import (
+    CANCELLED_PLATFORM_STATUSES,
+    UNPAID_PLATFORM_STATUSES,
+)
 from juli_backend.models.models import Order
 from juli_backend.models.order_costs import (
     FINANCE_AMOUNT_FIELDS,
@@ -46,7 +50,7 @@ FINANCE_RECHECK = timedelta(hours=24)
 #: order costs the seller nothing). Compared upper-cased: the stored silver values
 #: are ``pending`` (TikTok UNPAID) and ``cancelled``; the raw TikTok spellings are
 #: kept so an unmapped row still matches. ``confirmed`` (paid, not shipped) is read.
-_PRICE_SKIP_STATUSES = ("PENDING", "UNPAID", "CANCELLED", "CANCELED", "CANCEL")
+_PRICE_SKIP_STATUSES = (*UNPAID_PLATFORM_STATUSES, *CANCELLED_PLATFORM_STATUSES)
 #: Settlement follows delivery; earlier orders have no finance transactions. The
 #: stored value is ``delivered`` (COMPLETED is mapped to it); COMPLETED stays for raw rows.
 _FINANCE_STATUSES = ("DELIVERED", "COMPLETED")

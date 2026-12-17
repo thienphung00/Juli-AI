@@ -47,6 +47,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
+from juli_backend.core.money import ZERO
 from juli_backend.services.shopee_analytics import funnel
 from juli_backend.services.shopee_analytics.unavailable_days import scope_unavailable
 from juli_backend.services.shopee_analytics.windows import Window
@@ -80,8 +81,6 @@ EXPECTED_LAG_DAYS: dict[tuple[str, str], int] = {
     ("shopee", "ads"): 1,
     ("tiktok", "analytics"): 2,
 }
-
-ZERO = Decimal(0)
 
 
 def _traffic_missing(

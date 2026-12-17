@@ -14,7 +14,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
-CANCELLED = "CANCELLED"
+from juli_backend.facts.order_status import CANCELLED_PLATFORM_STATUS as CANCELLED
+
 SHOP_UTC_OFFSET_HOURS = 7
 
 

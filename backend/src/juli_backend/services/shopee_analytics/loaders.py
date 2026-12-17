@@ -28,6 +28,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import dec_or_zero, opt_decimal
+from juli_backend.facts import anchor as _anchor
 from juli_backend.models.ingest import PLATFORM_SHOPEE, PlatformDailyMetric
 from juli_backend.models.models import Shop
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
@@ -66,18 +67,8 @@ from juli_backend.services.shopee_analytics.rules_view import (
     read_rules,
     with_sku_aliases,
 )
-from juli_backend.services.shopee_analytics.stored import (
-    OutcomeCover,
-    last_complete_day,
-    outcome_cover,
-)
-from juli_backend.services.shopee_analytics.windows import (
-    Anchor,
-    PeriodChoice,
-    Window,
-    choose_anchor,
-    choose_periods,
-)
+from juli_backend.services.shopee_analytics.stored import OutcomeCover, outcome_cover
+from juli_backend.services.shopee_analytics.windows import PeriodChoice, Window, choose_periods
 from juli_backend.services.shopee_profit import as_of_store, settled_fee_rates
 from juli_backend.services.shopee_profit.ads_days import (
     SOURCE_CONNECTOR,
@@ -98,6 +89,14 @@ from juli_backend.services.shopee_profit.flows import FlowRow, FlowSource
 from juli_backend.services.shopee_profit.income import IncomeOrder
 from juli_backend.services.shopee_profit.money import ZERO
 
+# the anchor lives in the facts library (R1.F5, D484 Q1): the same objects, kept at this old path
+ANCHOR_DATASETS = _anchor.ANCHOR_DATASETS
+ANCHOR_FALLBACK_DATASETS = _anchor.ANCHOR_FALLBACK_DATASETS
+SHOP_OVERVIEW_DAILY = _anchor.SHOP_OVERVIEW_DAILY
+choose_shop_anchor = _anchor.choose_shop_anchor
+default_as_of = _anchor.default_as_of
+load_anchor = _anchor.load_anchor
+
 CONFIRMED = "confirmed"
 PLACED = "placed"
 TRAFFIC_DAILY = "traffic_overview"
@@ -105,7 +104,6 @@ TRAFFIC_PERIOD = "traffic_overview_period"
 ITEM_SOURCE_PERIOD = "item_by_source_period"
 ITEM_SOURCE_DAILY = ("item_traffic_sources", "item_by_source")
 PRODUCT_PERIOD = "product_period"
-SHOP_OVERVIEW_DAILY = "shop_overview"
 SHOP_OVERVIEW_PERIOD = "shop_overview_period"
 
 STREAM_TO_SOURCE: dict[str, FlowSource] = {
@@ -119,22 +117,17 @@ CARD_CHILDREN: tuple[str, ...] = ("search", "recommend", "cart", "my_orders", "p
 TRANG_SHOP_SEGMENT = "shop_page"
 
 
-#: Kernel coercions (R1): ``_d`` keeps None, ``_z`` reads None as 0. Local names kept for F1.
-_d = opt_decimal
-_z = dec_or_zero
-
-
 def campaign_day_spend(extra: Any) -> Decimal:
     """One Connector campaign-day's spend (``ads_campaign_daily``): the row's ``cost``, never the
     CSV-only ``ads_expense``. The ONE read of that figure: the Tổng quan / Quảng cáo ad days
     (:func:`_connector_ad_days`) and Đo lường (``measure.campaign_days_of``) both call it."""
-    return _z((extra or {}).get("cost"))
+    return dec_or_zero((extra or {}).get("cost"))
 
 
 def campaign_day_spend_known(extra: Any) -> Decimal | None:
     """:func:`campaign_day_spend` that keeps an ABSENT ``cost`` as ``None`` (unknown); a stated 0
     stays 0. The CSV-only ``ads_expense`` is never read here."""
-    return _d((extra or {}).get("cost"))
+    return opt_decimal((extra or {}).get("cost"))
 
 
 @dataclass
@@ -151,8 +144,8 @@ class Agg:
             self.views = (self.views or ZERO) + Decimal(str(views))
         if clicks is not None:
             self.clicks = (self.clicks or ZERO) + Decimal(str(clicks))
-        self.orders += _z(orders)
-        self.gmv += _z(gmv)
+        self.orders += dec_or_zero(orders)
+        self.gmv += dec_or_zero(gmv)
 
 
 def _int(value: Decimal | None) -> int | None:
@@ -553,7 +546,7 @@ def order_day(row: Any) -> tuple[Decimal, Decimal] | None:
     missing day is "chưa có dữ liệu", never a 0-order day."""
     if row.orders is None:
         return None
-    gmv, orders = _z(row.gmv), Decimal(str(row.orders))
+    gmv, orders = dec_or_zero(row.gmv), Decimal(str(row.orders))
     traffic = any(
         v is not None and Decimal(str(v)) > 0
         for v in (getattr(row, "visitors", None), getattr(row, "clicks", None))
@@ -661,8 +654,8 @@ async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Wi
     if exact:
         p = exact[0]
         return ShopTotals(
-            _d(p.gmv),
-            _int(_d(p.orders)),
+            opt_decimal(p.gmv),
+            _int(opt_decimal(p.orders)),
             "period",
             window.days,
             window.days,
@@ -924,7 +917,7 @@ async def _daily_report_ad_days(
         raw = (r.extra or {}).get("ads_expense")
         if raw is not None:
             priced.add(r.day)
-        cost = _d(raw)
+        cost = opt_decimal(raw)
         if r.segment == "all":  # Shopee's own total of the types: only when the types are missing
             totals[r.day] = {"all": [ZERO, ZERO, ZERO, ZERO, ZERO]}
             _add_type_cell(totals[r.day]["all"], cost, r)
@@ -976,10 +969,10 @@ def _add_type_cell(cell: list[Decimal | None], cost: Decimal | None, r: Any) -> 
     without impressions / clicks, or without a cost figure, makes the type's day figure unknown
     (``None``); a stated cost of 0 is a figure."""
     cell[0] = None if cost is None or cell[0] is None else cell[0] + cost
-    cell[1] = _z(cell[1]) + _z(r.gmv)
-    cell[2] = _z(cell[2]) + _z(r.orders)
+    cell[1] = dec_or_zero(cell[1]) + dec_or_zero(r.gmv)
+    cell[2] = dec_or_zero(cell[2]) + dec_or_zero(r.orders)
     for i, value in ((3, r.impressions), (4, r.clicks)):
-        cell[i] = None if value is None or cell[i] is None else _z(cell[i]) + value
+        cell[i] = None if value is None or cell[i] is None else dec_or_zero(cell[i]) + value
 
 
 def _type_day(cells: Mapping[str, list[Decimal | None]], source: str) -> DayAds:
@@ -987,10 +980,13 @@ def _type_day(cells: Mapping[str, list[Decimal | None]], source: str) -> DayAds:
     known = [v for v in spends if v is not None]
     return DayAds(
         sum(known, ZERO) if len(known) == len(spends) else None,
-        sum((_z(c[1]) for c in cells.values()), ZERO),
-        sum((_z(c[2]) for c in cells.values()), ZERO),
+        sum((dec_or_zero(c[1]) for c in cells.values()), ZERO),
+        sum((dec_or_zero(c[2]) for c in cells.values()), ZERO),
         source,
-        {k: TypeFigure(c[0], _z(c[1]), _z(c[2]), c[3], c[4]) for k, c in cells.items()},
+        {
+            k: TypeFigure(c[0], dec_or_zero(c[1]), dec_or_zero(c[2]), c[3], c[4])
+            for k, c in cells.items()
+        },
     )
 
 
@@ -1014,7 +1010,7 @@ async def _period_ad_windows(
             campaign=p.platform_source or "",
             start=p.period_start,
             end=p.period_end,
-            spend=_d((p.extra or {}).get("ads_expense")),
+            spend=opt_decimal((p.extra or {}).get("ads_expense")),
             item_id=p.item_id or None,
             gmv=p.gmv,
             orders=p.orders,
@@ -1098,8 +1094,8 @@ def ads_daily_of(days: Mapping[date, DayAds], window: Window) -> AdsDaily:
             cell["spend"] = (
                 None if t.spend is None or cell["spend"] is None else (cell["spend"] + t.spend)
             )
-            cell["gmv"] = _z(cell["gmv"]) + t.gmv
-            cell["orders"] = _z(cell["orders"]) + t.orders
+            cell["gmv"] = dec_or_zero(cell["gmv"]) + t.gmv
+            cell["orders"] = dec_or_zero(cell["orders"]) + t.orders
             # P100 B.4c: one day of the type without the count makes the window's unknown
             for key, value in (("impressions", t.impressions), ("clicks", t.clicks)):
                 have = cell[key]
@@ -1107,9 +1103,9 @@ def ads_daily_of(days: Mapping[date, DayAds], window: Window) -> AdsDaily:
             # the CTR / CTOR basis: only the days that carry both counts (a Connector day has
             # clicks, a daily-report day may not), so one such day never blanks the rates
             if t.impressions is not None and t.clicks is not None:
-                cell["rate_impressions"] = _z(cell["rate_impressions"]) + t.impressions
-                cell["rate_clicks"] = _z(cell["rate_clicks"]) + t.clicks
-                cell["rate_orders"] = _z(cell["rate_orders"]) + t.orders
+                cell["rate_impressions"] = dec_or_zero(cell["rate_impressions"]) + t.impressions
+                cell["rate_clicks"] = dec_or_zero(cell["rate_clicks"]) + t.clicks
+                cell["rate_orders"] = dec_or_zero(cell["rate_orders"]) + t.orders
     missing = tuple(
         d for i in range(window.days) if (d := window.start + timedelta(days=i)) not in days
     )
@@ -1267,7 +1263,7 @@ async def load_product_flows(
     for p in total_rows:
         if _period_key(p) in chosen_t:
             g, o = totals.get(p.item_id, (ZERO, 0))
-            totals[p.item_id] = (g + _z(p.gmv), o + int(_z(p.orders)))
+            totals[p.item_id] = (g + dec_or_zero(p.gmv), o + int(dec_or_zero(p.orders)))
             traffic[p.item_id].add(p.impressions, p.clicks, p.orders, p.gmv)
     flow_totals = totals
     if source == "item_by_source_period" and set(flows_choice.periods) != chosen_t:
@@ -1276,7 +1272,7 @@ async def load_product_flows(
         for p in total_rows:
             if _period_key(p) in wanted:
                 g, o = flow_totals.get(p.item_id, (ZERO, 0))
-                flow_totals[p.item_id] = (g + _z(p.gmv), o + int(_z(p.orders)))
+                flow_totals[p.item_id] = (g + dec_or_zero(p.gmv), o + int(dec_or_zero(p.orders)))
     return ProductFlows(
         flow_rows,
         {k: v for k, v in children.items()},
@@ -1329,13 +1325,13 @@ def _ads_row(p: Any) -> AdsRow:
         campaign=p.platform_source or "",
         key=p.segment,
         item_id=p.item_id or "",
-        spend=_z(extra.get("ads_expense")),
+        spend=dec_or_zero(extra.get("ads_expense")),
         spend_known=extra.get("ads_expense") is not None,
-        gmv=_z(p.gmv),
-        direct_gmv=_z(extra.get("direct_sales")),
-        orders=_z(p.orders),
-        clicks=_z(p.clicks),
-        impressions=_z(p.impressions),
+        gmv=dec_or_zero(p.gmv),
+        direct_gmv=dec_or_zero(extra.get("direct_sales")),
+        orders=dec_or_zero(p.orders),
+        clicks=dec_or_zero(p.clicks),
+        impressions=dec_or_zero(p.impressions),
         running=extra.get("running"),
         period=(p.period_start, p.period_end),
     )
@@ -1475,10 +1471,10 @@ async def load_vouchers(session: AsyncSession, shop_id: uuid.UUID, window: Windo
             VoucherRow(
                 name=p.program_name,
                 starts_at=p.starts_at,
-                orders=_z(p.orders),
-                gmv=_z(p.gmv),
-                cost=_z(extra.get("voucher_cost")),
-                usage_rate=_d(extra.get("usage_rate")),
+                orders=dec_or_zero(p.orders),
+                gmv=dec_or_zero(p.gmv),
+                cost=dec_or_zero(extra.get("voucher_cost")),
+                usage_rate=opt_decimal(extra.get("usage_rate")),
                 by_shopee=bool(extra.get("created_by_shopee")),
                 value_hint=voucher_value_from_name(p.program_name),
                 period=(p.period_start, p.period_end),
@@ -1519,8 +1515,8 @@ async def load_promotions(
             PromotionRow(
                 p.promo_type,
                 p.program_name,
-                _z(p.orders),
-                _z(p.gmv),
+                dec_or_zero(p.orders),
+                dec_or_zero(p.gmv),
                 (p.period_start, p.period_end),
             )
             for p in prom
@@ -1572,12 +1568,12 @@ async def load_affiliate(
         AffiliatePartner(
             key=p.segment,
             handle=p.platform_source or "",
-            orders=_z(p.orders),
-            gmv=_z(p.gmv),
-            clicks=_z(p.clicks),
-            est_commission=_z((p.extra or {}).get("est_commission")),
+            orders=dec_or_zero(p.orders),
+            gmv=dec_or_zero(p.gmv),
+            clicks=dec_or_zero(p.clicks),
+            est_commission=dec_or_zero((p.extra or {}).get("est_commission")),
             period=_period_key(p),
-            roi=_d((p.extra or {}).get("roi")),
+            roi=opt_decimal((p.extra or {}).get("roi")),
             buyers=p.buyers,
         )
         for p in partners
@@ -1588,55 +1584,10 @@ async def load_affiliate(
     stats: dict[str, tuple[Decimal, Decimal]] = {}
     for p in products:
         if _period_key(p) in set(pchoice.periods) and p.item_id:
-            pc[p.item_id] += _z((p.extra or {}).get("est_commission"))
+            pc[p.item_id] += dec_or_zero((p.extra or {}).get("est_commission"))
             o, c = stats.get(p.item_id, (ZERO, ZERO))
-            stats[p.item_id] = (o + _z(p.orders), c + _z(p.clicks))
+            stats[p.item_id] = (o + dec_or_zero(p.orders), c + dec_or_zero(p.clicks))
     return AffiliateLoad(out, dict(pc), choice, stats)
-
-
-#: Daily datasets that say "Shopee numbers exist for this day". P100 B.2: the last complete day
-#: is the last day with ``shop_overview`` (Shopee's own daily totals; the Connector's
-#: ``shop_totals`` reader posts it daily). ``traffic_overview`` is read only from an open
-#: Truy cập tab, so requiring it too pinned the window days behind; a day without traffic keeps
-#: its traffic figures ``None``. The traffic datasets anchor only a shop with no shop_overview.
-ANCHOR_DATASETS = (SHOP_OVERVIEW_DAILY, "traffic_overview", "shop_traffic")
-ANCHOR_FALLBACK_DATASETS = ("traffic_overview", "shop_traffic")
-
-
-def choose_shop_anchor(latest: Mapping[str, date]) -> Anchor | None:
-    """The anchor of :func:`load_anchor` from each dataset's newest day: the last
-    ``shop_overview`` day (``limited_by`` = shop_overview when another dataset is newer), else
-    the traffic datasets' :func:`choose_anchor`."""
-    if SHOP_OVERVIEW_DAILY not in latest:
-        return choose_anchor(latest, ANCHOR_FALLBACK_DATASETS)
-    seen = {d: latest[d] for d in ANCHOR_DATASETS if d in latest}
-    day, newest = latest[SHOP_OVERVIEW_DAILY], max(seen.values())
-    return Anchor(day, newest, SHOP_OVERVIEW_DAILY if day < newest else None, seen)
-
-
-async def load_anchor(session: AsyncSession, shop_id: uuid.UUID) -> Anchor | None:
-    """The shared window end (D85.2, P100 B.2): the last day with ``shop_overview``, else the
-    traffic datasets' last common day, else the last order-line day."""
-    latest = await PlatformDailyMetricsRepo(session).latest_days(shop_id)
-    found = choose_shop_anchor(latest)
-    complete = await last_complete_day(session, shop_id)
-    if found is not None and complete is not None:
-        # the materialized rows say which day is complete (D85.2): the window ends there
-        if complete != found.day:
-            return replace(found, day=complete, limited_by="shopee_shop_metrics_daily")
-        return found
-    if found is not None:
-        return found
-    bounds = await ShopeeOrderLinesRepo(session).day_bounds(shop_id)
-    if not bounds:
-        return None
-    return Anchor(bounds[1], bounds[1], None, {}, (), "order_lines")
-
-
-async def default_as_of(session: AsyncSession, shop_id: uuid.UUID) -> date | None:
-    """The window end every screen shares: :func:`load_anchor`'s day."""
-    anchor = await load_anchor(session, shop_id)
-    return None if anchor is None else anchor.day
 
 
 # ---------------------------------------------------------------------------------------
@@ -1806,10 +1757,10 @@ async def load_product_daily(
         if r.segment != "all":
             continue
         d = by_day.setdefault(r.day, ProductDay(r.day, ZERO, ZERO, ZERO, ZERO))
-        d.gmv += _z(r.gmv)
-        d.orders += _z(r.orders)
-        d.views = (d.views or ZERO) + _z(r.impressions)
-        d.clicks = (d.clicks or ZERO) + _z(r.clicks)
+        d.gmv += dec_or_zero(r.gmv)
+        d.orders += dec_or_zero(r.orders)
+        d.views = (d.views or ZERO) + dec_or_zero(r.impressions)
+        d.clicks = (d.clicks or ZERO) + dec_or_zero(r.clicks)
     if by_day:
         return [by_day[k] for k in sorted(by_day)], "item_traffic_sources"
     return [], "none"
@@ -1887,10 +1838,10 @@ async def load_flow_series(
 
     def tup(r: Any) -> Day:
         return (
-            float(_z(r.impressions)),
-            float(_z(r.clicks)),
-            float(_z(r.orders)),
-            float(_z(r.gmv)),
+            float(dec_or_zero(r.impressions)),
+            float(dec_or_zero(r.clicks)),
+            float(dec_or_zero(r.orders)),
+            float(dec_or_zero(r.gmv)),
         )
 
     for r in rows:
@@ -1955,7 +1906,7 @@ async def load_product_ads_input(
     # total that belongs to its ad class, so the products' ad costs add up to the dashboard's ad
     # spend. A day whose campaigns sum to 0 has its total left out (no product gets it: it is the
     # remainder, in Đo lường's ``UNATTRIBUTED``); a day without a per-type split is as read.
-    spent = {k: _z((r.extra or {}).get("cost")) for k, r in chosen.items()}
+    spent = {k: dec_or_zero((r.extra or {}).get("cost")) for k, r in chosen.items()}
     # (internal: the campaign-day cost is scaled to the day's one total; a day whose cost is
     # absent is unknown through ``ads_daily.spend_unknown_days``, which the allocation reads)
     classes = {k: ad_type_class((r.extra or {}).get("ad_type")) for k, r in chosen.items()}
@@ -1982,7 +1933,7 @@ async def load_product_ads_input(
             p.item_id,
             p.period_start,
             p.period_end,
-            _z((p.extra or {}).get("ads_expense")),
+            dec_or_zero((p.extra or {}).get("ads_expense")),
             (p.extra or {}).get("ads_expense") is not None,
         )
         for p in rows
@@ -1994,13 +1945,13 @@ async def load_product_ads_input(
 def _campaign_day(r: Any) -> CampaignDayRow:
     extra = r.extra or {}
     return CampaignDayRow(
-        spend=_z(extra.get("cost")),
+        spend=dec_or_zero(extra.get("cost")),
         gmv=r.gmv,
-        direct_gmv=_d(extra.get("direct_gmv")),
+        direct_gmv=opt_decimal(extra.get("direct_gmv")),
         orders=r.orders,
         clicks=r.clicks,
         impressions=r.impressions,
-        direct_orders=_d(extra.get("direct_order")),
+        direct_orders=opt_decimal(extra.get("direct_order")),
         name=r.platform_source or "",
         ad_type=None if extra.get("ad_type") is None else str(extra["ad_type"]),
         state=None if extra.get("state") is None else str(extra["state"]),

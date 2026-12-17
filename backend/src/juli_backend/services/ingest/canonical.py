@@ -102,14 +102,11 @@ from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 from juli_backend.core.money import ZERO
+from juli_backend.facts.order_status import status_from_stored
 from juli_backend.services.shopee_profit.income import FEE_OTHER as FEE_OTHER  # re-export
 from juli_backend.services.shopee_profit.income import IncomeOrder, split_income
 from juli_backend.services.shopee_profit.order_profit import OrderLine as ProfitLine
-from juli_backend.services.shopee_profit.order_profit import (
-    OrderStatus,
-    PromoKind,
-    status_from_stored,
-)
+from juli_backend.services.shopee_profit.order_profit import PromoKind
 
 #: The day boundary of every metric (P101 T6): midnight Asia/Ho_Chi_Minh.
 DAY_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -355,14 +352,6 @@ def day_of(moment: datetime) -> date:
     return aware.astimezone(DAY_ZONE).date()
 
 
-def compute_status(value: str | None) -> OrderStatus:
-    """The ``OrderStatus`` of a stored status. A NULL or a value outside the vocabulary counts
-    as ``OrderStatus.UNKNOWN`` (batch-1204 T8-5): no fee and no profit, counted and shown as
-    unknown; never ``in_transit`` and never silently ``delivered``. A stored status the profit
-    engine has no member for (pending, confirmed, on_hold) is an order not delivered yet."""
-    return status_from_stored(value)
-
-
 def _cost_key(line: OrderLine) -> str:
     return line.variation_sku or line.sku or line.variation_id or line.item_id
 
@@ -434,7 +423,7 @@ def profit_order_lines(
             actual_fees=_actual_fees(line),
             buyer_shipping_fee=line.buyer_shipping_fee,
             bank_promo=line.bank_promo,
-            status=compute_status(line.status),
+            status=status_from_stored(line.status),
         )
         for line in sorted(lines, key=lambda ln: ln.line_no)
         if line.qty > 0

@@ -914,13 +914,13 @@ class ServiceData:
     #: so they are a subset of the shop totals.
     @staticmethod
     def _sales_basis(product: bool = False) -> str:
-        from juli_backend.services.shopee_profit.order_profit import REFUND_STATUSES
+        from juli_backend.facts.order_status import REFUND_STATUSES, OrderStatus
 
         refunds = ", ".join(f"'{x.value}'" for x in sorted(REFUND_STATUSES, key=lambda x: x.value))
         # owner #99: a PRODUCT's sales leave out cancelled lines; the shop-level line basis keeps
         # them, as the headline does
         if product:
-            refunds += ", 'cancelled'"
+            refunds += f", '{OrderStatus.CANCELLED.value}'"
         return f"paid_at is not null and qty > 0 and status not in ({refunds})"
 
     async def entity_totals(
