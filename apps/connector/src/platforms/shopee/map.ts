@@ -559,7 +559,9 @@ export function mapSkuPerformance(result: unknown, date: string): Mapped | null 
         if (field === "status" || field === "name" || field === "id" || field.endsWith("_pct_diff")) continue;
         const number = toNumber(value);
         if ((SKU_FIELDS as readonly string[]).includes(field)) {
-          if (number !== undefined) row[field] = number;
+          // R0-sku-perf-invalid-rows: the backend takes counts and amounts >= 0 only and refuses the whole
+          // post for one bad row; a negative value is dropped (unknown, never 0), the rest of the row stays
+          if (number !== undefined && number >= 0) row[field] = number;
         } else if (!SKU_ROW_KEYS.has(field)) {
           addExtra(extra, field, number ?? value);
         }
