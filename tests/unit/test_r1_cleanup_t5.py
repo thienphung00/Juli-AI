@@ -307,3 +307,20 @@ def test_sample_variations_without_a_pack_keep_their_cost() -> None:
     for name, cost in _NO_PACK_COSTS.items():
         assert got[name] == cost, name
     assert got["Combo 3 chai"] == 27_000  # the single bottle, as before
+
+
+def test_sample_pack_cost_times_pack_is_the_old_whole_set_cost() -> None:
+    """After the nightly reload (a changed value appends a new sku_cost version,
+    test_shop_inputs.py::test_the_projection_always_equals_the_latest_version) the profit engine
+    prices a "Bộ N" line at cost x N = the whole set's old seed, so the sample shop's profit
+    returns to its pre-Q167 figure (Bộ 3 hộp exactly, Bộ 5 khăn within one 500 step)."""
+    from juli_backend.core.pack_text import pack_count_of_line_name
+    from juli_backend.services.sample_shop.catalog import PRODUCTS
+
+    for product in PRODUCTS:
+        for v in product.variations:
+            n = pack_count_of_line_name(v.name) or 1
+            if n > 1:
+                old_whole_set = {"Bộ 3 hộp": 229_500, "Bộ 5 khăn xám": 35_500}.get(v.name)
+                if old_whole_set is not None:
+                    assert abs(v.cost * n - old_whole_set) <= 500, v.name
