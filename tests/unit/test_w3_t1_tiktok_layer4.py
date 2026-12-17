@@ -281,7 +281,8 @@ async def test_the_headline_is_the_paid_order_lines_not_the_analytics_total(buil
     assert d1.sources["gmv"] != tiktok_days.ROW_SOURCE
     # the returned line is not a sale (glossary: returned is out of đơn / GMV)
     assert d1.line_gmv == Decimal(270_000), "the order lines stay beside the headline"
-    assert shops[D2].complete
+    # D490: D2 has analytics (900k) but no order line, so its headline is the lines' 0
+    assert shops[D2].gmv == Decimal(0) and shops[D2].orders == 0 and shops[D2].complete
 
 
 async def test_a_day_without_analytics_uses_the_order_lines_and_says_through_when(built):
@@ -310,6 +311,11 @@ def _by(sources, day, item=None):
 async def test_the_four_sources_add_up_to_the_shop_total_and_the_shop_tab_stays_out(built):
     _, _, shops, _, sources = built
     shop = _by(sources, D1)
+    assert shop["the_san_pham_khac"].gmv == Decimal(120_000)
+    assert shop["video"].gmv == Decimal(60_000)
+    assert shop["live"].gmv == Decimal(0)
+    assert shop["lien_ket"].gmv == Decimal(90_000)
+    assert shop["chenh_lech_nguon"].gmv == Decimal(0), "the gap to the shop total"
     # D490: the sources split the order-line headline (270k), the gap row balances
     assert sum(shop[k].gmv for k in SUMMED) == shops[D1].gmv == Decimal(270_000)
     assert sum(shop[k].orders for k in SUMMED) == shops[D1].orders
@@ -431,7 +437,11 @@ async def test_one_number_per_metric_across_the_three_tables(built):
     _, _, shops, products, sources = built
     for day in (D1, D2):
         day_products = [p for p in products if p.day == day]
-        assert sum(p.gmv for p in day_products) == shops[day].gmv, "the residual row closes it"
+        total = sum(p.gmv for p in day_products)
+        residual = next(p for p in day_products if p.item_id == RESIDUAL_ITEM)
+        # the residual row closes it; D490: when the products' analytics GMV exceed the order-line
+        # headline the residual is clamped to 0 (never negative) and the products stay as they are
+        assert total == shops[day].gmv or (residual.gmv == 0 and total > shops[day].gmv)
         shop_sources = _by(sources, day)
         assert sum(r.gmv for k, r in shop_sources.items() if k in SUMMED) == shops[day].gmv
 

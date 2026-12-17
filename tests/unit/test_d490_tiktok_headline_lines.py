@@ -131,8 +131,46 @@ async def test_a_day_stored_at_the_old_version_is_rebuilt_to_the_new_headline(se
 
 
 @pytest.mark.parametrize("name", ["gmv", "orders"])
-def test_overlay_takes_no_headline_from_the_analytics(name):
-    import inspect
+async def test_the_analytics_day_never_sets_the_headline(session, name):
+    """The analytics day says 9,000,000 / 40; the stored headline must be neither (fails on the
+    pre-D490 overlay, which wrote the analytics figures)."""
+    shop = await _seed(session)
+    await materialize.backfill_shop(session, shop.id)
+    d = (await _days(session, shop.id))[DAY]
+    assert getattr(d, name) not in (Decimal(9_000_000), 40)
+    assert d.sources[name] != tiktok_days.ROW_SOURCE
 
-    src = inspect.getsource(tiktok_days.overlay)
-    assert f"{name}=analytics" not in src.replace(" ", "")
+
+async def test_the_residual_product_row_is_never_negative(session):
+    """N1: the products' analytics GMV (900k on D1) add up to more than the order-line headline
+    (270k): the residual is clamped to 0, the real product rows keep their analytics GMV, and no
+    source row is negative."""
+    from juli_backend.models.shopee_metrics import (
+        RESIDUAL_ITEM,
+        ShopeeProductMetricsDaily,
+        ShopeeSourceMetricsDaily,
+    )
+    from tests.unit.test_w3_t1_tiktok_layer4 import D1, seed_tiktok_shop
+
+    shop = await seed_tiktok_shop(session)
+    await materialize.backfill_shop(session, shop.id)
+    prods = (
+        await session.execute(
+            select(ShopeeProductMetricsDaily).where(
+                ShopeeProductMetricsDaily.shop_id == shop.id, ShopeeProductMetricsDaily.day == D1
+            )
+        )
+    ).scalars()
+    prods = list(prods)
+    real = [p for p in prods if p.item_id != RESIDUAL_ITEM]
+    assert sum(p.gmv for p in real) > Decimal(270_000)
+    assert next(p for p in prods if p.item_id == RESIDUAL_ITEM).gmv == Decimal(0)
+    assert all(p.gmv > 0 for p in real)
+    srcs = (
+        await session.execute(
+            select(ShopeeSourceMetricsDaily).where(
+                ShopeeSourceMetricsDaily.shop_id == shop.id, ShopeeSourceMetricsDaily.day == D1
+            )
+        )
+    ).scalars()
+    assert all(r.gmv >= 0 and r.orders >= 0 for r in srcs)

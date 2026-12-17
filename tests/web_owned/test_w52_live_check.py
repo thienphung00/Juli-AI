@@ -1713,3 +1713,23 @@ def test_b10_live_result_at_the_disk_alert_adds_one_critical_item(repo: dict) ->
     assert [(i["severity"], i["track"], i["status"]) for i in disk] == [
         ("critical", "c-infra", "todo")
     ]
+
+
+def test_d490_a_tiktok_lines_headline_is_ok_not_fallback_and_shopee_keeps_fallback() -> None:
+    """D490: the paid order lines are the TikTok headline basis, so GMV / đơn / AOV compare as OK
+    (never FALLBACK); a Shopee shop on the same ``lines`` rule basis stays FALLBACK."""
+    win = live.Window(dt.date(2026, 12, 10), dt.date(2026, 12, 16))
+    daily = {
+        "line_gmv": 87_214_342, "line_orders": 275, "recount_orders": 306, "line_days": 7,
+        "days": 7, "cancelled_unpaid_orders": 18,
+        "rule_gmv": 96_124_709, "rule_orders": 306, "rule_basis": "lines",
+    }  # fmt: skip
+    api = _aov_api("96124709", 306, str(Decimal(96_124_709) / 306))
+    tt = live.reference_from_rows({"gmv": None, "orders": None, "days": 0}, daily, win, "tiktok")
+    assert tt["fallback"] is False
+    got = {
+        c.metric: c.status for c in live.compare(api, tt) if c.metric in ("gmv", "orders", "aov")
+    }
+    assert got == {"gmv": live.OK, "orders": live.OK, "aov": live.OK}
+    sp = live.reference_from_rows({"gmv": 1, "orders": 1, "days": 0}, daily, win, "shopee")
+    assert sp["fallback"] is True

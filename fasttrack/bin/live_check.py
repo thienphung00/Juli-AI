@@ -225,9 +225,15 @@ def reference_from_rows(
         "platform_days": p_days,
         "daily_days": int(daily.get("days") or 0),
         "window_days": wd,
-        "fallback": (daily.get("rule_basis") in ("mixed", "lines"))
-        if rule
-        else ((lines_stand_in or per_day) and partial),
+        # D490: for a TikTok shop (no Seller Centre totals) the paid order lines ARE the headline
+        # basis, so they never "stand in": GMV / đơn / AOV compare as OK, not FALLBACK
+        "fallback": False
+        if recounted
+        else (
+            (daily.get("rule_basis") in ("mixed", "lines"))
+            if rule
+            else ((lines_stand_in or per_day) and partial)
+        ),
         "gmv_rule_basis": daily.get("rule_basis"),
         "per_day_fallback": per_day,
         "lines_basis": recounted,

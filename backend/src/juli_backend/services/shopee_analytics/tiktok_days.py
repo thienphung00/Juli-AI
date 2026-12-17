@@ -392,9 +392,10 @@ def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date
             }
         )
     residual = next(p for p in rows.products if p["item_id"] == RESIDUAL_ITEM)
-    products.append(
-        {**residual, "gmv": gmv - sum((p["gmv"] for p in products), ZERO), "source": ROW_SOURCE}
-    )
+    # D490: the headline is the order-line GMV; the products' analytics GMV can add up to more on a
+    # day, and the residual ("other products") is never negative: clamped to 0
+    gap = max(gmv - sum((p["gmv"] for p in products), ZERO), ZERO)
+    products.append({**residual, "gmv": gap, "source": ROW_SOURCE})
     shop_profit = None if shop["detail"].get("profit_partial") else shop["profit"]
     channels = {key: analytics.channel_sum(key) for key in (*SUM_SOURCES, SHOP_TAB_SOURCE)}
     has_blocks = any(v is not None for v in channels.values())
