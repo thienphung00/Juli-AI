@@ -18,7 +18,7 @@ Templates (`--templates`, HTTP only, PAID): POST /demo/juli/ask once per templat
 stream. Each run is one cheap-model answer (about 0.004 USD, estimate; the printed total is the sum
 of `done.cost_usd`). It also writes a conversation row on the target, so it needs the owner's OK.
 
-Exit 1 on any FAIL. Live output holds shop data: keep it under ~/Juli-AI-v2/fasttrack-notes/.
+Exit 1 on any FAIL. Live output holds shop data: keep it under $JULI_WORK_DIR/<batch>/live/ (default ~/Juli-AI-v2/work).
 """
 
 from __future__ import annotations
@@ -623,7 +623,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base-url", help="deployed API; omit for in-process")
     ap.add_argument("--as-of", help="YYYY-MM-DD, in-process only (default: yesterday, Vietnam)")
     ap.add_argument("--templates", action="store_true", help="PAID: run each Chat template once")
-    ap.add_argument("--out", help="write the table here (under ~/Juli-AI-v2/fasttrack-notes/)")
+    ap.add_argument("--out", help="write the table here (under $JULI_WORK_DIR/<batch>/live/)")
     ap.add_argument(
         "--limit-seconds",
         type=float,

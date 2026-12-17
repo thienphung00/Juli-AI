@@ -1,3 +1,5 @@
+> **Superseded (2026-12-17):** the current architecture is `docs/architecture/generated/architecture.json` (regenerated in CI); the target architecture lives in the private design workspace (`design/architecture`). Kept for history; do not update.
+
 # MODULES.md — Module planning SoT
 
 > **Tier 1 — module catalog & progression.** Read [`EXECUTION.md`](../../EXECUTION.md) first.  

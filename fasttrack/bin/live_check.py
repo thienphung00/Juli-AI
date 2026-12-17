@@ -27,7 +27,7 @@ Tolerances: money +-1 đồng (profit: +0.5 per day, it sums stored rounded days
 đơn exact. Exit 1 on a NEW mismatch only; one listed in `--baseline` (same shop, metric, cause)
 prints PRE-EXISTING. Statuses: OK, MISMATCH, PRE-EXISTING, WITHHELD (R1), FALLBACK (partial_daily
 totals, order lines stand in), UNVERIFIABLE (the stored layer cannot answer).
-Output holds shop data: keep `--out` under ~/Juli-AI-v2/fasttrack-notes/ (on the VPS: ~/live-checks/).
+Output holds shop data: keep `--out` under $JULI_WORK_DIR/<batch>/live/ (default ~/Juli-AI-v2/work; on the VPS: ~/live-checks/).
 
 W52 T3 (after every deploy, ON THE VPS, infra/scripts/live-check-vps.sh): `--summary-only --tag T`
 prints only `LIVE_CHECK tag=T shops=N metrics=M new=X pre_existing=Y unverifiable=Z` (the public
@@ -1027,7 +1027,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base-url", help="deployed API; omit for in-process")
     ap.add_argument("--baseline", help="JSON of accepted mismatches: those print PRE-EXISTING")
     ap.add_argument("--write-baseline", help="record this run's mismatches as the baseline")
-    ap.add_argument("--out", help="write the report here (under ~/Juli-AI-v2/fasttrack-notes/)")
+    ap.add_argument("--out", help="write the report here (under $JULI_WORK_DIR/<batch>/live/)")
     ap.add_argument(
         "--limit-seconds",
         type=float,

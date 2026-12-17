@@ -5,7 +5,7 @@
 The Juli tab's HTTP-facing service (batch-1120 T3): a seller's question, the answer's event
 stream, the shared history, and Gửi / Bỏ qua on an engine card. Routes:
 `api/routes/juli_agent.py` (`/v1/demo/juli`). Storage: migration 137, `models/agent_chat.py`.
-Contract: `fasttrack-notes/2026-11-20/juli-tab/CONTRACT.md` (owner workspace).
+Contract: `private/archive/fasttrack-notes/2026-11-20/juli-tab/CONTRACT.md` (private workspace).
 
 ## Files
 
