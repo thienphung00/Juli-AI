@@ -417,7 +417,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 84,
+   "files": 83,
    "layer": "contract",
    "module": "metrics",
    "repo": "juli-backend"
