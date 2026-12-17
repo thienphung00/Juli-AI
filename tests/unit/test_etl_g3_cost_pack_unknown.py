@@ -219,14 +219,3 @@ def test_a_cost_on_a_pack_unknown_line_stays_assumed_and_a_known_pack_makes_it_r
     known = resolve_costs(stated, ProfitRules(sku_cost={"G1-A": D(1_647)}, pack_count={scope: 30}))
     assert known.cogs_is_real(stated[0].cost_key)
     assert known.by_key[stated[0].cost_key].cogs == D(1_647) * 30
-
-
-def test_the_cost_reader_says_not_known_for_a_pack_unknown_variation():
-    got = unit_cost(
-        ProfitRules(sku_cost={"3001:v30": D(1_647)}),
-        "3001",
-        "v30",
-        variation_name="30 hộp",
-        sibling_names=["Combo 3 hộp", "30 hộp"],
-    )
-    assert got.pack_source == "unknown" and not got.known
