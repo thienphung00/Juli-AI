@@ -43,6 +43,7 @@ import {
   ORDER_CATCHUP_MAX_DAYS,
   ORDER_CATCHUP_OVERLAP_DAYS,
   ORDER_INCOME_UNSETTLED,
+  ORDER_LINES_COMPLETION,
   UNSETTLED_MAX_PER_RUN,
   ORDER_LINES_BACKFILL,
   ORDERS_JOB_TIMEOUT_MS,
@@ -71,6 +72,7 @@ import {
   READER_DATASETS,
   READER_IDS,
   READER_RELOAD_ONCE,
+  PASSWORD_MODAL_WAIT_MS,
   READER_JOB_TIMEOUT_MS,
   READER_LOAD_GRACE_MS,
   READER_PAGE_GAP_JITTER_MS,
@@ -259,7 +261,7 @@ export function ordersSinceDay(today: string, coveredDay: string | undefined): s
  * ORDER_CATCHUP_MAX_DAYS). Only days older than the usual `sinceDay` extend the read.
  */
 export function orderBackfillSinceDay(today: string, sinceDay: string, holes: Record<string, string[]> | undefined, room: number): string | undefined {
-  const days = [...new Set([...(holes?.[ORDER_LINES_BACKFILL] ?? []), ...(holes?.[ORDER_INCOME_UNSETTLED] ?? [])])].sort();
+  const days = [...new Set([...(holes?.[ORDER_LINES_BACKFILL] ?? []), ...(holes?.[ORDER_INCOME_UNSETTLED] ?? []), ...(holes?.[ORDER_LINES_COMPLETION] ?? [])])].sort();
   const depth = Math.min(ORDER_CATCHUP_MAX_DAYS, Math.floor(Math.max(0, room) / ORDER_BACKFILL_DAY_COST));
   if (days.length === 0 || depth <= 0) return undefined;
   const floor = dayMinus(today, depth);
@@ -644,6 +646,8 @@ const READBACK_KICK_MINUTES = 0.1;
 
 export class ReaderScheduler {
   private lock: Promise<unknown> = Promise.resolve();
+  /** R0-sync-outcome-visible: set when this tick sent its run report (a manual sync that ran needs no skip report). */
+  private runReported = false;
 
   constructor(private readonly deps: SchedulerDeps) {}
 
@@ -715,6 +719,7 @@ export class ReaderScheduler {
           const pending = { day: gmt7Date(Math.floor(now / 1000)), at: this.iso() };
           sched = { ...sched, manualPending: pending };
           await this.save(sched);
+          await this.reportManual("manual", "run_running", "queued", pending.day);
         }
         return this.advance(sched, running);
       }
@@ -728,13 +733,19 @@ export class ReaderScheduler {
       const today = gmt7Date(Math.floor(now / 1000));
       const queued = sched.manualPending?.day === today;
       const manual = options.manual === true || queued;
+      this.runReported = false;
       const result = await this.start({ ...options, ...(manual ? { manual: true } : {}), ...(kickReason ? { kickReason } : {}) });
       // the manual sync did not get to start its run (a backfill or fill tab is busy, or a read-back / stock run took
       // the turn): keep it, the busy kick or the end of that run starts it. Otherwise it is consumed.
       const deferred = result === "backfill_busy" || result === "fill_busy" || result.startsWith("readback:") || result.startsWith("stock:");
       if (manual && deferred) await this.setManualPending(today, true);
       else if (queued) await this.setManualPending(today, false);
-      await this.record(trigger, result);
+      // R0-sync-outcome-visible: a manual sync that read nothing (queued, or ended before a run) tells Juli why, every
+      // time; a run it started reports itself when it ends
+      const started = (await this.load()).sched.run?.startedAt === now;
+      const told = manual && (deferred || (!started && !this.runReported));
+      if (told) await this.reportManual(trigger, result, deferred ? "queued" : "not_run", today);
+      await this.record(trigger, result, told);
       return result;
     });
   }
@@ -1098,7 +1109,8 @@ export class ReaderScheduler {
     const query: ReadDaysQuery = {
       pass: pass === "stock" ? "main" : pass,
       budgetLeft: readerRequestsLeft(state, today),
-      blocked: this.blockedSections(sched, today, pass === "manual"),
+      // R0-stale-blocked-sections: a re-read starts because the wall cleared, so it is "pressed" too
+      blocked: this.blockedSections(sched, today, pass === "manual" || pass === "reread"),
     };
     try {
       answer = await this.deps.sink.readDays?.(query);
@@ -1153,7 +1165,7 @@ export class ReaderScheduler {
 
   /**
    * Sections blocked now on this computer (contract 2.1): a cool-down in force, or a wall today's run left.
-   * `pressed` (a manual press or its queued rerun, 0.3.44): the seller may just have cleared the wall, so the walls
+   * `pressed` (a manual press or its queued rerun, 0.3.44; the re-read after a block cleared): the wall may be gone, so the walls
    * today's earlier run left are not sent; one still there is found again by the run and reported then.
    */
   private blockedSections(sched: ReaderSchedule, today: string, pressed = false): string[] {
@@ -1233,11 +1245,11 @@ export class ReaderScheduler {
   }
 
   /** Keep the tick (newest last) and tell Juli a skip once per distinct result per day. */
-  private async record(trigger: string, result: string): Promise<void> {
+  private async record(trigger: string, result: string, told = false): Promise<void> {
     const { sched } = await this.load();
     const rec: TickRecord = { at: this.iso(), trigger, result };
     const day = gmt7Date(Math.floor(this.deps.now() / 1000));
-    const skip = SKIP_RESULTS.has(result);
+    const skip = !told && SKIP_RESULTS.has(result);
     const key = `skip:${result}`;
     const report = skip && !(sched.tickReported?.day === day && sched.tickReported.key === key);
     await this.save({
@@ -1249,6 +1261,14 @@ export class ReaderScheduler {
     if (report) {
       await this.deps.sink.reportTick?.({ kind: "skip", trigger, result, day, at: rec.at }).catch(() => undefined);
     }
+  }
+
+  /**
+   * R0-sync-outcome-visible: the seller's "Đồng bộ" read nothing: tell Juli the outcome (`result`) and whether the sync
+   * is kept for later (`queued`) or ended (`not_run`). Sent on every press (a press is rare); best effort.
+   */
+  private async reportManual(trigger: string, result: string, manual: "queued" | "not_run", day: string): Promise<void> {
+    await this.deps.sink.reportTick?.({ kind: "skip", trigger, result, day, at: this.iso(), outcomes: { manual } }).catch(() => undefined);
   }
 
   /** Arm the one-off start alarm (kept across worker restarts) and remember why. */
@@ -1381,7 +1401,8 @@ export class ReaderScheduler {
               : jobId && READER_RELOAD_ONCE.includes(jobId) && !current.reopened
                 ? READER_CAPTURE_JOB_TIMEOUT_MS
                 : READER_JOB_TIMEOUT_MS;
-      if (now - current.openedAt > limit) {
+      // Q169: a page waiting on the seller's password confirmation gets that wait on top
+      if (now - current.openedAt > limit + (current.waiting ? PASSWORD_MODAL_WAIT_MS : 0) + (current.waitedMs ?? 0)) {
         if (jobId === "ads" && !current.reopened) return this.retryAds(sched, run);
         // 0.3.29 (F4.6): a page that captures its own request gets one more page load (navigation only) in this run
         const again = await this.reloadJob(sched, run);
@@ -1841,6 +1862,7 @@ export class ReaderScheduler {
         ...(run.catchupRead && Object.keys(run.catchupRead).length > 0 ? { read_days: run.catchupRead } : {}),
       };
     }
+    this.runReported = true;
     await this.deps.sink
       .reportTick?.({ kind: "run", trigger, result, day: run.day, at: this.iso(), outcomes, ...(v2 ? { v2 } : {}) })
       .catch(() => undefined);
@@ -2054,6 +2076,30 @@ export class ReaderScheduler {
   }
 
   /** A page hook's answer for the job it was sent. True when the tab is the scheduler's own. */
+  /**
+   * R0-password-modal-wait (Q169): the page hook waits on Seller Centre's password re-check modal
+   * (the seller types it in the open tab; the Connector never does). Noted on the current page so
+   * its timeout grows by the wait and the popup asks the seller. Another tab's note is ignored.
+   */
+  onWaiting(tabId: number, message: { reason?: unknown }): Promise<boolean> {
+    return this.exclusive(async () => {
+      const { sched } = await this.load();
+      const run = sched.run;
+      if (!run?.current || run.current.tabId !== tabId) return false;
+      if (message.reason === "cleared") {
+        // F2: the modal is gone: no more waiting line, and only the time actually waited extends the cap
+        const { waiting, ...rest } = run.current;
+        if (!waiting) return false;
+        const waited = Math.min(PASSWORD_MODAL_WAIT_MS, Math.max(0, this.deps.now() - waiting.at));
+        run.current = { ...rest, waitedMs: (rest.waitedMs ?? 0) + waited };
+      } else if (message.reason === "password_modal") {
+        run.current = { ...run.current, waiting: { reason: "password_modal", at: this.deps.now() } };
+      } else return false;
+      await this.save(sched);
+      return true;
+    });
+  }
+
   onResult(tabId: number, message: { job?: unknown; status?: unknown; detail?: unknown; responses?: unknown }): Promise<boolean> {
     return this.exclusive(async () => {
       const { state, sched } = await this.load();

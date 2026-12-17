@@ -58,7 +58,7 @@ export interface DayRequest {
   /** The same URL without session params (what is reported back). */
   publicUrl: string;
   /** One page of a paged list (see PlannedRequest.page). */
-  page?: { group: string; pageSize: number };
+  page?: { group: string; pageSize: number; untilEmpty?: boolean };
 }
 
 /** How many rows a list answer carries (0 when none is found). */
@@ -122,7 +122,8 @@ export async function runDay(
     }
     results.push({ dataset: request.dataset, url: request.publicUrl, status, body, capturedAt: now() });
     if (!isDataAnswer(status, body)) break;
-    if (request.page && pageRowCount(body) < request.page.pageSize) exhausted.add(request.page.group);
+    // D469 D16: an `untilEmpty` group ends on an empty page only; the others on a short page
+    if (request.page && pageRowCount(body) < (request.page.untilEmpty ? 1 : request.page.pageSize)) exhausted.add(request.page.group);
   }
   return results;
 }

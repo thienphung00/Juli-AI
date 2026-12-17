@@ -110,7 +110,7 @@ def observed_of(kind: str, row: PlatformPromotion) -> dict[str, Any]:
 
 def _fmt_time(v: tuple[datetime | None, datetime | None]) -> str:
     def one(d: datetime | None) -> str:
-        return "?" if d is None else f"{d:%H:%M %d/%m/%Y}"
+        return "?" if d is None else f"{d:%d/%m/%Y %H:%M}"
 
     return f"{one(v[0])} – {one(v[1])}"
 

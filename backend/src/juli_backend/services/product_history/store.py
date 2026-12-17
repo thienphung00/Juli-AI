@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
@@ -26,7 +26,12 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.history import (
+    ATTRIBUTION_JULI,
+    ATTRIBUTION_SELLER_CHANGE,
+    KIND_CONTENT,
     KIND_CREATION,
+    KIND_PRICE,
+    KIND_PROMOTION,
     SOURCE_BASELINE,
     ExternalChange,
     ProductSnapshot,
@@ -51,6 +56,7 @@ from juli_backend.services.product_history.normalize import (
     diff,
     epoch_to_naive_utc,
     local_day,
+    plain_field_hash,
 )
 
 
@@ -127,6 +133,17 @@ async def record_change(
     ``card_events`` row (live, never raises).
     """
     key = dedup_key[:255]
+    if kind == KIND_PROMOTION and not juli_write and details and details.get("activity_id"):
+        # a discount Juli created (create_product_discount): its start / update / expire
+        # webhooks are Juli's own write, linked to the card
+        from juli_backend.services.tiktok_cards import match
+
+        made, made_card = await match.juli_created(
+            session, shop_id, match.CREATED_DISCOUNT, str(details["activity_id"])
+        )
+        if made:
+            juli_write, field_attribution = True, None
+            details = {**details, **({} if made_card is None else {"card_id": str(made_card)})}
     exists = await session.execute(
         select(ExternalChange.id).where(
             ExternalChange.shop_id == shop_id, ExternalChange.dedup_key == key
@@ -179,6 +196,7 @@ def product_fields_of_snapshot(row: ProductSnapshot) -> ProductFields:
             for sku in row.skus or []
             if isinstance(sku, Mapping)
         },
+        description=row.description,
     )
 
 
@@ -221,13 +239,59 @@ async def attribute_fields(
 ) -> dict[str, str]:
     """``{field: juli | seller_revert | seller_change}`` for one change (amendment §8).
 
-    See ``attribution.py``: ``juli`` when the value now on TikTok hashes to a
-    Juli write's after-value inside [occurred_at - 72 h, occurred_at + 1 h];
-    ``seller_revert`` when it hashes to the most recent Juli write's
-    before-value (any age); else ``seller_change`` -- also for every field Juli
-    never writes.
+    See ``attribution.py``: ``juli`` when the value now on TikTok (compared as plain text for a
+    description) matches a Juli write's after-value inside [occurred_at - 72 h, occurred_at +
+    1 h] -- or at any age while the write's card is on its open execution -- or when a Juli
+    write run of the product is still open and is sending this value (the read landed before
+    its ``run_write_values`` row); ``seller_revert`` when it hashes to the most recent Juli
+    write's before-value (any age); else ``seller_change`` -- also for every field Juli never
+    writes.
     """
+    labels, _ = await attribute_with_card(
+        session,
+        shop_id=shop_id,
+        tiktok_product_id=tiktok_product_id,
+        change=change,
+        new=new,
+        occurred_at=occurred_at,
+        known_at=known_at,
+    )
+    return labels
+
+
+def _open_run_sends(state: ProductFields, name: str, wanted: Mapping[str, Any], skus: Any) -> bool:
+    """True when an open run's intended ``name`` is what TikTok shows now."""
+    from juli_backend.services.tiktok_cards import compare
+
+    if name not in wanted:
+        return False
+    if name in ("title", "description"):
+        mine = plain_field_hash(name, wanted[name])
+        return mine is not None and mine == state.plain_hash(name)
+    return compare.field_verdict(state, name, wanted[name], skus) == compare.LANDED
+
+
+async def attribute_with_card(
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    tiktok_product_id: str,
+    change: Change,
+    new: NormalizedProduct,
+    occurred_at: datetime,
+    known_at: datetime | None = None,
+) -> tuple[dict[str, str], uuid.UUID | None]:
+    """:func:`attribute_fields` plus the card that wrote the ``juli`` fields (``None`` if none)."""
+    from juli_backend.services.tiktok_cards import match
+
     names = attribution_fields(change.kind, change.fields)
+    if change.kind == KIND_CREATION:
+        # a product Juli created (create_product) is Juli's own write coming back (D426)
+        made, made_card = await match.juli_created(
+            session, shop_id, match.CREATED_PRODUCT, tiktok_product_id
+        )
+        if made:
+            return uniform_labels(change.kind, change.fields, juli_write=True), made_card
     until = occurred_at + JULI_WRITE_LOOKAHEAD
     if known_at is not None:
         until = min(until, known_at)
@@ -238,14 +302,42 @@ async def attribute_fields(
         fields=names,
         until=until,
     )
-    return label_fields(
-        change.kind,
-        change.fields,
-        ProductFields.of(new),
-        writes,
-        occurred_at=occurred_at,
-        known_at=known_at,
+    earliest = occurred_at - JULI_WRITE_LOOKBACK
+    stale = {
+        w.workflow_run_id
+        for w in writes
+        if w.workflow_run_id is not None and w.recorded_at.replace(tzinfo=None) < earliest
+    }
+    if stale:
+        still_open = await match.open_execution_runs(session, shop_id, stale)
+        writes = [replace(w, open_execution=w.workflow_run_id in still_open) for w in writes]
+    state = ProductFields.of(new)
+    labels = label_fields(
+        change.kind, change.fields, state, writes, occurred_at=occurred_at, known_at=known_at
     )
+    card_id: uuid.UUID | None = None
+    pending = [n for n, label in labels.items() if label == ATTRIBUTION_SELLER_CHANGE]
+    if pending and change.kind in (KIND_CONTENT, KIND_PRICE) and set(pending) <= JULI_FIELDS:
+        for run in await match.open_run_writes(session, shop_id, tiktok_product_id):
+            for name in list(pending):
+                if _open_run_sends(state, name, run.wanted, new.skus):
+                    labels[name] = ATTRIBUTION_JULI
+                    pending.remove(name)
+                    card_id = card_id or run.card_id
+    if card_id is None and any(label == ATTRIBUTION_JULI for label in labels.values()):
+        juli_fields = {n for n, label in labels.items() if label == ATTRIBUTION_JULI}
+        latest = sorted(
+            (w for w in writes if w.field in juli_fields and w.workflow_run_id is not None),
+            key=lambda w: w.recorded_at.replace(tzinfo=None),
+            reverse=True,
+        )
+        by_run = await match.card_ids_of_runs(
+            session, shop_id, {w.workflow_run_id for w in latest if w.workflow_run_id}
+        )
+        card_id = next(
+            (by_run[w.workflow_run_id] for w in latest if w.workflow_run_id in by_run), None
+        )
+    return labels, card_id
 
 
 async def matches_juli_write(
@@ -360,7 +452,7 @@ async def record_read(
 
     recorded: list[ExternalChange] = []
     for change in changes:
-        labels = await attribute_fields(
+        labels, card_id = await attribute_with_card(
             session,
             shop_id=shop_id,
             tiktok_product_id=new.tiktok_product_id,
@@ -371,6 +463,9 @@ async def record_read(
         )
         details = dict(change.details)
         details["snapshot_id"] = str(snapshot.id)
+        if card_id is not None:
+            # Juli's own write, linked to the card that wrote it (D426)
+            details["card_id"] = str(card_id)
         row = await record_change(
             session,
             shop_id=shop_id,

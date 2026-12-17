@@ -1734,3 +1734,16 @@ def test_d490_a_tiktok_lines_headline_is_ok_not_fallback_and_shopee_keeps_fallba
     assert got == {"gmv": live.OK, "orders": live.OK, "aov": live.OK}
     sp = live.reference_from_rows({"gmv": 1, "orders": 1, "days": 0}, daily, win, "shopee")
     assert sp["fallback"] is True
+
+
+def test_lc_screenwalk_empty_zero_a_skipped_shop_accepts_0_or_a_dash() -> None:
+    """LC-screenwalk-empty-zero (batch-1217 t2): a shop the API check skipped (no data) has no
+    reference value; its headline tiles show the empty state, 0 or a dash, and both are right.
+    A shop that was compared keeps the strict rule (null only equals null)."""
+    spec = (REPO / "apps/demo/e2e/live/screen-walk.spec.ts").read_text("utf-8")
+    assert (
+        "const emptyState = shop.skipped === true && want === null && "
+        "(shown.value === null || shown.value === 0);"
+    ) in spec
+    assert "emptyState ||" in spec
+    assert "shown.value === null || want === null ? shown.value === want" in spec

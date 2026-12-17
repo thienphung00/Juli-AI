@@ -26,15 +26,16 @@ export interface PlannedRequest {
   useTemplate?: boolean;
   /**
    * F4.4: one page of a paged list. The pages of one `group` are sent in order and the rest of the
-   * group is skipped once a page comes back with fewer than `pageSize` rows (no more pages).
+   * group is skipped once a page comes back with fewer than `pageSize` rows (no more pages); with
+   * `untilEmpty` (D469 D16) only once a page comes back with no row.
    */
-  page?: { group: string; pageSize: number };
+  page?: { group: string; pageSize: number; untilEmpty?: boolean };
 }
 
 /**
  * R0.N1: `item_performance` pages up to this cap. Until 0.3.42 only 5 pages (50 products) were asked, so a larger
- * shop lost every product after the 50th. The pages after a short or empty page are never sent (same `page` group
- * rule as item_by_source), so a small shop costs one request; the cap is the most a day may ask.
+ * shop lost every product after the 50th. D469 D16: the pages after an EMPTY page are never sent (a short page in
+ * the middle of the list does not end it), so a shop with no product costs one request; the cap is the most a day may ask.
  */
 export const ITEM_PERFORMANCE_MAX_PAGES = 100;
 const ITEM_PAGE_SIZE = "10";
@@ -54,7 +55,7 @@ function itemRequests(range: Range, wanted: (dataset: MydataDataset) => boolean)
     for (let page = 1; page <= ITEM_PERFORMANCE_MAX_PAGES; page += 1) {
       plan.push({
         dataset: "item_performance",
-        page: { group: "item_performance", pageSize: Number(ITEM_PAGE_SIZE) },
+        page: { group: "item_performance", pageSize: Number(ITEM_PAGE_SIZE), untilEmpty: true },
         path: ENDPOINTS.item_performance,
         params: {
           ...range,
