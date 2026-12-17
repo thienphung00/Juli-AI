@@ -719,11 +719,12 @@ def _overview_body(
     connected = [r for r in rows if r.connection != CONN_NONE]
     approved = sum(r.cards_approved_30d for r in rows)
     rejected = sum(r.cards_rejected_30d for r in rows)
-    # D10: the header's time is the oldest summary among CONNECTED shops, so a disconnected
-    # shop's old summary (never refreshed) does not pin it; all shops only when none is connected
-    generated = [r.generated_at for r in connected if r.generated_at is not None] or [
-        r.generated_at for r in rows if r.generated_at is not None
-    ]
+    # D10: the header's time is the oldest summary among ``ok`` shops (as :func:`_data_through`),
+    # so a not-connected or expired shop's old summary (never refreshed) does not pin it; all shops
+    # only when none is ``ok``
+    generated = [
+        r.generated_at for r in rows if r.connection == CONN_OK and r.generated_at is not None
+    ] or [r.generated_at for r in rows if r.generated_at is not None]
     return {
         # D27.1: the OLDEST summary shown ("cập nhật lúc"), and the last analytics day.
         "generated_at": (min(generated) if generated else current).isoformat(),
