@@ -312,6 +312,12 @@ export const READER_LOAD_GRACE_MS = 25_000;
 /** How long the page hook waits for the page's own first call (session, request template). */
 export const READER_TEMPLATE_WAIT_MS = 40_000;
 export const READER_POLL_MS = 500;
+/**
+ * R0-password-modal-wait (Q169, owner 2026-12-17): on Seller Centre's password re-check modal a
+ * reader waits this long (looking only: never typed into or clicked) for the seller to confirm in
+ * the open tab, then reads on in the same run; the scheduler adds it to the page's timeout.
+ */
+export const PASSWORD_MODAL_WAIT_MS = 3 * 60_000;
 /** Cool-downs after a stop: a CAPTCHA is left alone for days; a login wall is retried sooner. */
 export const READER_BLOCK_CAPTCHA_MS = 72 * 3_600_000;
 export const READER_BLOCK_LOGIN_MS = 6 * 3_600_000;
@@ -356,6 +362,13 @@ export const ORDER_BACKFILL_DAY_COST = 15;
  * queue on the first daily answer that does not name it (0.3.38).
  */
 export const ORDER_INCOME_UNSETTLED = "order_income_unsettled";
+/**
+ * B10-empty-completed-at-x (Q172, 0.3.45): the server's `order_lines_completion` day list names the
+ * order days holding a delivered order stored with no completion time (placed over 7 days ago). Like
+ * ORDER_INCOME_UNSETTLED it only tells the orders job how far back to read the order list (the list
+ * answer carries complete_time once Shopee completes the order); it never widens the income queue.
+ */
+export const ORDER_LINES_COMPLETION = "order_lines_completion";
 export const UNSETTLED_MAX_PER_RUN = 40;
 /** 40 pages x (20-45 s gap + 2 calls) can take ~30 min: the orders job has its own timeout. */
 export const ORDERS_JOB_TIMEOUT_MS = 45 * 60_000;
@@ -461,7 +474,11 @@ export const FRESH_LANE_CAPS: Readonly<Partial<Record<ReaderId, number>>> = {
 export const FRESH_LANE_AFFILIATE_CAP = 100;
 /** The page-load charge of one catch-up job (the core's READER_PAGE_LOAD_COST, repeated here so the plan is pure). */
 export const READER_PAGE_LOAD_COST_CATCHUP_TAB = 10;
-/** Standby takeover (contract 2.4): the standby asks again at this GMT+7 minute of the day (09:30). */
+/**
+ * Standby takeover (contract 2.4): the standby asks again at this GMT+7 minute of the day (09:30). The backend hands the day
+ * over sooner when the primary has been silent for 3 h (D401 / Q110: read_day_claims.PRIMARY_HANDOFF, read_lease.READ_LEASE_SILENT);
+ * 48 h of silence stays the fallback. The Connector only obeys the role and `skip_reads` it is given.
+ */
 export const STANDBY_TAKEOVER_MINUTE_GMT7 = 9 * 60 + 30;
 /** Main pass (contract 9): not before 06:35 GMT+7 plus 0-25 minutes of jitter. */
 export const MAIN_PASS_MINUTE_GMT7 = 6 * 60 + 35;

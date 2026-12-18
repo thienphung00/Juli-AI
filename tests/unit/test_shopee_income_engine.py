@@ -105,7 +105,7 @@ def _profit(raws, rules_rows=(), income=None, catalog=CATALOG):
         ("Set 3 cái", 3),
         ("COMBO3", 3),
         ("Hộp 500g", None),
-        ("Bộ 2 màu", None),  # only "combo" and "set" are packs
+        ("Bộ 2 màu", 2),  # Q167: "bộ N" reads like "set N"
         ("Combo tiết kiệm", None),
         ("Size 30cm", None),
         ("Combo 0 hộp", None),

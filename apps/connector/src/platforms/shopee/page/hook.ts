@@ -493,6 +493,8 @@ async function runReader(job: ReaderJob): Promise<void> {
       }),
     captchaVisible,
     passwordModalVisible,
+    // Q169: tell the scheduler the page waits on the seller (its timeout grows, the popup asks)
+    onWaiting: (reason) => window.postMessage({ channel: CHANNEL, kind: "reader-waiting", job: job.id, reason }, SELLER_CENTRE_ORIGIN),
     permissionDeniedVisible,
     mydataHeaders: () => mydataHeaders,
     pathname: () => location.pathname,

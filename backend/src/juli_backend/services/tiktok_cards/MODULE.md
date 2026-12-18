@@ -43,6 +43,11 @@ feeds it TikTok facts and stores the result.
     time, Juli's planned value) and returned as `outside_changes`; nothing is cancelled or held.
   - L11: a new promotion of the card's type (begin on or before the planned end) executes a
     `verify` card at its begin date and fills the flow's `found` / `measurement_start`.
+- **Open card for attribution (D524 item 2).** `match.open_card_at(card, at)`: approved
+  (`approved_at` set), not closed, and `at` less than `match.OPEN_CARD_EXPIRY` (14 days) after
+  the approval. `match.open_execution_runs(..., at=)` uses it for
+  `product_history`'s open-card rule; after the 14 days the 72 h look-back applies again. The
+  card's own state is unchanged (no "closed as overdue" transition: see the D524 report).
 - **Stored fields (D419 L12).** Jobs and handlers write the API fields to
   `lifecycle.fields`; routes read them with `stored_fields` (one query, no computation). A
   legacy card with no stored fields is listed with the `NO_STATE` shape (D420 F7).

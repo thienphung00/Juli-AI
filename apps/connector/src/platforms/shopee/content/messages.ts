@@ -8,7 +8,8 @@ export interface MessageLike {
 
 // 0.3.23 (G14): "fill-saved" (the hook saw the person's save answer with the new voucher / combo
 // id) was missing here, so the content script never relayed it.
-const KINDS = new Set(["capture", "sync-result", "backfill-result", "reader-result", "fill-saved"]);
+// R0-password-modal-wait (Q169): "reader-waiting" (the page waits on the password re-check modal).
+const KINDS = new Set(["capture", "sync-result", "backfill-result", "reader-result", "reader-waiting", "fill-saved"]);
 
 /** Only messages this very window posted, from Seller Centre, on our channel. */
 export function isPageMessage(

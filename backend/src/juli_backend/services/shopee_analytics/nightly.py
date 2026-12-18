@@ -106,8 +106,11 @@ async def run_shopee_rebuild(
     rebuild_fn: Callable[..., Awaitable[int]] | None = None,
     clock: Callable[[], float] = time.monotonic,
     scope: Callable[..., Any] | None = with_shop_scope,
+    summary_fn: Callable[[Any, uuid.UUID], Awaitable[Any]] | None = None,
 ) -> NightlyReport:
-    """Every active Shopee shop, one session each (see the module docstring)."""
+    """Every active Shopee shop, one session each (see the module docstring). ``summary_fn``
+    (the task passes ``ops.overview.refresh_shop_summary``): each shop's Ops Tổng quan row is then
+    refreshed in its own session, after the rebuild and whatever its outcome (D10)."""
     enumerate_shops = enumerate_fn or active_shopee_shops
     rebuild = rebuild_fn or rebuild_shop
     async with factory() as session:
@@ -140,6 +143,8 @@ async def run_shopee_rebuild(
                 failure_text(exc, "rebuild"),
                 extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
             )
+        if summary_fn is not None:
+            await _refresh_summary(factory, summary_fn, shop_id)
     await data_version.flush_pending()  # the worker's loop ends with this call: land the bumps
     report = NightlyReport(len(shops), failed, total, skipped)
     logger.info(
@@ -152,6 +157,25 @@ async def run_shopee_rebuild(
         },
     )
     return report
+
+
+async def _refresh_summary(
+    factory: SessionFactory,
+    summary_fn: Callable[[Any, uuid.UUID], Awaitable[Any]],
+    shop_id: uuid.UUID,
+) -> None:
+    """D10: the shop's Ops summary, so a Connector-fed shop's row (connection, last fetch) is at
+    most a day old without "Làm mới". Logged (type and frames only), never a rebuild failure."""
+    try:
+        async with factory() as session:
+            await summary_fn(session, shop_id)
+            await session.commit()
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "shopee_ops_summary_failed %s",
+            failure_text(exc, "ops_summary"),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
 
 
 __all__ = [

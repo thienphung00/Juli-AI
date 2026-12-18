@@ -14,11 +14,11 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import opt_decimal
 from juli_backend.domains.market_forecast.models.market import (
     KEYWORD_SOURCE_SHOPEEANALYTICS,
     KEYWORD_STATUS_OK,
@@ -46,8 +46,7 @@ class StoreResult:
     collected_on: list[str]
 
 
-def _decimal(value: float | None) -> Decimal | None:
-    return None if value is None else Decimal(str(value))
+_decimal = opt_decimal  # the kernel keep-None coercion (R1-coercion-copies-outside)
 
 
 def _apply(target: MarketKeywordMetric, row: MetricRow, now: datetime) -> None:

@@ -48,6 +48,14 @@ function whenText(row: { readonly set_by: string | null; readonly set_by_user_id
 const box: CSSProperties = { border: "1px solid #e6e1e6", borderRadius: 10, padding: 12, display: "flex", flexDirection: "column", gap: 8 };
 const line: CSSProperties = { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" };
 
+/** What the row's button saves: the pack, the cost, or both. */
+function saveLabel(pack: string | undefined, cost: string | undefined): string {
+  const hasPack = (pack ?? "").trim() !== "";
+  const hasCost = parseCost(cost ?? "") !== null;
+  if (hasPack && hasCost) return "Lưu hệ số và giá vốn";
+  return hasCost && !hasPack ? "Lưu giá vốn" : "Lưu hệ số";
+}
+
 export function CostEditor({ api }: { readonly api: BuilderApi }) {
   const [products, setProducts] = useState<readonly PickerProduct[]>([]);
   const [itemId, setItemId] = useState("");
@@ -61,6 +69,7 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
   const [touched, setTouched] = useState(false);
   const [totals, setTotals] = useState<Readonly<Record<string, string>>>({});
   const [packs, setPacks] = useState<Readonly<Record<string, string>>>({});
+  const [rowCosts, setRowCosts] = useState<Readonly<Record<string, string>>>({});
 
   useEffect(() => {
     let live = true;
@@ -98,6 +107,7 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
     setTouched(false);
     setTotals({});
     setPacks({});
+    setRowCosts({});
     void load(id);
   };
 
@@ -167,16 +177,29 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
     }
   };
 
+  // Q164 (a): a pack-unknown row takes its hệ số gói and its giá vốn together: the pack through the
+  // existing pack_count rule first (so the cost reads x pack), then the unit cost for that variation.
+  // Either one alone is still saved: nothing is refused because the other is empty.
   const savePack = async (vid: string) => {
-    const count = Number(packs[vid] ?? "");
-    if (!Number.isInteger(count) || count < 1 || !api.savePack) return;
+    const raw = (packs[vid] ?? "").trim();
+    const count = raw === "" ? null : Number(raw);
+    const cost = parseCost(rowCosts[vid] ?? "");
+    const packOk = count !== null && Number.isInteger(count) && count >= 1;
+    if (!packOk && cost === null) return;
     try {
-      await api.savePack(itemId, vid, count);
+      if (packOk && api.savePack) await api.savePack(itemId, vid, count);
+    } catch {
+      setError("Không lưu được hệ số gói.");
+      return;
+    }
+    try {
+      if (cost !== null && api.saveCost) await api.saveCost(itemId, [vid], cost);
       setPacks((p) => ({ ...p, [vid]: "" }));
+      setRowCosts((c) => ({ ...c, [vid]: "" }));
       setError(null);
       await load(itemId);
     } catch {
-      setError("Không lưu được hệ số gói.");
+      setError("Không lưu được giá vốn.");
     }
   };
 
@@ -260,12 +283,27 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
                       aria-label={`Hệ số gói ${row.name ?? "Mặc định"}`}
                       inputMode="numeric"
                       onChange={(e) => setPacks((p) => ({ ...p, [key]: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void savePack(key);
+                      }}
                       style={{ width: 60 }}
                       value={packs[key] ?? ""}
                     />
+                    <input
+                      aria-label={`Giá vốn 1 đơn vị ${row.name ?? "Mặc định"}`}
+                      inputMode="numeric"
+                      onChange={(e) => setRowCosts((c) => ({ ...c, [key]: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void savePack(key);
+                      }}
+                      placeholder="₫"
+                      style={{ width: 110 }}
+                      value={rowCosts[key] ?? ""}
+                    />
                     <button onClick={() => void savePack(key)} type="button">
-                      Lưu hệ số
+                      {saveLabel(packs[key], rowCosts[key])}
                     </button>
+                    {row.unit_cost !== null ? <span className="sd-muted" data-testid="pack-needed">Cần hệ số gói</span> : null}
                   </>
                 ) : (
                   <span>×{row.pack_count}</span>

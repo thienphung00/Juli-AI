@@ -652,7 +652,60 @@ async def covered_days(
         # D416 + R2-1: a day last read partial is read again until 2 settled partial reads
         again, done = reread_incomplete(by_day)
         covered[dataset] = (covered.get(dataset, set()) - again) | done
+    if settle and extension_only and covered.get(_ZERO_TOTALS_DATASET):
+        zero = await _zero_totals_with_orders(session, shop_id, platform, first, last)
+        settled_reads = reads.get(_ZERO_TOTALS_DATASET, {})
+        covered[_ZERO_TOTALS_DATASET] -= {
+            day
+            for day in zero
+            if sum(1 for at, _ in settled_reads.get(day, ()) if settled_through(at) >= day)
+            < REREAD_SETTLED_PARTIALS
+        }
     return covered
+
+
+#: R0-shopE-profit-gap-0344 (A10): the shop totals dataset whose 0/0 day is checked against the
+#: order lines.
+_ZERO_TOTALS_DATASET = "shop_overview"
+
+
+async def _zero_totals_with_orders(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, first: date, last: date
+) -> set[date]:
+    """R0-shopE-profit-gap-0344 (A10): the window days whose stored Connector shop totals carry no
+    order and no GMV while the day holds a not-cancelled order line: the totals were posted as 0,
+    not read. :func:`covered_days` reads such a day again until :data:`REREAD_SETTLED_PARTIALS`
+    settled reads (then a 0 is what Shopee answers). Two queries per hole-list answer."""
+    zero = await session.execute(
+        select(PlatformDailyMetric.day)
+        .where(
+            PlatformDailyMetric.shop_id == shop_id,
+            PlatformDailyMetric.platform == platform,
+            PlatformDailyMetric.dataset == _ZERO_TOTALS_DATASET,
+            PlatformDailyMetric.source == SOURCE_EXTENSION,
+            PlatformDailyMetric.day >= first,
+            PlatformDailyMetric.day <= last,
+        )
+        .group_by(PlatformDailyMetric.day)
+        .having(
+            func.coalesce(func.max(PlatformDailyMetric.orders), 0) == 0,
+            func.coalesce(func.max(PlatformDailyMetric.gmv), 0) == 0,
+        )
+    )
+    days = {d for (d,) in zero}
+    if not days:
+        return set()
+    lined = await session.execute(
+        select(ShopeeOrderLine.day)
+        .where(
+            ShopeeOrderLine.shop_id == shop_id,
+            ShopeeOrderLine.platform == platform,
+            ShopeeOrderLine.day.in_(days),
+            ShopeeOrderLine.status.is_distinct_from(OrderStatus.CANCELLED.value),
+        )
+        .distinct()
+    )
+    return {d for (d,) in lined}
 
 
 #: Owner decision #48 (batch-1124-a S1): Connector 0.3.35 reads each order's combo amount, Mua Kèm
@@ -798,6 +851,39 @@ async def unsettled_orders(
         .order_by(func.min(ShopeeOrderLine.day), ShopeeOrderLine.order_ref)
     )
     return [(ref, day) for ref, day in rows]
+
+
+#: Q172 (B10-empty-completed-at-x): the order days to read the order list back to, so a delivered
+#: order stored with no completion time gets one (Shopee's list answer carries ``complete_time``
+#: once the order completes). Handed out to a Connector at least ``VERSION_0_3_45`` (it reads the
+#: list back to the oldest such day its budget affords) until the completion time arrives.
+ORDER_LINES_COMPLETION = "order_lines_completion"
+
+
+async def completion_pending_days(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, *, now: datetime | None = None
+) -> list[date]:
+    """Q172: the window's order days holding an order stored ``delivered`` with no completion
+    time, placed over :data:`DELIVERED_NO_COMPLETION_DAYS` ago, oldest first. N is the existing
+    "delivered with no completion" age (the payment read uses it too): inside it the orders job's
+    usual read-back (its covered day minus 3 days overlap) lists the order again anyway, and the
+    re-read then has a fair chance of finding the completion. A settlement does not matter here."""
+    moment = (now or datetime.now(UTC)).astimezone(UTC)
+    today = vietnam_today(moment)
+    rows = await session.execute(
+        select(ShopeeOrderLine.day)
+        .where(
+            ShopeeOrderLine.shop_id == shop_id,
+            ShopeeOrderLine.platform == platform,
+            ShopeeOrderLine.status == OrderStatus.DELIVERED.value,
+            ShopeeOrderLine.completed_at.is_(None),
+            ShopeeOrderLine.ordered_at < moment - timedelta(days=DELIVERED_NO_COMPLETION_DAYS),
+            ShopeeOrderLine.day >= today - timedelta(days=WINDOW_DAYS),
+            ShopeeOrderLine.day <= today - timedelta(days=1),
+        )
+        .distinct()
+    )
+    return sorted(d for (d,) in rows)
 
 
 async def unsettled_status(
@@ -1007,6 +1093,10 @@ async def read_days(
     backfill = await order_lines_backfill_days(session, shop_id, platform, today)
     if backfill:
         datasets[ORDER_LINES_BACKFILL] = {"missing": [d.isoformat() for d in backfill]}
+    if min_version.at_least(connector_version, min_version.VERSION_0_3_45):
+        pending = await completion_pending_days(session, shop_id, platform, now=now)
+        if pending:
+            datasets[ORDER_LINES_COMPLETION] = {"missing": [d.isoformat() for d in pending]}
     answer: dict[str, object] = {
         "as_of": today.isoformat(),
         "window_days": LONG_WINDOW_DAYS if v2 else WINDOW_DAYS,

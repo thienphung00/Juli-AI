@@ -23,7 +23,7 @@ reads "demo" as a product that is not live): shop ``Shop TikTok (ẩn danh)``,
 titles ``Sản phẩm NNN`` / ``Video NNN`` / ``LIVE NNN`` / ``Nhà sáng tạo NNN`` /
 ``Tệp NNN``, ids ``an-<kind>-<hash8>`` and ``id-<hash8>``. Same scheme as ADR-038
 (HMAC, stable per raw value), separate key and words; the seller / ops analytics
-mask (``analytics_kpi_masking``) keeps "Demo …" / ``demo-<kind>-…``.
+mask (``core.privacy.deidentify``) keeps "Demo …" / ``demo-<kind>-…``.
 3. **Drop** image / media / link values and every external ``http(s)`` URL
    (``None``); mask buyer PII as the ops console does (``mask_pii``).
 

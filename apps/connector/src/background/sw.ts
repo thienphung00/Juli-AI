@@ -548,6 +548,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (msg.type === "reader-result" && tabId !== undefined) {
       return respond(scheduler.onResult(tabId, msg as { job?: unknown; status?: unknown; responses?: unknown }).then(() => scheduler.tick()));
     }
+    if (msg.type === "reader-waiting" && tabId !== undefined) {
+      // R0-password-modal-wait (Q169): the page waits on the seller's password confirmation
+      return respond(scheduler.onWaiting(tabId, msg as { reason?: unknown }));
+    }
     if (msg.type === "tab-ready" && tabId !== undefined) {
       // The scheduler's own background tab belongs to the scheduler, not to the sync / backfill.
       return respond(

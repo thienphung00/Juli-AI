@@ -37,12 +37,13 @@ from juli_backend.domains.stock_alert.services import stock_basis as sb
 from juli_backend.domains.stock_alert.services.eligibility import SkuFacts
 from juli_backend.domains.stock_alert.services.forecast import HISTORY_DAYS, CardEffect, base_rate
 from juli_backend.domains.stock_alert.services.settings import sku_key
+from juli_backend.facts.order_status import OrderStatus
 from juli_backend.models.shop_proposals import STATUS_APPROVED, STATUS_EXECUTED
 from juli_backend.models.shopee_profit import ShopeeOrderLine
 from juli_backend.repositories.combo_lines import counted_lines
 from juli_backend.services.shopee_analytics.catalog import Catalog
 
-CANCELLED = "cancelled"
+CANCELLED = OrderStatus.CANCELLED  # the facts library says what cancelled means (R1.F1)
 #: ``execution_state`` of an approved card whose page nobody has filled yet ("Chờ điền").
 STATE_WAITING = "cho_dien"
 INACTIVE_WORDS = ("deleted", "banned", "hidden", "xoá", "xóa", "khoá", "khóa", "ẩn")

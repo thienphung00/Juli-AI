@@ -435,6 +435,11 @@ async def claim_holes(
 # one reads as before. Every other computer is a *standby* until the daily takeover time (09:30
 # VN), then an *acting primary* only when the primary has not reported today's main run, or
 # reported it ``budget_spent`` / blocked. Without Redis every caller is primary.
+#
+# Hand-over (contract 2.4 as amended by D401 / Q110): a primary silent for 3 h
+# (:data:`PRIMARY_HANDOFF`) hands the day to a caller with Seller Centre open and a fresher
+# heartbeat; 48 h of silence (:data:`PRIMARY_SILENT`) stays the unconditional fallback. The day's
+# read lease (D417, ``read_lease.READ_LEASE_SILENT``) moves after the same 3 h.
 
 TAKEOVER_TIME = time(9, 30)  # VN, a daily rule
 PRIMARY_TTL = timedelta(days=7)

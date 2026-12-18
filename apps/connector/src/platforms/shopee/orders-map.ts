@@ -933,6 +933,23 @@ export function withPageSkus(body: unknown, page: readonly PageItem[]): unknown 
   return { ...body, data: { ...order, items: fixed } };
 }
 
+/**
+ * B10-shopee-order-income-unmatched: the order page itself states that the answer's SKU-less lines have no SKU: the
+ * answer has only plain lines (no combo), as many as the page shows, every page line is fully drawn (its quantity
+ * and its total are there) and the page line at the place of each SKU-less answer line shows no "SKU phân loại".
+ * Reading the page again cannot name those lines, so they are posted at once without a SKU (`withUnresolvedSkus`).
+ */
+export function pageStatesNoSku(body: unknown, page: readonly PageItem[]): boolean {
+  if (!isRecord(body)) return false;
+  const order = payloadOf(body);
+  if (!isRecord(order) || page.length === 0) return false;
+  const items = Array.isArray(order.items) ? order.items.filter(isRecord) : [];
+  if (items.length !== page.length || items.every(hasSku)) return false;
+  if (items.some((item) => (num(item.bundle_deal_id) ?? 0) > 0 || (Array.isArray(item.sub_items) && item.sub_items.length > 0))) return false;
+  if (!page.every((p) => p.qty !== undefined && p.lineTotal !== undefined)) return false;
+  return items.every((item, i) => hasSku(item) || (page[i] as PageItem).sku === undefined);
+}
+
 /** The SKUs an answer line names (variation first, then product). */
 function skusOf(line: Record<string, unknown>): string[] {
   return [line.model_sku, line.variation_sku, line.item_sku, line.sku].flatMap((v) => (typeof v === "string" && v.trim() !== "" ? [v.trim()] : []));
