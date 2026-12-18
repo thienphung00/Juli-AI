@@ -259,6 +259,70 @@ async def attribute_fields(
     return labels
 
 
+#: the fields compared as plain text with what Juli sent until a read-back sets the reference
+READ_BACK_FIELDS: tuple[str, ...] = ("description",)
+
+
+async def _with_read_backs(
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    tiktok_product_id: str,
+    writes: list[WriteRecord],
+    until: datetime | None,
+) -> list[WriteRecord]:
+    """``writes`` with each description write's read-back hash (D524 item 3), when it has one.
+
+    A write's read-back is the first recorded change of the product, detected from
+    ``JULI_WRITE_LOOKAHEAD`` before the write until the next write of the field (and by
+    ``until``), whose description was labelled ``juli``: the raw description TikTok showed for
+    Juli's write (``details.description_hash.after``, the snapshot hash). One query, only when
+    the change has a description write.
+    """
+    mine = sorted(
+        (w for w in writes if w.field in READ_BACK_FIELDS),
+        key=lambda w: w.recorded_at.replace(tzinfo=None),
+    )
+    if not mine:
+        return writes
+    query = select(
+        ExternalChange.detected_at, ExternalChange.field_attribution, ExternalChange.details
+    ).where(
+        ExternalChange.shop_id == shop_id,
+        ExternalChange.tiktok_product_id == tiktok_product_id,
+        ExternalChange.kind == KIND_CONTENT,
+        ExternalChange.detected_at >= mine[0].recorded_at - JULI_WRITE_LOOKAHEAD,
+    )
+    if until is not None:
+        query = query.where(ExternalChange.detected_at <= until)
+    reads: list[tuple[datetime, str, str]] = []
+    for detected_at, labels, details in (
+        await session.execute(query.order_by(ExternalChange.detected_at, ExternalChange.id))
+    ).all():
+        for name in READ_BACK_FIELDS:
+            after = ((details or {}).get(f"{name}_hash") or {}).get("after")
+            if (labels or {}).get(name) == ATTRIBUTION_JULI and after:
+                reads.append((detected_at.replace(tzinfo=None), name, str(after)))
+    if not reads:
+        return writes
+    found: dict[int, str] = {}
+    for i, write in enumerate(mine):
+        start = write.recorded_at.replace(tzinfo=None) - JULI_WRITE_LOOKAHEAD
+        nxt = next((w for w in mine[i + 1 :] if w.field == write.field), None)
+        end = None if nxt is None else nxt.recorded_at.replace(tzinfo=None) - JULI_WRITE_LOOKAHEAD
+        hit = next(
+            (
+                raw
+                for at, name, raw in reads
+                if name == write.field and at >= start and (end is None or at < end)
+            ),
+            None,
+        )
+        if hit is not None:
+            found[id(write)] = hit
+    return [replace(w, read_back_hash=found[id(w)]) if id(w) in found else w for w in writes]
+
+
 def _open_run_sends(state: ProductFields, name: str, wanted: Mapping[str, Any], skus: Any) -> bool:
     """True when an open run's intended ``name`` is what TikTok shows now."""
     from juli_backend.services.tiktok_cards import compare
@@ -309,8 +373,11 @@ async def attribute_with_card(
         if w.workflow_run_id is not None and w.recorded_at.replace(tzinfo=None) < earliest
     }
     if stale:
-        still_open = await match.open_execution_runs(session, shop_id, stale)
+        still_open = await match.open_execution_runs(session, shop_id, stale, at=occurred_at)
         writes = [replace(w, open_execution=w.workflow_run_id in still_open) for w in writes]
+    writes = await _with_read_backs(
+        session, shop_id=shop_id, tiktok_product_id=tiktok_product_id, writes=writes, until=known_at
+    )
     state = ProductFields.of(new)
     labels = label_fields(
         change.kind, change.fields, state, writes, occurred_at=occurred_at, known_at=known_at

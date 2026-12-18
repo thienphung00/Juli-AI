@@ -6,8 +6,12 @@ Each field of an observed change gets one label:
   write (``run_write_values``) of that product and field recorded inside the
   tolerance window ``[occurred_at - 72 h, occurred_at + 1 h]`` (listing edits
   can sit in TikTok review for hours; clocks skew), or without a look-back while the write's card
-  is still on its open execution (``WriteRecord.open_execution``). A write with no recorded
-  after-value counts, as it always has (``_value_matches``: not comparable);
+  is still on its open execution (``WriteRecord.open_execution``: approved, not closed, less
+  than 14 days after its approval, D524). A write with no recorded after-value counts, as it
+  always has (not comparable). A description is compared as plain text (TikTok re-wraps what
+  Juli sent in HTML, Q163) only until the first read that matched: from then on that read-back's
+  raw value is the reference (``WriteRecord.read_back_hash``) and any other wording or
+  formatting (tags, whitespace, a line break) is not Juli's (D524);
 - ``seller_revert`` -- otherwise, the value equals the ``before_hash`` of the
   **most recent** Juli write of that (product, field), whatever its age: the
   seller put back what Juli replaced;
@@ -67,9 +71,13 @@ class WriteRecord:
     before_hash: str | None = None
     after_hash: str | None = None
     workflow_run_id: uuid.UUID | None = None
-    #: the write's card is still on its open execution (approved, not closed): the value may
-    #: still be in TikTok review, so the fixed look-back does not apply to it
+    #: the write's card is still on its open execution (approved, not closed, inside
+    #: ``tiktok_cards.match.OPEN_CARD_EXPIRY`` of its approval): the value may still be in TikTok
+    #: review, so the fixed look-back does not apply to it
     open_execution: bool = False
+    #: the raw hash of the first read that showed this write (its read-back, D524): when set, a
+    #: read is this write's only when its raw value hashes to it
+    read_back_hash: str | None = None
 
     @classmethod
     def of(cls, row: Any) -> WriteRecord:
@@ -137,6 +145,10 @@ def label_field(
     earliest = occurred - JULI_WRITE_LOOKBACK
     for write in mine:
         if _naive(write.recorded_at) < earliest and not write.open_execution:
+            continue
+        if write.read_back_hash is not None:
+            if write.read_back_hash == state.field_hash(field, like=write.after_value):
+                return ATTRIBUTION_JULI
             continue
         if write.after_value is None and write.after_hash is None:
             return ATTRIBUTION_JULI

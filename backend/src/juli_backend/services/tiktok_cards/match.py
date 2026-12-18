@@ -29,7 +29,7 @@ import logging
 import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -146,19 +146,36 @@ async def card_ids_of_runs(
     return {run_id: card_id for run_id, card_id in rows.all() if card_id is not None}
 
 
-async def open_execution_runs(
-    session: AsyncSession, shop_id: uuid.UUID, run_ids: Iterable[uuid.UUID]
-) -> set[uuid.UUID]:
-    """The runs whose card is still on its open execution: approved and not closed.
+#: D524 (2): an approved card that is not closed expires this long after its approval; a change
+#: after that is never attributed to Juli by the open-card rule
+OPEN_CARD_EXPIRY = timedelta(days=14)
 
-    A listing edit can sit in TikTok review for days; until the card closes, a read that shows
+
+def _naive_utc(value: datetime) -> datetime:
+    return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo is not None else value
+
+
+def open_card_at(card: ActionCard, at: datetime) -> bool:
+    """The card is on its open execution at ``at``: approved (``approved_at`` set), not closed,
+    and ``at`` is less than :data:`OPEN_CARD_EXPIRY` after the approval."""
+    if card.approved_at is None or plan_module.block(store.meta_of(card)).get("closed_at"):
+        return False
+    return _naive_utc(at) < _naive_utc(card.approved_at) + OPEN_CARD_EXPIRY
+
+
+async def open_execution_runs(
+    session: AsyncSession, shop_id: uuid.UUID, run_ids: Iterable[uuid.UUID], *, at: datetime
+) -> set[uuid.UUID]:
+    """The runs whose card is still on its open execution at ``at`` (:func:`open_card_at`).
+
+    A listing edit can sit in TikTok review for days; while the card is open, a read that shows
     the value Juli wrote is Juli's however old the write row is (the look-back does not apply).
     """
     by_run = await card_ids_of_runs(session, shop_id, run_ids)
     if not by_run:
         return set()
     cards = await store.lifecycle_cards(session, shop_id, set(by_run.values()))
-    open_cards = {c.id for c in cards if not plan_module.block(store.meta_of(c)).get("closed_at")}
+    open_cards = {c.id for c in cards if open_card_at(c, at)}
     return {run_id for run_id, card_id in by_run.items() if card_id in open_cards}
 
 

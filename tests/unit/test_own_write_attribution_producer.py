@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import calendar
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -34,6 +34,10 @@ async def _setup(session, *, status="completed", card_status=None):
     if card_status is not None:
         card = await _card(session, shop, product)
         card.status = card_status
+        if card_status == "approved":
+            # Duyệt stamps the approval time (services/agent/approval.py); the open-card rule
+            # runs from it (D524 item 2)
+            card.approved_at = datetime.now(UTC).replace(tzinfo=None)
     run = await _make_workflow_run(
         session,
         shop,
