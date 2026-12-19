@@ -1,4 +1,5 @@
-"""Every TikTok shop's lifecycle tick (the 15-minute beat), one shop per session and scope.
+"""Every TikTok shop's lifecycle tick, one shop per session and scope. The hourly beat runs it
+retry-only (Q187); the full tick is the card step of each shop's chain.
 
 Never raises: a shop that fails is counted and logged by error type only (a message can carry
 client values). The runs a tick started are enqueued only after that shop's commit.
@@ -36,10 +37,13 @@ async def run_one(
     now: datetime,
     read_back: jobs.ReadBack,
     enqueue: Callable[[uuid.UUID], object],
+    retry_only: bool = False,
 ) -> jobs.TickResult:
     async with factory() as session:
         async with with_shop_scope(session, shop_id):
-            result = await jobs.tick(session, shop_id, now=now, read_back=read_back)
+            result = await jobs.tick(
+                session, shop_id, now=now, read_back=read_back, retry_only=retry_only
+            )
             await session.commit()
     for run_id in result.enqueue:
         enqueue(run_id)
@@ -52,6 +56,7 @@ async def run_all(
     now: datetime,
     read_back: jobs.ReadBack,
     enqueue: Callable[[uuid.UUID], object],
+    retry_only: bool = False,
 ) -> FleetSummary:
     try:
         async with factory() as session:
@@ -62,7 +67,14 @@ async def run_all(
     failed = enqueued = 0
     for shop_id in shop_ids:
         try:
-            result = await run_one(factory, shop_id, now=now, read_back=read_back, enqueue=enqueue)
+            result = await run_one(
+                factory,
+                shop_id,
+                now=now,
+                read_back=read_back,
+                enqueue=enqueue,
+                retry_only=retry_only,
+            )
         except Exception as exc:
             failed += 1
             logger.error(

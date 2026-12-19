@@ -11,7 +11,11 @@ feeds it TikTok facts and stores the result.
   earlier); end = start + 7 days. Stored in `ActionCard.metadata_json["lifecycle"]`.
 - **Write method.** `api` for listing and image cards (Juli writes through the agent run);
   `verify` for promotion cards (the seller applies it; Juli reads TikTok).
-- **Start-time job** (`jobs.tick`, every 15 min via `workers/tasks/tiktok_card_lifecycle.py`).
+- **Start-time job** (`jobs.tick`). Q187 (owner 2026-12-20): hourly beat `tiktok-card-retry`
+  runs it `retry_only` (start-time writes and write retries, plus the stored fields of the cards
+  it moved); the full tick, with the daily rules and every card's fields, is the card step of the
+  shop's chain (after each ingest and in the 02:00 GMT+7 catch-up), via
+  `workers/tasks/tiktok_card_lifecycle.py`.
   A future-start `api` card's run is parked (`waiting_external`, reason `scheduled_start`) at
   approval and released at 00:00 VN of the start (content cards too). A failed write is read
   back from TikTok (`compare`: title, description, per-SKU `tax_exclusive_price`, cover URI

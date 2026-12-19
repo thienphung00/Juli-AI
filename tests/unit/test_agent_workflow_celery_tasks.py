@@ -73,11 +73,11 @@ def test_existing_beat_schedule_entries_survive_the_agent_queue_change():
     """
     schedule = celery_app.conf.beat_schedule
     assert "mock-analytics-hourly-reconcile" not in schedule  # retired by P61-D
-    assert schedule["cdp-batch-staggered-reconcile"]["task"] == (
-        "juli_backend.cdp_batch_staggered_reconcile"
-    )
     assert "analytics-backfill-topup" not in schedule  # retired by P61-D
-    assert schedule["daily-impact-reader"]["task"] == "juli_backend.daily_impact_reader"
+    # ETL-R2 (D460): the dormant cdp tick retired and the impact reader is a chain step
+    assert "cdp-batch-staggered-reconcile" not in schedule
+    assert "daily-impact-reader" not in schedule
+    assert schedule["shop-chain-catchup"]["task"] == "juli_backend.shop_chain_catchup"
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,92 @@
+"""ETL-R2 (CL-J1, CL-J2; spec v7 §6.3): the beat table after the per-shop chain.
+
+The jobs that read gold run as steps of the shop's chain, not on the clock: the KPI forecast,
+the reco refresh, the daily cards, both layer-4 rebuilds and the impact reader. The dormant
+reconcile tick (flag off, 1440 fires a day) and the finished businesses backfill retire; the two
+history extensions run from the nightly catch-up.
+"""
+
+from __future__ import annotations
+
+from celery.schedules import crontab
+
+from juli_backend.workers.celery_app import celery_app
+
+#: §6.3 "Kept beats", plus the beats §6.3 does not name (kept unchanged, coordinator 2026-12-19),
+#: plus the TikTok card retry beat (Q187: hourly, start-time writes and write retries only) and
+#: the stock alert's 07:00 send (kept until t2's P2-C-stock-alert-split)
+KEPT = {
+    # §6.3 kept
+    "shop-chain-catchup",
+    "shop-poll-fanout",
+    "card-change-verification",
+    "ops-audit-retention",
+    "processed-events-retention",
+    "privacy-account-purge",
+    "sample-shop-reload",
+    "connector-freshness-alert",
+    # not named by §6.3: unchanged
+    "reap-abandoned-workflow-runs",
+    "credential-refresh-beat",
+    "content-runs-poll",
+    "content-analysis-sweep",
+    "ops-openai-system-alert",
+    "tiktok-canonical-reconcile",
+    "sale-calendar-check",
+    "tiktok-ads-daily",
+    # Q187 (owner 2026-12-20): the 15-minute lifecycle tick becomes an hourly retry-only beat
+    "tiktok-card-retry",
+    # kept until its own item
+    "stock-alert-daily",
+}
+
+#: CL-J1 + CL-J2: retired, or now chain steps / catch-up work
+GONE = {
+    "cdp-batch-staggered-reconcile",
+    "businesses-backfill",
+    "shopee-kpi-daily",
+    "shopee-reco-refresh",
+    "shopee-daily-cards",
+    "tiktok-layer4-rebuild",
+    "shopee-layer4-rebuild",
+    "daily-impact-reader",
+    "shop-history-extend",
+    "product-history-fanout",
+    # D482: every Connector >= 0.3.43, nothing left to fill (R2-rederive-break-upward)
+    "ingest-rederive",
+    # Q187: the full lifecycle tick (close rules, stored fields) runs as the chain's card step
+    "tiktok-card-lifecycle",
+}
+
+
+def _fires_per_day(schedule: crontab) -> int:
+    return len(schedule.minute) * len(schedule.hour)
+
+
+def test_the_beat_table_is_exactly_the_kept_beats():
+    assert set(celery_app.conf.beat_schedule) == KEPT
+
+
+def test_no_retired_or_chained_job_is_on_the_clock():
+    assert not set(celery_app.conf.beat_schedule) & GONE
+
+
+def test_the_catchup_runs_at_02_00_vietnam_time():
+    entry = celery_app.conf.beat_schedule["shop-chain-catchup"]
+    assert entry["task"] == "juli_backend.shop_chain_catchup"
+    assert entry["schedule"] == crontab(hour=19, minute=0)  # UTC; 02:00 UTC+7
+
+
+def test_the_tiktok_card_beat_is_hourly_and_retry_only():
+    """Q187: 24 fires a day (was 96, minutes 14/28/44/58) of the retry-only task."""
+    entry = celery_app.conf.beat_schedule["tiktok-card-retry"]
+    assert entry["task"] == "juli_backend.tiktok_card_retry"
+    assert entry["schedule"] == crontab(minute=14)
+    assert _fires_per_day(entry["schedule"]) == 24
+
+
+def test_beat_fires_per_day_drop_by_the_retired_and_chained_jobs():
+    """G-SPEED: 2,229 fires a day before (28 entries), 614 after the chain (18 entries); CL-J1
+    alone removes 1,440. Q187 takes the TikTok card beat from 96 to 24: 542."""
+    total = sum(_fires_per_day(e["schedule"]) for e in celery_app.conf.beat_schedule.values())
+    assert total == 542

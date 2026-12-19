@@ -72,35 +72,17 @@ def stubs(monkeypatch: pytest.MonkeyPatch):
     return state
 
 
-def test_beat_is_registered_on_the_default_queue():
+def test_the_kpi_job_is_a_chain_step_not_a_beat():
+    """ETL-R2 (spec v7 §6.3): the KPI forecast reads the day's gold, so it runs as the
+    ``windows`` step of the shop's chain, after the gold rebuild; the fleet task stays
+    registered for a manual run."""
+    from juli_backend.workers import shop_chain
     from juli_backend.workers.celery_app import celery_app
-
-    entry = celery_app.conf.beat_schedule["shopee-kpi-daily"]
-    assert entry["task"] == "juli_backend.shopee_kpi_daily"
-    assert entry["task"] not in celery_app.conf.task_routes  # default queue, already in -Q
-
     from juli_backend.workers.tasks import shopee_kpi_daily as module
 
-    assert module.shopee_kpi_daily.name == entry["task"]
-
-
-def test_slot_is_off_five_and_unshared_with_other_beats():
-    from juli_backend.workers.celery_app import celery_app
-
-    schedule = celery_app.conf.beat_schedule
-    mine = schedule["shopee-kpi-daily"]["schedule"]
-    (slot,) = {(h, m) for h in mine.hour for m in mine.minute}
-    assert slot == (18, 29)
-    assert slot[1] % 5 != 0
-    for name, entry in schedule.items():
-        if name == "shopee-kpi-daily":
-            continue
-        other = entry["schedule"]
-        fires = {(h, m) for h in other.hour for m in other.minute}
-        # the every-minute CDP reconcile is the documented exception
-        if len(fires) == 24 * 60:
-            continue
-        assert slot not in fires, name
+    assert "shopee-kpi-daily" not in celery_app.conf.beat_schedule
+    assert module.shopee_kpi_daily.name in celery_app.tasks
+    assert shop_chain.STEPS.index("windows") > shop_chain.STEPS.index("gold")
 
 
 async def test_each_changed_shop_runs_and_commits(stubs):

@@ -821,8 +821,6 @@ def test_beat_schedule_has_exactly_the_expected_entries():
     assert set(schedule) == {
         # Fast track P61-D (D71.4 / D72.5): `mock-analytics-hourly-reconcile` and
         # `analytics-backfill-topup` (reference shop only) are retired.
-        "cdp-batch-staggered-reconcile",
-        "daily-impact-reader",
         "reap-abandoned-workflow-runs",
         "credential-refresh-beat",
         # Fast track P1-B replaced `client-shop-a-poll-cycle` with the per-shop fan-out.
@@ -831,48 +829,35 @@ def test_beat_schedule_has_exactly_the_expected_entries():
         "content-runs-poll",
         # Fast track P15: the 24 h sweep of uploaded videos.
         "content-analysis-sweep",
-        # Fast track P17 (D25.12): nightly history extension to 180 days.
-        "shop-history-extend",
         # P90 assisted execution: read-back verification of executed card changes.
         "card-change-verification",
-        # Release 2026-11-05b: daily recompute of stale Shopee recommendation cards.
-        "shopee-reco-refresh",
-        # New Shopee cards every day (fallback for the Connector daily-run trigger).
-        "shopee-daily-cards",
         # Fast track P18 (D27.4): nightly Ops audit retention.
         "ops-audit-retention",
         # Fast track P20 (D28.3): hourly system OpenAI limit 80 % e-mail check.
         "ops-openai-system-alert",
-        # Fast track P23 (D30.1): the daily product snapshot + promotion sweep.
-        "product-history-fanout",
         # Fast track P50 (D68.10): nightly purge of accounts past their 30-day window.
         "privacy-account-purge",
         # Fast track P62-B (D72.2): nightly processed_events (ETL ledger) retention.
         "processed-events-retention",
-        # ADR-117 step 3 (D81): the daily Shopee KPI run for contract shops.
-        "shopee-kpi-daily",
         # P100 Part S: the 07:00 GMT+7 stock-out e-mail.
         "stock-alert-daily",
-        # P101 W1: the automatic business backfill, every 10 minutes.
-        "businesses-backfill",
         # P101 W2 (S-4): the nightly TikTok raw vs canonical reconcile.
         "tiktok-canonical-reconcile",
-        # P101 W3: the nightly TikTok A-34 blocks re-read + layer-4 rebuild (one entry).
-        "tiktok-layer4-rebuild",
-        # Tag 4 (owner #134): the nightly rebuild of every active Shopee shop's last 14 days.
-        "shopee-layer4-rebuild",
         # batch-1203 K3: the 10:30 GMT+7 Ops alert for Connector days about to expire.
         "connector-freshness-alert",
         # b5: the 00:30 GMT+7 reload of the reviewer sample shop's window.
         "sample-shop-reload",
-        # batch 9 (D418 / D419): the TikTok card lifecycle tick, about every 15 minutes.
-        "tiktok-card-lifecycle",
-        # batch-1215 R0: hourly re-derive of settled Connector days (ingest_rederive).
-        "ingest-rederive",
+        # batch 9 (D418 / D419), Q187: the hourly TikTok card start-time writes and retries.
+        "tiktok-card-retry",
         # batch-1215 R1-S1 (D470): the 08:33 GMT+7 sale-calendar seed + GMV spike check.
         "sale-calendar-check",
         # R0-tiktok-ads: the 06:13 GMT+7 TikTok ads daily pull (Business API, 7-day window).
         "tiktok-ads-daily",
+        # ETL-R2 (spec v7 §6.3): the 02:00 GMT+7 catch-up of the per-shop job chain. The KPI
+        # run, reco refresh, daily cards, both layer-4 rebuilds and the impact reader are chain
+        # steps; the history extensions run from the catch-up; the dormant cdp tick, the done
+        # businesses backfill and ingest_rederive retired (D460, D482).
+        "shop-chain-catchup",
     }
 
 

@@ -254,9 +254,9 @@ repo = "juli-backend"
 layer = "feature"
 description = "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)"
 paths = [
-  "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper}.py",
+  "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper,shop_chain}.py",
   "backend/src/juli_backend/workers/{MODULE,README}.md",
-  "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper}.py",
+  "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper,shop_chain}.py",
 ]
 
 [module.forecast]

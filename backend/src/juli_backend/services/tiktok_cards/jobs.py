@@ -6,7 +6,8 @@ card's lifecycle block. An ``api`` card whose start is a later VN day is *parked
 (``waiting_external``, reason ``scheduled_start``) and nothing is enqueued; a start today runs as
 before. A verify-only (promotion) card is never parked: its run shows the Seller Center steps.
 
-**The tick** (:func:`tick`, every 15 minutes, one shop at a time):
+**The tick** (:func:`tick`, one shop at a time; the card step of the shop's chain, and hourly
+``retry_only`` from the beat, steps 1-3 only, Q187):
 
 1. a parked card whose VN start came is started: its run goes back to ``queued`` and is returned
    for the caller to enqueue after its commit (``executing``, try 1);
@@ -427,20 +428,48 @@ async def _tick_card(
     )
 
 
+def _moves(result: TickResult) -> tuple[int, ...]:
+    return (
+        len(result.enqueue),
+        result.started,
+        result.retried,
+        result.executed,
+        result.failed,
+        result.cancelled_runs,
+    )
+
+
 async def tick(
-    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime, read_back: ReadBack
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    now: datetime,
+    read_back: ReadBack,
+    retry_only: bool = False,
 ) -> TickResult:
     """One shop's start-time job, write retries and daily rules. Flushes, never commits; the
-    caller enqueues ``result.enqueue`` after its commit."""
+    caller enqueues ``result.enqueue`` after its commit.
+
+    ``retry_only`` (Q187, the hourly beat): the start-time writes and the write retries only,
+    with the stored API fields of the cards it moved; the close rules and the other cards'
+    fields run in the full tick, the card step of the shop's chain."""
     moment = lifecycle.utc_naive(now)
     today = lifecycle.vn_day(moment)
     result = TickResult()
+    moved: list[uuid.UUID] = []
     card_ids = sorted(c.id for c in await store.lifecycle_cards(session, shop_id))
     for card_id in card_ids:
+        before = _moves(result)
         await _tick_card(
             session, shop_id, card_id, now=moment, today=today, read_back=read_back, result=result
         )
         await session.flush()
+        if _moves(result) != before:
+            moved.append(card_id)
+    if retry_only:
+        if moved:
+            await refresh_fields(session, shop_id, now=moment, card_ids=moved)
+        return result
     counts = await sweep(session, shop_id, now=moment)
     result.overdue = counts.overdue
     result.closed_inconclusive = counts.closed_inconclusive
@@ -601,8 +630,9 @@ async def refresh_fields(
     card_ids: Sequence[uuid.UUID] | None = None,
 ) -> int:
     """Compute and store each card's API fields (``lifecycle.fields``); returns how many
-    changed. The jobs and handlers call it after every move, the tick every 15 minutes (a
-    date-driven move, e.g. scheduled -> approved at the VN start, shows within one tick)."""
+    changed. The jobs and handlers call it after every move, the full tick for every card (a
+    date-driven move, e.g. scheduled -> approved at the VN start, shows at the shop's next chain
+    run or catch-up; a start the hourly beat wrote shows at once)."""
     listed = await store.lifecycle_cards(session, shop_id, card_ids)
     # the whole metadata block is rewritten: under the row lock, never over a newer move
     cards = await store.lock_cards(session, shop_id, [c.id for c in listed])

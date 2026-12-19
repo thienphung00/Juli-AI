@@ -1,12 +1,13 @@
 """New Shopee cards every day: one shop gets cards sent to the seller, a same-day rerun adds
 none, a stale shop and a sample / sandbox shop are skipped, every run leaves one audit record and
-expires the unanswered cards first, the Connector's daily run enqueues the task (stock and skip
+expires the unanswered cards first, the Connector's daily run arms the shop chain (stock and skip
 ticks do not), and the 02:03 UTC beat entry exists. SQLite; synthetic."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from sqlalchemy import func, select
@@ -87,9 +88,17 @@ async def test_the_reserved_sample_id_is_skipped_even_when_kind_is_real(session)
     assert (await daily.run_shop(session, seeded.shop_id, now=NOW)).status == "not_real"
 
 
-async def test_the_daily_run_tick_enqueues_and_stock_and_skip_ticks_do_not(session, monkeypatch):
-    sent: list[str] = []
-    monkeypatch.setattr(celery_app, "send_task", lambda name, args: sent.append((name, args[0])))
+async def test_the_daily_run_tick_arms_the_chain_and_stock_and_skip_ticks_do_not(
+    session, monkeypatch
+):
+    """ETL-R2: the daily-run tick hands the shop's chain an input event (its cards step runs
+    after gold); it never sends the card task straight to a worker."""
+    from juli_backend.services.ingest import events
+
+    sent: list[Any] = []
+    monkeypatch.setattr(celery_app, "send_task", lambda *a, **k: sent.append(a))
+    got: list[Any] = []
+    monkeypatch.setattr(events, "_dispatcher", got.extend)
     user, shop = await _shopee_tenant(session)
     app, code = await _paired_client(session, shop, user)
     async with client_for(app) as ext:
@@ -103,17 +112,22 @@ async def test_the_daily_run_tick_enqueues_and_stock_and_skip_ticks_do_not(sessi
             headers=auth,
         )
         assert stock.status_code == 202 and skip.status_code == 202
-        assert sent == []
+        assert [e for e in got if e.dataset == events.SHOP_INPUTS] == []
         daily_run = await ext.post("/v1/ingest/connector-ticks", json=TICK, headers=auth)
     assert daily_run.status_code == 202
-    assert sent == [(task_module.SHOPEE_DAILY_CARDS_TASK, str(shop.id))]
+    assert sent == []
+    assert [(e.shop_id, e.platform) for e in got if e.dataset == events.SHOP_INPUTS] == [
+        (shop.id, "shopee")
+    ]
 
 
 async def test_a_broker_failure_never_fails_the_tick(session, monkeypatch):
+    from juli_backend.services.ingest import events
+
     def boom(*_a, **_k):
         raise ConnectionError("broker down")
 
-    monkeypatch.setattr(celery_app, "send_task", boom)
+    monkeypatch.setattr(events, "_dispatcher", boom)
     user, shop = await _shopee_tenant(session)
     app, code = await _paired_client(session, shop, user)
     async with client_for(app) as ext:
@@ -305,8 +319,12 @@ async def test_the_fleet_run_counts_a_failed_shop(engine, monkeypatch):
     assert (summary.shops, summary.done, summary.failed) == (1, 0, 1)
 
 
-def test_the_beat_entry_runs_at_0203_utc():
-    entry = celery_app.conf.beat_schedule["shopee-daily-cards"]
-    assert entry["task"] == task_module.SHOPEE_DAILY_CARDS_TASK
-    sched = entry["schedule"]
-    assert sched.hour == {2} and sched.minute == {3}
+def test_the_daily_cards_are_a_chain_step_after_the_gold_rebuild():
+    """ETL-R2 (spec v7 §6.3): no 02:03 UTC beat; the cards run as the ``cards`` step of each
+    shop's chain, after its gold rebuild (the W2 gate). The task stays for the Connector-run
+    trigger (ticks route)."""
+    from juli_backend.workers import shop_chain
+
+    assert "shopee-daily-cards" not in celery_app.conf.beat_schedule
+    assert task_module.SHOPEE_DAILY_CARDS_TASK in celery_app.tasks
+    assert shop_chain.STEPS.index("cards") > shop_chain.STEPS.index("gold")

@@ -1,0 +1,555 @@
+"""The per-shop job chain (ETL-R2; spec G-1217-etl-two-platform v7 §6.3).
+
+One chain per shop, started by ``shop.ingested`` (``services/ingest/events.py``) and by the nightly
+catch-up (02:00 VN). A step never runs before the step it reads:
+
+1. ``facts``: the stock read (``facts.stock_history``) from the post's raw rows, the execution
+   verification of what was read back (Contract C), the Connector readers a read unblocks;
+2. ``gold``: the gold rebuild (layer-4 ``*_metrics_daily``) of the days the posts changed
+   (``materialize.after_ingest``, which bumps the read cache); the catch-up also rebuilds the
+   shop's whole window (14 days Shopee, 90 days TikTok with the A-34 re-read), every night;
+3. ``windows``: windows and baselines (the Shopee KPI forecast of a contract shop);
+4. ``data_check``: the freshness check (read-only; the Ops mail stays its own beat);
+5. ``signals``: the Shopee recommendation refresh (stale cards re-run on the new gold);
+6. ``cards``: the Shopee daily cards; the TikTok card lifecycle tick;
+7. ``measurement``: proposal results, the pilot learning, the impact readings;
+8. ``record``: one ``ops_audit_log`` row (``system_shop_chain``) with every step's time, and the
+   Shopee Ops summary.
+
+Each step is its own Celery task (``workers/tasks/shop_chain.py``) and receives the run context
+the previous step returned; a step that raises ends that shop's chain (Celery runs a link only
+after its parent succeeded) and logs ``type at <frames>``; no other shop's chain is touched. A
+post that changed no stored value runs ``facts`` only. Run one after another, a step run twice for
+the same shop-day writes no second row: gold upserts its days; windows asks the KPI job's own
+"landed / unchanged" guards first; the cards run once per cycle; the proposal results and impact
+readings are written only when their data advanced; ``record`` writes one row per run id. Two
+runs of one shop never overlap: the event chains and the catch-up share the shop's lock
+(``workers/tasks/shop_chain.py``). Every step ends by landing its read-cache bumps.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from juli_backend.core.observability import describe_error
+from juli_backend.database.tenant_context import reapply_shop_scope, with_shop_scope
+from juli_backend.services.ingest.events import SHOP_INPUTS, ShopIngested
+
+logger = logging.getLogger(__name__)
+
+SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+StepFn = Callable[[SessionFactory, dict[str, Any], datetime], Awaitable[None]]
+
+SHOPEE = "shopee"
+TIKTOK = "tiktok"
+PLATFORMS = (SHOPEE, TIKTOK)
+STEPS: tuple[str, ...] = (
+    "facts",
+    "gold",
+    "windows",
+    "data_check",
+    "signals",
+    "cards",
+    "measurement",
+    "record",
+)
+MODE_EVENT = "event"
+#: the nightly run of every active shop: its stranded events, then the full chain with the whole
+#: gold window (the safety net for a lost event or a failed chain)
+MODE_CATCHUP = "catchup"
+RUN_ACTION = "system_shop_chain"
+#: Registered tasks ETL-R2 took off the beat: their work runs as a chain step (KPI windows, reco
+#: refresh, daily cards, impact reader), in the catch-up's gold step (both layer-4 rebuilds) or
+#: from the catch-up (history extension, product fanout); the re-derive is manual (D482). They
+#: stay registered for a manual run, so the job guards (A3 reach, dry run) keep covering them.
+OFF_BEAT_JOBS = (
+    "juli_backend.shopee_kpi_daily",
+    "juli_backend.shopee_reco_refresh",
+    "juli_backend.shopee_daily_cards",
+    "juli_backend.daily_impact_reader",
+    "juli_backend.shopee_layer4_rebuild",
+    "juli_backend.tiktok_layer4_rebuild",
+    "juli_backend.shop_history_extend",
+    "juli_backend.product_history_fanout",
+    "juli_backend.ingest_rederive",
+    # Q187: the full TikTok card tick is the card step; the hourly beat runs the retry-only task
+    "juli_backend.tiktok_card_lifecycle",
+)
+_VN = timedelta(hours=7)
+SHOPEE_WINDOW_DAYS = 14
+
+
+class StepFailed(RuntimeError):
+    """A step whose own walk reported a failure it did not raise (the chain stops here)."""
+
+
+def vn_today(now: datetime) -> date:
+    moment = now if now.tzinfo else now.replace(tzinfo=UTC)
+    return (moment.astimezone(UTC) + _VN).date()
+
+
+def _naive(moment: datetime) -> datetime:
+    return moment.astimezone(UTC).replace(tzinfo=None) if moment.tzinfo else moment
+
+
+def new_context(
+    shop_id: uuid.UUID | str,
+    platform: str,
+    *,
+    mode: str = MODE_EVENT,
+    events: Sequence[ShopIngested] = (),
+) -> dict[str, Any]:
+    """The run context the chain's steps pass on (JSON: Celery's serializer)."""
+    return {
+        "run_id": str(uuid.uuid4()),
+        "shop_id": str(shop_id),
+        "platform": platform,
+        "mode": mode,
+        "events": [e.to_json() for e in events],
+        "changed": mode != MODE_EVENT,
+        "skip": False,
+        "steps": {},
+    }
+
+
+def _events(ctx: dict[str, Any]) -> list[ShopIngested]:
+    return [ShopIngested.from_json(e) for e in ctx.get("events", ())]
+
+
+def _shop(ctx: dict[str, Any]) -> uuid.UUID:
+    return uuid.UUID(ctx["shop_id"])
+
+
+def failure_text(exc: BaseException) -> str:
+    """``type=X at file:line in fn <- ...``: the type and package frames, never the message."""
+    return describe_error(exc)
+
+
+# -- 1. facts --------------------------------------------------------------------------------
+
+
+async def _snapshot_rows(session: AsyncSession, raw_payload_id: uuid.UUID) -> list[Any]:
+    """The stock rows of one stored post, from its raw copy (every declared row field is kept)."""
+    from juli_backend.models.ingest import IngestRawPayload
+    from juli_backend.services.ingest.schemas import ShopeeItemSnapshotRow
+
+    raw = await session.get(IngestRawPayload, raw_payload_id)
+    if raw is None:
+        return []
+    rows = []
+    for row in (raw.payload or {}).get("rows", ()):
+        try:
+            rows.append(ShopeeItemSnapshotRow.model_validate(row))
+        except ValueError:
+            logger.warning("shop_chain_stock_row_invalid", extra={"raw_payload_id": str(raw.id)})
+    return rows
+
+
+async def apply_facts(
+    session: AsyncSession, shop_id: uuid.UUID, events: Sequence[ShopIngested]
+) -> None:
+    """The fact-level work of the posts (no commit): stock reads, read-back verification, the
+    Connector readers unblocked. A verification failure is logged and never stops the chain (as
+    when the gateway ran it: the scheduled verification still runs)."""
+    from juli_backend.facts import stock_history
+    from juli_backend.services.card_events import verification
+    from juli_backend.services.shopee_recommendations import connector_state
+
+    for ev in events:
+        captured = ev.captured_at or datetime.now(UTC)
+        if ev.stock_snapshot and ev.raw_payload_id is not None:
+            rows = await _snapshot_rows(session, ev.raw_payload_id)
+            await stock_history.record(
+                session, rows, {"shop_id": shop_id, "captured_at": _naive(captured)}
+            )
+        if ev.item_ids or ev.voucher_ids:
+            try:
+                async with session.begin_nested():
+                    await verification.verify_objects(
+                        session,
+                        shop_id,
+                        captured.astimezone(UTC) if captured.tzinfo else captured,
+                        item_ids=ev.item_ids,
+                        voucher_ids=ev.voucher_ids,
+                    )
+            except Exception as exc:  # an evaluator bug must never stop the chain
+                logger.error(
+                    "readback_verify_failed %s",
+                    failure_text(exc),
+                    extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+                )
+        if ev.connector_read:
+            await connector_state.clear_blocks_for_dataset(
+                session, shop_id, ev.dataset, captured_at=_naive(captured)
+            )
+
+
+async def _facts(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    events = _events(ctx)
+    if events:
+        shop_id = _shop(ctx)
+        async with factory() as session:
+            async with with_shop_scope(session, shop_id):
+                await apply_facts(session, shop_id, events)
+                await session.commit()
+    if ctx["mode"] == MODE_EVENT:
+        ctx["changed"] = any(e.changed for e in events)
+        ctx["skip"] = not ctx["changed"]
+
+
+# -- 2. gold ---------------------------------------------------------------------------------
+
+
+def _gold_key(ev: ShopIngested) -> tuple[Any, ...]:
+    return (ev.platform, ev.dataset, ev.start, ev.end, tuple(sorted(ev.order_refs)))
+
+
+async def apply_gold(
+    session: AsyncSession, shop_id: uuid.UUID, events: Sequence[ShopIngested]
+) -> int:
+    """Rebuild the gold days of the posts that changed a stored value, each distinct post once
+    (no commit). ``after_ingest`` bumps the shop's read cache after the commit. Returns the
+    rebuild calls made."""
+    from juli_backend.services.shopee_analytics.materialize import after_ingest
+
+    seen: set[tuple[Any, ...]] = set()
+    for ev in events:
+        if not ev.changed or ev.dataset == SHOP_INPUTS or _gold_key(ev) in seen:
+            continue
+        seen.add(_gold_key(ev))
+        await after_ingest(
+            session,
+            shop_id,
+            platform=ev.platform,
+            dataset=ev.dataset,
+            start=ev.start,
+            end=ev.end,
+            order_refs=ev.order_refs,
+        )
+    return len(seen)
+
+
+async def _gold(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    from juli_backend.services.kpi_cache import data_version
+
+    shop_id = _shop(ctx)
+    if ctx.get("events"):
+        async with factory() as session:
+            async with with_shop_scope(session, shop_id):
+                await apply_gold(session, shop_id, _events(ctx))
+                await session.commit()
+    if ctx["mode"] == MODE_CATCHUP:
+        if ctx["platform"] == SHOPEE:
+            await _shopee_catchup_gold(factory, shop_id, now=now)
+        else:
+            from juli_backend.workers.tasks.shop_ingestion import layer4_rebuild_one
+
+            await layer4_rebuild_one(factory, shop_id, full=True, now=now)
+    await data_version.flush_pending()
+
+
+async def _shopee_catchup_gold(
+    factory: SessionFactory, shop_id: uuid.UUID, *, now: datetime
+) -> None:
+    """The keyword roles a seed is missing (every night, every shop: no post needed), then the
+    shop's whole 14-day window (a day whose event was lost is rebuilt here)."""
+    from juli_backend.services.shop_keywords import roles
+    from juli_backend.services.shopee_analytics import nightly
+
+    async with factory() as session:
+        async with with_shop_scope(session, shop_id):
+            await roles.assign_missing(session, shop_id, SHOPEE, now=_naive(now))
+            await session.commit()
+
+    async def just_this_shop(_session: Any) -> list[uuid.UUID]:
+        return [shop_id]
+
+    report = await nightly.run_shopee_rebuild(
+        factory, today=vn_today(now), days=SHOPEE_WINDOW_DAYS, enumerate_fn=just_this_shop
+    )
+    if report.failed:
+        raise StepFailed("shopee gold rebuild failed")
+
+
+# -- 3. windows and baselines ----------------------------------------------------------------
+
+
+async def _windows(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    if ctx["platform"] != SHOPEE:
+        return
+    from juli_backend.services import shopee_kpi_daily
+    from juli_backend.services.shopee_kpi import job
+
+    shop_id = _shop(ctx)
+    async with factory() as session:
+        if shop_id not in await shopee_kpi_daily.contract_shop_ids(session):
+            return
+        try:  # a refusal (no contract / metrics / measure start, bad terms) is an answer
+            if not await shopee_kpi_daily.landed_since_last_run(session, shop_id):
+                return
+            if await shopee_kpi_daily.inputs_unchanged(session, shop_id):
+                return
+            await job.run_shop_kpi(session, shop_id, now=_naive(now))
+        except shopee_kpi_daily.REFUSALS as exc:  # never a stop: signals, cards ... still run
+            logger.info(
+                "shop_chain_kpi_refused",
+                extra={"shop_id": str(shop_id), "reason": type(exc).__name__},
+            )
+            return
+        await session.commit()
+
+
+# -- 4. data check ---------------------------------------------------------------------------
+
+
+async def _data_check(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    """Read-only: what the Ops freshness alert would say now. It never blocks the chain (a
+    shop with partial data still gets its cards, G-NOBLOCK); the mail stays its own beat."""
+    if ctx["platform"] != SHOPEE:
+        return
+    from juli_backend.services.ingest import freshness
+
+    shop_id = _shop(ctx)
+    async with factory() as session:
+        async with with_shop_scope(session, shop_id):
+            alert = await freshness.alert_content(session, shop_id, now=now)
+    ctx["stale"] = alert is not None
+
+
+# -- 5. signals, 6. cards --------------------------------------------------------------------
+
+
+async def _signals(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    if ctx["platform"] != SHOPEE:
+        return
+    from juli_backend.services.shopee_reco_refresh import refresh_one
+
+    await refresh_one(factory, _shop(ctx), "shop_chain", now=_naive(now))
+
+
+async def _cards(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    shop_id = _shop(ctx)
+    if ctx["platform"] == SHOPEE:
+        from juli_backend.services.shopee_recommendations import daily_generation
+
+        await daily_generation.run_one(factory, shop_id, "shop_chain", now=_naive(now))
+    else:
+        from juli_backend.workers.tasks.tiktok_card_lifecycle import run_shop
+
+        await run_shop(factory, shop_id, now=_naive(now))
+
+
+# -- 7. measurement --------------------------------------------------------------------------
+
+
+async def _measurement(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    from juli_backend.workers.impact_reader.pipeline import run_daily_impact_reader
+
+    shop_id = _shop(ctx)
+    moment = _naive(now)
+    if ctx["platform"] == SHOPEE:
+        from juli_backend.services.shop_proposals.measurement import measure_shop_proposals
+
+        async with factory() as session:
+            await measure_shop_proposals(session, shop_id, now=moment)
+            await session.commit()
+        await _learning(factory, shop_id, moment)
+    async with factory() as session:
+        await run_daily_impact_reader(session, vn_today(now), shop_id=shop_id)
+        await session.commit()
+
+
+async def _learning(factory: SessionFactory, shop_id: uuid.UUID, moment: datetime) -> None:
+    """The pilot shop's learning (calibration rows recomputed in place), then the stored days an
+    older rule built (Decision #39)."""
+    from juli_backend.services.shopee_reco_learning_daily import pilot_shop_ids
+    from juli_backend.services.shopee_recommendations import measure
+
+    async with factory() as session:
+        pilots = await pilot_shop_ids(session)
+    async with factory() as session:
+        async with with_shop_scope(session, shop_id):
+            if shop_id in pilots:
+
+                async def checkpoint() -> None:
+                    await session.commit()
+                    await reapply_shop_scope(session, shop_id)
+
+                await measure.run_learning(session, shop_id, now=moment, checkpoint=checkpoint)
+            await measure.rebuild_outdated_isolated(session, shop_id, None)
+            await session.commit()
+
+
+# -- 8. record -------------------------------------------------------------------------------
+
+
+async def _record(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    from juli_backend.services.ops import audit
+
+    shop_id = _shop(ctx)
+    ctx["steps"]["record"] = _naive(now).isoformat()
+    async with factory() as session:
+        if await _run_recorded(session, shop_id, ctx["run_id"]):
+            return  # a retried record step: the run already has its row
+        await audit.record(
+            session,
+            audit.SYSTEM_ACTOR,
+            RUN_ACTION,
+            shop_id=shop_id,
+            after={
+                "run_id": ctx["run_id"],
+                "platform": ctx["platform"],
+                "mode": ctx["mode"],
+                "steps": ctx["steps"],
+            },
+            at=_naive(now),
+        )
+        await session.commit()
+    if ctx["platform"] == SHOPEE:
+        await _ops_summary(factory, shop_id)
+
+
+async def _run_recorded(session: AsyncSession, shop_id: uuid.UUID, run_id: str) -> bool:
+    from juli_backend.models.ops import OpsAuditLog
+    from juli_backend.services.ops.access import ops_role
+
+    async with ops_role(session):
+        found = await session.scalar(
+            select(OpsAuditLog.id)
+            .where(
+                OpsAuditLog.shop_id == shop_id,
+                OpsAuditLog.action == RUN_ACTION,
+                OpsAuditLog.after["run_id"].as_string() == run_id,
+            )
+            .limit(1)
+        )
+    return found is not None
+
+
+async def _ops_summary(factory: SessionFactory, shop_id: uuid.UUID) -> None:
+    """D10: the shop's Ops Tổng quan row; logged, never a chain failure."""
+    from juli_backend.services.ops import overview
+
+    try:
+        async with factory() as session:
+            await overview.refresh_shop_summary(session, shop_id)
+            await session.commit()
+    except Exception as exc:
+        logger.error(
+            "shop_chain_ops_summary_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
+
+
+STEP_FNS: dict[str, StepFn] = {
+    "facts": _facts,
+    "gold": _gold,
+    "windows": _windows,
+    "data_check": _data_check,
+    "signals": _signals,
+    "cards": _cards,
+    "measurement": _measurement,
+    "record": _record,
+}
+
+
+async def run_step(
+    name: str,
+    factory: SessionFactory,
+    ctx: dict[str, Any],
+    *,
+    now: datetime | None = None,
+    step_fns: dict[str, StepFn] | None = None,
+) -> dict[str, Any]:
+    """Run one step on the context and return it. A skipped run (a post that changed nothing)
+    passes through. Raises what the step raised, after logging its type and frames only."""
+    if ctx.get("skip"):
+        return ctx
+    from juli_backend.services.kpi_cache import data_version
+
+    moment = now or datetime.now(UTC)
+    fns = step_fns or STEP_FNS
+    try:
+        await fns[name](factory, ctx, moment)
+        await data_version.flush_pending()  # land this step's cache bumps before it ends
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "shop_chain_step_failed %s",
+            failure_text(exc),
+            extra={
+                "shop_id": ctx["shop_id"],
+                "platform": ctx["platform"],
+                "step": name,
+                "run_id": ctx["run_id"],
+                "error_type": type(exc).__name__,
+            },
+        )
+        raise
+    ctx["steps"].setdefault(name, _naive(moment).isoformat())
+    return ctx
+
+
+async def run_inline(
+    factory: SessionFactory,
+    ctx: dict[str, Any],
+    *,
+    now_fn: Callable[[], datetime] | None = None,
+    step_fns: dict[str, StepFn] | None = None,
+) -> dict[str, Any]:
+    """The chain's steps in order in this process (the order the Celery chain runs them)."""
+    for name in STEPS:
+        ctx = await run_step(
+            name, factory, ctx, now=now_fn() if now_fn else None, step_fns=step_fns
+        )
+    return ctx
+
+
+# -- shops and the catch-up ------------------------------------------------------------------
+
+
+async def chain_shops(session: AsyncSession) -> list[tuple[uuid.UUID, str]]:
+    """Every active Shopee / TikTok shop, through the Ops listing (a SECURITY DEFINER function:
+    the worker role runs with RLS on and sees no shop outside a shop scope)."""
+    from juli_backend.services.ops.overview import list_shops
+
+    listed = await list_shops(session)
+    return sorted(
+        ((s.shop_id, s.platform) for s in listed if s.is_active and s.platform in PLATFORMS),
+        key=lambda pair: str(pair[0]),
+    )
+
+
+async def catchup_plan(session: AsyncSession, *, now: datetime) -> list[tuple[uuid.UUID, str, str]]:
+    """``(shop, platform, mode)`` for the nightly catch-up: the full chain, with the whole gold
+    window, for EVERY active shop, whether or not it ran in the day (few shops; a run in the day
+    proves nothing about an event lost after it). ``now`` is the catch-up's time (kept for the
+    callers' signature)."""
+    return [(shop, platform, MODE_CATCHUP) for shop, platform in await chain_shops(session)]
+
+
+__all__ = [
+    "OFF_BEAT_JOBS",
+    "MODE_CATCHUP",
+    "MODE_EVENT",
+    "RUN_ACTION",
+    "STEPS",
+    "STEP_FNS",
+    "StepFailed",
+    "apply_facts",
+    "apply_gold",
+    "catchup_plan",
+    "chain_shops",
+    "new_context",
+    "run_inline",
+    "run_step",
+    "vn_today",
+]

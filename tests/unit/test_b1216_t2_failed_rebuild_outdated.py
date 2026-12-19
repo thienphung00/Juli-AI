@@ -51,9 +51,14 @@ async def test_a_failed_write_hook_leaves_its_days_outdated(session, monkeypatch
 
 
 async def test_a_failed_record_touched_days_leaves_its_days_outdated(session, monkeypatch):
+    """ETL-R2: the hook emits ``shop.ingested``; the chain's gold step rebuilds (and fails)."""
+    from juli_backend.services.ingest import events
+    from juli_backend.workers import shop_chain
+
     shop = await _seeded(session)
     monkeypatch.setattr(materialize, "_upsert_sources", _boom)
     await tiktok_canonical.record_touched_days(session, shop.id, frozenset(DAYS))
+    await shop_chain.apply_gold(session, shop.id, events.take_pending(session))
     await session.commit()
     found = await _rows_v(session, shop.id)
     assert {found[d] for d in DAYS} == {materialize.OUTDATED_MARK}

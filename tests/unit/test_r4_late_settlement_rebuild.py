@@ -61,6 +61,11 @@ async def _seeded(session):
 
 
 async def _ingest_settlement(session, shop_id: uuid.UUID, rows: list[dict[str, Any]]) -> None:
+    """Post the settlement, then run the shop chain's gold step on the ``shop.ingested`` events
+    the real gateway emitted (ETL-R2: ingest rebuilds nothing inline)."""
+    from juli_backend.services.ingest import events
+    from juli_backend.workers import shop_chain
+
     body = {
         "source": "file",
         "source_version": "seller-centre-income-1",
@@ -82,6 +87,9 @@ async def _ingest_settlement(session, shop_id: uuid.UUID, rows: list[dict[str, A
         token_id=None,
         now=NOW,
     )
+    emitted = events.take_pending(session)
+    assert [e.dataset for e in emitted] == ["order_income"]
+    await shop_chain.apply_gold(session, shop_id, emitted)
 
 
 async def _stored(session, shop_id: uuid.UUID, day: date) -> ShopeeShopMetricsDaily:
@@ -355,9 +363,15 @@ async def test_the_nightly_stops_starting_shops_when_its_budget_is_spent():
     assert started == shops[:1] and report.skipped == 3
 
 
-def test_the_nightly_beat_is_scheduled():
-    from juli_backend.workers.celery_app import celery_app
-    from juli_backend.workers.tasks import shopee_layer4_rebuild
+def test_the_nightly_rebuild_is_the_catchup_gold_step():
+    """ETL-R2 (spec v7 §6.3): the 14-day backstop runs per shop as the gold step of the 02:00
+    GMT+7 catch-up (``run_shopee_rebuild`` on that one shop), not its own beat."""
+    from celery.schedules import crontab
 
-    entry = celery_app.conf.beat_schedule["shopee-layer4-rebuild"]
-    assert entry["task"] == shopee_layer4_rebuild.SHOPEE_LAYER4_REBUILD_TASK
+    from juli_backend.workers import shop_chain
+    from juli_backend.workers.celery_app import celery_app
+
+    assert "shopee-layer4-rebuild" not in celery_app.conf.beat_schedule
+    entry = celery_app.conf.beat_schedule["shop-chain-catchup"]
+    assert entry["schedule"] == crontab(hour=19, minute=0)
+    assert shop_chain.SHOPEE_WINDOW_DAYS == nightly.SHOPEE_NIGHTLY_DAYS
