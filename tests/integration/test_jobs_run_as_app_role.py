@@ -263,6 +263,74 @@ async def _tiktok_order_ref_rekey(ctx: Ctx) -> set[uuid.UUID]:
     return ctx.factory.scoped
 
 
+def _seed_shopee_grants(ctx: Ctx) -> None:
+    """SAPI-C1: per Shopee tenant, an ``erp`` grant due for refresh and ending within 7 days,
+    and an ``ams`` grant with ``terms_pending``; owner-side set-up, idempotent per tenant."""
+    with ctx.owner_engine.begin() as conn:
+        for tenant in ctx.tenants["shopee"]:
+            for app, pending in (("erp", False), ("ams", True)):
+                conn.execute(
+                    text(
+                        "INSERT INTO public.shopee_credentials (id, shop_id, app, terms_pending, "
+                        " shopee_shop_id, access_token, refresh_token, access_expires_at, "
+                        " grant_expires_at, status, environment) "
+                        "VALUES (:id, :shop, :app, :pending, 2000002, 'a3-acc', 'a3-ref', "
+                        " now() AT TIME ZONE 'utc' + interval '10 minutes', "
+                        " now() AT TIME ZONE 'utc' + interval '3 days', 'active', 'sandbox') "
+                        "ON CONFLICT ON CONSTRAINT uq_shopee_credentials_grant DO UPDATE SET "
+                        " status = 'active', terms_pending = EXCLUDED.terms_pending, "
+                        " access_expires_at = EXCLUDED.access_expires_at, "
+                        " grant_expires_at = EXCLUDED.grant_expires_at"
+                    ),
+                    {
+                        "id": str(uuid.uuid4()),
+                        "shop": str(tenant.shop_id),
+                        "app": app,
+                        "pending": pending,
+                    },
+                )
+
+
+async def _shopee_credential_refresh(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.workers.tasks import shopee_credential_refresh
+
+    _seed_shopee_grants(ctx)
+
+    async def _no_vendor(*_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("A3 never calls Shopee")  # counted as failed; the scope is recorded
+
+    async with ctx.factory() as session:
+        await shopee_credential_refresh.run_shopee_refresh_cycle(
+            session, auth_for_app=lambda _app, _env: None, now=_now(), refresh_fn=_no_vendor
+        )
+    return ctx.factory.scoped
+
+
+async def _shopee_ams_terms(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.workers.tasks import shopee_credential_refresh
+
+    _seed_shopee_grants(ctx)
+
+    async def _no_vendor(*_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("A3 never calls Shopee")  # counted as unknown; the scope is recorded
+
+    async with ctx.factory() as session:
+        await shopee_credential_refresh.run_ams_terms_cycle(session, probe=_no_vendor)
+    return ctx.factory.scoped
+
+
+async def _shopee_expiry_notice(ctx: Ctx) -> set[uuid.UUID]:
+    """Enumeration-only (no shop scope, no vendor): reached = a notice names the shop."""
+    from juli_backend.workers.tasks import shopee_grant_expiry_notice as notice
+
+    _seed_shopee_grants(ctx)
+    async with ctx.factory() as session:
+        notices = await notice.run_expiry_notice_cycle(
+            session, ledger=notice.InMemoryNoticeLedger(), now=_now()
+        )
+    return {n.shop_id for n in notices}
+
+
 # job name -> (adapter, platforms whose two tenants it must reach)
 ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.shop_poll_fanout": (_pollable, ("tiktok",)),
@@ -284,6 +352,9 @@ ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.shopee_daily_cards": (_daily_cards, ("shopee",)),
     "juli_backend.shopee_kpi_daily": (_kpi_daily, ("shopee",)),
     "juli_backend.shopee_layer4_rebuild": (_shopee_layer4, ("shopee",)),
+    "juli_backend.shopee_credential_refresh": (_shopee_credential_refresh, ("shopee",)),
+    "juli_backend.shopee_ams_terms_probe": (_shopee_ams_terms, ("shopee",)),
+    "juli_backend.shopee_grant_expiry_notice": (_shopee_expiry_notice, ("shopee",)),
     "juli_backend.tiktok_card_lifecycle": (_tiktok_card_lifecycle, ("tiktok",)),
     "juli_backend.businesses_backfill": (_businesses, BOTH),
     "juli_backend.tiktok_order_ref_rekey_backfill": (_tiktok_order_ref_rekey, ("tiktok",)),
