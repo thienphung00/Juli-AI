@@ -84,9 +84,15 @@ STATE_LABELS: dict[str, str] = {
 #: ``closed_reason`` values
 CLOSED_INCONCLUSIVE = "khong_ket_luan"
 CLOSED_FINISHED = "finished"
-CLOSED_REASONS: tuple[str, ...] = (CLOSED_INCONCLUSIVE, CLOSED_FINISHED)
+#: D524 F3 / D526: an approved card never executed, closed this many days after its approval
+CLOSED_OVERDUE = "overdue"
+CLOSED_REASONS: tuple[str, ...] = (CLOSED_INCONCLUSIVE, CLOSED_FINISHED, CLOSED_OVERDUE)
 #: D387: the outcome a card closed unconfirmed carries
 LABEL_INCONCLUSIVE = "Không kết luận"
+#: the seller-facing word of the ``overdue`` close reason (the same word as the quá hạn state)
+LABEL_OVERDUE = "Quá hạn"
+#: D524 F3: an approved, never executed card expires this long after its approval
+OVERDUE_CLOSE_AFTER = timedelta(days=14)
 #: D387: a card still unconfirmed this many days after its window would have ended is closed
 UNCONFIRMED_CLOSE_DAYS = 7
 #: D175 / D221: a finished card leaves the board this many days after its measurement ended
@@ -291,6 +297,17 @@ def close_reason_due(facts: CardFacts, today: date) -> str | None:
     if end is None:
         return None
     return CLOSED_INCONCLUSIVE if today > end + timedelta(UNCONFIRMED_CLOSE_DAYS) else None
+
+
+def overdue_close_due(facts: CardFacts, now: datetime) -> bool:
+    """D524 F3 / D526: an approved card that was never executed and is not closed expires
+    :data:`OVERDUE_CLOSE_AFTER` after its approval and closes as ``overdue``. An executed or
+    measured card keeps D221; a card with no approval time is never closed by this rule."""
+    if facts.closed_at is not None or facts.status not in _NOT_EXECUTED:
+        return False
+    if facts.approved_at is None:
+        return False
+    return utc_naive(now) >= utc_naive(facts.approved_at) + OVERDUE_CLOSE_AFTER
 
 
 # ---------------------------------------------------------------------- metadata (persisted)
