@@ -12,7 +12,6 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RECOMMENDATIONS_ROUTE = REPO_ROOT / "backend/src/juli_backend/api/routes/recommendations.py"
 ACTION_CARDS_INIT = REPO_ROOT / "backend/src/juli_backend/services/action_cards/__init__.py"
-REGISTRY_PATH = REPO_ROOT / "docs/architecture/ownership-registry.yml"
 
 
 def _collect_import_modules(py_file: Path) -> set[str]:
