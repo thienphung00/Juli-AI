@@ -141,9 +141,9 @@ def test_prod_note_reads_the_deploy_job_not_the_run_conclusion():
 def test_prod_note_still_says_not_at_when_the_deploy_itself_failed():
     st = _tag_state(conclusion="failure", deploy_conclusion="failure")
     _, adv = state.blockers(st, "s", None)
-    assert any("prod is NOT at aaaaaaaa" in a for a in adv)
+    assert len([a for a in adv if "prod is NOT at aaaaaaaa" in a]) == 1
     st = _tag_state(conclusion="failure")  # no deploy_conclusion recorded: the run decides
-    assert any("prod is NOT at" in a for a in state.blockers(st, "s", None)[1])
+    assert len([a for a in state.blockers(st, "s", None)[1] if "prod is NOT at" in a]) == 1
 
 
 # ---- GAP-check-blocked-exit-0 ------------------------------------------------------------

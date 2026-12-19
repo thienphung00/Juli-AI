@@ -71,14 +71,14 @@ def test_stage_refuses_a_listed_name(tmp_path, monkeypatch):
     monkeypatch.setattr(names, "load_hashes", lambda *a, **k: frozenset({digest}))
     with pytest.raises(ap.PublishError, match="listed client name"):
         ap.stage(runner=FakeRunner(blob=f"<p>{planted}</p>"), work=tmp_path)
-    assert not list(tmp_path.rglob("index.html"))
+    assert list(tmp_path.rglob("index.html")) == []
 
 
 def test_record_refuses_a_sha_that_is_not_the_regen_sha():
     runner = FakeRunner()
     with pytest.raises(ap.PublishError, match="not the current regen sha"):
         ap.record(OLD, "v1", session="s", runner=runner)
-    assert not any("fact" in c for c in runner.calls)
+    assert [c for c in runner.calls if "fact" in c] == []
 
 
 def test_record_stores_sha_and_version():
