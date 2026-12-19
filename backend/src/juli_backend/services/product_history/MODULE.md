@@ -40,9 +40,11 @@ card_events backfill relabeller (`card_events.natural`, for a row with no stored
 `store.enrich_writes`, so the card state and the read-back are read the same way. A read dated
 inside the window of a Juli write run (start .. completion, 1 h skew) that sends the value is
 Juli's although its `run_write_values` row landed later (`match.open_run_writes(at=)`); a
-creation webhook that comes before the ledger row is marked succeeded is Juli's while exactly one
-creation call of that tool is in flight (`match.open_creation`; two are ambiguous, so
-`seller_change`). A promotion row is all
+creation webhook that comes before the ledger row is marked succeeded is Juli's only when it
+matches an in-flight creation call's intended values (`run.state.pending_confirmation.arguments`:
+the product title, case and spacing ignored, or the discount's product ids) of exactly one card
+(`match.open_creation`). No intended values, no match, or matches on two cards stay
+`seller_change`. A promotion row is all
 `juli` or all `seller_change` by `promotions.is_juli_activity`.
 
 ## Invariants

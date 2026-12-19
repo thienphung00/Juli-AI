@@ -266,22 +266,46 @@ async def open_run_writes(
     return out
 
 
+def _same_title(left: Any, right: Any) -> bool:
+    """Titles equal ignoring case and spacing (TikTok re-flows whitespace)."""
+    a, b = (
+        " ".join(str(left or "").split()).casefold(),
+        " ".join(str(right or "").split()).casefold(),
+    )
+    return bool(a) and a == b
+
+
+def _intended_arguments(state: Any) -> Mapping[str, Any]:
+    """The call a run's CONFIRM click froze (``state.pending_confirmation.arguments``)."""
+    pending = state.get("pending_confirmation") if isinstance(state, Mapping) else None
+    arguments = pending.get("arguments") if isinstance(pending, Mapping) else None
+    return arguments if isinstance(arguments, Mapping) else {}
+
+
 async def open_creation(
-    session: AsyncSession, shop_id: uuid.UUID, created: tuple[str, str], *, at: datetime
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    created: tuple[str, str],
+    *,
+    at: datetime,
+    title: str | None = None,
+    product_ids: Iterable[str] = (),
 ) -> tuple[bool, uuid.UUID | None]:
-    """``(True, card id)`` when exactly one Juli creation call of this shop is in flight at ``at``.
+    """``(True, card id)`` when an in-flight Juli creation call at ``at`` is what the webhook shows.
 
     The webhook that reports a new product or discount can arrive before the ledger row of the
     creation is marked succeeded (the tool reads the new object back first), so
     :func:`juli_created` finds no id yet. The in-flight claim row (tool of ``created``, not yet
     succeeded or failed, on a queued or running run, claimed before ``at`` plus the skew) is the
-    evidence. Its payload carries no title to compare, so two open creations are ambiguous and
-    nothing is claimed.
+    evidence, matched to the webhook by the call the run is about to make
+    (``run.state.pending_confirmation.arguments``): a product by its ``title`` (case and spacing
+    ignored), a discount by one of its ``product_ids``. No match, no intended values, or matches
+    from two different cards (ambiguous): nothing is claimed and the change stays a seller's.
     """
     tool, _ = created
     rows = (
         await session.execute(
-            select(ToolExecution.id, WorkflowRun.action_card_id, ToolExecution.created_at)
+            select(ToolExecution.created_at, WorkflowRun.action_card_id, WorkflowRun.state)
             .join(WorkflowRun, WorkflowRun.id == ToolExecution.workflow_run_id)
             .where(
                 ToolExecution.shop_id == shop_id,
@@ -292,10 +316,22 @@ async def open_creation(
         )
     ).all()
     moment = _naive_utc(at) + RUN_WINDOW_SKEW
-    open_calls = [r for r in rows if r[2] is None or _naive_utc(r[2]) <= moment]
-    if len(open_calls) != 1:
+    shown = {str(pid) for pid in product_ids if pid}
+    cards: set[uuid.UUID | None] = set()
+    for claimed, card_id, state in rows:
+        if claimed is not None and _naive_utc(claimed) > moment:
+            continue
+        wanted = _intended_arguments(state)
+        if tool == CREATED_PRODUCT[0]:
+            hit = title is not None and _same_title(wanted.get("title"), title)
+        else:
+            ids = wanted.get("product_ids")
+            hit = isinstance(ids, list) and bool(shown & {str(i) for i in ids})
+        if hit:
+            cards.add(card_id)
+    if len(cards) != 1:
         return False, None
-    return True, open_calls[0][1]
+    return True, next(iter(cards))
 
 
 async def _drafted_target(

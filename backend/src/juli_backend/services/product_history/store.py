@@ -143,7 +143,14 @@ async def record_change(
         )
         if not made:
             made, made_card = await match.open_creation(
-                session, shop_id, match.CREATED_DISCOUNT, at=detected_at
+                session,
+                shop_id,
+                match.CREATED_DISCOUNT,
+                at=detected_at,
+                product_ids=[
+                    *(details.get("updated_products") or []),
+                    *([tiktok_product_id] if tiktok_product_id else []),
+                ],
             )
         if made:
             juli_write, field_attribution = True, None
@@ -389,7 +396,11 @@ async def attribute_with_card(
         )
         if not made:  # the webhook can come before the ledger row is marked succeeded
             made, made_card = await match.open_creation(
-                session, shop_id, match.CREATED_PRODUCT, at=known_at or occurred_at
+                session,
+                shop_id,
+                match.CREATED_PRODUCT,
+                at=known_at or occurred_at,
+                title=new.title,
             )
         if made:
             return uniform_labels(change.kind, change.fields, juli_write=True), made_card
