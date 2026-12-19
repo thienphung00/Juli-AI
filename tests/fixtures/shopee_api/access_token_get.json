@@ -1,0 +1,11 @@
+{
+  "_comment": "Shape of POST /api/v2/auth/access_token/get (SAPI-V0 retry, 2026-12-18/19): fields only, fake values",
+  "access_token": "FAKE_ACCESS_TOKEN_0002",
+  "refresh_token": "FAKE_REFRESH_TOKEN_0002",
+  "expire_in": 14400,
+  "partner_id": 1000001,
+  "shop_id": 2000002,
+  "request_id": "fake0000000000000000000000000002",
+  "error": "",
+  "message": ""
+}

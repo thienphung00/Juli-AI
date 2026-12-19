@@ -7375,3 +7375,49 @@ h4 {
     max-width: 150px;
   }
 }
+
+/* SAPI-U1: the Shopee shop's connection to Juli's three Shopee apps (rows on Cài đặt). */
+.shopee-api-connect {
+  display: grid;
+  gap: var(--juli-space-3);
+  margin: var(--juli-space-5) 0 0;
+}
+
+.shopee-api-connect__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--juli-space-3);
+  border: 1px solid var(--juli-border);
+  border-radius: var(--juli-radius);
+  background: var(--juli-surface, transparent);
+  padding: var(--juli-space-4);
+  color: var(--juli-foreground);
+}
+
+.shopee-api-connect__label {
+  flex: 1 1 10rem;
+  font-weight: 600;
+}
+
+.shopee-api-connect__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--juli-space-3);
+}
+
+.shopee-api-connect__badge {
+  border: 1px solid color-mix(in srgb, var(--juli-warning) 55%, var(--juli-border));
+  border-radius: var(--juli-radius);
+  background: var(--juli-warning-tint);
+  padding: 0 var(--juli-space-3);
+  color: var(--juli-foreground);
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.shopee-api-connect__row > p {
+  flex-basis: 100%;
+  margin: 0;
+  line-height: 1.6;
+}

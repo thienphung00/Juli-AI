@@ -47,6 +47,10 @@ celery_app.conf.update(
         # seller acted -- an agent-run leg like the two above, same queue.
         "juli_backend.resume_lever_flow": {"queue": "agent_runs"},
         "juli_backend.credential_refresh_beat": {"queue": "credentials"},
+        # SAPI-C1: the Shopee grant jobs, sub-second per grant, same queue (already in -Q)
+        "juli_backend.shopee_credential_refresh": {"queue": "credentials"},
+        "juli_backend.shopee_ams_terms_probe": {"queue": "credentials"},
+        "juli_backend.shopee_grant_expiry_notice": {"queue": "credentials"},
         # Fast track P1-B (SPEC §3.1, D10): a connecting shop's fast phase must
         # never queue behind the history backfill, nor behind the fleet's
         # 15-minute cycles on the default queue. Two dedicated queues, both in
@@ -325,6 +329,22 @@ celery_app.conf.update(
         "tiktok-ads-daily": {
             "task": "juli_backend.tiktok_ads_daily",
             "schedule": crontab(hour=23, minute=13),
+        },
+        # SAPI-C1 (spec G-1218-shopee-api v3 §6.3): Shopee grants of every app.
+        # Refresh every 30 min when the access token ends within 1 h (workers/tasks/
+        # shopee_credential_refresh.py); the AMS terms probe daily 07:47 VN; the expiry notice
+        # daily 08:00 VN (workers/tasks/shopee_grant_expiry_notice.py).
+        "shopee-credential-refresh": {
+            "task": "juli_backend.shopee_credential_refresh",
+            "schedule": crontab(minute="11,41"),
+        },
+        "shopee-ams-terms-probe": {
+            "task": "juli_backend.shopee_ams_terms_probe",
+            "schedule": crontab(hour=0, minute=47),
+        },
+        "shopee-grant-expiry-notice": {
+            "task": "juli_backend.shopee_grant_expiry_notice",
+            "schedule": crontab(hour=1, minute=0),
         },
     },
 )
