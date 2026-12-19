@@ -36,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.models.ingest import IngestPairingCode, IngestToken
 from juli_backend.models.models import Shop
-from juli_backend.services.ingest import min_version
+from juli_backend.services.ingest import hooks, min_version
 
 logger = logging.getLogger(__name__)
 
@@ -421,11 +421,9 @@ async def _release_leases(
 ) -> None:
     """C3: a dead token's fill-job leases go at once (another computer may take the job on its
     next poll); with ``to_token`` (a rotation: the same browser) they move to the new token."""
-    from juli_backend.services.shopee_recommendations import fill_queue
-
-    await fill_queue.release_token_leases(
-        session, shop_id=shop_id, token_ids=set(token_ids), to_token=to_token
-    )
+    # ETL-R2: the fill queue answers through the ingest hook (no upward import), in this
+    # transaction
+    await hooks.tokens_retired(session, shop_id, token_ids, to_token=to_token)
 
 
 async def _find_code(session: AsyncSession, hashed: str) -> IngestPairingCode | None:

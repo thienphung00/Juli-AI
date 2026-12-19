@@ -24,6 +24,10 @@ One call = one POST of one dataset for one shop. In order:
    that produced it;
 5. ``ingest_dataset_status`` records the last ingest; one ``ingest_accepted``
    log line is the audit record.
+6. the post emits ``shop.ingested`` (``events.py``), handed on after the commit: the shop's job
+   chain (``workers/shop_chain.py``) records the stock read, verifies the executions that target
+   what was read back, unblocks the Connector's waiting readers and rebuilds the gold days. Ingest
+   imports no level above it (ETL-R2).
 
 The caller holds the shop's tenant scope; nothing here commits.
 """
@@ -43,7 +47,6 @@ from pydantic import ValidationError
 from sqlalchemy import case, false, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.facts import stock_history
 from juli_backend.models.ingest import (
     DRIFT_DRIFT,
     ORDER_TYPE_NONE,
@@ -63,8 +66,8 @@ from juli_backend.models.platform_data import (
 )
 from juli_backend.services.capabilities.registry import Route, can
 from juli_backend.services.consent import ConsentRequired, require_consent
+from juli_backend.services.ingest import events, min_version
 from juli_backend.services.ingest import market as market_search
-from juli_backend.services.ingest import min_version
 from juli_backend.services.ingest.income import write_order_income
 from juli_backend.services.ingest.mapping import (
     KPI_COLUMNS,
@@ -138,7 +141,6 @@ from juli_backend.services.ingest.writers import (
     write_shop_health,
     write_sku_daily,
 )
-from juli_backend.services.kpi_cache.data_version import bump_after_commit
 from juli_backend.services.privacy.payload_allowlist import allowlist_payload, ingest_endpoint
 
 logger = logging.getLogger(__name__)
@@ -805,31 +807,6 @@ def _item_values(
     return list(items.values())
 
 
-async def _verify_now(
-    session: AsyncSession,
-    shop_id: uuid.UUID,
-    now: datetime,
-    *,
-    item_ids: list[str] | None = None,
-    voucher_ids: list[str] | None = None,
-) -> None:
-    """Contract C: verify the executions that target what was just read back (a failure here
-    never rejects the post: the scheduled verification still runs)."""
-    from juli_backend.services.card_events import verification
-
-    try:
-        async with session.begin_nested():
-            await verification.verify_objects(
-                session,
-                shop_id,
-                now,
-                item_ids=item_ids or (),
-                voucher_ids=voucher_ids or (),
-            )
-    except Exception:  # an evaluator bug must never fail the ingest
-        logger.exception("readback_verify_failed", extra={"shop_id": str(shop_id)})
-
-
 async def _merge_current_values(
     session: AsyncSession, rows: list[DatasetRow], body: IngestBody, provenance: dict[str, Any]
 ) -> None:
@@ -1033,12 +1010,6 @@ async def _write(
         )
         if spec.name == "item_catalog":
             await _merge_current_values(session, rows, body, provenance)
-            await _verify_now(
-                session,
-                provenance["shop_id"],
-                body.captured_at.astimezone(UTC),
-                item_ids=[r.item_id for r in rows if isinstance(r, ShopeeItemCatalogRow)],
-            )
     elif spec.writes == WRITE_FLAGS:
         flags = [
             {
@@ -1084,12 +1055,6 @@ async def _write(
         await _upsert(
             session, PlatformPromotion, _PROMOTION_KEY_COLUMNS, promotions, merge_extra=True
         )
-        await _verify_now(
-            session,
-            provenance["shop_id"],
-            body.captured_at.astimezone(UTC),
-            voucher_ids=[str(r.voucher_id) for r in rows if isinstance(r, ShopeeVoucherSettingRow)],
-        )
     elif spec.writes == WRITE_ORDER_LINES:
         await write_order_lines(session, _typed(rows, ShopeeOrderLineRow), body, provenance)
     elif spec.writes == WRITE_ORDER_RETURNS:
@@ -1116,7 +1081,6 @@ async def _write(
         await write_ads_log(session, _typed(rows, ShopeeAdsChangeLogRow), body, provenance)
     elif spec.writes == WRITE_ITEM_SNAPSHOTS:
         await write_item_snapshots(session, _typed(rows, ShopeeItemSnapshotRow), body, provenance)
-        await stock_history.record(session, _typed(rows, ShopeeItemSnapshotRow), provenance)
     elif spec.writes == WRITE_SHOP_HEALTH:
         await write_shop_health(session, _typed(rows, ShopeeShopHealthDailyRow), body, provenance)
     elif spec.writes == WRITE_MARKET_SEARCH:
@@ -1139,6 +1103,47 @@ def _order_refs(rows: list[DatasetRow]) -> list[str]:
     lines, affiliate order lines); none for a dataset of days or periods."""
     found = (getattr(row, "order_ref", None) for row in rows)
     return sorted({ref for ref in found if isinstance(ref, str)})
+
+
+def _ingested_event(
+    spec: DatasetSpec,
+    rows: list[DatasetRow],
+    body: IngestBody,
+    *,
+    shop_id: uuid.UUID,
+    platform: str,
+    raw_id: uuid.UUID,
+    changed: bool,
+    duplicate: bool,
+) -> events.ShopIngested:
+    """The ``shop.ingested`` event of one stored post (pure). The ids to verify and the stock
+    read are those of a post that was written (not a duplicate), as before ETL-R2."""
+    written = not duplicate
+    item_ids: list[str] = []
+    voucher_ids: list[str] = []
+    if written and spec.name == "item_catalog":
+        item_ids = [r.item_id for r in rows if isinstance(r, ShopeeItemCatalogRow)]
+    if written and spec.writes == WRITE_PROMOTIONS:
+        voucher_ids = [str(r.voucher_id) for r in rows if isinstance(r, ShopeeVoucherSettingRow)]
+    return events.ShopIngested(
+        shop_id=shop_id,
+        platform=platform,
+        dataset=spec.name,
+        start=body.period.start,
+        end=body.period.end,
+        changed=changed,
+        # tag 4: the days of the orders written, not only the payload period
+        order_refs=tuple(_order_refs(rows)) if changed else (),
+        raw_payload_id=raw_id,
+        captured_at=body.captured_at.astimezone(UTC),
+        connector_read=(
+            body.source == SOURCE_EXTENSION
+            and can(platform, "read_orders").route is Route.connector
+        ),
+        item_ids=tuple(item_ids),
+        voucher_ids=tuple(voucher_ids),
+        stock_snapshot=written and spec.writes == WRITE_ITEM_SNAPSHOTS,
+    )
 
 
 async def ingest(
@@ -1234,23 +1239,6 @@ async def ingest(
             "updated_at": now,
         }
         warnings, changed = await _write(session, spec, rows, body, order_type, provenance)
-    if changed:
-        # P97 D85.2 hook (T2): refresh the materialized shop / product metrics of the days written
-        # (D416: a post that changed no stored value has nothing to rebuild)
-        from juli_backend.services.shopee_analytics.materialize import after_ingest
-
-        await after_ingest(
-            session,
-            shop_id,
-            platform=platform,
-            dataset=dataset,
-            start=body.period.start,
-            end=body.period.end,
-            # tag 4: the days of the orders written, not only the payload period
-            order_refs=_order_refs(rows),
-        )
-        # B8; D416: only a post that changed a stored value (not a duplicate, not a status stamp)
-        bump_after_commit(session, shop_id)
     if status is not None:
         clear_superseded_drift(status, body.source_version, now)
     await _record_status(
@@ -1262,17 +1250,23 @@ async def ingest(
         raw_id=raw_id,
         now=now,
     )
-    if body.source == SOURCE_EXTENSION and can(platform, "read_orders").route is Route.connector:
-        # The read succeeded (a duplicate too): a blocked reader of this dataset is unblocked.
-        # The platform's reads go through the Connector (Shopee today), so it has readers.
-        from juli_backend.services.shopee_recommendations import connector_state
-
-        await connector_state.clear_blocks_for_dataset(
-            session,
-            shop_id,
-            dataset,
-            captured_at=body.captured_at.astimezone(UTC).replace(tzinfo=None),
-        )
+    # ETL-R2: ingest calls no level above it. The committed post emits ``shop.ingested``; the
+    # shop's job chain then records the stock read, verifies the executions that target what was
+    # read back, unblocks the Connector's waiting readers (a duplicate too: the read succeeded)
+    # and rebuilds the gold days of a post that changed a stored value (D416).
+    events.emit(
+        session,
+        _ingested_event(
+            spec,
+            rows,
+            body,
+            shop_id=shop_id,
+            platform=platform,
+            raw_id=raw_id,
+            changed=changed,
+            duplicate=duplicate,
+        ),
+    )
     logger.info(
         "ingest_accepted",
         extra={

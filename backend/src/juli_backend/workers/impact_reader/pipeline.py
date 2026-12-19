@@ -372,7 +372,7 @@ async def _day7_guardrail(
 
 
 async def run_daily_impact_reader(
-    session: AsyncSession, reference_date: date
+    session: AsyncSession, reference_date: date, *, shop_id: uuid.UUID | None = None
 ) -> ImpactReaderRunResult:
     """Scan every measurable terminal execution and compute+persist any
     ``impact_readings`` whose elapse boundary has passed and are not yet
@@ -383,8 +383,12 @@ async def run_daily_impact_reader(
     - Enumerates via SECURITY DEFINER function (cross-tenant, identifiers only)
     - Loops over results, setting per-execution context
     - Fetches and processes each execution under its own shop scope
+
+    ``shop_id`` (ETL-R2): only that shop's executions (the measurement step of its job chain).
     """
     enumerated = await load_measurable_executions(session)
+    if shop_id is not None:  # ETL-R2: one shop's chain measures that shop's executions only
+        enumerated = [e for e in enumerated if e.shop_id == shop_id]
     computed_at = datetime.now(UTC)
 
     scanned = 0

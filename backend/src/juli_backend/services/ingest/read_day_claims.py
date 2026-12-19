@@ -302,9 +302,9 @@ async def computers(
     (tick audit rows) of the last :data:`REPORTS_KEPT`, and from them which computer spent the
     budget of today's run (``today``: VN, the run day the Connector names) or has pages blocked by
     a report of today."""
+    from juli_backend.services.ingest.connector_readers import READER_DATASETS
     from juli_backend.services.ingest.read_days import blocked_by_dataset
     from juli_backend.services.ops.access import ops_role
-    from juli_backend.services.shopee_recommendations.connector_state import READER_DATASETS
 
     moment = (now or datetime.now(UTC)).astimezone(UTC).replace(tzinfo=None)
     run_day = (today or _vn_day(moment)).isoformat()
@@ -654,7 +654,7 @@ def _assigned_readers(
       reports of today, not read: did not open, error, waiting for budget or data, blocked), even
       when the primary's run finished: for those readers' hole days only."""
     from juli_backend.services.ingest import min_version
-    from juli_backend.services.shopee_recommendations.connector_state import READER_DATASETS
+    from juli_backend.services.ingest.connector_readers import READER_DATASETS
 
     if not min_version.at_least(connector_version, min_version.VERSION_0_3_39):
         return decision
@@ -797,7 +797,7 @@ def restrict(answer: dict[str, Any], decision: RoleDecision) -> dict[str, Any]:
 def skipped_datasets(skip_readers: frozenset[str]) -> frozenset[str]:
     """The datasets only skipped readers read (a dataset another, unskipped reader also reads is
     kept)."""
-    from juli_backend.services.shopee_recommendations.connector_state import READER_DATASETS
+    from juli_backend.services.ingest.connector_readers import READER_DATASETS
 
     kept = {
         dataset
@@ -824,7 +824,7 @@ def query_unavailable(budget_left: int | None, blocked: str | None) -> frozenset
     ``blocked``, contract 2.3): ``EVERYTHING`` when no request is left, else the datasets of every
     reader whose own section is in ``blocked`` (``seller_centre`` or ``datacenter``), and
     ``EVERYTHING`` when the budget is under :data:`MIN_BUDGET_LEFT`. Unknown names are ignored."""
-    from juli_backend.services.shopee_recommendations.connector_state import (
+    from juli_backend.services.ingest.connector_readers import (
         DATACENTER_READERS,
         READER_DATASETS,
     )
