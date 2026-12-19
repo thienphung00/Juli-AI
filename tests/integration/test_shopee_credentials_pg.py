@@ -199,3 +199,45 @@ async def test_s4_the_enumerator_lists_active_grants_without_tokens(factory):
             ids = {row[0] for row in result.all()}
     assert not any("token" in c for c in columns)
     assert grant2 in ids and grant_id not in ids
+
+
+def _schema_state() -> tuple[bool, bool, bool]:
+    """(table exists, enumerator exists, juli_app may execute the enumerator)."""
+    with owner_sync_engine() as engine, engine.connect() as conn:
+        table = conn.execute(text("SELECT to_regclass('public.shopee_credentials')")).scalar()
+        fn = conn.execute(
+            text("SELECT to_regprocedure('public.enumerate_shopee_grants()')")
+        ).scalar()
+        can_execute = (
+            fn is not None
+            and conn.execute(
+                text(
+                    "SELECT has_function_privilege("
+                    "'juli_app', 'public.enumerate_shopee_grants()', 'EXECUTE')"
+                )
+            ).scalar()
+        )
+    return table is not None, fn is not None, bool(can_execute)
+
+
+async def test_zz_migration_159_downgrades_and_upgrades_again():
+    """Rework 4, last in the module: upgrade -> downgrade to 158 -> upgrade head. The downgrade
+    drops the table and the enumerator; the second upgrade restores both and juli_app's grant.
+    Alembic runs in a thread: its env must not share this test's event loop."""
+    await asyncio.to_thread(_round_trip_159)
+
+
+def _round_trip_159() -> None:
+    from juli_backend.core.config.runtime import sync_database_url
+
+    cfg = Config(os.path.join(REPO_ROOT, "alembic.ini"))
+    cfg.set_main_option(
+        "script_location", os.path.join(REPO_ROOT, "backend/src/juli_backend/database/migrations")
+    )
+    cfg.set_main_option("sqlalchemy.url", sync_database_url(database_url()))
+    command.upgrade(cfg, "head")
+    assert _schema_state() == (True, True, True)
+    command.downgrade(cfg, "158_b12_tiktok_ads_daily")
+    assert _schema_state() == (False, False, False)
+    command.upgrade(cfg, "head")
+    assert _schema_state() == (True, True, True)
