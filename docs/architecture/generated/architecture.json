@@ -294,7 +294,6 @@
     "backend/src/juli_backend/services/content_cards/emission.py",
     "backend/src/juli_backend/services/reviewer/create_product_card.py",
     "backend/src/juli_backend/services/reviewer/create_promotion_card.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py",
     "backend/src/juli_backend/services/shopee_recommendations/store.py"
    ],
    "agent_messages": [
@@ -305,10 +304,6 @@
    "analytics_kpi_envelopes": [
     "backend/src/juli_backend/repositories/analytics.py",
     "backend/src/juli_backend/services/analytics_kpi_cache/cache.py"
-   ],
-   "analytics_performance_intervals": [
-    "backend/src/juli_backend/services/seeds/demo_cohort.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py"
    ],
    "card_content_specs": [
     "backend/src/juli_backend/services/sample_shop/content_specs.py",
@@ -356,11 +351,6 @@
    "production_write_audit": [
     "backend/src/juli_backend/services/execution/production_write_resolver.py",
     "backend/src/juli_backend/services/run_changes/recorder.py"
-   ],
-   "products": [
-    "backend/src/juli_backend/repositories/commerce.py",
-    "backend/src/juli_backend/services/seeds/demo_cohort.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py"
    ],
    "run_confirmations": [
     "backend/src/juli_backend/services/agent/runner/conversation_store.py",
@@ -427,15 +417,11 @@
     "backend/src/juli_backend/repositories/identity.py",
     "backend/src/juli_backend/services/ingest/shops.py",
     "backend/src/juli_backend/services/ops/disconnect.py",
-    "backend/src/juli_backend/services/ops/invites.py",
-    "backend/src/juli_backend/services/seeds/demo_cohort.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py"
+    "backend/src/juli_backend/services/ops/invites.py"
    ],
    "users": [
     "backend/src/juli_backend/services/ops/contract_shops.py",
-    "backend/src/juli_backend/services/sample_shop/loader.py",
-    "backend/src/juli_backend/services/seeds/demo_cohort.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py"
+    "backend/src/juli_backend/services/sample_shop/loader.py"
    ],
    "workflow_run_events": [
     "backend/src/juli_backend/services/agent/events/persisting_sink.py",
@@ -461,6 +447,7 @@
    "agent_routing_decisions",
    "alert_configs",
    "alert_history",
+   "analytics_performance_intervals",
    "bronze.ctor_performance_raw_payloads",
    "bronze.live_hours_raw_payloads",
    "bronze.order_raw_payloads",
@@ -530,7 +517,7 @@
   "modules": 18,
   "pages": 52,
   "routes": 384,
-  "services": 75,
+  "services": 73,
   "tables": 158,
   "tasks": 50
  },
@@ -1932,11 +1919,19 @@
    "connector"
   ],
   [
+   "apps/connector/test/order-completion-reread-r0close.test.ts",
+   "connector"
+  ],
+  [
    "apps/connector/test/order-income-a2.test.ts",
    "connector"
   ],
   [
    "apps/connector/test/order-page-c1123.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/order-page-no-sku-r0close.test.ts",
    "connector"
   ],
   [
@@ -1956,6 +1951,10 @@
    "connector"
   ],
   [
+   "apps/connector/test/paging-until-empty-r0close.test.ts",
+   "connector"
+  ],
+  [
    "apps/connector/test/pairing-r7.test.ts",
    "connector"
   ],
@@ -1965,6 +1964,10 @@
   ],
   [
    "apps/connector/test/parity-backend.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/password-modal-wait-r0close.test.ts",
    "connector"
   ],
   [
@@ -12440,18 +12443,6 @@
    "data"
   ],
   [
-   "backend/src/juli_backend/services/analytics_kpi_masking/MODULE.md",
-   "data"
-  ],
-  [
-   "backend/src/juli_backend/services/analytics_kpi_masking/__init__.py",
-   "data"
-  ],
-  [
-   "backend/src/juli_backend/services/analytics_kpi_masking/mask.py",
-   "data"
-  ],
-  [
    "backend/src/juli_backend/services/businesses/__init__.py",
    "core"
   ],
@@ -13946,18 +13937,6 @@
   [
    "backend/src/juli_backend/services/scoring/types.py",
    "metrics"
-  ],
-  [
-   "backend/src/juli_backend/services/seeds/__init__.py",
-   "core"
-  ],
-  [
-   "backend/src/juli_backend/services/seeds/demo_cohort.py",
-   "core"
-  ],
-  [
-   "backend/src/juli_backend/services/seeds/demo_tenant.py",
-   "core"
   ],
   [
    "backend/src/juli_backend/services/shop_diagnosis/__init__.py",
@@ -18648,6 +18627,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/paths.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/predeploy.sh",
    "pipeline"
   ],
@@ -20297,14 +20280,14 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 282,
+   "files": 286,
    "layer": "platform",
    "module": "connector",
    "repo": "juli-backend"
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 717,
+   "files": 714,
    "layer": "contract",
    "module": "core",
    "repo": "juli-backend"
@@ -20318,7 +20301,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 144,
+   "files": 141,
    "layer": "contract",
    "module": "data",
    "repo": "juli-backend"
@@ -20381,7 +20364,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 266,
+   "files": 267,
    "layer": "tooling",
    "module": "pipeline",
    "repo": "juli-platform"
@@ -25881,6 +25864,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -25940,6 +25925,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -25984,6 +25971,8 @@
     "shop_ingestion_state",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -26028,6 +26017,8 @@
     "shop_ingestion_state",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -26072,6 +26063,8 @@
     "shop_ingestion_state",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -26113,6 +26106,8 @@
     "shop_ingestion_state",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -26154,6 +26149,8 @@
     "shop_ingestion_state",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -26219,6 +26216,8 @@
     "shop_ingestion_state",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -26263,6 +26262,8 @@
     "shop_ingestion_state",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -26304,6 +26305,8 @@
     "shop_ingestion_state",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -26345,6 +26348,8 @@
     "shop_ingestion_state",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -26427,6 +26432,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -26472,6 +26479,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -26730,6 +26739,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -26861,6 +26872,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -27037,6 +27050,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -28994,6 +29009,8 @@
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "source_metrics_daily",
     "stock_history"
@@ -29038,6 +29055,8 @@
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "source_metrics_daily",
     "stock_history"
@@ -29082,6 +29101,8 @@
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "source_metrics_daily",
     "stock_history"
@@ -29126,6 +29147,8 @@
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "source_metrics_daily",
     "stock_history"
@@ -29592,6 +29615,8 @@
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "source_metrics_daily",
     "stock_history"
@@ -29939,6 +29964,8 @@
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "source_metrics_daily",
     "stock_history"
@@ -33816,6 +33843,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -33915,6 +33944,8 @@
     "shop_diagnosis_reports",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -33968,6 +33999,8 @@
     "shop_diagnosis_reports",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -34021,6 +34054,8 @@
     "shop_diagnosis_reports",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -34078,6 +34113,8 @@
     "shop_keyword_seeds",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -34147,6 +34184,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -34217,6 +34256,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -34286,6 +34327,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -34336,6 +34379,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -34614,6 +34659,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -34664,6 +34711,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -34714,6 +34763,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -34764,6 +34815,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35033,6 +35086,8 @@
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35071,6 +35126,8 @@
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35109,6 +35166,8 @@
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35147,6 +35206,8 @@
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35185,6 +35246,8 @@
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35223,6 +35286,8 @@
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35273,6 +35338,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35323,6 +35390,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35373,6 +35442,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35423,6 +35494,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35457,6 +35530,8 @@
     "shop_diagnosis_reports",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35571,6 +35646,8 @@
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35608,6 +35685,8 @@
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35645,6 +35724,8 @@
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35682,6 +35763,8 @@
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35719,6 +35802,8 @@
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35756,6 +35841,8 @@
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35792,6 +35879,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35828,6 +35917,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35864,6 +35955,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35900,6 +35993,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35936,6 +36031,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -35972,6 +36069,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36008,6 +36107,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36044,6 +36145,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36080,6 +36183,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36133,6 +36238,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36186,6 +36293,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36239,6 +36348,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36289,6 +36400,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36342,6 +36455,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36392,6 +36507,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36442,6 +36559,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36492,6 +36611,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36553,6 +36674,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36614,6 +36737,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36664,6 +36789,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36702,6 +36829,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36740,6 +36869,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -36770,6 +36901,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -38565,6 +38698,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -38603,6 +38738,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -38666,6 +38803,8 @@
     "shop_keyword_seeds",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -38704,6 +38843,8 @@
     "shop_keyword_seeds",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -38742,6 +38883,8 @@
     "shop_keyword_seeds",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -38965,6 +39108,8 @@
     "shop_proposal_results",
     "shop_proposals",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -38995,6 +39140,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -39041,6 +39188,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -41849,6 +41998,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -41899,6 +42050,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -41949,6 +42102,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42059,6 +42214,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "shopee_sku_tracking",
     "shopee_stock_alert_sends",
@@ -42097,6 +42254,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "shopee_sku_tracking",
     "shopee_stock_alert_sends",
@@ -42160,6 +42319,8 @@
     "shop_diagnosis_reports",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42219,6 +42380,8 @@
     "shop_diagnosis_reports",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42389,6 +42552,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42442,6 +42607,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42495,6 +42662,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42548,6 +42717,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42601,6 +42772,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42654,6 +42827,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42707,6 +42882,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42760,6 +42937,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42810,6 +42989,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42860,6 +43041,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42910,6 +43093,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -42949,6 +43134,8 @@
     "shop_diagnosis_reports",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -43018,6 +43205,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -43087,6 +43276,8 @@
     "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -43146,6 +43337,8 @@
     "shop_diagnosis_reports",
     "shop_rules",
     "shop_subscription_periods",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -43196,6 +43389,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "trial_signups"
    ]
@@ -43247,6 +43442,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "trial_signups"
    ]
@@ -43357,6 +43554,8 @@
     "shop_diagnosis_reports",
     "shop_ingestion_state",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -43400,6 +43599,8 @@
     "shop_diagnosis_reports",
     "shop_ingestion_state",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -43441,6 +43642,8 @@
     "shop_diagnosis_reports",
     "shop_ingestion_state",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -43482,6 +43685,8 @@
     "shop_diagnosis_reports",
     "shop_ingestion_state",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -43519,6 +43724,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -43556,6 +43763,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -44151,6 +44360,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "trial_signups"
    ]
@@ -45141,7 +45352,7 @@
   [
    "product_history",
    "tiktok_cards",
-   1
+   4
   ],
   [
    "reviewer",
@@ -45252,11 +45463,6 @@
    "scoring",
    "aggregates",
    8
-  ],
-  [
-   "seeds",
-   "agent",
-   1
   ],
   [
    "shop_diagnosis",
@@ -45910,13 +46116,6 @@
    "tables": []
   },
   {
-   "files": 2,
-   "imports": {},
-   "module": "data",
-   "service": "analytics_kpi_masking",
-   "tables": []
-  },
-  {
    "files": 3,
    "imports": {
     "ops": 6
@@ -46390,6 +46589,8 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
     "shopee_reco_calibrations"
    ]
   },
@@ -46463,7 +46664,7 @@
     "card_events": 1,
     "shop_diagnosis_daily": 3,
     "tiktok": 3,
-    "tiktok_cards": 1
+    "tiktok_cards": 4
    },
    "module": "data",
    "service": "product_history",
@@ -46564,15 +46765,6 @@
    },
    "module": "metrics",
    "service": "scoring",
-   "tables": []
-  },
-  {
-   "files": 3,
-   "imports": {
-    "agent": 1
-   },
-   "module": "core",
-   "service": "seeds",
    "tables": []
   },
   {
@@ -47366,11 +47558,6 @@
      "module": "shopee"
     },
     {
-     "file": "backend/src/juli_backend/services/seeds/demo_tenant.py",
-     "function": "seed_demo_tenant",
-     "module": "core"
-    },
-    {
      "file": "backend/src/juli_backend/services/shop_inputs/affected.py",
      "function": "affected_recommendations",
      "module": "shopee"
@@ -47528,7 +47715,6 @@
     "backend/src/juli_backend/services/operations/quality_metrics.py",
     "backend/src/juli_backend/services/reviewer/create_product_card.py",
     "backend/src/juli_backend/services/reviewer/create_promotion_card.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py",
     "backend/src/juli_backend/services/shop_inputs/affected.py",
     "backend/src/juli_backend/services/shop_proposals/measurement.py",
     "backend/src/juli_backend/services/shopee_recommendations/fill_queue.py",
@@ -47593,13 +47779,6 @@
      "via_callers": []
     },
     {
-     "file": "backend/src/juli_backend/services/seeds/demo_tenant.py",
-     "function": "seed_demo_tenant",
-     "module": "core",
-     "op": "add",
-     "via_callers": []
-    },
-    {
      "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
      "function": "save_card",
      "module": "shopee",
@@ -47621,7 +47800,6 @@
     "backend/src/juli_backend/services/content_cards/emission.py",
     "backend/src/juli_backend/services/reviewer/create_product_card.py",
     "backend/src/juli_backend/services/reviewer/create_promotion_card.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py",
     "backend/src/juli_backend/services/shopee_recommendations/store.py"
    ]
   },
@@ -48005,16 +48183,6 @@
      "module": "data"
     },
     {
-     "file": "backend/src/juli_backend/services/seeds/demo_cohort.py",
-     "function": "seed_demo_cohort_for_impact",
-     "module": "core"
-    },
-    {
-     "file": "backend/src/juli_backend/services/seeds/demo_tenant.py",
-     "function": "seed_demo_tenant",
-     "module": "core"
-    },
-    {
      "file": "backend/src/juli_backend/workers/impact_reader/queries.py",
      "function": "load_daily_series",
      "module": "data"
@@ -48029,30 +48197,10 @@
     "backend/src/juli_backend/services/impact/readiness.py",
     "backend/src/juli_backend/services/lever_flows/measurement.py",
     "backend/src/juli_backend/services/product_history/baselines.py",
-    "backend/src/juli_backend/services/seeds/demo_cohort.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py",
     "backend/src/juli_backend/workers/impact_reader/queries.py"
    ],
-   "write_sites": [
-    {
-     "file": "backend/src/juli_backend/services/seeds/demo_cohort.py",
-     "function": "seed_demo_cohort_for_impact",
-     "module": "core",
-     "op": "add",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/seeds/demo_tenant.py",
-     "function": "seed_demo_tenant",
-     "module": "core",
-     "op": "add",
-     "via_callers": []
-    }
-   ],
-   "writer_files": [
-    "backend/src/juli_backend/services/seeds/demo_cohort.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py"
-   ]
+   "write_sites": [],
+   "writer_files": []
   },
   "bronze.ctor_performance_raw_payloads": {
    "read_sites": [
@@ -48789,6 +48937,11 @@
     {
      "file": "backend/src/juli_backend/services/product_history/overlap.py",
      "function": "external_changes_overlapping",
+     "module": "data"
+    },
+    {
+     "file": "backend/src/juli_backend/services/product_history/store.py",
+     "function": "_with_read_backs",
      "module": "data"
     },
     {
@@ -50348,6 +50501,16 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "_zero_totals_with_orders",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "completion_pending_days",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "covered_days",
      "module": "connector"
     },
@@ -50648,6 +50811,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "_row_days",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "_zero_totals_with_orders",
      "module": "connector"
     },
     {
@@ -51444,16 +51612,6 @@
      "module": "shopee"
     },
     {
-     "file": "backend/src/juli_backend/services/seeds/demo_cohort.py",
-     "function": "seed_demo_cohort_for_impact",
-     "module": "core"
-    },
-    {
-     "file": "backend/src/juli_backend/services/seeds/demo_tenant.py",
-     "function": "seed_demo_tenant",
-     "module": "core"
-    },
-    {
      "file": "backend/src/juli_backend/services/shop_diagnosis_daily/orders_source.py",
      "function": "product_titles",
      "module": "cards"
@@ -51461,6 +51619,11 @@
     {
      "file": "backend/src/juli_backend/services/tiktok_cards/match.py",
      "function": "_open_cards",
+     "module": "tiktok"
+    },
+    {
+     "file": "backend/src/juli_backend/services/tiktok_cards/match.py",
+     "function": "open_run_writes",
      "module": "tiktok"
     },
     {
@@ -51508,8 +51671,6 @@
     "backend/src/juli_backend/services/reviewer/create_promotion_card.py",
     "backend/src/juli_backend/services/reviewer/draft_quota.py",
     "backend/src/juli_backend/services/run_changes/revert.py",
-    "backend/src/juli_backend/services/seeds/demo_cohort.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py",
     "backend/src/juli_backend/services/shop_diagnosis_daily/orders_source.py",
     "backend/src/juli_backend/services/tiktok_cards/match.py",
     "backend/src/juli_backend/workers/impact_reader/queries.py",
@@ -51522,26 +51683,10 @@
      "module": "core",
      "op": "update",
      "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/seeds/demo_cohort.py",
-     "function": "seed_demo_cohort_for_impact",
-     "module": "core",
-     "op": "add",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/seeds/demo_tenant.py",
-     "function": "seed_demo_tenant",
-     "module": "core",
-     "op": "add",
-     "via_callers": []
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/repositories/commerce.py",
-    "backend/src/juli_backend/services/seeds/demo_cohort.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py"
+    "backend/src/juli_backend/repositories/commerce.py"
    ]
   },
   "promotion_activities": {
@@ -54255,16 +54400,6 @@
      "module": "metrics"
     },
     {
-     "file": "backend/src/juli_backend/services/seeds/demo_cohort.py",
-     "function": "seed_demo_cohort_for_impact",
-     "module": "core"
-    },
-    {
-     "file": "backend/src/juli_backend/services/seeds/demo_tenant.py",
-     "function": "seed_demo_tenant",
-     "module": "core"
-    },
-    {
      "file": "backend/src/juli_backend/services/shop_diagnosis_daily/job.py",
      "function": "_plan",
      "module": "cards"
@@ -54375,8 +54510,6 @@
     "backend/src/juli_backend/services/sample_shop/reload.py",
     "backend/src/juli_backend/services/sample_shop/reset.py",
     "backend/src/juli_backend/services/scoring/batch.py",
-    "backend/src/juli_backend/services/seeds/demo_cohort.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py",
     "backend/src/juli_backend/services/shop_diagnosis_daily/job.py",
     "backend/src/juli_backend/services/shop_team.py",
     "backend/src/juli_backend/services/shopee_analytics/loaders.py",
@@ -54428,29 +54561,13 @@
      "module": "core",
      "op": "update",
      "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/seeds/demo_cohort.py",
-     "function": "seed_demo_cohort_for_impact",
-     "module": "core",
-     "op": "add",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/seeds/demo_tenant.py",
-     "function": "seed_demo_tenant",
-     "module": "core",
-     "op": "add",
-     "via_callers": []
     }
    ],
    "writer_files": [
     "backend/src/juli_backend/repositories/identity.py",
     "backend/src/juli_backend/services/ingest/shops.py",
     "backend/src/juli_backend/services/ops/disconnect.py",
-    "backend/src/juli_backend/services/ops/invites.py",
-    "backend/src/juli_backend/services/seeds/demo_cohort.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py"
+    "backend/src/juli_backend/services/ops/invites.py"
    ]
   },
   "silver.orders": {
@@ -54883,6 +55000,16 @@
      "module": "tiktok"
     },
     {
+     "file": "backend/src/juli_backend/services/tiktok_cards/match.py",
+     "function": "juli_created",
+     "module": "tiktok"
+    },
+    {
+     "file": "backend/src/juli_backend/services/tiktok_cards/match.py",
+     "function": "open_run_writes",
+     "module": "tiktok"
+    },
+    {
      "file": "backend/src/juli_backend/services/tiktok_cards/store.py",
      "function": "inputs_for",
      "module": "tiktok"
@@ -55019,16 +55146,6 @@
      "module": "core"
     },
     {
-     "file": "backend/src/juli_backend/services/seeds/demo_cohort.py",
-     "function": "seed_demo_cohort_for_impact",
-     "module": "core"
-    },
-    {
-     "file": "backend/src/juli_backend/services/seeds/demo_tenant.py",
-     "function": "seed_demo_tenant",
-     "module": "core"
-    },
-    {
      "file": "backend/src/juli_backend/workers/services/polling/ingestion.py",
      "function": "_enumerate_pollable",
      "module": "data"
@@ -55041,8 +55158,6 @@
     "backend/src/juli_backend/services/ops/overview.py",
     "backend/src/juli_backend/services/ops/terms_notice.py",
     "backend/src/juli_backend/services/privacy/purge.py",
-    "backend/src/juli_backend/services/seeds/demo_cohort.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py",
     "backend/src/juli_backend/workers/services/polling/ingestion.py"
    ],
    "write_sites": [
@@ -55059,27 +55174,11 @@
      "module": "shopee",
      "op": "add",
      "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/seeds/demo_cohort.py",
-     "function": "seed_demo_cohort_for_impact",
-     "module": "core",
-     "op": "add",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/seeds/demo_tenant.py",
-     "function": "seed_demo_tenant",
-     "module": "core",
-     "op": "add",
-     "via_callers": []
     }
    ],
    "writer_files": [
     "backend/src/juli_backend/services/ops/contract_shops.py",
-    "backend/src/juli_backend/services/sample_shop/loader.py",
-    "backend/src/juli_backend/services/seeds/demo_cohort.py",
-    "backend/src/juli_backend/services/seeds/demo_tenant.py"
+    "backend/src/juli_backend/services/sample_shop/loader.py"
    ]
   },
   "webhook_raw_events": {
@@ -55394,6 +55493,21 @@
     {
      "file": "backend/src/juli_backend/services/tiktok_cards/match.py",
      "function": "_open_cards",
+     "module": "tiktok"
+    },
+    {
+     "file": "backend/src/juli_backend/services/tiktok_cards/match.py",
+     "function": "card_ids_of_runs",
+     "module": "tiktok"
+    },
+    {
+     "file": "backend/src/juli_backend/services/tiktok_cards/match.py",
+     "function": "juli_created",
+     "module": "tiktok"
+    },
+    {
+     "file": "backend/src/juli_backend/services/tiktok_cards/match.py",
+     "function": "open_run_writes",
      "module": "tiktok"
     },
     {

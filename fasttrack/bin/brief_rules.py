@@ -221,7 +221,7 @@ def screen_row() -> str:
     return (
         "| SCREEN | the batch touches UI components: after the deploy a Chrome walk of every "
         "changed screen (ask the owner to hand over Chrome), capture saved under "
-        "`fasttrack-notes/` | standing rule (W52 T7) | `state.py done` refuses until the evidence "
+        "`work/<batch>/evidence/` | standing rule (W52 T7) | `state.py done` refuses until the evidence "
         "cell holds an existing capture path or `waived: owner <date> <reason>`; the SessionStart "
         "ledger prints SCREEN WALK DUE after the deploy | |"
     )

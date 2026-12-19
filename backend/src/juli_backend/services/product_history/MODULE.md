@@ -28,7 +28,15 @@ occurred_at + JULI_WRITE_LOOKAHEAD (1 h)]` -> `juli`; else it hashes to the
 `seller_revert`; else, or a field Juli never writes (attributes, category,
 status, creation, promotion) -> `seller_change`. A price change is attributed on
 Juli's one `price` field. Only writes known when the change was detected count
-(`known_at`), so the live path and the backfill agree. A promotion row is all
+(`known_at`), so the live path and the backfill agree. A write older than the
+look-back still counts while its card is open (`tiktok_cards.match.open_card_at`:
+approved, not closed, under 14 days since approval, D524 item 2). A description is
+compared with what Juli sent as plain text (TikTok re-wraps it in HTML, Q163) only
+until the first read labelled `juli` for that write (`store._with_read_backs`, from
+`external_changes.details.description_hash.after`); after that a read is Juli's only
+when its raw `description_hash` equals that read-back, so a seller edit of wording or
+formatting is `seller_change` (D524 item 3). The card_events backfill relabeller
+(`card_events.natural`) passes neither and keeps its earlier behaviour. A promotion row is all
 `juli` or all `seller_change` by `promotions.is_juli_activity`.
 
 ## Invariants

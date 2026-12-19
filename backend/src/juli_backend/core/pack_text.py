@@ -2,8 +2,9 @@
 
 Kernel code (no database, no business rules): ``pack_count_from_name`` is the reading the seller
 template and the builder show ("Combo 3 hộp" 3, "combo 10 hộp size L" 10, "Combo 2 30cm x5m" 2,
-"Set 3 ..." 3; any other name ``None``). Only the words "combo" and "set" count: a "Bộ 2 màu" or a
-size such as "30cm" is not a pack. ``pack_count_of_line_name`` (R0.B12) is the order-line profit
+"Set 3 ..." 3, "Bộ 3 hộp" 3 (Q167, owner 2026-12-17); any other name ``None``). Only the words
+"combo", "set" and "bộ" count: a size such as "30cm" or "1040ml" is not a pack.
+``pack_count_of_line_name`` (R0.B12) is the order-line profit
 reading: the same, then a bare "xN". Bill of materials and cost stay in
 ``services.shopee_profit.pack``.
 """
@@ -15,7 +16,7 @@ import unicodedata
 
 #: A pack larger than this is not a pack count (a typo in a name, a size).
 MAX_PACK_COUNT = 100
-_PACK = re.compile(r"(?<!\w)(?:combo|set)\s*(\d{1,3})(?!\d)")
+_PACK = re.compile(r"(?<!\w)(?:combo|set|bộ)\s*(\d{1,3})(?!\d)")
 
 
 def pack_count_from_name(name: str | None) -> int | None:

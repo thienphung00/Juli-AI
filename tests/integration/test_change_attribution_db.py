@@ -573,6 +573,346 @@ def _seed_legacy(conn, tenant, *, run_id: uuid.UUID, pid: str) -> dict[str, uuid
     return ids
 
 
+# -- B10-tiktok-own-write-as-seller-change: Juli's own write is never a seller change ----------
+
+
+def _fresh_product(owner_engine, tenant) -> tuple[uuid.UUID, str]:
+    pid = uuid.uuid4()
+    tiktok_id = f"tt-own-{pid.hex[:10]}"
+    now = _now()
+    with owner_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO public.products (id, shop_id, tiktok_product_id, name, status, "
+                " revenue, units_sold, update_time, created_at, updated_at) "
+                "VALUES (:id, :shop, :tt, 'own write product', 'ACTIVE', 0, 0, :now, :now, :now)"
+            ),
+            {"id": str(pid), "shop": str(tenant.shop_id), "tt": tiktok_id, "now": now},
+        )
+    return pid, tiktok_id
+
+
+def _seed_run(owner_engine, tenant, product_id, *, status: str, card_id=None) -> uuid.UUID:
+    run_id = uuid.uuid4()
+    now = _now()
+    with owner_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO public.workflow_runs (id, shop_id, product_id, action_card_id, "
+                " state, status, prompt_version, prompt_sha256, running_seconds_elapsed, "
+                " cancel_requested, subject_ref, created_at, updated_at) "
+                "VALUES (:id, :shop, :product, :card, '{}', :status, 'optimize_product.v3', "
+                " :sha, 0, false, :ref, :now, :now)"
+            ),
+            {
+                "id": str(run_id),
+                "shop": str(tenant.shop_id),
+                "product": str(product_id),
+                "card": None if card_id is None else str(card_id),
+                "status": status,
+                "sha": "0" * 64,
+                "ref": f"own-{run_id.hex[:12]}",
+                "now": now,
+            },
+        )
+    return run_id
+
+
+def _seed_approved_card(owner_engine, tenant, product_id, approved_at=None) -> uuid.UUID:
+    """An approved card; Duyệt stamps ``approved_at`` (the open-card rule runs from it, D524)."""
+    card_id = uuid.uuid4()
+    with owner_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO public.action_cards (id, shop_id, workflow_key, subject_type, "
+                " subject_id, revision, priority, severity, title, description, "
+                " recommendation_payload, status, metadata_json, computed_at, approved_at) "
+                "VALUES (:id, :shop, :wk, 'product', :subject, 1, 1, 'high', 'Tối ưu', 'd', "
+                " '{}', 'approved', '{}', :now, :approved)"
+            ),
+            {
+                "id": str(card_id),
+                "shop": str(tenant.shop_id),
+                "wk": f"own_{card_id.hex[:6]}",
+                "subject": str(product_id),
+                "now": _now(),
+                "approved": _now() if approved_at is None else approved_at,
+            },
+        )
+    return card_id
+
+
+def _seed_sent(owner_engine, tenant, run_id, tiktok_id, **payload) -> None:
+    with owner_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO public.tool_executions (id, shop_id, approval_id, tool_name, "
+                " payload_json, status, workflow_run_id, created_at, updated_at) "
+                "VALUES (:id, :shop, :appr, 'update_product_listing', :payload, 'running', "
+                " :run, :now, :now)"
+            ),
+            {
+                "id": str(uuid.uuid4()),
+                "shop": str(tenant.shop_id),
+                "appr": f"appr-{uuid.uuid4().hex[:8]}",
+                "payload": json.dumps({"product_id": tiktok_id, **payload}),
+                "run": str(run_id),
+                "now": _now(),
+            },
+        )
+
+
+def _juli_write(tenant, run_id, tiktok_id, field, before, after, source) -> None:
+    with sync_app_session(tenant.shop_id) as session:
+        SqlWriteValueRecorder(session, shop_id=tenant.shop_id, workflow_run_id=run_id).record(
+            tool_name="update_product_listing",
+            tool_call_id=f"call-{uuid.uuid4().hex[:6]}",
+            tiktok_product_id=tiktok_id,
+            writes=[FieldWrite(field, before, after, source)],
+        )
+
+
+async def _read_raw(shop_id, raw, *, previous, at, update_at=None, baseline=None):
+    import calendar
+
+    raw = {**raw, "update_time": calendar.timegm(update_at.timetuple()) if update_at else None}
+    async with app_session(shop_id) as session:
+        prev = None
+        if previous:
+            prev = (await store.latest_snapshots(session, shop_id, [raw["id"]])).get(raw["id"])
+        outcome = await store.record_read(
+            session,
+            shop_id=shop_id,
+            new=normalize_detail(raw),
+            previous=prev,
+            source="reconcile",
+            now=at,
+            baseline=(not previous) if baseline is None else baseline,
+        )
+        await session.commit()
+        return [
+            (r.attribution, r.field_attribution, r.juli_write, r.details) for r in outcome.changes
+        ]
+
+
+def _db_clock(owner_engine):
+    return _rows(owner_engine, "SELECT localtimestamp AS t")[0]["t"]
+
+
+@pytest.mark.asyncio
+async def test_own_write_read_back_html_wrapped_is_juli_with_the_card(owner_engine, two_tenants):
+    tenant = two_tenants[0]
+    pid, tt = _fresh_product(owner_engine, tenant)
+    card = _seed_approved_card(owner_engine, tenant, pid)
+    run = _seed_run(owner_engine, tenant, pid, status="completed", card_id=card)
+    old = {**_raw(tt, "T"), "description": "<p>cũ</p>"}
+    await _read_raw(tenant.shop_id, old, previous=False, at=_now() - timedelta(days=3))
+    _juli_write(tenant, run, tt, "description", "cũ", "mới", "intended")
+    clock = _db_clock(owner_engine)
+    new = {**old, "description": "<p>mới</p>"}
+    [(attribution, _, juli_write, details)] = await _read_raw(
+        tenant.shop_id, new, previous=True, at=clock + timedelta(minutes=5)
+    )
+    assert (attribution, juli_write) == ("juli", True)
+    assert details["card_id"] == str(card)
+
+
+@pytest.mark.asyncio
+async def test_own_write_read_before_the_write_row_lands_is_juli(owner_engine, two_tenants):
+    tenant = two_tenants[0]
+    pid, tt = _fresh_product(owner_engine, tenant)
+    card = _seed_approved_card(owner_engine, tenant, pid)
+    run = _seed_run(owner_engine, tenant, pid, status="running", card_id=card)
+    _seed_sent(owner_engine, tenant, run, tt, title="Mới")
+    await _read_raw(tenant.shop_id, _raw(tt, "Cũ"), previous=False, at=_now() - timedelta(days=3))
+    _juli_write(tenant, run, tt, "title", "Cũ", "Mới", "read_back")
+    clock = _db_clock(owner_engine)
+    [(attribution, _, juli_write, details)] = await _read_raw(
+        tenant.shop_id, _raw(tt, "Mới"), previous=True, at=clock - timedelta(seconds=20)
+    )
+    assert (attribution, juli_write) == ("juli", True)
+    assert details["card_id"] == str(card)
+
+
+@pytest.mark.asyncio
+async def test_own_write_after_a_long_review_is_juli_while_the_card_is_open(
+    owner_engine, two_tenants
+):
+    tenant = two_tenants[0]
+    pid, tt = _fresh_product(owner_engine, tenant)
+    card = _seed_approved_card(owner_engine, tenant, pid)
+    run = _seed_run(owner_engine, tenant, pid, status="completed", card_id=card)
+    await _read_raw(tenant.shop_id, _raw(tt, "Cũ"), previous=False, at=_now() - timedelta(days=3))
+    _juli_write(tenant, run, tt, "title", "Cũ", "Mới", "intended")
+    seen = _db_clock(owner_engine) + timedelta(hours=80)
+    [(attribution, _, juli_write, details)] = await _read_raw(
+        tenant.shop_id, _raw(tt, "Mới"), previous=True, at=seen, update_at=seen
+    )
+    assert (attribution, juli_write) == ("juli", True)
+    assert details["card_id"] == str(card)
+
+
+@pytest.mark.asyncio
+async def test_a_real_seller_edit_stays_a_seller_change(owner_engine, two_tenants):
+    tenant = two_tenants[0]
+    pid, tt = _fresh_product(owner_engine, tenant)
+    card = _seed_approved_card(owner_engine, tenant, pid)
+    run = _seed_run(owner_engine, tenant, pid, status="running", card_id=card)
+    _seed_sent(owner_engine, tenant, run, tt, title="Mới")
+    await _read_raw(tenant.shop_id, _raw(tt, "Cũ"), previous=False, at=_now() - timedelta(days=3))
+    [(attribution, _, juli_write, details)] = await _read_raw(
+        tenant.shop_id, _raw(tt, "Khác"), previous=True, at=_db_clock(owner_engine)
+    )
+    assert (attribution, juli_write) == ("seller_change", False)
+    assert "card_id" not in details
+
+
+def _seed_created(owner_engine, tenant, run_id, tool, **outcome) -> None:
+    with owner_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO public.tool_executions (id, shop_id, approval_id, tool_name, "
+                " payload_json, outcome_json, status, workflow_run_id, created_at, updated_at) "
+                "VALUES (:id, :shop, :appr, :tool, '{}', :outcome, 'succeeded', :run, :now, :now)"
+            ),
+            {
+                "id": str(uuid.uuid4()),
+                "shop": str(tenant.shop_id),
+                "appr": f"appr-{uuid.uuid4().hex[:8]}",
+                "tool": tool,
+                "outcome": json.dumps({"ok": True, **outcome}),
+                "run": str(run_id),
+                "now": _now(),
+            },
+        )
+
+
+@pytest.mark.asyncio
+async def test_a_product_juli_created_is_juli_with_the_card(owner_engine, two_tenants):
+    tenant = two_tenants[0]
+    pid, _ = _fresh_product(owner_engine, tenant)
+    card = _seed_approved_card(owner_engine, tenant, pid)
+    run = _seed_run(owner_engine, tenant, pid, status="completed", card_id=card)
+    made, theirs = f"tt-made-{uuid.uuid4().hex[:8]}", f"tt-seller-{uuid.uuid4().hex[:8]}"
+    _seed_created(owner_engine, tenant, run, "create_product", tiktok_product_id=made)
+    [(attribution, _, juli_write, details)] = await _read_raw(
+        tenant.shop_id, _raw(made, "Mới"), previous=False, at=_now(), baseline=False
+    )
+    assert (attribution, juli_write, details["card_id"]) == ("juli", True, str(card))
+    [(attribution, _, juli_write, _)] = await _read_raw(
+        tenant.shop_id, _raw(theirs, "Của seller"), previous=False, at=_now(), baseline=False
+    )
+    assert (attribution, juli_write) == ("seller_change", False)
+
+
+@pytest.mark.asyncio
+async def test_a_discount_juli_created_is_juli_in_its_webhook_rows(owner_engine, two_tenants):
+    tenant = two_tenants[0]
+    pid, tt = _fresh_product(owner_engine, tenant)
+    card = _seed_approved_card(owner_engine, tenant, pid)
+    run = _seed_run(owner_engine, tenant, pid, status="completed", card_id=card)
+    activity = f"act-{uuid.uuid4().hex[:8]}"
+    _seed_created(owner_engine, tenant, run, "create_product_discount", activity_id=activity)
+    async with app_session(tenant.shop_id) as session:
+        row = await store.record_change(
+            session,
+            shop_id=tenant.shop_id,
+            tiktok_product_id=tt,
+            kind="promotion",
+            fields=["start", "direct_discount"],
+            occurred_at=_now(),
+            detected_at=_now(),
+            source="webhook_63",
+            juli_write=False,
+            details={"activity_id": activity},
+            dedup_key=f"promo:{activity}:start",
+        )
+        await session.commit()
+        assert (row.attribution, row.juli_write) == ("juli", True)
+        assert row.details["card_id"] == str(card)
+
+
+# -- D524 items 2 and 3 --------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("days", "label"), [(13, "juli"), (15, "seller_change")])
+async def test_d524_open_card_rule_expires_14_days_after_approval(
+    owner_engine, two_tenants, days, label
+):
+    tenant = two_tenants[0]
+    pid, tt = _fresh_product(owner_engine, tenant)
+    clock = _db_clock(owner_engine)
+    card = _seed_approved_card(owner_engine, tenant, pid, approved_at=clock)
+    run = _seed_run(owner_engine, tenant, pid, status="completed", card_id=card)
+    await _read_raw(tenant.shop_id, _raw(tt, "Cũ"), previous=False, at=_now() - timedelta(days=3))
+    _juli_write(tenant, run, tt, "title", "Cũ", "Mới", "intended")
+    seen = clock + timedelta(days=days)
+    [(attribution, _, juli_write, _)] = await _read_raw(
+        tenant.shop_id, _raw(tt, "Mới"), previous=True, at=seen, update_at=seen
+    )
+    assert (attribution, juli_write) == (label, label == "juli")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("edited", "label"),
+    [
+        ("<p><b>mới</b></p>", "seller_change"),
+        ("<p>mới<br></p>", "seller_change"),
+        ("<p>mới hơn</p>", "seller_change"),
+    ],
+)
+async def test_d524_a_later_read_is_compared_with_the_read_back_of_julis_write(
+    owner_engine, two_tenants, edited, label
+):
+    tenant = two_tenants[0]
+    pid, tt = _fresh_product(owner_engine, tenant)
+    run = _seed_run(owner_engine, tenant, pid, status="completed")
+    old = {**_raw(tt, "T"), "description": "<p>cũ</p>"}
+    await _read_raw(tenant.shop_id, old, previous=False, at=_now() - timedelta(days=3))
+    _juli_write(tenant, run, tt, "description", "cũ", "mới", "intended")
+    clock = _db_clock(owner_engine)
+    [(first, _, _, _)] = await _read_raw(
+        tenant.shop_id,
+        {**old, "description": "<p>mới</p>"},
+        previous=True,
+        at=clock + timedelta(minutes=5),
+    )
+    assert first == "juli"  # Q163: TikTok re-wrapped the exact text Juli sent
+    later = await _read_raw(
+        tenant.shop_id,
+        {**old, "description": edited},
+        previous=True,
+        at=clock + timedelta(minutes=10),
+    )
+    assert [a for a, *_ in later] == [label]
+
+
+@pytest.mark.asyncio
+async def test_d524_a_later_read_raw_equal_to_the_read_back_is_juli(owner_engine, two_tenants):
+    tenant = two_tenants[0]
+    pid, tt = _fresh_product(owner_engine, tenant)
+    run = _seed_run(owner_engine, tenant, pid, status="completed")
+    old = {**_raw(tt, "T"), "description": "<p>cũ</p>"}
+    await _read_raw(tenant.shop_id, old, previous=False, at=_now() - timedelta(days=3))
+    _juli_write(tenant, run, tt, "description", "cũ", "mới", "intended")
+    clock = _db_clock(owner_engine)
+    labels = []
+    # the third read the next day: a state already stored today is not stored twice
+    steps = (
+        (timedelta(minutes=5), "<p>mới</p>"),
+        (timedelta(minutes=10), "<p>khác</p>"),
+        (timedelta(days=1), "<p>mới</p>"),
+    )
+    for offset, value in steps:
+        [(attribution, _, _, _)] = await _read_raw(
+            tenant.shop_id, {**old, "description": value}, previous=True, at=clock + offset
+        )
+        labels.append(attribution)
+    assert labels == ["juli", "seller_change", "juli"]
+
+
 @pytest.mark.asyncio
 async def test_zz_data_step_backfill_and_round_trip(owner_engine, two_tenants, walked):
     """Last in the module: down to 095, seed pre-096 rows, up to head, backfill twice."""

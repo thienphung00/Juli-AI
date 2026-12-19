@@ -509,6 +509,12 @@ async def redeem_pairing_code(
                 keep=issued.token_id,
                 now=now,
             )
+        # R0-lease-stale-token: the day's reads move to whoever asks next (the new computer).
+        # No platform guard: the lease lives on the Connector state row, which only a
+        # Connector-read shop has; for any other shop the release updates nothing.
+        from juli_backend.services.ingest import read_lease
+
+        await read_lease.release_on_pairing(session, shop_id=shop_id, new_token_id=issued.token_id)
         await session.execute(
             update(IngestPairingCode)
             .where(IngestPairingCode.id == row.id)

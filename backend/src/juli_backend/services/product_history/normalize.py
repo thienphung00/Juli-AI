@@ -14,7 +14,9 @@ Prices: ``list_price`` is TikTok's ``tax_exclusive_price`` (what Juli's
 from __future__ import annotations
 
 import hashlib
+import html
 import json
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, timezone
@@ -316,6 +318,29 @@ def field_value_hash(field_name: str, value: Any) -> str | None:
     return sha256_text(_canonical(value))
 
 
+_TAG = re.compile(r"<[^>]*>")
+_SPACE = re.compile(r"\s+")
+
+
+def strip_html(value: Any) -> str:
+    """The text of a description with TikTok's HTML wrapper removed (``<p>``, ``<br>`` ...).
+
+    Used only to *compare* a value Juli sent with the listing TikTok shows (attribution); the
+    stored ``description_hash`` and every snapshot hash keep the raw stripped text.
+    """
+    text = _TAG.sub(" ", str(value))
+    return _SPACE.sub(" ", html.unescape(text)).strip()
+
+
+def plain_field_hash(field_name: str, value: Any) -> str | None:
+    """:func:`field_value_hash` with a description compared as plain text (HTML removed)."""
+    if value is None:
+        return None
+    if field_name == "description":
+        return sha256_text(strip_html(value))
+    return field_value_hash(field_name, value)
+
+
 @dataclass(frozen=True)
 class ProductFields:
     """A product's listing fields as TikTok shows them, hashable per field (§8).
@@ -329,6 +354,8 @@ class ProductFields:
     description_hash: str | None
     image_uris: tuple[str, ...]
     list_prices: Mapping[str, str | None]
+    #: the description text, for the HTML-insensitive comparison (:meth:`plain_hash`)
+    description: str | None = None
 
     @classmethod
     def of(cls, product: NormalizedProduct) -> ProductFields:
@@ -337,7 +364,16 @@ class ProductFields:
             description_hash=product.description_hash,
             image_uris=tuple(product.image_uris),
             list_prices={row["sku_id"]: row["list_price"] for row in product.skus},
+            description=product.description,
         )
+
+    def plain_hash(self, field_name: str, like: Any = None) -> str | None:
+        """:meth:`field_hash`, with the description compared as plain text."""
+        if field_name == "description":
+            return (
+                None if self.description is None else plain_field_hash(field_name, self.description)
+            )
+        return self.field_hash(field_name, like=like)
 
     def field_hash(self, field_name: str, like: Any = None) -> str | None:
         """The current value's hash; for ``price`` over the SKUs ``like`` names (all if none).

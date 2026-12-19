@@ -34,6 +34,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import opt_decimal
 from juli_backend.services import shop_rules
 
 PRODUCT_DISCOUNT = "product_discount"
@@ -183,8 +184,7 @@ class PromotionProposal:
             return None
 
         def dec(key: str) -> Decimal | None:
-            value = blob.get(key)
-            return None if value is None else Decimal(str(value))
+            return opt_decimal(blob.get(key))
 
         def day(key: str) -> date | None:
             value = blob.get(key)

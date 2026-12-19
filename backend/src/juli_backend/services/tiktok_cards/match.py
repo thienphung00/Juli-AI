@@ -27,8 +27,9 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from collections.abc import Mapping
-from datetime import UTC, date, datetime
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -87,6 +88,137 @@ async def _open_cards(
         if facts.status != "approved":
             continue
         out.append((card, card_in, runs.get(card.id, [])))
+    return out
+
+
+#: what Juli's own TikTok creations leave in the ledger: ``(tool, outcome key)``
+CREATED_PRODUCT = ("create_product", "tiktok_product_id")
+CREATED_DISCOUNT = ("create_product_discount", "activity_id")
+
+
+async def juli_created(
+    session: AsyncSession, shop_id: uuid.UUID, created: tuple[str, str], value: str
+) -> tuple[bool, uuid.UUID | None]:
+    """``(True, card id)`` when a succeeded Juli creation write of this shop produced ``value``.
+
+    ``created`` is :data:`CREATED_PRODUCT` or :data:`CREATED_DISCOUNT`: the tool and the key of its
+    outcome that holds the new TikTok id. The webhook that reports the new product or discount is
+    Juli's own write coming back, not a seller change.
+    """
+    tool, key = created
+    rows = (
+        await session.execute(
+            select(ToolExecution.outcome_json, WorkflowRun.action_card_id)
+            .outerjoin(WorkflowRun, WorkflowRun.id == ToolExecution.workflow_run_id)
+            .where(
+                ToolExecution.shop_id == shop_id,
+                ToolExecution.tool_name == tool,
+                ToolExecution.status == store.STATUS_SUCCEEDED,
+                ToolExecution.outcome_json.contains(value),
+            )
+            .order_by(ToolExecution.updated_at.desc())
+        )
+    ).all()
+    for outcome_json, card_id in rows:
+        try:
+            outcome = json.loads(outcome_json or "{}")
+        except json.JSONDecodeError:
+            continue
+        if isinstance(outcome, Mapping) and str(outcome.get(key)) == value:
+            return True, card_id
+    return False, None
+
+
+async def card_ids_of_runs(
+    session: AsyncSession, shop_id: uuid.UUID, run_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, uuid.UUID]:
+    """``{run id: card id}`` of the runs that belong to a card (one query)."""
+    ids = list(run_ids)
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(WorkflowRun.id, WorkflowRun.action_card_id).where(
+            WorkflowRun.shop_id == shop_id,
+            WorkflowRun.id.in_(ids),
+            WorkflowRun.action_card_id.is_not(None),
+        )
+    )
+    return {run_id: card_id for run_id, card_id in rows.all() if card_id is not None}
+
+
+#: D524 (2): an approved card that is not closed expires this long after its approval; a change
+#: after that is never attributed to Juli by the open-card rule
+OPEN_CARD_EXPIRY = timedelta(days=14)
+
+
+def _naive_utc(value: datetime) -> datetime:
+    return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo is not None else value
+
+
+def open_card_at(card: ActionCard, at: datetime) -> bool:
+    """The card is on its open execution at ``at``: approved (``approved_at`` set), not closed,
+    and ``at`` is less than :data:`OPEN_CARD_EXPIRY` after the approval."""
+    if card.approved_at is None or plan_module.block(store.meta_of(card)).get("closed_at"):
+        return False
+    return _naive_utc(at) < _naive_utc(card.approved_at) + OPEN_CARD_EXPIRY
+
+
+async def open_execution_runs(
+    session: AsyncSession, shop_id: uuid.UUID, run_ids: Iterable[uuid.UUID], *, at: datetime
+) -> set[uuid.UUID]:
+    """The runs whose card is still on its open execution at ``at`` (:func:`open_card_at`).
+
+    A listing edit can sit in TikTok review for days; while the card is open, a read that shows
+    the value Juli wrote is Juli's however old the write row is (the look-back does not apply).
+    """
+    by_run = await card_ids_of_runs(session, shop_id, run_ids)
+    if not by_run:
+        return set()
+    cards = await store.lifecycle_cards(session, shop_id, set(by_run.values()))
+    open_cards = {c.id for c in cards if open_card_at(c, at)}
+    return {run_id for run_id, card_id in by_run.items() if card_id in open_cards}
+
+
+@dataclass(frozen=True)
+class OpenRunWrite:
+    """What a running Juli write run is about to put on a product."""
+
+    run_id: uuid.UUID
+    card_id: uuid.UUID | None
+    wanted: dict[str, Any]
+
+
+async def open_run_writes(
+    session: AsyncSession, shop_id: uuid.UUID, tiktok_product_id: str
+) -> list[OpenRunWrite]:
+    """The product's queued or running Juli write runs and the values they send.
+
+    A read can land between the vendor write and the ``run_write_values`` INSERT; the table is
+    append-only, so the read has to be labelled from the run that is still open.
+    """
+    rows = (
+        await session.execute(
+            select(WorkflowRun.id, WorkflowRun.action_card_id, ToolExecution.payload_json)
+            .join(ToolExecution, ToolExecution.workflow_run_id == WorkflowRun.id)
+            .join(Product, Product.id == WorkflowRun.product_id)
+            .where(
+                WorkflowRun.shop_id == shop_id,
+                Product.shop_id == shop_id,
+                Product.tiktok_product_id == tiktok_product_id,
+                WorkflowRun.status.in_(("queued", "running")),
+                ToolExecution.tool_name.in_(store.CHANGE_TOOLS),
+                ToolExecution.status != store.STATUS_FAILED,
+            )
+        )
+    ).all()
+    out: list[OpenRunWrite] = []
+    for run_id, card_id, payload_json in rows:
+        try:
+            payload = json.loads(payload_json or "{}")
+        except json.JSONDecodeError:
+            continue
+        if isinstance(payload, Mapping):
+            out.append(OpenRunWrite(run_id, card_id, compare.wanted_of(payload)))
     return out
 
 

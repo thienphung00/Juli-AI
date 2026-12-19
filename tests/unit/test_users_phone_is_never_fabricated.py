@@ -255,9 +255,6 @@ ALLOWED_PHONE_MENTIONS = {
     "services/tiktok/oauth.py",
     # Write. Now passes no phone at all (#1972) -- only the comment mentions it.
     "services/tiktok/business_account_holder_store.py",
-    # Write. Seeded demo tenants carry a visibly non-dialable marker string.
-    "services/seeds/demo_tenant.py",
-    "services/seeds/demo_cohort.py",
     # The definition of the column and of the write path. `users` lives in
     # models/platform_kernel.py since the split (P2-A1); models/models.py only re-exports.
     "models/platform_kernel.py",
@@ -270,7 +267,6 @@ ALLOWED_PHONE_MENTIONS = {
     # vendor payloads. They read nothing from `users`.
     "core/observability/logging.py",
     "services/tiktok/webhook_redaction.py",
-    "services/analytics_kpi_masking/mask.py",
     # P33-F (D43): the free-trial sign-up's OWN contact number, stored in the
     # ops-only `trial_signups` table and shown to Juli staff to call the
     # prospect back. Never `users.phone`: no user exists yet at sign-up.

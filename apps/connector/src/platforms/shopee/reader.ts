@@ -30,6 +30,7 @@ import {
   TRAFFIC_MAX_CONSECUTIVE_ERRORS,
   TRAFFIC_MAX_REQUESTS_PER_JOB,
   READER_POLL_MS,
+  PASSWORD_MODAL_WAIT_MS,
   READER_TEMPLATE_WAIT_MS,
   RETURNS_DEFAULT_DAYS,
   RETURNS_MAX_PAGES,
@@ -58,7 +59,7 @@ import {
   voucherPerformanceParams,
 } from "./promotion-map";
 import { trimReturnList } from "./return-map";
-import { cardOrdersWithoutSku, incomeNotFinal, type PageItem, pageIncomeFinal, plainLabel, trimOrderCards, trimOrderDetail, trimOrderIndex, PAGE_LINES_GIVEN_UP, withPageSkus, withUnresolvedSkus } from "./orders-map";
+import { cardOrdersWithoutSku, incomeNotFinal, type PageItem, pageIncomeFinal, pageStatesNoSku, plainLabel, trimOrderCards, trimOrderDetail, trimOrderIndex, PAGE_LINES_GIVEN_UP, withPageSkus, withUnresolvedSkus } from "./orders-map";
 import type { Pacer } from "./runner";
 import { itemRowsIn } from "./map";
 import { buildBackfillDayPlan } from "./sync";
@@ -229,6 +230,8 @@ export interface ReaderEnv {
   captchaVisible?: () => boolean;
   /** Seller Centre's "enter your Shopee password" re-confirmation modal is showing (never typed into). */
   passwordModalVisible?: () => boolean;
+  /** R0-password-modal-wait (Q169): the job is waiting on the seller (the page hook tells the scheduler). */
+  onWaiting?: (reason: "password_modal" | "cleared") => void;
   /** Request headers the page sent on its own /api/mydata calls (a template for endpoints it never called). */
   mydataHeaders?: () => Record<string, string> | undefined;
   /** The tab's current path (a client-side redirect to a login or verification page). */
@@ -473,6 +476,22 @@ class Stop extends Error {
   }
 }
 
+/**
+ * R0-password-modal-wait (Q169): the password re-check modal is showing. The reader waits (looks
+ * only: it never types or clicks) up to PASSWORD_MODAL_WAIT_MS for the seller to confirm it in this
+ * tab; gone = the job goes on; still there = the stop it always was.
+ */
+async function passwordModalWait(env: ReaderEnv, collected: ReaderResponse[]): Promise<void> {
+  const modal = () => env.passwordModalVisible?.() === true;
+  if (!modal()) return;
+  env.onWaiting?.("password_modal");
+  if (await env.waitFor(() => !modal(), PASSWORD_MODAL_WAIT_MS)) {
+    env.onWaiting?.("cleared"); // F2: the scheduler drops the wait (only the time waited counts)
+    return;
+  }
+  throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
+}
+
 /** Send one request (paced), parse it, and stop the job on a login wall / CAPTCHA / error. */
 async function send(
   env: ReaderEnv,
@@ -483,7 +502,7 @@ async function send(
   permissionAware = false,
   softRefusal = false,
 ): Promise<ReaderResponse> {
-  if (env.passwordModalVisible?.()) throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
+  await passwordModalWait(env, collected);
   // 0.3.29: a mydata call from a page outside /datacenter/ is answered "not login": never sent
   const pathname = env.pathname?.();
   if (pathname !== undefined && pathname !== "" && isMydataPath(new URL(request.publicUrl).pathname) && !isDatacenterPath(pathname)) {
@@ -548,8 +567,12 @@ async function waitForPage(env: ReaderEnv, need: ReaderEndpoint[], collected: Re
   const modal = () => env.passwordModalVisible?.() === true;
   const captcha = () => env.captchaVisible?.() === true;
   const ready = () => env.hasSession() && need.every((endpoint) => env.template(endpoint) !== undefined);
-  const settled = await env.waitFor(() => modal() || captcha() || ready(), READER_TEMPLATE_WAIT_MS);
-  if (modal()) throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
+  let settled = await env.waitFor(() => modal() || captcha() || ready(), READER_TEMPLATE_WAIT_MS);
+  if (modal()) {
+    // Q169: confirmed in time, the page makes its own calls now
+    await passwordModalWait(env, collected);
+    settled = await env.waitFor(() => captcha() || ready(), READER_TEMPLATE_WAIT_MS);
+  }
   if (captcha()) throw new Stop(fail("blocked_captcha", collected, "page"));
   if (settled && ready()) return;
   throw new Stop(fail(env.hasSession() ? "needs_template" : "needs_data_page", collected, need.join(",")));
@@ -979,8 +1002,11 @@ export function trafficDaysWithinCap(days: string[], itemCount: number, cap: num
 async function readItemTraffic(env: ReaderEnv, days: string[], itemIds: string[], collected: ReaderResponse[]): Promise<void> {
   // The re-confirmation modal means the page will never load its data: stop at once.
   const modal = () => env.passwordModalVisible?.() === true;
-  const ready = await env.waitFor(() => modal() || env.hasSession(), READER_TEMPLATE_WAIT_MS);
-  if (modal()) throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
+  let ready = await env.waitFor(() => modal() || env.hasSession(), READER_TEMPLATE_WAIT_MS);
+  if (modal()) {
+    await passwordModalWait(env, collected); // Q169
+    ready = await env.waitFor(() => env.hasSession(), READER_TEMPLATE_WAIT_MS);
+  }
   if (!ready) throw new Stop(fail("needs_data_page", collected, "traffic_details"));
   // The page's own details call (if it made one) is the template; else its other mydata headers.
   await env.waitFor(() => env.template("traffic_details") !== undefined, 8_000);
@@ -1030,8 +1056,11 @@ async function readItemTraffic(env: ReaderEnv, days: string[], itemIds: string[]
  */
 async function readTraffic(env: ReaderEnv, days: string[], collected: ReaderResponse[], flashRead: readonly string[] = [], flash = true): Promise<void> {
   const modal = () => env.passwordModalVisible?.() === true;
-  const ready = await env.waitFor(() => modal() || env.hasSession(), READER_TEMPLATE_WAIT_MS);
-  if (modal()) throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
+  let ready = await env.waitFor(() => modal() || env.hasSession(), READER_TEMPLATE_WAIT_MS);
+  if (modal()) {
+    await passwordModalWait(env, collected); // Q169
+    ready = await env.waitFor(() => env.hasSession(), READER_TEMPLATE_WAIT_MS);
+  }
   if (!ready) throw new Stop(fail("needs_data_page", collected, "traffic_overview"));
   const template: Template = { query: {}, headers: env.mydataHeaders?.() };
   for (const day of days) {
@@ -1096,8 +1125,11 @@ export function itemRowsInAnswer(body: unknown): number {
 
 async function readItemLists(env: ReaderEnv, days: string[], collected: ReaderResponse[]): Promise<void> {
   const modal = () => env.passwordModalVisible?.() === true;
-  const ready = await env.waitFor(() => modal() || env.hasSession(), READER_TEMPLATE_WAIT_MS);
-  if (modal()) throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
+  let ready = await env.waitFor(() => modal() || env.hasSession(), READER_TEMPLATE_WAIT_MS);
+  if (modal()) {
+    await passwordModalWait(env, collected); // Q169
+    ready = await env.waitFor(() => env.hasSession(), READER_TEMPLATE_WAIT_MS);
+  }
   if (!ready) throw new Stop(fail("needs_data_page", collected, "item_lists"));
   const template: Template = { query: {}, headers: env.mydataHeaders?.() };
   const wanted = days.length > 0 ? days : lastFinishedDays(env.now(), 1);
@@ -1253,7 +1285,7 @@ async function readShopTotals(env: ReaderEnv, days: string[], collected: ReaderR
  * template; it is replayed for pages 1..PRODUCT_PERIOD_MAX_PAGES with only the range, the page and
  * the order kept as the recorded request sent them (confirmed sales descending). One answer holds
  * the placed, paid and confirmed values of every item, so placed needs no second read. Stops at
- * the page the answer's own `total` says is the last.
+ * the page the answer's own `total` says is the last, or at an empty page (D469 D16; a short page does not stop it).
  */
 async function readProductPeriod(env: ReaderEnv, collected: ReaderResponse[]): Promise<void> {
   await waitForPage(env, ["product_performance"], collected);
@@ -1290,7 +1322,8 @@ async function readProductPeriod(env: ReaderEnv, collected: ReaderResponse[]): P
     const items = isRecord(result) && Array.isArray(result.items) ? result.items : [];
     seen += items.length;
     const total = totalOf(response.body, isRecord(result) ? result : undefined);
-    if (items.length < PRODUCT_PERIOD_PAGE_SIZE || (total !== undefined && seen >= total)) break;
+    // D469 D16: an empty page ends the table, or the last page the answer's own total names; a short page does not
+    if (items.length === 0 || (total !== undefined && seen >= total)) break;
   }
 }
 
@@ -1804,7 +1837,9 @@ function readOrderPage(
     const matched = withPageSkus(stored, env.orderPageItems?.() ?? []);
     // 0.3.32: the last allowed read (PAGE_FIX_MAX_FAILS) that still cannot match posts the lines
     // without a SKU (never a made-up one): the order is not read again for them
-    const fixed = matched ?? (job.fixLast?.[0] ? withUnresolvedSkus(stored) : null);
+    // B10-shopee-order-income-unmatched: a line the page shows without a SKU is posted without one on this read
+    const pageItems = env.orderPageItems?.() ?? [];
+    const fixed = matched ?? (job.fixLast?.[0] || pageStatesNoSku(stored, pageItems) ? withUnresolvedSkus(stored) : null);
     if (fixed) collected.push({ endpoint: "order_detail", url: `${env.origin}${READER_PAGES.order_income.path}${opened}`, status: 200, body: fixed, capturedAt: at, source: "page", orderId: opened, ...sn });
     note = matched ? undefined : fixed ? PAGE_LINES_GIVEN_UP : linesMissNote(env.orderPageItems?.() ?? [], stored);
   }
@@ -1875,7 +1910,10 @@ async function readOrderIncome(
   const called = () => env.hasSession() && env.template("order_income_components") !== undefined;
   const settled = await env.waitFor(() => denied() || walled() || shown() || called(), READER_TEMPLATE_WAIT_MS);
   if (settled && denied()) throw new Stop(fail("blocked_no_permission", collected, "page"));
-  if (env.passwordModalVisible?.()) throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
+  if (env.passwordModalVisible?.()) {
+    await passwordModalWait(env, collected); // Q169
+    await env.waitFor(() => denied() || env.captchaVisible?.() === true || shown() || called(), READER_TEMPLATE_WAIT_MS);
+  }
   if (env.captchaVisible?.()) throw new Stop(fail("blocked_captcha", collected, "page"));
   if (shown() && !called()) {
     // a2 C-A10: the lines can draw before the "Doanh thu" block: wait for its final amount.
@@ -1883,7 +1921,7 @@ async function readOrderIncome(
     // the page's product lines match its answer (same wait), so a half-drawn page is not "unmatched".
     const incomeReady = () => job.incomeFor?.[0] === false || pageIncomeFinal(env.orderPageIncome?.() ?? []);
     const stored = job.fixBodies?.[0];
-    const linesReady = () => !stored || withPageSkus(stored, env.orderPageItems?.() ?? []) !== null;
+    const linesReady = () => !stored || withPageSkus(stored, env.orderPageItems?.() ?? []) !== null || pageStatesNoSku(stored, env.orderPageItems?.() ?? []);
     if (!(incomeReady() && linesReady())) await env.waitFor(() => incomeReady() && linesReady(), PAGE_INCOME_WAIT_MS);
     return readOrderPage(env, ids, collected, sns, job);
   }

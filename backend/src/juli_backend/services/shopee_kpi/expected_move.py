@@ -31,6 +31,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from juli_backend.facts import calendar
 from juli_backend.services.shopee_kpi.rules import (
     BASELINE_DAYS,
     ContractTerms,
@@ -116,12 +117,15 @@ def phi(z: float) -> float:
 
 
 def all_double_days(first: date, last: date, pad: int = 1) -> frozenset[date]:
-    """Every MM-MM double day ± pad of the years first..last (01/01 included)."""
+    """Every double day (the ``mega`` base spans of the facts calendar, 01/01 included) ± pad of
+    the years first..last. The base rule, not the edited table: a history exclusion must not move
+    when the owner edits a row (R1-double-day-copy-kpi)."""
     out: set[date] = set()
     for year in range(first.year, last.year + 1):
-        for month in range(1, 13):
-            centre = date(year, month, month)
-            out |= {centre + timedelta(k) for k in range(-pad, pad + 1)}
+        for span in calendar.base_spans(calendar.DEFAULT_PLATFORM, year):
+            if span.kind == "mega":
+                for day in span.days():
+                    out |= {day + timedelta(k) for k in range(-pad, pad + 1)}
     return frozenset(out)
 
 

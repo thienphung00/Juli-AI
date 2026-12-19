@@ -51,7 +51,10 @@ describe("a fill never presses, submits or navigates", () => {
 // 0.3.28 (F5.1, owner 2026-11-19): a job fill never clicks either -- not even an ordinary control
 // (a radio, a drop-down, a pencil, a picker): Shopee's anti-bot answered the voucher fill's
 // element.click() with /verify/traffic/error twice on 19/11. Every click is the person's.
-describe("a job fill never clicks, focuses or dispatches a UI event (F5.1)", () => {
+// CL-flake-fill-never-clicks-2: each case runs a real job fill on jsdom (style reads, settle waits):
+// 0.6-2.3 s alone, and a loaded worker ran the combo cases past the 20 s file default. The cost is
+// the heavy setup, so these cases get their own budget; the source scans below keep the default.
+describe("a job fill never clicks, focuses or dispatches a UI event (F5.1)", { timeout: 60_000 }, () => {
   const titleJob = rawJob("title", {
     open_path: "/portal/product/1001",
     fields: [{ key: "title", label: "Tên sản phẩm", mode: "replace", max_chars: 100, value: "Tên mới của sản phẩm mẫu" }],

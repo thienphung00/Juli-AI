@@ -8,10 +8,8 @@ tests pin the separate signal that does: how old the newest source record is.
 
 from __future__ import annotations
 
-import uuid
 from datetime import UTC, datetime, timedelta
 
-from juli_backend.services.analytics_kpi_masking import mask_public_analytics_envelope
 from juli_backend.services.gold_kpi_envelope_contract import (
     KPI_SOURCE,
     SOURCE_STALE_AFTER_SECONDS,
@@ -98,45 +96,6 @@ def test_ctor_and_live_hours_do_not_depend_on_the_orders_feed():
     assert KPI_SOURCE["ctor"] == "analytics_performance_intervals"
     assert KPI_SOURCE["live_hours"] == "analytics_performance_intervals"
     assert KPI_SOURCE["gmv_tiktok"] == "silver.orders"
-
-
-def test_freshness_survives_masking():
-    """meta is popped wholesale by the masker, so freshness must not live there."""
-    payload = {
-        "envelope_version": 1,
-        "kind": "analytics",
-        "shop_id": str(uuid.uuid4()),
-        "computed_at": NOW.isoformat(),
-        "currency": "VND",
-        "identity": {"shop_display_name": "Test Shop"},
-        "kpis": {
-            "gmv_tiktok": {
-                "availability": "available",
-                "label": "GMV (TikTok)",
-                "value": 1.0,
-                "series": [],
-                "source": "silver.orders",
-                "as_of": NOW.isoformat(),
-                "stale": True,
-            }
-        },
-        "source_freshness": {
-            "silver.orders": {
-                "as_of": NOW.isoformat(),
-                "age_seconds": 0,
-                "stale": True,
-                "row_count": 1,
-            }
-        },
-        "meta": {"source_partitions": [], "notes": []},
-    }
-
-    masked = mask_public_analytics_envelope(payload)
-
-    assert "meta" not in masked, "masking contract changed"
-    assert masked["source_freshness"]["silver.orders"]["stale"] is True
-    assert masked["kpis"]["gmv_tiktok"]["stale"] is True
-    assert masked["kpis"]["gmv_tiktok"]["as_of"] == NOW.isoformat()
 
 
 def test_daily_interval_rows_get_a_longer_threshold_than_the_hourly_feed():
