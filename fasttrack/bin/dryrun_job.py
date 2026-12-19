@@ -305,7 +305,19 @@ async def _sale_calendar_days(session: Any) -> list[uuid.UUID]:
     return out
 
 
+async def _chain_catchup(session: Any) -> list[uuid.UUID]:
+    """The shop chain's nightly catch-up (batch 1217 ETL-R2): one entry per shop its plan
+    covers (the Ops shop list; the run rows are read as juli_ops)."""
+    from datetime import UTC, datetime
+
+    from juli_backend.workers import shop_chain
+
+    plan = await shop_chain.catchup_plan(session, now=datetime.now(UTC))
+    return [shop_id for shop_id, _platform, _mode in plan]
+
+
 JOBS: dict[str, ReadPath] = {
+    "juli_backend.shop_chain_catchup": _chain_catchup,
     "juli_backend.reap_abandoned_workflow_runs": _active_runs,
     "juli_backend.daily_impact_reader": _measurable,
     "juli_backend.credential_refresh_beat": _expiring,
@@ -346,7 +358,6 @@ NOT_DRY_RUNNABLE: dict[str, str] = {
     "worker_ready:juli_backend.workers.tasks.tiktok_order_ref_rekey._rekey_at_worker_start": (
         "queues juli_backend.tiktok_order_ref_rekey_backfill: dry-run that task"
     ),
-    "juli_backend.cdp_batch_staggered_reconcile": "flag off by default; env allowlist of shops",
     "juli_backend.content_analysis_sweep": "deletes upload files from storage; no database read",
     "juli_backend.ops_audit_retention": "Ops audit retention as juli_ops; no shop enumeration",
     "juli_backend.processed_events_retention": "ETL dedup ledger retention; no shop rows",
