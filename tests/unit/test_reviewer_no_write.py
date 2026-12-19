@@ -72,6 +72,8 @@ EXPECTED_TEMPLATES: dict[tuple[str, str], str] = {
     ("GET", "/v1/shops/me/permissions"): "shops:get_current_shop_permissions",
     # owner Q154 (2026-12-15): the TikTok ads status is a read; the sample shop has no grant
     ("GET", "/v1/tiktok-ads/status"): "tiktok_ads:tiktok_ads_status",
+    # SAPI-C1: the Shopee app connection status is a read; the sample shop has no grant
+    ("GET", "/v1/auth/shopee/status"): "auth_shopee:shopee_connection_status",
     ("GET", "/v1/shops/me/onboarding"): "shops:get_current_shop_onboarding",
     ("GET", "/v1/demo/analysis"): "demo_analysis:get_demo_analysis",
     ("GET", "/v1/demo/analysis/rankings"): "demo_analysis:get_demo_metric_ranking",
