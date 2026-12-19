@@ -93,7 +93,7 @@ export function TikTokAdsConnectButton({
   );
 }
 
-const OPS_STATUS_TEXT: Readonly<Record<AdsStatus["status"], string>> = {
+const OPS_STATUS_TEXT: Readonly<Record<Exclude<AdsStatus["status"], "not_tiktok">, string>> = {
   connected: "Đã kết nối",
   not_connected: "Chưa kết nối",
   needs_reauth: "Cần kết nối lại",
@@ -133,7 +133,10 @@ export function OpsTikTokAdsStatusLine({
   }, [shopId, loadStatus]);
 
   if (status === null) return null;
-  const text = status === "failed" ? OPS_STATUS_TEXT.error : OPS_STATUS_TEXT[status.status];
+  const kind = status === "failed" ? "error" : status.status;
+  // D399: a Shopee shop shows no TikTok name, so no line at all
+  if (kind === "not_tiktok") return null;
+  const text = OPS_STATUS_TEXT[kind];
   const day = status === "failed" ? null : formatSyncDay(status.last_sync_day);
   return (
     <p data-testid="ops-tiktok-ads-status" style={{ fontSize: 13, margin: "8px 0" }}>

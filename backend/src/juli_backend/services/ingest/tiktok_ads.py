@@ -373,6 +373,8 @@ STATUS_NOT_CONNECTED = "not_connected"
 STATUS_NEEDS_REAUTH = "needs_reauth"
 #: the newest grant is revoked or has no linked ad account: the seller connects again
 STATUS_ERROR = "error"
+#: a Shopee shop: no TikTok ads apply, so no TikTok name is shown on it (D399)
+STATUS_NOT_TIKTOK = "not_tiktok"
 
 
 @dataclass(frozen=True)
@@ -383,10 +385,17 @@ class TikTokAdsStatus:
     connected_at: dt.datetime | None
 
 
-async def ads_status(session: AsyncSession, shop_id: uuid.UUID) -> TikTokAdsStatus:
+async def ads_status(
+    session: AsyncSession, shop_id: uuid.UUID, *, platform: str = PLATFORM_TIKTOK
+) -> TikTokAdsStatus:
     """The shop's TikTok ads connection, read only: the newest advertiser grant's status (tokens
     stay sealed), its active links and the newest day the daily job stored. The caller has
-    already scoped the session to ``shop_id`` (``get_active_shop`` / Ops ``_view_shop``)."""
+    already scoped the session to ``shop_id`` (``get_active_shop`` / Ops ``_view_shop``) and
+    passes the shop's platform: a Shopee shop answers ``not_tiktok`` without a read (D399)."""
+    if platform != PLATFORM_TIKTOK:
+        return TikTokAdsStatus(
+            status=STATUS_NOT_TIKTOK, advertiser_count=0, last_sync_day=None, connected_at=None
+        )
     grant = await TikTokBusinessGrantRepo(session).latest(shop_id, "advertiser")
     links = await TikTokAdsLinkRepo(session).active(shop_id) if grant is not None else []
     last_day = (

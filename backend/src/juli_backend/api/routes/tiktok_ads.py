@@ -5,7 +5,8 @@
 - ``GET /v1/ops/shops/{shop_id}/tiktok-ads``    the same read for the Juli team (Xem+), the
   Ops shop page's status line; no action
 
-Both answer the grant status (``connected`` | ``not_connected`` | ``needs_reauth`` | ``error``),
+Both answer the grant status (``connected`` | ``not_connected`` | ``needs_reauth`` | ``error``,
+or ``not_tiktok`` for a Shopee shop, on which the Ops line shows nothing: D399),
 the number of linked ad accounts and the newest day the daily job stored. No token, advertiser id or
 figure leaves the server here.
 """
@@ -50,7 +51,7 @@ async def tiktok_ads_status(
     shop: Shop = Depends(get_active_shop),
     session: AsyncSession = Depends(get_session),
 ) -> TikTokAdsStatusOut:
-    return _out(await tiktok_ads.ads_status(session, shop.id))
+    return _out(await tiktok_ads.ads_status(session, shop.id, platform=shop.platform))
 
 
 @ops_router.get("/shops/{shop_id}/tiktok-ads", response_model=TikTokAdsStatusOut)
@@ -60,4 +61,4 @@ async def ops_tiktok_ads_status(
     session: AsyncSession = Depends(get_session),
 ) -> TikTokAdsStatusOut:
     shop = await _view_shop(session, shop_id)
-    return _out(await tiktok_ads.ads_status(session, shop.id))
+    return _out(await tiktok_ads.ads_status(session, shop.id, platform=shop.platform))

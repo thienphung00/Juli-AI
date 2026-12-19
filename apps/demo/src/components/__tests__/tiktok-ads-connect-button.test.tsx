@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -147,6 +147,15 @@ describe("OpsTikTokAdsStatusLine", () => {
     expect(await screen.findByTestId("ops-tiktok-ads-status")).toHaveTextContent(
       "Quảng cáo TikTok: Cần kết nối lại",
     );
+  });
+
+  it("renders nothing on a Shopee shop (D399: no TikTok name on Shopee shops)", async () => {
+    const loadStatus = vi.fn(async () => status({ status: "not_tiktok" }));
+    const { container } = render(<OpsTikTokAdsStatusLine loadStatus={loadStatus} shopId={SHOP} />);
+    await waitFor(() => expect(loadStatus).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(screen.queryByTestId("ops-tiktok-ads-status")).toBeNull();
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("reads not connected and error", async () => {

@@ -15,8 +15,11 @@
 export const ADS_CONNECT_START_PATH = "/v1/auth/tiktok/business/start" as const;
 export const ADS_STATUS_PATH = "/v1/tiktok-ads/status" as const;
 
-/** `needs_reauth`: TikTok rejected the grant's token (owner Q153); the seller connects again. */
-export type AdsConnectionStatus = "connected" | "not_connected" | "needs_reauth" | "error";
+/**
+ * `needs_reauth`: TikTok rejected the grant's token (owner Q153); the seller connects again.
+ * `not_tiktok`: a Shopee shop; nothing TikTok is shown on it (D399).
+ */
+export type AdsConnectionStatus = "connected" | "not_connected" | "needs_reauth" | "error" | "not_tiktok";
 
 export interface AdsStatus {
   status: AdsConnectionStatus;

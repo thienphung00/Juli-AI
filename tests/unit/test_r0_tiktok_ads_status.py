@@ -119,3 +119,25 @@ async def test_the_ops_route_is_for_a_viewer_and_read_only(session, monkeypatch)
         assert (await client.post(f"/v1/ops/shops/{shop.id}/tiktok-ads")).status_code == 405
         assert (await client.get(f"/v1/ops/shops/{uuid.uuid4()}/tiktok-ads")).status_code == 404
     app.dependency_overrides.clear()
+
+
+async def test_a_shopee_shop_is_not_tiktok_on_both_routes(session, monkeypatch):
+    """D399: no TikTok channel name on a Shopee shop. The Ops line hides on ``not_tiktok``."""
+    user, shop = await make_tenant(session, platform="shopee", tiktok_shop_id=None)
+    await session.commit()
+    status = await tiktok_ads.ads_status(session, shop.id, platform=shop.platform)
+    assert (status.status, status.advertiser_count, status.last_sync_day) == (
+        tiktok_ads.STATUS_NOT_TIKTOK,
+        0,
+        None,
+    )
+    async with authenticated_client(session, user=user, shop=shop) as client:
+        seller = await client.get("/v1/tiktok-ads/status")
+    assert seller.status_code == 200, seller.text
+    assert seller.json()["status"] == "not_tiktok"
+    app = await _ops_client(session, monkeypatch, "viewer")
+    async with client_for(app) as client:
+        ops = await client.get(f"/v1/ops/shops/{shop.id}/tiktok-ads")
+    assert ops.status_code == 200, ops.text
+    assert ops.json()["status"] == "not_tiktok"
+    app.dependency_overrides.clear()
