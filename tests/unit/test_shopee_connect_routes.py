@@ -44,6 +44,8 @@ def _fixture(name):
 @pytest.fixture(autouse=True)
 def shopee_env(monkeypatch):
     monkeypatch.setenv("TIKTOK_TOKEN_ENCRYPTION_KEY", "unit-test-token-key")
+    monkeypatch.setenv("SELLER_APP_BASE_URL", "https://seller.example.test/")
+    monkeypatch.delenv("SHOPEE_RETURN_URL", raising=False)
     monkeypatch.setenv("SHOPEE_TEST_API_BASE_URL", "https://sandbox.example.test")
     monkeypatch.setenv("SHOPEE_REDIRECT_URI", "https://api.example.test/v1/auth/shopee/callback")
     monkeypatch.setenv(
@@ -115,6 +117,17 @@ async def anonymous(session):
         yield client
 
 
+SETTINGS = "https://seller.example.test/settings"
+
+
+def _to_settings(resp) -> None:
+    """Rework 1: every callback / deauthorized outcome is a 302 to Cài đặt, with no query
+    (no token, no code, no error detail); the UI refetches the status on load."""
+    assert resp.status_code == 302, resp.text
+    assert resp.headers["location"] == SETTINGS
+    assert resp.text == "" or "ACC-" not in resp.text
+
+
 async def _start(seller, app: str) -> str:
     resp = await seller.get("/v1/auth/shopee/start", params={"app": app})
     assert resp.status_code == 200, resp.text
@@ -160,8 +173,7 @@ async def test_a1_callback_stores_an_active_erp_grant_with_the_sellers_expiry(
 ):
     _, shop = tenant
     resp = await _connect(seller, anonymous, "erp")
-    assert resp.status_code == 200, resp.text
-    assert resp.json() == {"status": "connected", "app": "erp"}
+    _to_settings(resp)
     for secret in ("ACC-erp", "REF-erp", KEYS["erp"]):
         assert secret not in resp.text
     token_req = next(r for r in shopee.requests if r.url.path == "/api/v2/auth/token/get")
@@ -181,7 +193,7 @@ async def test_a14_each_app_gets_its_own_grant_and_ams_terms_pending(
     _, shop = tenant
     for app in ("erp", "ads", "ams"):
         resp = await _connect(seller, anonymous, app)
-        assert resp.status_code == 200, (app, resp.text)
+        _to_settings(resp)
     rows = (
         (await session.execute(select(ShopeeCredential).where(ShopeeCredential.shop_id == shop.id)))
         .scalars()
@@ -199,7 +211,9 @@ async def test_a14_each_app_gets_its_own_grant_and_ams_terms_pending(
 
 
 @pytest.mark.asyncio
-async def test_a_state_is_bound_to_its_app_and_cannot_be_tampered(seller, anonymous, shopee):
+async def test_a_state_is_bound_to_its_app_and_cannot_be_tampered(
+    session, tenant, seller, anonymous, shopee
+):
     state = await _start(seller, "ads")
     payload, _, signature = state.partition(".")
     forged = payload + "." + "0" * len(signature)
@@ -207,15 +221,52 @@ async def test_a_state_is_bound_to_its_app_and_cannot_be_tampered(seller, anonym
         "/v1/auth/shopee/callback",
         params={"code": "C", "shop_id": SHOPEE_SHOP, "state": forged},
     )
-    assert resp.status_code == 401
+    _to_settings(resp)
     assert not any(r.url.path == "/api/v2/auth/token/get" for r in shopee.requests)
+    assert await ShopeeCredentialRepo(session).list_for_shop(tenant[1].id) == []
 
 
 @pytest.mark.asyncio
-async def test_callback_needs_code_state_and_a_shop(anonymous, shopee):
-    assert (await anonymous.get("/v1/auth/shopee/callback")).status_code == 400
-    resp = await anonymous.get("/v1/auth/shopee/callback", params={"code": "C", "state": "s"})
-    assert resp.status_code == 400
+async def test_callback_without_code_state_or_shop_goes_back_to_settings(anonymous, shopee):
+    _to_settings(await anonymous.get("/v1/auth/shopee/callback"))
+    _to_settings(
+        await anonymous.get("/v1/auth/shopee/callback", params={"code": "C", "state": "s"})
+    )
+    assert shopee.requests == []
+
+
+@pytest.mark.asyncio
+async def test_a_failed_token_exchange_goes_back_to_settings_with_nothing_stored(
+    session, tenant, seller, anonymous, shopee, monkeypatch
+):
+    state = await _start(seller, "erp")
+    refused = {"error": "error_auth", "message": "code used", "request_id": "rq-x"}
+    original = ShopeeServer.__call__  # MockTransport calls the instance: patch the class
+
+    def _refuse(self, request):
+        if request.url.path == "/api/v2/auth/token/get":
+            self.requests.append(request)
+            return httpx.Response(403, json=refused)
+        return original(self, request)
+
+    monkeypatch.setattr(ShopeeServer, "__call__", _refuse)
+    resp = await anonymous.get(
+        "/v1/auth/shopee/callback",
+        params={"code": "CODE", "shop_id": SHOPEE_SHOP, "state": state},
+    )
+    _to_settings(resp)
+    assert "rq-x" not in resp.headers["location"] and "code" not in resp.headers["location"]
+    assert await ShopeeCredentialRepo(session).list_for_shop(tenant[1].id) == []
+
+
+@pytest.mark.asyncio
+async def test_shopee_return_url_overrides_the_settings_page(
+    seller, anonymous, shopee, monkeypatch
+):
+    monkeypatch.setenv("SHOPEE_RETURN_URL", "https://other.example.test/settings/shopee")
+    resp = await _connect(seller, anonymous, "erp")
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "https://other.example.test/settings/shopee"
 
 
 @pytest.mark.asyncio
@@ -282,17 +333,20 @@ async def test_a3_seller_cancel_at_shopee_lands_and_revokes(
     back = await anonymous.get(
         "/v1/auth/shopee/deauthorized", params={"state": state, "shop_id": SHOPEE_SHOP}
     )
-    assert back.status_code == 200 and back.json() == {"status": "revoked", "app": "erp"}
+    _to_settings(back)
     (row,) = await ShopeeCredentialRepo(session).list_for_shop(shop.id)
     assert row.status == "revoked"
 
 
 @pytest.mark.asyncio
-async def test_a_connect_state_cannot_revoke(seller, anonymous, shopee):
+async def test_a_connect_state_cannot_revoke(session, tenant, seller, anonymous, shopee):
     await _connect(seller, anonymous, "erp")
     connect_state = await _start(seller, "erp")
     resp = await anonymous.get("/v1/auth/shopee/deauthorized", params={"state": connect_state})
-    assert resp.status_code == 401
+    _to_settings(resp)
+    (row,) = await ShopeeCredentialRepo(session).list_for_shop(tenant[1].id)
+    assert row.status == "active"
+    _to_settings(await anonymous.get("/v1/auth/shopee/deauthorized"))
 
 
 @pytest.mark.asyncio

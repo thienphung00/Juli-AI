@@ -10,6 +10,10 @@
   (Shopee's cancel-authorization page, back to ``/deauthorized``)
 - ``GET  /v1/auth/shopee/deauthorized?state=``    Shopee's redirect after a cancel: revoke
 
+``/callback`` and ``/deauthorized`` are browser landings: every outcome (connected, revoked,
+bad state, refused exchange) answers a 302 to the seller web app's Cài đặt page, with no query:
+no token, no code and no error detail ever reaches a URL. The page refetches ``/status``.
+
 No response carries a token, a code or a partner key; partner keys come from env only. A
 missing app env answers 503 on start / cancel (Shopee API is off for that app only).
 """
@@ -25,10 +29,12 @@ from urllib.parse import urlencode
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop, require_writable_shop
+from juli_backend.core.config.runtime import seller_app_base_url
 from juli_backend.core.security import get_current_user, shopee_oauth
 from juli_backend.core.security.exceptions import Unauthorized
 from juli_backend.database import get_session
@@ -54,6 +60,9 @@ DEFAULT_DEAUTHORIZED_URI = "https://api.app-juli.com/v1/auth/shopee/deauthorized
 #: a grant ending within this many days is flagged (the expiry notice uses the same window)
 EXPIRES_SOON = timedelta(days=7)
 NOT_CONFIGURED_DETAIL = "Kết nối Shopee cho ứng dụng này chưa được cấu hình"
+#: the seller web app's Cài đặt page; ``SHOPEE_RETURN_URL`` overrides the whole URL
+SETTINGS_PAGE_PATH = "/settings"
+_LANDING_RESPONSES = {302: {"description": "Back to the seller web app's Cài đặt page"}}
 
 
 class ShopeeApp(str, Enum):
@@ -68,11 +77,6 @@ class AuthorizeUrl(BaseModel):
 
 class CancelUrl(BaseModel):
     cancel_url: str
-
-
-class CallbackResult(BaseModel):
-    status: str
-    app: str
 
 
 class AppStatus(BaseModel):
@@ -104,6 +108,21 @@ def _async_http() -> httpx.AsyncClient | None:
 
 def _env(name: str, default: str) -> str:
     return os.environ.get(name, "").strip() or default
+
+
+def _settings_page() -> RedirectResponse:
+    """302 to Cài đặt. The URL is configuration only (``SHOPEE_RETURN_URL``, else
+    ``SELLER_APP_BASE_URL`` + ``/settings``), never built from the request: no open redirect,
+    and no query, so nothing from Shopee's answer lands in a URL or a browser history."""
+    default = f"{seller_app_base_url()}{SETTINGS_PAGE_PATH}"
+    return RedirectResponse(_env("SHOPEE_RETURN_URL", default), status_code=status.HTTP_302_FOUND)
+
+
+def _landing_failed(event: str, reason: str, app: str | None = None) -> RedirectResponse:
+    """A failed landing logs a fixed reason code (no token, code or Shopee text) and goes back
+    to Cài đặt like a success: the status the page refetches tells the seller what happened."""
+    logger.warning(event, extra={"reason": reason, "shopee_app": app})
+    return _settings_page()
 
 
 def _partner_keys() -> dict[str, str]:
@@ -147,25 +166,20 @@ async def shopee_oauth_start(
     return AuthorizeUrl(authorize_url=url)
 
 
-@router.get("/callback", response_model=CallbackResult)
+@router.get("/callback", response_class=RedirectResponse, responses=_LANDING_RESPONSES)
 async def shopee_oauth_callback(
     code: str | None = Query(default=None),
     state: str | None = Query(default=None),
     shop_id: int | None = Query(default=None),
     main_account_id: int | None = Query(default=None),
     session: AsyncSession = Depends(get_session),
-) -> CallbackResult:
+) -> RedirectResponse:
     """Verify the state, re-check the shop, exchange the code, store the grant, then read the
     grant's end (``erp``) or the AMS terms state (``ams``); those two reads never fail the
-    connect."""
-    if not code:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Missing query parameter: code")
-    if not state:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Missing query parameter: state")
-    if (shop_id is None) == (main_account_id is None):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, detail="Expected exactly one of shop_id, main_account_id"
-        )
+    connect. Every outcome is a 302 to Cài đặt."""
+    failed = "shopee_oauth_callback_failed"
+    if not code or not state or (shop_id is None) == (main_account_id is None):
+        return _landing_failed(failed, "missing_params")
     try:
         verified = shopee_oauth.verify_state(
             shopee_oauth.CONNECT, state, partner_keys=_partner_keys()
@@ -173,11 +187,13 @@ async def shopee_oauth_callback(
         shop = await ensure_shop_writable_by(
             session, user_id=verified.user_id, shop_id=verified.shop_id
         )
-    except Unauthorized as exc:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    except Unauthorized:
+        return _landing_failed(failed, "invalid_state")
 
     app = verified.app
-    auth = _auth(app)
+    auth = shopee_grants.env_auth_for_app(app, DEFAULT_ENVIRONMENT, http=_sync_http())
+    if auth is None:
+        return _landing_failed(failed, "not_configured", app)
     try:
         token_data = await asyncio.to_thread(
             auth.exchange_code, code, shop_id=shop_id, main_account_id=main_account_id
@@ -194,11 +210,9 @@ async def shopee_oauth_callback(
                 "shopee_request_id": exc.request_id,
             },
         )
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY, detail="Shopee token exchange failed"
-        ) from None
-    except ValueError as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+        return _settings_page()
+    except ValueError:
+        return _landing_failed(failed, "unexpected_shop", app)
 
     async with with_shop_scope(session, shop.id):
         try:
@@ -213,16 +227,15 @@ async def shopee_oauth_callback(
                 main_account_id=main_account_id,
             )
         except ValueError:
-            raise HTTPException(
-                status.HTTP_502_BAD_GATEWAY, detail="Shopee token answer incomplete"
-            ) from None
+            await session.rollback()
+            return _landing_failed(failed, "incomplete_token_answer", app)
         if app == "erp":
             await shopee_grants.read_grant_expiry(session, shop.id, http=_async_http())
         elif app == "ams":
             await shopee_grants.probe_ams_terms(session, shop.id, http=_async_http())
         await session.commit()
     logger.info("shopee_oauth_connected", extra={"shop_id": str(shop.id), "shopee_app": app})
-    return CallbackResult(status="connected", app=app)
+    return _settings_page()
 
 
 def _state_of(grant_status: str | None) -> str:
@@ -296,21 +309,23 @@ async def shopee_cancel_start(
     return CancelUrl(cancel_url=_auth(app.value).cancel_authorization_url(redirect))
 
 
-@router.get("/deauthorized", response_model=CallbackResult)
+@router.get("/deauthorized", response_class=RedirectResponse, responses=_LANDING_RESPONSES)
 async def shopee_deauthorized(
     state: str | None = Query(default=None),
     session: AsyncSession = Depends(get_session),
-) -> CallbackResult:
+) -> RedirectResponse:
     """The landing after a seller cancelled at Shopee: only a cancel state Juli signed for this
-    shop and app revokes, so an unauthenticated GET cannot revoke anyone's grant."""
+    shop and app revokes, so an unauthenticated GET cannot revoke anyone's grant. Every
+    outcome is a 302 to Cài đặt."""
+    failed = "shopee_deauthorized_failed"
     if not state:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Missing query parameter: state")
+        return _landing_failed(failed, "missing_params")
     try:
         verified = shopee_oauth.verify_state(
             shopee_oauth.CANCEL, state, partner_keys=_partner_keys()
         )
-    except Unauthorized as exc:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    except Unauthorized:
+        return _landing_failed(failed, "invalid_state")
     async with with_shop_scope(session, verified.shop_id):
         await ShopeeCredentialRepo(session).revoke(
             verified.shop_id, verified.app, DEFAULT_ENVIRONMENT
@@ -320,4 +335,4 @@ async def shopee_deauthorized(
         "shopee_deauthorized",
         extra={"shop_id": str(verified.shop_id), "shopee_app": verified.app},
     )
-    return CallbackResult(status="revoked", app=verified.app)
+    return _settings_page()
