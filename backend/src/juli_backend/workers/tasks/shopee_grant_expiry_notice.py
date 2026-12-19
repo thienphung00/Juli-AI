@@ -25,8 +25,8 @@ from typing import Protocol
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.security import shopee_credential_refresh as refresh
-from juli_backend.integrations.shopee.apps import REGISTRY
 from juli_backend.repositories._base import utc_now_naive
+from juli_backend.services.shopee_connect import REGISTRY
 from juli_backend.workers.celery_app import celery_app
 from juli_backend.workers.tasks.database import get_async_database_url
 

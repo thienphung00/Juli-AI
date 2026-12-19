@@ -8,6 +8,9 @@ the one API client with its error mapping, and the grant handle the client uses.
 `apps` / `signing` / `errors`, D459).
 
 ## Public Interface
+- package root (`juli_backend.integrations.shopee`): `APPS`, `DEFAULT_ENVIRONMENT`, `REGISTRY`,
+  `credentials_from_env`, `ShopeeError`, `env_auth_for_app`, `open_client`, `probe_ams_terms`,
+  `read_grant_expiry`, the depth-2 surface outside callers use (via `services.shopee_connect`)
 - `apps`: `APPS`, `REGISTRY` (app -> partner env names, owned modules, VN label, required),
   `DEFAULT_ENVIRONMENT` (`sandbox` until Go Live), `ShopeeAppCredentials` (key hidden from
   `repr`), `credentials_from_env(app, environment)`, `module_of`, `app_for_path`,
@@ -34,6 +37,9 @@ the one API client with its error mapping, and the grant handle the client uses.
 ## Invariants
 - A call is made with the app that owns the endpoint's module: `ads.*` -> `ads`, `ams.*` ->
   `ams`, every other module -> `erp`; the client refuses anything else before any HTTP
+- `error_param` naming the refresh token ("Invalid refresh_token") maps to `ShopeeAuthError`;
+  only errors with `needs_reauth` (the `ShopeeAuthError` family) end a grant, and any other
+  refresh failure leaves it `active` for the next beat
 - `error_auth` / `invalid_acceess_token` -> one reactive refresh and one retry, never more;
   `error_system_busy` / `error_inner` / transport 5xx -> backoff 1 s, 2 s, max 3 tries;
   AMS "agree to the AMS T&C" -> `terms_pending` on the grant, status stays `active`

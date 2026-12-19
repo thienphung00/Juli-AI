@@ -39,17 +39,17 @@ from juli_backend.core.security import get_current_user, shopee_oauth
 from juli_backend.core.security.exceptions import Unauthorized
 from juli_backend.database import get_session
 from juli_backend.database.tenant_context import with_shop_scope
-from juli_backend.integrations.shopee import grants as shopee_grants
-from juli_backend.integrations.shopee.apps import (
-    APPS,
-    DEFAULT_ENVIRONMENT,
-    REGISTRY,
-    credentials_from_env,
-)
-from juli_backend.integrations.shopee.errors import ShopeeError
 from juli_backend.models.models import Shop, User
 from juli_backend.repositories._base import utc_now_naive
 from juli_backend.repositories.shopee_credentials import ShopeeCredentialRepo
+from juli_backend.services import shopee_connect
+from juli_backend.services.shopee_connect import (
+    APPS,
+    DEFAULT_ENVIRONMENT,
+    REGISTRY,
+    ShopeeError,
+    credentials_from_env,
+)
 from juli_backend.services.tiktok.advertiser_oauth_store import ensure_shop_writable_by
 
 router = APIRouter(prefix="/auth/shopee", tags=["auth"])
@@ -135,7 +135,7 @@ def _partner_keys() -> dict[str, str]:
 
 
 def _auth(app: str):
-    auth = shopee_grants.env_auth_for_app(app, DEFAULT_ENVIRONMENT, http=_sync_http())
+    auth = shopee_connect.env_auth_for_app(app, DEFAULT_ENVIRONMENT, http=_sync_http())
     if auth is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=NOT_CONFIGURED_DETAIL)
     return auth
@@ -191,7 +191,7 @@ async def shopee_oauth_callback(
         return _landing_failed(failed, "invalid_state")
 
     app = verified.app
-    auth = shopee_grants.env_auth_for_app(app, DEFAULT_ENVIRONMENT, http=_sync_http())
+    auth = shopee_connect.env_auth_for_app(app, DEFAULT_ENVIRONMENT, http=_sync_http())
     if auth is None:
         return _landing_failed(failed, "not_configured", app)
     try:
@@ -230,9 +230,9 @@ async def shopee_oauth_callback(
             await session.rollback()
             return _landing_failed(failed, "incomplete_token_answer", app)
         if app == "erp":
-            await shopee_grants.read_grant_expiry(session, shop.id, http=_async_http())
+            await shopee_connect.read_grant_expiry(session, shop.id, http=_async_http())
         elif app == "ams":
-            await shopee_grants.probe_ams_terms(session, shop.id, http=_async_http())
+            await shopee_connect.probe_ams_terms(session, shop.id, http=_async_http())
         await session.commit()
     logger.info("shopee_oauth_connected", extra={"shop_id": str(shop.id), "shopee_app": app})
     return _settings_page()

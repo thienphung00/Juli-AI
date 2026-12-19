@@ -12,9 +12,8 @@ the flag (spec v3 §6.6 "AMS terms"). Nothing manual after connect (G-AUTO).
 
 A grant whose app has no partner env is skipped (``transient``), so an environment without the
 Shopee secrets is a no-op. Enumeration: ``list_active_grants`` (SECURITY DEFINER, no token).
-Boundary note: ``workers -> integrations`` is not an edge in ``.importlinter.toml``; the
-``ShopeeAuth`` builder and the probe live in ``integrations.shopee`` (core may not import it),
-imported here at the package root.
+Boundary: ``workers -> integrations`` is not an edge in ``.importlinter.toml``, so the
+``ShopeeAuth`` builder and the probe come through the ``services.shopee_connect`` facade.
 """
 
 from __future__ import annotations
@@ -31,8 +30,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.core.security import shopee_credential_refresh as refresh
 from juli_backend.core.security.credential_refresh import RefreshStatus
 from juli_backend.database.tenant_context import with_shop_scope
-from juli_backend.integrations.shopee import grants as shopee_grants
 from juli_backend.repositories._base import utc_now_naive
+from juli_backend.services import shopee_connect
 from juli_backend.workers.celery_app import celery_app
 from juli_backend.workers.tasks.database import get_async_database_url
 
@@ -103,7 +102,7 @@ async def run_shopee_refresh_cycle(
 
 
 async def run_ams_terms_cycle(
-    session: AsyncSession, *, probe: ProbeFn = shopee_grants.probe_ams_terms
+    session: AsyncSession, *, probe: ProbeFn = shopee_connect.probe_ams_terms
 ) -> AmsTermsCycleSummary:
     pending = [
         g for g in await refresh.list_active_grants(session) if g.app == "ams" and g.terms_pending
@@ -148,7 +147,7 @@ def _session_factory():
 
 async def _refresh_async() -> None:
     async with _session_factory()() as session:
-        await run_shopee_refresh_cycle(session, auth_for_app=shopee_grants.env_auth_for_app)
+        await run_shopee_refresh_cycle(session, auth_for_app=shopee_connect.env_auth_for_app)
         await session.commit()
 
 
