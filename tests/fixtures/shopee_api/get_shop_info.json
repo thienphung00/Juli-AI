@@ -1,0 +1,11 @@
+{
+  "_comment": "Shape of GET /api/v2/shop/get_shop_info (SAPI-V0, 2026-12-18): the grant's auth_time / expire_time; fake values",
+  "shop_name": "FAKE SHOP",
+  "region": "VN",
+  "status": "NORMAL",
+  "auth_time": 1700000000,
+  "expire_time": 1731536000,
+  "request_id": "fake0000000000000000000000000003",
+  "error": "",
+  "message": ""
+}
