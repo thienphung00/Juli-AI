@@ -121,10 +121,12 @@ class RefreshSummary:
     refreshed: int = 0
 
 
-async def refresh_one(factory: SessionFactory, shop_id: uuid.UUID, reason: str) -> dict[str, int]:
+async def refresh_one(
+    factory: SessionFactory, shop_id: uuid.UUID, reason: str, *, now: datetime | None = None
+) -> dict[str, int]:
     async with factory() as session:
         async with with_shop_scope(session, shop_id):
-            counts = await refresh_shop(session, shop_id)
+            counts = await refresh_shop(session, shop_id, now=now)
             data_version.bump_after_commit(session, shop_id)
             await _step("commit", session.commit())
     # B8 A9: the worker's loop ends with this call, so it warms inline (bounded by the process

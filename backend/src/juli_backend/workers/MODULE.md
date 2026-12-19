@@ -8,16 +8,19 @@ Background workers: Celery task execution, scheduled polling sync.
 
 Ingest (`services/ingest`) commits a post and emits `shop.ingested`
 (`services/ingest/events.py`, dispatched after the outermost commit); it rebuilds nothing
-inline. `tasks/shop_chain.py` coalesces the events per (shop, platform) in Redis (one armed
-chain per shop, `SET NX EX`; later events queue and re-arm the chain when it ends) and runs
+inline. `tasks/shop_chain.py` coalesces the events per (shop, platform) in Redis (one shop lock, `SET NX EX` 1 h, renewed by
+every step of a live chain; later events queue and re-arm the chain when it ends) and runs
 `shop_chain.STEPS` as one Celery chain: facts -> gold -> windows -> data_check -> signals ->
 cards -> measurement -> record. A failed step stops that shop's chain only (logged
-`shop_chain_step_failed`, type only). `record` writes a `system_shop_chain` Ops audit row.
-Beat `shop-chain-catchup` (19:00 UTC = 02:00 GMT+7) runs the full chain, with the 14-day /
-90-day gold window, for every shop with no run row since the start of the previous VN day,
-the gold step only (keyword roles + outdated days, TikTok A-34 re-read) for the others, and
-starts the history extension and product fanout. `shop_chain.OFF_BEAT_JOBS` lists the tasks
-the chain replaced on the beat; they stay registered for a manual run. The 07:00 stock alert
+`shop_chain_step_failed`, type only); a KPI refusal in `windows` is an answer, not a failure.
+Every step lands its read-cache bumps. `record` writes one `system_shop_chain` Ops audit row per
+run. Beat `shop-chain-catchup` (19:00 UTC = 02:00 GMT+7) runs the full chain, with the whole
+14-day / 90-day gold window, for EVERY active shop, through the same shop lock (a shop with a
+running chain gets its catch-up right after it), and its first step takes the events a lost
+chain left queued; then it starts the history extension and product fanout. The Connector's
+daily-run tick and the sample-shop load hand the shop's chain an event instead of calling a
+job. `shop_chain.OFF_BEAT_JOBS` lists the tasks the chain replaced on the beat; they stay
+registered for a manual run. The 07:00 stock alert
 and the TikTok card lifecycle tick keep their own beats for now.
 
 ## Retired: the reference-shop KPI beats (fast track P61-D, owner D72.5, 2026-10-21)

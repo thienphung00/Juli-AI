@@ -307,7 +307,7 @@ async def _sale_calendar_days(session: Any) -> list[uuid.UUID]:
 
 async def _chain_catchup(session: Any) -> list[uuid.UUID]:
     """The shop chain's nightly catch-up (batch 1217 ETL-R2): one entry per shop its plan
-    covers (the Ops shop list; the run rows are read as juli_ops)."""
+    covers (the Ops shop list: every active shop)."""
     from datetime import UTC, datetime
 
     from juli_backend.workers import shop_chain

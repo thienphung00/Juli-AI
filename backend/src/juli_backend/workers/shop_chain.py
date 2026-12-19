@@ -6,8 +6,8 @@ catch-up (02:00 VN). A step never runs before the step it reads:
 1. ``facts``: the stock read (``facts.stock_history``) from the post's raw rows, the execution
    verification of what was read back (Contract C), the Connector readers a read unblocks;
 2. ``gold``: the gold rebuild (layer-4 ``*_metrics_daily``) of the days the posts changed
-   (``materialize.after_ingest``, which bumps the read cache); the catch-up rebuilds the shop's
-   window (14 days Shopee, 90 days TikTok with the A-34 re-read) or only its outdated days;
+   (``materialize.after_ingest``, which bumps the read cache); the catch-up also rebuilds the
+   shop's whole window (14 days Shopee, 90 days TikTok with the A-34 re-read), every night;
 3. ``windows``: windows and baselines (the Shopee KPI forecast of a contract shop);
 4. ``data_check``: the freshness check (read-only; the Ops mail stays its own beat);
 5. ``signals``: the Shopee recommendation refresh (stale cards re-run on the new gold);
@@ -19,8 +19,12 @@ catch-up (02:00 VN). A step never runs before the step it reads:
 Each step is its own Celery task (``workers/tasks/shop_chain.py``) and receives the run context
 the previous step returned; a step that raises ends that shop's chain (Celery runs a link only
 after its parent succeeded) and logs ``type at <frames>``; no other shop's chain is touched. A
-post that changed no stored value runs ``facts`` only. Every step writes by upsert or behind its
-own once-per-day key, so a second run for the same shop-day writes nothing twice.
+post that changed no stored value runs ``facts`` only. Run one after another, a step run twice for
+the same shop-day writes no second row: gold upserts its days; windows asks the KPI job's own
+"landed / unchanged" guards first; the cards run once per cycle; the proposal results and impact
+readings are written only when their data advanced; ``record`` writes one row per run id. Two
+runs of one shop never overlap: the event chains and the catch-up share the shop's lock
+(``workers/tasks/shop_chain.py``). Every step ends by landing its read-cache bumps.
 """
 
 from __future__ import annotations
@@ -57,11 +61,10 @@ STEPS: tuple[str, ...] = (
     "measurement",
     "record",
 )
-#: the catch-up of a shop that already ran today: its outdated days only, no run row
-LIGHT_STEPS: tuple[str, ...] = ("gold",)
 MODE_EVENT = "event"
+#: the nightly run of every active shop: its stranded events, then the full chain with the whole
+#: gold window (the safety net for a lost event or a failed chain)
 MODE_CATCHUP = "catchup"
-MODE_LIGHT = "catchup_light"
 RUN_ACTION = "system_shop_chain"
 #: Registered tasks ETL-R2 took off the beat: their work runs as a chain step (KPI windows, reco
 #: refresh, daily cards, impact reader), in the catch-up's gold step (both layer-4 rebuilds) or
@@ -93,10 +96,6 @@ def vn_today(now: datetime) -> date:
 
 def _naive(moment: datetime) -> datetime:
     return moment.astimezone(UTC).replace(tzinfo=None) if moment.tzinfo else moment
-
-
-def steps_for(mode: str) -> tuple[str, ...]:
-    return LIGHT_STEPS if mode == MODE_LIGHT else STEPS
 
 
 def new_context(
@@ -240,40 +239,33 @@ async def _gold(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> 
     from juli_backend.services.kpi_cache import data_version
 
     shop_id = _shop(ctx)
-    if ctx["mode"] == MODE_EVENT:
+    if ctx.get("events"):
         async with factory() as session:
             async with with_shop_scope(session, shop_id):
                 await apply_gold(session, shop_id, _events(ctx))
                 await session.commit()
-    elif ctx["platform"] == SHOPEE:
-        await _shopee_catchup_gold(factory, shop_id, full=ctx["mode"] == MODE_CATCHUP, now=now)
-    else:
-        from juli_backend.workers.tasks.shop_ingestion import layer4_rebuild_one
+    if ctx["mode"] == MODE_CATCHUP:
+        if ctx["platform"] == SHOPEE:
+            await _shopee_catchup_gold(factory, shop_id, now=now)
+        else:
+            from juli_backend.workers.tasks.shop_ingestion import layer4_rebuild_one
 
-        await layer4_rebuild_one(factory, shop_id, full=ctx["mode"] == MODE_CATCHUP, now=now)
+            await layer4_rebuild_one(factory, shop_id, full=True, now=now)
     await data_version.flush_pending()
 
 
 async def _shopee_catchup_gold(
-    factory: SessionFactory, shop_id: uuid.UUID, *, full: bool, now: datetime
+    factory: SessionFactory, shop_id: uuid.UUID, *, now: datetime
 ) -> None:
     """The keyword roles a seed is missing (every night, every shop: no post needed), then the
-    shop's 14-day window (``full``) or its outdated days only."""
-    from juli_backend.services.kpi_cache import data_version
+    shop's whole 14-day window (a day whose event was lost is rebuilt here)."""
     from juli_backend.services.shop_keywords import roles
-    from juli_backend.services.shopee_analytics import materialize, nightly
+    from juli_backend.services.shopee_analytics import nightly
 
     async with factory() as session:
         async with with_shop_scope(session, shop_id):
             await roles.assign_missing(session, shop_id, SHOPEE, now=_naive(now))
             await session.commit()
-    if not full:
-        async with factory() as session:
-            async with with_shop_scope(session, shop_id):
-                await materialize.rebuild_outdated(session, shop_id)
-                data_version.bump_after_commit(session, shop_id)
-                await session.commit()
-        return
 
     async def just_this_shop(_session: Any) -> list[uuid.UUID]:
         return [shop_id]
@@ -298,13 +290,13 @@ async def _windows(factory: SessionFactory, ctx: dict[str, Any], now: datetime) 
     async with factory() as session:
         if shop_id not in await shopee_kpi_daily.contract_shop_ids(session):
             return
-        if not await shopee_kpi_daily.landed_since_last_run(session, shop_id):
-            return
-        if await shopee_kpi_daily.inputs_unchanged(session, shop_id):
-            return
-        try:
+        try:  # a refusal (no contract / metrics / measure start, bad terms) is an answer
+            if not await shopee_kpi_daily.landed_since_last_run(session, shop_id):
+                return
+            if await shopee_kpi_daily.inputs_unchanged(session, shop_id):
+                return
             await job.run_shop_kpi(session, shop_id, now=_naive(now))
-        except shopee_kpi_daily.REFUSALS as exc:  # a refusal is an answer, not a failure
+        except shopee_kpi_daily.REFUSALS as exc:  # never a stop: signals, cards ... still run
             logger.info(
                 "shop_chain_kpi_refused",
                 extra={"shop_id": str(shop_id), "reason": type(exc).__name__},
@@ -338,7 +330,7 @@ async def _signals(factory: SessionFactory, ctx: dict[str, Any], now: datetime) 
         return
     from juli_backend.services.shopee_reco_refresh import refresh_one
 
-    await refresh_one(factory, _shop(ctx), "shop_chain")
+    await refresh_one(factory, _shop(ctx), "shop_chain", now=_naive(now))
 
 
 async def _cards(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
@@ -403,6 +395,8 @@ async def _record(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -
     shop_id = _shop(ctx)
     ctx["steps"]["record"] = _naive(now).isoformat()
     async with factory() as session:
+        if await _run_recorded(session, shop_id, ctx["run_id"]):
+            return  # a retried record step: the run already has its row
         await audit.record(
             session,
             audit.SYSTEM_ACTOR,
@@ -419,6 +413,23 @@ async def _record(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -
         await session.commit()
     if ctx["platform"] == SHOPEE:
         await _ops_summary(factory, shop_id)
+
+
+async def _run_recorded(session: AsyncSession, shop_id: uuid.UUID, run_id: str) -> bool:
+    from juli_backend.models.ops import OpsAuditLog
+    from juli_backend.services.ops.access import ops_role
+
+    async with ops_role(session):
+        found = await session.scalar(
+            select(OpsAuditLog.id)
+            .where(
+                OpsAuditLog.shop_id == shop_id,
+                OpsAuditLog.action == RUN_ACTION,
+                OpsAuditLog.after["run_id"].as_string() == run_id,
+            )
+            .limit(1)
+        )
+    return found is not None
 
 
 async def _ops_summary(factory: SessionFactory, shop_id: uuid.UUID) -> None:
@@ -461,10 +472,13 @@ async def run_step(
     passes through. Raises what the step raised, after logging its type and frames only."""
     if ctx.get("skip"):
         return ctx
+    from juli_backend.services.kpi_cache import data_version
+
     moment = now or datetime.now(UTC)
     fns = step_fns or STEP_FNS
     try:
         await fns[name](factory, ctx, moment)
+        await data_version.flush_pending()  # land this step's cache bumps before it ends
     except Exception as exc:  # type + frames only: a message can carry client values
         logger.error(
             "shop_chain_step_failed %s",
@@ -490,7 +504,7 @@ async def run_inline(
     step_fns: dict[str, StepFn] | None = None,
 ) -> dict[str, Any]:
     """The chain's steps in order in this process (the order the Celery chain runs them)."""
-    for name in steps_for(ctx["mode"]):
+    for name in STEPS:
         ctx = await run_step(
             name, factory, ctx, now=now_fn() if now_fn else None, step_fns=step_fns
         )
@@ -512,38 +526,18 @@ async def chain_shops(session: AsyncSession) -> list[tuple[uuid.UUID, str]]:
     )
 
 
-async def shops_run_on(session: AsyncSession, day: date) -> set[uuid.UUID]:
-    """The shops with a finished chain run (its record row) on the VN day ``day``."""
-    from juli_backend.models.ops import OpsAuditLog
-    from juli_backend.services.ops.access import ops_role
-
-    since = datetime.combine(day, datetime.min.time()) - _VN
-    async with ops_role(session):
-        rows = await session.execute(
-            select(OpsAuditLog.shop_id).where(
-                OpsAuditLog.action == RUN_ACTION, OpsAuditLog.at >= since
-            )
-        )
-    return {shop for (shop,) in rows if shop is not None}
-
-
 async def catchup_plan(session: AsyncSession, *, now: datetime) -> list[tuple[uuid.UUID, str, str]]:
-    """``(shop, platform, mode)`` for the nightly catch-up: the full chain for a shop with no run
-    on the VN day that just ended or today, the outdated days only for the others."""
-    today = vn_today(now)
-    ran = await shops_run_on(session, today - timedelta(days=1))
-    return [
-        (shop, platform, MODE_LIGHT if shop in ran else MODE_CATCHUP)
-        for shop, platform in await chain_shops(session)
-    ]
+    """``(shop, platform, mode)`` for the nightly catch-up: the full chain, with the whole gold
+    window, for EVERY active shop, whether or not it ran in the day (few shops; a run in the day
+    proves nothing about an event lost after it). ``now`` is the catch-up's time (kept for the
+    callers' signature)."""
+    return [(shop, platform, MODE_CATCHUP) for shop, platform in await chain_shops(session)]
 
 
 __all__ = [
     "OFF_BEAT_JOBS",
-    "LIGHT_STEPS",
     "MODE_CATCHUP",
     "MODE_EVENT",
-    "MODE_LIGHT",
     "RUN_ACTION",
     "STEPS",
     "STEP_FNS",
@@ -555,7 +549,5 @@ __all__ = [
     "new_context",
     "run_inline",
     "run_step",
-    "shops_run_on",
-    "steps_for",
     "vn_today",
 ]

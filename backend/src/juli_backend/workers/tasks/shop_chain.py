@@ -1,15 +1,18 @@
 """Celery tasks of the per-shop job chain (ETL-R2; the steps are ``workers/shop_chain.py``).
 
 * ``juli_backend.shop_ingested``: the ``shop.ingested`` events of one commit. Per shop and
-  platform the events are queued in Redis and ONE chain is started when none is pending
-  (``SET NX`` on the shop's armed key); a chain already pending takes them in its ``facts`` step.
-  When the chain ends (or a step fails) the key is released, and a chain is started again if events
-  arrived meanwhile. Without Redis each commit starts its own chain with its events.
+  platform the events are queued in Redis and ONE chain is started when none holds the shop's
+  lock (``SET NX`` on its armed key, 1 h TTL, renewed by every step of a live chain); a chain
+  already running takes them in its next ``facts`` step. When the chain ends (or a step fails)
+  the lock is released, and a chain is started again if events or a catch-up arrived meanwhile.
+  A lock left by a killed worker expires within the hour. Without Redis each commit starts its
+  own chain with its events.
 * ``juli_backend.shop_chain_step``: one step; it receives the run context the previous step
   returned (Celery passes a parent's result to its link, and runs the link only on success: a
   failed step ends that shop's chain and no other).
-* ``juli_backend.shop_chain_catchup`` (beat, 19:00 UTC = 02:00 VN): the full chain for every
-  shop with no chain run the day before, the outdated days for the others, and the history
+* ``juli_backend.shop_chain_catchup`` (beat, 19:00 UTC = 02:00 VN): the full chain with the
+  whole gold window for EVERY active shop, through the same lock (a shop with a running chain
+  gets its catch-up right after it), taking the shop's stranded events; then the history
   extensions (``shop_history_extend``, ``product_history_fanout``).
 
 Importing this module registers the dispatcher of ``services/ingest/events.py``: the worker
@@ -39,8 +42,10 @@ logger = logging.getLogger(__name__)
 SHOP_INGESTED_TASK = "juli_backend.shop_ingested"
 SHOP_CHAIN_STEP_TASK = "juli_backend.shop_chain_step"
 CATCHUP_TASK = "juli_backend.shop_chain_catchup"
-#: an armed key outlives any chain run (a lost release frees the shop after this)
-ARMED_TTL_SECONDS = 3 * 3600
+#: the shop's lock; every step of a live chain renews it, so only a dead chain's lock expires
+ARMED_TTL_SECONDS = 3600
+#: a catch-up asked while the shop was locked waits this long for the running chain's release
+CATCHUP_TTL_SECONDS = 20 * 3600
 STEP_TIMEOUT_SECONDS = 3300.0
 
 
@@ -50,6 +55,10 @@ def pending_key(shop_id: str, platform: str) -> str:
 
 def armed_key(shop_id: str, platform: str) -> str:
     return f"shop_chain:armed:{shop_id}:{platform}"
+
+
+def catchup_key(shop_id: str, platform: str) -> str:
+    return f"shop_chain:catchup:{shop_id}:{platform}"
 
 
 def _redis() -> Any:
@@ -96,8 +105,7 @@ _register_hooks()
 
 
 def build_chain(ctx: dict[str, Any]) -> Any:
-    names = shop_chain.steps_for(ctx["mode"])
-    first, rest = names[0], names[1:]
+    first, rest = shop_chain.STEPS[0], shop_chain.STEPS[1:]
     return chain(
         shop_chain_step.s(ctx, step=first), *(shop_chain_step.s(step=name) for name in rest)
     )
@@ -108,29 +116,43 @@ def start_chain(ctx: dict[str, Any]) -> None:
 
 
 def start_or_queue(
-    shop_id: str, platform: str, payload: list[dict[str, Any]], *, client: Any = None
+    shop_id: str,
+    platform: str,
+    payload: list[dict[str, Any]],
+    *,
+    client: Any = None,
+    catchup: bool = False,
 ) -> str:
-    """Queue the events; start the shop's chain unless one is pending. Returns what happened."""
+    """Queue the events (or the catch-up); start the shop's chain unless one holds its lock.
+    Returns what happened. The chain started is a catch-up when one was asked."""
     client = client if client is not None else _redis()
     if client is None or isinstance(client, _NoRedis):
         start_chain(
             shop_chain.new_context(
-                shop_id, platform, events=[events.ShopIngested.from_json(e) for e in payload]
+                shop_id,
+                platform,
+                mode=shop_chain.MODE_CATCHUP if catchup else shop_chain.MODE_EVENT,
+                events=[events.ShopIngested.from_json(e) for e in payload],
             )
         )
         return "started_direct"
     try:
         if payload:
             client.rpush(pending_key(shop_id, platform), *(json.dumps(e) for e in payload))
+        if catchup:
+            client.set(catchup_key(shop_id, platform), "1", ex=CATCHUP_TTL_SECONDS)
         armed = client.set(armed_key(shop_id, platform), "1", nx=True, ex=ARMED_TTL_SECONDS)
+        mode = shop_chain.MODE_EVENT
+        if armed and client.delete(catchup_key(shop_id, platform)):
+            mode = shop_chain.MODE_CATCHUP
     except RedisError as exc:
         logger.warning(
             "shop_chain_redis_unavailable",
             extra={"shop_id": shop_id, "error_type": type(exc).__name__},
         )
-        return start_or_queue(shop_id, platform, payload, client=_NoRedis())
+        return start_or_queue(shop_id, platform, payload, client=_NoRedis(), catchup=catchup)
     if armed:
-        start_chain(shop_chain.new_context(shop_id, platform))
+        start_chain(shop_chain.new_context(shop_id, platform, mode=mode))
         return "started"
     return "queued"
 
@@ -151,17 +173,32 @@ def drain(shop_id: str, platform: str, *, client: Any = None) -> list[dict[str, 
     return [json.loads(item) for item in raw]
 
 
-def release(ctx: dict[str, Any], *, client: Any = None) -> None:
-    """Free the shop for its next chain; start one when events arrived during this run."""
-    if ctx.get("mode") != shop_chain.MODE_EVENT:
-        return
+def renew(ctx: dict[str, Any], *, client: Any = None) -> None:
+    """Keep the lock of this live chain (a step can run close to an hour)."""
     client = client if client is not None else _redis()
-    if client is None:
+    if client is None or isinstance(client, _NoRedis):
+        return
+    try:
+        client.expire(armed_key(ctx["shop_id"], ctx["platform"]), ARMED_TTL_SECONDS)
+    except RedisError as exc:  # the lock may lapse; the next post re-arms the shop
+        logger.warning(
+            "shop_chain_renew_failed",
+            extra={"shop_id": ctx["shop_id"], "error_type": type(exc).__name__},
+        )
+
+
+def release(ctx: dict[str, Any], *, client: Any = None) -> None:
+    """Free the shop for its next chain; start one when events or a catch-up arrived during this
+    run."""
+    client = client if client is not None else _redis()
+    if client is None or isinstance(client, _NoRedis):
         return
     shop_id, platform = ctx["shop_id"], ctx["platform"]
     try:
         client.delete(armed_key(shop_id, platform))
-        if client.llen(pending_key(shop_id, platform)):
+        if client.llen(pending_key(shop_id, platform)) or client.exists(
+            catchup_key(shop_id, platform)
+        ):
             start_or_queue(shop_id, platform, [], client=client)
     except RedisError as exc:  # the TTL frees the key; the catch-up repairs the shop
         logger.warning(
@@ -185,11 +222,13 @@ def shop_ingested(payload: list[dict[str, Any]]) -> dict[str, int]:
 
 
 def run_step_sync(step: str, ctx: dict[str, Any], *, client: Any = None) -> dict[str, Any]:
-    """One step in this worker: the ``facts`` step of an event run first takes the queued
-    events; a failing step releases the shop and re-raises (the chain ends there)."""
-    names = shop_chain.steps_for(ctx["mode"])
+    """One step in this worker: it renews the shop's lock; the ``facts`` step first takes the
+    queued events (a catch-up takes the ones a lost chain left); a failing step releases the
+    shop and re-raises (the chain ends there)."""
+    names = shop_chain.STEPS
     try:
-        if step == names[0] and ctx["mode"] == shop_chain.MODE_EVENT:
+        renew(ctx, client=client)
+        if step == names[0]:
             ctx["events"] = list(ctx.get("events", ())) + drain(
                 ctx["shop_id"], ctx["platform"], client=client
             )
@@ -224,9 +263,8 @@ def shop_chain_catchup() -> dict[str, int]:
 
     plan = asyncio.run(_catchup(datetime.now(UTC)))
     counts: dict[str, int] = defaultdict(int)
-    for shop_id, platform, mode in plan:
-        start_chain(shop_chain.new_context(shop_id, platform, mode=mode))
-        counts[mode] += 1
+    for shop_id, platform, _mode in plan:  # through the lock: never beside a running chain
+        counts[start_or_queue(str(shop_id), platform, [], catchup=True)] += 1
     shop_history_extend.delay()
     product_history_fanout.delay()
     logger.info("shop_chain_catchup", extra=dict(counts))
@@ -239,10 +277,12 @@ __all__ = [
     "SHOP_INGESTED_TASK",
     "armed_key",
     "build_chain",
+    "catchup_key",
     "dispatch",
     "drain",
     "pending_key",
     "release",
+    "renew",
     "run_step_sync",
     "shop_chain_catchup",
     "shop_chain_step",
