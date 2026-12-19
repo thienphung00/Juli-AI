@@ -19,6 +19,7 @@ from juli_backend.services.shop_inputs.versions import (
     write_versions,
 )
 from juli_backend.services.shopee_analytics.catalog import ItemInfo, Variation
+from juli_backend.services.shopee_analytics.engine import resolve_costs, to_shop_lines
 from juli_backend.services.shopee_analytics.loaders import RULE_KEYS_READ
 from juli_backend.services.shopee_analytics.rules_view import ProfitRules, RuleRow, read_rules
 from juli_backend.services.shopee_builder import variations as var
@@ -27,6 +28,7 @@ from juli_backend.services.shopee_recommendations.unit_cost import unit_cost
 from tests.support.api import authenticated_client
 from tests.support.builders import make_tenant
 from tests.support.postgres import database_url, requires_postgres
+from tests.unit.test_ops_pack_unknown import SHARED, _raw
 
 INFO = ItemInfo(
     "3001",
@@ -192,3 +194,24 @@ async def test_the_cost_editor_save_works_as_the_runtime_role_under_row_level_se
                 await outer.rollback()
     finally:
         await engine.dispose()
+
+
+# ------------------------------------------- a cost on a still pack-unknown line is not "real"
+
+
+def test_a_cost_on_a_pack_unknown_line_stays_assumed_and_a_known_pack_makes_it_real():
+    """Saved at factor 1 on a line whose pack is unknown, a cost would count a 30-pack once and
+    read as a known cost: the line stays ASSUMED (so the R1 gate and the known-cost share keep
+    working) until the seller states the pack."""
+    lines = to_shop_lines([_raw()], SHARED)
+    assert lines[0].pack_source == "unknown"
+    key = lines[0].cost_key
+    unknown = resolve_costs(lines, ProfitRules(sku_cost={"G1-A": D(1_647)}))
+    assert not unknown.cogs_is_real(key)
+    assert unknown.by_key[key].cogs == D(33_000)  # the 1/3 fallback, as with no cost at all
+    scope = lines[0].scope
+    stated = to_shop_lines([_raw()], SHARED, ProfitRules(pack_count={scope: 30}))
+    assert stated[0].pack_source == "set"
+    known = resolve_costs(stated, ProfitRules(sku_cost={"G1-A": D(1_647)}, pack_count={scope: 30}))
+    assert known.cogs_is_real(stated[0].cost_key)
+    assert known.by_key[stated[0].cost_key].cogs == D(1_647) * 30
