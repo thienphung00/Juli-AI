@@ -200,7 +200,7 @@ paths = [
   "backend/src/juli_backend/services/tiktok_cards/**",
   "backend/src/juli_backend/services/ingest/tiktok_*.py",
   "backend/src/juli_backend/integrations/**",
-  "backend/src/juli_backend/api/routes/{auth_tiktok,auth_tiktok_business_account_holder,auth_tiktok_business_advertiser,debug_tiktok,tiktok_sync_status}.py",
+  "backend/src/juli_backend/api/routes/{auth_tiktok,auth_tiktok_business_account_holder,auth_tiktok_business_advertiser,debug_tiktok,tiktok_sync_status,tiktok_ads}.py",
   "backend/src/juli_backend/repositories/{tiktok_credentials,tiktok_business}.py",
   "backend/src/juli_backend/models/tiktok_business.py",
   "packages/tiktok-events/**",
@@ -208,7 +208,7 @@ paths = [
   "docs/integrations/tiktok_platform/**",
   "scripts/tiktok_corpora_catalog/**",
   "infra/apiwatch/**",
-  "backend/src/juli_backend/workers/tasks/{credential_refresh_beat,tiktok_order_ref_rekey,tiktok_card_lifecycle}.py",
+  "backend/src/juli_backend/workers/tasks/{credential_refresh_beat,tiktok_order_ref_rekey,tiktok_card_lifecycle,tiktok_ads_daily}.py",
   "docs/runbooks/{tiktok-pixel-runbook,apiwatch,app-review-runbook}.md",
   ".github/workflows/apiwatch.yml",
 ]

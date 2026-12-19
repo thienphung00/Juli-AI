@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import type { AuthSession } from "../lib/supabase-auth";
 import { storeActiveShop } from "../lib/shop-session";
+import { TikTokAdsConnectButton } from "./tiktok-ads-connect-button";
 import { ACTIONS_DESTINATION_LABEL } from "../lib/destination-copy";
 import { decodeJwtPayload } from "../lib/supabase-auth";
 import { ShopsFetchError, fetchShops, type Shop } from "../lib/shops-client";
@@ -340,6 +341,15 @@ function ConnectShopReady({
       <Link className="juli-btn juli-btn--primary juli-btn--default" href="/decisions">
         Đi tới {ACTIONS_DESTINATION_LABEL}
       </Link>
+
+      {/* R0-tiktok-ads: the TikTok ad account of the shop the seller works on. */}
+      {selectedShop?.tiktok_shop_id && (
+        <TikTokAdsConnectButton
+          accessToken={accessToken}
+          navigate={navigate}
+          shopId={selectedShop.id}
+        />
+      )}
 
       {/* A seller can own more than one shop; connecting another is the same
           handshake, so the same control is offered rather than a second path. */}

@@ -33,7 +33,6 @@ ALLOWED_CALL_SITES = {
     "repositories/identity.py",  # #1906: UsersRepo._provision_first_sighting, same-scope insert
     "services/tiktok/app_review_store.py",
     "services/tiktok/business_account_holder_store.py",
-    "services/tiktok/advertiser_oauth_store.py",
     "services/tiktok/oauth.py",
 }
 

@@ -42,6 +42,11 @@ select,button{font:14px system-ui;padding:8px 10px;border:1px solid var(--line);
 .tw{max-height:640px;overflow:auto;border:1px solid var(--line)}
 details summary{cursor:pointer;color:var(--mute);font-size:13px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.tree details{margin:0}.tree summary{color:var(--ink);font-size:14px;padding:2px 0}
+.tree .repo>summary{font-size:16px}.tree details details,.tree .files{margin-left:18px}
+.tree .files{list-style:none;padding:0;margin-top:0;margin-bottom:0;font:12.5px ui-monospace,Menlo,monospace}
+.tree .n{color:var(--mute);font-size:12px}.tag.r,.nomod,.bad-dir>summary b{color:var(--acc)}.tag.r{border-color:var(--acc);font-weight:600}
+.nomod{font-weight:600}
 .ok{color:light-dark(#1d7a46,#4cc38a)}.bad{color:var(--acc);font-weight:600}
 @media(max-width:600px){table{font-size:12.5px}}
 </style>
@@ -53,13 +58,14 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px}
 <div class="figs" id="figs"></div>
 </div></header>
 <main>
-<nav class="scroll" aria-label="Sections"><a href="#system">System</a><a href="#modules">Backend modules</a><a href="#tabs">Tabs → routes → tables</a><a href="#routes">Routes</a><a href="#tables">Tables</a><a href="#services">Services</a><a href="#jobs">Jobs</a><a href="#stack">Tech stack</a><a href="#checks">Checks</a><a href="#how">How it's built</a></nav>
+<nav class="scroll" aria-label="Sections"><a href="#system">System</a><!--TREELINK--><a href="#modules">Backend modules</a><a href="#tabs">Tabs → routes → tables</a><a href="#routes">Routes</a><a href="#tables">Tables</a><a href="#services">Services</a><a href="#jobs">Jobs</a><a href="#stack">Tech stack</a><a href="#checks">Checks</a><a href="#how">How it's built</a></nav>
 
 <h2 id="system">System: four repos and what connects them</h2>
 <p class="note">Box height follows the number of files. Modules come from the module map; the repo each file will move to comes from <code>architecture.toml</code>.</p>
 <figure><div class="scroll"><svg id="sys" role="img" aria-label="Four repos with their modules and the calls between them"></svg></div>
 <figcaption>Arrows count the backend routes each client calls, found by static search of the client code.</figcaption></figure>
 
+<!--TREE-->
 <h2 id="modules">Backend modules and how they depend on each other</h2>
 <p class="note">Each line is service-to-service imports between two modules; thicker means more import statements. Hover a module to see only its links.</p>
 <figure><div class="scroll"><svg id="graph" role="img" aria-label="Backend module dependency graph"></svg></div>

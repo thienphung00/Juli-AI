@@ -299,6 +299,15 @@ ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
 
 # job name -> why it is not run here (each reason names what covers it instead, if anything)
 EXEMPT: dict[str, str] = {
+    "juli_backend.tiktok_ads_daily": (
+        "R0-tiktok-ads: every step after the shop list calls the TikTok Business API (no live "
+        "call in tests); the list, reads and writes run in with_shop_scope per shop "
+        "(test_r0_tiktok_ads_daily.py, tests/integration/test_r0_tiktok_ads_daily_db.py)"
+    ),
+    "juli_backend.tiktok_ads_backfill": (
+        "R0-tiktok-ads: per-shop task given its shop id by the advertiser OAuth callback; "
+        "vendor-bound like the daily job above"
+    ),
     "juli_backend.cdp_batch_staggered_reconcile": (
         "flag CDP_BATCH_STAGGERED_RECONCILE_ENABLED defaults off; works only an env allowlist "
         "of shop ids, no fleet enumeration"
