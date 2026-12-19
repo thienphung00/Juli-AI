@@ -231,6 +231,34 @@ def test_giá_vốn_falls_back_to_a_third_of_list_and_an_imported_cost_wins():
     assert only_product.by_key["G1"].cogs == D(10_000)  # SKU rule absent: the product's applies
 
 
+def test_a_later_zero_price_add_on_line_does_not_zero_the_assumed_cost_of_a_sale():
+    # FIX-cost-third-skip-zero: a SKU with no imported cost sells once, then rides along as a
+    # 0-price add-on on later days. The window's 1/3 cost of the sale is its own day's.
+    catalog = build_catalog([RawItem("11", "", "Găng", None, "G1", None)])
+    add_on = dict(original_price=D(0), deal_price=D(0), promo_kind="add_on")
+    raws = [
+        _raw(1, ordered_at=datetime(2026, 10, 3, 10), paid_at=datetime(2026, 10, 3, 10)),
+        _raw(2, ordered_at=datetime(2026, 10, 5, 10), paid_at=datetime(2026, 10, 5, 10), **add_on),
+        _raw(3, ordered_at=datetime(2026, 10, 6, 10), paid_at=datetime(2026, 10, 6, 10), **add_on),
+    ]
+
+    def contribution(rs: list[RawLine]) -> Decimal:
+        lines = to_shop_lines(rs, catalog)
+        costs = resolve_costs(lines, read_rules([]))
+        pairs = profit_pairs(
+            lines, costs, build_fee_context([sl.product_id for sl in lines], catalog)
+        )
+        return sum((pb.contribution or D(0) for _, pb in pairs), D(0))
+
+    window = to_shop_lines(raws, catalog)
+    costs = resolve_costs(window, read_rules([]))
+    assert costs.by_key["G1"].cogs == D(33_000) and costs.list_price["G1"] == D(99_000)
+    assert contribution(raws) == sum((contribution([r]) for r in raws), D(0))
+    # a key with nothing but 0-price lines keeps its newest line: cost 0, as before
+    only_add_ons = resolve_costs(to_shop_lines(raws[1:], catalog), read_rules([]))
+    assert only_add_ons.by_key["G1"].cogs == 0
+
+
 def test_coverage_splits_the_profit_base_by_where_the_cost_came_from():
     catalog = build_catalog(
         [RawItem("11", "", "Găng", None, "G1", None), RawItem("22", "", "Nước", None, "N1", None)]

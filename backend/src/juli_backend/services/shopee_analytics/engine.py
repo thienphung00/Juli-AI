@@ -391,13 +391,25 @@ def _unit_cost(
     )
 
 
+def _newer_list_price(sl: ShopLine, prev: ShopLine) -> bool:
+    """``sl`` replaces ``prev`` as the key's list-price line: a priced line beats a 0-price one,
+    then the newer order day wins (ties: the later line)."""
+    priced, prev_priced = sl.line.original_price > 0, prev.line.original_price > 0
+    if priced != prev_priced:
+        return priced
+    return sl.ordered_on >= prev.ordered_on
+
+
 def resolve_costs(lines: Sequence[ShopLine], rules: ProfitRules) -> Costs:
     """One cost per cost key: imported value (x pack, or Σ bill of materials), else 1/3 of the
-    newest list price (assumed)."""
+    newest list price (assumed). A 0-price line (an add-on or gift) states no list price: the
+    newest PRICED line of the key decides, so a window's cost of a sale does not depend on a
+    later free line (the window equals the sum of its days). A key with only 0-price lines keeps
+    its newest line (cost 0)."""
     newest: dict[str, ShopLine] = {}
     for sl in lines:
         prev = newest.get(sl.cost_key)
-        if prev is None or sl.ordered_on >= prev.ordered_on:
+        if prev is None or _newer_list_price(sl, prev):
             newest[sl.cost_key] = sl
     costs = Costs()
     unknown_keys = {sl.cost_key for sl in lines if sl.pack_source == SOURCE_UNKNOWN}
@@ -498,6 +510,21 @@ def build_fee_context(
     return ctx
 
 
+def _line_cost(sl: ShopLine, costs: Costs) -> SkuCost | None:
+    """The cost key's cost for this line. A 0-price line (add-on, gift) of a key whose giá vốn
+    is only ASSUMED (1/3 of a list price) costs 0: the assumption is a share of a price, and the
+    line has none, which is what the line's own day already says when it holds no priced line of
+    the key (the window equals the sum of its days). An imported cost applies to it unchanged."""
+    cost = costs.by_key.get(sl.cost_key)
+    if (
+        cost is not None
+        and sl.line.original_price <= 0
+        and costs.cogs_source.get(sl.cost_key) == SRC_ASSUMED
+    ):
+        return replace(cost, cogs=ZERO)
+    return cost
+
+
 def profit_pairs(
     lines: Sequence[ShopLine], costs: Costs, fees: FeeContext
 ) -> list[tuple[OrderLine, ProfitBreakdown]]:
@@ -520,7 +547,7 @@ def profit_pairs(
             sl.line,
             line_profit(
                 sl.line,
-                costs.by_key.get(sl.cost_key),
+                _line_cost(sl, costs),
                 schedule=fees.schedule(sl.line.product_id),
                 per_order_fees=shares.get(i),
                 vat=sl.vat,
