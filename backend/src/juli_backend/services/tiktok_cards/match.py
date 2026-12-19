@@ -156,11 +156,22 @@ def _naive_utc(value: datetime) -> datetime:
 
 
 def open_card_at(card: ActionCard, at: datetime) -> bool:
-    """The card is on its open execution at ``at``: approved (``approved_at`` set), not closed,
-    and ``at`` is less than :data:`OPEN_CARD_EXPIRY` after the approval."""
-    if card.approved_at is None or plan_module.block(store.meta_of(card)).get("closed_at"):
+    """The card is on its open execution at ``at``: approved (``approved_at`` set), not closed
+    by then (a close dated after ``at`` does not reach back), and ``at`` is less than
+    :data:`OPEN_CARD_EXPIRY` after the approval (the ``overdue`` close of D524 / D526 falls on
+    the same day)."""
+    if card.approved_at is None:
         return False
-    return _naive_utc(at) < _naive_utc(card.approved_at) + OPEN_CARD_EXPIRY
+    moment = _naive_utc(at)
+    closed = plan_module.block(store.meta_of(card)).get("closed_at")
+    if closed:
+        try:
+            closed_at = _naive_utc(datetime.fromisoformat(str(closed)))
+        except ValueError:
+            return False
+        if closed_at <= moment:
+            return False
+    return moment < _naive_utc(card.approved_at) + OPEN_CARD_EXPIRY
 
 
 async def open_execution_runs(
@@ -188,31 +199,64 @@ class OpenRunWrite:
     wanted: dict[str, Any]
 
 
+#: a read dated up to this long outside a run's window still belongs to it (clock skew)
+RUN_WINDOW_SKEW = timedelta(hours=1)
+
+
+def _in_run_window(
+    started: datetime | None, completed: datetime | None, at: datetime | None
+) -> bool:
+    """``at`` falls inside the run's window (its start and completion, each with the skew)."""
+    if at is None:
+        return completed is None
+    moment = _naive_utc(at)
+    if started is not None and moment < _naive_utc(started) - RUN_WINDOW_SKEW:
+        return False
+    return completed is None or moment <= _naive_utc(completed) + RUN_WINDOW_SKEW
+
+
 async def open_run_writes(
-    session: AsyncSession, shop_id: uuid.UUID, tiktok_product_id: str
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    tiktok_product_id: str,
+    *,
+    at: datetime | None = None,
 ) -> list[OpenRunWrite]:
-    """The product's queued or running Juli write runs and the values they send.
+    """The product's Juli write runs that were open at ``at`` and the values they send.
 
     A read can land between the vendor write and the ``run_write_values`` INSERT; the table is
-    append-only, so the read has to be labelled from the run that is still open.
+    append-only, so the read has to be labelled from the run that was open. Open = queued or
+    running, or (F1) already completed but its window (start .. completion, with the clock skew)
+    holds ``at``, the TikTok time of the read: the run finished after the change landed.
     """
     rows = (
         await session.execute(
-            select(WorkflowRun.id, WorkflowRun.action_card_id, ToolExecution.payload_json)
+            select(
+                WorkflowRun.id,
+                WorkflowRun.action_card_id,
+                ToolExecution.payload_json,
+                WorkflowRun.status,
+                WorkflowRun.started_at,
+                WorkflowRun.completed_at,
+            )
             .join(ToolExecution, ToolExecution.workflow_run_id == WorkflowRun.id)
             .join(Product, Product.id == WorkflowRun.product_id)
             .where(
                 WorkflowRun.shop_id == shop_id,
                 Product.shop_id == shop_id,
                 Product.tiktok_product_id == tiktok_product_id,
-                WorkflowRun.status.in_(("queued", "running")),
                 ToolExecution.tool_name.in_(store.CHANGE_TOOLS),
                 ToolExecution.status != store.STATUS_FAILED,
             )
         )
     ).all()
     out: list[OpenRunWrite] = []
-    for run_id, card_id, payload_json in rows:
+    for run_id, card_id, payload_json, status, started, completed in rows:
+        live = str(getattr(status, "value", status)) in ("queued", "running")
+        if not live and not (
+            at is not None and completed is not None and _in_run_window(started, completed, at)
+        ):
+            continue
         try:
             payload = json.loads(payload_json or "{}")
         except json.JSONDecodeError:
@@ -220,6 +264,38 @@ async def open_run_writes(
         if isinstance(payload, Mapping):
             out.append(OpenRunWrite(run_id, card_id, compare.wanted_of(payload)))
     return out
+
+
+async def open_creation(
+    session: AsyncSession, shop_id: uuid.UUID, created: tuple[str, str], *, at: datetime
+) -> tuple[bool, uuid.UUID | None]:
+    """``(True, card id)`` when exactly one Juli creation call of this shop is in flight at ``at``.
+
+    The webhook that reports a new product or discount can arrive before the ledger row of the
+    creation is marked succeeded (the tool reads the new object back first), so
+    :func:`juli_created` finds no id yet. The in-flight claim row (tool of ``created``, not yet
+    succeeded or failed, on a queued or running run, claimed before ``at`` plus the skew) is the
+    evidence. Its payload carries no title to compare, so two open creations are ambiguous and
+    nothing is claimed.
+    """
+    tool, _ = created
+    rows = (
+        await session.execute(
+            select(ToolExecution.id, WorkflowRun.action_card_id, ToolExecution.created_at)
+            .join(WorkflowRun, WorkflowRun.id == ToolExecution.workflow_run_id)
+            .where(
+                ToolExecution.shop_id == shop_id,
+                ToolExecution.tool_name == tool,
+                ToolExecution.status.notin_((store.STATUS_SUCCEEDED, store.STATUS_FAILED)),
+                WorkflowRun.status.in_(("queued", "running")),
+            )
+        )
+    ).all()
+    moment = _naive_utc(at) + RUN_WINDOW_SKEW
+    open_calls = [r for r in rows if r[2] is None or _naive_utc(r[2]) <= moment]
+    if len(open_calls) != 1:
+        return False, None
+    return True, open_calls[0][1]
 
 
 async def _drafted_target(
