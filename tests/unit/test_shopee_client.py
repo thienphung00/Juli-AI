@@ -243,3 +243,33 @@ async def test_no_token_or_key_reaches_logs_or_error_text(caplog):
     for secret in (TOKEN_A, TOKEN_B, KEY):
         assert secret not in text
     assert "shopee_api_call" in caplog.text
+
+
+def test_httpx_request_log_masks_the_token_and_the_sign(caplog):
+    """Rework 3: httpx logs each request URL at INFO, and Shopee carries the access token and
+    the sign in the query. A real httpx request, through the filter the client installs on
+    the ``httpx`` logger, comes out masked; the rest of the URL stays readable."""
+    from juli_backend.integrations.shopee import client as client_module
+
+    client_module.install_httpx_redaction()  # idempotent: the import already installed it
+    httpx_logger = logging.getLogger("httpx")
+    assert sum(isinstance(f, client_module._RedactShopeeQuery) for f in httpx_logger.filters) == 1
+    caplog.set_level(logging.INFO, logger="httpx")
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200))) as http:
+        http.get(
+            "https://sandbox.example.test/api/v2/shop/get_shop_info",
+            params={
+                "partner_id": 1000001,
+                "timestamp": 1700000000,
+                "access_token": "ACC-LEAK-1",
+                "shop_id": 2000002,
+                "sign": "deadbeefSIGN",
+            },
+        )
+    records = [r for r in caplog.records if r.name == "httpx"]
+    assert records, "httpx logged no request: the test proves nothing"
+    line = records[-1].getMessage()
+    assert "ACC-LEAK-1" not in line and "deadbeefSIGN" not in line
+    assert "access_token=***" in line and "sign=***" in line
+    assert "partner_id=1000001" in line and "shop_id=2000002" in line
+    assert "ACC-LEAK-1" not in caplog.text and "deadbeefSIGN" not in caplog.text
