@@ -156,7 +156,7 @@ SLICE_STATES = ("in progress", "ready", "done")
 SUITE_LOCK_STALE_HOURS = 6
 ACTIVE_BATCH = ("building", "ready", "pr-open")
 # the other BATCH_STATUSES: every status that occurs in code and in a real STATE.json is one of
-# these seven, so "not active" is exactly merged/abandoned (no "done"/"closed" batch status exists)
+# these five, so "not active" is exactly merged/abandoned (no "done"/"closed" batch status exists)
 INACTIVE_BATCH = ("merged", "abandoned")
 ITEM_STATUSES = ("todo", "doing", "review", "verified", "waiting", "done")
 ITEM_CLOSED = ("done", "dropped")
