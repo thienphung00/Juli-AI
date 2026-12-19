@@ -307,6 +307,11 @@ def measure_suppressions(repo_root: Path) -> ClassMeasurement:
         source = _read_text(path)
         symbols = _symbol_map(source, path)
         rel = _rel(repo_root, path)
+        # Cheap pre-filter: a file whose text has neither marker word cannot hold a
+        # matching COMMENT token, so tokenizing it would find nothing. The parse above
+        # still ran, so an unparseable file still fails the class (fail closed).
+        if "ignore" not in source and "noqa" not in source:
+            continue
         in_reported_root = rel.split("/", 1)[0] in REPORTED_SUPPRESSION_ROOTS
         try:
             tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
