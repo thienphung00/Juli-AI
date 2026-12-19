@@ -14,7 +14,7 @@ from juli_backend.workers.celery_app import celery_app
 
 #: §6.3 "Kept beats", plus the beats §6.3 does not name (kept unchanged, coordinator 2026-12-19),
 #: plus the two kept until their own item: the TikTok card lifecycle (owner ask, Q7) and the
-#: stock alert's 07:00 send (t2's P2-C-stock-alert-split)
+#: stock alert's 07:00 send: the only sender; its compute is the chain's `alerts` step
 KEPT = {
     # §6.3 kept
     "shop-chain-catchup",
@@ -62,6 +62,15 @@ def _fires_per_day(schedule: crontab) -> int:
 
 def test_the_beat_table_is_exactly_the_kept_beats():
     assert set(celery_app.conf.beat_schedule) == KEPT
+
+
+def test_the_stock_alert_beat_is_the_only_sender_at_07_00_vietnam_time():
+    """A4: the chain computes, this beat sends (00:00 UTC = 07:00 GMT+7); no other beat sends."""
+    entry = celery_app.conf.beat_schedule["stock-alert-daily"]
+    assert entry["task"] == "juli_backend.stock_alert_daily"
+    assert entry["schedule"] == crontab(hour=0, minute=0)
+    senders = [k for k, e in celery_app.conf.beat_schedule.items() if "stock_alert" in e["task"]]
+    assert senders == ["stock-alert-daily"]
 
 
 def test_no_retired_or_chained_job_is_on_the_clock():

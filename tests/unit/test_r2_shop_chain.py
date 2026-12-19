@@ -28,7 +28,17 @@ DAY = date(2026, 11, 18)
 SETTLED = "2026-11-19T23:40:00+00:00"
 NOW = datetime(2026, 11, 21, 0, 0)
 
-ORDER = ("facts", "gold", "windows", "data_check", "signals", "cards", "measurement", "record")
+ORDER = (
+    "facts",
+    "gold",
+    "windows",
+    "data_check",
+    "signals",
+    "cards",
+    "alerts",
+    "measurement",
+    "record",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -115,7 +125,7 @@ async def test_cards_and_measurement_run_after_the_same_runs_gold():
     assert [name for _, name in ran] == list(ORDER)
     times = out["steps"]
     assert times["gold"] < times["windows"] < times["signals"] < times["cards"]
-    assert times["cards"] < times["measurement"] < times["record"]
+    assert times["cards"] < times["alerts"] < times["measurement"] < times["record"]
 
 
 async def test_a_failed_step_stops_that_shop_only(caplog):
