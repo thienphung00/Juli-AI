@@ -13,14 +13,21 @@ integration error classes, so the transient/needs_reauth split is the one produc
 from __future__ import annotations
 
 import inspect
+import logging
 from datetime import timedelta
 
+import httpx
 import pytest
 
 from juli_backend.core.security import shopee_credential_refresh as scr
 from juli_backend.core.security.credential_refresh import RefreshStatus
 from juli_backend.integrations.shopee.auth import ShopeeAuth
-from juli_backend.integrations.shopee.errors import ShopeeApiError, ShopeeBusyError
+from juli_backend.integrations.shopee.errors import (
+    ShopeeApiError,
+    ShopeeAuthError,
+    ShopeeBusyError,
+    error_from_body,
+)
 from juli_backend.repositories._base import utc_now_naive
 from juli_backend.repositories.shopee_credentials import ShopeeCredentialRepo
 from tests.support.builders import make_tenant
@@ -113,11 +120,54 @@ async def test_force_refreshes_a_fresh_grant(session):
 @pytest.mark.asyncio
 async def test_an_invalid_grant_becomes_needs_reauth_and_never_raises(session):
     shop, grant = await _grant(session)
-    refresher = Refresher(error=ShopeeApiError("error_param", "Invalid refresh_token", "r1"))
+    # Shopee's own answer for a spent / invalid refresh token, through the one mapping
+    invalid = error_from_body(
+        {"error": "error_param", "message": "Invalid refresh_token", "request_id": "r1"}, 403
+    )
+    assert isinstance(invalid, ShopeeAuthError)
+    refresher = Refresher(error=invalid)
     outcome = await scr.refresh_shopee_grant(session, grant.id, auth_for_app=_for(refresher))
     assert outcome.status is RefreshStatus.NEEDS_REAUTH
     (row,) = await ShopeeCredentialRepo(session).list_for_shop(shop.id)
     assert row.status == "needs_reauth" and "OLD-REF" not in (row.last_error or "")
+
+
+@pytest.mark.asyncio
+async def test_an_auth_error_after_the_retry_becomes_needs_reauth(session):
+    shop, grant = await _grant(session)
+    refresher = Refresher(error=ShopeeAuthError("error_auth", "Invalid partner shop", "r9"))
+    outcome = await scr.refresh_shopee_grant(session, grant.id, auth_for_app=_for(refresher))
+    assert outcome.status is RefreshStatus.NEEDS_REAUTH
+    (row,) = await ShopeeCredentialRepo(session).list_for_shop(shop.id)
+    assert row.status == "needs_reauth"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeError("programming error carrying OLD-REF"),
+        httpx.ConnectError("network down"),
+        ShopeeApiError("error_param", "partner_id is wrong", "r3"),
+        ShopeeBusyError("error_system_busy", "busy", "r4"),
+    ],
+    ids=["runtime", "network", "other-shopee-error", "busy"],
+)
+@pytest.mark.asyncio
+async def test_anything_but_an_auth_error_leaves_the_grant_active(session, caplog, error):
+    """Rework 2: only Shopee's auth answer ends a grant; a bug, the network or a busy vendor
+    keeps it active with its tokens, is logged without the secret, and the next beat retries."""
+    shop, grant = await _grant(session)
+    caplog.set_level(logging.DEBUG)
+    outcome = await scr.refresh_shopee_grant(
+        session, grant.id, auth_for_app=_for(Refresher(error=error))
+    )
+    assert outcome.status is RefreshStatus.TRANSIENT
+    stored = await ShopeeCredentialRepo(session).active(shop.id, "erp", "sandbox")
+    assert stored is not None and stored.status == "active"
+    assert stored.refresh_token == "OLD-REF" and stored.last_error is None
+    assert "shopee_grant_refresh_transient" in caplog.text
+    logged = caplog.text + " ".join(str(vars(r)) for r in caplog.records)
+    assert "OLD-REF" not in logged and "OLD-ACC" not in logged
 
 
 @pytest.mark.asyncio

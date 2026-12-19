@@ -153,7 +153,7 @@ async def refresh_shopee_grant(
         # No transaction is open here: the HTTP call never holds a pooled DB connection.
         try:
             data = await asyncio.to_thread(auth.refresh_access_token, refresh_token, shopee_shop_id)
-        except Exception as exc:  # noqa: BLE001 -- classified by `.transient`, never re-raised
+        except Exception as exc:  # noqa: BLE001 -- classified by `.needs_reauth`, never re-raised
             return await _vendor_failure(session, opened, exc)
 
         new_access = data.get("access_token")
@@ -191,7 +191,11 @@ async def _vendor_failure(
         "shopee_error": getattr(exc, "error", None),
         "shopee_request_id": getattr(exc, "request_id", None),
     }
-    if getattr(exc, "transient", False):
+    if getattr(exc, "needs_reauth", False) is not True:
+        # Only Shopee refusing the grant (an auth error after the client's one retry, or an
+        # invalid refresh token) ends it. A bug, the network, a busy vendor or any other
+        # answer keeps the grant active with its tokens; the next beat retries. The log
+        # carries the error type and Shopee's code / request id, never the exception text.
         logger.warning("shopee_grant_refresh_transient", extra=extra)
         return ShopeeRefreshOutcome(grant=grant, status=RefreshStatus.TRANSIENT, error=exc)
     shop_id = grant.shop_id

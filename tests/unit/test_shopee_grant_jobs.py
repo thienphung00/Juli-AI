@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from juli_backend.core.security.credential_refresh import RefreshStatus
+from juli_backend.integrations.shopee.errors import ShopeeAuthError
 from juli_backend.repositories._base import utc_now_naive
 from juli_backend.repositories.shopee_credentials import ShopeeCredentialRepo
 from juli_backend.workers.tasks import shopee_credential_refresh as refresh_task
@@ -50,14 +51,15 @@ async def _grant(session, shop, app, *, access_in, grant_end=None, status="activ
 
 
 class Refresher:
-    def __init__(self, fail_for: str | None = None):
+    def __init__(self, fail_for: str | None = None, error: Exception | None = None):
         self.calls: list[str] = []
         self._fail_for = fail_for
+        self._error = error or RuntimeError("boom")
 
     def refresh_access_token(self, refresh_token: str, shopee_shop_id: int) -> dict:
         self.calls.append(refresh_token)
         if refresh_token == self._fail_for:
-            raise RuntimeError("boom")
+            raise self._error
         return {
             "access_token": "N-" + refresh_token,
             "refresh_token": "NR-" + refresh_token,
@@ -90,13 +92,29 @@ async def test_refresh_cycle_survives_a_bad_grant(session):
     _, other = await make_tenant(session)
     await _grant(session, shop, "erp", access_in=timedelta(minutes=20))
     await _grant(session, other, "erp", access_in=timedelta(minutes=20))
-    refresher = Refresher(fail_for="REF-erp")  # both carry REF-erp: both fail -> needs_reauth
+    refresher = Refresher(fail_for="REF-erp")  # both carry REF-erp: both raise RuntimeError
     summary = await refresh_task.run_shopee_refresh_cycle(
         session, auth_for_app=lambda a, e: refresher
     )
     assert summary.scanned == 2 and summary.failed == 2
-    rows = await ShopeeCredentialRepo(session).list_for_shop(shop.id)
-    assert rows[0].status == "needs_reauth"
+    # a non-auth failure keeps both grants active: the next beat retries them
+    for s in (shop, other):
+        (row,) = await ShopeeCredentialRepo(session).list_for_shop(s.id)
+        assert row.status == "active"
+
+
+@pytest.mark.asyncio
+async def test_refresh_cycle_ends_only_a_grant_shopee_refused(session):
+    _, shop = await make_tenant(session)
+    await _grant(session, shop, "erp", access_in=timedelta(minutes=20))
+    refused = ShopeeAuthError("error_auth", "Invalid refresh_token", "r")
+    refresher = Refresher(fail_for="REF-erp", error=refused)
+    summary = await refresh_task.run_shopee_refresh_cycle(
+        session, auth_for_app=lambda a, e: refresher
+    )
+    assert summary.failed == 1
+    (row,) = await ShopeeCredentialRepo(session).list_for_shop(shop.id)
+    assert row.status == "needs_reauth"
 
 
 @pytest.mark.asyncio

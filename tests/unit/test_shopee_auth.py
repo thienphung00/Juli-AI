@@ -21,7 +21,7 @@ import pytest
 
 from juli_backend.integrations.shopee.apps import ShopeeAppCredentials
 from juli_backend.integrations.shopee.auth import ShopeeAuth
-from juli_backend.integrations.shopee.errors import ShopeeApiError, ShopeeTransportError
+from juli_backend.integrations.shopee.errors import ShopeeAuthError, ShopeeTransportError
 from juli_backend.integrations.shopee.signing import sign_public
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures/shopee_api"
@@ -105,9 +105,10 @@ def test_refresh_posts_the_refresh_token_for_the_shop():
 def test_a_refused_refresh_raises_a_non_transient_error_with_request_id():
     body = {"error": "error_param", "message": "Invalid refresh_token", "request_id": "rq"}
     auth, _ = _auth(lambda r: httpx.Response(400, json=body))
-    with pytest.raises(ShopeeApiError) as exc:
+    with pytest.raises(ShopeeAuthError) as exc:
         auth.refresh_access_token("OLD-REF", 2000002)
     assert not exc.value.transient and exc.value.request_id == "rq"
+    assert exc.value.needs_reauth  # an invalid refresh token ends the grant (rework 2)
     assert "OLD-REF" not in str(exc.value)
 
 

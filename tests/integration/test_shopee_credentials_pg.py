@@ -31,7 +31,7 @@ from juli_backend.core.config.runtime import async_database_url
 from juli_backend.core.security.credential_refresh import RefreshStatus
 from juli_backend.core.security.shopee_credential_refresh import refresh_shopee_grant
 from juli_backend.database.tenant_context import with_shop_scope
-from juli_backend.integrations.shopee.errors import ShopeeApiError
+from juli_backend.integrations.shopee.errors import ShopeeAuthError
 from juli_backend.models.models import Shop, User
 from juli_backend.repositories.shopee_credentials import ShopeeCredentialRepo
 from juli_backend.workers.tasks.shopee_credential_refresh import run_shopee_refresh_cycle
@@ -149,7 +149,7 @@ async def test_a2_two_racing_workers_one_vendor_call_one_stored_refresh_token(fa
 async def test_a2_an_invalid_grant_ends_needs_reauth_and_the_cycle_never_raises(factory):
     make = factory
     shop_id, grant_id = await _seed(make)
-    refresher = SlowRefresher(delay=0, error=ShopeeApiError("error_param", "invalid", "r"))
+    refresher = SlowRefresher(delay=0, error=ShopeeAuthError("error_auth", "invalid", "r"))
     async with make()() as session:
         summary = await run_shopee_refresh_cycle(session, auth_for_app=lambda a, e: refresher)
     assert summary.failed >= 1
