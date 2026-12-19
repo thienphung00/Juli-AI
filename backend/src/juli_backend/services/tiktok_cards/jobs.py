@@ -546,6 +546,7 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
             store.set_meta(card, lifecycle.mark_overdue(meta, today))
             overdue += 1
             continue
+        assert action is not None  # None only with mark_overdue, handled above
         store.set_meta(card, lifecycle.mark_closed(meta, action, moment))
         for run in runs.get(card.id, []):
             if is_parked(run):

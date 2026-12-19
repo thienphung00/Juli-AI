@@ -263,10 +263,6 @@
     "backend/src/juli_backend/repositories/analytics.py",
     "backend/src/juli_backend/services/gold_kpi_cache/cache.py"
    ],
-   "impact_readings": [
-    "backend/src/juli_backend/services/demo_decisions/impact_surface.py",
-    "backend/src/juli_backend/workers/impact_reader/queries.py"
-   ],
    "ingest_dataset_status": [
     "backend/src/juli_backend/services/ingest/gateway.py",
     "backend/src/juli_backend/services/ingest/status.py",
@@ -460,7 +456,7 @@
   "beat": 18,
   "connector_routes": 11,
   "migrations": 148,
-  "modules": 18,
+  "modules": 19,
   "pages": 52,
   "routes": 384,
   "services": 73,
@@ -2738,6 +2734,10 @@
   ],
   [
    "apps/demo/src/components/__tests__/sync-status-line.test.tsx",
+   "demo"
+  ],
+  [
+   "apps/demo/src/components/__tests__/t4-juli-row-and-overdue-label.test.tsx",
    "demo"
   ],
   [
@@ -11065,6 +11065,62 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/domains/exports/MODULE.md",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/__init__.py",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/facade.py",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/services/__init__.py",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/services/_cached_values.py",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/services/_style.py",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/services/collect.py",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/services/ke_hoach_xlsx.py",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/services/notes_sheet.py",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/services/profit_bridge.py",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/services/report_calc.py",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/services/report_sheets.py",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/services/sku.py",
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/domains/exports/services/tong_quan_xlsx.py",
+   "exports"
+  ],
+  [
    "backend/src/juli_backend/domains/market_forecast/MODULE.md",
    "market"
   ],
@@ -11161,6 +11217,38 @@
    "shopee"
   ],
   [
+   "backend/src/juli_backend/domains/stock_alert/email/__init__.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/domains/stock_alert/email/compose.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/domains/stock_alert/email/job.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/domains/stock_alert/email/links.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/domains/stock_alert/email/mail.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/domains/stock_alert/email/task.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/domains/stock_alert/email/unsubscribe.py",
+   "shopee"
+  ],
+  [
    "backend/src/juli_backend/domains/stock_alert/facade.py",
    "shopee"
   ],
@@ -11181,11 +11269,11 @@
    "shopee"
   ],
   [
-   "backend/src/juli_backend/domains/stock_alert/services/compose.py",
+   "backend/src/juli_backend/domains/stock_alert/services/data.py",
    "shopee"
   ],
   [
-   "backend/src/juli_backend/domains/stock_alert/services/data.py",
+   "backend/src/juli_backend/domains/stock_alert/services/day.py",
    "shopee"
   ],
   [
@@ -11201,22 +11289,6 @@
    "shopee"
   ],
   [
-   "backend/src/juli_backend/domains/stock_alert/services/job.py",
-   "shopee"
-  ],
-  [
-   "backend/src/juli_backend/domains/stock_alert/services/links.py",
-   "shopee"
-  ],
-  [
-   "backend/src/juli_backend/domains/stock_alert/services/mail.py",
-   "shopee"
-  ],
-  [
-   "backend/src/juli_backend/domains/stock_alert/services/recipients.py",
-   "shopee"
-  ],
-  [
    "backend/src/juli_backend/domains/stock_alert/services/restock.py",
    "shopee"
   ],
@@ -11226,18 +11298,6 @@
   ],
   [
    "backend/src/juli_backend/domains/stock_alert/services/stock_basis.py",
-   "shopee"
-  ],
-  [
-   "backend/src/juli_backend/domains/stock_alert/services/unsubscribe.py",
-   "shopee"
-  ],
-  [
-   "backend/src/juli_backend/domains/stock_alert/workers/__init__.py",
-   "shopee"
-  ],
-  [
-   "backend/src/juli_backend/domains/stock_alert/workers/stock_alert.py",
    "shopee"
   ],
   [
@@ -12709,10 +12769,6 @@
    "cards"
   ],
   [
-   "backend/src/juli_backend/services/demo_decisions/impact_surface.py",
-   "cards"
-  ],
-  [
    "backend/src/juli_backend/services/demo_decisions/read.py",
    "cards"
   ],
@@ -12850,47 +12906,87 @@
   ],
   [
    "backend/src/juli_backend/services/exports/__init__.py",
-   "demo"
+   "exports"
   ],
   [
    "backend/src/juli_backend/services/exports/_cached_values.py",
-   "demo"
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/services/exports/_cached_values.pyi",
+   "exports"
   ],
   [
    "backend/src/juli_backend/services/exports/_style.py",
-   "demo"
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/services/exports/_style.pyi",
+   "exports"
   ],
   [
    "backend/src/juli_backend/services/exports/collect.py",
-   "demo"
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/services/exports/collect.pyi",
+   "exports"
   ],
   [
    "backend/src/juli_backend/services/exports/ke_hoach_xlsx.py",
-   "demo"
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/services/exports/ke_hoach_xlsx.pyi",
+   "exports"
   ],
   [
    "backend/src/juli_backend/services/exports/notes_sheet.py",
-   "demo"
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/services/exports/notes_sheet.pyi",
+   "exports"
   ],
   [
    "backend/src/juli_backend/services/exports/profit_bridge.py",
-   "demo"
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/services/exports/profit_bridge.pyi",
+   "exports"
   ],
   [
    "backend/src/juli_backend/services/exports/report_calc.py",
-   "demo"
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/services/exports/report_calc.pyi",
+   "exports"
   ],
   [
    "backend/src/juli_backend/services/exports/report_sheets.py",
-   "demo"
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/services/exports/report_sheets.pyi",
+   "exports"
   ],
   [
    "backend/src/juli_backend/services/exports/sku.py",
-   "demo"
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/services/exports/sku.pyi",
+   "exports"
   ],
   [
    "backend/src/juli_backend/services/exports/tong_quan_xlsx.py",
-   "demo"
+   "exports"
+  ],
+  [
+   "backend/src/juli_backend/services/exports/tong_quan_xlsx.pyi",
+   "exports"
   ],
   [
    "backend/src/juli_backend/services/feedback/MODULE.md",
@@ -20010,11 +20106,11 @@
   ],
   [
    "scripts/exports/__init__.py",
-   "demo"
+   "exports"
   ],
   [
    "scripts/exports/make_examples.py",
-   "demo"
+   "exports"
   ],
   [
    "scripts/extract_tiktok_fixtures.py",
@@ -20232,7 +20328,7 @@
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 336,
+   "files": 335,
    "layer": "feature",
    "module": "cards",
    "repo": "juli-backend"
@@ -20273,10 +20369,17 @@
    "repo": "juli-backend"
   },
   {
-   "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included) and its Excel exports",
-   "files": 894,
+   "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)",
+   "files": 882,
    "layer": "surface",
    "module": "demo",
+   "repo": "juli-web"
+  },
+  {
+   "description": "Excel exports (Tổng quan, Kế hoạch) of the demo app: domains/exports, the old services/exports shims and the example builder",
+   "files": 37,
+   "layer": "surface",
+   "module": "exports",
    "repo": "juli-web"
   },
   {
@@ -20337,7 +20440,7 @@
   },
   {
    "description": "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)",
-   "files": 455,
+   "files": 456,
    "layer": "platform",
    "module": "shopee",
    "repo": "juli-backend"
@@ -30326,8 +30429,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -30385,8 +30486,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -30719,8 +30818,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -30770,8 +30867,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -30829,8 +30924,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -30888,8 +30981,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -30947,8 +31038,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31006,8 +31095,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31065,8 +31152,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31124,8 +31209,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31175,8 +31258,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31234,8 +31315,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31293,8 +31372,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31352,8 +31429,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31411,8 +31486,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31470,8 +31543,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31529,8 +31600,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31588,8 +31657,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31639,8 +31706,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31690,8 +31755,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -31741,8 +31804,6 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -32391,8 +32452,6 @@
     "order_lines",
     "shop_rules",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -32422,8 +32481,6 @@
     "order_lines",
     "shop_rules",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -42184,8 +42241,6 @@
     "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -42224,8 +42279,6 @@
     "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -44223,8 +44276,6 @@
     "order_lines",
     "shop_rules",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -44643,7 +44694,7 @@
   [
    "card_events",
    "product_history",
-   2
+   3
   ],
   [
    "card_measure",
@@ -44842,11 +44893,6 @@
   ],
   [
    "demo_decisions",
-   "impact",
-   5
-  ],
-  [
-   "demo_decisions",
    "optimize_product",
    1
   ],
@@ -44894,11 +44940,6 @@
    "exports",
    "shopee_recommendations",
    3
-  ],
-  [
-   "exports",
-   "stock_alert",
-   4
   ],
   [
    "gold_kpi_cache",
@@ -45308,7 +45349,7 @@
   [
    "product_history",
    "tiktok_cards",
-   4
+   5
   ],
   [
    "reviewer",
@@ -46102,7 +46143,7 @@
     "action_cards": 3,
     "ingest": 1,
     "kpi_cache": 1,
-    "product_history": 2
+    "product_history": 3
    },
    "module": "cards",
    "service": "card_events",
@@ -46232,12 +46273,11 @@
    ]
   },
   {
-   "files": 4,
+   "files": 3,
    "imports": {
     "action_cards": 3,
     "agent": 2,
     "content_cards": 1,
-    "impact": 5,
     "optimize_product": 1,
     "product_name": 2,
     "shop_rules": 2
@@ -46278,10 +46318,9 @@
     "metrics": 7,
     "shopee_analytics": 9,
     "shopee_profit": 6,
-    "shopee_recommendations": 3,
-    "stock_alert": 4
+    "shopee_recommendations": 3
    },
-   "module": "demo",
+   "module": "exports",
    "service": "exports",
    "tables": [
     "platform_item_snapshots"
@@ -46613,7 +46652,7 @@
     "card_events": 1,
     "shop_diagnosis_daily": 3,
     "tiktok": 3,
-    "tiktok_cards": 4
+    "tiktok_cards": 5
    },
    "module": "data",
    "service": "product_history",
@@ -47025,8 +47064,6 @@
     "order_lines",
     "shop_rules",
     "shopee_sku_tracking",
-    "shopee_stock_alert_sends",
-    "shopee_stock_alert_unsubscribes",
     "stock_history"
    ]
   },
@@ -48101,16 +48138,6 @@
      "module": "metrics"
     },
     {
-     "file": "backend/src/juli_backend/services/demo_decisions/impact_surface.py",
-     "function": "_fetch_sibling_series",
-     "module": "cards"
-    },
-    {
-     "file": "backend/src/juli_backend/services/demo_decisions/impact_surface.py",
-     "function": "synthetic_series_for",
-     "module": "cards"
-    },
-    {
      "file": "backend/src/juli_backend/services/impact/readiness.py",
      "function": "check_readiness",
      "module": "metrics"
@@ -48141,7 +48168,6 @@
     "backend/src/juli_backend/services/aggregates/builder.py",
     "backend/src/juli_backend/services/analytics_backfill/coverage.py",
     "backend/src/juli_backend/services/card_measure/tiktok_series.py",
-    "backend/src/juli_backend/services/demo_decisions/impact_surface.py",
     "backend/src/juli_backend/services/impact/readiness.py",
     "backend/src/juli_backend/services/lever_flows/measurement.py",
     "backend/src/juli_backend/services/product_history/baselines.py",
@@ -49027,13 +49053,6 @@
    ],
    "write_sites": [
     {
-     "file": "backend/src/juli_backend/services/demo_decisions/impact_surface.py",
-     "function": "compute_and_persist_demo_readings",
-     "module": "cards",
-     "op": "add",
-     "via_callers": []
-    },
-    {
      "file": "backend/src/juli_backend/workers/impact_reader/queries.py",
      "function": "build_reading_row",
      "module": "data",
@@ -49042,7 +49061,6 @@
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/services/demo_decisions/impact_surface.py",
     "backend/src/juli_backend/workers/impact_reader/queries.py"
    ]
   },
@@ -49903,6 +49921,11 @@
   "ops_audit_log": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/domains/stock_alert/services/day.py",
+     "function": "ready_today",
+     "module": "shopee"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/freshness.py",
      "function": "_alerted_today",
      "module": "connector"
@@ -49944,6 +49967,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/domains/stock_alert/services/day.py",
     "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ingest/read_day_claims.py",
     "backend/src/juli_backend/services/ops/audit.py",
@@ -50865,6 +50889,11 @@
   "platform_item_snapshots": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/domains/exports/services/sku.py",
+     "function": "stock_at",
+     "module": "exports"
+    },
+    {
      "file": "backend/src/juli_backend/services/card_events/verification.py",
      "function": "_variation_observations",
      "module": "cards"
@@ -50873,11 +50902,6 @@
      "file": "backend/src/juli_backend/services/card_events/verification.py",
      "function": "observations_for",
      "module": "cards"
-    },
-    {
-     "file": "backend/src/juli_backend/services/exports/sku.py",
-     "function": "stock_at",
-     "module": "demo"
     },
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
@@ -50901,8 +50925,8 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/domains/exports/services/sku.py",
     "backend/src/juli_backend/services/card_events/verification.py",
-    "backend/src/juli_backend/services/exports/sku.py",
     "backend/src/juli_backend/services/ingest/writers.py",
     "backend/src/juli_backend/services/sample_shop/seed.py",
     "backend/src/juli_backend/services/shop_inputs/catalogue.py",
@@ -51507,16 +51531,6 @@
      "module": "cards"
     },
     {
-     "file": "backend/src/juli_backend/services/demo_decisions/impact_surface.py",
-     "function": "_fetch_sibling_series",
-     "module": "cards"
-    },
-    {
-     "file": "backend/src/juli_backend/services/demo_decisions/impact_surface.py",
-     "function": "compute_and_persist_demo_readings",
-     "module": "cards"
-    },
-    {
      "file": "backend/src/juli_backend/services/lever_flows/measurement.py",
      "function": "_other_changes",
      "module": "shopee"
@@ -51621,7 +51635,6 @@
     "backend/src/juli_backend/services/content_cards/emission.py",
     "backend/src/juli_backend/services/content_cards/poll.py",
     "backend/src/juli_backend/services/demo_decisions/card_view.py",
-    "backend/src/juli_backend/services/demo_decisions/impact_surface.py",
     "backend/src/juli_backend/services/lever_flows/measurement.py",
     "backend/src/juli_backend/services/onboarding/quick_scan.py",
     "backend/src/juli_backend/services/product_history/baselines.py",
@@ -52433,7 +52446,7 @@
   "shop_members": {
    "read_sites": [
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/recipients.py",
+     "file": "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
      "function": "members",
      "module": "shopee"
     },
@@ -52454,7 +52467,7 @@
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/domains/stock_alert/services/recipients.py",
+    "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
     "backend/src/juli_backend/services/shop_team.py"
    ],
    "write_sites": [
@@ -54086,22 +54099,23 @@
   "shopee_stock_alert_sends": {
    "read_sites": [
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/job.py",
+     "file": "backend/src/juli_backend/domains/stock_alert/email/job.py",
      "function": "_already_sent",
      "module": "shopee"
     },
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/job.py",
-     "function": "_previous_keys",
+     "file": "backend/src/juli_backend/domains/stock_alert/services/day.py",
+     "function": "previous_keys",
      "module": "shopee"
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/domains/stock_alert/services/job.py"
+    "backend/src/juli_backend/domains/stock_alert/email/job.py",
+    "backend/src/juli_backend/domains/stock_alert/services/day.py"
    ],
    "write_sites": [
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/job.py",
+     "file": "backend/src/juli_backend/domains/stock_alert/email/job.py",
      "function": "run_shop",
      "module": "shopee",
      "op": "add",
@@ -54109,29 +54123,29 @@
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/domains/stock_alert/services/job.py"
+    "backend/src/juli_backend/domains/stock_alert/email/job.py"
    ]
   },
   "shopee_stock_alert_unsubscribes": {
    "read_sites": [
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/recipients.py",
+     "file": "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
      "function": "members",
      "module": "shopee"
     },
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/unsubscribe.py",
+     "file": "backend/src/juli_backend/domains/stock_alert/email/unsubscribe.py",
      "function": "unsubscribe",
      "module": "shopee"
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/domains/stock_alert/services/recipients.py",
-    "backend/src/juli_backend/domains/stock_alert/services/unsubscribe.py"
+    "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
+    "backend/src/juli_backend/domains/stock_alert/email/unsubscribe.py"
    ],
    "write_sites": [
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/unsubscribe.py",
+     "file": "backend/src/juli_backend/domains/stock_alert/email/unsubscribe.py",
      "function": "unsubscribe",
      "module": "shopee",
      "op": "add",
@@ -54139,7 +54153,7 @@
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/domains/stock_alert/services/unsubscribe.py"
+    "backend/src/juli_backend/domains/stock_alert/email/unsubscribe.py"
    ]
   },
   "shops": {
@@ -54150,7 +54164,7 @@
      "module": "shopee"
     },
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/recipients.py",
+     "file": "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
      "function": "members",
      "module": "shopee"
     },
@@ -54437,7 +54451,7 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/api/routes/ops_proposals.py",
-    "backend/src/juli_backend/domains/stock_alert/services/recipients.py",
+    "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
     "backend/src/juli_backend/domains/stock_alert/services/settings.py",
     "backend/src/juli_backend/repositories/identity.py",
     "backend/src/juli_backend/repositories/shopee_analytics.py",
@@ -54966,6 +54980,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/tiktok_cards/match.py",
+     "function": "open_creation",
+     "module": "tiktok"
+    },
+    {
+     "file": "backend/src/juli_backend/services/tiktok_cards/match.py",
      "function": "open_run_writes",
      "module": "tiktok"
     },
@@ -55066,7 +55085,7 @@
   "users": {
    "read_sites": [
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/recipients.py",
+     "file": "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
      "function": "members",
      "module": "shopee"
     },
@@ -55112,7 +55131,7 @@
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/domains/stock_alert/services/recipients.py",
+    "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
     "backend/src/juli_backend/repositories/identity.py",
     "backend/src/juli_backend/services/ops/contract_shops.py",
     "backend/src/juli_backend/services/ops/overview.py",
@@ -55463,6 +55482,11 @@
     {
      "file": "backend/src/juli_backend/services/tiktok_cards/match.py",
      "function": "juli_created",
+     "module": "tiktok"
+    },
+    {
+     "file": "backend/src/juli_backend/services/tiktok_cards/match.py",
+     "function": "open_creation",
      "module": "tiktok"
     },
     {
@@ -57053,7 +57077,7 @@
    "task": "juli_backend.shopee_reco_refresh"
   },
   {
-   "file": "backend/src/juli_backend/domains/stock_alert/workers/stock_alert.py",
+   "file": "backend/src/juli_backend/domains/stock_alert/email/task.py",
    "fn": "stock_alert_daily",
    "module": "shopee",
    "task": "juli_backend.stock_alert_daily"
