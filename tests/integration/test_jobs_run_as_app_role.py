@@ -65,7 +65,11 @@ def discover_jobs() -> set[str]:
     from juli_backend.workers.celery_app import celery_app
 
     importlib.import_module("juli_backend.workers.tasks")  # registers every task module
+    from juli_backend.workers.shop_chain import OFF_BEAT_JOBS
+
     names = {entry["task"] for entry in celery_app.conf.beat_schedule.values()}
+    # ETL-R2: jobs off the beat whose work the shop chain runs (still registered, still guarded)
+    names |= {name for name in OFF_BEAT_JOBS if name in celery_app.tasks}
     names |= {
         name for name in celery_app.tasks if name.startswith("juli_backend.") and "backfill" in name
     }
@@ -215,6 +219,22 @@ async def _tiktok_card_lifecycle(ctx: Ctx) -> set[uuid.UUID]:
     return ctx.factory.scoped
 
 
+async def _shop_chain_catchup(ctx: Ctx) -> set[uuid.UUID]:
+    """ETL-R2: the catch-up's plan (the Ops shop list, and the run rows read as juli_ops), then
+    the light gold step of each Shopee shop (keyword roles + outdated days, in its shop scope).
+    The TikTok gold step re-reads A-34 from the vendor: its list is the one checked here."""
+    from juli_backend.workers import shop_chain
+
+    async with ctx.factory() as session:
+        plan = await shop_chain.catchup_plan(session, now=datetime.now(UTC))
+    for shop_id, platform, _mode in plan:
+        if platform == "shopee":
+            run = shop_chain.new_context(shop_id, platform, mode=shop_chain.MODE_LIGHT)
+            await shop_chain.run_step("gold", ctx.factory, run, now=datetime.now(UTC))
+    listed_tiktok = {shop_id for shop_id, platform, _mode in plan if platform == "tiktok"}
+    return ctx.factory.scoped | listed_tiktok
+
+
 async def _shopee_layer4(ctx: Ctx) -> set[uuid.UUID]:
     from juli_backend.services.shopee_analytics import nightly
 
@@ -286,6 +306,7 @@ ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.shopee_layer4_rebuild": (_shopee_layer4, ("shopee",)),
     "juli_backend.tiktok_card_lifecycle": (_tiktok_card_lifecycle, ("tiktok",)),
     "juli_backend.businesses_backfill": (_businesses, BOTH),
+    "juli_backend.shop_chain_catchup": (_shop_chain_catchup, BOTH),
     "juli_backend.tiktok_order_ref_rekey_backfill": (_tiktok_order_ref_rekey, ("tiktok",)),
     "worker_ready:juli_backend.workers.tasks.tiktok_order_ref_rekey._rekey_at_worker_start": (
         _tiktok_order_ref_rekey,
@@ -307,10 +328,6 @@ EXEMPT: dict[str, str] = {
     "juli_backend.tiktok_ads_backfill": (
         "R0-tiktok-ads: per-shop task given its shop id by the advertiser OAuth callback; "
         "vendor-bound like the daily job above"
-    ),
-    "juli_backend.cdp_batch_staggered_reconcile": (
-        "flag CDP_BATCH_STAGGERED_RECONCILE_ENABLED defaults off; works only an env allowlist "
-        "of shop ids, no fleet enumeration"
     ),
     "juli_backend.content_analysis_sweep": "deletes upload files from storage; no database",
     "juli_backend.ops_audit_retention": "Ops table, not tenant data; runs as juli_ops",

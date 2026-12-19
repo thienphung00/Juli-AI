@@ -445,14 +445,24 @@ async def test_the_day_hook_is_called_per_run_of_consecutive_days(session, monke
     _, shop = await make_tenant(session, platform="tiktok")
     calls: list[tuple[str, str, date, date]] = []
 
-    async def hook(session, shop_id, *, platform, dataset, start, end) -> None:
+    async def hook(session, shop_id, *, platform, dataset, start, end, order_refs=None) -> None:
         calls.append((platform, dataset, start, end))
 
     monkeypatch.setattr(materialize, "after_ingest", hook)
     days = frozenset({date(2026, 9, 1), date(2026, 9, 2), date(2026, 9, 5)})
 
     await tc.record_touched_days(session, shop.id, days)
+    assert calls == [], "ETL-R2: the hook emits shop.ingested; it rebuilds nothing inline"
 
+    from juli_backend.services.ingest import events
+    from juli_backend.workers import shop_chain
+
+    emitted = events.take_pending(session)
+    assert [(e.platform, e.dataset, e.start, e.end) for e in emitted] == [
+        ("tiktok", "order_lines", date(2026, 9, 1), date(2026, 9, 2)),
+        ("tiktok", "order_lines", date(2026, 9, 5), date(2026, 9, 5)),
+    ]
+    await shop_chain.apply_gold(session, shop.id, emitted)
     assert calls == [
         ("tiktok", "order_lines", date(2026, 9, 1), date(2026, 9, 2)),
         ("tiktok", "order_lines", date(2026, 9, 5), date(2026, 9, 5)),

@@ -305,8 +305,12 @@ async def test_the_fleet_run_counts_a_failed_shop(engine, monkeypatch):
     assert (summary.shops, summary.done, summary.failed) == (1, 0, 1)
 
 
-def test_the_beat_entry_runs_at_0203_utc():
-    entry = celery_app.conf.beat_schedule["shopee-daily-cards"]
-    assert entry["task"] == task_module.SHOPEE_DAILY_CARDS_TASK
-    sched = entry["schedule"]
-    assert sched.hour == {2} and sched.minute == {3}
+def test_the_daily_cards_are_a_chain_step_after_the_gold_rebuild():
+    """ETL-R2 (spec v7 §6.3): no 02:03 UTC beat; the cards run as the ``cards`` step of each
+    shop's chain, after its gold rebuild (the W2 gate). The task stays for the Connector-run
+    trigger (ticks route)."""
+    from juli_backend.workers import shop_chain
+
+    assert "shopee-daily-cards" not in celery_app.conf.beat_schedule
+    assert task_module.SHOPEE_DAILY_CARDS_TASK in celery_app.tasks
+    assert shop_chain.STEPS.index("cards") > shop_chain.STEPS.index("gold")

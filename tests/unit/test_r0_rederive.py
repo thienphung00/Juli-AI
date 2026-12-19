@@ -114,9 +114,11 @@ async def test_rederive_with_nothing_to_fill_is_a_no_op(session):
     assert done.filled == 0
 
 
-def test_rederive_task_is_registered_and_scheduled():
+def test_rederive_task_is_registered_and_retired_from_the_beat():
+    """ETL-R2 (D482): every Connector is >= 0.3.43 and nothing is left to fill, so the hourly
+    beat retired; the task stays registered for a manual run."""
     from juli_backend.workers.celery_app import celery_app
 
     assert ingest_rederive.INGEST_REDERIVE_TASK in celery_app.tasks
     scheduled = {entry["task"] for entry in celery_app.conf.beat_schedule.values()}
-    assert ingest_rederive.INGEST_REDERIVE_TASK in scheduled
+    assert ingest_rederive.INGEST_REDERIVE_TASK not in scheduled

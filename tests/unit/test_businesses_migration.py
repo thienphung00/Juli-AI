@@ -158,16 +158,17 @@ async def test_the_backfill_job_does_nothing_on_sqlite(session):
     assert result.skipped == "sqlite" and result.shops == 0
 
 
-def test_the_backfill_job_is_registered_scheduled_and_runs_at_worker_start():
+def test_the_backfill_job_is_registered_off_the_beat_and_runs_at_worker_start():
+    """ETL-R2 (CL-J2, D460): the backfill is done, so its 10-minute beat retired (144 fires a
+    day); the task and its worker-start run stay (two cheap reads when there is nothing)."""
     from celery.signals import worker_ready
 
     from juli_backend.workers.celery_app import celery_app
     from juli_backend.workers.tasks import businesses_backfill as task_module
 
-    entry = celery_app.conf.beat_schedule["businesses-backfill"]
-    assert (
-        entry["task"] == task_module.BUSINESSES_BACKFILL_TASK == "juli_backend.businesses_backfill"
-    )
-    assert sorted(entry["schedule"].minute) == [6, 16, 26, 36, 46, 56]
+    assert task_module.BUSINESSES_BACKFILL_TASK == "juli_backend.businesses_backfill"
+    assert task_module.BUSINESSES_BACKFILL_TASK in celery_app.tasks
+    scheduled = {e["task"] for e in celery_app.conf.beat_schedule.values()}
+    assert task_module.BUSINESSES_BACKFILL_TASK not in scheduled
     receivers = [r[1]() for r in worker_ready.receivers]
     assert task_module._backfill_at_worker_start in receivers

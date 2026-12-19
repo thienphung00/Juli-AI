@@ -303,7 +303,9 @@ async def test_after_ingest_bumps_for_every_dataset_even_when_nothing_is_rebuilt
     assert data_version.has_pending(session) is True
 
 
-async def test_the_gateway_marks_a_bump_for_an_accepted_post(session):
+async def test_an_accepted_post_is_bumped_by_its_chain_gold_step(session):
+    """ETL-R2: the gateway marks a ``shop.ingested`` event, not a bump; the shop's chain bumps
+    in its gold step (after the commit, so a reader never re-caches the old rows)."""
     from datetime import UTC, date, datetime
 
     from juli_backend.services import ingest as svc
@@ -343,6 +345,13 @@ async def test_the_gateway_marks_a_bump_for_an_accepted_post(session):
         token_id=None,
         now=datetime(2026, 11, 9, 4, 0),
     )
+    from juli_backend.services.ingest import events
+    from juli_backend.workers import shop_chain
+
+    posted = events.pending(session)
+    assert [e.changed for e in posted] == [True]
+    assert data_version.has_pending(session) is False  # ingest bumps nothing itself
+    await shop_chain.apply_gold(session, shop.id, posted)
     assert data_version.has_pending(session) is True
 
 

@@ -125,9 +125,12 @@ async def test_the_nightly_reread_walks_the_90_days_saves_the_cursor_and_rebuild
 
 
 async def test_the_tiktok_hook_reaches_the_rebuild(monkeypatch, session):
-    """``record_touched_days`` -> ``materialize.after_ingest`` for platform tiktok (no no-op)."""
-    from juli_backend.services.ingest import tiktok_canonical
+    """``record_touched_days`` -> ``shop.ingested`` -> the chain's gold step ->
+    ``materialize.after_ingest`` for platform tiktok (no no-op). ETL-R2: ingest rebuilds
+    nothing inline; the gold step runs on the events the real hook emitted."""
+    from juli_backend.services.ingest import events, tiktok_canonical
     from juli_backend.services.shopee_analytics import materialize
+    from juli_backend.workers import shop_chain
 
     calls: list[tuple[str, str, date, date]] = []
 
@@ -140,6 +143,10 @@ async def test_the_tiktok_hook_reaches_the_rebuild(monkeypatch, session):
     await tiktok_canonical.record_touched_days(
         session, "shop", frozenset({day, day + timedelta(days=1)}), dataset="analytics"
     )
+    assert calls == [], "the hook only emits"
+    emitted = events.take_pending(session)
+    assert [(e.platform, e.changed) for e in emitted] == [("tiktok", True)]
+    await shop_chain.apply_gold(session, "shop", emitted)
     assert calls == [("rebuild", "", day, day + timedelta(days=1))]
 
 
@@ -216,8 +223,14 @@ async def test_the_nightly_rebuild_walks_every_tiktok_shop_and_survives_one_fail
     assert seen == [("a", TODAY), ("b", TODAY)], "today is the VN day of the run"
 
 
-def test_the_nightly_rebuild_is_on_the_beat():
+def test_the_nightly_rebuild_is_the_catchup_gold_step():
+    """ETL-R2 (spec v7 §6.3): the nightly TikTok blocks re-read + layer-4 rebuild runs per shop
+    as the gold step of the 02:00 GMT+7 catch-up (``layer4_rebuild_one``), not its own beat."""
+    from celery.schedules import crontab
+
     from juli_backend.workers.celery_app import celery_app
 
-    entry = celery_app.conf.beat_schedule["tiktok-layer4-rebuild"]
-    assert entry["task"] == shop_ingestion.LAYER4_REBUILD_TASK
+    assert "tiktok-layer4-rebuild" not in celery_app.conf.beat_schedule
+    entry = celery_app.conf.beat_schedule["shop-chain-catchup"]
+    assert entry["schedule"] == crontab(hour=19, minute=0)
+    assert callable(shop_ingestion.layer4_rebuild_one)
