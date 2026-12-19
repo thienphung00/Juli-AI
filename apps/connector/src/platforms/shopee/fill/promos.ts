@@ -4,7 +4,7 @@
 // The 0.3.28 rule holds: the Connector writes text / number boxes (and, for a new cover, the image
 // grid's own file box) and never clicks. Every click is a numbered, highlighted step for the
 // person; Shopee's Xác nhận / Lưu / Cập nhật / Kết thúc stay the person's. Selectors come from the
-// read-only captures of 23/11 (fasttrack-notes/2026-11-23/captures/f/01..04): the shared
+// read-only captures of 23/11 (private/archive/fasttrack-notes/2026-11-23/captures/f/01..04): the shared
 // `.price-discount-input` pair (Giá sau giảm / Giá đã giảm / Giá Mua Kèm OR %GIẢM) is one filler
 // for the three programme forms. Rows a person's click reveals (the products they pick) are
 // written on the next re-check.
