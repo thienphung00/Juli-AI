@@ -59,7 +59,7 @@ def test_158_is_the_only_child_of_157_and_the_chain_has_one_head():
 
 
 def test_the_sql_is_literal():
-    assert not F_STRING.search(MIGRATION.read_text("utf-8"))
+    assert F_STRING.findall(MIGRATION.read_text("utf-8")) == []
 
 
 def test_the_migration_passes_the_additive_gate():

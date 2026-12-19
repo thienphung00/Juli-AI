@@ -55,7 +55,7 @@ def _fixture(with_tree: bool = True) -> dict:
             ["backend/src/y/c.py", "cards"],
             ["backend/src/x/orphan.py", None],
             ["tools/stray.py", None],
-            ["apps/demo/page.tsx", "demo"],
+            ["web/demo/page.tsx", "demo"],
         ]
     return d
 

@@ -347,5 +347,6 @@ def test_business_client_transport_failure_is_typed():
 
 
 def test_business_client_refuses_empty_token():
-    with pytest.raises(ValueError, match="access_token"):
+    with pytest.raises(ValueError) as excinfo:
         TikTokBusinessClient("")
+    assert "access_token" in str(excinfo.value)

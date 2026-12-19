@@ -58,11 +58,14 @@ def test_every_module_naming_the_table_is_classified():
 
 
 def test_every_reader_filters_on_platform():
-    for rel, role in CONSUMERS.items():
-        if role != "reader":
-            continue
-        text = (SRC / rel).read_text("utf-8")
-        assert any(f in text for f in PLATFORM_FILTERS), f"{rel} reads without a platform filter"
+    readers = [rel for rel, role in CONSUMERS.items() if role == "reader"]
+    unfiltered = [
+        rel
+        for rel in readers
+        if not any(f in (SRC / rel).read_text("utf-8") for f in PLATFORM_FILTERS)
+    ]
+    assert len(readers) >= 1
+    assert unfiltered == [], f"read without a platform filter: {unfiltered}"
 
 
 @pytest.mark.asyncio
