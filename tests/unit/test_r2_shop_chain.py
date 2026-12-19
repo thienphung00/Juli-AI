@@ -159,6 +159,7 @@ class FakeRedis:
     def __init__(self) -> None:
         self.lists: dict[str, list[str]] = {}
         self.keys: dict[str, str] = {}
+        self.expired: list[tuple[str, int]] = []
 
     def rpush(self, key, *values):
         self.lists.setdefault(key, []).extend(values)
@@ -171,8 +172,18 @@ class FakeRedis:
         return True
 
     def delete(self, key):
+        found = key in self.keys or key in self.lists
         self.keys.pop(key, None)
         self.lists.pop(key, None)
+        return int(found)
+
+    def exists(self, key):
+        return int(key in self.keys)
+
+    def expire(self, key, seconds):
+        if key in self.keys:
+            self.expired.append((key, seconds))
+        return int(key in self.keys)
 
     def llen(self, key):
         return len(self.lists.get(key, []))
@@ -393,36 +404,15 @@ async def test_a_verification_failure_never_stops_the_chain(session, monkeypatch
 
 
 async def test_the_catchup_runs_the_full_chain_for_a_shop_with_no_run(session):
-    from juli_backend.services.ops import audit
-
-    ran_today = await _shop(session)
     no_run = await _shop(session)
     now = datetime(2026, 11, 20, 19, 0, tzinfo=UTC)  # 02:00 VN on 21/11
-    await audit.record(
-        session,
-        audit.SYSTEM_ACTOR,
-        shop_chain.RUN_ACTION,
-        shop_id=ran_today.id,
-        after={"steps": {}},
-        at=datetime(2026, 11, 20, 9, 0),  # 16:00 VN on 20/11
-    )
-    await session.flush()
     plan = {shop: mode for shop, _, mode in await shop_chain.catchup_plan(session, now=now)}
     assert plan[no_run.id] == shop_chain.MODE_CATCHUP
-    assert plan[ran_today.id] == shop_chain.MODE_LIGHT
-    assert shop_chain.steps_for(shop_chain.MODE_CATCHUP) == ORDER
-    assert shop_chain.steps_for(shop_chain.MODE_LIGHT) == ("gold",)
 
 
-async def test_a_shop_whose_chain_failed_is_caught_up(session):
-    """A failed chain writes no run row (``record`` is its last step): the catch-up runs it."""
-    failed = await _shop(session)
-    now = datetime(2026, 11, 20, 19, 0, tzinfo=UTC)
-    plan = {shop: mode for shop, _, mode in await shop_chain.catchup_plan(session, now=now)}
-    assert plan[failed.id] == shop_chain.MODE_CATCHUP
+async def test_the_record_step_writes_the_run_row(session):
+    from juli_backend.models.ops import OpsAuditLog
 
-
-async def test_the_record_step_writes_the_run_row_the_catchup_reads(session):
     shop = await _shop(session)
     _, tiktok = await make_tenant(session, platform="tiktok")
     ctx = shop_chain.new_context(tiktok.id, "tiktok")
@@ -433,5 +423,12 @@ async def test_the_record_step_writes_the_run_row_the_catchup_reads(session):
         ctx,
         now=datetime(2026, 11, 20, 10, 0, tzinfo=UTC),
     )
-    ran = await shop_chain.shops_run_on(session, date(2026, 11, 20))
-    assert tiktok.id in ran and shop.id not in ran
+    rows = (
+        await session.execute(
+            select(OpsAuditLog.shop_id, OpsAuditLog.after).where(
+                OpsAuditLog.action == shop_chain.RUN_ACTION
+            )
+        )
+    ).all()
+    assert [(r.shop_id, r.after["run_id"]) for r in rows] == [(tiktok.id, ctx["run_id"])]
+    assert shop.id not in {r.shop_id for r in rows}

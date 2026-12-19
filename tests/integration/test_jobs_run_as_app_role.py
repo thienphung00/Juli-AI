@@ -220,16 +220,16 @@ async def _tiktok_card_lifecycle(ctx: Ctx) -> set[uuid.UUID]:
 
 
 async def _shop_chain_catchup(ctx: Ctx) -> set[uuid.UUID]:
-    """ETL-R2: the catch-up's plan (the Ops shop list, and the run rows read as juli_ops), then
-    the light gold step of each Shopee shop (keyword roles + outdated days, in its shop scope).
-    The TikTok gold step re-reads A-34 from the vendor: its list is the one checked here."""
+    """ETL-R2: the catch-up's plan (the Ops shop list: every active shop), then the gold step
+    of each Shopee shop (keyword roles + the 14-day window, in its shop scope). The TikTok gold
+    step re-reads A-34 from the vendor: its list is the one checked here."""
     from juli_backend.workers import shop_chain
 
     async with ctx.factory() as session:
         plan = await shop_chain.catchup_plan(session, now=datetime.now(UTC))
-    for shop_id, platform, _mode in plan:
+    for shop_id, platform, mode in plan:
         if platform == "shopee":
-            run = shop_chain.new_context(shop_id, platform, mode=shop_chain.MODE_LIGHT)
+            run = shop_chain.new_context(shop_id, platform, mode=mode)
             await shop_chain.run_step("gold", ctx.factory, run, now=datetime.now(UTC))
     listed_tiktok = {shop_id for shop_id, platform, _mode in plan if platform == "tiktok"}
     return ctx.factory.scoped | listed_tiktok

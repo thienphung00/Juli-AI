@@ -226,7 +226,7 @@ async def test_the_nightly_catchup_assigns_the_missing_roles_of_every_shop(monke
     from datetime import UTC, datetime
 
     from juli_backend.services.shop_keywords import roles
-    from juli_backend.services.shopee_analytics import materialize
+    from juli_backend.services.shopee_analytics import nightly
     from juli_backend.workers import shop_chain
 
     assert celery_app.conf.beat_schedule["shop-chain-catchup"]["schedule"] == crontab(
@@ -238,12 +238,12 @@ async def test_the_nightly_catchup_assigns_the_missing_roles_of_every_shop(monke
         calls.append("roles")
         return 0
 
-    async def outdated(session, shop_id, **kwargs):
+    async def window(factory, *, today, days, enumerate_fn):
         calls.append("rebuild")
-        return 0
+        return type("Report", (), {"failed": 0})()
 
     monkeypatch.setattr(roles, "assign_missing", assign)
-    monkeypatch.setattr(materialize, "rebuild_outdated", outdated)
+    monkeypatch.setattr(nightly, "run_shopee_rebuild", window)
 
     class _Session:
         info: dict[str, Any] = {}
@@ -271,6 +271,6 @@ async def test_the_nightly_catchup_assigns_the_missing_roles_of_every_shop(monke
         yield
 
     monkeypatch.setattr(shop_chain, "with_shop_scope", no_scope)
-    ctx = shop_chain.new_context(uuid.uuid4(), "shopee", mode=shop_chain.MODE_LIGHT)
+    ctx = shop_chain.new_context(uuid.uuid4(), "shopee", mode=shop_chain.MODE_CATCHUP)
     await shop_chain.run_step("gold", _Factory(), ctx, now=datetime.now(UTC))
     assert calls == ["roles", "rebuild"]
