@@ -44,7 +44,9 @@ changes -- connected or not -- through migration 096's `enumerate_history_shops(
 `seller_change` (amendment §8): `card_id` = the card whose run last wrote one of
 the change's non-Juli fields, else the card whose plan window is open on the
 product (its latest executed run completed less than `OPEN_PLAN_WINDOW` = 14 days
-before the change), else NULL (a natural action, `workflow_key = 'natural'`).
+before the change), else NULL (a natural action, `workflow_key = 'natural'`). A recomputed label (a row with no stored
+`field_attribution`) reads the same card state and read-backs as the live one
+(`product_history.store.enrich_writes`).
 `payload.attribution` is `seller_revert` when every non-Juli field is a revert,
 else `seller_change`; `payload.field_attribution`, `fields`, `external_change_id`,
 `card_link` (`last_write` / `open_window` / null). Key `seller_change:<change id>`.

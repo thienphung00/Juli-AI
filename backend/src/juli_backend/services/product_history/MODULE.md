@@ -35,8 +35,14 @@ compared with what Juli sent as plain text (TikTok re-wraps it in HTML, Q163) on
 until the first read labelled `juli` for that write (`store._with_read_backs`, from
 `external_changes.details.description_hash.after`); after that a read is Juli's only
 when its raw `description_hash` equals that read-back, so a seller edit of wording or
-formatting is `seller_change` (D524 item 3). The card_events backfill relabeller
-(`card_events.natural`) passes neither and keeps its earlier behaviour. A promotion row is all
+formatting is `seller_change` (D524 item 3). Both the live path and the
+card_events backfill relabeller (`card_events.natural`, for a row with no stored labels) call
+`store.enrich_writes`, so the card state and the read-back are read the same way. A read dated
+inside the window of a Juli write run (start .. completion, 1 h skew) that sends the value is
+Juli's although its `run_write_values` row landed later (`match.open_run_writes(at=)`); a
+creation webhook that comes before the ledger row is marked succeeded is Juli's while exactly one
+creation call of that tool is in flight (`match.open_creation`; two are ambiguous, so
+`seller_change`). A promotion row is all
 `juli` or all `seller_change` by `promotions.is_juli_activity`.
 
 ## Invariants
