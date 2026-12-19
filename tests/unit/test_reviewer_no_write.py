@@ -63,6 +63,10 @@ _PUBLIC_REDIRECT_TARGETS = (
     "/auth/connect-shop?error=missing_code",
     "/auth/connect-shop?error=unavailable",
 )
+#: Shopee's two browser landings (SAPI-C1 rework 1): public like the TikTok callback, and
+#: every outcome, including no code / no state, is a 302 to the web app's Cài đặt page with no
+#: query. Still covered by the no-write snapshot.
+_SHOPEE_LANDINGS = {("GET", "/v1/auth/shopee/callback"), ("GET", "/v1/auth/shopee/deauthorized")}
 
 #: Each allowlisted endpoint and the URL template it must be served at.
 EXPECTED_TEMPLATES: dict[tuple[str, str], str] = {
@@ -497,6 +501,13 @@ async def test_every_route_as_reviewer_writes_nothing(
                         problems.append(
                             f"{method} {route.path}: {response.status_code} {location!r}"
                             " (want 303 to the connect page's missing_code/unavailable)"
+                        )
+                elif (method, route.path) in _SHOPEE_LANDINGS:
+                    location = response.headers.get("location", "")
+                    if response.status_code != 302 or not location.endswith("/settings"):
+                        problems.append(
+                            f"{method} {route.path}: {response.status_code} {location!r}"
+                            " (want 302 to Cài đặt, no query)"
                         )
                 elif response.status_code < 400 and (method, route.path) not in _PUBLIC_READS:
                     problems.append(f"{method} {route.path}: {response.status_code} for a reviewer")
