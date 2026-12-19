@@ -30,6 +30,12 @@ SECRETS = {
     "PRODUCTION_WRITE_ENABLED": "true",
     "TIKTOK_BUSINESS_APP_ID": "business-app-SENTINEL-5",
     "TIKTOK_BUSINESS_APP_SECRET": "business-secret-SENTINEL-6",
+    "SHOPEE_TEST_PARTNER_ID": "shopee-erp-id-SENTINEL-7",
+    "SHOPEE_TEST_PARTNER_KEY": "shopee-erp-key-SENTINEL-8",
+    "SHOPEE_TEST_ADS_PARTNER_ID": "shopee-ads-id-SENTINEL-9",
+    "SHOPEE_TEST_ADS_PARTNER_KEY": "shopee-ads-key-SENTINEL-10",
+    "SHOPEE_TEST_AMS_PARTNER_ID": "shopee-ams-id-SENTINEL-11",
+    "SHOPEE_TEST_AMS_PARTNER_KEY": "shopee-ams-key-SENTINEL-12",
 }
 
 
@@ -47,11 +53,19 @@ def test_the_report_covers_every_variable_the_brief_names():
         "PRODUCTION_WRITE_ENABLED",
         "TIKTOK_BUSINESS_APP_ID",
         "TIKTOK_BUSINESS_APP_SECRET",
+        "SHOPEE_TEST_PARTNER_ID",
+        "SHOPEE_TEST_PARTNER_KEY",
+        "SHOPEE_TEST_ADS_PARTNER_ID",
+        "SHOPEE_TEST_ADS_PARTNER_KEY",
+        "SHOPEE_TEST_AMS_PARTNER_ID",
+        "SHOPEE_TEST_AMS_PARTNER_KEY",
     ]
     kinds = {c.name: c.kind for c in CHECKS}
     assert kinds["PRODUCTION_WRITE_ENABLED"] == "info"
     # R0-tiktok-ads: the ads app is optional; its absence is info, never a warning.
     assert kinds["TIKTOK_BUSINESS_APP_ID"] == kinds["TIKTOK_BUSINESS_APP_SECRET"] == "info"
+    # SAPI-C1: a missing Shopee partner pair turns off that app only, never the boot report
+    assert {kinds[n] for n in kinds if n.startswith("SHOPEE_TEST_")} == {"info"}
     assert kinds["AGENT_WORKFLOWS_ENABLED"] == "flag"
 
 
@@ -83,6 +97,12 @@ def test_an_empty_environment_names_every_gap_one_warning_each(caplog):
         "PRODUCTION_WRITE_ENABLED",
         "TIKTOK_BUSINESS_APP_ID",
         "TIKTOK_BUSINESS_APP_SECRET",
+        "SHOPEE_TEST_PARTNER_ID",
+        "SHOPEE_TEST_PARTNER_KEY",
+        "SHOPEE_TEST_ADS_PARTNER_ID",
+        "SHOPEE_TEST_ADS_PARTNER_KEY",
+        "SHOPEE_TEST_AMS_PARTNER_ID",
+        "SHOPEE_TEST_AMS_PARTNER_KEY",
     ]
     assert not report.healthy
 
