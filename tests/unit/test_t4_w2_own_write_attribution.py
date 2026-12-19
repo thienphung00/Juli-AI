@@ -25,7 +25,8 @@ from juli_backend.services.agent.tools.promotion_create import CreateProductDisc
 from juli_backend.services.card_events import natural
 from juli_backend.services.product_history import store
 from juli_backend.services.tiktok_cards import match
-from tests.unit.test_change_attribution import T0
+from tests.support.builders import make_workflow_run as _make_workflow_run
+from tests.unit.test_change_attribution import T0, _card
 from tests.unit.test_own_write_attribution_producer import (
     _baseline,
     _juli_writes,
@@ -107,26 +108,81 @@ async def _in_flight(session, shop, run, tool, call="call-1"):
     await session.run_sync(insert)
 
 
+async def _pending(session, run, tool, **arguments):
+    """What CONFIRM froze on the run (``state.pending_confirmation``): the intended call."""
+    run.state = {
+        **(run.state or {}),
+        "pending_confirmation": {"tool_name": tool, "arguments": arguments},
+    }
+    await session.flush()
+
+
+JULI_TITLE = "Bình giữ nhiệt Juli 500ml"
+
+
 @pytest.mark.asyncio
 async def test_a_creation_webhook_before_the_ledger_success_is_juli_with_the_card(session):
     shop, product, run, card = await _setup(session, status="running", card_status="approved")
+    await _pending(session, run, "create_product", title=JULI_TITLE, category_id="1")
     await _in_flight(session, shop, run, "create_product")
-    out = await _read(session, shop, _Pid("tt-made-1"), None, _now() + timedelta(minutes=1))
+    out = await _read(
+        session, shop, _Pid("tt-made-1"), None, _now() + timedelta(minutes=1), title=JULI_TITLE
+    )
     [row] = out.changes
     assert (row.kind, row.attribution, row.juli_write) == ("creation", "juli", True)
     assert row.details["card_id"] == str(card.id)
 
 
 @pytest.mark.asyncio
+async def test_a_seller_creation_while_one_juli_creation_is_in_flight_stays_a_seller_change(
+    session,
+):
+    """One Juli create run open, a different product appears: not Juli's, no card id."""
+    shop, product, run, _ = await _setup(session, status="running", card_status="approved")
+    await _pending(session, run, "create_product", title=JULI_TITLE, category_id="1")
+    await _in_flight(session, shop, run, "create_product")
+    out = await _read(
+        session,
+        shop,
+        _Pid("tt-seller-7"),
+        None,
+        _now() + timedelta(minutes=1),
+        title="Ấm đun nước của người bán",
+    )
+    [row] = out.changes
+    assert (row.attribution, row.juli_write) == ("seller_change", False)
+    assert "card_id" not in row.details
+
+
+@pytest.mark.asyncio
+async def test_the_title_match_ignores_case_and_spacing(session):
+    shop, product, run, card = await _setup(session, status="running", card_status="approved")
+    await _pending(session, run, "create_product", title=JULI_TITLE)
+    await _in_flight(session, shop, run, "create_product")
+    out = await _read(
+        session,
+        shop,
+        _Pid("tt-made-3"),
+        None,
+        _now() + timedelta(minutes=1),
+        title="  bình giữ nhiệt  JULI 500ml ",
+    )
+    assert out.changes[0].attribution == "juli"
+
+
+@pytest.mark.asyncio
 async def test_a_creation_with_no_open_creation_run_is_a_seller_creation(session):
     shop, product, run, _ = await _setup(session, status="completed", card_status="approved")
+    await _pending(session, run, "create_product", title=JULI_TITLE)
     await _in_flight(session, shop, run, "create_product")
-    out = await _read(session, shop, _Pid("tt-seller-1"), None, _now() + timedelta(minutes=1))
+    out = await _read(
+        session, shop, _Pid("tt-seller-1"), None, _now() + timedelta(minutes=1), title=JULI_TITLE
+    )
     assert out.changes[0].attribution == "seller_change"
 
 
 @pytest.mark.asyncio
-async def test_two_open_creation_runs_are_ambiguous_and_stay_a_seller_creation(session):
+async def test_two_open_creation_calls_without_the_intended_values_stay_a_seller_creation(session):
     shop, product, run, _ = await _setup(session, status="running", card_status="approved")
     await _in_flight(session, shop, run, "create_product", call="call-a")
     await _in_flight(session, shop, run, "create_product", call="call-b")
@@ -135,11 +191,26 @@ async def test_two_open_creation_runs_are_ambiguous_and_stay_a_seller_creation(s
 
 
 @pytest.mark.asyncio
-async def test_a_discount_webhook_before_the_ledger_success_is_juli_with_the_card(session):
-    shop, product, run, card = await _setup(session, status="running", card_status="approved")
-    await _in_flight(session, shop, run, "create_product_discount")
-    when = _now() + timedelta(minutes=1)
-    row = await store.record_change(
+async def test_two_open_runs_of_two_cards_with_the_same_title_are_ambiguous(session):
+    shop, product, run, _ = await _setup(session, status="running", card_status="approved")
+    other_card = await _card(session, shop, product)
+    other_card.status = "approved"
+    other_card.approved_at = _now()
+    other = await _make_workflow_run(
+        session, shop, product=product, status="running", action_card_id=other_card.id
+    )
+    for r in (run, other):
+        await _pending(session, r, "create_product", title=JULI_TITLE)
+    await _in_flight(session, shop, run, "create_product", call="call-a")
+    await _in_flight(session, shop, other, "create_product", call="call-b")
+    out = await _read(
+        session, shop, _Pid("tt-made-4"), None, _now() + timedelta(minutes=1), title=JULI_TITLE
+    )
+    assert out.changes[0].attribution == "seller_change"
+
+
+async def _discount_webhook(session, shop, product, activity, *, products, when):
+    return await store.record_change(
         session,
         shop_id=shop.id,
         tiktok_product_id=product.tiktok_product_id,
@@ -149,12 +220,66 @@ async def test_a_discount_webhook_before_the_ledger_success_is_juli_with_the_car
         detected_at=when,
         source="webhook_63",
         juli_write=False,
-        details={"activity_id": "act-new"},
-        dedup_key="promo:act-new:start",
+        details={"activity_id": activity, "updated_products": products},
+        dedup_key=f"promo:{activity}:start",
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_discount_webhook_before_the_ledger_success_is_juli_with_the_card(session):
+    shop, product, run, card = await _setup(session, status="running", card_status="approved")
+    await _pending(
+        session,
+        run,
+        "create_product_discount",
+        product_ids=[product.tiktok_product_id],
+        discount_pct=10,
+        end_date="2026-12-30",
+        promotion_title="Giảm giá",
+    )
+    await _in_flight(session, shop, run, "create_product_discount")
+    row = await _discount_webhook(
+        session,
+        shop,
+        product,
+        "act-new",
+        products=[product.tiktok_product_id],
+        when=_now() + timedelta(minutes=1),
     )
     assert row is not None
     assert (row.attribution, row.juli_write) == ("juli", True)
     assert row.details["card_id"] == str(card.id)
+
+
+@pytest.mark.asyncio
+async def test_a_seller_discount_on_other_products_while_juli_creates_one_stays_seller(session):
+    shop, product, run, _ = await _setup(session, status="running", card_status="approved")
+    await _pending(
+        session,
+        run,
+        "create_product_discount",
+        product_ids=[product.tiktok_product_id],
+        discount_pct=10,
+        end_date="2026-12-30",
+        promotion_title="Giảm giá",
+    )
+    await _in_flight(session, shop, run, "create_product_discount")
+    row = await store.record_change(
+        session,
+        shop_id=shop.id,
+        tiktok_product_id="tt-someone-else",
+        kind="promotion",
+        fields=["start", "direct_discount"],
+        occurred_at=_now() + timedelta(minutes=1),
+        detected_at=_now() + timedelta(minutes=1),
+        source="webhook_63",
+        juli_write=False,
+        details={"activity_id": "act-seller", "updated_products": ["tt-someone-else"]},
+        dedup_key="promo:act-seller:start",
+    )
+    assert row is not None
+    assert (row.attribution, row.juli_write) == ("seller_change", False)
+    assert "card_id" not in row.details
 
 
 # -- F2: the real writers ----------------------------------------------------------------------
@@ -527,3 +652,51 @@ def test_the_optimize_button_is_offered_only_to_a_card_that_finished(reason, opt
     )
     assert fields["can_optimize"] is optimizable
     assert fields["closed"] is True
+
+
+# -- finding 3: a close with a timezone offset ----------------------------------------------------
+
+
+def test_open_card_at_reads_a_closed_at_with_a_timezone_offset():
+    """10:00 +07:00 is 03:00 UTC: the card was open at 02:00 UTC and closed at 04:00 UTC."""
+    from types import SimpleNamespace
+
+    approved = datetime(2026, 12, 1, 0, 0)
+    card = SimpleNamespace(
+        approved_at=approved,
+        metadata_json=json.dumps({"lifecycle": {"closed_at": "2026-12-05T10:00:00+07:00"}}),
+    )
+    assert match.open_card_at(card, datetime(2026, 12, 5, 2, 0)) is True
+    assert match.open_card_at(card, datetime(2026, 12, 5, 4, 0)) is False
+    assert match.open_card_at(card, datetime(2026, 12, 5, 4, 0, tzinfo=UTC)) is False
+    bad = SimpleNamespace(approved_at=approved, metadata_json='{"lifecycle": {"closed_at": "x"}}')
+    assert match.open_card_at(bad, datetime(2026, 12, 2)) is False
+
+
+# -- G-SPEED: the seller product-creation webhook path ------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_seller_creation_read_costs_one_query_for_the_in_flight_lookup(
+    session, engine, monkeypatch
+):
+    """``record_read`` of a product no Juli ledger row made: the only added query is
+    ``match.open_creation`` (before this slice: N, after: N + 1)."""
+    shop, product, run, _ = await _setup(session)
+
+    async def _count_read(pid):
+        _, statements = await _count_statements(
+            engine,
+            lambda: _read(session, shop, _Pid(pid), None, _now(), title="Sản phẩm của người bán"),
+        )
+        return len(statements)
+
+    after = await _count_read("tt-seller-count-1")
+
+    async def _no_lookup(*args, **kwargs):
+        return False, None
+
+    monkeypatch.setattr(match, "open_creation", _no_lookup)
+    before = await _count_read("tt-seller-count-2")
+    print(f"SELLER_CREATION_READ_QUERIES before={before} after={after}")
+    assert after - before == 1
