@@ -54,7 +54,7 @@
         "GET"
       ],
       "requires_auth": true,
-      "tenant_scoped": false
+      "tenant_scoped": true
     },
     {
       "path": "/v1/auth/tiktok/callback",
@@ -2729,6 +2729,14 @@
       "tenant_scoped": false
     },
     {
+      "path": "/v1/ops/shops/{shop_id}/tiktok-ads",
+      "methods": [
+        "GET"
+      ],
+      "requires_auth": true,
+      "tenant_scoped": false
+    },
+    {
       "path": "/v1/ops/shops/{shop_id}/vat-rates",
       "methods": [
         "GET"
@@ -3034,6 +3042,14 @@
       ],
       "requires_auth": false,
       "tenant_scoped": false
+    },
+    {
+      "path": "/v1/tiktok-ads/status",
+      "methods": [
+        "GET"
+      ],
+      "requires_auth": true,
+      "tenant_scoped": true
     },
     {
       "path": "/v1/trial-signups",

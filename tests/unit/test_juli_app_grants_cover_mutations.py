@@ -193,6 +193,15 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
     ),
     MutationSite(
         "public",
+        "tiktok_business_grants",
+        "UPDATE",
+        "backend/src/juli_backend/repositories/tiktok_business.py",
+        "grant.status = NEEDS_REAUTH",
+        "the daily TikTok ads job marks a grant whose token TikTok rejects (owner Q153; "
+        "column grant UPDATE (status, last_error) by 158)",
+    ),
+    MutationSite(
+        "public",
         "tiktok_sync_state",
         "UPDATE",
         "backend/src/juli_backend/repositories/tiktok_credentials.py",

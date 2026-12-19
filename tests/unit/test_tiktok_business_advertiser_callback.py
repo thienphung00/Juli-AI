@@ -13,11 +13,12 @@ from sqlalchemy import select
 from juli_backend.core.security.oauth_state import mint_oauth_state
 from juli_backend.integrations.tiktok.exceptions import AuthenticationError
 from juli_backend.models.models import TikTokCredential
+from juli_backend.models.tiktok_business import TikTokBusinessGrant
+from tests.support.builders import make_tenant
 
 APP_ID = "test_business_app_id"
 APP_SECRET = "test_business_app_secret"
 CALLBACK_PATH = "/v1/auth/tiktok/business/callback"
-BUSINESS_ADVERTISER_CAPABILITY = "business_advertiser"
 
 TOKEN_FIXTURE = {
     "access_token": "ROW_secret_access",
@@ -33,9 +34,22 @@ TOKEN_FIXTURE = {
 
 
 def _build_state(
-    user_id: uuid.UUID, *, secret: str = APP_SECRET, flow: str = "business_advertiser"
+    user_id: uuid.UUID,
+    shop_id: uuid.UUID | None = None,
+    *,
+    secret: str = APP_SECRET,
+    flow: str = "business_advertiser",
 ) -> str:
-    return mint_oauth_state(user_id, secret=secret, flow=flow)
+    # R0-tiktok-ads: the state names the shop the grant is for (``business_id`` slot)
+    return mint_oauth_state(user_id, secret=secret, flow=flow, business_id=shop_id)
+
+
+@pytest_asyncio.fixture
+async def seller_shop(session):
+    """A seller and their shop, committed so the route's own sessions see them."""
+    user, shop = await make_tenant(session)
+    await session.commit()
+    return user, shop
 
 
 @pytest.fixture(autouse=True)
@@ -106,9 +120,12 @@ class TestBusinessAdvertiserOAuthCallbackRoute:
 
     @pytest.mark.asyncio
     async def test_callback_exchanges_code_and_persists_encrypted_credentials(
-        self, client, session, user_id, mock_token_exchange
+        self, client, session, seller_shop, mock_token_exchange
     ):
-        state = _build_state(user_id)
+        # R0-tiktok-ads T1: the grant goes to tiktok_business_grants (sealed, no refresh, no
+        # expiry) for the state's shop; nothing is written to tiktok_credentials.
+        user, shop = seller_shop
+        state = _build_state(user.id, shop.id)
         resp = await client.get(
             CALLBACK_PATH,
             params={"code": "auth_code_123", "state": state},
@@ -117,7 +134,6 @@ class TestBusinessAdvertiserOAuthCallbackRoute:
         assert resp.status_code == 200
         body = resp.json()
         assert body["status"] == "ok"
-        assert "completed" in body["message"].lower()
         assert body["advertiser_id_present"] is True
         mock_token_exchange.assert_called_once_with("auth_code_123")
 
@@ -125,33 +141,22 @@ class TestBusinessAdvertiserOAuthCallbackRoute:
         assert TOKEN_FIXTURE["access_token"] not in raw
         assert TOKEN_FIXTURE["refresh_token"] not in raw
 
-        stored = await session.execute(
-            select(
-                TikTokCredential.access_token,
-                TikTokCredential.refresh_token,
-                TikTokCredential.merchant_authorization_id,
-                TikTokCredential.capability,
-            )
-        )
-        (
-            stored_access_token,
-            stored_refresh_token,
-            merchant_authorization_id,
-            capability,
-        ) = stored.one()
-        assert stored_access_token != TOKEN_FIXTURE["access_token"]
-        assert stored_refresh_token != TOKEN_FIXTURE["refresh_token"]
-        assert merchant_authorization_id == TOKEN_FIXTURE["advertiser_ids"][0]
-        assert capability == BUSINESS_ADVERTISER_CAPABILITY
+        grant = (await session.execute(select(TikTokBusinessGrant))).scalar_one()
+        assert (grant.shop_id, grant.kind) == (shop.id, "advertiser")
+        assert grant.access_token != TOKEN_FIXTURE["access_token"]
+        assert grant.refresh_token is None and grant.token_expires_at is None
+        stored = await session.execute(select(TikTokCredential.id))
+        assert stored.all() == []
 
     @pytest.mark.asyncio
     async def test_callback_token_exchange_failure_returns_502(
-        self, client, user_id, mock_token_exchange
+        self, client, seller_shop, mock_token_exchange
     ):
         mock_token_exchange.side_effect = AuthenticationError(
             code=40002, message="Invalid auth code"
         )
-        state = _build_state(user_id)
+        user, shop = seller_shop
+        state = _build_state(user.id, shop.id)
         resp = await client.get(
             CALLBACK_PATH,
             params={"code": "bad_code", "state": state},

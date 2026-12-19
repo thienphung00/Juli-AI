@@ -625,6 +625,31 @@ async def test_a_read_on_the_sample_pin_listed_as_a_read_writes_nothing(
     assert published == [] and not tripwire.hits
 
 
+async def test_the_sample_pin_reads_tiktok_ads_status_as_not_tiktok(
+    session, world, published, tripwire
+):
+    """Owner Q154: the reviewer reads the TikTok ads status (a read, like
+    ``/v1/shops/me/permissions``); the sample shop is a Shopee shop, so it answers not_tiktok
+    (D399: nothing TikTok on a Shopee shop), with no token or advertiser id. The advertiser
+    connect start stays closed."""
+    before = await _snapshot(session, reviewer_id=world.reviewer_id)
+    async with client_for(_app(session)) as client:
+        response = await client.get("/v1/tiktok-ads/status", headers=world.headers("sample"))
+        start = await client.get("/v1/auth/tiktok/business/start", headers=world.headers("sample"))
+    assert response.status_code == 200, response.text
+    assert "x-juli-reviewer-denied" not in response.headers
+    assert response.json() == {
+        "status": "not_tiktok",
+        "advertiser_count": 0,
+        "last_sync_day": None,
+        "connected_at": None,
+    }
+    assert "token" not in response.text and "advertiser_id" not in response.text
+    assert "x-juli-reviewer-denied" in start.headers
+    assert await _snapshot(session, reviewer_id=world.reviewer_id) == before
+    assert published == [] and not tripwire.hits
+
+
 # -- A5: the worker path -------------------------------------------------------------------------
 
 

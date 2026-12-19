@@ -871,6 +871,8 @@ def test_beat_schedule_has_exactly_the_expected_entries():
         "ingest-rederive",
         # batch-1215 R1-S1 (D470): the 08:33 GMT+7 sale-calendar seed + GMV spike check.
         "sale-calendar-check",
+        # R0-tiktok-ads: the 06:13 GMT+7 TikTok ads daily pull (Business API, 7-day window).
+        "tiktok-ads-daily",
     }
 
 

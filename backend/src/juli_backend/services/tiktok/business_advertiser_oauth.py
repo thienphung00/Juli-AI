@@ -1,4 +1,8 @@
-"""TikTok Business Advertiser OAuth callback infrastructure."""
+"""TikTok Business advertiser OAuth callback: verify the signed state, exchange the code.
+
+The route (``api/routes/auth_tiktok_business_advertiser.py``) orders the steps: verify the
+state (user + shop), check the user may write that shop, and only then exchange the code, so
+a forged or foreign state never spends a TikTok auth code."""
 
 from __future__ import annotations
 
@@ -8,6 +12,7 @@ import uuid
 
 from pydantic import BaseModel
 
+from juli_backend.core.security.exceptions import Unauthorized
 from juli_backend.core.security.oauth_state import verify_oauth_state
 from juli_backend.integrations.tiktok import (
     AuthenticationError,
@@ -38,31 +43,22 @@ class TikTokBusinessAdvertiserOAuthService:
         self._app_secret = app_secret
         self._business_auth = business_auth
 
-    def verify_state(self, state: str) -> uuid.UUID:
-        """The Juli user the state names; only a state minted by ``.../start`` for this flow."""
-        return verify_oauth_state(
-            state, secret=self._app_secret, expected_flow=ADVERTISER_FLOW
-        ).user_id
+    def verify_state(self, state: str) -> tuple[uuid.UUID, uuid.UUID]:
+        """The Juli user and shop the state names; only a state minted by ``.../start`` for this
+        flow. A state with no shop (minted before R0) is refused: a grant always has a shop."""
+        verified = verify_oauth_state(state, secret=self._app_secret, expected_flow=ADVERTISER_FLOW)
+        if verified.business_id is None:
+            raise Unauthorized("OAuth state names no shop")
+        return verified.user_id, verified.business_id
 
     async def exchange_code(self, code: str, *, user_id: uuid.UUID) -> dict:
+        """Exchange the auth code; the code itself is never logged, only its length."""
         logger.info(
             "tiktok_business_advertiser_oauth_code_received",
-            extra={
-                "user_id": str(user_id),
-                "code_len": len(code),
-            },
+            extra={"user_id": str(user_id), "code_len": len(code)},
         )
-        return await asyncio.to_thread(self._business_auth.exchange_code, code)
-
-    async def handle_callback(
-        self,
-        code: str,
-        state: str,
-    ) -> tuple[TikTokBusinessAdvertiserOAuthCallbackResult, dict, uuid.UUID]:
-        user_id = self.verify_state(state)
-
         try:
-            token_data = await self.exchange_code(code, user_id=user_id)
+            token_data = await asyncio.to_thread(self._business_auth.exchange_code, code)
         except AuthenticationError as exc:
             logger.warning(
                 "tiktok_business_advertiser_oauth_token_exchange_failed",
@@ -73,23 +69,20 @@ class TikTokBusinessAdvertiserOAuthService:
                 },
             )
             raise
-
         advertiser_ids = token_data.get("advertiser_ids")
-        advertiser_id_present = isinstance(advertiser_ids, list) and len(advertiser_ids) > 0
-
         logger.info(
             "tiktok_business_advertiser_oauth_token_exchange_completed",
             extra={
                 "user_id": str(user_id),
-                "advertiser_id_present": advertiser_id_present,
+                "advertiser_id_present": isinstance(advertiser_ids, list) and bool(advertiser_ids),
             },
         )
-        return (
-            TikTokBusinessAdvertiserOAuthCallbackResult(
-                status="ok",
-                message="Business advertiser OAuth callback accepted; token exchange completed",
-                advertiser_id_present=advertiser_id_present,
-            ),
-            token_data,
-            user_id,
+        return token_data
+
+    @staticmethod
+    def accepted(advertiser_count: int) -> TikTokBusinessAdvertiserOAuthCallbackResult:
+        return TikTokBusinessAdvertiserOAuthCallbackResult(
+            status="ok",
+            message="Business advertiser OAuth callback accepted; grant stored",
+            advertiser_id_present=advertiser_count > 0,
         )

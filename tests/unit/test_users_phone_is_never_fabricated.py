@@ -248,10 +248,10 @@ ALLOWED_PHONE_MENTIONS = {
     # P50-B (D68.6): the seller's own data export copies users.phone as stored,
     # NULL included (exported as null); it is the seller's own value, never dialled.
     "services/privacy/export.py",
-    # Writes, not reads. Both pass a fixed sentinel for an internal, non-seller
-    # account (TikTok app review / advertiser), never a per-seller number.
+    # Write, not a read. Passes a fixed sentinel for an internal, non-seller
+    # account (TikTok app review), never a per-seller number. (R0: the advertiser
+    # grant no longer creates a user, so advertiser_oauth_store.py left this list.)
     "services/tiktok/app_review_store.py",
-    "services/tiktok/advertiser_oauth_store.py",
     "services/tiktok/oauth.py",
     # Write. Now passes no phone at all (#1972) -- only the comment mentions it.
     "services/tiktok/business_account_holder_store.py",

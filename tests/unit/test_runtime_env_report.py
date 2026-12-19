@@ -28,6 +28,8 @@ SECRETS = {
     "REDIS_URL": "redis://:pw-SENTINEL-4@localhost:6379/0",
     "AGENT_WORKFLOWS_ENABLED": "true",
     "PRODUCTION_WRITE_ENABLED": "true",
+    "TIKTOK_BUSINESS_APP_ID": "business-app-SENTINEL-5",
+    "TIKTOK_BUSINESS_APP_SECRET": "business-secret-SENTINEL-6",
 }
 
 
@@ -43,9 +45,13 @@ def test_the_report_covers_every_variable_the_brief_names():
         "REDIS_URL",
         "AGENT_WORKFLOWS_ENABLED",
         "PRODUCTION_WRITE_ENABLED",
+        "TIKTOK_BUSINESS_APP_ID",
+        "TIKTOK_BUSINESS_APP_SECRET",
     ]
     kinds = {c.name: c.kind for c in CHECKS}
     assert kinds["PRODUCTION_WRITE_ENABLED"] == "info"
+    # R0-tiktok-ads: the ads app is optional; its absence is info, never a warning.
+    assert kinds["TIKTOK_BUSINESS_APP_ID"] == kinds["TIKTOK_BUSINESS_APP_SECRET"] == "info"
     assert kinds["AGENT_WORKFLOWS_ENABLED"] == "flag"
 
 
@@ -73,7 +79,11 @@ def test_an_empty_environment_names_every_gap_one_warning_each(caplog):
         "REDIS_URL",
     ]
     assert report.flags_off == ["AGENT_WORKFLOWS_ENABLED"]
-    assert report.info_off == ["PRODUCTION_WRITE_ENABLED"]
+    assert report.info_off == [
+        "PRODUCTION_WRITE_ENABLED",
+        "TIKTOK_BUSINESS_APP_ID",
+        "TIKTOK_BUSINESS_APP_SECRET",
+    ]
     assert not report.healthy
 
     warnings = _records(caplog, "runtime_env_missing")
@@ -81,8 +91,9 @@ def test_an_empty_environment_names_every_gap_one_warning_each(caplog):
     assert all(w.levelno == logging.WARNING for w in warnings)
     assert all(w.boot_process == "worker" and w.effect for w in warnings)
     # PRODUCTION_WRITE_ENABLED off is the expected state: info, not a warning.
-    (info,) = _records(caplog, "runtime_env_flag_off")
-    assert info.env_var == "PRODUCTION_WRITE_ENABLED" and info.levelno == logging.INFO
+    infos = _records(caplog, "runtime_env_flag_off")
+    assert [i.env_var for i in infos] == report.info_off
+    assert all(i.levelno == logging.INFO for i in infos)
     (summary,) = _records(caplog, "runtime_env_report")
     assert summary.levelno == logging.WARNING
     assert summary.missing == report.missing
