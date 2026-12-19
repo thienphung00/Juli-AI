@@ -41,18 +41,19 @@ def _new_node() -> dict:
     return {"dirs": {}, "files": []}
 
 
-def _insert(root: dict, path: str, mod: str | None) -> None:
+def _insert(root: dict, path: str, mod: str | None, issue: str | None = None) -> None:
+    """Add a file; ``issue`` (red) says why it is not placed in its module's repo."""
     parts = path.split("/")
     node = root
     for d in parts[:-1]:
         node = node["dirs"].setdefault(d, _new_node())
-    node["files"].append((parts[-1], mod))
+    node["files"].append((parts[-1], mod, issue))
 
 
 def _stats(node: dict) -> tuple[set[str], int, int]:
-    """Modules under the node, files without a module, and total files (recursive)."""
-    mods = {m for _, m in node["files"] if m}
-    red = sum(1 for _, m in node["files"] if not m)
+    """Placed modules under the node, red files (not placed), and total files (recursive)."""
+    mods = {m for _, m, issue in node["files"] if m and not issue}
+    red = sum(1 for _, _, issue in node["files"] if issue)
     total = len(node["files"])
     for child in node["dirs"].values():
         cm, cr, ct = _stats(child)
@@ -74,17 +75,17 @@ def _render_node(node: dict) -> str:
             child = child["dirs"][sub]
         mods, red, total = _stats(child)
         cls = "dir bad-dir" if red else "dir"
-        tags = _tags(sorted(mods)) + (_tag(f"{red} no module", "r") if red else "")
+        tags = _tags(sorted(mods)) + (_tag(f"{red} not placed", "r") if red else "")
         out.append(
             f'<details class="{cls}"><summary><b>{escape(label)}/</b> '
             f'<span class="n">{total}</span> {tags}</summary>{_render_node(child)}</details>'
         )
-    several = len({m for _, m in node["files"] if m}) > 1
+    several = len({m for _, m, issue in node["files"] if m and not issue}) > 1
     if node["files"]:
         out.append('<ul class="files">')
-        for name, mod in sorted(node["files"], key=lambda f: (f[0], f[1] or "")):
-            if not mod:
-                out.append(f'<li class="nomod">{escape(name)} {_tag("no module", "r")}</li>')
+        for name, mod, issue in sorted(node["files"], key=lambda f: (f[0], f[1] or "")):
+            if issue:
+                out.append(f'<li class="nomod">{escape(name)} {_tag(issue, "r")}</li>')
             elif several:
                 out.append(f"<li>{escape(name)} {_tag(mod)}</li>")
             else:
@@ -96,8 +97,10 @@ def _render_node(node: dict) -> str:
 def render_tree(data: dict) -> str:
     """Folder tree per target repo from ``file_modules``; "" when the JSON has none.
 
-    A file with a module goes in that module's repo. A file with no module (null) goes in its
-    natural folder when that folder exists under a repo tree, else in the red unassigned group.
+    A file with a module goes in that module's repo. A file that cannot be placed goes, red, in
+    its natural folder when that folder exists under a repo tree, else in the unassigned group.
+    Its red label says why: "no module" (no owning module), "<module>: module without repo"
+    (the module has no repo) or "<module>: not in modules" (the module is not in ``modules``).
     """
     fm = data.get("file_modules")
     if not fm:
@@ -106,7 +109,7 @@ def render_tree(data: dict) -> str:
     repos = list(data["meta"]["repos"])
     trees: dict[str, dict] = defaultdict(_new_node)
     dirs_of: dict[str, set[str]] = defaultdict(set)
-    orphans: list[str] = []
+    orphans: list[tuple[str, str | None, str]] = []
     for path, mod in sorted(fm, key=lambda x: x[0]):
         repo = repo_of.get(mod) if mod else None
         if mod and repo:
@@ -114,9 +117,13 @@ def render_tree(data: dict) -> str:
             parts = path.split("/")
             for i in range(1, len(parts)):
                 dirs_of[repo].add("/".join(parts[:i]))
+        elif not mod:
+            orphans.append((path, None, "no module"))
+        elif mod in repo_of:
+            orphans.append((path, mod, f"{mod}: module without repo"))
         else:
-            orphans.append(path)
-    for path in orphans:
+            orphans.append((path, mod, f"{mod}: not in modules"))
+    for path, mod, issue in orphans:
         parts = path.split("/")
         home = UNASSIGNED
         for i in range(len(parts) - 1, 0, -1):
@@ -127,20 +134,157 @@ def render_tree(data: dict) -> str:
             if hit:
                 home = hit
                 break
-        _insert(trees[home], path, None)
+        _insert(trees[home], path, mod, issue)
     order = [r for r in repos if r in trees] + sorted(r for r in trees if r not in repos)
     order = [r for r in order if r != UNASSIGNED] + ([UNASSIGNED] if UNASSIGNED in trees else [])
     out = ['<h2 id="files">Files by repo and module</h2><div class="tree">']
     for r in order:
         mods, red, total = _stats(trees[r])
         cls = "repo bad-dir" if red else "repo"
-        tags = _tags(sorted(mods)) + (_tag(f"{red} no module", "r") if red else "")
+        tags = _tags(sorted(mods)) + (_tag(f"{red} not placed", "r") if red else "")
         out.append(
             f'<details class="{cls}" data-repo="{escape(r)}" open><summary><b>{escape(r)}</b> '
             f'<span class="n">{total} files</span> {tags}</summary>'
             f"{_render_node(trees[r])}</details>"
         )
     out.append("</div>")
+    return "".join(out)
+
+
+# ---------------------------------------------------------------- job timeline (ETL-V4)
+TL_LABEL, TL_AXIS, TL_ROW = 250, 960, 22
+
+
+def _tl_x(hhmm: str) -> float:
+    h, m = hhmm.split(":")
+    return TL_LABEL + (int(h) * 60 + int(m)) / 1440 * TL_AXIS
+
+
+def render_timeline(data: dict) -> str:
+    """The beat schedule on a 24 h VN-time axis (UTC+7), one row per entry, with the tables each
+    job reads and writes; a job in ``checks.read_before_write`` is red. "" without beat times."""
+    beat = [b for b in data.get("beat", []) if "first_vn" in b]
+    if not beat:
+        return ""
+    red = data.get("checks", {}).get("read_before_write", [])
+    red_readers = {r["reader"] for r in red}
+    rows = sorted(beat, key=lambda b: (b["first_vn"] or "99", b["entry"]))
+    height = 34 + TL_ROW * len(rows)
+    svg = [
+        f'<svg id="timeline" viewBox="0 0 {TL_LABEL + TL_AXIS + 10} {height}" role="img" '
+        'aria-label="Scheduled jobs on a 24 hour Vietnam-time axis">'
+    ]
+    for h in range(0, 25, 3):
+        x = TL_LABEL + h / 24 * TL_AXIS
+        svg.append(
+            f'<line x1="{x:.1f}" y1="18" x2="{x:.1f}" y2="{height}" stroke="currentColor" '
+            f'stroke-opacity=".15"/><text x="{x:.1f}" y="12" font-size="11" text-anchor="middle" '
+            f'fill="currentColor">{h:02d}:00</text>'
+        )
+    for i, b in enumerate(rows):
+        y = 26 + i * TL_ROW
+        is_red = b["entry"] in red_readers
+        color = "#ff4f00" if is_red else "currentColor"
+        weight = ' font-weight="600"' if is_red else ""
+        tip = escape(
+            f"{b['entry']} ({b['task']}): reads {', '.join(b.get('reads', [])) or 'none found'};"
+            f" writes {', '.join(b.get('writes', [])) or 'none found'}"
+        )
+        svg.append(
+            f'<g class="tl{" tl-red" if is_red else ""}"><title>{tip}</title>'
+            f'<text x="{TL_LABEL - 8}" y="{y + 12}" font-size="12" text-anchor="end" '
+            f'fill="{color}"{weight}>{escape(b["entry"])}</text>'
+        )
+        if b["runs_per_day"] is None:
+            svg.append(
+                f'<text x="{TL_LABEL + 4}" y="{y + 12}" font-size="11" fill="currentColor" '
+                f'opacity=".6">not a daily crontab: {escape(b["schedule"])}</text>'
+            )
+        elif not b["vn_times"]:
+            svg.append(
+                f'<rect x="{TL_LABEL}" y="{y + 4}" width="{TL_AXIS}" height="10" '
+                f'fill="{color}" fill-opacity=".18"/><text x="{TL_LABEL + 6}" y="{y + 13}" '
+                f'font-size="10.5" fill="currentColor">{b["runs_per_day"]} runs a day</text>'
+            )
+        else:
+            for t in b["vn_times"]:
+                svg.append(
+                    f'<rect x="{_tl_x(t) - 1.5:.1f}" y="{y + 2}" width="3" height="14" '
+                    f'fill="{color}"/>'
+                )
+            if len(b["vn_times"]) <= 4:
+                last = b["vn_times"][-1]
+                svg.append(
+                    f'<text x="{_tl_x(last) + 5:.1f}" y="{y + 13}" font-size="10.5" '
+                    f'fill="{color}">{" ".join(b["vn_times"])}</text>'
+                )
+        svg.append("</g>")
+    svg.append("</svg>")
+    out = [
+        '<h3 id="timeline-h">Job timeline (Vietnam time, UTC+7)</h3>',
+        '<p class="note">One row per beat entry, drawn from its crontab (UTC) shifted to '
+        "Vietnam time; the day starts at 00:00 VN. Hover a row for the tables the job reads and "
+        "writes (its task function and what it calls, found by static search). A red row reads "
+        "a table before the job that writes it has run that day: every run of the reader comes "
+        "before the writer's first run.</p>",
+        '<figure><div class="scroll">' + "".join(svg) + "</div></figure>",
+    ]
+    if red:
+        groups: dict[tuple[str, str, str, str], list[str]] = defaultdict(list)
+        for r in red:
+            groups[(r["reader_vn"], r["reader"], r["writer_vn"], r["writer"])].append(r["table"])
+        out.append(
+            f'<p class="bad">{len(red)} read-before-write orders ({len(groups)} job pairs)</p>'
+            '<div class="tw"><table><thead><tr><th>Reader (last run, VN)</th>'
+            "<th>Writer (first run, VN)</th><th>Tables</th></tr></thead><tbody>"
+        )
+        for (rvn, rd, wvn, wr), tables in sorted(groups.items()):
+            out.append(
+                f"<tr><td><b>{escape(rd)}</b> {rvn}</td><td>{escape(wr)} {wvn}</td>"
+                f"<td>{''.join(_tag(t) for t in sorted(tables))}</td></tr>"
+            )
+        out.append("</tbody></table></div>")
+    return "".join(out)
+
+
+# ---------------------------------------------------------------- levels (ETL-V3)
+def render_levels(data: dict) -> str:
+    """Module levels and the upward imports, grouped by module pair; "" when no module has one."""
+    mods = [m for m in data["modules"] if m.get("level")]
+    if not mods:
+        return ""
+    ups = data.get("checks", {}).get("upward_imports", [])
+    pairs: Counter = Counter(
+        (u["importer_module"], u["importer_level"], u["imported_module"], u["imported_level"])
+        for u in ups
+    )
+    by_level: dict[str, list[str]] = defaultdict(list)
+    for m in mods:
+        by_level[m["level"]].append(m["module"])
+    out = [
+        '<h2 id="levels">Levels and upward imports</h2>',
+        '<p class="note">Each module has one code level in <code>architecture.toml</code> '
+        "(X lowest, then L0 ingest, L1 facts, L1b inputs, L2 aggregates, L3 registry, "
+        "L4 decisions, L5a plans, L5b execution, L6 surfaces); <code>level_paths</code> sets "
+        "another level for some files of a module. An import is upward when the imported file "
+        "sits at a higher level than the importing file. The list is the R2 baseline: reported, "
+        "not failed.</p>",
+        '<div class="tw"><table><thead><tr><th>Level</th><th>Modules</th></tr></thead><tbody>',
+    ]
+    order = data.get("meta", {}).get("levels") or sorted(by_level)
+    for lv in order:
+        if lv in by_level:
+            out.append(f"<tr><td><b>{lv}</b></td><td>{_tags(sorted(by_level[lv]))}</td></tr>")
+    out.append("</tbody></table></div>")
+    out.append(
+        f'<p class="bad" id="upward-count">{len(ups)} upward imports '
+        f"({len(pairs)} module pairs)</p>"
+        '<div class="tw"><table><thead><tr><th>Importer (level)</th><th>Imports (level)</th>'
+        "<th>Imports</th></tr></thead><tbody>"
+    )
+    for (im, il, tm, tl), n in sorted(pairs.items(), key=lambda kv: (-kv[1], kv[0])):
+        out.append(f"<tr><td>{escape(im)} ({il})</td><td>{escape(tm)} ({tl})</td><td>{n}</td></tr>")
+    out.append("</tbody></table></div>")
     return "".join(out)
 
 
@@ -238,13 +382,20 @@ def render(data: dict) -> str:
         tasks=data["tasks"],
         beat=data["beat"],
         stack=data["stack"],
-        checks=data["checks"],
+        checks={
+            k: v
+            for k, v in data["checks"].items()
+            if k not in ("upward_imports", "read_before_write")
+        },
     )
     payload = json.dumps(slim, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
     tree = render_tree(data)
+    levels = render_levels(data)
     page = (HERE / "template.html").read_text(encoding="utf-8")
     link = '<a href="#files">Files</a>' if tree else ""
+    link += '<a href="#levels">Levels</a>' if levels else ""
     page = page.replace("<!--TREELINK-->", link).replace("<!--TREE-->", tree)
+    page = page.replace("<!--LEVELS-->", levels).replace("<!--TIMELINE-->", render_timeline(data))
     return page.replace("/*DATA*/null", payload)
 
 

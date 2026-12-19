@@ -65,6 +65,10 @@ def test_every_route_table_page_and_backend_file_has_an_owning_module(fresh):
             f"{key}: {len(checks[key])} item(s) have no single owning module. Add or narrow a "
             f"glob in architecture.toml:\n" + "\n".join(map(str, checks[key][:60]))
         )
+    assert checks["modules_without_level"] == [], (
+        "every module in architecture.toml needs a level (X, L0, L1, L1b, L2, L3, L4, L5a, L5b, "
+        f"L6): {checks['modules_without_level']}"
+    )
     counts = fresh["counts"]
     assert counts["routes"] > 100 and counts["tables"] > 30 and counts["pages"] > 5, counts
 
