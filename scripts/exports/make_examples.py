@@ -2,8 +2,8 @@
 
 Loads "Dữ liệu mẫu" (scripts/sample_shop) into a throwaway in-memory SQLite, creates one EXECUTED
 plan (Đang chạy) and one DRAFT plan through the app's plan services, reads every number through the
-app's functions (``services/exports/collect``) and writes both .xlsx files plus a JSON of the
-source numbers next to each.
+app's functions (``domains/exports/services/collect``) and writes both .xlsx files plus a JSON
+of the source numbers next to each.
 
     PYTHONPATH=backend/src:. python -m scripts.exports.make_examples --out DIR
 """
@@ -23,11 +23,11 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from juli_backend.database import Base
 from juli_backend.database.tenant_context import with_shop_scope
+from juli_backend.domains.exports.services import ke_hoach_xlsx, tong_quan_xlsx
+from juli_backend.domains.exports.services.collect import collect_ke_hoach, collect_tong_quan
 from juli_backend.models.models import Shop
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.models.shopee_plans import PLAN_DRAFT, PLAN_EXECUTED, ShopRecoPlan
-from juli_backend.services.exports import ke_hoach_xlsx, tong_quan_xlsx
-from juli_backend.services.exports.collect import collect_ke_hoach, collect_tong_quan
 from juli_backend.services.shopee_builder import service as builder
 from juli_backend.services.shopee_builder import specs as sp
 from juli_backend.services.shopee_recommendations import manual, month_plan, plans, service

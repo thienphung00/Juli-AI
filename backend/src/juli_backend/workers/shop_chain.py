@@ -12,8 +12,10 @@ catch-up (02:00 VN). A step never runs before the step it reads:
 4. ``data_check``: the freshness check (read-only; the Ops mail stays its own beat);
 5. ``signals``: the Shopee recommendation refresh (stale cards re-run on the new gold);
 6. ``cards``: the Shopee daily cards; the TikTok card lifecycle tick;
-7. ``measurement``: proposal results, the pilot learning, the impact readings;
-8. ``record``: one ``ops_audit_log`` row (``system_shop_chain``) with every step's time, and the
+7. ``alerts``: the Shopee stock alert's day, computed through the stock_alert facade and marked
+   ready (never sent: the 07:00 GMT+7 beat ``stock-alert-daily`` is the only sender);
+8. ``measurement``: proposal results, the pilot learning, the impact readings;
+9. ``record``: one ``ops_audit_log`` row (``system_shop_chain``) with every step's time, and the
    Shopee Ops summary.
 
 Each step is its own Celery task (``workers/tasks/shop_chain.py``) and receives the run context
@@ -54,6 +56,7 @@ STEPS: tuple[str, ...] = (
     "data_check",
     "signals",
     "cards",
+    "alerts",
     "measurement",
     "record",
 )
@@ -353,7 +356,31 @@ async def _cards(factory: SessionFactory, ctx: dict[str, Any], now: datetime) ->
         await run_shop(factory, shop_id, now=_naive(now))
 
 
-# -- 7. measurement --------------------------------------------------------------------------
+# -- 7. alerts -------------------------------------------------------------------------------
+
+
+async def _alerts(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    """Compute the shop's stock alert day (Shopee; a shop with the e-mail off does nothing) and
+    mark it ready. It sends nothing: ``stock-alert-daily`` at 07:00 GMT+7 is the only sender and
+    computes the day itself for a shop this step did not reach."""
+    if ctx["platform"] != SHOPEE:
+        return
+    from juli_backend.domains.stock_alert import facade as stock_alert
+
+    shop_id = _shop(ctx)
+    moment = _naive(now)
+    async with factory() as session:
+        async with with_shop_scope(session, shop_id):
+            day = await stock_alert.day.compute_day(session, shop_id, now=moment)
+            await session.commit()
+    if not day.sends:
+        return
+    async with factory() as session:
+        await stock_alert.day.mark_ready(session, shop_id, day, at=moment)
+        await session.commit()
+
+
+# -- 8. measurement --------------------------------------------------------------------------
 
 
 async def _measurement(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
@@ -444,6 +471,7 @@ STEP_FNS: dict[str, StepFn] = {
     "data_check": _data_check,
     "signals": _signals,
     "cards": _cards,
+    "alerts": _alerts,
     "measurement": _measurement,
     "record": _record,
 }

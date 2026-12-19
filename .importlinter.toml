@@ -52,7 +52,7 @@ internals = [
   "juli_backend.domains.stock_alert.services",
   "juli_backend.domains.stock_alert.models",
   "juli_backend.domains.stock_alert.api",
-  "juli_backend.domains.stock_alert.workers",
+  "juli_backend.domains.stock_alert.email",
   "juli_backend.services.stock_alert",
   "juli_backend.models.stock_alert",
   "juli_backend.api.routes.demo_stock_alert",
@@ -89,7 +89,6 @@ ignore_importers = [
   "backend/src/juli_backend/api/routes/demo_shopee_reco_plan.py",
   "backend/src/juli_backend/services/analytics_agent/data_service.py",
   "backend/src/juli_backend/services/analytics_agent/now_answers.py",
-  "backend/src/juli_backend/services/exports/collect.py",
   "backend/src/juli_backend/services/shopee_analytics/funnel.py",
   "backend/src/juli_backend/services/shopee_builder/outcome.py",
   "backend/src/juli_backend/services/shopee_recommendations/daily_generation.py",
@@ -107,6 +106,7 @@ outbound_baseline = [
   "juli_backend.api.routes.ops",
   "juli_backend.models.ingest",
   "juli_backend.models.models",
+  "juli_backend.models.ops",
   "juli_backend.models.run_changes",
   "juli_backend.models.shop_proposals",
   "juli_backend.models.shopee_profit",
@@ -121,6 +121,96 @@ outbound_baseline = [
   "juli_backend.services.shopee_recommendations",
   "juli_backend.workers.celery_app",
   "juli_backend.workers.tasks.database",
+]
+
+# ---- [forbidden.stock_alert_email]: the e-mail surface inside module 8 (ETL-M8 rest, D461) ------
+# Nothing in domains/stock_alert outside email/ imports email/ (one baseline: the public unsubscribe
+# route verifies the signed link), and email/ reaches the compute side only through the facade.
+# The later move to surfaces/ is one move. Both lists are baselines: they may only shrink.
+[forbidden.stock_alert_email]
+domain = "juli_backend.domains.stock_alert.email"
+internals = [
+  "juli_backend.domains.stock_alert.email",
+  "juli_backend.services.stock_alert.compose",
+  "juli_backend.services.stock_alert.job",
+  "juli_backend.services.stock_alert.links",
+  "juli_backend.services.stock_alert.mail",
+  "juli_backend.services.stock_alert.recipients",
+  "juli_backend.services.stock_alert.unsubscribe",
+  "juli_backend.workers.tasks.stock_alert",
+]
+ignore_importers = [
+  # shims (old paths)
+  "backend/src/juli_backend/services/stock_alert/compose.py",
+  "backend/src/juli_backend/services/stock_alert/job.py",
+  "backend/src/juli_backend/services/stock_alert/links.py",
+  "backend/src/juli_backend/services/stock_alert/mail.py",
+  "backend/src/juli_backend/services/stock_alert/recipients.py",
+  "backend/src/juli_backend/services/stock_alert/unsubscribe.py",
+  "backend/src/juli_backend/workers/tasks/stock_alert.py",
+  # composition root (task registry)
+  "backend/src/juli_backend/workers/tasks/__init__.py",
+  # the public unsubscribe route (verifies the signed link; moves with the email in W3)
+  "backend/src/juli_backend/domains/stock_alert/api/demo_stock_alert.py",
+]
+allowed = [
+  "juli_backend.core",
+  "juli_backend.database",
+  "juli_backend.domains.stock_alert.facade",
+  "juli_backend.facts",
+  "juli_backend.orm_base",
+  "juli_backend.repositories",
+]
+outbound_baseline = [
+  "juli_backend.models.models",
+  "juli_backend.services.ops.access",
+  "juli_backend.services.ops.mailer",
+  "juli_backend.services.ops.overview",
+  "juli_backend.services.shop_team",
+  "juli_backend.workers.celery_app",
+  "juli_backend.workers.tasks.database",
+]
+
+# ---- [forbidden.exports]: module 13 Exports (split Phase 2 Wave C, D453) ------------------------
+# Outside code imports juli_backend.domains.exports.facade only. The old paths are shims until
+# Phase 5. Exports read stock alert through its facade only. ignore_importers and
+# outbound_baseline are baselines: they may only shrink.
+[forbidden.exports]
+domain = "juli_backend.domains.exports"
+internals = [
+  "juli_backend.domains.exports.services",
+  "juli_backend.services.exports",
+]
+ignore_importers = [
+  # shims (old paths)
+  "backend/src/juli_backend/services/exports/_cached_values.py",
+  "backend/src/juli_backend/services/exports/_style.py",
+  "backend/src/juli_backend/services/exports/collect.py",
+  "backend/src/juli_backend/services/exports/ke_hoach_xlsx.py",
+  "backend/src/juli_backend/services/exports/notes_sheet.py",
+  "backend/src/juli_backend/services/exports/profit_bridge.py",
+  "backend/src/juli_backend/services/exports/report_calc.py",
+  "backend/src/juli_backend/services/exports/report_sheets.py",
+  "backend/src/juli_backend/services/exports/sku.py",
+  "backend/src/juli_backend/services/exports/tong_quan_xlsx.py",
+  # consumers on old paths until Phase 5 (move each to the facade, then delete its line)
+  "backend/src/juli_backend/api/routes/shopee_analytics_common.py",
+]
+allowed = [
+  "juli_backend.core",
+  "juli_backend.database",
+  "juli_backend.domains.stock_alert.facade",
+  "juli_backend.facts",
+  "juli_backend.orm_base",
+  "juli_backend.repositories",
+]
+outbound_baseline = [
+  "juli_backend.models.shopee_plans",
+  "juli_backend.models.shopee_profit",
+  "juli_backend.services.metrics",
+  "juli_backend.services.shopee_analytics",
+  "juli_backend.services.shopee_profit",
+  "juli_backend.services.shopee_recommendations",
 ]
 
 # ---- [forbidden.market_forecast]: module 12 Market and forecast (split Phase 2 Wave C, D453) -----

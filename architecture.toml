@@ -281,12 +281,20 @@ paths = [
 [module.demo]
 repo = "juli-web"
 layer = "surface"
-description = "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included) and its Excel exports"
+description = "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)"
 paths = [
   "apps/demo/**",
+  "docs/runbooks/demo-deploy-runbook.md",
+]
+
+[module.exports]
+repo = "juli-web"
+layer = "surface"
+description = "Excel exports (Tổng quan, Kế hoạch) of the demo app: domains/exports, the old services/exports shims and the example builder"
+paths = [
+  "backend/src/juli_backend/domains/exports/**",
   "backend/src/juli_backend/services/exports/**",
   "scripts/exports/**",
-  "docs/runbooks/demo-deploy-runbook.md",
 ]
 
 [module.landing]
