@@ -32,6 +32,8 @@ TABLE_CLASSIFICATION_MAP = {
     ("public", "tiktok_business_grants"): "tenant_direct",
     ("public", "tiktok_ads_links"): "tenant_direct",
     ("public", "tiktok_ads_campaigns"): "tenant_direct",
+    # SAPI-C1, migration 159: Shopee Open Platform grants (one per shop, app, environment)
+    ("public", "shopee_credentials"): "tenant_direct",
     ("public", "tiktok_sync_state"): "tenant_direct",
     ("public", "orders"): "tenant_direct",
     ("public", "order_items"): "tenant_direct",
