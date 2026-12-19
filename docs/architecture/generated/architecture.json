@@ -103,10 +103,10 @@
    "task": "juli_backend.tiktok_canonical_reconcile"
   },
   {
-   "entry": "tiktok-card-lifecycle",
+   "entry": "tiktok-card-retry",
    "file": "backend/src/juli_backend/workers/celery_app.py",
-   "schedule": "crontab(minute=\"14",
-   "task": "juli_backend.tiktok_card_lifecycle"
+   "schedule": "crontab(minute=14)",
+   "task": "juli_backend.tiktok_card_retry"
   }
  ],
  "checks": {
@@ -465,7 +465,7 @@
   "routes": 384,
   "services": 73,
   "tables": 158,
-  "tasks": 50
+  "tasks": 54
  },
  "file_modules": [
   [
@@ -13005,11 +13005,23 @@
    "connector"
   ],
   [
+   "backend/src/juli_backend/services/ingest/connector_readers.py",
+   "connector"
+  ],
+  [
+   "backend/src/juli_backend/services/ingest/events.py",
+   "connector"
+  ],
+  [
    "backend/src/juli_backend/services/ingest/freshness.py",
    "connector"
   ],
   [
    "backend/src/juli_backend/services/ingest/gateway.py",
+   "connector"
+  ],
+  [
+   "backend/src/juli_backend/services/ingest/hooks.py",
    "connector"
   ],
   [
@@ -15317,6 +15329,10 @@
    "data"
   ],
   [
+   "backend/src/juli_backend/workers/shop_chain.py",
+   "jobs"
+  ],
+  [
    "backend/src/juli_backend/workers/tasks/__init__.py",
    "jobs"
   ],
@@ -15411,6 +15427,10 @@
   [
    "backend/src/juli_backend/workers/tasks/sample_shop_reload.py",
    "shopee"
+  ],
+  [
+   "backend/src/juli_backend/workers/tasks/shop_chain.py",
+   "jobs"
   ],
   [
    "backend/src/juli_backend/workers/tasks/shop_diagnosis.py",
@@ -20226,7 +20246,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 286,
+   "files": 289,
    "layer": "platform",
    "module": "connector",
    "repo": "juli-backend"
@@ -20282,7 +20302,7 @@
   },
   {
    "description": "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)",
-   "files": 14,
+   "files": 16,
    "layer": "feature",
    "module": "jobs",
    "repo": "juli-backend"
@@ -45358,7 +45378,7 @@
   [
    "sample_shop",
    "ingest",
-   3
+   4
   ],
   [
    "sample_shop",
@@ -46315,7 +46335,7 @@
    "tables": []
   },
   {
-   "files": 34,
+   "files": 37,
    "imports": {
     "analytics_kpi_cache": 1,
     "businesses": 1,
@@ -46666,7 +46686,7 @@
    "imports": {
     "card_events": 2,
     "consent": 2,
-    "ingest": 3,
+    "ingest": 4,
     "kpi_cache": 1,
     "metrics": 3,
     "shop_inputs": 1,
@@ -49244,6 +49264,11 @@
      "file": "backend/src/juli_backend/services/sample_shop/loader.py",
      "function": "_has_connector_data",
      "module": "shopee"
+    },
+    {
+     "file": "backend/src/juli_backend/workers/shop_chain.py",
+     "function": "_snapshot_rows",
+     "module": "jobs"
     }
    ],
    "reader_files": [
@@ -49255,7 +49280,8 @@
     "backend/src/juli_backend/services/ingest/read_days.py",
     "backend/src/juli_backend/services/ingest/tiktok_canonical.py",
     "backend/src/juli_backend/services/ingest/unpaid_retry.py",
-    "backend/src/juli_backend/services/sample_shop/loader.py"
+    "backend/src/juli_backend/services/sample_shop/loader.py",
+    "backend/src/juli_backend/workers/shop_chain.py"
    ],
    "write_sites": [
     {
@@ -49910,12 +49936,18 @@
      "file": "backend/src/juli_backend/services/ops/audit.py",
      "function": "list_entries",
      "module": "core"
+    },
+    {
+     "file": "backend/src/juli_backend/workers/shop_chain.py",
+     "function": "_run_recorded",
+     "module": "jobs"
     }
    ],
    "reader_files": [
     "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ingest/read_day_claims.py",
-    "backend/src/juli_backend/services/ops/audit.py"
+    "backend/src/juli_backend/services/ops/audit.py",
+    "backend/src/juli_backend/workers/shop_chain.py"
    ],
    "write_sites": [
     {
@@ -56955,6 +56987,18 @@
    "task": "juli_backend.sample_shop_reload"
   },
   {
+   "file": "backend/src/juli_backend/workers/tasks/shop_chain.py",
+   "fn": "shop_chain_catchup",
+   "module": "jobs",
+   "task": "juli_backend.shop_chain_catchup"
+  },
+  {
+   "file": "backend/src/juli_backend/workers/tasks/shop_chain.py",
+   "fn": "shop_chain_step",
+   "module": "jobs",
+   "task": "juli_backend.shop_chain_step"
+  },
+  {
    "file": "backend/src/juli_backend/workers/tasks/shop_ingestion.py",
    "fn": "shop_history_backfill",
    "module": "data",
@@ -56965,6 +57009,12 @@
    "fn": "shop_history_extend",
    "module": "data",
    "task": "juli_backend.shop_history_extend"
+  },
+  {
+   "file": "backend/src/juli_backend/workers/tasks/shop_chain.py",
+   "fn": "shop_ingested",
+   "module": "jobs",
+   "task": "juli_backend.shop_ingested"
   },
   {
    "file": "backend/src/juli_backend/workers/tasks/shop_ingestion.py",
@@ -57031,6 +57081,12 @@
    "fn": "tiktok_card_lifecycle",
    "module": "tiktok",
    "task": "juli_backend.tiktok_card_lifecycle"
+  },
+  {
+   "file": "backend/src/juli_backend/workers/tasks/tiktok_card_lifecycle.py",
+   "fn": "tiktok_card_retry",
+   "module": "tiktok",
+   "task": "juli_backend.tiktok_card_retry"
   },
   {
    "file": "backend/src/juli_backend/workers/tasks/shop_ingestion.py",
