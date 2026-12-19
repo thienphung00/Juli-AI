@@ -82,6 +82,19 @@ describe("shopee-api-connect-client", () => {
     expect(formatGrantEnd("2027-06-01T00:00:00")).toBe("01/06/2027");
     expect(formatGrantEnd(null)).toBeNull();
   });
+
+  it("converts to Vietnam time: 16:59Z is the same day, 17:00Z and 20:00Z the next", () => {
+    expect(formatGrantEnd("2027-06-01T16:59:00")).toBe("01/06/2027");
+    expect(formatGrantEnd("2027-06-01T17:00:00")).toBe("02/06/2027");
+    expect(formatGrantEnd("2027-06-01T20:00:00")).toBe("02/06/2027");
+    expect(formatGrantEnd("2027-12-31T20:00:00")).toBe("01/01/2028");
+    expect(formatGrantEnd("2027-06-01T20:00:00Z")).toBe("02/06/2027");
+  });
+
+  it("is null for a value that is not a date", () => {
+    expect(formatGrantEnd("not a date")).toBeNull();
+    expect(formatGrantEnd(null)).toBeNull();
+  });
 });
 
 describe("ShopeeApiConnect", () => {
@@ -102,7 +115,7 @@ describe("ShopeeApiConnect", () => {
     mount(async () =>
       all({
         erp: { state: "connected", grant_expires_at: "2027-06-01T00:00:00" },
-        ads: { state: "connected", grant_expires_at: "2026-12-22T00:00:00", expires_soon: true },
+        ads: { state: "connected", grant_expires_at: "2026-12-21T20:00:00", expires_soon: true },
       }),
     );
     expect(await screen.findByTestId("shopee-api-state-erp")).toHaveTextContent("01/06/2027");

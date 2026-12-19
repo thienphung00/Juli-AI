@@ -81,9 +81,19 @@ export function startShopeeApiConnect(
   return getJson(`${SHOPEE_API_START_PATH}?app=${encodeURIComponent(app)}`, accessToken, shopId, fetchImpl);
 }
 
-/** `2027-06-01T00:00:00` → `01/06/2027` (dd/mm/yyyy; the stored day is read as written, no timezone shift). */
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/**
+ * `2027-06-01T17:00:00` (naive UTC, as the status route answers) → `02/06/2027`: the date in Vietnam
+ * (Asia/Ho_Chi_Minh, +7), dd/mm/yyyy. A value with an explicit zone is honoured.
+ */
 export function formatGrantEnd(value: string | null): string | null {
   if (!value) return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : null;
+  const zoned = /(Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`;
+  const at = new Date(zoned);
+  if (Number.isNaN(at.getTime())) return null;
+  const vn = new Date(at.getTime() + VN_OFFSET_MS);
+  const dd = String(vn.getUTCDate()).padStart(2, "0");
+  const mm = String(vn.getUTCMonth() + 1).padStart(2, "0");
+  return `${dd}/${mm}/${vn.getUTCFullYear()}`;
 }
