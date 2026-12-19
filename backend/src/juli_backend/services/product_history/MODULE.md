@@ -44,7 +44,9 @@ creation webhook that comes before the ledger row is marked succeeded is Juli's 
 matches an in-flight creation call's intended values (`run.state.pending_confirmation.arguments`:
 the product title, case and spacing ignored, or the discount's product ids) of exactly one card
 (`match.open_creation`). No intended values, no match, or matches on two cards stay
-`seller_change`. A promotion row is all
+`seller_change`. Accepted ambiguity: a seller creation with the same title as the one in-flight
+Juli creation (case and spacing ignored) is labelled `juli`; the webhook carries nothing else to
+tell them apart before the ledger row succeeds. A promotion row is all
 `juli` or all `seller_change` by `promotions.is_juli_activity`.
 
 ## Invariants
