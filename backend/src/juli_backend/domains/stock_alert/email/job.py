@@ -6,9 +6,9 @@
    address only; ``on`` -> every member (``recipients``), Ops in BCC for the first 14 days.
 2. a ``shopee_stock_alert_sends`` row for (shop, local day) already exists -> nothing. The row is
    written BEFORE the mail goes out, so a second run (or a parallel one) can never send twice.
-3. the variations' facts (``data``), the "Theo dõi" defaults stored (``settings.sync_defaults``),
-   the eligible tracked ones that trigger (``eligibility``) -> ``alert`` or ``empty``; no variation
-   with a usable stock read -> ``no_read``.
+3. the day's alert comes from the domain (``facade.day.compute_day``): the chain's ``alerts``
+   step marked it ready (``source`` "chain"), or this run computes it (``source`` "catchup": a
+   shop with no compute that day is still checked) -> ``alert``, ``empty`` or ``no_read``.
 4. the rows not in yesterday's e-mail first ("Mới hôm nay"), then the rest ("Đang sắp hết");
    a variation is listed every morning while it triggers.
 5. one message per recipient (each carries their own unsubscribe link).
@@ -23,29 +23,23 @@ import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.domains.stock_alert.models.stock_alert import (
-    KIND_ALERT,
-    KIND_EMPTY,
-    KIND_NO_READ,
-    ShopeeStockAlertSend,
-)
-from juli_backend.domains.stock_alert.services import data, links, recipients, settings
-from juli_backend.domains.stock_alert.services import stock_basis as sb
-from juli_backend.domains.stock_alert.services.compose import compose, row_line, row_title
-from juli_backend.domains.stock_alert.services.eligibility import alerts, is_eligible, split_new
-from juli_backend.domains.stock_alert.services.mail import (
+import juli_backend.domains.stock_alert.facade as facade
+from juli_backend.domains.stock_alert.email import links, recipients
+from juli_backend.domains.stock_alert.email.compose import compose, row_line, row_title
+from juli_backend.domains.stock_alert.email.mail import (
     StockMail,
     StockMailer,
     get_stock_mailer,
     send_all,
 )
+from juli_backend.domains.stock_alert.facade import ShopeeStockAlertSend
 from juli_backend.facts import calendar as sale_calendar
 
 logger = logging.getLogger(__name__)
@@ -60,6 +54,7 @@ class ShopRun:
     rows: int = 0
     recipients: int = 0
     sent: int = 0
+    source: str | None = None  # "chain" (computed by the chain today) | "catchup"
 
 
 def _now() -> datetime:
@@ -83,19 +78,6 @@ async def _already_sent(session: AsyncSession, shop_id: uuid.UUID, day: date) ->
     return found is not None
 
 
-async def _previous_keys(session: AsyncSession, shop_id: uuid.UUID, today: date) -> set[str] | None:
-    """The variations listed in yesterday's e-mail; None when nothing went out yesterday."""
-    row = await session.scalar(
-        select(ShopeeStockAlertSend).where(
-            ShopeeStockAlertSend.shop_id == shop_id,
-            ShopeeStockAlertSend.local_date == today - timedelta(days=1),
-        )
-    )
-    if row is None:
-        return None
-    return {str(r.get("key")) for r in row.rows or [] if isinstance(r, dict) and r.get("key")}
-
-
 async def run_shop(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -104,44 +86,25 @@ async def run_shop(
     mailer: StockMailer | None = None,
 ) -> ShopRun:
     moment = (now or _now()).replace(tzinfo=None)
-    today = sb.local_day(moment)
-    conf = await settings.load_settings(session, shop_id)
+    today = facade.day.day_of(moment)
+    conf = await facade.settings.load_settings(session, shop_id)
     if not conf.sends:
         return ShopRun("sample" if conf.sample else "off")
     if await _already_sent(session, shop_id, today):
         return ShopRun("already_sent")
 
-    states, _catalog = await data.load_states(session, shop_id, today, moment)
-    eligible = {s.facts.key for s in states if s.stock is not None and is_eligible(s.facts, today)}
-    tracked_map = await settings.sync_defaults(
-        session, shop_id, [s.facts.key for s in states], eligible, now=moment
-    )
-    usable = [s for s in states if s.stock is not None]
-    rows = (
-        alerts(
-            [s.facts for s in usable],
-            today,
-            alert_days=conf.days,
-            tracked={k for k, on in tracked_map.items() if on},
-        )
-        if usable
-        else []
-    )
-    kind = KIND_NO_READ if not usable else (KIND_ALERT if rows else KIND_EMPTY)
-    read_at: datetime | None = None
-    deducted = 0
-    if usable:
-        newest = max(usable, key=lambda s: s.stock.read_at if s.stock else datetime.min)
-        read_at = newest.stock.read_at if newest.stock else None
-        deducted = max((s.stock.deducted_orders for s in usable if s.stock), default=0)
-    orders_through = max(
-        (s.facts.orders_through for s in states if s.facts.orders_through is not None),
-        default=None,
-    )
-    reads = [s.last_read_at for s in states if s.last_read_at is not None]
-    no_read_since = sb.local_day(max(reads)) if reads else today
+    source = "chain" if await facade.day.ready_today(session, shop_id, today) else "catchup"
+    alert = await facade.day.compute_day(session, shop_id, now=moment, conf=conf)
+    assert alert.kind is not None  # a sending shop always has a kind
+    kind = alert.kind
+    rows = alert.rows
+    previous = alert.previous
+    read_at = alert.read_at
+    deducted = alert.deducted_orders
+    orders_through = alert.orders_through
+    no_read_since = alert.no_read_since
 
-    if conf.status == settings.STATUS_PREVIEW:
+    if conf.status == facade.settings.STATUS_PREVIEW:
         people: list[recipients.Recipient] = []
         bcc: tuple[str, ...] = ()
     else:
@@ -152,10 +115,7 @@ async def run_shop(
             if first is None or (today - first).days < recipients.OPS_BCC_DAYS
             else ()
         )
-    previous = await _previous_keys(session, shop_id, today)
-    new, ongoing = split_new(rows, previous)
-    rows = [*new, *ongoing]
-    fresh = {r.facts.key for r in new}
+    fresh = alert.new_keys
     keys = [r.facts.key for r in rows]
     log_rows = [
         {
@@ -177,7 +137,7 @@ async def run_shop(
                     kind=kind,
                     rows=log_rows,
                     recipients=len(people) or 1,
-                    preview=conf.status == settings.STATUS_PREVIEW,
+                    preview=conf.status == facade.settings.STATUS_PREVIEW,
                 )
             )
             await session.flush()
@@ -201,7 +161,7 @@ async def run_shop(
         )
         return StockMail(to=to, subject=c.subject, text=c.text, html=c.html, bcc=extra_bcc)
 
-    if conf.status == settings.STATUS_PREVIEW:
+    if conf.status == facade.settings.STATUS_PREVIEW:
         mails = [mail_for(recipients.ops_email(), None, ())]
     else:
         mails = [mail_for(p.email, p.user_id, bcc if i == 0 else ()) for i, p in enumerate(people)]
@@ -215,10 +175,11 @@ async def run_shop(
             "rows": len(rows),
             "recipients": len(mails),
             "sent": sent,
-            "preview": conf.status == settings.STATUS_PREVIEW,
+            "preview": conf.status == facade.settings.STATUS_PREVIEW,
+            "source": source,
         },
     )
-    return ShopRun("done", kind, len(rows), len(mails), sent)
+    return ShopRun("done", kind, len(rows), len(mails), sent, source)
 
 
 @dataclass(frozen=True)

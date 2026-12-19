@@ -10,6 +10,8 @@ from sqlalchemy import select
 
 from juli_backend.models.stock_alert import ShopeeStockHistory
 from juli_backend.services import ingest as svc
+from juli_backend.services.ingest import events
+from juli_backend.workers import shop_chain
 from tests.support.builders import make_tenant
 from tests.support.consent import grant_service_consent
 
@@ -22,16 +24,20 @@ def _body() -> svc.IngestBody:
     return svc.IngestBody.model_validate(raw)
 
 
-async def _ingest(session, shop):
-    return await svc.ingest(
+async def _ingest(session, shop, body=None):
+    """Post the read, then run the shop's chain ``facts`` step on what the post emitted (ETL-R2:
+    the history is written by the chain, the gateway only emits ``shop.ingested``)."""
+    out = await svc.ingest(
         session,
         shop_id=shop.id,
         platform="shopee",
         dataset="item_snapshot",
-        body=_body(),
+        body=body or _body(),
         token_id=None,
         now=READ_AT,
     )
+    await shop_chain.apply_facts(session, shop.id, events.take_pending(session))
+    return out
 
 
 async def test_each_variation_read_is_stored_once(session):
@@ -61,15 +67,7 @@ async def test_each_variation_read_is_stored_once(session):
     assert m.read_at == datetime(2026, 11, 3, 3, 0, tzinfo=UTC)  # timestamptz since 134
 
     # the same read posted again adds nothing
-    await svc.ingest(
-        session,
-        shop_id=shop.id,
-        platform="shopee",
-        dataset="item_snapshot",
-        body=_body().model_copy(update={"source_version": "0.3.19"}),
-        token_id=None,
-        now=READ_AT,
-    )
+    await _ingest(session, shop, _body().model_copy(update={"source_version": "0.3.19"}))
     again = (
         (
             await session.execute(

@@ -6,6 +6,20 @@ restock plan. Tables: `shopee_sku_tracking`, `shopee_stock_alert_unsubscribes`,
 module 3 (ingest). Task: `juli_backend.stock_alert_daily`. Routes: `api/demo_stock_alert.py`,
 `api/ops_stock_alert.py` (mounted by `api/app.py` through the old paths).
 
+## Compute here, e-mail in `email/` (ETL-M8, D461)
+
+- The domain computes: `services/day.py` (`compute_day`, `mark_ready`, `ready_today`) builds a
+  shop's alert day from `data`, `eligibility`, `settings`. The per-shop chain's `alerts` step
+  (`workers/shop_chain.py`, after cards) calls it through `facade.day` and marks the day ready in
+  the Ops audit log (`system_stock_alert_ready`). It never sends. The stock-history writer stays at
+  facts level (`facts/stock_history.py`).
+- `email/` is the surface: `compose`, `mail`, `recipients`, `links`, `unsubscribe`, `job` (the send
+  flow and the `shopee_stock_alert_sends` row) and `task` (`stock_alert_daily`, the only sender, 00:00
+  UTC = 07:00 GMT+7). It reaches the domain only through `facade` (`[forbidden.stock_alert_email]`);
+  nothing in the domain outside `email/` imports it (one baseline: the public unsubscribe route).
+  A shop the chain did not compute that day is computed at send time (`ShopRun.source` "catchup").
+  The later move to `surfaces/` is one move.
+
 ## Domain move pattern (split Phase 2; M12 and M13 copy it)
 
 1. `git mv` the code to `domains/<name>/{services,models,api,workers}/` (same file names); rewrite only its imports of itself. `domains/<name>/models/__init__.py` loads `juli_backend.models` first (`importlib.import_module`), or a cold import re-enters a half-built model file.

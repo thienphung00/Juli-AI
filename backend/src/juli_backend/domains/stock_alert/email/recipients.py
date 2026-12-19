@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.domains.stock_alert.models.stock_alert import ShopeeStockAlertUnsubscribe
+from juli_backend.domains.stock_alert.facade import ShopeeStockAlertUnsubscribe
 from juli_backend.models.models import Shop, ShopMember, User
 from juli_backend.services.ops.access import ops_role
 from juli_backend.services.shop_team import is_team_email

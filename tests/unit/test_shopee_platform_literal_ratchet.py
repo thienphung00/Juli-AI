@@ -23,7 +23,7 @@ PINNED: dict[str, int] = {
     "api/routes/ingest_order_ref.py": 1,
     "api/routes/shopee_analytics_common.py": 1,
     "repositories/shopee_analytics.py": 2,
-    "services/exports/collect.py": 3,
+    "domains/exports/services/collect.py": 3,
     "services/ops/contract_shops.py": 2,
     "services/reviewer/sandbox.py": 1,
     "services/sample_shop/seed.py": 1,
@@ -32,7 +32,7 @@ PINNED: dict[str, int] = {
     "services/shopee_recommendations/daily_generation.py": 2,
     "services/shopee_recommendations/sim_priors.py": 1,
     "services/shopee_recommendations/store.py": 1,
-    "domains/stock_alert/services/job.py": 1,
+    "domains/stock_alert/email/job.py": 1,
 }
 PINNED_TOTAL = 27
 

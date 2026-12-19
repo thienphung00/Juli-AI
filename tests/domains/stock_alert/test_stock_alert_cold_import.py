@@ -21,7 +21,7 @@ PACKAGES = (
     f"{NEW}.services",
     f"{NEW}.models",
     f"{NEW}.api",
-    f"{NEW}.workers",
+    f"{NEW}.email",
 )
 MODULES = sorted({*MOVED, *MOVED.values(), *PACKAGES})
 

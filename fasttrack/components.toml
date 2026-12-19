@@ -329,6 +329,7 @@ keywords = ["demo", "dashboard", "tổng quan", "phân tích", "màn hình", "sc
 ui = true
 paths = [
   "apps/demo/**",
+  "backend/src/juli_backend/domains/exports/**",
   "backend/src/juli_backend/services/exports/**",
   "scripts/exports/**",
   "docs/runbooks/demo-deploy-runbook.md",

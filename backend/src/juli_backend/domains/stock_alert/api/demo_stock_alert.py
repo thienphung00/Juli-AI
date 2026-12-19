@@ -30,14 +30,8 @@ from juli_backend.api.capability_gate import require_capability
 from juli_backend.core.security import get_current_user
 from juli_backend.database import Shop, User, get_session
 from juli_backend.database.tenant_context import with_shop_scope
-from juli_backend.domains.stock_alert.services import (
-    cards,
-    data,
-    eligibility,
-    links,
-    settings,
-    unsubscribe,
-)
+from juli_backend.domains.stock_alert.email import links, unsubscribe
+from juli_backend.domains.stock_alert.services import cards, data, eligibility, settings
 from juli_backend.domains.stock_alert.services import stock_basis as sb
 from juli_backend.facts import calendar as sale_calendar
 

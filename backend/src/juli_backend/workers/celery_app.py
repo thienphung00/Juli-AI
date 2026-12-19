@@ -199,7 +199,8 @@ celery_app.conf.update(
         },
         # P100 Part S: the stock e-mail of every Shopee shop whose stock_alert_status is on /
         # preview, once per local day (send log unique per shop and day). 00:00 UTC = 07:00
-        # GMT+7, after the Connector's 06:30 stock read. Default queue.
+        # GMT+7, after the Connector's 06:30 stock read. Default queue. The ONLY sender: the
+        # shop chain's `alerts` step computes the day and never sends (ETL-M8, D461).
         "stock-alert-daily": {
             "task": "juli_backend.stock_alert_daily",
             "schedule": crontab(hour=0, minute=0),
