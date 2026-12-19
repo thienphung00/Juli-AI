@@ -124,7 +124,8 @@ def test_parse_spec_rows_reads_sections_10_and_11_only():
     text = (FIXTURE_DESIGN / "grills" / "G-0101-sample" / "v2.md").read_text()
     rows, skipped = state.parse_spec_rows(text)
     assert rows == ["E1", "E2", "X-A1", "X-A2", "X-MC", "T1-1"]
-    assert skipped == ["Gap", "Wave"]
+    # the Gap table has an `Item` column, so its ids are read now (WS-gap-spec-check-gap-table)
+    assert skipped == ["Wave"]
 
 
 def test_spec_check_lists_rows_without_items_and_items_without_rows(env, capsys):
@@ -138,7 +139,7 @@ def test_spec_check_lists_rows_without_items_and_items_without_rows(env, capsys)
     assert "6 rows" in out
     assert "rows with no item (1): T1-1" in out
     assert "items with no row (1): STRAY (X-A9)" in out
-    assert "skipped table: Gap" in out and "skipped table: Wave" in out
+    assert "skipped table: Gap" not in out and "skipped table: Wave" in out
 
 
 def test_spec_check_passes_when_every_row_has_an_item(env, capsys):
@@ -201,6 +202,9 @@ def test_open_items_lets_verified_and_done_pass_and_blocks_the_rest(env):
     for rid in ("A", "B"):
         state.main(["item", "set", rid, "--status", "review"])
     state.main(["item", "set", "A", "--status", "verified", "--report", str(report)])
+    # a spec item reaches done only through verified (WS-gap-done-needs-verified)
+    state.main(["item", "set", "C", "--status", "review"])
+    state.main(["item", "set", "C", "--status", "verified", "--report", str(report)])
     state.main(["item", "set", "C", "--status", "done"])
     _add("OLD", track="t1")
     st = state.read_state()
