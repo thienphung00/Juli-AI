@@ -93,6 +93,8 @@ export function lifecycleByRun(items: readonly CardLifecycle[]): Map<string, Car
 export const CLOSED_REASON_TEXT: Readonly<Record<string, string>> = {
   finished: "Đã đo xong",
   khong_ket_luan: "Không kết luận",
+  /** D524 / D526: an approved card never executed, closed 14 days after its approval. */
+  overdue: "Quá hạn",
 };
 
 function str(value: unknown): string | null {

@@ -132,6 +132,7 @@ class TickResult:
     overdue: int = 0
     closed_inconclusive: int = 0
     closed_finished: int = 0
+    closed_overdue: int = 0
 
 
 def _life_patch(card: ActionCard, **changes: Any) -> None:
@@ -444,6 +445,7 @@ async def tick(
     result.overdue = counts.overdue
     result.closed_inconclusive = counts.closed_inconclusive
     result.closed_finished = counts.closed_finished
+    result.closed_overdue = counts.closed_overdue
     await refresh_fields(session, shop_id, now=moment)
     return result
 
@@ -456,6 +458,7 @@ class SweepCounts:
     overdue: int = 0
     closed_inconclusive: int = 0
     closed_finished: int = 0
+    closed_overdue: int = 0
 
 
 def measuring_close_due(facts: lifecycle.CardFacts, today: date) -> bool:
@@ -473,7 +476,8 @@ def measuring_close_due(facts: lifecycle.CardFacts, today: date) -> bool:
 
 
 async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> SweepCounts:
-    """Quá hạn, the D387 7-day close and the D175 / D221 14-day close of the shop's TikTok cards.
+    """Quá hạn, the D387 7-day close, the D175 / D221 14-day close and the D524 overdue close
+    (an approved card never executed, 14 days after its approval) of the shop's TikTok cards.
     A move the state machine forbids (an ``executing`` card) is skipped. Flushes."""
     moment = lifecycle.utc_naive(now)
     today = lifecycle.vn_day(moment)
@@ -481,7 +485,7 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
     cards = await store.lock_cards(session, shop_id, [c.id for c in listed])
     inputs = await store.inputs_for(session, shop_id, cards)
     runs = await store.runs_by_card(session, shop_id, [c.id for c in cards])
-    overdue = inconclusive = finished = 0
+    overdue = inconclusive = finished = expired = 0
     for card in cards:
         card_in = inputs[card.id]
         facts = facts_module.card_facts(card_in, today)
@@ -489,12 +493,15 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
         no_final = action is None and measuring_close_due(facts, today)
         if no_final:
             action = lifecycle.CLOSED_INCONCLUSIVE
+        if action is None and lifecycle.overdue_close_due(facts, moment):
+            action = lifecycle.CLOSED_OVERDUE
+        mark_overdue = False
         if action is None and lifecycle.overdue_due(facts, today):
-            action = lifecycle.STATE_OVERDUE
-        if action is None:
+            mark_overdue = True
+        if action is None and not mark_overdue:
             continue
         method = plan_module.TRANSITION_METHOD[card_in.method]
-        target = action if action == lifecycle.STATE_OVERDUE else lifecycle.STATE_CLOSED
+        target = lifecycle.STATE_OVERDUE if mark_overdue else lifecycle.STATE_CLOSED
         try:
             if not no_final:  # Q123 is a TikTok rule outside the shared state machine
                 lifecycle.check_transition(
@@ -506,7 +513,7 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
             )
             continue
         meta = store.meta_of(card)
-        if action == lifecycle.STATE_OVERDUE:
+        if mark_overdue:
             store.set_meta(card, lifecycle.mark_overdue(meta, today))
             overdue += 1
             continue
@@ -516,10 +523,12 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
                 _cancel(run, moment)
         if action == lifecycle.CLOSED_INCONCLUSIVE:
             inconclusive += 1
+        elif action == lifecycle.CLOSED_OVERDUE:
+            expired += 1
         else:
             finished += 1
     await session.flush()
-    return SweepCounts(overdue, inconclusive, finished)
+    return SweepCounts(overdue, inconclusive, finished, expired)
 
 
 # -------------------------------------------------------------------------- early execution

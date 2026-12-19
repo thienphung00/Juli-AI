@@ -554,6 +554,139 @@ class TestDailyStep:
         assert "overdue_since" not in _life(card)
 
 
+class TestOverdueClose:
+    """D524 F3 / D526 (t4-own-writes): an approved card that was never executed closes as
+    ``overdue`` 14 days after its approval; an executed card keeps D221."""
+
+    async def _idle_approved(self, session, shop, product):
+        card, run = await _approved(session, shop, product)
+        await _end_run(session, run, "cancelled")
+        await jobs.tick(
+            session, shop.id, now=APPROVED_AT + timedelta(hours=1), read_back=FakeReadBack(False)
+        )
+        return card, run
+
+    async def test_approved_not_executed_closes_14_days_after_the_approval(
+        self, session, shop, product
+    ):
+        card, _ = await self._idle_approved(session, shop, product)
+        # approved 10/12 03:00 UTC: 13d 23h later it is still open, at 14d it closes
+        counts = await jobs.sweep(
+            session, shop.id, now=APPROVED_AT + timedelta(days=14, minutes=-1)
+        )
+        assert counts.closed_overdue == 0
+        counts = await jobs.sweep(session, shop.id, now=APPROVED_AT + timedelta(days=14))
+        assert counts.closed_overdue == 1
+        assert _life(card)["closed_reason"] == lifecycle.CLOSED_OVERDUE == "overdue"
+        fields = api_fields(
+            (await store.inputs_for(session, shop.id, [card]))[card.id], date(2026, 12, 25)
+        )
+        assert (fields["state"], fields["closed_reason"]) == ("closed", "overdue")
+        again = await jobs.sweep(session, shop.id, now=APPROVED_AT + timedelta(days=15))
+        assert (again.closed_overdue, again.closed_inconclusive, again.closed_finished) == (0, 0, 0)
+
+    async def test_the_tick_closes_it_without_a_manual_step(self, session, shop, product):
+        card, _ = await self._idle_approved(session, shop, product)
+        result = await jobs.tick(
+            session,
+            shop.id,
+            now=APPROVED_AT + timedelta(days=14, hours=1),
+            read_back=FakeReadBack(False),
+        )
+        assert result.closed_overdue == 1
+        stored = (await tiktok_cards.stored_fields(session, shop.id))[card.id]
+        assert (stored["state"], stored["closed_reason"]) == ("closed", "overdue")
+
+    async def test_the_parked_run_of_the_closed_card_is_cancelled(self, session, shop, product):
+        # a card planned to start in the future: its start is parked until then
+        card, run = await _approved(session, shop, product, planned_start=date(2026, 12, 30))
+        await jobs.tick(
+            session, shop.id, now=APPROVED_AT + timedelta(hours=1), read_back=FakeReadBack(False)
+        )
+        # Q185: the 14 days count from the planned start (30/12 00:00 VN = 29/12 17:00 UTC)
+        before = datetime(2027, 1, 12, 16, 59)
+        assert (await jobs.sweep(session, shop.id, now=before)).closed_overdue == 0
+        await jobs.sweep(session, shop.id, now=datetime(2027, 1, 12, 17, 0))
+        assert _life(card)["closed_reason"] == "overdue"
+        assert run.status == "cancelled"
+
+    async def test_an_executed_card_is_not_closed_as_overdue(self, session, shop, product):
+        card, run = await _approved(session, shop, product)
+        await _write(session, shop, run, status="succeeded", at=datetime(2026, 12, 10, 3, 5))
+        await _end_run(session, run, "completed")
+        # 20 days after the approval: executed, measuring until 24/12; D221 closes it on 07/01
+        counts = await jobs.sweep(session, shop.id, now=APPROVED_AT + timedelta(days=20))
+        assert counts.closed_overdue == 0
+        assert "closed_reason" not in _life(card)
+
+    async def test_executed_cards_keep_d221_after_the_overdue_rule_exists(
+        self, session, shop, product
+    ):
+        card, run = await _approved(session, shop, product)
+        await _write(session, shop, run, status="succeeded", at=datetime(2026, 12, 10, 3, 5))
+        await _end_run(session, run, "completed")
+        session.add(RunMeasurementFinal(shop_id=shop.id, workflow_run_id=run.id, label="dat"))
+        await session.flush()
+        counts = await jobs.sweep(session, shop.id, now=datetime(2027, 1, 7, 1, 0))
+        assert (counts.closed_finished, counts.closed_overdue) == (1, 0)
+        assert _life(card)["closed_reason"] == "finished"
+
+    async def test_an_executing_card_is_skipped_not_closed(self, session, shop, product):
+        card, _ = await _approved(session, shop, product)
+        jobs._life_patch(card, api_state="executing", api_state_since="2026-12-24T02:00:00")
+        await session.flush()
+        counts = await jobs.sweep(session, shop.id, now=APPROVED_AT + timedelta(days=14))
+        assert counts.closed_overdue == 0
+        assert "closed_at" not in _life(card)
+
+    def test_the_state_machine_allows_the_close_reason_and_labels_it(self):
+        assert "overdue" in lifecycle.CLOSED_REASONS
+        for method in lifecycle.WRITE_METHODS:
+            lifecycle.check_transition(method, "approved", "closed")
+        meta = lifecycle.mark_closed({}, "overdue", APPROVED_AT)
+        assert meta["lifecycle"]["closed_reason"] == "overdue"
+        assert lifecycle.LABEL_OVERDUE == "Quá hạn"
+
+    def test_overdue_close_due_with_no_planned_start_counts_from_the_approval(self):
+        facts = lifecycle.CardFacts(status="approved", approved_at=APPROVED_AT)
+        edge = APPROVED_AT + timedelta(days=14)
+        assert not lifecycle.overdue_close_due(facts, edge - timedelta(seconds=1))
+        assert lifecycle.overdue_close_due(facts, edge)
+        executed = lifecycle.CardFacts(status="executed", approved_at=APPROVED_AT)
+        assert not lifecycle.overdue_close_due(executed, edge + timedelta(days=30))
+        no_approval = lifecycle.CardFacts(status="approved")
+        assert not lifecycle.overdue_close_due(no_approval, edge + timedelta(days=30))
+        closed = lifecycle.CardFacts(status="approved", approved_at=APPROVED_AT, closed_at=edge)
+        assert not lifecycle.overdue_close_due(closed, edge + timedelta(days=1))
+
+    def test_q185_a_far_planned_start_counts_the_14_days_from_the_start(self):
+        # approved 1/12, planned start 20/12: open on 16/12 (the old rule closed it then)
+        approved = datetime(2026, 12, 1, 3, 0)
+        facts = lifecycle.CardFacts(
+            status="approved", approved_at=approved, planned_start=date(2026, 12, 20)
+        )
+        assert not lifecycle.overdue_close_due(facts, datetime(2026, 12, 16, 3, 0))
+        assert not lifecycle.overdue_close_due(facts, datetime(2027, 1, 2, 16, 59, 59))
+        # 20/12 00:00 VN + 14 days = 3/1 00:00 VN = 2/1 17:00 UTC
+        assert lifecycle.overdue_close_due(facts, datetime(2027, 1, 2, 17, 0))
+        assert lifecycle.overdue_close_due(facts, datetime(2027, 1, 3, 3, 0))
+
+    def test_q185_a_planned_start_before_the_approval_counts_from_the_approval(self):
+        facts = lifecycle.CardFacts(
+            status="approved", approved_at=APPROVED_AT, planned_start=date(2026, 12, 1)
+        )
+        edge = APPROVED_AT + timedelta(days=14)
+        assert not lifecycle.overdue_close_due(facts, edge - timedelta(seconds=1))
+        assert lifecycle.overdue_close_due(facts, edge)
+
+    def test_q185_the_default_plan_start_on_the_approval_day_counts_from_the_approval(self):
+        # facts carry planned_start = the approval VN day for a card with no stored plan
+        facts = lifecycle.CardFacts(status="approved", approved_at=APPROVED_AT, planned_start=DAY)
+        edge = APPROVED_AT + timedelta(days=14)
+        assert not lifecycle.overdue_close_due(facts, edge - timedelta(seconds=1))
+        assert lifecycle.overdue_close_due(facts, edge)
+
+
 # ------------------------------------------------------------- L10 / L11 changes on TikTok
 
 
