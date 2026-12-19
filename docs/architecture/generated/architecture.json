@@ -579,6 +579,83 @@
    ]
   },
   {
+   "entry": "shopee-ams-terms-probe",
+   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "first_vn": "07:47",
+   "last_vn": "07:47",
+   "reads": [],
+   "runs_per_day": 1,
+   "schedule": "crontab(hour=0, minute=47)",
+   "task": "juli_backend.shopee_ams_terms_probe",
+   "vn_times": [
+    "07:47"
+   ],
+   "writes": []
+  },
+  {
+   "entry": "shopee-credential-refresh",
+   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "first_vn": "00:11",
+   "last_vn": "23:41",
+   "reads": [
+    "shopee_credentials"
+   ],
+   "runs_per_day": 48,
+   "schedule": "crontab(minute='11,41')",
+   "task": "juli_backend.shopee_credential_refresh",
+   "vn_times": [
+    "00:11",
+    "00:41",
+    "01:11",
+    "01:41",
+    "02:11",
+    "02:41",
+    "03:11",
+    "03:41",
+    "04:11",
+    "04:41",
+    "05:11",
+    "05:41",
+    "06:11",
+    "06:41",
+    "07:11",
+    "07:41",
+    "08:11",
+    "08:41",
+    "09:11",
+    "09:41",
+    "10:11",
+    "10:41",
+    "11:11",
+    "11:41",
+    "12:11",
+    "12:41",
+    "13:11",
+    "13:41",
+    "14:11",
+    "14:41",
+    "15:11",
+    "15:41",
+    "16:11",
+    "16:41",
+    "17:11",
+    "17:41",
+    "18:11",
+    "18:41",
+    "19:11",
+    "19:41",
+    "20:11",
+    "20:41",
+    "21:11",
+    "21:41",
+    "22:11",
+    "22:41",
+    "23:11",
+    "23:41"
+   ],
+   "writes": []
+  },
+  {
    "entry": "shopee-daily-cards",
    "file": "backend/src/juli_backend/workers/celery_app.py",
    "first_vn": "09:03",
@@ -597,6 +674,20 @@
    "writes": [
     "ops_audit_log"
    ]
+  },
+  {
+   "entry": "shopee-grant-expiry-notice",
+   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "first_vn": "08:00",
+   "last_vn": "08:00",
+   "reads": [],
+   "runs_per_day": 1,
+   "schedule": "crontab(hour=1, minute=0)",
+   "task": "juli_backend.shopee_grant_expiry_notice",
+   "vn_times": [
+    "08:00"
+   ],
+   "writes": []
   },
   {
    "entry": "shopee-kpi-daily",
@@ -895,7 +986,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "158_b12_tiktok_ads_daily"
+   "159_sapi_shopee_credentials"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1421,6 +1512,9 @@
    "GET /debug/tiktok/verify-connection",
    "GET /v1/action-cards",
    "GET /v1/action-cards/{workflow_key}/inputs",
+   "GET /v1/auth/shopee/callback",
+   "GET /v1/auth/shopee/cancel",
+   "GET /v1/auth/shopee/deauthorized",
    "GET /v1/auth/tiktok/business/account-holder/callback",
    "GET /v1/auth/tiktok/business/account-holder/start",
    "GET /v1/auth/tiktok/business/callback",
@@ -1488,6 +1582,7 @@
    "PATCH /v1/ops/shops/{shop_id}/groups/{group_id}",
    "PATCH /v1/ops/shops/{shop_id}/scenarios/{scenario_id}",
    "POST /v1/action-cards/refresh",
+   "POST /v1/auth/shopee/disconnect",
    "POST /v1/businesses/{business_id}/invites",
    "POST /v1/demo/runs/{run_id}/cancel",
    "POST /v1/demo/runs/{run_id}/confirmations/{tool_call_id}",
@@ -1739,6 +1834,7 @@
    "shop_facts_status",
    "shop_metric_rankings",
    "shop_pseudonym_keys",
+   "shopee_credentials",
    "shopee_opportunities",
    "silver.returns",
    "tiktok_ads_campaigns",
@@ -1778,6 +1874,14 @@
     "imported": "backend/src/juli_backend/api/routes/agent_runs.py",
     "imported_level": "L4",
     "imported_module": "cards",
+    "importer": "backend/src/juli_backend/api/app.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/api/routes/auth_shopee.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
     "importer": "backend/src/juli_backend/api/app.py",
     "importer_level": "X",
     "importer_module": "core"
@@ -2647,6 +2751,38 @@
     "importer_module": "core"
    },
    {
+    "imported": "backend/src/juli_backend/models/shopee_credentials.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/core/security/shopee_credential_refresh.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/repositories/shopee_credentials.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/core/security/shopee_credential_refresh.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/models/shopee_credentials.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/core/security/shopee_oauth.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/repositories/shopee_credentials.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/core/security/shopee_oauth.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
     "imported": "backend/src/juli_backend/integrations/tiktok/__init__.py",
     "imported_level": "L0",
     "imported_module": "tiktok",
@@ -2725,6 +2861,22 @@
     "importer": "backend/src/juli_backend/facts/stock_history.py",
     "importer_level": "L1",
     "importer_module": "metrics"
+   },
+   {
+    "imported": "backend/src/juli_backend/models/shopee_credentials.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/integrations/shopee/grants.py",
+    "importer_level": "L0",
+    "importer_module": "tiktok"
+   },
+   {
+    "imported": "backend/src/juli_backend/repositories/shopee_credentials.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/integrations/shopee/grants.py",
+    "importer_level": "L0",
+    "importer_module": "tiktok"
    },
    {
     "imported": "backend/src/juli_backend/models/order_status.py",
@@ -2898,6 +3050,14 @@
     "imported": "backend/src/juli_backend/models/shopee_connector.py",
     "imported_level": "L0",
     "imported_module": "connector",
+    "importer": "backend/src/juli_backend/models/__init__.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/models/shopee_credentials.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
     "importer": "backend/src/juli_backend/models/__init__.py",
     "importer_level": "X",
     "importer_module": "core"
@@ -4946,6 +5106,22 @@
     "imported": "backend/src/juli_backend/workers/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/shopee_credential_refresh.py",
+    "importer_level": "L4",
+    "importer_module": "shopee"
+   },
+   {
+    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/shopee_credential_refresh.py",
+    "importer_level": "L4",
+    "importer_module": "shopee"
+   },
+   {
+    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_daily_cards.py",
     "importer_level": "L4",
     "importer_module": "shopee"
@@ -4955,6 +5131,22 @@
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_daily_cards.py",
+    "importer_level": "L4",
+    "importer_module": "shopee"
+   },
+   {
+    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/shopee_grant_expiry_notice.py",
+    "importer_level": "L4",
+    "importer_module": "shopee"
+   },
+   {
+    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/shopee_grant_expiry_notice.py",
     "importer_level": "L4",
     "importer_module": "shopee"
    },
@@ -5094,15 +5286,15 @@
   "POST /v1/ingest/{platform}/{dataset}"
  ],
  "counts": {
-  "beat": 28,
+  "beat": 31,
   "connector_routes": 11,
-  "migrations": 148,
+  "migrations": 149,
   "modules": 18,
   "pages": 52,
-  "routes": 384,
-  "services": 73,
-  "tables": 158,
-  "tasks": 50
+  "routes": 390,
+  "services": 74,
+  "tables": 159,
+  "tasks": 53
  },
  "file_modules": [
   [
@@ -7366,6 +7558,10 @@
    "demo"
   ],
   [
+   "apps/demo/src/components/__tests__/shopee-api-connect.test.tsx",
+   "demo"
+  ],
+  [
    "apps/demo/src/components/__tests__/sim-copy-p41.test.tsx",
    "demo"
   ],
@@ -8231,6 +8427,10 @@
   ],
   [
    "apps/demo/src/components/shopee-analytics/unsubscribe-confirm.tsx",
+   "demo"
+  ],
+  [
+   "apps/demo/src/components/shopee-api-connect.tsx",
    "demo"
   ],
   [
@@ -9587,6 +9787,10 @@
   ],
   [
    "apps/demo/src/lib/shopee-analytics/use-resource.ts",
+   "demo"
+  ],
+  [
+   "apps/demo/src/lib/shopee-api-connect-client.ts",
    "demo"
   ],
   [
@@ -14602,6 +14806,10 @@
    "cards"
   ],
   [
+   "backend/src/juli_backend/api/routes/auth_shopee.py",
+   "shopee"
+  ],
+  [
    "backend/src/juli_backend/api/routes/auth_tiktok.py",
    "tiktok"
   ],
@@ -15035,6 +15243,14 @@
   ],
   [
    "backend/src/juli_backend/core/security/oauth_state.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/core/security/shopee_credential_refresh.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/core/security/shopee_oauth.py",
    "core"
   ],
   [
@@ -15686,6 +15902,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/159_sapi_shopee_credentials.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -15907,6 +16127,38 @@
   ],
   [
    "backend/src/juli_backend/integrations/schema_drift.py",
+   "tiktok"
+  ],
+  [
+   "backend/src/juli_backend/integrations/shopee/MODULE.md",
+   "tiktok"
+  ],
+  [
+   "backend/src/juli_backend/integrations/shopee/__init__.py",
+   "tiktok"
+  ],
+  [
+   "backend/src/juli_backend/integrations/shopee/apps.py",
+   "tiktok"
+  ],
+  [
+   "backend/src/juli_backend/integrations/shopee/auth.py",
+   "tiktok"
+  ],
+  [
+   "backend/src/juli_backend/integrations/shopee/client.py",
+   "tiktok"
+  ],
+  [
+   "backend/src/juli_backend/integrations/shopee/errors.py",
+   "tiktok"
+  ],
+  [
+   "backend/src/juli_backend/integrations/shopee/grants.py",
+   "tiktok"
+  ],
+  [
+   "backend/src/juli_backend/integrations/shopee/signing.py",
    "tiktok"
   ],
   [
@@ -16194,6 +16446,10 @@
    "connector"
   ],
   [
+   "backend/src/juli_backend/models/shopee_credentials.py",
+   "shopee"
+  ],
+  [
    "backend/src/juli_backend/models/shopee_fill.py",
    "connector"
   ],
@@ -16319,6 +16575,10 @@
   ],
   [
    "backend/src/juli_backend/repositories/shopee_analytics.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/repositories/shopee_credentials.py",
    "shopee"
   ],
   [
@@ -19162,6 +19422,14 @@
    "shopee"
   ],
   [
+   "backend/src/juli_backend/services/shopee_connect/MODULE.md",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/services/shopee_connect/__init__.py",
+   "shopee"
+  ],
+  [
    "backend/src/juli_backend/services/shopee_kpi/__init__.py",
    "shopee"
   ],
@@ -20062,7 +20330,15 @@
    "cards"
   ],
   [
+   "backend/src/juli_backend/workers/tasks/shopee_credential_refresh.py",
+   "shopee"
+  ],
+  [
    "backend/src/juli_backend/workers/tasks/shopee_daily_cards.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/workers/tasks/shopee_grant_expiry_notice.py",
    "shopee"
   ],
   [
@@ -24835,7 +25111,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "158_b12_tiktok_ads_daily",
+  "alembic_head": "159_sapi_shopee_credentials",
   "levels": [
    "X",
    "L0",
@@ -24857,9 +25133,9 @@
   ]
  },
  "migrations": {
-  "count": 148,
+  "count": 149,
   "heads": [
-   "158_b12_tiktok_ads_daily"
+   "159_sapi_shopee_credentials"
   ]
  },
  "modules": [
@@ -24889,7 +25165,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 714,
+   "files": 717,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -24913,7 +25189,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included) and its Excel exports",
-   "files": 894,
+   "files": 897,
    "layer": "surface",
    "level": "L6",
    "module": "demo",
@@ -24985,7 +25261,7 @@
   },
   {
    "description": "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)",
-   "files": 455,
+   "files": 462,
    "layer": "platform",
    "level": "L4",
    "module": "shopee",
@@ -24993,7 +25269,7 @@
   },
   {
    "description": "TikTok adapter: OAuth, webhooks, canonical mapper, API docs, apiwatch",
-   "files": 186,
+   "files": 194,
    "layer": "platform",
    "level": "L0",
    "module": "tiktok",
@@ -28810,16 +29086,18 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/settings/page.tsx",
-   "files_reached": 210,
+   "files_reached": 212,
    "label": "Cài đặt",
    "module": "demo",
-   "own_files": 40,
+   "own_files": 42,
    "routes": [
     "DELETE /v1/demo/rules/{rule_key}",
     "DELETE /v1/demo/shopee/builder/products/{item_id}/cost",
     "DELETE /v1/demo/shopee/exclusions/{item_id}",
     "DELETE /v1/ingest/tokens/{token_id}",
     "DELETE /v1/me/deletion",
+    "GET /v1/auth/shopee/start",
+    "GET /v1/auth/shopee/status",
     "GET /v1/demo/decisions",
     "GET /v1/demo/decisions/lifecycle",
     "GET /v1/demo/decisions/{action_card_id}",
@@ -28924,6 +29202,8 @@
     "DELETE /v1/demo/shopee/builder/products/{item_id}/cost",
     "DELETE /v1/demo/shopee/exclusions/{item_id}",
     "DELETE /v1/ingest/tokens/{token_id}",
+    "GET /v1/auth/shopee/start",
+    "GET /v1/auth/shopee/status",
     "GET /v1/demo/decisions",
     "GET /v1/demo/decisions/lifecycle",
     "GET /v1/demo/decisions/{action_card_id}",
@@ -29847,6 +30127,106 @@
     "decision_reasons",
     "promotion_activities",
     "promotion_activity_products"
+   ]
+  },
+  {
+   "callers": [],
+   "file": "auth_shopee",
+   "fn": "shopee_oauth_callback",
+   "method": "GET",
+   "module": "shopee",
+   "path": "/v1/auth/shopee/callback",
+   "services": [
+    "shopee_connect",
+    "tiktok"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "shops"
+   ]
+  },
+  {
+   "callers": [],
+   "file": "auth_shopee",
+   "fn": "shopee_cancel_start",
+   "method": "GET",
+   "module": "shopee",
+   "path": "/v1/auth/shopee/cancel",
+   "services": [
+    "shopee_connect",
+    "tiktok"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "shops"
+   ]
+  },
+  {
+   "callers": [],
+   "file": "auth_shopee",
+   "fn": "shopee_deauthorized",
+   "method": "GET",
+   "module": "shopee",
+   "path": "/v1/auth/shopee/deauthorized",
+   "services": [
+    "shopee_connect",
+    "tiktok"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "shops"
+   ]
+  },
+  {
+   "callers": [],
+   "file": "auth_shopee",
+   "fn": "shopee_disconnect",
+   "method": "POST",
+   "module": "shopee",
+   "path": "/v1/auth/shopee/disconnect",
+   "services": [
+    "shopee_connect",
+    "tiktok"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "shops"
+   ]
+  },
+  {
+   "callers": [
+    "demo:/settings"
+   ],
+   "file": "auth_shopee",
+   "fn": "shopee_oauth_start",
+   "method": "GET",
+   "module": "shopee",
+   "path": "/v1/auth/shopee/start",
+   "services": [
+    "shopee_connect",
+    "tiktok"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "shops"
+   ]
+  },
+  {
+   "callers": [
+    "demo:/settings"
+   ],
+   "file": "auth_shopee",
+   "fn": "shopee_connection_status",
+   "method": "GET",
+   "module": "shopee",
+   "path": "/v1/auth/shopee/status",
+   "services": [
+    "shopee_connect",
+    "tiktok"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "shops"
    ]
   },
   {
@@ -51546,6 +51926,13 @@
    ]
   },
   {
+   "files": 1,
+   "imports": {},
+   "module": "shopee",
+   "service": "shopee_connect",
+   "tables": []
+  },
+  {
    "files": 7,
    "imports": {
     "ops": 3
@@ -59594,6 +59981,26 @@
     "backend/src/juli_backend/services/shopee_recommendations/connector_state.py"
    ]
   },
+  "shopee_credentials": {
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/core/security/shopee_credential_refresh.py",
+     "function": "_fetch",
+     "module": "core"
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/shopee_credentials.py",
+     "function": "ShopeeCredentialRepo._by_id",
+     "module": "shopee"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/core/security/shopee_credential_refresh.py",
+    "backend/src/juli_backend/repositories/shopee_credentials.py"
+   ],
+   "write_sites": [],
+   "writer_files": []
+  },
   "shopee_fill_jobs": {
    "read_sites": [
     {
@@ -62789,6 +63196,13 @@
    "table": "shopee_connector_token_state"
   },
   {
+   "file": "backend/src/juli_backend/models/shopee_credentials.py",
+   "model": "ShopeeCredential",
+   "module": "shopee",
+   "schema": "public",
+   "table": "shopee_credentials"
+  },
+  {
    "file": "backend/src/juli_backend/models/shopee_fill.py",
    "model": "ShopeeFillJob",
    "module": "connector",
@@ -63214,10 +63628,28 @@
    "task": "juli_backend.shop_quick_scan"
   },
   {
+   "file": "backend/src/juli_backend/workers/tasks/shopee_credential_refresh.py",
+   "fn": "shopee_ams_terms_probe",
+   "module": "shopee",
+   "task": "juli_backend.shopee_ams_terms_probe"
+  },
+  {
+   "file": "backend/src/juli_backend/workers/tasks/shopee_credential_refresh.py",
+   "fn": "shopee_credential_refresh",
+   "module": "shopee",
+   "task": "juli_backend.shopee_credential_refresh"
+  },
+  {
    "file": "backend/src/juli_backend/workers/tasks/shopee_daily_cards.py",
    "fn": "shopee_daily_cards",
    "module": "shopee",
    "task": "juli_backend.shopee_daily_cards"
+  },
+  {
+   "file": "backend/src/juli_backend/workers/tasks/shopee_grant_expiry_notice.py",
+   "fn": "shopee_grant_expiry_notice",
+   "module": "shopee",
+   "task": "juli_backend.shopee_grant_expiry_notice"
   },
   {
    "file": "backend/src/juli_backend/workers/tasks/shopee_kpi_daily.py",
