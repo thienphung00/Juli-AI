@@ -847,8 +847,8 @@ def test_beat_schedule_has_exactly_the_expected_entries():
         "connector-freshness-alert",
         # b5: the 00:30 GMT+7 reload of the reviewer sample shop's window.
         "sample-shop-reload",
-        # batch 9 (D418 / D419): the TikTok card lifecycle tick, about every 15 minutes.
-        "tiktok-card-lifecycle",
+        # batch 9 (D418 / D419), Q187: the hourly TikTok card start-time writes and retries.
+        "tiktok-card-retry",
         # batch-1215 R1-S1 (D470): the 08:33 GMT+7 sale-calendar seed + GMV spike check.
         "sale-calendar-check",
         # R0-tiktok-ads: the 06:13 GMT+7 TikTok ads daily pull (Business API, 7-day window).

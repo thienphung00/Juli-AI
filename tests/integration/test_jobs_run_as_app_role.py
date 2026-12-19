@@ -200,7 +200,7 @@ async def _daily_cards(ctx: Ctx) -> set[uuid.UUID]:
     return ctx.factory.scoped
 
 
-async def _tiktok_card_lifecycle(ctx: Ctx) -> set[uuid.UUID]:
+async def _tiktok_cards(ctx: Ctx, *, retry_only: bool) -> set[uuid.UUID]:
     """Lists the TikTok shops like the Shopee daily cards (ops.overview.list_shops), then one
     lifecycle tick per shop; the read-back and the enqueue are no-ops (no vendor, no queue)."""
     from juli_backend.services.tiktok_cards import fleet
@@ -215,8 +215,18 @@ async def _tiktok_card_lifecycle(ctx: Ctx) -> set[uuid.UUID]:
         now=datetime.now(UTC).replace(tzinfo=None),
         read_back=_NoReadBack(),
         enqueue=lambda _run_id: None,
+        retry_only=retry_only,
     )
     return ctx.factory.scoped
+
+
+async def _tiktok_card_lifecycle(ctx: Ctx) -> set[uuid.UUID]:
+    return await _tiktok_cards(ctx, retry_only=False)
+
+
+async def _tiktok_card_retry(ctx: Ctx) -> set[uuid.UUID]:
+    """Q187: the hourly beat, start-time writes and write retries only."""
+    return await _tiktok_cards(ctx, retry_only=True)
 
 
 async def _shop_chain_catchup(ctx: Ctx) -> set[uuid.UUID]:
@@ -305,6 +315,7 @@ ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.shopee_kpi_daily": (_kpi_daily, ("shopee",)),
     "juli_backend.shopee_layer4_rebuild": (_shopee_layer4, ("shopee",)),
     "juli_backend.tiktok_card_lifecycle": (_tiktok_card_lifecycle, ("tiktok",)),
+    "juli_backend.tiktok_card_retry": (_tiktok_card_retry, ("tiktok",)),
     "juli_backend.businesses_backfill": (_businesses, BOTH),
     "juli_backend.shop_chain_catchup": (_shop_chain_catchup, BOTH),
     "juli_backend.tiktok_order_ref_rekey_backfill": (_tiktok_order_ref_rekey, ("tiktok",)),

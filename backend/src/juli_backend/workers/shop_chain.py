@@ -80,6 +80,8 @@ OFF_BEAT_JOBS = (
     "juli_backend.shop_history_extend",
     "juli_backend.product_history_fanout",
     "juli_backend.ingest_rederive",
+    # Q187: the full TikTok card tick is the card step; the hourly beat runs the retry-only task
+    "juli_backend.tiktok_card_lifecycle",
 )
 _VN = timedelta(hours=7)
 SHOPEE_WINDOW_DAYS = 14

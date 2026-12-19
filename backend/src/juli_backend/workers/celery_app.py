@@ -235,13 +235,14 @@ celery_app.conf.update(
             "task": "juli_backend.sample_shop_reload",
             "schedule": crontab(hour=17, minute=30),
         },
-        # Batch 9 (D418 / D419): TikTok cards -- the start-time write at the VN start, the write
-        # retries (30 min apart), the quá hạn / close rules and the stored API fields. About every
-        # 15 minutes on 14 / 28 / 44 / 58, minutes no other beat uses. ETL-R2: also the card step
-        # of the TikTok chain; this beat stays until the owner rules on the retry cadence (Q7).
-        "tiktok-card-lifecycle": {
-            "task": "juli_backend.tiktok_card_lifecycle",
-            "schedule": crontab(minute="14,28,44,58"),
+        # Batch 9 (D418 / D419), Q187 (owner 2026-12-20): TikTok cards -- the start-time write at
+        # the VN start and the write retries (30 min apart), hourly at :14 (24 fires a day, was
+        # 96 on 14 / 28 / 44 / 58), so a due start fires with no ingest. The quá hạn / close rules
+        # and the stored API fields are the full tick, the card step of the TikTok chain; the
+        # full-tick task `juli_backend.tiktok_card_lifecycle` stays registered for a manual run.
+        "tiktok-card-retry": {
+            "task": "juli_backend.tiktok_card_retry",
+            "schedule": crontab(minute=14),
         },
         # `ingest-rederive` (batch 1215 R0.B4, hourly :17) is retired by ETL-R2 (D482, spec v7
         # §6.3): every Connector is >= 0.3.43 and no stored item row is left to fill (read-only

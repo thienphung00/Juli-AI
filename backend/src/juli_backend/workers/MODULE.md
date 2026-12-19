@@ -21,7 +21,12 @@ chain left queued; then it starts the history extension and product fanout. The 
 daily-run tick and the sample-shop load hand the shop's chain an event instead of calling a
 job. `shop_chain.OFF_BEAT_JOBS` lists the tasks the chain replaced on the beat; they stay
 registered for a manual run. The 07:00 stock alert
-and the TikTok card lifecycle tick keep their own beats for now.
+keeps its own beat for now. TikTok cards (Q187, owner 2026-12-20): the full lifecycle tick
+(`juli_backend.tiktok_card_lifecycle`: start-time writes, write retries, the quá hạn / close
+rules, the stored API fields) is the chain's `cards` step, so it runs after each ingest and in the
+02:00 catch-up; beat `tiktok-card-retry` (`juli_backend.tiktok_card_retry`, hourly at :14, 24 fires
+a day, was 96 on :14/:28/:44/:58) does the start-time writes and the write retries only, so a
+due start fires with no ingest. The beat table fires 542 times a day (614 before Q187).
 
 ## Retired: the reference-shop KPI beats (fast track P61-D, owner D72.5, 2026-10-21)
 

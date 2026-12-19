@@ -333,6 +333,7 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.shopee_reco_refresh": _shopee,
     "juli_backend.shopee_daily_cards": _shopee,
     "juli_backend.tiktok_card_lifecycle": _tiktok_listed,
+    "juli_backend.tiktok_card_retry": _tiktok_listed,
     "juli_backend.card_change_verification": _shopee,
     "juli_backend.stock_alert_daily": _shopee,
     "juli_backend.connector_freshness_alert": _connector_shops,
