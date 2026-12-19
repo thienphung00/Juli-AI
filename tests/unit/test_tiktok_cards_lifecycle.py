@@ -603,7 +603,10 @@ class TestOverdueClose:
         await jobs.tick(
             session, shop.id, now=APPROVED_AT + timedelta(hours=1), read_back=FakeReadBack(False)
         )
-        await jobs.sweep(session, shop.id, now=APPROVED_AT + timedelta(days=14))
+        # Q185: the 14 days count from the planned start (30/12 00:00 VN = 29/12 17:00 UTC)
+        before = datetime(2027, 1, 12, 16, 59)
+        assert (await jobs.sweep(session, shop.id, now=before)).closed_overdue == 0
+        await jobs.sweep(session, shop.id, now=datetime(2027, 1, 12, 17, 0))
         assert _life(card)["closed_reason"] == "overdue"
         assert run.status == "cancelled"
 
@@ -644,7 +647,7 @@ class TestOverdueClose:
         assert meta["lifecycle"]["closed_reason"] == "overdue"
         assert lifecycle.LABEL_OVERDUE == "Quá hạn"
 
-    def test_overdue_close_due_reads_the_approval_not_the_plan(self):
+    def test_overdue_close_due_with_no_planned_start_counts_from_the_approval(self):
         facts = lifecycle.CardFacts(status="approved", approved_at=APPROVED_AT)
         edge = APPROVED_AT + timedelta(days=14)
         assert not lifecycle.overdue_close_due(facts, edge - timedelta(seconds=1))
@@ -655,6 +658,33 @@ class TestOverdueClose:
         assert not lifecycle.overdue_close_due(no_approval, edge + timedelta(days=30))
         closed = lifecycle.CardFacts(status="approved", approved_at=APPROVED_AT, closed_at=edge)
         assert not lifecycle.overdue_close_due(closed, edge + timedelta(days=1))
+
+    def test_q185_a_far_planned_start_counts_the_14_days_from_the_start(self):
+        # approved 1/12, planned start 20/12: open on 16/12 (the old rule closed it then)
+        approved = datetime(2026, 12, 1, 3, 0)
+        facts = lifecycle.CardFacts(
+            status="approved", approved_at=approved, planned_start=date(2026, 12, 20)
+        )
+        assert not lifecycle.overdue_close_due(facts, datetime(2026, 12, 16, 3, 0))
+        assert not lifecycle.overdue_close_due(facts, datetime(2027, 1, 2, 16, 59, 59))
+        # 20/12 00:00 VN + 14 days = 3/1 00:00 VN = 2/1 17:00 UTC
+        assert lifecycle.overdue_close_due(facts, datetime(2027, 1, 2, 17, 0))
+        assert lifecycle.overdue_close_due(facts, datetime(2027, 1, 3, 3, 0))
+
+    def test_q185_a_planned_start_before_the_approval_counts_from_the_approval(self):
+        facts = lifecycle.CardFacts(
+            status="approved", approved_at=APPROVED_AT, planned_start=date(2026, 12, 1)
+        )
+        edge = APPROVED_AT + timedelta(days=14)
+        assert not lifecycle.overdue_close_due(facts, edge - timedelta(seconds=1))
+        assert lifecycle.overdue_close_due(facts, edge)
+
+    def test_q185_the_default_plan_start_on_the_approval_day_counts_from_the_approval(self):
+        # facts carry planned_start = the approval VN day for a card with no stored plan
+        facts = lifecycle.CardFacts(status="approved", approved_at=APPROVED_AT, planned_start=DAY)
+        edge = APPROVED_AT + timedelta(days=14)
+        assert not lifecycle.overdue_close_due(facts, edge - timedelta(seconds=1))
+        assert lifecycle.overdue_close_due(facts, edge)
 
 
 # ------------------------------------------------------------- L10 / L11 changes on TikTok

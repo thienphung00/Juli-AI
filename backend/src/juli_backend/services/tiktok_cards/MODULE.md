@@ -49,7 +49,8 @@ feeds it TikTok facts and stores the result.
   the approval. `match.open_execution_runs(..., at=)` uses it for
   `product_history`'s open-card rule; after the 14 days the 72 h look-back applies again. A close dated after `at` does not reach back.
 - **Overdue close (D524 F3 / D526).** `jobs.sweep` closes an approved, never executed card as
-  `closed_reason = "overdue"` ("Quá hạn") 14 days after its approval (`lifecycle.overdue_close_due`),
+  `closed_reason = "overdue"` ("Quá hạn") 14 days after its planned start (`lifecycle.overdue_close_due`,
+  Q185: the later of the approval and 00:00 VN of the planned start; the approval alone when the card has no planned start),
   cancelling its parked run, in the same tick that does the other daily rules (`closed_overdue`
   in `SweepCounts` / `TickResult`). An executed card keeps D221. A card due for the D387 close
   at the same sweep closes as `khong_ket_luan`. The Shopee sweep (`lifecycle_sweep`) is not changed.
