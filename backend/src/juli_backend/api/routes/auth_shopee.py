@@ -25,6 +25,7 @@ import logging
 import os
 from datetime import datetime, timedelta
 from enum import Enum
+from typing import Any
 from urllib.parse import urlencode
 
 import httpx
@@ -62,7 +63,9 @@ EXPIRES_SOON = timedelta(days=7)
 NOT_CONFIGURED_DETAIL = "Kết nối Shopee cho ứng dụng này chưa được cấu hình"
 #: the seller web app's Cài đặt page; ``SHOPEE_RETURN_URL`` overrides the whole URL
 SETTINGS_PAGE_PATH = "/settings"
-_LANDING_RESPONSES = {302: {"description": "Back to the seller web app's Cài đặt page"}}
+_LANDING_RESPONSES: dict[int | str, dict[str, Any]] = {
+    302: {"description": "Back to the seller web app's Cài đặt page"}
+}
 
 
 class ShopeeApp(str, Enum):
@@ -270,7 +273,7 @@ async def shopee_connection_status(
                 state=_state_of(grant.status if grant is not None else None),
                 grant_expires_at=expires,
                 expires_soon=bool(active and expires is not None and expires <= soon),
-                terms_pending=bool(active and grant.terms_pending),
+                terms_pending=bool(grant is not None and active and grant.terms_pending),
             )
         )
     return ShopeeStatus(environment=DEFAULT_ENVIRONMENT, apps=apps)
