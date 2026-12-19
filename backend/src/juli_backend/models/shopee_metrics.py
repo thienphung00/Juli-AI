@@ -455,7 +455,13 @@ class CampaignMetricsDaily(Base):
     source: Mapped[str | None] = mapped_column(String(16), nullable=True)
     #: migration 158 (R0, D467): the shop's platform and business, written by every API row;
     #: NULL only on a row stored before 158 (the Connector's Shopee rows)
-    platform: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    platform: Mapped[str | None] = mapped_column(
+        String(16),
+        nullable=True,
+        # the same text as migration 158's COMMENT ON COLUMN (autogenerate compares comments)
+        comment="shopee or tiktok; set on every Business API row (R0); "
+        "NULL only on a row stored before migration 158",
+    )
     business_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("businesses.id"), nullable=True
     )

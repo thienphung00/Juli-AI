@@ -168,6 +168,17 @@ async def _tiktok_listed(session: Any) -> list[uuid.UUID]:
     return [s.shop_id for s in await list_shops(session) if s.platform == "tiktok"]
 
 
+async def _tiktok_ads_targets(session: Any) -> list[uuid.UUID]:
+    """The shops the TikTok ads daily job walks (services/ingest/tiktok_ads.tiktok_shop_ids)."""
+    from juli_backend.services.ingest.tiktok_ads import tiktok_shop_ids
+
+    @contextlib.asynccontextmanager
+    async def _same_session() -> Any:
+        yield session
+
+    return await tiktok_shop_ids(_same_session)
+
+
 async def _connector_shops(session: Any) -> list[uuid.UUID]:
     """Shopee shops with a Connector token (the freshness alert's read path)."""
     from sqlalchemy import select
@@ -314,6 +325,7 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.stock_alert_daily": _shopee,
     "juli_backend.connector_freshness_alert": _connector_shops,
     "juli_backend.tiktok_order_ref_rekey_backfill": _tiktok_raw_refs,
+    "juli_backend.tiktok_ads_daily": _tiktok_ads_targets,
     "juli_backend.sample_shop_reload": _sample_shop,
     "juli_backend.ingest_rederive": _rederive_rows,
     "juli_backend.sale_calendar_check": _sale_calendar_days,
@@ -342,6 +354,8 @@ NOT_DRY_RUNNABLE: dict[str, str] = {
     "juli_backend.ops_openai_system_alert": "system-wide spend alert; no shop rows",
     "juli_backend.card_events_backfill": "per-shop task: dry-run card_events_backfill_fanout",
     "juli_backend.shop_history_backfill": "per-shop task: dry-run shop_poll_fanout",
+    "juli_backend.tiktok_ads_backfill": "per-shop task queued by the advertiser OAuth callback: "
+    "dry-run tiktok_ads_daily",
 }
 
 
