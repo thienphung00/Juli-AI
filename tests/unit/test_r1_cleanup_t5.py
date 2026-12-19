@@ -153,7 +153,7 @@ def test_diagnosis_report_awaits_refresh_once_per_run(
 def test_stock_alert_job_awaits_refresh_once_for_all_shops(
     monkeypatch: pytest.MonkeyPatch, refresh_calls: list[dict[str, Any]]
 ) -> None:
-    from juli_backend.domains.stock_alert.services import job
+    from juli_backend.domains.stock_alert.email import job
     from juli_backend.services.ops import overview
 
     class _Listing:

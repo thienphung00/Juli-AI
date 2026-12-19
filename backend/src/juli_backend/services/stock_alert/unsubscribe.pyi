@@ -1,8 +1,8 @@
 """Types of the ``unsubscribe`` shim: what the moved module defines.
 
-The module is ``juli_backend.domains.stock_alert.services.unsubscribe``.
+The module is ``juli_backend.domains.stock_alert.email.unsubscribe``.
 """
 
-from juli_backend.domains.stock_alert.services.unsubscribe import (
+from juli_backend.domains.stock_alert.email.unsubscribe import (
     unsubscribe as unsubscribe,
 )

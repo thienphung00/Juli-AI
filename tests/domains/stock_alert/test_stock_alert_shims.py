@@ -17,15 +17,17 @@ import pytest
 REPO = Path(__file__).resolve().parents[3]
 NEW = "juli_backend.domains.stock_alert"
 SERVICES = (
-    "cards", "compose", "data", "eligibility", "forecast", "history", "job", "links", "mail",
-    "recipients", "restock", "settings", "stock_basis", "unsubscribe",
+    "cards", "data", "eligibility", "forecast", "history", "restock", "settings",
+    "stock_basis",
 )  # fmt: skip
+EMAIL = ("compose", "job", "links", "mail", "recipients", "unsubscribe")
 MOVED: dict[str, str] = {
     **{f"juli_backend.services.stock_alert.{m}": f"{NEW}.services.{m}" for m in SERVICES},
+    **{f"juli_backend.services.stock_alert.{m}": f"{NEW}.email.{m}" for m in EMAIL},
     "juli_backend.models.stock_alert": f"{NEW}.models.stock_alert",
     "juli_backend.api.routes.demo_stock_alert": f"{NEW}.api.demo_stock_alert",
     "juli_backend.api.routes.ops_stock_alert": f"{NEW}.api.ops_stock_alert",
-    "juli_backend.workers.tasks.stock_alert": f"{NEW}.workers.stock_alert",
+    "juli_backend.workers.tasks.stock_alert": f"{NEW}.email.task",
 }
 
 
@@ -39,7 +41,7 @@ def test_the_old_path_is_the_moved_module(old: str, new: str) -> None:
 
 
 def test_a_patch_by_old_dotted_string_hits_the_live_code(monkeypatch: pytest.MonkeyPatch) -> None:
-    from juli_backend.domains.stock_alert.services import job
+    from juli_backend.domains.stock_alert.email import job
 
     sentinel = object()
     monkeypatch.setattr("juli_backend.services.stock_alert.job.compose", sentinel)
@@ -70,8 +72,10 @@ def test_the_facade_exports_what_other_modules_use() -> None:
 
     assert sorted(facade.__all__) == sorted(
         [
-            "COVER_DAYS", "LEAD_DAYS", "ShopeeStockHistory", "cards", "data", "forecast",
-            "history", "is_sample_shop", "restock", "stock_basis", "stock_warnings",
+            "COVER_DAYS", "KIND_ALERT", "KIND_EMPTY", "KIND_NO_READ", "LEAD_DAYS",
+            "ShopeeStockAlertSend", "ShopeeStockAlertUnsubscribe", "ShopeeStockHistory", "cards",
+            "data", "day", "eligibility", "forecast", "history", "is_sample_shop", "restock",
+            "settings", "stock_basis", "stock_warnings",
         ]
     )  # fmt: skip
     for name in facade.__all__:
@@ -83,6 +87,6 @@ def test_the_forbidden_contract_is_declared() -> None:
     block = data["forbidden"]["stock_alert"]
 
     assert block["domain"] == NEW
-    assert {f"{NEW}.services", f"{NEW}.models", f"{NEW}.api", f"{NEW}.workers"} <= set(
+    assert {f"{NEW}.services", f"{NEW}.models", f"{NEW}.api", f"{NEW}.email"} <= set(
         block["internals"]
     )
