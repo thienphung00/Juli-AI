@@ -109,7 +109,7 @@ class ShopeeAuth:
 
     def _post(self, path: str, body: Mapping[str, Any]) -> dict[str, Any]:
         timestamp = int(self._clock())
-        params = {
+        params: dict[str, str | int] = {
             "partner_id": self._credentials.partner_id,
             "timestamp": timestamp,
             "sign": self._sign(path, timestamp),
