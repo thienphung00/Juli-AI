@@ -152,8 +152,8 @@ async def mark_ready(
 
 async def ready_today(session: AsyncSession, shop_id: uuid.UUID, day: date) -> bool:
     """True when the chain marked this shop's GMT+7 day ``day`` computed."""
+    from juli_backend.core.ops_access import ops_role
     from juli_backend.models.ops import OpsAuditLog
-    from juli_backend.services.ops.access import ops_role
 
     since = datetime.combine(day, datetime.min.time()) - _VN
     async with ops_role(session):

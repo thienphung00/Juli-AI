@@ -457,8 +457,8 @@ async def _record(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -
 
 
 async def _run_recorded(session: AsyncSession, shop_id: uuid.UUID, run_id: str) -> bool:
+    from juli_backend.core.ops_access import ops_role
     from juli_backend.models.ops import OpsAuditLog
-    from juli_backend.services.ops.access import ops_role
 
     async with ops_role(session):
         found = await session.scalar(
