@@ -1082,7 +1082,9 @@ async def test_combo_and_set_estimates_on_the_sample_shop_follow_its_own_orders(
             # Batch 1203b (phí cố định learned per item from settled orders): the bag's learned
             # rate is its own settled rate on the buyer-paid base (the sample generator charges
             # 10,5 %, same as the default), so the pin stays
-            assert cd["profit"] == pytest.approx(-869_868, rel=0.01)
+            # G3 (owner 2026-12-20): a variation whose pack the name cannot tell keeps an assumed
+            # cost until the seller sets its pack (D488); nothing is hard-coded: -859_203
+            assert cd["profit"] == pytest.approx(-859_203, rel=0.01)
             option = common.floor_prior_drivers(
                 option_for(combo, ctx, integrate.extras_for(combo_done.base))
             )
