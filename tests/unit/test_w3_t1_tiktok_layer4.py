@@ -191,10 +191,16 @@ async def test_every_data_day_gets_shop_product_and_source_rows(built):
 
 
 async def test_the_tiktok_ingest_hook_builds_the_day(session):
+    """ETL-R2: the hook only emits ``shop.ingested``; the shop chain's gold step builds the day
+    from the events the real hook emitted."""
+    from juli_backend.services.ingest import events
     from juli_backend.services.ingest.tiktok_canonical import record_touched_days
+    from juli_backend.workers import shop_chain
 
     shop = await seed_tiktok_shop(session)
     await record_touched_days(session, shop.id, frozenset({D1}))
+    assert await _rows(session, ShopeeShopMetricsDaily, shop.id) == []  # nothing inline
+    await shop_chain.apply_gold(session, shop.id, events.take_pending(session))
     rows = await _rows(session, ShopeeShopMetricsDaily, shop.id)
     assert [r.day for r in rows] == [D1] and rows[0].gmv == Decimal(270_000)
 
