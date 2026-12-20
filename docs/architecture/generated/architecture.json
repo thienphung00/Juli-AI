@@ -24131,6 +24131,10 @@
    null
   ],
   [
+   "scripts/arch/sync_target.py",
+   null
+  ],
+  [
    "scripts/arch/template.html",
    null
   ],
@@ -62664,6 +62668,406 @@
    "table": "returns"
   }
  ],
+ "target_diff": {
+  "counts": {
+   "extra": 142,
+   "extra_writers": 9,
+   "missing": 5,
+   "pending": 15,
+   "wrong_level": 0
+  },
+  "extra": {
+   "modules": [],
+   "retired_still_exist": [
+    "agent_card_drafts",
+    "analytics_kpi_envelopes",
+    "bronze.ctor_performance_raw_payloads",
+    "bronze.live_hours_raw_payloads",
+    "bronze.order_raw_payloads",
+    "bronze.return_raw_payloads",
+    "gold.kpi_envelopes",
+    "kpi_adjustments",
+    "kpi_exclusions",
+    "lever_plans",
+    "promotion_activities",
+    "recommendations",
+    "run_lever_flows",
+    "run_measurement_finals",
+    "shop_proposal_results",
+    "shop_proposals",
+    "shop_reco_plans",
+    "shopee_opportunities",
+    "silver.orders",
+    "silver.returns",
+    "webhook_raw_events",
+    "workflow_outcome_records"
+   ],
+   "tables": [
+    "action_card_approvals",
+    "action_cards",
+    "ad_campaign_purposes",
+    "ads_change_log",
+    "ads_keyword_settings",
+    "agent_conversations",
+    "agent_messages",
+    "agent_routing_decisions",
+    "alert_configs",
+    "alert_history",
+    "analytics_performance_intervals",
+    "business_invites",
+    "business_members",
+    "businesses",
+    "campaigns",
+    "card_content_specs",
+    "card_group_members",
+    "card_groups",
+    "content_analyses",
+    "creators",
+    "data_use_consents",
+    "decision_emission_novelty_ledger",
+    "decision_reasons",
+    "demo_execution_records",
+    "external_changes",
+    "graph_edges",
+    "impact_readings",
+    "ingest_dataset_status",
+    "ingest_dedup_epochs",
+    "ingest_pairing_codes",
+    "ingest_tokens",
+    "inventory_items",
+    "kpi_contracts",
+    "kpi_forecasts",
+    "kpi_targets",
+    "lever_calibrations",
+    "livestreams",
+    "llm_call_log",
+    "market_keyword_metrics",
+    "market_keyword_snapshots",
+    "market_listing_snapshots",
+    "ops.analytics_backfill_partitions",
+    "ops_audit_log",
+    "ops_reviewer_accounts",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
+    "order_cost_fetches",
+    "order_finance_transactions",
+    "order_items",
+    "order_price_details",
+    "order_settlements",
+    "planned_change_imports",
+    "planned_change_refs",
+    "platform_daily_metrics",
+    "platform_fee_formulas",
+    "platform_item_snapshots",
+    "platform_items",
+    "platform_period_metrics",
+    "platform_product_flags",
+    "platform_promotions",
+    "pooled_contributor_sets",
+    "processed_events",
+    "product_image_assets",
+    "product_snapshots",
+    "production_write_audit",
+    "production_write_authorizations",
+    "production_write_shops",
+    "products",
+    "promotion_activity_products",
+    "run_baselines",
+    "run_confirmations",
+    "run_lever_photos",
+    "run_revert_questions",
+    "settlements",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
+    "shop_facts_status",
+    "shop_health_daily",
+    "shop_ingestion_state",
+    "shop_keyword_seeds",
+    "shop_members",
+    "shop_metric_rankings",
+    "shop_proposal_approvals",
+    "shop_proposal_code_counters",
+    "shop_proposal_executions",
+    "shop_pseudonym_keys",
+    "shop_reco_change_sets",
+    "shop_reco_plan_cards",
+    "shop_reco_plan_counters",
+    "shop_reco_plan_group_members",
+    "shop_reco_plan_groups",
+    "shop_subscription_periods",
+    "shopee_connector_commands",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shopee_credentials",
+    "shopee_fill_jobs",
+    "shopee_plan_base_snapshots",
+    "shopee_reco_calibrations",
+    "shopee_sim_prior_runs",
+    "shopee_sku_tracking",
+    "shopee_stock_alert_sends",
+    "shopee_stock_alert_unsubscribes",
+    "shops",
+    "sku_metrics_daily",
+    "stock_history",
+    "tiktok_ads_campaigns",
+    "tiktok_business_grants",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "tool_executions",
+    "trial_signups",
+    "users",
+    "workflow_run_events",
+    "workflow_runs",
+    "workflow_webhook_signals"
+   ]
+  },
+  "extra_writers": [
+   {
+    "packages": [
+     {
+      "files": [
+       "backend/src/juli_backend/services/ingest/writers.py"
+      ],
+      "module": "connector",
+      "package": "services/ingest"
+     }
+    ],
+    "signal": "module-map",
+    "table": "ads_keyword_metrics_daily",
+    "target_writer": "warehouse"
+   },
+   {
+    "packages": [
+     {
+      "files": [
+       "backend/src/juli_backend/services/ingest/writers.py"
+      ],
+      "module": "connector",
+      "package": "services/ingest"
+     }
+    ],
+    "signal": "module-map",
+    "table": "affiliate_lines",
+    "target_writer": "facts"
+   },
+   {
+    "packages": [
+     {
+      "files": [
+       "backend/src/juli_backend/services/ingest/tiktok_ads.py"
+      ],
+      "module": "tiktok",
+      "package": "services/ingest"
+     }
+    ],
+    "signal": "module-map",
+    "table": "campaign_metrics_daily",
+    "target_writer": "facts"
+   },
+   {
+    "packages": [
+     {
+      "files": [
+       "backend/src/juli_backend/services/ops/settings.py"
+      ],
+      "module": "core",
+      "package": "services/ops"
+     }
+    ],
+    "signal": "module-map",
+    "table": "ops_shop_settings",
+    "target_writer": "inputs"
+   },
+   {
+    "packages": [
+     {
+      "files": [
+       "backend/src/juli_backend/repositories/combo_lines.py"
+      ],
+      "module": "shopee",
+      "package": "repositories/combo_lines"
+     },
+     {
+      "files": [
+       "backend/src/juli_backend/services/ingest/combo_parent.py",
+       "backend/src/juli_backend/services/ingest/income.py",
+       "backend/src/juli_backend/services/ingest/writers.py"
+      ],
+      "module": "connector",
+      "package": "services/ingest"
+     }
+    ],
+    "signal": "packages",
+    "table": "order_lines",
+    "target_writer": "facts"
+   },
+   {
+    "packages": [
+     {
+      "files": [
+       "backend/src/juli_backend/services/execution/production_write.py"
+      ],
+      "module": "cards",
+      "package": "services/execution"
+     },
+     {
+      "files": [
+       "backend/src/juli_backend/services/run_changes/recorder.py"
+      ],
+      "module": "shopee",
+      "package": "services/run_changes"
+     }
+    ],
+    "signal": "packages",
+    "table": "run_write_values",
+    "target_writer": "execution"
+   },
+   {
+    "packages": [
+     {
+      "files": [
+       "backend/src/juli_backend/facts/calendar.py"
+      ],
+      "module": "metrics",
+      "package": "facts/calendar"
+     }
+    ],
+    "signal": "module-map",
+    "table": "sale_calendar",
+    "target_writer": "facts"
+   },
+   {
+    "packages": [
+     {
+      "files": [
+       "backend/src/juli_backend/services/shop_inputs/versions.py"
+      ],
+      "module": "shopee",
+      "package": "services/shop_inputs"
+     }
+    ],
+    "signal": "module-map",
+    "table": "shop_rule_versions",
+    "target_writer": "inputs"
+   },
+   {
+    "packages": [
+     {
+      "files": [
+       "backend/src/juli_backend/domains/stock_alert/services/settings.py"
+      ],
+      "module": "shopee",
+      "package": "domains/stock_alert"
+     },
+     {
+      "files": [
+       "backend/src/juli_backend/services/planned_changes/import_job.py"
+      ],
+      "module": "shopee",
+      "package": "services/planned_changes"
+     },
+     {
+      "files": [
+       "backend/src/juli_backend/services/reviewer/draft_quota.py"
+      ],
+      "module": "shopee",
+      "package": "services/reviewer"
+     },
+     {
+      "files": [
+       "backend/src/juli_backend/services/shop_rules/diag_tunables.py",
+       "backend/src/juli_backend/services/shop_rules/openai_cap.py",
+       "backend/src/juli_backend/services/shop_rules/rules.py"
+      ],
+      "module": "cards",
+      "package": "services/shop_rules"
+     }
+    ],
+    "signal": "packages",
+    "table": "shop_rules",
+    "target_writer": "inputs"
+   }
+  ],
+  "missing": {
+   "modules": [
+    "facts",
+    "inputs",
+    "measurement"
+   ],
+   "tables": [
+    "metric_baselines",
+    "metric_windows"
+   ]
+  },
+  "pending": [
+   {
+    "name": "agent_tables",
+    "spec": "v7 s6.4 L3 row: agent tables (ETL-G4), market gold (ETL-I3), names not fixed"
+   },
+   {
+    "name": "card_table",
+    "spec": "v7 s6.4 L4 row: one card table (R5)"
+   },
+   {
+    "name": "impact_table",
+    "spec": "v7 s6.4 Measurement row: one impact table (R5)"
+   },
+   {
+    "name": "market_csv_raw",
+    "spec": "v7 s6.4 L0 row: market CSV raw (ETL-I1), name not fixed"
+   },
+   {
+    "name": "plan_state_table",
+    "spec": "v7 s6.4 L5a row: one plan state table (R5)"
+   },
+   {
+    "name": "products",
+    "spec": "v7 s6.4 L1 row names 'products' without a table name"
+   },
+   {
+    "name": "promotions",
+    "spec": "v7 s6.4 L1 row: one promotions table, name not fixed"
+   },
+   {
+    "name": "seller_costs",
+    "spec": "v7 s6.4 L1b row names 'seller costs' without a table name"
+   },
+   {
+    "name": "settlements",
+    "spec": "v7 s6.4 L1 row names 'settlements' without a table name"
+   },
+   {
+    "name": "shop_window_setting",
+    "spec": "v7 s6.4 L1b row names 'shop window setting' without a table name"
+   },
+   {
+    "name": "signals",
+    "spec": "v7 s6.4 L4 row: signals, name not fixed"
+   },
+   {
+    "name": "sku_metrics_daily",
+    "spec": "v7 s6.4 L2 retire column: gets a reader or retires"
+   },
+   {
+    "name": "stock",
+    "spec": "v7 s6.4 L1 row names 'stock' without a table name"
+   },
+   {
+    "name": "voucher_promo_affiliate_day",
+    "spec": "v7 s6.4 L2 row: new voucher, promo, affiliate day tables (ETL-B items), names not fixed"
+   },
+   {
+    "name": "write_audit",
+    "spec": "v7 s6.4 L5b row: write audit, name not fixed"
+   }
+  ],
+  "present": true,
+  "wrong_level": []
+ },
  "tasks": [
   {
    "file": "backend/src/juli_backend/workers/tasks/content_analysis.py",
