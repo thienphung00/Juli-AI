@@ -111,10 +111,11 @@ logger = logging.getLogger(__name__)
 #: adds up to its spend (residual type) and the Seller Centre line figures (line_gmv, line_orders,
 #: aov_sc_net_gmv) leave a paid-then-cancelled order out; 19 (batch 8 rework): a day whose typed
 #: rows exceed its total stores ``detail.typed_over_total``; 20 (D490): a TikTok day's headline
-#: GMV / đơn / AOV are the order-line figures on every day (analytics no longer override).
-#: Bump it to rebuild every
-#: shop's stored days automatically (:func:`rebuild_outdated`).
-ROWS_VERSION = 20
+#: GMV / đơn / AOV are the order-line figures on every day (analytics no longer override); 21
+#: (G3, owner 2026-12-20): a pack-unknown line keeps an assumed cost until the seller sets its
+#: pack, per line. Bump it to rebuild every shop's stored days automatically
+#: (:func:`rebuild_outdated`).
+ROWS_VERSION = 21
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
