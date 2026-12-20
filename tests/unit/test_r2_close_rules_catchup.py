@@ -134,3 +134,28 @@ async def test_an_inactive_shopee_shop_with_no_open_cards_is_not_touched(session
     (await session.get(Shop, seeded.shop_id)).is_active = False
     await session.flush()
     assert seeded.shop_id not in await _plan(session)
+
+
+async def test_one_inactive_shops_failing_check_never_cancels_the_catchup(
+    session, shop, product, monkeypatch
+):
+    """Verifier finding: the open-card check of one inactive shop raising must not stop the
+    nightly plan; that shop is skipped (logged by type), every other shop is still planned."""
+    await _idle_approved(session, shop, product)
+    shop.is_active = False
+    broken = Shop(id=uuid.uuid4(), user_id=shop.user_id, shop_name="Broken", is_active=False)
+    active = Shop(id=uuid.uuid4(), user_id=shop.user_id, shop_name="Active", is_active=True)
+    session.add_all([broken, active])
+    await session.flush()
+    real = shop_chain._has_open_cards
+
+    async def flaky(session_, shop_id, platform):
+        if shop_id == broken.id:
+            raise RuntimeError("boom")
+        return await real(session_, shop_id, platform)
+
+    monkeypatch.setattr(shop_chain, "_has_open_cards", flaky)
+    plan = await _plan(session)
+    assert plan[shop.id] == shop_chain.MODE_CLOSE_RULES
+    assert broken.id not in plan
+    assert plan[active.id] == shop_chain.MODE_CATCHUP

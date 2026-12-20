@@ -609,7 +609,17 @@ async def catchup_plan(session: AsyncSession, *, now: datetime) -> list[tuple[uu
         key=lambda pair: str(pair[0]),
     )
     for shop_id, platform in inactive:
-        if await _has_open_cards(session, shop_id, platform):
+        try:
+            async with session.begin_nested():  # a failed check never poisons the session
+                has_open = await _has_open_cards(session, shop_id, platform)
+        except Exception as exc:  # one shop never cancels the nightly plan
+            logger.error(
+                "shop_chain_close_rules_check_failed %s",
+                failure_text(exc),
+                extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+            )
+            continue
+        if has_open:
             plan.append((shop_id, platform, MODE_CLOSE_RULES))
     return plan
 
