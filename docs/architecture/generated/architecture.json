@@ -4015,14 +4015,6 @@
     "imported": "backend/src/juli_backend/workers/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/cdp_batch_reconcile.py",
-    "importer_level": "L2",
-    "importer_module": "data"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
     "importer_level": "L0",
     "importer_module": "connector"
@@ -4515,7 +4507,7 @@
   "routes": 390,
   "services": 74,
   "tables": 159,
-  "tasks": 57
+  "tasks": 56
  },
  "file_modules": [
   [
@@ -19583,10 +19575,6 @@
    "data"
   ],
   [
-   "backend/src/juli_backend/workers/tasks/cdp_batch_reconcile.py",
-   "data"
-  ],
-  [
    "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
    "connector"
   ],
@@ -24522,7 +24510,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 141,
+   "files": 140,
    "layer": "contract",
    "level": "L2",
    "module": "data",
@@ -54696,11 +54684,6 @@
   "ops_audit_log": {
    "read_sites": [
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/day.py",
-     "function": "ready_today",
-     "module": "shopee"
-    },
-    {
      "file": "backend/src/juli_backend/services/ingest/freshness.py",
      "function": "_alerted_today",
      "module": "connector"
@@ -54732,6 +54715,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/ops/audit.py",
+     "function": "entry_exists",
+     "module": "core"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ops/audit.py",
      "function": "list_entries",
      "module": "core"
     },
@@ -54742,7 +54730,6 @@
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/domains/stock_alert/services/day.py",
     "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ingest/read_day_claims.py",
     "backend/src/juli_backend/services/ops/audit.py",
@@ -62712,12 +62699,6 @@
    "fn": "card_events_backfill_fanout",
    "module": "data",
    "task": "juli_backend.card_events_backfill_fanout"
-  },
-  {
-   "file": "backend/src/juli_backend/workers/tasks/cdp_batch_reconcile.py",
-   "fn": "cdp_batch_staggered_reconcile_beat_tick",
-   "module": "data",
-   "task": "juli_backend.cdp_batch_staggered_reconcile"
   },
   {
    "file": "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
