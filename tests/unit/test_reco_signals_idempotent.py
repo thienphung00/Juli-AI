@@ -67,7 +67,7 @@ async def test_the_fixture_has_a_card_whose_versions_are_other_products(session)
         }
         if len(stamped) > 1 and scope:
             found.append(card["change_kind"])
-    assert found, "no multi-product card: the test would prove nothing"
+    assert len(found) >= 1, "no multi-product card: the test would prove nothing"
 
 
 async def test_the_signals_step_run_three_times_on_the_same_inputs_adds_no_version(session):

@@ -40,8 +40,8 @@ def test_the_old_path_is_the_moved_email_module(old: str, new: str) -> None:
 
 def test_the_domain_has_no_email_code_left() -> None:
     for name in ("compose", "mail", "recipients", "links", "unsubscribe", "job"):
-        assert not (DOMAIN_ROOT / "services" / f"{name}.py").exists(), name
-    assert not (DOMAIN_ROOT / "workers").exists()
+        assert (DOMAIN_ROOT / "services" / f"{name}.py").exists() is False, name
+    assert (DOMAIN_ROOT / "workers").exists() is False
 
 
 def test_the_domain_outside_email_imports_nothing_of_email_but_the_unsubscribe_route() -> None:

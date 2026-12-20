@@ -85,7 +85,8 @@ async def test_a_shop_with_alerts_off_gets_no_mark(session):
 
     await _alerts(session, shop.id)
 
-    assert not await facade.day.ready_today(session, shop.id, facade.day.day_of(CHAIN_NOW))
+    marked = await facade.day.ready_today(session, shop.id, facade.day.day_of(CHAIN_NOW))
+    assert marked is False
 
 
 async def test_a_tiktok_shop_has_no_alerts_step_work(session):
@@ -95,7 +96,8 @@ async def test_a_tiktok_shop_has_no_alerts_step_work(session):
 
     await _alerts(session, tiktok.id, platform="tiktok")
 
-    assert not await facade.day.ready_today(session, tiktok.id, facade.day.day_of(CHAIN_NOW))
+    marked = await facade.day.ready_today(session, tiktok.id, facade.day.day_of(CHAIN_NOW))
+    assert marked is False
 
 
 async def test_the_sender_uses_the_chains_compute_and_sends_once(session):

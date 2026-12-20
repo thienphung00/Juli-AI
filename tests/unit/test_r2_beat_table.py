@@ -82,7 +82,7 @@ def test_the_stock_alert_beat_is_the_only_sender_at_07_00_vietnam_time():
 
 
 def test_no_retired_or_chained_job_is_on_the_clock():
-    assert not set(celery_app.conf.beat_schedule) & GONE
+    assert set(celery_app.conf.beat_schedule) & GONE == set()
 
 
 def test_the_catchup_runs_at_02_00_vietnam_time():
