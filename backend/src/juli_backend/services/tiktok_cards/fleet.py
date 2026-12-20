@@ -1,6 +1,10 @@
 """Every TikTok shop's lifecycle tick, one shop per session and scope. The hourly beat runs it
 retry-only (Q187); the full tick is the card step of each shop's chain.
 
+The retry-only run skips a shop that is not active (owner 2026-12-20): no start-time write and no
+retry for it. Its cards are still closed by the 02:00 catch-up's close rules. The full run keeps
+every TikTok shop (it is the manual run; the chain goes shop by shop, over its own active list).
+
 Never raises: a shop that fails is counted and logged by error type only (a message can carry
 client values). The runs a tick started are enqueued only after that shop's commit.
 """
@@ -60,7 +64,11 @@ async def run_all(
 ) -> FleetSummary:
     try:
         async with factory() as session:
-            shop_ids = [s.shop_id for s in await list_shops(session) if s.platform == PLATFORM]
+            shop_ids = [
+                s.shop_id
+                for s in await list_shops(session)
+                if s.platform == PLATFORM and (s.is_active or not retry_only)
+            ]
     except Exception as exc:
         logger.error("tiktok_card_lifecycle_list_failed", extra={"error_type": type(exc).__name__})
         return FleetSummary(failed=1)

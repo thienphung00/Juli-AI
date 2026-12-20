@@ -13,7 +13,8 @@ feeds it TikTok facts and stores the result.
   `verify` for promotion cards (the seller applies it; Juli reads TikTok).
 - **Start-time job** (`jobs.tick`). Q187 (owner 2026-12-20): hourly beat `tiktok-card-retry`
   runs it `retry_only` (start-time writes and write retries, plus the stored fields of the cards
-  it moved); the full tick, with the daily rules and every card's fields, is the card step of the
+  it moved) for ACTIVE shops only (`fleet.run_all`, owner 2026-12-20: no start-time write and no
+  retry for an inactive shop; the 02:00 catch-up closes its cards); the full tick, with the daily rules and every card's fields, is the card step of the
   shop's chain (after each ingest and in the 02:00 GMT+7 catch-up), via
   `workers/tasks/tiktok_card_lifecycle.py`.
   A future-start `api` card's run is parked (`waiting_external`, reason `scheduled_start`) at
@@ -50,7 +51,8 @@ feeds it TikTok facts and stores the result.
     `verify` card at its begin date and fills the flow's `found` / `measurement_start`.
 - **Open card for attribution (D524 item 2).** `match.open_card_at(card, at)`: approved
   (`approved_at` set), not closed, and `at` less than `match.OPEN_CARD_EXPIRY` (14 days) after
-  the approval. `match.open_execution_runs(..., at=)` uses it for
+  the later of the approval and 00:00 VN of the planned start (Q185: `lifecycle.overdue_clock_start`,
+  the overdue close's clock; the approval alone with no plan). `match.open_execution_runs(..., at=)` uses it for
   `product_history`'s open-card rule; after the 14 days the 72 h look-back applies again. A close dated after `at` does not reach back.
 - **Overdue close (D524 F3 / D526).** `jobs.sweep` closes an approved, never executed card as
   `closed_reason = "overdue"` ("Quá hạn") 14 days after its planned start (`lifecycle.overdue_close_due`,

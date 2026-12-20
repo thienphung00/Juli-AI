@@ -146,9 +146,10 @@ async def card_ids_of_runs(
     return {run_id: card_id for run_id, card_id in rows.all() if card_id is not None}
 
 
-#: D524 (2): an approved card that is not closed expires this long after its approval; a change
-#: after that is never attributed to Juli by the open-card rule
-OPEN_CARD_EXPIRY = timedelta(days=14)
+#: D524 (2) / Q185: an approved card that is not closed expires this long after the later of its
+#: approval and its planned start (``lifecycle.overdue_clock_start``, the overdue close's clock); a
+#: change after that is never attributed to Juli by the open-card rule
+OPEN_CARD_EXPIRY = lifecycle.OVERDUE_CLOSE_AFTER
 
 
 def _naive_utc(value: datetime) -> datetime:
@@ -158,8 +159,9 @@ def _naive_utc(value: datetime) -> datetime:
 def open_card_at(card: ActionCard, at: datetime) -> bool:
     """The card is on its open execution at ``at``: approved (``approved_at`` set), not closed
     by then (a close dated after ``at`` does not reach back), and ``at`` is less than
-    :data:`OPEN_CARD_EXPIRY` after the approval (the ``overdue`` close of D524 / D526 falls on
-    the same day)."""
+    :data:`OPEN_CARD_EXPIRY` after the later of the approval and 00:00 VN of the planned start
+    (``lifecycle.overdue_clock_start``, the clock of the ``overdue`` close of D524 / D526 / Q185,
+    so both end the window at the same moment; the approval alone when the card has no plan)."""
     if card.approved_at is None:
         return False
     moment = _naive_utc(at)
@@ -171,7 +173,9 @@ def open_card_at(card: ActionCard, at: datetime) -> bool:
             return False
         if closed_at <= moment:
             return False
-    return moment < _naive_utc(card.approved_at) + OPEN_CARD_EXPIRY
+    start, _ = plan_module.planned_window(store.meta_of(card), card.approved_at)
+    since = lifecycle.overdue_clock_start(_naive_utc(card.approved_at), start)
+    return moment < since + OPEN_CARD_EXPIRY
 
 
 async def open_execution_runs(

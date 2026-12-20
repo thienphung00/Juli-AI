@@ -72,8 +72,8 @@ class WriteRecord:
     after_hash: str | None = None
     workflow_run_id: uuid.UUID | None = None
     #: the write's card is still on its open execution (approved, not closed, inside
-    #: ``tiktok_cards.match.OPEN_CARD_EXPIRY`` of its approval): the value may still be in TikTok
-    #: review, so the fixed look-back does not apply to it
+    #: ``tiktok_cards.match.OPEN_CARD_EXPIRY`` of the later of its approval and planned start): the
+    #: value may still be in TikTok review, so the fixed look-back does not apply to it
     open_execution: bool = False
     #: the raw hash of the first read that showed this write (its read-back, D524): when set, a
     #: read is this write's only when its raw value hashes to it

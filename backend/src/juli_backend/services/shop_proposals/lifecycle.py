@@ -310,10 +310,19 @@ def overdue_close_due(facts: CardFacts, now: datetime) -> bool:
         return False
     if facts.approved_at is None:
         return False
-    since = utc_naive(facts.approved_at)
-    if facts.planned_start is not None:
-        since = max(since, vn_midnight_utc(facts.planned_start))
-    return utc_naive(now) >= since + OVERDUE_CLOSE_AFTER
+    return utc_naive(now) >= overdue_clock_start(facts.approved_at, facts.planned_start) + (
+        OVERDUE_CLOSE_AFTER
+    )
+
+
+def overdue_clock_start(approved_at: datetime, planned_start: date | None) -> datetime:
+    """Where the 14-day window of an approved card starts (naive UTC): the later of the approval
+    and 00:00 VN of the planned start (Q185). The overdue close and the open-card window of the
+    attribution (``tiktok_cards.match.open_card_at``) both count from here."""
+    since = utc_naive(approved_at)
+    if planned_start is not None:
+        since = max(since, vn_midnight_utc(planned_start))
+    return since
 
 
 # ---------------------------------------------------------------------- metadata (persisted)

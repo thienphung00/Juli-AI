@@ -506,7 +506,8 @@ def measuring_close_due(facts: lifecycle.CardFacts, today: date) -> bool:
 
 async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> SweepCounts:
     """Quá hạn, the D387 7-day close, the D175 / D221 14-day close and the D524 overdue close
-    (an approved card never executed, 14 days after its approval) of the shop's TikTok cards.
+    (an approved card never executed, 14 days after the later of its approval and its planned
+    start, Q185) of the shop's TikTok cards.
     A move the state machine forbids (an ``executing`` card) is skipped. Flushes."""
     moment = lifecycle.utc_naive(now)
     today = lifecycle.vn_day(moment)
