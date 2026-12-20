@@ -71,6 +71,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px}
 <figure><div class="scroll"><svg id="graph" role="img" aria-label="Backend module dependency graph"></svg></div>
 <figcaption id="graphcap"></figcaption></figure>
 
+<!--LEVELS-->
 <h2 id="tabs">Tabs and pages → routes → services → tables</h2>
 <p class="note"><b>Direct</b> routes are written in the page's own files. <b>Through clients</b> adds routes reachable through the shared API client files the page imports, so it can overstate what a page uses. The generated client planned in the split makes this exact.</p>
 <div class="bar"><input type="search" id="qp" placeholder="Filter: tab, route, service or table" aria-label="Filter pages"><select id="ap" aria-label="App"><option value="">All apps</option></select></div>
@@ -89,8 +90,9 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px}
 <div class="tw"><table><thead><tr><th>Service</th><th>Module</th><th>Files</th><th>Tables</th><th>Imported by others</th><th>Imports most</th></tr></thead><tbody id="ts"></tbody></table></div>
 
 <h2 id="jobs">Background jobs and schedules</h2>
+<!--TIMELINE-->
 <div class="grid2">
-<div class="tw"><table><thead><tr><th>Schedule entry</th><th>Task</th><th>When</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="tw"><table><thead><tr><th>Schedule entry</th><th>Task</th><th>When (VN, UTC+7)</th><th>Reads</th><th>Writes</th></tr></thead><tbody id="tb"></tbody></table></div>
 <div class="tw"><table><thead><tr><th>Task</th><th>Module</th><th>File</th></tr></thead><tbody id="tk"></tbody></table></div>
 </div>
 
@@ -169,7 +171,8 @@ bind('qt',null,q=>{const rows=D.tables.filter(t=>!q||JSON.stringify(t).toLowerCa
   $('tt').innerHTML=rows.map(t=>`<tr><td><code>${esc(t.t)}</code></td><td>${esc(t.mod)}</td><td><code>${esc(t.model)}</code><br><span class="note">${esc(t.file)}</span></td><td>${t.r}</td><td>${tags(t.s,'m',5)}</td></tr>`).join('')});
 bind('qs',null,q=>{const rows=D.services.filter(s=>!q||(s.n+' '+s.mod).toLowerCase().includes(q)).sort((a,b)=>b.files-a.files);
   $('ts').innerHTML=rows.map(s=>`<tr><td><code>${esc(s.n)}</code></td><td>${esc(s.mod)}</td><td>${s.files}</td><td>${s.t}</td><td>${fmt(s.inb)}</td><td>${s.imp.map(([n,c])=>`<span class="tag m">${esc(n)} ${c}</span>`).join('')}</td></tr>`).join('')});
-$('tb').innerHTML=D.beat.map(b=>`<tr><td>${esc(b.entry)}</td><td><code>${esc(b.task)}</code></td><td><code>${esc(b.schedule)}</code></td></tr>`).join('');
+const when=b=>b.runs_per_day==null?`<code>${esc(b.schedule)}</code>`:(b.vn_times&&b.vn_times.length?(b.vn_times.length>4?`${b.first_vn} … ${b.last_vn}, ${b.runs_per_day}×`:b.vn_times.join(' ')):`${b.runs_per_day} runs a day, first ${b.first_vn}`);
+$('tb').innerHTML=D.beat.map(b=>`<tr><td>${esc(b.entry)}</td><td><code>${esc(b.task)}</code></td><td>${when(b)}<br><span class="note">${esc(b.schedule)} UTC</span></td><td>${tags(b.reads,'',4)}</td><td>${tags(b.writes,'m',4)}</td></tr>`).join('');
 $('tk').innerHTML=D.tasks.map(t=>`<tr><td><code>${esc(t.task)}</code></td><td>${esc(t.module)}</td><td class="note">${esc(t.file.split('juli_backend/')[1]||t.file)}</td></tr>`).join('');
 {const st=D.stack,pick=(d,keys)=>keys.filter(k=>d&&d[k]).map(k=>`${k} ${d[k]}`);const rows=[];
  if(st.backend)rows.push(['backend','Python '+(st.backend.python||''),Object.entries(st.backend.deps||{}).map(([k,v])=>`${k} ${v}`)]);
@@ -183,8 +186,10 @@ $('tk').innerHTML=D.tasks.map(t=>`<tr><td><code>${esc(t.task)}</code></td><td>${
  +line(!k.pages_without_module.length,`${k.pages_without_module.length} pages without a module`,k.pages_without_module)
  +line(!k.routes_without_module.length,`${k.routes_without_module.length} routes without a module`,k.routes_without_module)
  +line(!k.tables_without_module.length,`${k.tables_without_module.length} tables without a module`,k.tables_without_module)
+ +line(!(k.modules_without_level||[]).length,`${(k.modules_without_level||[]).length} modules without a valid level`,k.modules_without_level)
  +line(k.migration_heads.length===1,`Alembic heads: ${k.migration_heads.join(', ')}`)
- +`<p class="note">Report only (not a failure): ${k.routes_without_caller.length} routes have no caller found by static search, and ${k.pages_without_api.length} pages call no API. Static search misses URLs built at runtime, so these are leads to check, not dead code.</p>`}
+ +`<p class="note">Report only (not a failure): ${k.routes_without_caller.length} routes have no caller found by static search, and ${k.pages_without_api.length} pages call no API. Static search misses URLs built at runtime, so these are leads to check, not dead code.</p>`
+ +`<p class="note">Report only: ${Object.keys(k.tables_with_multiple_writers||{}).length} tables have more than one writer file; ${(k.tables_without_static_writer||[]).length} tables have no statically visible writer (a writer that builds its table at run time is invisible to the extractor, so this is not an orphan list)<details><summary>show</summary>${tags(k.tables_without_static_writer,'',500)}</details>. Reset (dynamic): ${(k.dynamic_deletes||[]).map(esc).join(', ')||'none'} delete from tables chosen at run time; they are recorded per table as <code>delete_dynamic</code> and left out of both writer checks.</p>`}
 </script>
 </body>
 </html>

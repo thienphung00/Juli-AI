@@ -5,6 +5,17 @@
 # when a route, table, page or backend source file has no owning module, or a backend file has two.
 # Module names and globs start as a copy of fasttrack/components.toml, which stays as it is in
 # this batch; after the repo split this file replaces it.
+#
+# level (ETL-V3, D459): every module has one code level, lowest first:
+#   X < L0 < L1 < L1b < L2 < L3 < L4 < L5a < L5b < L6
+# (the level table of design/architecture/target.md). The extractor lists a module without a
+# valid level in checks.modules_without_level (the ownership test fails on it) and every backend
+# import whose imported file sits at a higher level than the importing file in
+# checks.upward_imports (reported, not failed: the R2 baseline). Tooling modules (pipeline,
+# infra) have no level in target.md and are L6 here, so reading backend code is never upward.
+# level_paths (optional): a {glob = level} table that overrides the module's level for the files
+# it matches; used only where one module holds two levels (metrics holds the L1 facts library).
+# This file stays the one level list.
 
 repos = ["juli-backend", "juli-web", "juli-connector", "juli-platform", "archive"]
 
@@ -12,6 +23,7 @@ repos = ["juli-backend", "juli-web", "juli-connector", "juli-platform", "archive
 [module.core]
 repo = "juli-backend"
 layer = "contract"
+level = "X"
 description = "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs"
 paths = [
   "backend/src/juli_backend/__init__.py",
@@ -79,6 +91,7 @@ paths = [
 [module.metrics]
 repo = "juli-backend"
 layer = "contract"
+level = "L3"
 description = "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)"
 paths = [
   "backend/src/juli_backend/services/metrics/**",
@@ -93,10 +106,12 @@ paths = [
   "backend/src/juli_backend/facts/**",
   "backend/src/juli_backend/models/sale_calendar.py",
 ]
+level_paths = { "backend/src/juli_backend/facts/**" = "L1" }
 
 [module.data]
 repo = "juli-backend"
 layer = "contract"
+level = "L2"
 description = "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills"
 paths = [
   "backend/src/juli_backend/services/{etl,ingest_dispatch,cdp_batch,cdp_speed,analytics_backfill,analytics_kpi_cache,gold_kpi_cache,aggregates,kpi_cache}/**",
@@ -121,6 +136,7 @@ paths = [
 [module.connector]
 repo = "juli-backend"
 layer = "platform"
+level = "L0"
 description = "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)"
 paths = [
   "apps/connector/**",
@@ -138,6 +154,7 @@ exclude = [
 [module.shopee]
 repo = "juli-backend"
 layer = "platform"
+level = "L4"
 description = "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)"
 paths = [
   "backend/src/juli_backend/services/{shopee_analytics,shopee_builder,shopee_kpi,shopee_profit,shopee_recommendations,optimize_product,shop_keywords,shop_inputs,shop_proposals,planned_changes,run_changes,lever_flows}/**",
@@ -174,6 +191,7 @@ exclude = [
 [module.tiktok]
 repo = "juli-backend"
 layer = "platform"
+level = "L0"
 description = "TikTok adapter: OAuth, webhooks, canonical mapper, API docs, apiwatch"
 paths = [
   "backend/src/juli_backend/services/tiktok/**",
@@ -197,6 +215,7 @@ paths = [
 [module.cards]
 repo = "juli-backend"
 layer = "feature"
+level = "L4"
 description = "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)"
 paths = [
   "backend/src/juli_backend/services/{action_cards,card_events,card_change_verification,content_cards,decision_reasons,execution,demo_execution,demo_decisions,agent_runs,agent}/**",
@@ -226,6 +245,7 @@ paths = [
 [module.chat]
 repo = "juli-backend"
 layer = "feature"
+level = "L4"
 description = "Juli tab analytics agent (Chat) and its API"
 paths = [
   "backend/src/juli_backend/services/{analytics_agent,juli_agent_api}/**",
@@ -237,6 +257,7 @@ paths = [
 [module.market]
 repo = "juli-backend"
 layer = "feature"
+level = "L4"
 description = "market search: market stats, the market reader models and their routes (Shopee market price, public search)"
 paths = [
   "backend/src/juli_backend/services/market_stats*",
@@ -252,6 +273,7 @@ paths = [
 [module.jobs]
 repo = "juli-backend"
 layer = "feature"
+level = "L6"
 description = "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)"
 paths = [
   "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper}.py",
@@ -262,6 +284,7 @@ paths = [
 [module.forecast]
 repo = "juli-backend"
 layer = "feature"
+level = "L4"
 description = "forecast service, backtests"
 paths = [
   "backend/src/juli_backend/services/forecast/**",
@@ -273,6 +296,7 @@ paths = [
 [module.dashboard]
 repo = "archive"
 layer = "surface"
+level = "L6"
 description = "apps/dashboard (TypeScript app, split by app directory only; the directory does not exist yet)"
 paths = [
   "apps/dashboard/**",
@@ -281,6 +305,7 @@ paths = [
 [module.demo]
 repo = "juli-web"
 layer = "surface"
+level = "L6"
 description = "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included) and its Excel exports"
 paths = [
   "apps/demo/**",
@@ -292,6 +317,7 @@ paths = [
 [module.landing]
 repo = "juli-web"
 layer = "surface"
+level = "L6"
 description = "apps/landing site, SEO scripts, content plan"
 paths = [
   "apps/landing/**",
@@ -303,6 +329,7 @@ paths = [
 [module.ui-shared]
 repo = "juli-web"
 layer = "surface"
+level = "L6"
 description = "packages/ui, theme, brand, utils, design docs, Design-md, shadcn skill"
 paths = [
   "packages/ui/**",
@@ -317,6 +344,7 @@ paths = [
 [module.ios]
 repo = "archive"
 layer = "surface"
+level = "L6"
 description = "SwiftUI iOS app (LEGACY marker present)"
 paths = [
   "ios/**",
@@ -325,6 +353,7 @@ paths = [
 [module.pipeline]
 repo = "juli-platform"
 layer = "tooling"
+level = "L6"
 description = "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)"
 paths = [
   "fasttrack/**",
@@ -345,6 +374,7 @@ exclude = [
 [module.infra]
 repo = "juli-platform"
 layer = "tooling"
+level = "L6"
 description = "deploy workflows, nginx, runbooks, screenshots, deployment docs"
 paths = [
   "infra/**",

@@ -98,6 +98,74 @@ HELPER_WRITE = (
     ("delete", "delete"),
 )
 SA_PREFIXES = ("sa", "sqlalchemy", "pg", "postgresql", "sqlite")
+DYNAMIC_DELETE = "delete_dynamic"
+# Code levels, lowest first (D459; design/architecture/target.md level table).
+LEVELS = ("X", "L0", "L1", "L1b", "L2", "L3", "L4", "L5a", "L5b", "L6")
+JOB_DEPTH = 6  # call hops followed from a beat task to the table sites it reaches
+
+
+# ---------------------------------------------------------------- beat times (ETL-V4)
+VN_OFFSET_MIN = 7 * 60  # Vietnam is UTC+7 all year (no daylight saving)
+MANY_RUNS = 48  # above this, a job's runs are drawn as one band, not listed
+
+
+def cron_field(spec: object, lo: int, hi: int) -> list[int] | None:
+    """One crontab field (``5``, ``"*"``, ``"*/30"``, ``"6-59/10"``, ``"1,7,13"``) to its values."""
+    if isinstance(spec, int):
+        return [spec] if lo <= spec <= hi else None
+    if not isinstance(spec, str):
+        return None
+    out: set[int] = set()
+    for part in spec.split(","):
+        rng, _, step = part.partition("/")
+        if rng == "*":
+            a, b = lo, hi
+        elif "-" in rng:
+            a, b = (int(x) for x in rng.split("-", 1))
+        elif rng.isdigit():
+            a = int(rng)
+            b = hi if step else a
+        else:
+            return None
+        out.update(range(a, b + 1, int(step) if step else 1))
+    return sorted(v for v in out if lo <= v <= hi)
+
+
+def cron_minutes(sched: ast.AST | None) -> list[int] | None:
+    """UTC minutes of the day a ``crontab(...)`` beat runs; None when it is not a plain daily
+    crontab (an interval, or a day-of-week/month limit)."""
+    if not (isinstance(sched, ast.Call) and getattr(sched.func, "id", "") == "crontab"):
+        return None
+    kw: dict[str, object] = {"minute": "*", "hour": "*"}
+    for k in sched.keywords:
+        if not isinstance(k.value, ast.Constant):
+            return None
+        kw[k.arg or ""] = k.value.value
+    if set(kw) - {"minute", "hour"} or sched.args:
+        return None
+    minutes, hours = cron_field(kw["minute"], 0, 59), cron_field(kw["hour"], 0, 23)
+    if minutes is None or hours is None:
+        return None
+    return sorted(h * 60 + m for h in hours for m in minutes)
+
+
+def hhmm(minute_of_day: int) -> str:
+    return f"{minute_of_day // 60:02d}:{minute_of_day % 60:02d}"
+
+
+def beat_times(sched: ast.AST | None) -> dict:
+    """VN-time (UTC+7) view of one beat schedule: the first and last run of the VN day (from
+    00:00 VN), the run count per day and, for up to ``MANY_RUNS`` runs, every run time."""
+    utc = cron_minutes(sched)
+    if utc is None:
+        return dict(first_vn="", last_vn="", runs_per_day=None, vn_times=[])
+    vn = sorted((m + VN_OFFSET_MIN) % 1440 for m in utc)
+    return dict(
+        first_vn=hhmm(vn[0]),
+        last_vn=hhmm(vn[-1]),
+        runs_per_day=len(vn),
+        vn_times=[hhmm(m) for m in vn] if len(vn) <= MANY_RUNS else [],
+    )
 
 
 def _scope_nodes(scope: ast.AST):
@@ -142,8 +210,12 @@ def table_access_of(
     name_to_table: dict[str, str],
     unique_attr: dict[str, str],
     known_tables: dict[str, str],
-) -> tuple[list[tuple[str, str, str]], list[tuple[str, str]], dict[str, set[str]]]:
-    """Write sites (function, op, table), read sites (function, table) and calls per function.
+) -> tuple[list[tuple[str, str, str]], list[tuple[str, str]], dict[str, set[str]], list[str]]:
+    """Write sites (function, op, table), read sites (function, table), calls per function, and
+    the functions holding a dynamic delete (``sa.delete(t)`` on a table that is not a model).
+
+    A parameter annotated with a model (``def _move(proposal: ShopProposal)``) is a row: an
+    attribute assignment to it is an ``update`` and ``session.delete(param)`` a ``delete``.
 
     ``name_to_table``: names this file can use for a model (imports and its own classes).
     ``unique_attr``: model class name -> table, only where the class name is unique in the tree.
@@ -153,6 +225,17 @@ def table_access_of(
     writes: set[tuple[str, str, str]] = set()
     reads: set[tuple[str, str]] = set()
     calls_in: dict[str, set[str]] = {}
+    dynamic_deletes: set[str] = set()
+
+    def annotated_table(ann: ast.AST | None) -> str | None:
+        """The model a parameter annotation names: ``M``, ``"M"``, ``M | None``, ``Optional[M]``."""
+        if isinstance(ann, ast.Constant) and isinstance(ann.value, str):
+            return name_to_table.get(ann.value.split("|")[0].strip())
+        if isinstance(ann, ast.BinOp) and isinstance(ann.op, ast.BitOr):
+            return annotated_table(ann.left) or annotated_table(ann.right)
+        if isinstance(ann, ast.Subscript) and getattr(ann.value, "id", "") == "Optional":
+            return annotated_table(ann.slice)
+        return ref(ann) if isinstance(ann, ast.Name) else None
 
     def ref(n: ast.AST | None) -> str | None:
         """A model class (or its ``__table__``, or a column of it) named by an expression."""
@@ -194,6 +277,11 @@ def table_access_of(
         # variables bound to a model row: built here (constructed) or loaded (select/get/query)
         built: dict[str, str] = {}
         loaded: dict[str, str] = {}
+        if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            a = scope.args
+            for arg in [*a.posonlyargs, *a.args, *a.kwonlyargs]:
+                if t := annotated_table(arg.annotation):
+                    loaded[arg.arg] = t  # a row passed in by the caller (GAP-arch-writer-param)
         for n in nodes:
             targets: list[ast.AST] = []
             value: ast.AST | None = None
@@ -215,6 +303,23 @@ def table_access_of(
             if len(found) == 1:
                 loaded.update(dict.fromkeys(names, next(iter(found))))
         rows = {**built, **loaded}
+        # local names bound to model classes: ``t = Model`` and ``for model in (A, B):``
+        aliases: dict[str, set[str]] = defaultdict(set)
+        for n in nodes:
+            if isinstance(n, ast.Assign) and (t := ref(n.value)):
+                for tg in n.targets:
+                    if isinstance(tg, ast.Name):
+                        aliases[tg.id].add(t)
+            elif isinstance(n, (ast.For, ast.AsyncFor)) and isinstance(n.target, ast.Name):
+                if isinstance(n.iter, (ast.Tuple, ast.List)):
+                    found = {t for e in n.iter.elts if (t := ref(e))}
+                    if found and len(found) == len(n.iter.elts):
+                        aliases[n.target.id] |= found
+
+        def refs(n: ast.AST) -> set[str]:
+            if isinstance(n, ast.Name) and n.id in aliases:
+                return aliases[n.id]
+            return {t} if (t := ref(n)) else set()
 
         def row_tables(arg: ast.AST) -> set[str]:
             out: set[str] = set()
@@ -237,13 +342,15 @@ def table_access_of(
                     for word, op in HELPER_WRITE:
                         if word in callee.lower():
                             for a in n.args:
-                                if isinstance(a, (ast.Name, ast.Attribute)) and (t := ref(a)):
-                                    writes.add((qual, op, t))
+                                if isinstance(a, (ast.Name, ast.Attribute)):
+                                    writes |= {(qual, op, t) for t in refs(a)}
                             break
-                if nm in CORE_WRITE and n.args and (t := ref(n.args[0])):
-                    writes.add((qual, CORE_WRITE[nm], t))
+                if nm in CORE_WRITE and n.args and (ts := refs(n.args[0])):
+                    writes |= {(qual, CORE_WRITE[nm], t) for t in ts}
+                elif nm == "delete" and n.args and isinstance(n.args[0], ast.Name):
+                    dynamic_deletes.add(qual)  # sa.delete(t): t built at run time
                 elif nm == "select":
-                    reads |= {(qual, t) for a in n.args if (t := ref(a))}
+                    reads |= {(qual, t) for a in n.args for t in refs(a)}
                 if isinstance(n.func, ast.Attribute):
                     attr = n.func.attr
                     val = n.func.value
@@ -267,8 +374,9 @@ def table_access_of(
                 # ``return Model(...)``: a factory whose caller adds the row (still an insert site)
                 if isinstance(n.value.func, ast.Name) and (t := name_to_table.get(n.value.func.id)):
                     writes.add((qual, "build", t))
-            elif isinstance(n, ast.Assign):
-                for tg in n.targets:  # row.attr = value on a loaded row is an ORM update
+            elif isinstance(n, (ast.Assign, ast.AugAssign)):
+                tgs = n.targets if isinstance(n, ast.Assign) else [n.target]
+                for tg in tgs:  # row.attr = value on a loaded (or passed-in) row: an ORM update
                     if (
                         isinstance(tg, ast.Attribute)
                         and isinstance(tg.value, ast.Name)
@@ -306,7 +414,7 @@ def table_access_of(
             ):
                 if t := known_tables.get(m.group(1).replace('"', "").lower()):
                     reads.add((qual, t))
-    return sorted(writes), sorted(reads), calls_in
+    return sorted(writes), sorted(reads), calls_in, sorted(dynamic_deletes)
 
 
 def extract(root: Path, config: Path | None = None) -> dict:
@@ -562,6 +670,25 @@ def extract(root: Path, config: Path | None = None) -> dict:
     for bare, qualified in bare_names.items():
         if bare not in known_tables and len(qualified) == 1:
             known_tables[bare] = next(iter(qualified))
+
+    def named_tables(tree: ast.AST) -> list[str]:
+        """Closest static form of a catalogue-driven delete (``sample_shop/reset.py``): the
+        tables the file names in its module-level constants, minus a ``KEEP*`` constant (the
+        tables it leaves in place). Recorded as ``delete_dynamic`` sites."""
+        out: set[str] = set()
+        for st in getattr(tree, "body", []):
+            if not isinstance(st, (ast.Assign, ast.AnnAssign)) or st.value is None:
+                continue
+            tgs = st.targets if isinstance(st, ast.Assign) else [st.target]
+            if any(isinstance(t, ast.Name) and t.id.startswith("KEEP") for t in tgs):
+                continue
+            for c in ast.walk(st.value):
+                if isinstance(c, ast.Constant) and isinstance(c.value, str):
+                    key = c.value.lower().removeprefix("public.")
+                    if t := known_tables.get(key):
+                        out.add(t)
+        return sorted(out)
+
     access_files: dict[str, dict] = {}
     for view, rel in VIEW:
         if not (view.startswith(BE + "/") and view.endswith(".py")):
@@ -582,10 +709,11 @@ def extract(root: Path, config: Path | None = None) -> dict:
                     t = model_classes_by_module.get(mod, {}).get(a.name) or unique_attr.get(a.name)
                     if t:
                         names[a.asname or a.name] = t
-        w, r, calls_in = table_access_of(tree, names, unique_attr, known_tables)
+        w, r, calls_in, dyn = table_access_of(tree, names, unique_attr, known_tables)
         access_files[rel] = dict(
             writes=w,
             reads=r,
+            dynamic=[(fn, t) for fn in dyn for t in named_tables(tree)] if dyn else [],
             calls_in=calls_in,
             imports=imports,
             classes=sorted(n.name for n in tree.body if isinstance(n, ast.ClassDef)),
@@ -639,11 +767,107 @@ def extract(root: Path, config: Path | None = None) -> dict:
                     via_callers=via_callers(rel, fn) if in_repo else [],
                 )
             )
+        for fn, t in info["dynamic"]:
+            table_access[t]["write_sites"].append(
+                dict(
+                    file=rel, function=fn, op=DYNAMIC_DELETE, module=module_of(rel), via_callers=[]
+                )
+            )
         for fn, t in info["reads"]:
             table_access[t]["read_sites"].append(dict(file=rel, function=fn, module=module_of(rel)))
     for body in table_access.values():
-        body["writer_files"] = sorted({s["file"] for s in body["write_sites"]})
+        body["write_sites"].sort(key=lambda w: (w["file"], w["function"], w["op"]))
+        # a reset (dynamic delete) is recorded but is not a content writer of the table
+        body["writer_files"] = sorted(
+            {s["file"] for s in body["write_sites"] if s["op"] != DYNAMIC_DELETE}
+        )
         body["reader_files"] = sorted({s["file"] for s in body["read_sites"]})
+
+    # ------------------------------------------------- levels and upward imports (ETL-V3)
+    # Each module has one level (architecture.toml ``level``; ``level_paths`` overrides it for
+    # the files a glob matches). An import is upward when the imported file sits at a higher
+    # level than the importing file: reported as the R2 baseline, never failed.
+    level_paths = {
+        name: [(glob_to_regex(g), lv) for g, lv in body.get("level_paths", {}).items()]
+        for name, body in CFG.get("module", {}).items()
+    }
+    modules_without_level = sorted(
+        n
+        for n, body in CFG.get("module", {}).items()
+        if body.get("level") not in LEVELS
+        or any(lv not in LEVELS for lv in body.get("level_paths", {}).values())
+    )
+
+    def level_of(rel: str) -> str | None:
+        mod = module_of(rel)
+        if not mod:
+            return None
+        for rx, lv in level_paths.get(mod, []):
+            if rx.fullmatch(rel):
+                return lv
+        return CFG["module"][mod].get("level")
+
+    for m in modules:
+        m["level"] = CFG["module"][m["module"]].get("level")
+
+    def resolve_dotted(dotted: str) -> str | None:
+        """A dotted module to its tracked file; a shim resolves to the module it aliases."""
+        dotted = SHIMS.get(dotted, dotted)
+        for cand in (as_file(dotted), as_file(dotted + ".__init__")):
+            if cand in TRACKED_SET and cand not in SHIM_FILES:
+                return cand
+        return None
+
+    def import_targets(rel: str, tree: ast.AST) -> dict[str, tuple[str, str | None]]:
+        """Local name -> (file, imported symbol or None for a module), juli_backend only."""
+        here = rel[len("backend/src/") : -3].split("/")
+        out: dict[str, tuple[str, str | None]] = {}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.ImportFrom):
+                if n.level:
+                    base = here[: len(here) - n.level]
+                    mod = ".".join([*base, *(n.module.split(".") if n.module else [])])
+                else:
+                    mod = n.module or ""
+                if not mod.startswith("juli_backend"):
+                    continue
+                for a in n.names:
+                    sub = resolve_dotted(f"{mod}.{a.name}")
+                    if sub:
+                        out[a.asname or a.name] = (sub, None)
+                    elif f := resolve_dotted(mod):
+                        out[a.asname or a.name] = (f, a.name)
+            elif isinstance(n, ast.Import):
+                for a in n.names:
+                    if a.name.startswith("juli_backend") and (f := resolve_dotted(a.name)):
+                        out[a.asname or a.name] = (f, None)
+        return out
+
+    bindings: dict[str, dict[str, tuple[str, str | None]]] = {}
+    upward_imports: list[dict] = []
+    for _view, rel in VIEW:
+        if not (rel.startswith(BE + "/") and rel.endswith(".py")):
+            continue
+        tree = parse(rel)
+        if not tree:
+            continue
+        bindings[rel] = import_targets(rel, tree)
+        lv_from = level_of(rel)
+        if lv_from not in LEVELS:
+            continue
+        for target in sorted({f for f, _ in bindings[rel].values()} - {rel}):
+            lv_to = level_of(target)
+            if lv_to in LEVELS and LEVELS.index(lv_to) > LEVELS.index(lv_from):
+                upward_imports.append(
+                    dict(
+                        importer=rel,
+                        importer_module=module_of(rel),
+                        importer_level=lv_from,
+                        imported=target,
+                        imported_module=module_of(target),
+                        imported_level=lv_to,
+                    )
+                )
 
     # ---------------------------------------------------------------- routes
     def ev(n, consts):
@@ -770,7 +994,6 @@ def extract(root: Path, config: Path | None = None) -> dict:
     for view, rel in VIEW:
         if not (view.startswith(f"{BE}/workers/") and view.endswith(".py")):
             continue
-        src = read(rel)
         tree = parse(rel)
         if tree:
             consts = {
@@ -799,21 +1022,32 @@ def extract(root: Path, config: Path | None = None) -> dict:
                             tasks.append(
                                 dict(task=tname, fn=n.name, file=rel, module=module_of(rel))
                             )
-        for m in re.finditer(
-            r"['\"]([\w\-:. ]+)['\"]\s*:\s*\{\s*['\"]task['\"]\s*:\s*"
-            r"['\"]([\w.]+)['\"](.{0,240}?)\}",
-            src,
-            re.S,
-        ):
-            sched = re.search(r"schedule['\"]\s*:\s*([^,\n]+)", m.group(3))
-            beat.append(
-                dict(
-                    entry=m.group(1),
-                    task=m.group(2),
-                    schedule=(sched.group(1).strip() if sched else ""),
-                    file=rel,
-                )
-            )
+            # beat entries: ``"name": {"task": "...", "schedule": crontab(...)}`` anywhere in a
+            # dict literal (AST, so a long comment or a comma inside crontab() never cuts it)
+            for n in ast.walk(tree):
+                if not isinstance(n, ast.Dict):
+                    continue
+                for k, v in zip(n.keys, n.values, strict=True):
+                    if not (isinstance(k, ast.Constant) and isinstance(v, ast.Dict)):
+                        continue
+                    body = {
+                        kk.value: vv
+                        for kk, vv in zip(v.keys, v.values, strict=True)
+                        if isinstance(kk, ast.Constant)
+                    }
+                    task = body.get("task")
+                    if not (isinstance(task, ast.Constant) and isinstance(task.value, str)):
+                        continue
+                    sched = body.get("schedule")
+                    beat.append(
+                        dict(
+                            entry=str(k.value),
+                            task=task.value,
+                            schedule=ast.unparse(sched) if sched is not None else "",
+                            file=rel,
+                            **beat_times(sched),
+                        )
+                    )
 
     # ---------------------------------------------------------------- migrations
     revs, downs = {}, set()
@@ -1109,6 +1343,117 @@ def extract(root: Path, config: Path | None = None) -> dict:
     stack["ci_services"] = dict(services_ci)
     stack["ci_workflows"] = [Path(t).name for t in ci]
 
+    # ------------------------------------------- job reads/writes and read-before-write (ETL-V4)
+    # A beat job's tables: the read and write sites of its task function and of every function
+    # it reaches by name (same file, a name it imports, or a method of a file it imports), up to
+    # JOB_DEPTH calls deep. Static and best effort: a call through a variable is not followed.
+    funcs: dict[str, dict[str, list[str]]] = {}
+    for rel, info in access_files.items():
+        by_short: dict[str, list[str]] = defaultdict(list)
+        for qual in info["calls_in"]:
+            by_short[qual.split(".")[-1]].append(qual)
+        funcs[rel] = by_short
+    sites_w: dict[tuple[str, str], set[str]] = defaultdict(set)
+    sites_r: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for rel, info in access_files.items():
+        for fn, _op, t in info["writes"]:
+            sites_w[(rel, fn)].add(t)
+        for fn, t in info["reads"]:
+            sites_r[(rel, fn)].add(t)
+
+    used_cache: dict[str, dict[str, set[str]]] = {}
+
+    def names_used(rel: str) -> dict[str, set[str]]:
+        """Per function: names it calls or passes on (a callback such as ``rebuild_fn=f``), and
+        ``module.attr`` attributes of an imported module."""
+        if rel not in used_cache:
+            binds = bindings.get(rel, {})
+            out: dict[str, set[str]] = {}
+            for qual, scope in _scopes(parse(rel)):
+                names = set(access_files[rel]["calls_in"].get(qual, ()))
+                for n in _scope_nodes(scope):
+                    if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):
+                        names.add(n.id)
+                    elif (
+                        isinstance(n, ast.Attribute)
+                        and isinstance(n.value, ast.Name)
+                        and binds.get(n.value.id, ("", ""))[1] is None
+                    ):
+                        names.add(n.attr)
+                out[qual] = names
+            used_cache[rel] = out
+        return used_cache[rel]
+
+    def callees(rel: str, qual: str) -> set[tuple[str, str]]:
+        out: set[tuple[str, str]] = set()
+        binds = bindings.get(rel, {})
+        imported = {f for f, _ in binds.values()}
+        for name in names_used(rel).get(qual, ()):
+            if name in funcs[rel]:
+                out |= {(rel, q) for q in funcs[rel][name]}
+                continue
+            if name in binds:
+                f, sym = binds[name]
+                for _hop in range(3):  # a package __init__ re-exporting the symbol
+                    if sym is None or sym in funcs.get(f, {}):
+                        break
+                    if sym in bindings.get(f, {}):
+                        f, sym = bindings[f][sym]
+                    else:
+                        break
+                if sym and f in funcs and sym in funcs[f]:
+                    out |= {(f, q) for q in funcs[f][sym]}
+                continue
+            for f in imported:  # module.func() or obj.method() of an imported file
+                if f in funcs and name in funcs[f]:
+                    out |= {(f, q) for q in funcs[f][name]}
+        return out
+
+    task_fn = {t["task"]: (t["file"], t["fn"]) for t in tasks}
+    for b in beat:
+        reads_, writes_ = set(), set()
+        start = task_fn.get(b["task"])
+        if start and start[0] in access_files:
+            seen = {start}
+            frontier = {start}
+            for _ in range(JOB_DEPTH):
+                frontier = {c for f in frontier for c in callees(*f)} - seen
+                seen |= frontier
+            for key in seen:
+                reads_ |= sites_r.get(key, set())
+                writes_ |= sites_w.get(key, set())
+        b["reads"], b["writes"] = sorted(reads_), sorted(writes_)
+
+    def vn_minute(t: str) -> int:
+        h, m = t.split(":")
+        return int(h) * 60 + int(m)
+
+    # A reader is red for table T when its LAST run of the VN day comes before the first run of
+    # a job that writes T: every read that day sees the day before the writer ran. A reader
+    # that runs again after the writer (hourly, every 15 min) picks the new rows up the same day.
+    read_before_write = []
+    for rd in beat:
+        if not rd["last_vn"]:
+            continue
+        for t in rd["reads"]:
+            for wr in beat:
+                if (
+                    wr["task"] != rd["task"]
+                    and wr["first_vn"]
+                    and t in wr["writes"]
+                    and vn_minute(wr["first_vn"]) > vn_minute(rd["last_vn"])
+                ):
+                    read_before_write.append(
+                        dict(
+                            reader=rd["entry"],
+                            reader_vn=rd["last_vn"],
+                            table=t,
+                            writer=wr["entry"],
+                            writer_vn=wr["first_vn"],
+                        )
+                    )
+    read_before_write.sort(key=lambda x: (x["reader_vn"], x["reader"], x["table"], x["writer"]))
+
     # ------------------------------------------------------------ checks
     page_rows = [p for p in pages if p["url"] != "(app shell)"]
     checks = dict(
@@ -1130,7 +1475,22 @@ def extract(root: Path, config: Path | None = None) -> dict:
         tables_written_never_read=sorted(
             t for t, b in table_access.items() if b["writer_files"] and not b["reader_files"]
         ),
-        tables_without_writer=sorted(t for t, b in table_access.items() if not b["writer_files"]),
+        # "no statically visible writer", not an orphan: a dynamic or runtime-built write is
+        # invisible to the extractor (ETL-V2 gap, renamed from tables_without_writer)
+        tables_without_static_writer=sorted(
+            t for t, b in table_access.items() if not b["writer_files"]
+        ),
+        dynamic_deletes=sorted(
+            {
+                f"{w['file']}:{w['function']}"
+                for b in table_access.values()
+                for w in b["write_sites"]
+                if w["op"] == DYNAMIC_DELETE
+            }
+        ),
+        modules_without_level=modules_without_level,
+        upward_imports=sorted(upward_imports, key=lambda e: (e["importer"], e["imported"])),
+        read_before_write=read_before_write,
     )
     counts = dict(
         modules=len(modules),
@@ -1147,7 +1507,7 @@ def extract(root: Path, config: Path | None = None) -> dict:
     tasks.sort(key=lambda t: (t["task"], t["file"]))
     beat.sort(key=lambda b: (b["entry"], b["file"]))
     return dict(
-        meta=dict(repos=CFG.get("repos", []), alembic_head=",".join(heads)),
+        meta=dict(repos=CFG.get("repos", []), alembic_head=",".join(heads), levels=list(LEVELS)),
         counts=counts,
         modules=modules,
         services=services,

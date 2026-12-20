@@ -82,9 +82,13 @@ W50b (grill 2026-12-07 G9/G10; components + rules from fasttrack/components.py, 
   decide TEXT --batch B [--consistent | --overrides RULE --reason WHY]
                                          exits 5 when the text overlaps RULES.toml terms of the
                                          batch's components, unless one of the flags is given
-  batch B --component c1,c2              `check --batch B` blocks paths of other components in
+  batch B --component c1,c2              ADDS to the batch's list (--component-set c1,c2 replaces
+                                         it); `check --batch B` blocks paths of other components in
                                          the batch's diff vs the deploy tip (item add / claim-
                                          migration take --component, default the batch's)
+  batch B --owner S|''  / --take-over    an owned batch keeps its owner (a note or --session never
+                                         changes it); --owner sets it ('' clears), --take-over
+                                         makes --session the owner
   msg TO TEXT [--batch B] [--session S]  message to a component or session (ledger + hook show
   msg --read (--batch B | --to X)        unread ones); --read marks them read
 
@@ -151,6 +155,9 @@ MIGRATION_STATUSES = ("claimed", "merged", "live", "released")
 SLICE_STATES = ("in progress", "ready", "done")
 SUITE_LOCK_STALE_HOURS = 6
 ACTIVE_BATCH = ("building", "ready", "pr-open")
+# the other BATCH_STATUSES: every status that occurs in code and in a real STATE.json is one of
+# these five, so "not active" is exactly merged/abandoned (no "done"/"closed" batch status exists)
+INACTIVE_BATCH = ("merged", "abandoned")
 ITEM_STATUSES = ("todo", "doing", "review", "verified", "waiting", "done")
 ITEM_CLOSED = ("done", "dropped")
 # G-1217-workspace v3 §3b L2: a verified item no longer holds back its slice's ready/done
@@ -498,9 +505,14 @@ def blockers(
             block.append(
                 f"deploy tag {last['tag']} ({last['sha'][:8]}) has no result yet — do not tag or merge on top"
             )
-        elif last.get("conclusion") != "success":
+        elif not deploy_succeeded(last):
             adv.append(
                 f"last deploy tag {last['tag']} FAILED ({last.get('conclusion')}) — prod is NOT at {last['sha'][:8]}"
+            )
+        elif last.get("conclusion") != "success":
+            adv.append(
+                f"last deploy tag {last['tag']}: deploy OK (prod is at {last['sha'][:8]}), "
+                f"live check failed/waived (run {last.get('conclusion')})"
             )
     if branch:
         head = git("rev-parse", branch, check=False)
@@ -765,33 +777,43 @@ def gate_problem(sha: str | None, get: Any, pr: int | None = None) -> tuple[str 
     ), sha
 
 
-def ready_gate_problem(
+def ready_gate_check(
     sha: str | None, get: Any, pr: int | None = None
-) -> tuple[str | None, str | None]:
-    """W52 T2: `ready` needs the FAST PR check green for the PR's merge-commit tree (the full gate
-    runs once per deploy train). A full-gate record (gate_problem) still counts. Same return shape
-    as gate_problem."""
+) -> tuple[str | None, str | None, str]:
+    """(problem or None, merge sha, kind). kind is "full" when `gate_problem` found a full-gate
+    VALID, "fast" when only the fast PR check (`fasttrack-pr.yml`) is green, "" on a problem.
+    Printed words must match it: only "full" may say VALID (WS-gap GAP-ready-says-gate-valid)."""
     full_problem, merge_sha = gate_problem(sha, get, pr)
     if not full_problem:
-        return None, merge_sha
+        return None, merge_sha, "full"
     gs = _load_gate_status()
     if pr is not None:
         merge_sha, tree, problem = pr_merge_sha_and_tree(pr, get)
         if problem:
-            return problem, merge_sha
+            return problem, merge_sha, ""
     else:
         assert sha
         try:
             tree = gs.resolve_tree(sha)
         except gs.UnresolvedRef as exc:
-            return f"gate not checked: {exc}", sha
+            return f"gate not checked: {exc}", sha, ""
     try:
         ok, detail = gs.fast_gate(str(tree), get, REPO)
     except Exception as exc:  # network / token
         ok, detail = False, f"could not check GitHub: {str(exc)[:160]}"
     if ok:
-        return None, merge_sha
-    return f"{full_problem}; fast PR check: {detail}", merge_sha
+        return None, merge_sha, "fast"
+    return f"{full_problem}; fast PR check: {detail}", merge_sha, ""
+
+
+def ready_gate_problem(
+    sha: str | None, get: Any, pr: int | None = None
+) -> tuple[str | None, str | None]:
+    """W52 T2: `ready` needs the FAST PR check green for the PR's merge-commit tree (the full gate
+    runs once per deploy train). A full-gate record (gate_problem) still counts. Same return shape
+    as gate_problem; `ready_gate_check` also says which of the two passed."""
+    problem, merge_sha, _kind = ready_gate_check(sha, get, pr)
+    return problem, merge_sha
 
 
 # --------------------------------------------------------------------------------------
@@ -1725,6 +1747,8 @@ def stale_items(
     than STALE_HOURS: an item must not sit in doing for days unseen (spec v3 §3b L3)."""
     cur = now or _utcnow()
     out = []
+    if (st["batches"].get(batch) or {}).get("status") in INACTIVE_BATCH:
+        return out  # a merged/abandoned batch's old doing items are history, not a blocker
     for i in st["items"]:
         ts = item_last_event(i)
         if i.get("batch") != batch or i.get("status") not in ITEM_STALE_STATUSES or not ts:
@@ -1778,14 +1802,30 @@ def spec_path(ref: str) -> Path:
     return design_dir() / "grills" / spec_id / f"{version}.md"
 
 
+def _row_id_column(headers: list[str]) -> int | None:
+    """Which column of a table holds row ids: the first when its header names ids (#, Row, Item,
+    Id), else the first later column headed Item/Row/Id (the v7 §11.4 Gap table: `Gap | What |
+    Under the new design | Item | Wave`). None = the table lists something else."""
+    names = [h.replace("**", "").strip().lower() for h in headers]
+    if names and names[0] in SPEC_ROW_HEADERS:
+        return 0
+    for idx, name in enumerate(names):
+        if name in ("item", "row", "id"):
+            return idx
+    return None
+
+
 def parse_spec_rows(text: str) -> tuple[list[str], list[str]]:
     """(row ids, skipped table headers) of a spec's `## 10.` and `## 11.` sections (and their
-    `### 11.x`). Only tables whose first header cell names row ids (#, Row, Item, Id) count:
-    a `Wave` or `Gap` table lists other things. Fenced blocks are a template, never rows."""
+    `### 11.x`). A table counts when a column is headed #, Row, Item or Id (first column, or a
+    later `Item` column as in the §11.4 Gap table); a `Wave` table lists other things. A cell's
+    id is its first word (`**ETL-G1** registry fix` is ETL-G1; `—` is none). Fenced blocks are a
+    template, never rows."""
     rows: list[str] = []
     skipped: list[str] = []
     in_fence = in_scope = False
-    table: str | None = None  # None outside a table; else the first header cell
+    in_table = False
+    col: int | None = None  # the id column of the current table (None = skip its rows)
     for line in text.splitlines():
         if line.lstrip().startswith("```"):
             in_fence = not in_fence
@@ -1795,21 +1835,25 @@ def parse_spec_rows(text: str) -> tuple[list[str], list[str]]:
         m = _SPEC_SECTION.match(line)
         if m:
             in_scope = m.group(2) in ("10", "11")
-            table = None
+            in_table = False
             continue
         row = _ROW_RE.match(line) if in_scope else None
         if not row:
-            table = None
+            in_table = False
             continue
         cells = split_cells(row.group(1))
-        if table is None:
-            table = cells[0].strip() if cells else ""
-            if table.lower() not in SPEC_ROW_HEADERS:
-                skipped.append(table)
+        if not in_table:
+            in_table = True
+            col = _row_id_column(cells)
+            if col is None:
+                skipped.append(cells[0].strip() if cells else "")
             continue
-        if _SEP_RE.match(line) or table.lower() not in SPEC_ROW_HEADERS:
+        if _SEP_RE.match(line) or col is None or col >= len(cells):
             continue
-        cell = cells[0].replace("**", "").replace("`", "").strip()
+        words = cells[col].replace("**", "").replace("`", "").split()
+        cell = words[0] if words else ""
+        if col == 0:
+            cell = cells[0].replace("**", "").replace("`", "").strip()
         if _SPEC_ROW_ID.fullmatch(cell) and cell not in rows:
             rows.append(cell)
     return rows, skipped
@@ -2730,6 +2774,14 @@ def _verified_problem(it: dict[str, Any], args: argparse.Namespace) -> str | Non
     """L2: only a reviewer report moves review -> verified; nothing else reaches verified."""
     if args.report is not None and args.status != "verified":
         return "--report goes with --status verified (the reviewer's report)"
+    if args.status == "done" and (it.get("spec") or args.spec):
+        if it.get("status") not in ("verified", "done"):
+            return (
+                f"item {it['id']} is {it.get('status')}: a spec item needs verified before done "
+                "(order todo -> doing -> review -> verified -> done; verified needs the "
+                "reviewer's --report)"
+            )
+        return None
     if args.status != "verified":
         return None
     if it.get("status") != "review":
@@ -2887,14 +2939,23 @@ def slice_command(args: argparse.Namespace) -> int:
         problems.append(
             "open items for slice "
             + f"{args.slice}: "
-            + ", ".join(f"{i['id']} ({i.get('status')})" for i in blocking_items)
+            + ", ".join(
+                f"{i['id']} ({i.get('status')}{', needs verified' if i.get('spec') else ''})"
+                for i in blocking_items
+            )
             + " (state.py item set / drop --approved-by)"
         )
     if args.cmd == "ready":
         try:
-            gp, merge_sha = ready_gate_problem(args.sha, lambda path: github_get(path), args.pr)
+            gp, merge_sha, gate_kind = ready_gate_check(
+                args.sha, lambda path: github_get(path), args.pr
+            )
         except Exception as exc:  # network / token while resolving the PR
-            gp, merge_sha = f"could not resolve PR #{args.pr}: {str(exc)[:160]}", None
+            gp, merge_sha, gate_kind = (
+                f"could not resolve PR #{args.pr}: {str(exc)[:160]}",
+                None,
+                "",
+            )
         if gp:
             problems.append(gp)
         problems += evidence_problems(rows, args.branch, batch, for_ready=True)
@@ -2950,8 +3011,9 @@ def slice_command(args: argparse.Namespace) -> int:
             if args.pr
             else f"sha {str(merge_sha)[:12]}"
         )
+        passed = "gate VALID" if gate_kind == "full" else "fast check green (fasttrack-pr.yml)"
         print(
-            f"ready: {key} {via} gate VALID, {len(rows)} acceptance rows with evidence (LIVE after deploy)"
+            f"ready: {key} {via} {passed}, {len(rows)} acceptance rows with evidence (LIVE after deploy)"
         )
         if batch:
             print(sync_train_label(batch))
@@ -3406,7 +3468,20 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--pr", type=int)
     b.add_argument("--note")
     b.add_argument(
-        "--component", help="comma-separated components this batch writes (check blocks others)"
+        "--component",
+        help="comma-separated components to ADD to the batch's list (check blocks others)",
+    )
+    b.add_argument(
+        "--component-set",
+        help="comma-separated components that REPLACE the batch's whole list",
+    )
+    b.add_argument(
+        "--owner",
+        help="set the batch owner explicitly ('' clears it); without it an owned batch keeps "
+        "its owner, whoever passes --session",
+    )
+    b.add_argument(
+        "--take-over", action="store_true", help="make --session the owner of an owned batch"
     )
     m = sub.add_parser("claim-migration")
     m.add_argument("number", type=int)
@@ -3693,11 +3768,16 @@ def main(argv: list[str] | None = None) -> int:
                 s["owns"] = [x.strip() for x in args.owns.split(",") if x.strip()]
             event("session", name=args.name, role=s["role"])
         elif args.cmd == "batch":
-            if args.component:
+            if args.component and args.component_set is not None:
+                print("REFUSED --component and --component-set are exclusive", file=sys.stderr)
+                return 1
+            if args.take_over and not args.session:
+                print("REFUSED --take-over needs --session", file=sys.stderr)
+                return 1
+            wanted = args.component_set if args.component_set is not None else args.component
+            if wanted:
                 comps = load_comps()
-                unknown = [
-                    c for c in split_list(args.component) if comps is not None and c not in comps
-                ]
+                unknown = [c for c in split_list(wanted) if comps is not None and c not in comps]
                 if unknown:
                     print(f"REFUSED unknown component {', '.join(unknown)}", file=sys.stderr)
                     return 1
@@ -3710,8 +3790,20 @@ def main(argv: list[str] | None = None) -> int:
                 else b.get("base")
             )
             rh = remote_head(args.branch)
+            old_owner = b.get("session", "")
+            if args.owner is not None:
+                owner = args.owner
+            elif args.take_over or not old_owner:
+                owner = args.session or old_owner
+            else:
+                owner = old_owner  # a note or a status never changes who owns the batch
+                if args.session and args.session != old_owner:
+                    print(
+                        f"note: batch {args.branch} stays with {old_owner} "
+                        f"(--session {args.session} is not the owner; --take-over or --owner to change)"
+                    )
             b.update(
-                session=args.session or b.get("session", ""),
+                session=owner,
                 head=head,
                 base=base or b.get("base"),
                 remote_head=rh,
@@ -3730,9 +3822,18 @@ def main(argv: list[str] | None = None) -> int:
                 b["notes"].append({"at": now(), "text": args.note})
             if args.owns is not None:
                 b["owns"] = [x.strip() for x in args.owns.split(",") if x.strip()]
-            if args.component is not None:
-                b["components"] = split_list(args.component)
-            event("batch", batch=args.branch, session=args.session, status=b["status"], head=head)
+            if args.component_set is not None:
+                before = list(b.get("components") or [])
+                b["components"] = split_list(args.component_set)
+                print(
+                    f"components of {args.branch}: replaced {before or '[]'} with {b['components']}"
+                )
+            elif args.component:
+                b["components"] = list(
+                    dict.fromkeys([*(b.get("components") or []), *split_list(args.component)])
+                )
+                print(f"components of {args.branch}: {b['components']}")
+            event("batch", batch=args.branch, session=owner, status=b["status"], head=head)
         elif args.cmd == "claim-migration":
             key = str(args.number)
             cur = st["migrations"].get(key)
@@ -3800,6 +3901,18 @@ def main(argv: list[str] | None = None) -> int:
             if not re.fullmatch(r"[0-9a-f]{40}", args.sha):
                 print("REFUSED sha must be a full 40-character sha", file=sys.stderr)
                 return 1
+            have = _tag_index(st, args.tag)
+            if have is not None:
+                if st["tags"][have].get("sha") != args.sha:
+                    print(
+                        f"REFUSED tag {args.tag} is already recorded at "
+                        f"{str(st['tags'][have].get('sha'))[:12]}, not {args.sha[:12]}: "
+                        "a tag has one sha (a new deploy needs a new tag)",
+                        file=sys.stderr,
+                    )
+                    return 1
+                print(f"tag {args.tag} already recorded at {args.sha[:12]}; nothing changed")
+                return 0
             st["tags"].append(
                 {
                     "tag": args.tag,
