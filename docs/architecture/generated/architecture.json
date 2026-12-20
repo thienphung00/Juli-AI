@@ -13671,14 +13671,6 @@
    null
   ],
   [
-   "architecture.toml",
-   null
-  ],
-  [
-   "architecture.toml",
-   null
-  ],
-  [
    "backend/README.md",
    "core"
   ],
@@ -22303,14 +22295,6 @@
    "pipeline"
   ],
   [
-   "fasttrack/bin/dryrun_job.py",
-   "pipeline"
-  ],
-  [
-   "fasttrack/bin/dryrun_job.py",
-   "pipeline"
-  ],
-  [
    "fasttrack/bin/live_check.py",
    "pipeline"
   ],
@@ -24618,7 +24602,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 270,
+   "files": 268,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
