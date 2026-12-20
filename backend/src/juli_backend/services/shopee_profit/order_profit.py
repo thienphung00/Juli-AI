@@ -475,10 +475,12 @@ def cost_for_line(
     line: OrderLine, by_key: Mapping[str, SkuCost], unknown: Mapping[str, SkuCost]
 ) -> SkuCost | None:
     """G3 per line (owner 2026-12-20): a pack-unknown line of a key that has its own assumed
-    cost in ``unknown`` takes it; every other line takes its key's cost. The one rule the
-    dashboard (``Costs.line_cost``) and the recommender (``LineCosts``) both read."""
+    cost in ``unknown`` takes it (0 on a 0-price line: the assumption is a share of a price the
+    line does not have); every other line takes its key's cost. The one rule the dashboard
+    (``Costs.line_cost``) and the recommender (``LineCosts``) both read."""
     if line.pack_unknown and line.sku in unknown:
-        return unknown[line.sku]
+        cost = unknown[line.sku]
+        return replace(cost, cogs=ZERO) if line.original_price <= 0 else cost
     return by_key.get(line.sku)
 
 

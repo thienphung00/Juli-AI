@@ -18,6 +18,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
+from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 from juli_backend.services.shopee_analytics.compute import PeriodView, campaign_of
@@ -244,9 +245,10 @@ class RecoEnv:
         """The shop's learned phí dịch vụ rate (``None`` = not enrolled)."""
         return self.view.fees.service_rate
 
-    @property
+    @cached_property
     def costs(self) -> LineCosts:
-        """The view's costs, per line (G3): a pack-unknown line keeps its assumed cost here too."""
+        """The view's costs, per line (G3): a pack-unknown line keeps its assumed cost here too.
+        Built once per env (the view is never reassigned)."""
         return LineCosts(self.view.costs.by_key, self.view.costs.unknown_cost)
 
     def lines_for(self, item_ids: Sequence[str] | None) -> list[OrderLine]:

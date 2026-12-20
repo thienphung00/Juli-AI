@@ -390,10 +390,39 @@ def test_the_recommender_costs_every_line_as_the_dashboard_does():
     from juli_backend.services.shopee_recommendations.env import RecoEnv
 
     win_lines, win = _view([_known_raw(), _unknown_raw()])
-    env_costs = RecoEnv.costs.fget(SimpleNamespace(view=SimpleNamespace(costs=win)))
+    env_costs = RecoEnv.costs.func(SimpleNamespace(view=SimpleNamespace(costs=win)))
     pairs = profit_lines([sl.line for sl in win_lines], env_costs)
     for sl, (_, breakdown) in zip(win_lines, pairs, strict=True):
         cost = _line_cost(sl, win)
         assert cost is not None
         assert breakdown.cogs == cost.cogs * sl.line.qty
     assert [pb.cogs for _, pb in pairs] == [D(20_000), D(33_000)]
+
+
+def test_the_recommender_gives_a_zero_price_pack_unknown_line_no_cost_as_the_dashboard_does():
+    """Verifier round 6 F1: a 0-price pack-unknown line (gift, add-on) of a key that also has a
+    known line costs 0 on the dashboard (its assumed cost is a share of a price it does not
+    have); the recommender must cost it the same, not at the key's assumed 33,000."""
+    from types import SimpleNamespace
+
+    from juli_backend.services.shopee_analytics.engine import _line_cost
+    from juli_backend.services.shopee_profit.order_profit import profit_lines
+    from juli_backend.services.shopee_recommendations.env import RecoEnv
+
+    gift = _raw(
+        order_ref=f"{3:032x}",
+        item_id="21",
+        sku="K",
+        variation_sku="K1",
+        variation_name="",
+        ordered_at=DAY_2,
+        paid_at=DAY_2,
+        original_price=D(0),
+        deal_price=D(0),
+    )
+    lines, costs = _view([_known_raw(), _unknown_raw(), gift])
+    env_costs = RecoEnv.costs.func(SimpleNamespace(view=SimpleNamespace(costs=costs)))
+    pairs = profit_lines([sl.line for sl in lines], env_costs)
+    dashboard = [_line_cost(sl, costs) for sl in lines]
+    assert [c.cogs if c else None for c in dashboard] == [D(20_000), D(33_000), D(0)]
+    assert [pb.cogs for _, pb in pairs] == [D(20_000), D(33_000), D(0)]
