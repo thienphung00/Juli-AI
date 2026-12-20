@@ -96,3 +96,18 @@ def test_no_file_modules_renders_without_tree_section():
     html = _render_mod().render(_fixture(with_tree=False))
     assert 'id="files"' not in html and "<!--TREE" not in html
     assert '<h2 id="modules">' in html
+
+
+def test_file_whose_module_has_no_repo_or_is_unknown_is_labelled_by_its_module():
+    """GAP-arch-tree-repo-none: such a file is no longer called "no module"."""
+    data = _fixture()
+    data["modules"].append(
+        {"module": "norepo", "repo": None, "files": 1, "layer": "", "description": ""}
+    )
+    data["file_modules"] += [["backend/src/x/lost.py", "norepo"], ["tools/ghost.py", "gone"]]
+    html = _render_mod().render(data)
+    assert (
+        '<li class="nomod">lost.py <span class="tag r">norepo: module without repo</span>' in html
+    )
+    assert '<li class="nomod">ghost.py <span class="tag r">gone: not in modules</span>' in html
+    assert '<li class="nomod">orphan.py <span class="tag r">no module</span>' in html

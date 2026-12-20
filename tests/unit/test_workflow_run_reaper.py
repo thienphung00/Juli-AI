@@ -858,6 +858,11 @@ def test_beat_schedule_has_exactly_the_expected_entries():
         # steps; the history extensions run from the catch-up; the dormant cdp tick, the done
         # businesses backfill and ingest_rederive retired (D460, D482).
         "shop-chain-catchup",
+        # SAPI-C1: the Shopee grant refresh (:11 and :41), the 07:47 GMT+7 AMS terms probe and
+        # the 08:00 GMT+7 grant expiry notice, all on the credentials queue.
+        "shopee-credential-refresh",
+        "shopee-ams-terms-probe",
+        "shopee-grant-expiry-notice",
     }
 
 

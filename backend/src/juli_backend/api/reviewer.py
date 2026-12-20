@@ -315,6 +315,9 @@ CLOSED_ROUTES: dict[tuple[str, str], str] = {
         "connect a TikTok Business advertiser"
     ),
     ("POST", _R + "shops:create_shopee_shop"): "connect a Shopee shop",
+    (_GET, _R + "auth_shopee:shopee_oauth_start"): "connect a Shopee app (Open API)",
+    (_GET, _R + "auth_shopee:shopee_cancel_start"): "cancel a Shopee app authorization",
+    ("POST", _R + "auth_shopee:shopee_disconnect"): "disconnect a Shopee app",
     ("PATCH", _R + "me:patch_privacy"): "privacy change",
     ("POST", _R + "me:post_consent"): "consent change",
     ("POST", _R + "me:request_deletion"): "account deletion",
@@ -408,6 +411,8 @@ ALLOWED_ENDPOINTS: frozenset[tuple[str, str]] = frozenset(
         (_GET, _R + "shops:get_current_shop_permissions"),  # /v1/shops/me/permissions
         # owner Q154: a read; the sample shop has no grant, so it answers not_connected
         (_GET, _R + "tiktok_ads:tiktok_ads_status"),  # /v1/tiktok-ads/status
+        # SAPI-C1: a read; the sample shop has no Shopee grant, so every app is not_connected
+        (_GET, _R + "auth_shopee:shopee_connection_status"),  # /v1/auth/shopee/status
         (_GET, _R + "shops:get_current_shop_onboarding"),  # /v1/shops/me/onboarding
         (_GET, _R + "demo_analysis:get_demo_analysis"),  # /v1/demo/analysis
         (_GET, _R + "demo_analysis:get_demo_metric_ranking"),  # /v1/demo/analysis/rankings

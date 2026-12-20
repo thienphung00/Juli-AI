@@ -159,12 +159,12 @@ platform = "shopee"
 description = "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)"
 keywords = ["shopee", "dvht", "dịch vụ hiển thị", "shop+", "flash sale", "voucher", "combo", "bmsm", "deal sốc", "seller centre", "sku", "stock alert", "tồn kho", "ads builder", "quảng cáo", "phí sàn"]
 paths = [
-  "backend/src/juli_backend/services/{shopee_analytics,shopee_builder,shopee_kpi,shopee_profit,shopee_recommendations,optimize_product,shop_keywords,shop_inputs,shop_proposals,planned_changes,run_changes,lever_flows}/**",
+  "backend/src/juli_backend/services/{shopee_analytics,shopee_connect,shopee_builder,shopee_kpi,shopee_profit,shopee_recommendations,optimize_product,shop_keywords,shop_inputs,shop_proposals,planned_changes,run_changes,lever_flows}/**",
   "backend/src/juli_backend/services/{shopee_kpi_daily,shopee_reco_learning_daily,shopee_reco_refresh}.py",
   "backend/src/juli_backend/api/routes/*shopee*.py",
   "backend/src/juli_backend/api/routes/{ops_planned_changes,ops_proposals,ops_shop_inputs,planned_changes_common}.py",
-  "backend/src/juli_backend/models/{shopee_plans,shopee_profit,shopee_opportunities,shopee_recommendations,shop_keywords,shop_proposals,planned_changes,run_changes,lever_flows}.py",
-  "backend/src/juli_backend/repositories/shopee_analytics.py",
+  "backend/src/juli_backend/models/{shopee_credentials,shopee_plans,shopee_profit,shopee_opportunities,shopee_recommendations,shop_keywords,shop_proposals,planned_changes,run_changes,lever_flows}.py",
+  "backend/src/juli_backend/repositories/{shopee_analytics,shopee_credentials}.py",
   "backend/src/juli_backend/workers/tasks/{shopee_*,rescore_shop_cards,stock_alert}.py",
   "backend/src/juli_backend/services/stock_alert/**",
   "backend/src/juli_backend/domains/stock_alert/**",

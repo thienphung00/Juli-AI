@@ -36,7 +36,7 @@ META = ".meta.json"
 
 def cache_root() -> Path:
     env = os.environ.get("JULI_CAPTURE_DIR")
-    return Path(env) if env else paths.tool_dir("captures")
+    return Path(env).expanduser() if env else paths.tool_dir("captures")
 
 
 def slug(key: str) -> str:
@@ -61,30 +61,34 @@ def put(key: str, sources: list[Path], root: Path | None = None, now: float | No
     return entry
 
 
-def _read_entry(key: str, root: Path | None) -> Path | None:
-    """The entry dir holding a readable stamp: root, else the cache root, else the legacy dir."""
+def _entries(key: str, root: Path | None) -> list[Path]:
+    """The entry dirs holding a readable stamp, in lookup order: root, else the cache root, then
+    the legacy dir (unless a root was named or JULI_CAPTURE_DIR is set)."""
     roots = [root] if root else [cache_root()]
     if not root and not os.environ.get("JULI_CAPTURE_DIR"):
         roots.append(paths.LEGACY_CAPTURES_DIR)
+    out = []
     for r in roots:
         entry = r / slug(key)
         try:
             float(json.loads((entry / META).read_text())["captured_at"])
         except (OSError, ValueError, KeyError):
             continue
-        return entry
-    return None
+        out.append(entry)
+    return out
 
 
 def get(
     key: str, root: Path | None = None, now: float | None = None, max_days: float = MAX_DAYS
 ) -> Path | None:
-    entry = _read_entry(key, root)
-    if entry is None:
-        return None
-    captured = float(json.loads((entry / META).read_text())["captured_at"])
-    age_days = ((now if now is not None else time.time()) - captured) / 86400
-    return entry if 0 <= age_days < max_days else None
+    """The first entry younger than max_days. An expired entry in the first dir does not shadow
+    a fresh one in the legacy dir (GAP capture-expired-shadow): the lookup falls through."""
+    for entry in _entries(key, root):
+        captured = float(json.loads((entry / META).read_text())["captured_at"])
+        age_days = ((now if now is not None else time.time()) - captured) / 86400
+        if 0 <= age_days < max_days:
+            return entry
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:

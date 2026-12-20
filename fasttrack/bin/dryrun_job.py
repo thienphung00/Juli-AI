@@ -316,6 +316,64 @@ async def _chain_catchup(session: Any) -> list[uuid.UUID]:
     return [shop_id for shop_id, _platform, _mode in plan]
 
 
+async def _shopee_grants_live(session: Any) -> bool:
+    """Before migration 159 is live there is no enumerator: the Shopee grant jobs read nothing."""
+    from sqlalchemy import text
+
+    found = await session.scalar(
+        text("SELECT to_regprocedure('public.enumerate_shopee_grants()') IS NOT NULL")
+    )
+    return bool(found)
+
+
+async def _shopee_due_grants(session: Any) -> list[uuid.UUID]:
+    """The Shopee refresh beat's own cycle (SAPI-C1); its refresh seam records the shop under
+    the grant's scope and refreshes nothing (no vendor call, no write)."""
+    from sqlalchemy import text
+
+    from juli_backend.workers.tasks import shopee_credential_refresh
+
+    if not await _shopee_grants_live(session):
+        return []
+    seen: list[uuid.UUID] = []
+
+    async def _record(scoped: Any, *_a: Any, **_k: Any) -> Any:
+        shop = await scoped.scalar(text("SELECT current_setting('app.current_shop_id', true)"))
+        seen.append(uuid.UUID(str(shop)))
+        raise RuntimeError("dry run: no refresh")
+
+    await shopee_credential_refresh.run_shopee_refresh_cycle(
+        session, auth_for_app=lambda _app, _env: None, refresh_fn=_record
+    )
+    return seen
+
+
+async def _shopee_ams_pending(session: Any) -> list[uuid.UUID]:
+    """The AMS terms probe's own cycle; the probe seam records the shop and calls no vendor."""
+    from juli_backend.workers.tasks import shopee_credential_refresh
+
+    if not await _shopee_grants_live(session):
+        return []
+    seen: list[uuid.UUID] = []
+
+    async def _record(_scoped: Any, shop_id: uuid.UUID, *_a: Any) -> None:
+        seen.append(shop_id)
+        return None
+
+    await shopee_credential_refresh.run_ams_terms_cycle(session, probe=_record)
+    return seen
+
+
+async def _shopee_expiring_grants(session: Any) -> list[uuid.UUID]:
+    """The grant expiry notice's own cycle with an in-memory ledger (it only logs)."""
+    from juli_backend.workers.tasks import shopee_grant_expiry_notice as notice
+
+    if not await _shopee_grants_live(session):
+        return []
+    found = await notice.run_expiry_notice_cycle(session, ledger=notice.InMemoryNoticeLedger())
+    return [n.shop_id for n in found]
+
+
 JOBS: dict[str, ReadPath] = {
     "juli_backend.shop_chain_catchup": _chain_catchup,
     "juli_backend.reap_abandoned_workflow_runs": _active_runs,
@@ -342,6 +400,9 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.sample_shop_reload": _sample_shop,
     "juli_backend.ingest_rederive": _rederive_rows,
     "juli_backend.sale_calendar_check": _sale_calendar_days,
+    "juli_backend.shopee_credential_refresh": _shopee_due_grants,
+    "juli_backend.shopee_ams_terms_probe": _shopee_ams_pending,
+    "juli_backend.shopee_grant_expiry_notice": _shopee_expiring_grants,
 }
 
 

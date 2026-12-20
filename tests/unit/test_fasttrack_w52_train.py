@@ -637,6 +637,25 @@ def test_ready_still_accepts_a_full_gate_record(tmp_path, monkeypatch):
     assert state.ready_gate_problem(None, _pr_get({FULL: [_art(5)]}, runs), 7) == (None, "m" * 40)
 
 
+def test_ready_gate_check_says_which_gate_passed(tmp_path, monkeypatch):
+    """GAP-ready-says-gate-valid: only a full-gate record is "full" (the word VALID)."""
+    monkeypatch.setenv("JULI_FASTTRACK_STATE_DIR", str(tmp_path / "state"))
+    fast_run = {5: _run(5, gate_status.PR_WORKFLOW, "pull_request", "success", "fasttrack/b")}
+    assert state.ready_gate_check(None, _pr_get({FAST: [_art(5)]}, fast_run), 7) == (
+        None,
+        "m" * 40,
+        "fast",
+    )
+    full_run = {5: _run(5, gate_status.TRAIN_WORKFLOW, "workflow_dispatch", "success", DEPLOY)}
+    assert state.ready_gate_check(None, _pr_get({FULL: [_art(5)]}, full_run), 7) == (
+        None,
+        "m" * 40,
+        "full",
+    )
+    problem, _, kind = state.ready_gate_check(None, _pr_get({}, {}), 7)
+    assert problem and kind == ""
+
+
 def test_the_label_sync_never_touches_github_from_another_clone(tmp_path, monkeypatch):
     subprocess.run(["git", "init", "-q", str(tmp_path / "r")], check=True)
     monkeypatch.chdir(tmp_path / "r")

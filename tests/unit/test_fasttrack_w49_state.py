@@ -401,6 +401,23 @@ def _pr_get(*, head_tree: str, merge_tree: str):
     return get
 
 
+@pytest.mark.parametrize(
+    ("kind", "words"),
+    [("fast", "fast check green (fasttrack-pr.yml)"), ("full", "gate VALID")],
+)
+def test_the_ready_line_names_the_gate_that_was_checked(
+    repo, tmp_path, monkeypatch, capsys, kind, words
+):
+    """GAP-ready-says-gate-valid: VALID only when a full gate was found; a fast pass says so."""
+    sha = _git(repo, "rev-parse", "HEAD")
+    monkeypatch.setattr(state, "ready_gate_check", lambda *a, **k: (None, sha, kind))
+    rep = _report(tmp_path, {"A1": "test_x passes"})
+    assert state.main(["ready", "s1", "--report", str(rep), "--sha", sha, "--batch", "main"]) == 0
+    out = capsys.readouterr().out
+    assert words in out
+    assert ("VALID" in out) == (kind == "full")
+
+
 def test_ready_pr_resolves_the_merge_commit_tree_and_a_head_sha_is_refused(
     repo, tmp_path, monkeypatch, capsys
 ):

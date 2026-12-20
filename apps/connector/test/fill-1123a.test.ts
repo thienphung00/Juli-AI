@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // batch-1123-a Track F (0.3.32): Chương Trình Của Shop, Flash Sale Của Shop, Deal Sốc, Ảnh bìa,
 // Phân loại hàng and the end of their list rows. Fixtures are synthetic, built from the read-only
-// captures of 23/11 (fasttrack-notes/2026-11-23/captures/f/01..04): class names as captured, no
+// captures of 23/11 (private/archive/fasttrack-notes/2026-11-23/captures/f/01..04): class names as captured, no
 // shop data. The Connector writes boxes only: HTMLElement.prototype.click stays at 0 calls.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FillLog } from "../src/core/fill/log";

@@ -1,0 +1,12 @@
+{
+  "_comment": "Shape of POST /api/v2/auth/token/get (SAPI-V0 sandbox, 2026-12-18): fields only, fake values",
+  "access_token": "FAKE_ACCESS_TOKEN_0001",
+  "refresh_token": "FAKE_REFRESH_TOKEN_0001",
+  "expire_in": 14400,
+  "partner_id": 1000001,
+  "shop_id_list": [],
+  "merchant_id_list": [],
+  "request_id": "fake0000000000000000000000000001",
+  "error": "",
+  "message": ""
+}

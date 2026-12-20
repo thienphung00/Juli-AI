@@ -905,6 +905,62 @@
         "title": "AffiliateSpec",
         "type": "object"
       },
+      "AppStatus": {
+        "properties": {
+          "app": {
+            "title": "App",
+            "type": "string"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "expires_soon": {
+            "title": "Expires Soon",
+            "type": "boolean"
+          },
+          "grant_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Expires At"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "terms_pending": {
+            "title": "Terms Pending",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "app",
+          "label",
+          "required",
+          "configured",
+          "state",
+          "grant_expires_at",
+          "expires_soon",
+          "terms_pending"
+        ],
+        "title": "AppStatus",
+        "type": "object"
+      },
       "AppliedResponse": {
         "properties": {
           "celery_task_id": {
@@ -1144,6 +1200,19 @@
           "message_id"
         ],
         "title": "AskOut",
+        "type": "object"
+      },
+      "AuthorizeUrl": {
+        "properties": {
+          "authorize_url": {
+            "title": "Authorize Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorize_url"
+        ],
+        "title": "AuthorizeUrl",
         "type": "object"
       },
       "Banner": {
@@ -1434,6 +1503,19 @@
           "authorize_url"
         ],
         "title": "BusinessOAuthStartResult",
+        "type": "object"
+      },
+      "CancelUrl": {
+        "properties": {
+          "cancel_url": {
+            "title": "Cancel Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cancel_url"
+        ],
+        "title": "CancelUrl",
         "type": "object"
       },
       "CapWrite": {
@@ -10399,6 +10481,15 @@
         "title": "ShopStateOut",
         "type": "object"
       },
+      "ShopeeApp": {
+        "enum": [
+          "erp",
+          "ads",
+          "ams"
+        ],
+        "title": "ShopeeApp",
+        "type": "string"
+      },
       "ShopeeShopRequest": {
         "description": "D31.1: a Shopee shop for the signed-in seller (no Shopee OAuth yet).",
         "properties": {
@@ -10473,6 +10564,27 @@
           "shopee_shop_id"
         ],
         "title": "ShopeeShopResponse",
+        "type": "object"
+      },
+      "ShopeeStatus": {
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/AppStatus"
+            },
+            "title": "Apps",
+            "type": "array"
+          },
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "environment",
+          "apps"
+        ],
+        "title": "ShopeeStatus",
         "type": "object"
       },
       "SimImportBody": {
@@ -12382,6 +12494,362 @@
         "summary": "Get Action Card Inputs",
         "tags": [
           "action-cards"
+        ]
+      }
+    },
+    "/v1/auth/shopee/callback": {
+      "get": {
+        "description": "Verify the state, re-check the shop, exchange the code, store the grant, then read the\ngrant's end (``erp``) or the AMS terms state (``ams``); those two reads never fail the\nconnect. Every outcome is a 302 to Cài đặt.",
+        "operationId": "shopee_oauth_callback_v1_auth_shopee_callback_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "shop_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Shop Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "main_account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Main Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Back to the seller web app's Cài đặt page"
+          },
+          "307": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Shopee Oauth Callback",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/shopee/cancel": {
+      "get": {
+        "description": "Shopee's cancel-authorization page; Shopee sends the browser back to ``/deauthorized``.",
+        "operationId": "shopee_cancel_start_v1_auth_shopee_cancel_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ShopeeApp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shop-id",
+            "required": true,
+            "schema": {
+              "title": "X-Shop-Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelUrl"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Shopee Cancel Start",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/shopee/deauthorized": {
+      "get": {
+        "description": "The landing after a seller cancelled at Shopee: only a cancel state Juli signed for this\nshop and app revokes, so an unauthenticated GET cannot revoke anyone's grant. Every\noutcome is a 302 to Cài đặt.",
+        "operationId": "shopee_deauthorized_v1_auth_shopee_deauthorized_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Back to the seller web app's Cài đặt page"
+          },
+          "307": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Shopee Deauthorized",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/shopee/disconnect": {
+      "post": {
+        "description": "Juli-side disconnect: the grant becomes ``revoked`` (Connector reads are unaffected).",
+        "operationId": "shopee_disconnect_v1_auth_shopee_disconnect_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ShopeeApp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shop-id",
+            "required": true,
+            "schema": {
+              "title": "X-Shop-Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Shopee Disconnect",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/shopee/start": {
+      "get": {
+        "description": "Shopee's authorization page for ``app`` and the shop in ``X-Shop-Id``.",
+        "operationId": "shopee_oauth_start_v1_auth_shopee_start_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ShopeeApp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-shop-id",
+            "required": true,
+            "schema": {
+              "title": "X-Shop-Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizeUrl"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Shopee Oauth Start",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/shopee/status": {
+      "get": {
+        "description": "Per app, the shop's grant state; a shop with no grant answers ``not_connected``.",
+        "operationId": "shopee_connection_status_v1_auth_shopee_status_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shop-id",
+            "required": true,
+            "schema": {
+              "title": "X-Shop-Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopeeStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Shopee Connection Status",
+        "tags": [
+          "auth"
         ]
       }
     },

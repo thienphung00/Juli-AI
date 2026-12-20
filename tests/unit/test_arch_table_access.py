@@ -100,6 +100,13 @@ def access(extract_mod, tmp_path, body: str, table: str = "widgets"):
             "upsert",
         ),
         ("def f(s):\n    _upsert_rows(s, Widget, [])\n", "upsert"),
+        # GAP-arch-writer-param-mutation: a row passed in as a parameter
+        ("def f(row: Widget, now):\n    row.a = now\n", "update"),
+        ('def f(row: "Widget | None"):\n    row.a += 1\n', "update"),
+        ("async def f(s, row: Widget):\n    await s.delete(row)\n", "delete"),
+        # a local alias of the model class, and a loop over model classes
+        ("def f(s):\n    t = Widget\n    s.execute(delete(t))\n", "delete"),
+        ("def f(s):\n    for m in (Widget,):\n        s.execute(delete(m))\n", "delete"),
     ],
 )
 def test_one_write_kind_is_recorded_with_its_op(extract_mod, tmp_path, body, op):
@@ -195,7 +202,8 @@ def test_two_writer_files_and_the_never_read_checks(extract_mod, tmp_path):
         "widgets": [f"{BE}/services/a/a.py", f"{BE}/services/b/b.py"]
     }
     assert checks["tables_written_never_read"] == ["widgets"]
-    assert checks["tables_without_writer"] == ["gadgets"]
+    assert checks["tables_without_static_writer"] == ["gadgets"]
+    assert "tables_without_writer" not in checks  # renamed: no visible writer is not "orphan"
 
 
 def test_output_is_deterministic(extract_mod, tmp_path):
@@ -230,3 +238,33 @@ def test_file_modules_lists_owned_unowned_and_double_owned_files_sorted(extract_
     assert not any(p.startswith("docs/architecture/generated/") for p in by_path)
     assert fm == sorted(fm)
     assert sum(1 for _, m in fm if m == "one") == data["modules"][0]["files"]
+
+
+def test_a_parameter_without_a_model_annotation_is_not_a_row(extract_mod, tmp_path):
+    writes, _, _ = access(extract_mod, tmp_path, "def f(row, other: int):\n    row.a = 1\n")
+    assert writes == []
+
+
+def test_a_dynamic_delete_is_recorded_on_the_named_tables_but_is_no_writer(extract_mod, tmp_path):
+    """sample_shop/reset.py: ``sa.delete(t)`` on tables chosen at run time. Closest static form:
+    the tables the file names in module-level constants, minus a ``KEEP*`` constant."""
+    reset = (
+        "import sqlalchemy as sa\n\n"
+        'KEEP_TABLES = frozenset({"public.gadgets"})\n'
+        'GENERATED = frozenset({f"public.{t}" for t in ("widgets", "not_a_table")})\n\n\n'
+        "def _delete(table_name):\n"
+        "    t = sa.table(table_name)\n"
+        "    return sa.delete(t)\n"
+    )
+    root = build(tmp_path, {f"{BE}/services/reset/reset.py": reset})
+    data = extract_mod.extract(root)
+    widgets = data["table_access"]["widgets"]
+    assert [(w["function"], w["op"]) for w in widgets["write_sites"]] == [
+        ("_delete", "delete_dynamic")
+    ]
+    assert widgets["writer_files"] == []  # left out of both writer checks
+    assert data["table_access"]["gadgets"]["write_sites"] == []
+    checks = data["checks"]
+    assert checks["dynamic_deletes"] == [f"{BE}/services/reset/reset.py:_delete"]
+    assert "widgets" in checks["tables_without_static_writer"]
+    assert checks["tables_with_multiple_writers"] == {}
