@@ -27,11 +27,11 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
-from unittest import mock
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from juli_backend.services.ingest import events
 from juli_backend.services.metrics import Platform
 from juli_backend.services.sample_shop import decisions, reset
 from juli_backend.services.sample_shop.catalog import (
@@ -300,16 +300,17 @@ async def load(
                 now=now.replace(tzinfo=UTC),
             )
         await session.commit()
-    # The gateway rebuilds the stored daily rows after every post (13 posts x 30 days); the loader
-    # skips that hook and rebuilds every day once at the end (`backfill_shop`): the same rows.
+    # ETL-R2: every post's ``shop.ingested`` event is held (``events.take_pending``), not handed
+    # to a chain per post; the loader rebuilds every day once (`backfill_shop`) and hands all the
+    # events to ONE chain of the shop after the load (its stock reads, then its cards).
+    held: list[events.ShopIngested] = []
     # the catalogue reads after the first one carry the title change: the seller changes the title
     # (decisions.run) before the Connector reads the new name
     catalogs = [i for i, p in enumerate(sample.posts) if p.dataset == "item_catalog"]
     late_ix = set(catalogs[1:]) if sample.title_change else set()
     early = [p for i, p in enumerate(sample.posts) if i not in late_ix]
     late = [p for i, p in enumerate(sample.posts) if i in late_ix]
-    with mock.patch.object(materialize, "after_ingest", _no_hook):
-        outcome = await _ingest_all(factory, early, sid, now)
+    outcome = await _ingest_all(factory, early, sid, now, held)
     async with factory() as session:
         async with with_shop_scope(session, sid):
             report = await materialize.backfill_shop(session, sid)
@@ -317,14 +318,14 @@ async def load(
     await data_version.bump([sid])  # B8: retire the sample shop's cached reads
 
     async def ingest_late() -> None:
-        with mock.patch.object(materialize, "after_ingest", _no_hook):
-            outcome.update(await _ingest_all(factory, late, sid, now))
+        outcome.update(await _ingest_all(factory, late, sid, now, held))
 
     made = await decisions.run(factory, sample, sid, now=now, ingest_late=ingest_late)
     if late and made.skipped:  # a re-run: the late posts are duplicates, post them all the same
         await ingest_late()
     await _mark_loaded(factory, sid, sample.end_date, now)  # last: only a finished load marks
     await data_version.flush_pending()  # land the bumps of every commit above
+    events.dispatch(held)  # one chain for the whole load (never raises)
     return LoadReport(sid, created, outcome, report.days_written, made, deleted)
 
 
@@ -382,12 +383,12 @@ async def loaded_through(session: AsyncSession, shop_id: uuid.UUID) -> date | No
     return row.last_period_end if row is not None else None
 
 
-async def _no_hook(*_args: object, **_kwargs: object) -> None:
-    return None
-
-
 async def _ingest_all(
-    factory: async_sessionmaker[AsyncSession], posts: list[Post], sid: uuid.UUID, now: datetime
+    factory: async_sessionmaker[AsyncSession],
+    posts: list[Post],
+    sid: uuid.UUID,
+    now: datetime,
+    held: list[events.ShopIngested],
 ) -> Counter[str]:
     from juli_backend.database.tenant_context import with_shop_scope
     from juli_backend.services import ingest as svc
@@ -410,6 +411,7 @@ async def _ingest_all(
                         token_id=None,
                         now=now,
                     )
+                held.extend(events.take_pending(session))  # one chain after the load
                 await session.commit()
             except svc.IngestRejected as exc:
                 await session.rollback()

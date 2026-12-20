@@ -141,6 +141,17 @@ async def record_change(
         made, made_card = await match.juli_created(
             session, shop_id, match.CREATED_DISCOUNT, str(details["activity_id"])
         )
+        if not made:
+            made, made_card = await match.open_creation(
+                session,
+                shop_id,
+                match.CREATED_DISCOUNT,
+                at=detected_at,
+                product_ids=[
+                    *(details.get("updated_products") or []),
+                    *([tiktok_product_id] if tiktok_product_id else []),
+                ],
+            )
         if made:
             juli_write, field_attribution = True, None
             details = {**details, **({} if made_card is None else {"card_id": str(made_card)})}
@@ -335,6 +346,35 @@ def _open_run_sends(state: ProductFields, name: str, wanted: Mapping[str, Any], 
     return compare.field_verdict(state, name, wanted[name], skus) == compare.LANDED
 
 
+async def enrich_writes(
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    tiktok_product_id: str,
+    writes: list[WriteRecord],
+    occurred_at: datetime,
+    known_at: datetime | None,
+) -> list[WriteRecord]:
+    """``writes`` with what the label needs beyond the row: whether its card is still on its
+    open execution at ``occurred_at`` (a write past the look-back) and its description's
+    read-back (D524). The live path and the backfill (``card_events.natural``) both call it, so
+    a recomputed label cannot differ from the one recorded live."""
+    earliest = occurred_at - JULI_WRITE_LOOKBACK
+    stale = {
+        w.workflow_run_id
+        for w in writes
+        if w.workflow_run_id is not None and w.recorded_at.replace(tzinfo=None) < earliest
+    }
+    if stale:
+        from juli_backend.services.tiktok_cards import match
+
+        still_open = await match.open_execution_runs(session, shop_id, stale, at=occurred_at)
+        writes = [replace(w, open_execution=w.workflow_run_id in still_open) for w in writes]
+    return await _with_read_backs(
+        session, shop_id=shop_id, tiktok_product_id=tiktok_product_id, writes=writes, until=known_at
+    )
+
+
 async def attribute_with_card(
     session: AsyncSession,
     *,
@@ -354,6 +394,14 @@ async def attribute_with_card(
         made, made_card = await match.juli_created(
             session, shop_id, match.CREATED_PRODUCT, tiktok_product_id
         )
+        if not made:  # the webhook can come before the ledger row is marked succeeded
+            made, made_card = await match.open_creation(
+                session,
+                shop_id,
+                match.CREATED_PRODUCT,
+                at=known_at or occurred_at,
+                title=new.title,
+            )
         if made:
             return uniform_labels(change.kind, change.fields, juli_write=True), made_card
     until = occurred_at + JULI_WRITE_LOOKAHEAD
@@ -366,17 +414,13 @@ async def attribute_with_card(
         fields=names,
         until=until,
     )
-    earliest = occurred_at - JULI_WRITE_LOOKBACK
-    stale = {
-        w.workflow_run_id
-        for w in writes
-        if w.workflow_run_id is not None and w.recorded_at.replace(tzinfo=None) < earliest
-    }
-    if stale:
-        still_open = await match.open_execution_runs(session, shop_id, stale, at=occurred_at)
-        writes = [replace(w, open_execution=w.workflow_run_id in still_open) for w in writes]
-    writes = await _with_read_backs(
-        session, shop_id=shop_id, tiktok_product_id=tiktok_product_id, writes=writes, until=known_at
+    writes = await enrich_writes(
+        session,
+        shop_id=shop_id,
+        tiktok_product_id=tiktok_product_id,
+        writes=writes,
+        occurred_at=occurred_at,
+        known_at=known_at,
     )
     state = ProductFields.of(new)
     labels = label_fields(
@@ -385,7 +429,7 @@ async def attribute_with_card(
     card_id: uuid.UUID | None = None
     pending = [n for n, label in labels.items() if label == ATTRIBUTION_SELLER_CHANGE]
     if pending and change.kind in (KIND_CONTENT, KIND_PRICE) and set(pending) <= JULI_FIELDS:
-        for run in await match.open_run_writes(session, shop_id, tiktok_product_id):
+        for run in await match.open_run_writes(session, shop_id, tiktok_product_id, at=occurred_at):
             for name in list(pending):
                 if _open_run_sends(state, name, run.wanted, new.skus):
                     labels[name] = ATTRIBUTION_JULI
@@ -557,6 +601,7 @@ __all__ = [
     "JULI_WRITE_LOOKBACK",
     "ReadOutcome",
     "attribute_fields",
+    "enrich_writes",
     "has_any_snapshot",
     "juli_writes",
     "latest_snapshots",

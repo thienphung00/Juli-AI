@@ -159,7 +159,8 @@ def test_diagnosis_build_reads_the_edited_row(monkeypatch) -> None:
 
 
 def test_stock_alert_job_reads_the_edited_row(monkeypatch) -> None:
-    from juli_backend.domains.stock_alert.services import forecast, job
+    from juli_backend.domains.stock_alert.email import job
+    from juli_backend.domains.stock_alert.services import forecast
     from juli_backend.services.ops import overview
 
     seen: list[tuple[bool, bool]] = []

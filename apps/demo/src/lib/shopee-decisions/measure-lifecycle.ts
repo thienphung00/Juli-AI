@@ -28,6 +28,9 @@ export const STATE_LABEL: Record<MeasureState, string> = {
 /** `lifecycle.LABEL_INCONCLUSIVE` / `CLOSED_INCONCLUSIVE`: a closed card that never reached a verdict. */
 export const LABEL_INCONCLUSIVE = "Không kết luận";
 export const CLOSED_INCONCLUSIVE = "khong_ket_luan";
+/** `lifecycle.LABEL_OVERDUE` / `CLOSED_OVERDUE` (D524 / D526): approved, never executed, closed 14 days after approval. */
+export const LABEL_OVERDUE = "Quá hạn";
+export const CLOSED_OVERDUE = "overdue";
 
 export const STATE_TONE: Record<MeasureState, "flat" | "up" | "down" | "info"> = {
   approved: "flat",
@@ -50,6 +53,7 @@ export function isClosed(c: MeasurementCard): boolean {
 export function stateText(c: MeasurementCard): string | null {
   if (!c.state) return null;
   if (c.state === "closed" && c.closed_reason === CLOSED_INCONCLUSIVE) return LABEL_INCONCLUSIVE;
+  if (c.state === "closed" && c.closed_reason === CLOSED_OVERDUE) return LABEL_OVERDUE;
   return c.state_label || STATE_LABEL[c.state];
 }
 

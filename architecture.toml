@@ -276,9 +276,9 @@ layer = "feature"
 level = "L6"
 description = "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)"
 paths = [
-  "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper}.py",
+  "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper,shop_chain}.py",
   "backend/src/juli_backend/workers/{MODULE,README}.md",
-  "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper}.py",
+  "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper,shop_chain}.py",
 ]
 
 [module.forecast]
@@ -306,12 +306,21 @@ paths = [
 repo = "juli-web"
 layer = "surface"
 level = "L6"
-description = "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included) and its Excel exports"
+description = "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)"
 paths = [
   "apps/demo/**",
+  "docs/runbooks/demo-deploy-runbook.md",
+]
+
+[module.exports]
+repo = "juli-web"
+layer = "surface"
+level = "L6"
+description = "Excel exports (Tổng quan, Kế hoạch) of the demo app: domains/exports, the old services/exports shims and the example builder"
+paths = [
+  "backend/src/juli_backend/domains/exports/**",
   "backend/src/juli_backend/services/exports/**",
   "scripts/exports/**",
-  "docs/runbooks/demo-deploy-runbook.md",
 ]
 
 [module.landing]

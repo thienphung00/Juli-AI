@@ -33,6 +33,7 @@ from juli_backend.models.shop_proposals import (
     STATUS_SENT,
     ShopProposal,
 )
+from juli_backend.services.ingest import events
 from juli_backend.services.ingest.item_ids import UNRESOLVED_PREFIX, is_placeholder_item
 from juli_backend.services.shop_inputs.affected import StaleRequest
 from juli_backend.services.shop_proposals import cycle as proposals
@@ -116,8 +117,6 @@ async def on_stale_request(
     session: AsyncSession, shop_id: uuid.UUID, request: StaleRequest
 ) -> None:
     """The ``shop_inputs`` hook: SKU ids and item ids arrive together in ``item_ids``."""
-    from juli_backend.services import shopee_reco_refresh
-
     ids = list(request.item_ids)
     await mark_stale_for(
         session,
@@ -128,8 +127,9 @@ async def on_stale_request(
         reason=request.reason,
         now=request.changed_at,
     )
-    # Recompute what the write touched once it has committed (background, idempotent).
-    shopee_reco_refresh.schedule_after_commit(session, shop_id, request.reason)
+    # ETL-R2: once the write has committed, the shop's job chain recomputes what it touched (its
+    # signals and cards steps; an input write has no gold day to rebuild).
+    events.emit(session, events.input_changed(shop_id, request.changed_at))
 
 
 async def stale_cards(session: AsyncSession, shop_id: uuid.UUID) -> list[uuid.UUID]:

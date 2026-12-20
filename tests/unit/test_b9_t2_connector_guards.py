@@ -574,12 +574,23 @@ class _CountingRedis:
 
 async def _bumps(session, monkeypatch, shop, body: dict[str, Any], minute: int) -> int:
     """The INCRs of the shop's data version after one committed post (``now`` is the request
-    time, distinct per post as in production)."""
+    time, distinct per post as in production). ETL-R2: the post emits ``shop.ingested`` and the
+    shop's chain rebuilds (and bumps) in its gold step, run here on the events the real gateway
+    emitted."""
+    from juli_backend.services.ingest import events
     from juli_backend.services.kpi_cache import data_version
+    from juli_backend.workers import shop_chain
 
     redis = _CountingRedis()
     monkeypatch.setattr(data_version, "get_shared_redis_client", lambda: redis)
-    await _ingest(session, shop, "shop_overview", body, datetime(2026, 11, 22, 0, minute))
+    received: list[events.ShopIngested] = []
+    previous = events.set_dispatcher(received.extend)
+    try:
+        await _ingest(session, shop, "shop_overview", body, datetime(2026, 11, 22, 0, minute))
+        await session.commit()
+    finally:
+        events.set_dispatcher(previous)
+    await shop_chain.apply_gold(session, shop.id, received)
     await session.commit()
     await data_version.flush_pending()
     return redis.incr_calls

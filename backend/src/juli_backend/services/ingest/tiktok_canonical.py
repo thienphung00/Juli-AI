@@ -25,8 +25,8 @@ Who calls what:
 
 Idempotent: a re-run for the same window writes nothing (the writer counts only rows it changes,
 S-3) and touches no day. A changed row marks its VN day (and the stored day, if the order moved)
-for rebuild: :func:`record_touched_days` calls the analytics hook ``after_ingest`` per run of
-consecutive days (W3: it rebuilds the TikTok layer-4 rows of those days) and logs
+for rebuild: :func:`record_touched_days` emits ``shop.ingested`` per run of consecutive days
+(ETL-R2; the shop's job chain rebuilds the TikTok layer-4 rows of those days) and logs
 ``tiktok_canonical_days_touched``. No buyer field is read or stored (the mapper reads none).
 
 A failed canonical write never fails the raw path that called it: it runs in a savepoint, is
@@ -78,6 +78,7 @@ from juli_backend.models.ingest import ORDER_TYPE_NONE, SOURCE_API, IngestRawPay
 from juli_backend.models.models import BronzeOrderRawPayload, Order, Return
 from juli_backend.models.order_costs import ORDER_LEVEL, OrderFinanceTransaction
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
+from juli_backend.services.ingest import events
 from juli_backend.services.ingest.canonical import DAY_ZONE, OrderLine, OrderSettlement, day_of
 from juli_backend.services.ingest.canonical_writer import DbCanonicalWriter, WriteResult
 from juli_backend.services.ingest.order_ref import OrderRefKeyUnavailable, tiktok_ref_fn
@@ -228,14 +229,13 @@ async def record_touched_days(
 ) -> None:
     """Mark the VN days whose canonical rows changed for rebuild (S-4).
 
-    Calls the analytics after-ingest hook once per run of consecutive days, so a late cancel on
-    day D asks for day D only; the hook rebuilds TikTok's layer-4 rows for those days (W3).
+    Emits one ``shop.ingested`` per run of consecutive days (ETL-R2), so a late cancel on day D
+    asks for day D only; the shop's job chain rebuilds TikTok's layer-4 rows for those days after
+    the commit (W3). Ingest calls no level above it.
     ``dataset`` = :data:`ANALYTICS_DATASET` when the days are the ones the analytics pass (or
     the A-34 blocks re-read) just landed (W3: the poll calls it after its analytics step)."""
     if not days:
         return
-    from juli_backend.services.shopee_analytics.materialize import after_ingest
-
     ordered = sorted(days)
     logger.info(
         "tiktok_canonical_days_touched",
@@ -247,8 +247,11 @@ async def record_touched_days(
         },
     )
     for start, end in _day_runs(ordered):
-        await after_ingest(
-            session, shop_id, platform=PLATFORM, dataset=dataset, start=start, end=end
+        events.emit(
+            session,
+            events.ShopIngested(
+                shop_id=shop_id, platform=PLATFORM, dataset=dataset, start=start, end=end
+            ),
         )
 
 

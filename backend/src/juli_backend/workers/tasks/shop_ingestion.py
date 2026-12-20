@@ -70,7 +70,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -789,6 +789,37 @@ async def run_layer4_rebuild_fanout(
     await data_version.flush_pending()  # the worker's loop ends with this call: land the bumps
     logger.info("tiktok_layer4_rebuild_fanout", extra={"shops": len(shops), "days": days})
     return days
+
+
+async def layer4_rebuild_one(
+    session_factory: SessionFactory,
+    shop_id: uuid.UUID,
+    *,
+    full: bool,
+    now: datetime | None = None,
+) -> int:
+    """ETL-R2: the nightly layer-4 work of ONE TikTok shop, as a step of its job chain (the
+    catch-up). ``full``: the A-34 re-read, the shop's last 90 data days and its outdated days
+    (:func:`run_layer4_rebuild_fanout` for this shop); otherwise the re-read and the outdated
+    days only (the shop's chain already rebuilt the days its posts changed today)."""
+    from types import SimpleNamespace
+
+    env = _env_ready()
+
+    async def just_this_shop(_session: AsyncSession) -> list[Any]:
+        return [SimpleNamespace(shop_id=shop_id)]
+
+    async def nothing_recent(_session: AsyncSession, _shop_id: uuid.UUID, *, today: date) -> int:
+        return 0
+
+    return await run_layer4_rebuild_fanout(
+        session_factory,
+        lock=_redis_lock(env) if env else None,
+        collaborators=_production_collaborators(env) if env else None,
+        enumerate_fn=just_this_shop,
+        rebuild_fn=None if full else nothing_recent,
+        now=now,
+    )
 
 
 # -- Celery wrappers ----------------------------------------------------------

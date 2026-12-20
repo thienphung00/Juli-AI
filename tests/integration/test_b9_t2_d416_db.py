@@ -1,6 +1,7 @@
 """D416 on real Postgres, as ``juli_app`` under RLS, through the gateway: the metrics upsert moves
 ``updated_at`` and reports a change only when a stored value changed (one ``RETURNING``), and a
-partial capture lands. Synthetic tenants and values only; the SQLite twin is
+partial capture lands. ETL-R2: the change rides on the ``shop.ingested`` event and the chain's
+gold step marks the bump. Synthetic tenants and values only; the SQLite twin is
 ``tests/unit/test_b9_t2_connector_guards.py``.
 
 Each test writes its OWN day (the module-scoped tenants keep every committed row)."""
@@ -26,9 +27,13 @@ ROW = (
 
 
 async def _post(shop_id, body: dict, minute: int) -> bool:
-    """Post ``body`` at request time 2026-11-04 03:<minute> UTC; True when the gateway marked a
-    data-version bump (``data_version.has_pending`` before the commit)."""
+    """Post ``body`` at request time 2026-11-04 03:<minute> UTC, then run the chain's gold step
+    on the event the gateway emitted, in the same transaction (ETL-R2: the gateway rebuilds
+    nothing inline). True when a data-version bump is marked (``data_version.has_pending``
+    before the commit); it must agree with the event's ``changed`` (D416)."""
+    from juli_backend.services.ingest import events
     from juli_backend.services.kpi_cache import data_version
+    from juli_backend.workers import shop_chain
 
     async with juli_app_session() as session:
         async with with_shop_scope(session, shop_id):
@@ -41,7 +46,12 @@ async def _post(shop_id, body: dict, minute: int) -> bool:
                 token_id=None,
                 now=datetime(2026, 11, 4, 3, minute),
             )
+            assert not data_version.has_pending(session), "the gateway marks no bump itself"
+            emitted = events.take_pending(session)  # the chain's events, not a dispatcher's
+            assert [e.dataset for e in emitted] == ["traffic_overview"]
+            rebuilds = await shop_chain.apply_gold(session, shop_id, emitted)
         bumped = data_version.has_pending(session)
+        assert bumped == emitted[0].changed == (rebuilds == 1)
         await session.commit()
     return bumped
 

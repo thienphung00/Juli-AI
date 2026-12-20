@@ -333,6 +333,7 @@ async def seller_change_specs(session: AsyncSession, shop_id: uuid.UUID) -> list
     """Every ``seller_change`` the shop's ``external_changes`` imply (``source='backfill'``)."""
     from juli_backend.models.history import ExternalChange, ProductSnapshot
     from juli_backend.models.run_changes import RunWriteValue
+    from juli_backend.services.product_history.store import enrich_writes
 
     changes = list(
         (
@@ -381,6 +382,16 @@ async def seller_change_specs(session: AsyncSession, shop_id: uuid.UUID) -> list
         pid = change.tiktok_product_id
         writes = writes_by_product.get(pid, []) if pid else []
         snapshot = snapshots.get(str((change.details or {}).get("snapshot_id")))
+        if pid and not change.field_attribution and writes:
+            # a recomputed label reads the same card state and read-backs as the live one
+            writes = await enrich_writes(
+                session,
+                shop_id=shop_id,
+                tiktok_product_id=pid,
+                writes=writes,
+                occurred_at=change.occurred_at,
+                known_at=change.detected_at,
+            )
         labels = stored_or_computed_labels(change, snapshot=snapshot, writes=writes)
         if all_juli(labels):
             continue

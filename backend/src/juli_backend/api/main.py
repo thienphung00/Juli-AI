@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -90,16 +91,11 @@ async def lifespan(app: FastAPI):
     # P29: open the pool's connections now (in parallel) rather than on the
     # first requests, then keep idle ones warm. Best effort: a failure is logged.
     keepwarm = await start_api_pool(engine)
-    # Cards store numbers computed on the inputs / engine of their day: after a deploy, recompute
-    # the stale ones (background, idempotent, logged). Never blocks or fails boot.
-    try:
-        from juli_backend.services import shopee_reco_refresh
+    # ETL-R2: committed ingest posts start the shop's job chain (``shop.ingested``), which also
+    # refreshes the shop's cards; importing the chain's tasks registers that dispatcher and the
+    # ingest hooks. The chain is the only reco-refresh trigger (no start-up refresh).
+    importlib.import_module("juli_backend.workers.tasks.shop_chain")
 
-        shopee_reco_refresh.schedule_on_start(create_session_factory(engine))
-    except Exception as exc:  # pragma: no cover - best effort
-        logger.warning(
-            "shopee_reco_refresh_not_scheduled", extra={"error_type": type(exc).__name__}
-        )
     logger.info("api_startup_complete")
     try:
         yield

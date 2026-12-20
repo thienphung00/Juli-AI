@@ -70,13 +70,6 @@ celery_app.conf.update(
         # `mock-analytics-hourly-reconcile` (ADR-038 §5, #533; DEMO_REFERENCE_SHOP_ID
         # only) is retired with GET /v1/demo/analytics, its only reader (fast track
         # P61-D, owner D72.5, 2026-10-21: Supabase egress). The :00 slot is left empty.
-        # CDP-A2-9 — Staggered daily batch reconcile for fleet (#622).
-        # Mixed-version hazard: task must be registered on all workers before enabling flag.
-        # Flag defaults OFF; enable via CDP_BATCH_STAGGERED_RECONCILE_ENABLED env var.
-        "cdp-batch-staggered-reconcile": {
-            "task": "juli_backend.cdp_batch_staggered_reconcile",
-            "schedule": crontab(),  # Every minute
-        },
         # `analytics-backfill-topup` (P2-9-6, #791; DEMO_REFERENCE_SHOP_ID only)
         # is retired by fast track P61-D (D71.4 / D72.5): every shop's daily
         # analytics already lands through its own `poll_shop` cycle
@@ -85,21 +78,6 @@ celery_app.conf.update(
         # at 02:00 it was the fifth beat on that minute and pushed the hourly
         # reconcile past the 2-minute statement_timeout (#1659); the slot is
         # simply left empty.
-        # ADR-077 decision 5 — Daily impact-reader beat task (#1044).
-        # Reads analytics_performance_intervals as each shop's own daily poll
-        # left them (P61-D retired the reference-shop top-up it used to follow).
-        # Scans terminal listing.optimize_product executions whose
-        # T+7/T+14 has elapsed and writes impact_readings rows.
-        "daily-impact-reader": {
-            "task": "juli_backend.daily_impact_reader",
-            # Moved for the same reason, BEFORE it failed rather than after.
-            # 03:00 was the other five-beat minute in the day; this beat had
-            # simply not run yet when #1659 was filed. Fixing only the 02:00
-            # collision would have reproduced the identical failure an hour
-            # later, and "we fixed the one we saw" is how the last two waves
-            # went.
-            "schedule": crontab(hour=3, minute=23),
-        },
         # #1130, ADR-074 decision 4 — the reaper. Every 5 minutes, closes the
         # two run-abandonment holes through the normal EventSink path: stale
         # running/queued (no event + no live task -> worker_lost -> failed)
@@ -174,14 +152,6 @@ celery_app.conf.update(
             "task": "juli_backend.content_analysis_sweep",
             "schedule": crontab(minute=47),
         },
-        # Fast track P17 (D25.12): extend each shop's analytics history a few
-        # small chunks a night, up to 180 days. 19:43 UTC = 02:43 UTC+7, a quiet
-        # hour for the shops; minute 43 is not a multiple of 5 and none of the
-        # slots above.
-        "shop-history-extend": {
-            "task": "juli_backend.shop_history_extend",
-            "schedule": crontab(hour=19, minute=43),
-        },
         # Fast track P18 (D27.4): delete Juli Ops audit rows past retention
         # (config 365 days, view / system 90). 20:31 UTC = 03:31 UTC+7; minute
         # 31 is not a multiple of 5 and none of the slots above. Default queue.
@@ -205,14 +175,6 @@ celery_app.conf.update(
             "task": "juli_backend.ops_openai_system_alert",
             "schedule": crontab(minute=19),
         },
-        # Fast track P23 (D30.1 / D30.4): the daily product snapshot (update_time
-        # + price reconciliation) and promotion sweep, one task per shop. 20:53
-        # UTC = 03:53 UTC+7, after the night's history extend; minute 53 is not a
-        # multiple of 5 and none of the slots above. Default queue.
-        "product-history-fanout": {
-            "task": "juli_backend.product_history_fanout",
-            "schedule": crontab(hour=20, minute=53),
-        },
         # Fast track P50-B (D68.10): delete accounts whose 30-day export window
         # has passed, with their shops and shop data (invoices / periods kept).
         # 21:13 UTC = 04:13 UTC+7; minute 13 is not a multiple of 5 and none of
@@ -221,38 +183,28 @@ celery_app.conf.update(
             "task": "juli_backend.privacy_account_purge",
             "schedule": crontab(hour=21, minute=13),
         },
-        # ADR-117 step 3: the Shopee KPI job for every Shopee shop with a current
-        # contract, skipped per shop when its inputs are unchanged (data arrives
-        # weekly). 18:29 UTC = 01:29 UTC+7, ahead of the night's other batches;
-        # minute 29 is not a multiple of 5 and none of the slots above, and no
-        # other daily beat holds 18:xx. Default queue.
-        "shopee-kpi-daily": {
-            "task": "juli_backend.shopee_kpi_daily",
-            "schedule": crontab(hour=18, minute=29),
+        # ETL-R2 (spec v7 §6.3): the nightly catch-up of the per-shop job chain
+        # (workers/shop_chain.py). 19:00 UTC = 02:00 UTC+7: the full chain (facts, gold
+        # rebuild, windows, data check, signals, cards, measurement) for every shop with no
+        # chain run the day before, the outdated days for the others, then the two history
+        # extensions (shop_history_extend, product_history_fanout). It replaces the clock
+        # beats of the KPI job, the reco refresh, the daily cards, both layer-4 rebuilds and
+        # the impact reader: those run as chain steps, after the gold they read.
+        "shop-chain-catchup": {
+            "task": "juli_backend.shop_chain_catchup",
+            "schedule": crontab(hour=19, minute=0),
         },
         # P90 assisted execution: compare the Connector's readings with each executed card
         # change (verified / mismatch / not_seen after 48 h). Four times a day so a saved change
-        # is verified within hours; minute 17 at 01/07/13/19 UTC is free. Default queue.
-        # Keep the stored Shopee recommendation cards equal to what the engine computes now:
-        # recompute the cards whose engine version or inputs changed (also run after each input
-        # write and at API start). 19:11 UTC = 02:11 UTC+7; minute 11 is free. Default queue.
-        "shopee-reco-refresh": {
-            "task": "juli_backend.shopee_reco_refresh",
-            "schedule": crontab(hour=19, minute=11),
-        },
-        # New Shopee cards every day: fallback for the Connector-run trigger (ticks route). 02:03
-        # UTC = 09:03 GMT+7; minute 3 is free (the */5 and */30 slots are 0, 5, ...). Default queue.
-        "shopee-daily-cards": {
-            "task": "juli_backend.shopee_daily_cards",
-            "schedule": crontab(hour=2, minute=3),
-        },
+        # is verified within hours; minute 17 at 01/07/13/19 UTC. Default queue.
         "card-change-verification": {
             "task": "juli_backend.card_change_verification",
             "schedule": crontab(hour="1,7,13,19", minute=17),
         },
         # P100 Part S: the stock e-mail of every Shopee shop whose stock_alert_status is on /
         # preview, once per local day (send log unique per shop and day). 00:00 UTC = 07:00
-        # GMT+7, after the Connector's 06:30 stock read. Default queue.
+        # GMT+7, after the Connector's 06:30 stock read. Default queue. The ONLY sender: the
+        # shop chain's `alerts` step computes the day and never sends (ETL-M8, D461).
         "stock-alert-daily": {
             "task": "juli_backend.stock_alert_daily",
             "schedule": crontab(hour=0, minute=0),
@@ -266,33 +218,13 @@ celery_app.conf.update(
             # freshness.alert_shop still judges a Connector below 0.3.38 on 30-day windows.
             "schedule": crontab(hour=3, minute=30),
         },
-        # P101 W1 (owner rule T2): give every pre-130 shop its business, then require one
-        # (services/businesses/backfill.py). Every 10 minutes and once at worker start; a run
-        # after the backfill is two cheap reads. Minutes 6, 16, ... 56: no slot above
-        # uses them. Default queue.
         # P101 W2 (S-4): raw vs canonical TikTok order counts per VN day over the connect
         # window; gaps re-mapped from bronze or queued for the next poll_shop to re-fetch by
-        # id. 21:39 UTC = 04:39 UTC+7, after the night's history extend and product history;
+        # id. 21:39 UTC = 04:39 UTC+7, after the catch-up's history extensions;
         # minute 39 is not a multiple of 5 and none of the slots above. Default queue.
         "tiktok-canonical-reconcile": {
             "task": "juli_backend.tiktok_canonical_reconcile",
             "schedule": crontab(hour=21, minute=39),
-        },
-        # P101 W3: rebuild every TikTok shop's layer-4 rows (shop / product / source per day)
-        # over its last 90 data days -- TikTok revises its analytics and the A-34 blocks re-read
-        # fills older days. 22:09 UTC = 05:09 UTC+7, after the canonical reconcile; minute 9 is
-        # not a multiple of 5 and no daily slot above uses it. Default queue.
-        "tiktok-layer4-rebuild": {
-            "task": "juli_backend.tiktok_layer4_rebuild",
-            "schedule": crontab(hour=22, minute=9),
-        },
-        # Tag 4 (owner #134): rebuild every active Shopee shop's stored days of the last 14
-        # days -- a late settlement / status change a hook missed never stays stale. 22:27 UTC
-        # = 05:27 UTC+7, after the TikTok rebuild; minute 27 is not a multiple of 5 and no
-        # slot above uses it. Default queue.
-        "shopee-layer4-rebuild": {
-            "task": "juli_backend.shopee_layer4_rebuild",
-            "schedule": crontab(hour=22, minute=27),
         },
         # R1-S1 (D470): seed missing sale-calendar years, log GMV spikes on days the
         # calendar misses.
@@ -308,22 +240,19 @@ celery_app.conf.update(
             "task": "juli_backend.sample_shop_reload",
             "schedule": crontab(hour=17, minute=30),
         },
-        # Batch 9 (D418 / D419): TikTok cards -- the start-time write at the VN start, the write
-        # retries (30 min apart), the quá hạn / close rules and the stored API fields. About every
-        # 15 minutes on 14 / 28 / 44 / 58, minutes no other beat uses (29 is shopee-kpi-daily's).
-        "tiktok-card-lifecycle": {
-            "task": "juli_backend.tiktok_card_lifecycle",
-            "schedule": crontab(minute="14,28,44,58"),
+        # Batch 9 (D418 / D419), Q187 (owner 2026-12-20): TikTok cards -- the start-time write at
+        # the VN start and the write retries (30 min apart), hourly at :14 (24 fires a day, was
+        # 96 on 14 / 28 / 44 / 58), so a due start fires with no ingest. The quá hạn / close rules
+        # and the stored API fields are the full tick, the card step of the TikTok chain; the
+        # full-tick task `juli_backend.tiktok_card_lifecycle` stays registered for a manual run.
+        "tiktok-card-retry": {
+            "task": "juli_backend.tiktok_card_retry",
+            "schedule": crontab(minute=14),
         },
-        "businesses-backfill": {
-            "task": "juli_backend.businesses_backfill",
-            "schedule": crontab(minute="6-59/10"),
-        },
-        # batch 1215 R0.B4: fill item clicks / impressions from their extra alias names (hourly)
-        "ingest-rederive": {
-            "task": "juli_backend.ingest_rederive",
-            "schedule": crontab(minute=17),
-        },
+        # `ingest-rederive` (batch 1215 R0.B4, hourly :17) is retired by ETL-R2 (D482, spec v7
+        # §6.3): every Connector is >= 0.3.43 and no stored item row is left to fill (read-only
+        # check 2026-12-19); new posts are filled at ingest (mapping.item_kpis_from_aliases).
+        # The task stays registered for a manual run; it emits shop.ingested.
         # R0-tiktok-ads (batch 1215): TikTok ads per campaign per day from the Business API,
         # 06:13 UTC+7 (workers/tasks/tiktok_ads_daily.py); GET calls only
         "tiktok-ads-daily": {

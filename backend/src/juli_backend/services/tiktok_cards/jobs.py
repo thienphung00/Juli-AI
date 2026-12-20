@@ -6,7 +6,8 @@ card's lifecycle block. An ``api`` card whose start is a later VN day is *parked
 (``waiting_external``, reason ``scheduled_start``) and nothing is enqueued; a start today runs as
 before. A verify-only (promotion) card is never parked: its run shows the Seller Center steps.
 
-**The tick** (:func:`tick`, every 15 minutes, one shop at a time):
+**The tick** (:func:`tick`, one shop at a time; the card step of the shop's chain, and hourly
+``retry_only`` from the beat, steps 1-3 only, Q187):
 
 1. a parked card whose VN start came is started: its run goes back to ``queued`` and is returned
    for the caller to enqueue after its commit (``executing``, try 1);
@@ -132,6 +133,7 @@ class TickResult:
     overdue: int = 0
     closed_inconclusive: int = 0
     closed_finished: int = 0
+    closed_overdue: int = 0
 
 
 def _life_patch(card: ActionCard, **changes: Any) -> None:
@@ -426,24 +428,53 @@ async def _tick_card(
     )
 
 
+def _moves(result: TickResult) -> tuple[int, ...]:
+    return (
+        len(result.enqueue),
+        result.started,
+        result.retried,
+        result.executed,
+        result.failed,
+        result.cancelled_runs,
+    )
+
+
 async def tick(
-    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime, read_back: ReadBack
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    now: datetime,
+    read_back: ReadBack,
+    retry_only: bool = False,
 ) -> TickResult:
     """One shop's start-time job, write retries and daily rules. Flushes, never commits; the
-    caller enqueues ``result.enqueue`` after its commit."""
+    caller enqueues ``result.enqueue`` after its commit.
+
+    ``retry_only`` (Q187, the hourly beat): the start-time writes and the write retries only,
+    with the stored API fields of the cards it moved; the close rules and the other cards'
+    fields run in the full tick, the card step of the shop's chain."""
     moment = lifecycle.utc_naive(now)
     today = lifecycle.vn_day(moment)
     result = TickResult()
+    moved: list[uuid.UUID] = []
     card_ids = sorted(c.id for c in await store.lifecycle_cards(session, shop_id))
     for card_id in card_ids:
+        before = _moves(result)
         await _tick_card(
             session, shop_id, card_id, now=moment, today=today, read_back=read_back, result=result
         )
         await session.flush()
+        if _moves(result) != before:
+            moved.append(card_id)
+    if retry_only:
+        if moved:
+            await refresh_fields(session, shop_id, now=moment, card_ids=moved)
+        return result
     counts = await sweep(session, shop_id, now=moment)
     result.overdue = counts.overdue
     result.closed_inconclusive = counts.closed_inconclusive
     result.closed_finished = counts.closed_finished
+    result.closed_overdue = counts.closed_overdue
     await refresh_fields(session, shop_id, now=moment)
     return result
 
@@ -456,6 +487,7 @@ class SweepCounts:
     overdue: int = 0
     closed_inconclusive: int = 0
     closed_finished: int = 0
+    closed_overdue: int = 0
 
 
 def measuring_close_due(facts: lifecycle.CardFacts, today: date) -> bool:
@@ -473,7 +505,9 @@ def measuring_close_due(facts: lifecycle.CardFacts, today: date) -> bool:
 
 
 async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> SweepCounts:
-    """Quá hạn, the D387 7-day close and the D175 / D221 14-day close of the shop's TikTok cards.
+    """Quá hạn, the D387 7-day close, the D175 / D221 14-day close and the D524 overdue close
+    (an approved card never executed, 14 days after the later of its approval and its planned
+    start, Q185) of the shop's TikTok cards.
     A move the state machine forbids (an ``executing`` card) is skipped. Flushes."""
     moment = lifecycle.utc_naive(now)
     today = lifecycle.vn_day(moment)
@@ -481,7 +515,7 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
     cards = await store.lock_cards(session, shop_id, [c.id for c in listed])
     inputs = await store.inputs_for(session, shop_id, cards)
     runs = await store.runs_by_card(session, shop_id, [c.id for c in cards])
-    overdue = inconclusive = finished = 0
+    overdue = inconclusive = finished = expired = 0
     for card in cards:
         card_in = inputs[card.id]
         facts = facts_module.card_facts(card_in, today)
@@ -489,12 +523,15 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
         no_final = action is None and measuring_close_due(facts, today)
         if no_final:
             action = lifecycle.CLOSED_INCONCLUSIVE
+        if action is None and lifecycle.overdue_close_due(facts, moment):
+            action = lifecycle.CLOSED_OVERDUE
+        mark_overdue = False
         if action is None and lifecycle.overdue_due(facts, today):
-            action = lifecycle.STATE_OVERDUE
-        if action is None:
+            mark_overdue = True
+        if action is None and not mark_overdue:
             continue
         method = plan_module.TRANSITION_METHOD[card_in.method]
-        target = action if action == lifecycle.STATE_OVERDUE else lifecycle.STATE_CLOSED
+        target = lifecycle.STATE_OVERDUE if mark_overdue else lifecycle.STATE_CLOSED
         try:
             if not no_final:  # Q123 is a TikTok rule outside the shared state machine
                 lifecycle.check_transition(
@@ -506,20 +543,23 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
             )
             continue
         meta = store.meta_of(card)
-        if action == lifecycle.STATE_OVERDUE:
+        if mark_overdue:
             store.set_meta(card, lifecycle.mark_overdue(meta, today))
             overdue += 1
             continue
+        assert action is not None  # None only with mark_overdue, handled above
         store.set_meta(card, lifecycle.mark_closed(meta, action, moment))
         for run in runs.get(card.id, []):
             if is_parked(run):
                 _cancel(run, moment)
         if action == lifecycle.CLOSED_INCONCLUSIVE:
             inconclusive += 1
+        elif action == lifecycle.CLOSED_OVERDUE:
+            expired += 1
         else:
             finished += 1
     await session.flush()
-    return SweepCounts(overdue, inconclusive, finished)
+    return SweepCounts(overdue, inconclusive, finished, expired)
 
 
 # -------------------------------------------------------------------------- early execution
@@ -592,8 +632,9 @@ async def refresh_fields(
     card_ids: Sequence[uuid.UUID] | None = None,
 ) -> int:
     """Compute and store each card's API fields (``lifecycle.fields``); returns how many
-    changed. The jobs and handlers call it after every move, the tick every 15 minutes (a
-    date-driven move, e.g. scheduled -> approved at the VN start, shows within one tick)."""
+    changed. The jobs and handlers call it after every move, the full tick for every card (a
+    date-driven move, e.g. scheduled -> approved at the VN start, shows at the shop's next chain
+    run or catch-up; a start the hourly beat wrote shows at once)."""
     listed = await store.lifecycle_cards(session, shop_id, card_ids)
     # the whole metadata block is rewritten: under the row lock, never over a newer move
     cards = await store.lock_cards(session, shop_id, [c.id for c in listed])

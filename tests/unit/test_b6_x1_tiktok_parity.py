@@ -308,10 +308,10 @@ async def test_shopee_stored_rows_are_byte_identical_to_the_deploy_tip(session):
 
 
 def test_the_old_rows_version_is_outdated_so_the_re_pin_is_proven():
-    assert materialize.ROWS_VERSION == 20  # D490: TikTok headline = order lines
-    old = {materialize.ROWS_VERSION_KEY: 19}
+    assert materialize.ROWS_VERSION == 21  # D490 (20), then G3
+    old = {materialize.ROWS_VERSION_KEY: 20}
     assert materialize._is_outdated(old, "none")
-    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 20}, "none")
+    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 21}, "none")
 
 
 async def test_the_stored_and_the_live_profit_of_a_no_rate_day_are_both_unknown(session):

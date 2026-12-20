@@ -17,14 +17,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from juli_backend.domains.stock_alert.models.stock_alert import KIND_ALERT, KIND_EMPTY, KIND_NO_READ
-from juli_backend.domains.stock_alert.services.eligibility import (
-    REASON_CARD,
-    AlertRow,
-    orders_stale,
-    split_new,
-)
-from juli_backend.domains.stock_alert.services.stock_basis import local
+import juli_backend.domains.stock_alert.facade as facade
+from juli_backend.domains.stock_alert.facade import KIND_ALERT, KIND_EMPTY, KIND_NO_READ
+
+AlertRow = facade.eligibility.AlertRow
+REASON_CARD = facade.eligibility.REASON_CARD
+orders_stale = facade.eligibility.orders_stale
+split_new = facade.eligibility.split_new
+local = facade.stock_basis.local
 
 PREFIX = "[Juli - Báo cáo tồn kho]"
 NO_READ_BODY = "Mở Seller Centre trên Chrome để Juli Connector đọc tồn kho."

@@ -146,9 +146,10 @@ async def card_ids_of_runs(
     return {run_id: card_id for run_id, card_id in rows.all() if card_id is not None}
 
 
-#: D524 (2): an approved card that is not closed expires this long after its approval; a change
-#: after that is never attributed to Juli by the open-card rule
-OPEN_CARD_EXPIRY = timedelta(days=14)
+#: D524 (2) / Q185: an approved card that is not closed expires this long after the later of its
+#: approval and its planned start (``lifecycle.overdue_clock_start``, the overdue close's clock); a
+#: change after that is never attributed to Juli by the open-card rule
+OPEN_CARD_EXPIRY = lifecycle.OVERDUE_CLOSE_AFTER
 
 
 def _naive_utc(value: datetime) -> datetime:
@@ -156,11 +157,25 @@ def _naive_utc(value: datetime) -> datetime:
 
 
 def open_card_at(card: ActionCard, at: datetime) -> bool:
-    """The card is on its open execution at ``at``: approved (``approved_at`` set), not closed,
-    and ``at`` is less than :data:`OPEN_CARD_EXPIRY` after the approval."""
-    if card.approved_at is None or plan_module.block(store.meta_of(card)).get("closed_at"):
+    """The card is on its open execution at ``at``: approved (``approved_at`` set), not closed
+    by then (a close dated after ``at`` does not reach back), and ``at`` is less than
+    :data:`OPEN_CARD_EXPIRY` after the later of the approval and 00:00 VN of the planned start
+    (``lifecycle.overdue_clock_start``, the clock of the ``overdue`` close of D524 / D526 / Q185,
+    so both end the window at the same moment; the approval alone when the card has no plan)."""
+    if card.approved_at is None:
         return False
-    return _naive_utc(at) < _naive_utc(card.approved_at) + OPEN_CARD_EXPIRY
+    moment = _naive_utc(at)
+    closed = plan_module.block(store.meta_of(card)).get("closed_at")
+    if closed:
+        try:
+            closed_at = _naive_utc(datetime.fromisoformat(str(closed)))
+        except ValueError:
+            return False
+        if closed_at <= moment:
+            return False
+    start, _ = plan_module.planned_window(store.meta_of(card), card.approved_at)
+    since = lifecycle.overdue_clock_start(_naive_utc(card.approved_at), start)
+    return moment < since + OPEN_CARD_EXPIRY
 
 
 async def open_execution_runs(
@@ -188,31 +203,64 @@ class OpenRunWrite:
     wanted: dict[str, Any]
 
 
+#: a read dated up to this long outside a run's window still belongs to it (clock skew)
+RUN_WINDOW_SKEW = timedelta(hours=1)
+
+
+def _in_run_window(
+    started: datetime | None, completed: datetime | None, at: datetime | None
+) -> bool:
+    """``at`` falls inside the run's window (its start and completion, each with the skew)."""
+    if at is None:
+        return completed is None
+    moment = _naive_utc(at)
+    if started is not None and moment < _naive_utc(started) - RUN_WINDOW_SKEW:
+        return False
+    return completed is None or moment <= _naive_utc(completed) + RUN_WINDOW_SKEW
+
+
 async def open_run_writes(
-    session: AsyncSession, shop_id: uuid.UUID, tiktok_product_id: str
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    tiktok_product_id: str,
+    *,
+    at: datetime | None = None,
 ) -> list[OpenRunWrite]:
-    """The product's queued or running Juli write runs and the values they send.
+    """The product's Juli write runs that were open at ``at`` and the values they send.
 
     A read can land between the vendor write and the ``run_write_values`` INSERT; the table is
-    append-only, so the read has to be labelled from the run that is still open.
+    append-only, so the read has to be labelled from the run that was open. Open = queued or
+    running, or (F1) already completed but its window (start .. completion, with the clock skew)
+    holds ``at``, the TikTok time of the read: the run finished after the change landed.
     """
     rows = (
         await session.execute(
-            select(WorkflowRun.id, WorkflowRun.action_card_id, ToolExecution.payload_json)
+            select(
+                WorkflowRun.id,
+                WorkflowRun.action_card_id,
+                ToolExecution.payload_json,
+                WorkflowRun.status,
+                WorkflowRun.started_at,
+                WorkflowRun.completed_at,
+            )
             .join(ToolExecution, ToolExecution.workflow_run_id == WorkflowRun.id)
             .join(Product, Product.id == WorkflowRun.product_id)
             .where(
                 WorkflowRun.shop_id == shop_id,
                 Product.shop_id == shop_id,
                 Product.tiktok_product_id == tiktok_product_id,
-                WorkflowRun.status.in_(("queued", "running")),
                 ToolExecution.tool_name.in_(store.CHANGE_TOOLS),
                 ToolExecution.status != store.STATUS_FAILED,
             )
         )
     ).all()
     out: list[OpenRunWrite] = []
-    for run_id, card_id, payload_json in rows:
+    for run_id, card_id, payload_json, status, started, completed in rows:
+        live = str(getattr(status, "value", status)) in ("queued", "running")
+        if not live and not (
+            at is not None and completed is not None and _in_run_window(started, completed, at)
+        ):
+            continue
         try:
             payload = json.loads(payload_json or "{}")
         except json.JSONDecodeError:
@@ -220,6 +268,74 @@ async def open_run_writes(
         if isinstance(payload, Mapping):
             out.append(OpenRunWrite(run_id, card_id, compare.wanted_of(payload)))
     return out
+
+
+def _same_title(left: Any, right: Any) -> bool:
+    """Titles equal ignoring case and spacing (TikTok re-flows whitespace)."""
+    a, b = (
+        " ".join(str(left or "").split()).casefold(),
+        " ".join(str(right or "").split()).casefold(),
+    )
+    return bool(a) and a == b
+
+
+def _intended_arguments(state: Any) -> Mapping[str, Any]:
+    """The call a run's CONFIRM click froze (``state.pending_confirmation.arguments``)."""
+    pending = state.get("pending_confirmation") if isinstance(state, Mapping) else None
+    arguments = pending.get("arguments") if isinstance(pending, Mapping) else None
+    return arguments if isinstance(arguments, Mapping) else {}
+
+
+async def open_creation(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    created: tuple[str, str],
+    *,
+    at: datetime,
+    title: str | None = None,
+    product_ids: Iterable[str] = (),
+) -> tuple[bool, uuid.UUID | None]:
+    """``(True, card id)`` when an in-flight Juli creation call at ``at`` is what the webhook shows.
+
+    The webhook that reports a new product or discount can arrive before the ledger row of the
+    creation is marked succeeded (the tool reads the new object back first), so
+    :func:`juli_created` finds no id yet. The in-flight claim row (tool of ``created``, not yet
+    succeeded or failed, on a queued or running run, claimed before ``at`` plus the skew) is the
+    evidence, matched to the webhook by the call the run is about to make
+    (``run.state.pending_confirmation.arguments``): a product by its ``title`` (case and spacing
+    ignored), a discount by one of its ``product_ids``. No match, no intended values, or matches
+    from two different cards (ambiguous): nothing is claimed and the change stays a seller's.
+    """
+    tool, _ = created
+    rows = (
+        await session.execute(
+            select(ToolExecution.created_at, WorkflowRun.action_card_id, WorkflowRun.state)
+            .join(WorkflowRun, WorkflowRun.id == ToolExecution.workflow_run_id)
+            .where(
+                ToolExecution.shop_id == shop_id,
+                ToolExecution.tool_name == tool,
+                ToolExecution.status.notin_((store.STATUS_SUCCEEDED, store.STATUS_FAILED)),
+                WorkflowRun.status.in_(("queued", "running")),
+            )
+        )
+    ).all()
+    moment = _naive_utc(at) + RUN_WINDOW_SKEW
+    shown = {str(pid) for pid in product_ids if pid}
+    cards: set[uuid.UUID | None] = set()
+    for claimed, card_id, state in rows:
+        if claimed is not None and _naive_utc(claimed) > moment:
+            continue
+        wanted = _intended_arguments(state)
+        if tool == CREATED_PRODUCT[0]:
+            hit = title is not None and _same_title(wanted.get("title"), title)
+        else:
+            ids = wanted.get("product_ids")
+            hit = isinstance(ids, list) and bool(shown & {str(i) for i in ids})
+        if hit:
+            cards.add(card_id)
+    if len(cards) != 1:
+        return False, None
+    return True, next(iter(cards))
 
 
 async def _drafted_target(

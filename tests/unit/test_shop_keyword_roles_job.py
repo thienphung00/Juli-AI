@@ -219,7 +219,58 @@ def test_the_role_step_limit_leaves_the_rebuild_its_own_time():
     assert 0 < task.ROLE_STEP_TIMEOUT_SECONDS <= 600  # minutes, not the rebuild's hour
 
 
-def test_the_job_is_on_the_beat_schedule_once_every_day():
-    entry = celery_app.conf.beat_schedule["shopee-layer4-rebuild"]
-    assert entry["task"] == task.SHOPEE_LAYER4_REBUILD_TASK
-    assert entry["schedule"] == crontab(hour=22, minute=27)  # every day: within 24 h of a deploy
+async def test_the_nightly_catchup_assigns_the_missing_roles_of_every_shop(monkeypatch):
+    """ETL-R2: the roles run every night for every Shopee shop, as the gold step of the 02:00
+    GMT+7 catch-up (full or light), before the rebuild; within 24 h of a deploy."""
+    import uuid
+    from datetime import UTC, datetime
+
+    from juli_backend.services.shop_keywords import roles
+    from juli_backend.services.shopee_analytics import nightly
+    from juli_backend.workers import shop_chain
+
+    assert celery_app.conf.beat_schedule["shop-chain-catchup"]["schedule"] == crontab(
+        hour=19, minute=0
+    )
+    calls: list[str] = []
+
+    async def assign(session, shop_id, platform, *, now=None):
+        calls.append("roles")
+        return 0
+
+    async def window(factory, *, today, days, enumerate_fn):
+        calls.append("rebuild")
+        return type("Report", (), {"failed": 0})()
+
+    monkeypatch.setattr(roles, "assign_missing", assign)
+    monkeypatch.setattr(nightly, "run_shopee_rebuild", window)
+
+    class _Session:
+        info: dict[str, Any] = {}
+
+        async def commit(self):
+            return None
+
+        async def execute(self, *args, **kwargs):
+            return None
+
+    class _Factory:
+        def __call__(self):
+            return self
+
+        async def __aenter__(self):
+            return _Session()
+
+        async def __aexit__(self, *exc):
+            return False
+
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def no_scope(session, shop_id):
+        yield
+
+    monkeypatch.setattr(shop_chain, "with_shop_scope", no_scope)
+    ctx = shop_chain.new_context(uuid.uuid4(), "shopee", mode=shop_chain.MODE_CATCHUP)
+    await shop_chain.run_step("gold", _Factory(), ctx, now=datetime.now(UTC))
+    assert calls == ["roles", "rebuild"]

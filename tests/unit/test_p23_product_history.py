@@ -1019,14 +1019,29 @@ async def test_measurement_api_adds_external_changes_without_touching_the_verdic
     ]
 
 
-def test_beat_schedules_the_daily_fanout():
+def test_the_nightly_catchup_starts_the_daily_fanout(monkeypatch):
+    """ETL-R2 (spec v7 §6.3): the daily product fanout runs from the 02:00 GMT+7 catch-up of
+    the per-shop chain, not from its own beat."""
     from celery.schedules import crontab
 
     from juli_backend.workers.celery_app import celery_app
+    from juli_backend.workers.tasks import product_history, shop_chain, shop_ingestion
 
-    entry = celery_app.conf.beat_schedule["product-history-fanout"]
-    assert entry["task"] == "juli_backend.product_history_fanout"
-    assert entry["schedule"] == crontab(hour=20, minute=53)
+    assert "product-history-fanout" not in celery_app.conf.beat_schedule
+    entry = celery_app.conf.beat_schedule["shop-chain-catchup"]
+    assert entry["schedule"] == crontab(hour=19, minute=0)
+    sent: list[str] = []
+    monkeypatch.setattr(
+        product_history.product_history_fanout, "delay", lambda: sent.append("product")
+    )
+    monkeypatch.setattr(shop_ingestion.shop_history_extend, "delay", lambda: sent.append("extend"))
+
+    async def nothing(now):
+        return []
+
+    monkeypatch.setattr(shop_chain, "_catchup", nothing)
+    shop_chain.shop_chain_catchup()
+    assert sorted(sent) == ["extend", "product"]
 
 
 @pytest.mark.asyncio

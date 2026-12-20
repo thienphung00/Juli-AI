@@ -74,8 +74,11 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: ``line_gmv`` 54000 -> 0, ``line_orders`` 1 -> 0 and ``detail.aov_sc_net_gmv`` 54000 -> unset,
 #: its paid-then-cancelled order left out of the Seller Centre line figures (A3). The old base was
 #: bf3a14f4...; with the version forced back to 17 the digest is now the previous pin below.
-PREVIOUS_DIGEST = "e9c8e5090e513ffbce8e8109ad3c265c575e97b60e7940dcf8f04ccca0be6060"  # at 19
-BASE_DIGEST = "13c0059b9c55792afaea1c8c2790a706e2941e628c2b269f1a9e617395e05efa"  # D490
+#: Re-pinned on batch-1217-w1-etl-w2 (G3, owner 2026-12-20): ROWS_VERSION 20 -> 21. With the
+#: version forced back to 20 the digest is the D490 pin (13c0059b...): only every shop row's
+#: ``detail.rows_v`` moved; the fixture has no pack-unknown line, so no cost moved.
+PREVIOUS_DIGEST = "13c0059b9c55792afaea1c8c2790a706e2941e628c2b269f1a9e617395e05efa"  # at 20
+BASE_DIGEST = "d5cbe5eaf293349429840e2af6bc6b429a74a2f3c1d0a02f269bbc7ad512a688"  # G3
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it
@@ -191,7 +194,7 @@ async def test_the_shopee_fixture_rows_are_byte_identical_to_the_base(session):
 async def test_with_the_rows_version_forced_back_the_digest_is_the_previous_pin(
     session, monkeypatch
 ):
-    monkeypatch.setattr(materialize, "ROWS_VERSION", 19)
+    monkeypatch.setattr(materialize, "ROWS_VERSION", 20)
     seeded = await seed_shopee_shop(session, materialized=False)
     await materialize.backfill_shop(session, seeded.shop_id)
     assert await rows_digest(session, seeded.shop_id) == PREVIOUS_DIGEST

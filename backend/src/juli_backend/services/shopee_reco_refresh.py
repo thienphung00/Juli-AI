@@ -6,15 +6,15 @@ card (and each of its versions) with the engine version and the inputs fingerpri
 (``stale.rerun_stale`` with ``resend``: a card the shop had been sent comes back sent). It is
 idempotent: a second run finds every card fresh and writes nothing.
 
-Triggers: after each input write (``schedule_after_commit``, called from the shop-inputs hook once
-the writing transaction has committed), once when the API starts after a deploy
-(``run_refresh_all`` from the lifespan, in the background), and the daily beat. Each shop runs in
-its own session; a failure is counted and logged (type only, never values) and stops no other shop.
+One trigger (ETL-R2, D460): the shop's job chain (``workers/shop_chain.py``, the ``signals``
+step, after its gold rebuild), started by ``shop.ingested`` -- a Connector post, or an input write
+(the shop-inputs hook emits it) -- and by the nightly catch-up. ``run_refresh_all`` stays for an
+explicit fleet run. Each shop runs in its own session; a failure is counted and logged (type only,
+never values) and stops no other shop.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
 import uuid
@@ -23,7 +23,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, TypeVar
 
-from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.observability import describe_error as describe
@@ -36,10 +35,7 @@ from juli_backend.services.shopee_recommendations.loader import load_env
 logger = logging.getLogger(__name__)
 
 SHOPEE = "shopee"
-ENV_AFTER_WRITE = "RECO_REFRESH_AFTER_WRITE"
-ENV_ON_START = "RECO_REFRESH_ON_START"
 SessionFactory = Callable[[], Any]
-_TASKS: set[asyncio.Task[Any]] = set()
 T = TypeVar("T")
 #: the attribute a failing step writes on the exception (the exception itself is re-raised)
 STEP_ATTR = "_juli_reco_step"
@@ -125,10 +121,12 @@ class RefreshSummary:
     refreshed: int = 0
 
 
-async def refresh_one(factory: SessionFactory, shop_id: uuid.UUID, reason: str) -> dict[str, int]:
+async def refresh_one(
+    factory: SessionFactory, shop_id: uuid.UUID, reason: str, *, now: datetime | None = None
+) -> dict[str, int]:
     async with factory() as session:
         async with with_shop_scope(session, shop_id):
-            counts = await refresh_shop(session, shop_id)
+            counts = await refresh_shop(session, shop_id, now=now)
             data_version.bump_after_commit(session, shop_id)
             await _step("commit", session.commit())
     # B8 A9: the worker's loop ends with this call, so it warms inline (bounded by the process
@@ -178,65 +176,10 @@ async def run_refresh_all(factory: SessionFactory, reason: str) -> RefreshSummar
     return summary
 
 
-def _spawn(coro: Any) -> None:
-    task = asyncio.get_running_loop().create_task(coro)
-    _TASKS.add(task)
-    task.add_done_callback(_TASKS.discard)
-
-
-def schedule_on_start(factory: SessionFactory) -> None:
-    """Once after a deploy: refresh every Shopee shop in the background (never blocks boot)."""
-    if not _on(ENV_ON_START):
-        return
-
-    async def go() -> None:
-        try:
-            await run_refresh_all(factory, "api_start")
-        except Exception as exc:
-            logger.error(
-                "shopee_reco_refresh_start_failed %s",
-                failure_text(exc, "run_refresh_all"),
-                extra={"error_type": type(exc).__name__},
-            )
-
-    _spawn(go())
-
-
-def schedule_after_commit(session: AsyncSession, shop_id: uuid.UUID, reason: str) -> None:
-    """After the writing transaction commits, refresh that shop's cards in the background."""
-    if not _on(ENV_AFTER_WRITE):
-        return
-    from juli_backend.database import database as db
-
-    factory = db._session_factory
-    if factory is None:
-        return
-
-    def fire(_: Any) -> None:
-        async def go() -> None:
-            try:
-                await refresh_one(factory, shop_id, reason)
-            except Exception as exc:
-                logger.error(
-                    "shopee_reco_refresh_write_failed %s",
-                    failure_text(exc, "refresh_one"),
-                    extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
-                )
-
-        try:
-            _spawn(go())
-        except RuntimeError:  # no running loop (a sync caller): the daily beat picks it up
-            return
-
-    event.listen(session.sync_session, "after_commit", fire, once=True)
-
-
 __all__ = [
     "RefreshSummary",
     "failure_text",
     "refresh_one",
     "refresh_shop",
     "run_refresh_all",
-    "schedule_after_commit",
-    "schedule_on_start",
 ]

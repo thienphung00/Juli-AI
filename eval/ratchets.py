@@ -305,8 +305,19 @@ def measure_suppressions(repo_root: Path) -> ClassMeasurement:
     for path in _walk(repo_root, SUPPRESSION_ROOTS, frozenset({".py"})):
         files += 1
         source = _read_text(path)
-        symbols = _symbol_map(source, path)
         rel = _rel(repo_root, path)
+        # A file whose text has neither marker word cannot hold a matching COMMENT
+        # token, so it needs no symbol map and no token list. It is still read through
+        # the tokenizer (cheap next to ast.parse, which dominated the scan) so a file
+        # that cannot even be tokenized still fails the class instead of passing as clean.
+        if "ignore" not in source and "noqa" not in source:
+            try:
+                for _ in tokenize.generate_tokens(io.StringIO(source).readline):
+                    pass
+            except (tokenize.TokenError, IndentationError, SyntaxError) as exc:
+                raise MeasurementError(f"untokenizable python in {path}: {exc}") from exc
+            continue
+        symbols = _symbol_map(source, path)  # full parse: only files that carry a marker
         in_reported_root = rel.split("/", 1)[0] in REPORTED_SUPPRESSION_ROOTS
         try:
             tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))

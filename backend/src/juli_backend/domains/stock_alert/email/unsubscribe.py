@@ -7,7 +7,7 @@ from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.domains.stock_alert.models.stock_alert import ShopeeStockAlertUnsubscribe
+from juli_backend.domains.stock_alert.facade import ShopeeStockAlertUnsubscribe
 
 
 async def unsubscribe(

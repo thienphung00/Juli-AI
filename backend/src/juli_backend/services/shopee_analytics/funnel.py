@@ -602,7 +602,7 @@ def _covered(view: PeriodView, item_ids: Iterable[str]) -> list[tuple[Any, Any]]
         if pb.excluded_reason is None
         and (not wanted or ln.product_id in wanted)
         and pb.organic_contribution is not None
-        and view.costs.cogs_is_real(ln.sku)
+        and view.costs.line_is_real(ln)
     ]
 
 

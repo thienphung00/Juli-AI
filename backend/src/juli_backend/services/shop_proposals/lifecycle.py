@@ -84,9 +84,16 @@ STATE_LABELS: dict[str, str] = {
 #: ``closed_reason`` values
 CLOSED_INCONCLUSIVE = "khong_ket_luan"
 CLOSED_FINISHED = "finished"
-CLOSED_REASONS: tuple[str, ...] = (CLOSED_INCONCLUSIVE, CLOSED_FINISHED)
+#: D524 F3 / D526: an approved card never executed, closed this many days after its approval
+CLOSED_OVERDUE = "overdue"
+CLOSED_REASONS: tuple[str, ...] = (CLOSED_INCONCLUSIVE, CLOSED_FINISHED, CLOSED_OVERDUE)
 #: D387: the outcome a card closed unconfirmed carries
 LABEL_INCONCLUSIVE = "Không kết luận"
+#: the seller-facing word of the ``overdue`` close reason (the same word as the quá hạn state)
+LABEL_OVERDUE = "Quá hạn"
+#: D524 F3 / Q185: an approved, never executed card expires this long after its planned start
+#: (the approval when it has none, or when the start is earlier)
+OVERDUE_CLOSE_AFTER = timedelta(days=14)
 #: D387: a card still unconfirmed this many days after its window would have ended is closed
 UNCONFIRMED_CLOSE_DAYS = 7
 #: D175 / D221: a finished card leaves the board this many days after its measurement ended
@@ -291,6 +298,31 @@ def close_reason_due(facts: CardFacts, today: date) -> str | None:
     if end is None:
         return None
     return CLOSED_INCONCLUSIVE if today > end + timedelta(UNCONFIRMED_CLOSE_DAYS) else None
+
+
+def overdue_close_due(facts: CardFacts, now: datetime) -> bool:
+    """D524 F3 / D526: an approved card that was never executed and is not closed expires
+    :data:`OVERDUE_CLOSE_AFTER` after its planned start (Q185) and closes as ``overdue``: the
+    later of the approval and 00:00 VN of the planned start, so a card scheduled far ahead never
+    closes before it starts and a start before the approval counts from the approval. An executed
+    or measured card keeps D221; a card with no approval time is never closed by this rule."""
+    if facts.closed_at is not None or facts.status not in _NOT_EXECUTED:
+        return False
+    if facts.approved_at is None:
+        return False
+    return utc_naive(now) >= overdue_clock_start(facts.approved_at, facts.planned_start) + (
+        OVERDUE_CLOSE_AFTER
+    )
+
+
+def overdue_clock_start(approved_at: datetime, planned_start: date | None) -> datetime:
+    """Where the 14-day window of an approved card starts (naive UTC): the later of the approval
+    and 00:00 VN of the planned start (Q185). The overdue close and the open-card window of the
+    attribution (``tiktok_cards.match.open_card_at``) both count from here."""
+    since = utc_naive(approved_at)
+    if planned_start is not None:
+        since = max(since, vn_midnight_utc(planned_start))
+    return since
 
 
 # ---------------------------------------------------------------------- metadata (persisted)

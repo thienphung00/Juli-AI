@@ -791,9 +791,13 @@ def test_the_quick_scan_routes_to_the_priority_queue_and_history_extends_nightly
     assert celery_app.conf.task_routes["juli_backend.shop_quick_scan"] == {
         "queue": "ingest_priority"
     }
-    entry = celery_app.conf.beat_schedule["shop-history-extend"]
-    assert entry["task"] == "juli_backend.shop_history_extend"
-    assert entry["schedule"] == crontab(hour=19, minute=43)
+    # ETL-R2 (spec v7 §6.3): the nightly extension starts from the 02:00 GMT+7 catch-up of
+    # the per-shop chain (``shop_chain_catchup`` calls ``shop_history_extend.delay``).
+    assert "shop-history-extend" not in celery_app.conf.beat_schedule
+    entry = celery_app.conf.beat_schedule["shop-chain-catchup"]
+    assert entry["task"] == "juli_backend.shop_chain_catchup"
+    assert entry["schedule"] == crontab(hour=19, minute=0)
+    assert "juli_backend.shop_history_extend" in celery_app.tasks
 
 
 @pytest.mark.asyncio

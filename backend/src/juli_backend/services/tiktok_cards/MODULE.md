@@ -11,7 +11,12 @@ feeds it TikTok facts and stores the result.
   earlier); end = start + 7 days. Stored in `ActionCard.metadata_json["lifecycle"]`.
 - **Write method.** `api` for listing and image cards (Juli writes through the agent run);
   `verify` for promotion cards (the seller applies it; Juli reads TikTok).
-- **Start-time job** (`jobs.tick`, every 15 min via `workers/tasks/tiktok_card_lifecycle.py`).
+- **Start-time job** (`jobs.tick`). Q187 (owner 2026-12-20): hourly beat `tiktok-card-retry`
+  runs it `retry_only` (start-time writes and write retries, plus the stored fields of the cards
+  it moved) for ACTIVE shops only (`fleet.run_all`, owner 2026-12-20: no start-time write and no
+  retry for an inactive shop; the 02:00 catch-up closes its cards); the full tick, with the daily rules and every card's fields, is the card step of the
+  shop's chain (after each ingest and in the 02:00 GMT+7 catch-up), via
+  `workers/tasks/tiktok_card_lifecycle.py`.
   A future-start `api` card's run is parked (`waiting_external`, reason `scheduled_start`) at
   approval and released at 00:00 VN of the start (content cards too). A failed write is read
   back from TikTok (`compare`: title, description, per-SKU `tax_exclusive_price`, cover URI
@@ -28,7 +33,8 @@ feeds it TikTok facts and stores the result.
 - **Promotion cards** are never `executing` or `failed`: executed when the promotion is seen
   (button path, or L11 below), `overdue` after the planned end otherwise.
 - **Daily rules** (`jobs.sweep`): overdue after the planned end; `khong_ket_luan` close 7 days
-  after the planned end; `finished` close 14 days after the measurement end. VN days (UTC+7);
+  after the planned end; `finished` close 14 days after the measurement end; `overdue` close 14
+  days after the approval of a never executed card (below). VN days (UTC+7);
   stored timestamps are naive UTC.
 - **Early execution (Q111).** `mark_executed` sets the real TikTok date as `executed_at`
   (measurement day 0) and cancels the parked start, before the planned start too. A closed card
@@ -45,9 +51,15 @@ feeds it TikTok facts and stores the result.
     `verify` card at its begin date and fills the flow's `found` / `measurement_start`.
 - **Open card for attribution (D524 item 2).** `match.open_card_at(card, at)`: approved
   (`approved_at` set), not closed, and `at` less than `match.OPEN_CARD_EXPIRY` (14 days) after
-  the approval. `match.open_execution_runs(..., at=)` uses it for
-  `product_history`'s open-card rule; after the 14 days the 72 h look-back applies again. The
-  card's own state is unchanged (no "closed as overdue" transition: see the D524 report).
+  the later of the approval and 00:00 VN of the planned start (Q185: `lifecycle.overdue_clock_start`,
+  the overdue close's clock; the approval alone with no plan). `match.open_execution_runs(..., at=)` uses it for
+  `product_history`'s open-card rule; after the 14 days the 72 h look-back applies again. A close dated after `at` does not reach back.
+- **Overdue close (D524 F3 / D526).** `jobs.sweep` closes an approved, never executed card as
+  `closed_reason = "overdue"` ("Quá hạn") 14 days after its planned start (`lifecycle.overdue_close_due`,
+  Q185: the later of the approval and 00:00 VN of the planned start; the approval alone when the card has no planned start),
+  cancelling its parked run, in the same tick that does the other daily rules (`closed_overdue`
+  in `SweepCounts` / `TickResult`). An executed card keeps D221. A card due for the D387 close
+  at the same sweep closes as `khong_ket_luan`. The Shopee sweep (`lifecycle_sweep`) is not changed.
 - **Stored fields (D419 L12).** Jobs and handlers write the API fields to
   `lifecycle.fields`; routes read them with `stored_fields` (one query, no computation). A
   legacy card with no stored fields is listed with the `NO_STATE` shape (D420 F7).

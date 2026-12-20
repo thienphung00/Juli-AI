@@ -228,7 +228,7 @@ def _margin_items(view: PeriodView, ctx: ShopContext) -> list[dict[str, Any]]:
         if shortfall <= 0:
             continue
         assumed = any(
-            not view.costs.cogs_is_real(ln.sku) for ln, _ in view.pairs if ln.product_id == pid
+            not view.costs.line_is_real(ln) for ln, _ in view.pairs if ln.product_id == pid
         )
         out.append(
             _item(

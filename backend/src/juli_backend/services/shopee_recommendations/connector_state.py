@@ -46,6 +46,7 @@ from juli_backend.models.shopee_connector import (
     ShopeeConnectorState,
     ShopeeConnectorTokenState,
 )
+from juli_backend.services.ingest.connector_readers import DATACENTER_READERS, READER_DATASETS
 from juli_backend.services.shop_proposals.cycle import ProposalError
 
 COMMAND_ID_MAX = 64
@@ -66,10 +67,6 @@ COMMAND_TTL = timedelta(minutes=15)
 
 #: The audit action of the Connector's scheduler tick (``POST /v1/ingest/connector-ticks``).
 ACTION_CONNECTOR_TICK = "system_connector_tick"
-#: The readers on Phân tích bán hàng (Seller Centre /datacenter), which asks for the password again.
-DATACENTER_READERS = frozenset(
-    {"shop_totals", "traffic", "product_period", "item_traffic", "item_lists"}
-)
 SECTION_DATACENTER = "phan_tich_ban_hang"
 SECTION_SELLER_CENTRE = "seller_centre"
 #: ``no_permission`` (Connector 0.3.26): the sub-account may not open Tài chính (the income page);
@@ -77,44 +74,6 @@ SECTION_SELLER_CENTRE = "seller_centre"
 #: ``traffic_check`` (Connector 0.3.28): Shopee sent the tab to ``/verify/traffic``; it stops the
 #: whole Seller Centre, so it is always a Seller Centre block, whichever reader hit it.
 _BLOCK_REASONS = ("login", "captcha", "password_recheck", "no_permission", "traffic_check")
-
-#: Reader -> the datasets it posts; kept equal to ``READER_DATASETS`` in
-#: the Connector's Shopee `config.ts`. An accepted
-#: extension ingest of any of a blocked reader's datasets proves the page was read.
-READER_DATASETS: dict[str, tuple[str, ...]] = {
-    "products": ("item_catalog", "item_snapshot"),
-    "item_traffic": ("item_traffic_sources",),
-    "vouchers": ("voucher_settings",),
-    "combos": ("combo_settings",),
-    "ads": ("ads_campaign_daily", "ads_campaign_settings"),
-    "ads_detail": ("ads_campaign_detail",),
-    "health": ("shop_health_daily",),
-    "shop_totals": ("shop_overview",),
-    "product_period": ("product_period",),
-    "ads_products": ("ads_campaign_period",),
-    "orders": ("order_lines",),
-    "order_income": ("order_income",),
-    "returns": ("order_returns",),
-    "traffic": (
-        "traffic_overview",
-        "shop_traffic",
-        "product_overview",
-        "promotion_daily",
-        "flash_sale",
-    ),
-    "item_lists": ("item_performance", "item_by_source"),
-    # R0 (D468): the SKU-day read and the Shop+ keyword reads (Connector >= 0.3.43)
-    "sku_performance": ("sku_performance",),
-    "ads_keywords": ("ads_keyword_daily", "ads_keyword_settings"),
-    "affiliate": ("affiliate_order_lines",),
-    "affiliate_kols": ("affiliate_partner_period",),
-    "affiliate_dashboard": ("affiliate_shop_period",),
-    "affiliate_products": ("affiliate_product_period",),
-    "affiliate_campaigns": ("affiliate_shop_campaigns",),
-    "affiliate_commissions": ("affiliate_commission_period",),
-    "affiliate_content": ("affiliate_content_period",),
-    "affiliate_bills": ("affiliate_bill_period",),
-}
 
 
 def _iso(moment: datetime | None) -> str | None:

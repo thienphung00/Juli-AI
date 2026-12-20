@@ -129,6 +129,10 @@ class OrderLine:
     #: C9 (E151): the settlement does not show who bore the shop voucher. It is not charged, and
     #: a sale with it is not costed (missing ``seller_voucher``: a missing cost is never 0)
     voucher_unknown: bool = False
+    #: ETL-G3 (owner 2026-12-20): the line's pack is unknown (D487), so its giá vốn is ASSUMED
+    #: even when its cost key holds a real cost. A mark on the line, not part of its identity:
+    #: such a line equals a genuine single of the same SKU (D488).
+    pack_unknown: bool = field(default=False, compare=False)
 
     def __post_init__(self) -> None:
         if self.qty <= 0:
@@ -467,6 +471,33 @@ def _refund_profit(line: OrderLine, cost: SkuCost | None) -> ProfitBreakdown | N
     )
 
 
+def cost_for_line(
+    line: OrderLine, by_key: Mapping[str, SkuCost], unknown: Mapping[str, SkuCost]
+) -> SkuCost | None:
+    """G3 per line (owner 2026-12-20): a pack-unknown line of a key that has its own assumed
+    cost in ``unknown`` takes it (0 on a 0-price line: the assumption is a share of a price the
+    line does not have); every other line takes its key's cost. The one rule the dashboard
+    (``Costs.line_cost``) and the recommender (``LineCosts``) both read."""
+    if line.pack_unknown and line.sku in unknown:
+        cost = unknown[line.sku]
+        return replace(cost, cogs=ZERO) if line.original_price <= 0 else cost
+    return by_key.get(line.sku)
+
+
+class LineCosts(dict[str, SkuCost]):
+    """Costs by key plus the pack-unknown lines' own assumed cost, so ``profit_lines`` costs a
+    line exactly as the view does (``cost_for_line``)."""
+
+    def __init__(
+        self, by_key: Mapping[str, SkuCost], unknown: Mapping[str, SkuCost] | None = None
+    ) -> None:
+        super().__init__(by_key)
+        self.unknown: dict[str, SkuCost] = dict(unknown or {})
+
+    def for_line(self, line: OrderLine) -> SkuCost | None:
+        return cost_for_line(line, self, self.unknown)
+
+
 def profit_lines(
     lines: Sequence[OrderLine],
     costs: Mapping[str, SkuCost],
@@ -498,7 +529,7 @@ def profit_lines(
             ln,
             line_profit(
                 ln,
-                costs.get(ln.sku),
+                costs.for_line(ln) if isinstance(costs, LineCosts) else costs.get(ln.sku),
                 schedule=schedule,
                 ads_pool=pools.get(ln.sku),
                 affiliate_rate=affiliate_rate,

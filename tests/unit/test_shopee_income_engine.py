@@ -211,15 +211,26 @@ def test_combo_variations_that_share_a_sku_are_costed_by_their_pack():
     )
     assert {sl.cost_key for sl in lines} == {"G500001×3", "G500001×5", "G500001×10", "G500001"}
     cogs = {key: c.cogs for key, c in costs.by_key.items()}
+    # G3 (owner 2026-12-20): the name cannot tell "Hộp lẻ"'s pack, so its line keeps an assumed
+    # cost (a third of its price) until the seller sets the pack; nothing is hard-coded
     assert cogs == {
         "G500001×3": D(60_000),
         "G500001×5": D(100_000),
         "G500001×10": D(200_000),
-        "G500001": D(20_000),
+        "G500001": D(10_000),
     }
     assert all(c.packaging == D(2_000) for c in costs.by_key.values())  # per line, never x N
     assert costs.pack_count["G500001×10"] == 10 and costs.pack_source["G500001×10"] == "name"
-    assert all(costs.cogs_source[k] == "real" for k in cogs)
+    assert all(costs.cogs_source[k] == "real" for k in cogs if k != "G500001")
+    assert costs.cogs_source["G500001"] != "real"
+    # the seller sets the pack (D488): the line gets the real cost of one box
+    _, set_costs, _ = _profit(
+        raws,
+        [RuleRow("sku_cost", "G500001", 20_000), RuleRow("pack_count", "500:5099", 1)],
+        catalog=COMBO_CATALOG,
+    )
+    assert set_costs.by_key["G500001"].cogs == D(20_000)
+    assert set_costs.cogs_source["G500001"] == "real"
     # the line's cogs follows qty: two combos of 3 cost six items
     twice = _combo(5, "5003", "Combo 3 hộp", 90_000)
     twice = RawLine(**{**twice.__dict__, "qty": 2})

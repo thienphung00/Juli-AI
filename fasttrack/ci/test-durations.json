@@ -499,7 +499,6 @@
   "tests/unit/test_demo_execution_dry_run.py": 2.699,
   "tests/unit/test_demo_execution_import_boundary.py": 0.017,
   "tests/unit/test_demo_execution_records_migration.py": 0.047,
-  "tests/unit/test_demo_impact_surface.py": 2.212,
   "tests/unit/test_demo_migration_gate_baseline.py": 0.169,
   "tests/unit/test_demo_post_cutover_rollback.py": 7.697,
   "tests/unit/test_demo_tenant_seed.py": 2.303,

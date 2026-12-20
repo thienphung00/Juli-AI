@@ -118,11 +118,12 @@ def test_flag_off_unset_enqueues_nothing(
 @freeze_time("2025-01-15 00:00:00", tz_offset=0)
 def test_a1_hourly_exception_retired(monkeypatch):
     """The A1 hourly reconcile is retired (fast track P61-D, owner D72.5): its only
-    reader, GET /v1/demo/analytics, is gone. The A2 staggered entry stays."""
+    reader, GET /v1/demo/analytics, is gone. ETL-R2 (CL-J1, D460): the A2 staggered tick
+    retired too -- its flag is off and it fired 1440 times a day doing nothing."""
     beat_schedule = celery_app.conf.beat_schedule
 
     assert "mock-analytics-hourly-reconcile" not in beat_schedule
-    assert "cdp-batch-staggered-reconcile" in beat_schedule
+    assert "cdp-batch-staggered-reconcile" not in beat_schedule
 
 
 # --- Test: Staggered windows drive enqueue ---

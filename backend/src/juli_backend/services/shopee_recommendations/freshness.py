@@ -88,11 +88,15 @@ def fingerprint(env: RecoEnv, items: Sequence[str] | None, as_of: date) -> str:
 
 
 def stamp(env: RecoEnv, items: Iterable[str], now: datetime) -> dict[str, Any]:
-    """The ``freshness`` block of a card computed now on ``env``."""
+    """The ``freshness`` block of a card computed now on ``env``. ``items`` records the products
+    the fingerprint was taken on: a version can pitch another product than its card's scope (a
+    KOL card's product alternatives), and the check must re-hash the same products."""
+    scope = [str(i) for i in items]
     return {
         "computed_at": now.isoformat(),
         "engine_version": config.ENGINE_VERSION,
-        "inputs_fingerprint": fingerprint(env, list(items), env.as_of),
+        "inputs_fingerprint": fingerprint(env, scope, env.as_of),
+        "items": scope,
         "as_of": env.as_of.isoformat(),
         "data_through": env.as_of.isoformat(),
     }
@@ -121,10 +125,22 @@ def stale_reason(card: Mapping[str, Any], env: RecoEnv | None = None) -> str | N
             as_of = date.fromisoformat(block["as_of"])
         except (KeyError, ValueError):
             return REASON_MISSING
-        items = (card.get("scope") or {}).get("product_ids") or []
-        if fingerprint(env, items, as_of) != block.get("inputs_fingerprint"):
+        stored = block.get("inputs_fingerprint")
+        if all(fingerprint(env, items, as_of) != stored for items in _item_sets(card, block)):
             return REASON_INPUTS
     return None
+
+
+def _item_sets(card: Mapping[str, Any], block: Mapping[str, Any]) -> list[list[str]]:
+    """The products a stamp may have been taken on. A stamp that names them (``items``) is
+    checked on those only. A stamp written before it named them is checked on the card's scope,
+    then on each product the card pitches as a version (``candidate_extra.alternatives``), so a
+    card stored earlier is not re-versioned once only because its stamp lacks the list."""
+    if "items" in block:
+        return [list(block.get("items") or [])]
+    scope = list((card.get("scope") or {}).get("product_ids") or [])
+    alts = (card.get("candidate_extra") or {}).get("alternatives") or []
+    return [scope] + [[str(a)] for a in alts if [str(a)] != scope]
 
 
 def card_stale_reason(card: Mapping[str, Any], env: RecoEnv | None = None) -> str | None:
@@ -132,11 +148,10 @@ def card_stale_reason(card: Mapping[str, Any], env: RecoEnv | None = None) -> st
     reason = stale_reason(card, env)
     if reason:
         return reason
-    items = (card.get("scope") or {}).get("product_ids") or []
     for v in card.get("versions") or []:
         if v.get("status") == "refused":
             continue
-        block = {**v, "scope": {"product_ids": items}}
+        block = {**v, "scope": card.get("scope"), "candidate_extra": card.get("candidate_extra")}
         reason = stale_reason(block, env)
         if reason:
             return reason
