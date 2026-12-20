@@ -162,7 +162,7 @@ async def test_a_429_mid_walk_then_a_restart_continues_from_the_cursor(session):
     repo = ShopIngestionStateRepo(session)
     redis = FakeRedis()
 
-    async def walk(limiter):
+    async def walk(limiter, sleep=_no_sleep):
         return await run_history_chunks(
             session=session,
             config=CONFIG,
@@ -170,7 +170,7 @@ async def test_a_429_mid_walk_then_a_restart_continues_from_the_cursor(session):
             rate_limiter=limiter,
             handoff_fn=Handoffs(session),
             create_resources=lambda _cfg: make_resources(analytics),
-            sleep=_no_sleep,
+            sleep=sleep,
             now=INGEST_NOW,
             chunk_days=30,
             stop_at_days=120,
@@ -198,7 +198,13 @@ async def test_a_429_mid_walk_then_a_restart_continues_from_the_cursor(session):
 
     # The pause ends; the walk continues from the cursor to the connect window.
     redis.clock += BACKOFF_BASE_SECONDS + 1
-    await walk(RateLimiter(redis, jitter=lambda: 0.0))
+
+    # ETL-B13: the product list is read one call per day, so a 30-day chunk spends more
+    # than one 10-a-minute window; waiting for the window lets real time pass.
+    async def clock_sleep(seconds: float) -> None:
+        redis.clock += seconds
+
+    await walk(RateLimiter(redis, jitter=lambda: 0.0), sleep=clock_sleep)
     state = await repo.find(shop.id)
     await session.refresh(state)
     assert history_days_available(state) >= 120 > before

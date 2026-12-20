@@ -38,11 +38,11 @@ shop. Client shop A production-read orchestration is the Phase 2 P2-A1 entry poi
 ### Per-shop ingestion (fast track P1-B)
 
 - `run_bootstrap_fast_phase(*, session, config, shop_id, rate_limiter, handoff_fn, ...)` — a connecting shop's fast phase: commerce cold start + the last `fast_days()` (env `FAST_DAYS_ENV`, default 30) days of analytics as one date-range pass, then scoring + card persistence through the injected `ScoreFn`; writes the shop's bootstrap state row and emits the bootstrap latency events. Returns `FastPhaseResult`
-- `run_history_chunks(...)` — walks analytics backwards in `history_chunk_days()` chunks from the earliest stored day until `history_empty_chunks_to_stop()` empty chunks, an out-of-range refusal (the window is narrowed to the limit) or `history_max_lookback_days()`; resumable, a rate-limited chunk is not recorded, stops between chunks when `history_budget_seconds()` runs low. Returns `HistoryResult`
+- `run_history_chunks(...)` — walks analytics backwards in `history_chunk_days()` chunks from the earliest stored day with NO look-back cap (ETL-B17, D500) until every dataset (SKU, product, shop) was refused as out of range (each refusal narrows the window to that dataset's limit; a dataset whose walk ended is skipped for the rest of the run) or `HISTORY_EMPTY_DAYS_TO_STOP` (60) days in a row had no data (counted in days, stored in `history_empty_chunks`); each recorded chunk also reads the orders created in it before the connect read (`sync_orders` on a `create_time` window; a refusal ends the order reads for the run). A walk stamped done before `HISTORY_UNCAPPED_SINCE` is reopened once and its channel-block re-read restarts. Resumable, a rate-limited chunk is not recorded, stops between chunks when `history_budget_seconds()` runs low. Returns `HistoryResult`
 - `run_shop_cycle(...)` — the scheduled cycle: the four commerce steps every time; analytics at most once per UTC day, from the last fully-fetched day + 1 to the probed latest available date, zero detail calls when nothing is new; re-scores after a day's pass (D11). Returns `ShopCycleResult` (`needs_bootstrap=True`, without polling, for a shop whose fast phase never completed)
 - `enumerate_pollable_shops(session) -> list[PollableShop]` — the fan-out work list (migration 074's definer function on Postgres); since P64 (D73.2a) it also lists the sandbox shop (the current, non-colliding `sandbox_write` credential's own shop), which polls through that row (`ClientFactoryConfig.own_shop_sandbox_read`, `ReadOnlyTransportGuard`) and never for any other shop
-- `sync_analytics_range(...)` — A-31/A-33/A-36 over a date range with bounded-parallel detail calls (`detail_concurrency()`, default 5) in worker threads; handoffs stay on the event loop; never stores a non-daily row. Returns `AnalyticsRangeResult`
-- `reread_product_blocks(...)` (P101 W3, owner W3-Q4 = D) — one window (newest first) of the one 90-day re-read of the A-34 channel blocks: one A-34 list call per day, one A-33 detail call per product for the window, each day's list row merged into its detail row (the A-33 content types are written back, never wiped); a failed detail hands off nothing. Cursor `shop_product_blocks_reread_through` in `sync_state` (endpoint `shop_product_blocks_reread`) moves only on a complete window; `None` once 90 days are done
+- `sync_analytics_range(...)` — A-31/A-33/A-36 over a date range with bounded-parallel detail calls (`detail_concurrency()`, default 5) in worker threads; handoffs stay on the event loop; never stores a non-daily row. ETL-B13: the A-34 product list is read ONE CALL PER DAY and the A-33 detail once per listed product per window with `granularity=1D` (`PRODUCT_DETAIL_GRANULARITY`), each day's list row merged into that day's detail row. ETL-B17: out of range is per dataset (`refused_datasets`; `skip_datasets` leaves ended ones out; `HISTORY_DATASETS`). Returns `AnalyticsRangeResult`
+- `reread_product_blocks(...)` (P101 W3, owner W3-Q4 = D) — one window (newest first) of the re-read of the A-34 channel blocks back to `blocks_reread_floor(today, history_floor)` (the history walk's earliest day, ETL-B17 A7; 90 days before the walk has stored any): one A-34 list call per day, one A-33 detail call per product for the window, each day's list row merged into its detail row (the A-33 content types are written back, never wiped); a failed detail hands off nothing. Cursor `shop_product_blocks_reread_through` in `sync_state` (endpoint `shop_product_blocks_reread`) moves only on a complete window; `None` once the floor is reached
 - `ingestion.run_blocks_reread(...)` — the nightly `tiktok-layer4-rebuild` beat's per-shop re-read (up to 3 windows, under the shop's `cycle` lock), then the layer-4 rebuild of the re-read days. `ingestion.refresh_analytics_layer4(run, analytics)` — the shop cycle rebuilds the layer-4 rows of the days its analytics pass landed (no vendor call)
 - `RedisShopIngestLock` / `ShopIngestLock` — per-shop mutexes and enqueue de-duplication markers (`LockName`)
 
@@ -57,8 +57,12 @@ from juli_backend.workers.services.polling.analytics_range import (
     DETAIL_CONCURRENCY_ENV,
     MAX_RANGE_DAYS_ENV,
     MergeListRowFn,
+    HISTORY_DATASETS,
+    PRODUCT_DETAIL_GRANULARITY,
     acquire_or_wait,
+    blocks_reread_floor,
     detail_concurrency,
+    is_out_of_range,
     iter_windows,
     max_range_days,
     parse_vendor_date,
@@ -72,8 +76,8 @@ from juli_backend.workers.services.polling.ingestion import (
     HISTORY_BUDGET_SECONDS_ENV,
     HISTORY_CHUNKS_PER_TASK_ENV,
     HISTORY_CHUNK_DAYS_ENV,
-    HISTORY_EMPTY_CHUNKS_TO_STOP_ENV,
-    HISTORY_MAX_LOOKBACK_DAYS_ENV,
+    HISTORY_EMPTY_DAYS_TO_STOP,
+    HISTORY_UNCAPPED_SINCE,
     FastPhaseResult,
     HistoryResult,
     PollableShop,
@@ -85,8 +89,6 @@ from juli_backend.workers.services.polling.ingestion import (
     history_budget_seconds,
     history_chunk_days,
     history_chunks_per_task,
-    history_empty_chunks_to_stop,
-    history_max_lookback_days,
     log_transition,
     max_stored_analytics_day,
     run_bootstrap_fast_phase,
