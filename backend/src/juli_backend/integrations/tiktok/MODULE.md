@@ -119,7 +119,9 @@ Matches ``__all__`` — re-exports only:
   to the worker (``services/reviewer/worker_mark``, ``workers/reviewer_mark``)
 - **Vendor → ingest mapping** — ``analytics_snapshot_key``,
   ``expand_analytics_live_session``, ``expand_analytics_product_detail``,
-  ``expand_analytics_product_list_item``, ``expand_analytics_shop_performance``,
+  ``expand_analytics_product_list_item`` (A-34, read one day per call; its
+  ``product_impressions`` / ``product_clicks`` fill ``impressions`` / ``clicks``, ETL-B13),
+  ``expand_analytics_shop_performance``,
   ``expand_analytics_shop_performance_per_hour``, ``expand_analytics_sku_detail``,
   ``expand_analytics_sku_list_item``, ``expand_inventory_search``,
   ``expand_order_line_items``, ``merge_product_analytics_rows`` (fills a
@@ -127,7 +129,8 @@ Matches ``__all__`` — re-exports only:
   overwriting a value), ``normalize_cancellation``, ``normalize_creator``,
   ``normalize_inventory``, ``normalize_livestream``, ``normalize_order``,
   ``normalize_product``, ``normalize_return``, ``normalize_statement``
-- **Resources** — ``strip_nones``, ``AnalyticsResource``, ``AuthorizationResource``,
+- **Resources** — ``strip_nones``, ``AnalyticsResource`` (``get_product_performance`` sends
+  ``granularity`` = ``1D`` by default: one interval per day, ETL-B13), ``AuthorizationResource``,
   ``CreatorsResource``, ``FulfillmentResource``, ``InventoryResource``,
   ``LivestreamsResource``, ``OrdersResource``, ``ProductsResource``,
   ``PromotionResource``, ``ReturnsResource``, ``SettlementsResource``

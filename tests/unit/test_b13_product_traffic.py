@@ -73,6 +73,91 @@ async def test_a_thirty_day_history_chunk_stores_thirty_daily_product_rows_with_
     assert per_product == {analytics.pid(p) for p in analytics.products}
 
 
+# -- A1: the list's views and clicks in the columns (the list stays on 202605, Q191 c) -----
+
+
+class _ListTraffic(FakeAnalyticsResource):
+    """A-34 202605 rows carry ``total_performance.product_impressions`` / ``product_clicks``;
+    the A-33 detail answers no interval at all for ``silent`` products (a day the detail has
+    no traffic)."""
+
+    def __init__(self, *, silent: frozenset[str] = frozenset(), **kwargs):
+        super().__init__(**kwargs)
+        self.silent = silent
+
+    def list_product_performance_all(self, *, start_date_ge: str, end_date_lt: str) -> list[dict]:
+        rows = super().list_product_performance_all(
+            start_date_ge=start_date_ge, end_date_lt=end_date_lt
+        )
+        for row in rows:
+            row["total_performance"].update(
+                product_impressions=777, product_clicks=33, add_cart_count=4
+            )
+        return rows
+
+    def get_product_performance(self, *, product_id, start_date_ge, end_date_lt, **kwargs):
+        answer = super().get_product_performance(
+            product_id=product_id,
+            start_date_ge=start_date_ge,
+            end_date_lt=end_date_lt,
+            **kwargs,
+        )
+        if product_id in {self.pid(p) for p in self.silent}:
+            answer["performance"]["intervals"] = []
+        return answer
+
+
+async def _one_day(session, shop, analytics):
+    from juli_backend.workers.services.polling.analytics_range import sync_analytics_range
+    from tests.support.shop_ingestion_fakes import FakeRateLimiter
+    from tests.unit.test_shop_ingestion import Handoffs, _no_sleep
+
+    await sync_analytics_range(
+        resource=analytics,
+        rate_limiter=FakeRateLimiter(),
+        handoff_fn=Handoffs(session),
+        app_id="app",
+        shop_id=shop.tiktok_shop_id,
+        start=LATEST,
+        end_exclusive=LATEST + timedelta(days=1),
+        sleep=_no_sleep,
+    )
+    rows = await session.execute(
+        select(
+            AnalyticsPerformanceInterval.tiktok_product_id,
+            AnalyticsPerformanceInterval.impressions,
+            AnalyticsPerformanceInterval.clicks,
+        ).where(
+            AnalyticsPerformanceInterval.shop_id == shop.id,
+            AnalyticsPerformanceInterval.grain == "product",
+            AnalyticsPerformanceInterval.start_date == LATEST,
+        )
+    )
+    return {r.tiktok_product_id: (r.impressions, r.clicks) for r in rows.all()}
+
+
+@pytest.mark.asyncio
+async def test_list_views_and_clicks_land_in_the_columns_when_the_detail_has_none(session):
+    shop = await _make_shop(session, label="b13list")
+    analytics = _ListTraffic(prefix="b13l", products=("p1",), skus=(), silent=frozenset({"p1"}))
+
+    stored = await _one_day(session, shop, analytics)
+
+    assert stored == {analytics.pid("p1"): (777, 33)}
+
+
+@pytest.mark.asyncio
+async def test_the_detail_traffic_wins_over_the_list(session):
+    shop = await _make_shop(session, label="b13wins")
+    analytics = _ListTraffic(prefix="b13w", products=("p1",), skus=())
+
+    stored = await _one_day(session, shop, analytics)
+
+    impressions, clicks = stored[analytics.pid("p1")]
+    assert impressions == 100, "A-33 detail impressions, not the list's 777"
+    assert clicks != 33
+
+
 def test_a_list_page_without_a_products_key_reads_as_no_products(monkeypatch):
     """PLATFORM probe 2026-12-20: with 0 products the 202605 list answers WITHOUT a
     ``products`` key (202611 sends an empty list). Both read as an empty list, never an error."""
