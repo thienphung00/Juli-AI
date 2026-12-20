@@ -298,6 +298,24 @@ def test_the_dispatcher_hands_committed_events_to_a_worker(monkeypatch):
     assert len(sent) == 1 and sent[0][0][0]["dataset"] == "shop_overview"
 
 
+def test_a_reviewer_request_starts_no_chain(monkeypatch, caplog):
+    """P100 S2-G: a reviewer's sample-shop write queues nothing; the nightly reload and
+    catch-up rebuild the sample shop. A seller's write in the same process still dispatches."""
+    from juli_backend.integrations.tiktok import reviewer_session
+
+    sent: list[Any] = []
+    monkeypatch.setattr(
+        chain_tasks.shop_ingested, "apply_async", lambda args=(), **kw: sent.append(args)
+    )
+    monkeypatch.setattr(events, "_dispatcher", chain_tasks.dispatch)
+    with reviewer_session(), caplog.at_level(logging.INFO):
+        events.dispatch([_event(uuid.uuid4())])
+    assert sent == []
+    assert "shop_ingested_reviewer_skipped" in caplog.messages
+    events.dispatch([_event(uuid.uuid4())])
+    assert len(sent) == 1
+
+
 # -- the real steps: idempotency and linked consumers (SQLite) -------------------------------
 
 
@@ -399,7 +417,7 @@ async def test_the_facts_step_verifies_what_was_read_back_and_unblocks_readers(
     assert calls == [("verify", (("1001",), ())), ("unblock", "shop_overview")]
 
 
-async def test_a_verification_failure_never_stops_the_chain(session, monkeypatch):
+async def test_a_verification_failure_never_stops_the_chain(session, monkeypatch, caplog):
     from juli_backend.services.card_events import verification
 
     async def broken(*args, **kwargs):
@@ -407,7 +425,10 @@ async def test_a_verification_failure_never_stops_the_chain(session, monkeypatch
 
     monkeypatch.setattr(verification, "verify_objects", broken)
     shop = uuid.uuid4()
-    await shop_chain.apply_facts(session, shop, [_event(shop, item_ids=("1",))])
+    with caplog.at_level("ERROR", logger=shop_chain.logger.name):
+        await shop_chain.apply_facts(session, shop, [_event(shop, item_ids=("1",))])
+    logged = [r for r in caplog.records if r.getMessage().startswith("readback_verify_failed")]
+    assert [(r.shop_id, r.error_type) for r in logged] == [(str(shop), "KeyError")]
 
 
 # -- the nightly catch-up --------------------------------------------------------------------
