@@ -18,7 +18,12 @@ from juli_backend.services.shop_inputs.versions import (
     RuleChange,
     write_versions,
 )
-from juli_backend.services.shopee_analytics.catalog import ItemInfo, Variation
+from juli_backend.services.shopee_analytics.catalog import (
+    ItemInfo,
+    RawItem,
+    Variation,
+    build_catalog,
+)
 from juli_backend.services.shopee_analytics.engine import resolve_costs, to_shop_lines
 from juli_backend.services.shopee_analytics.loaders import RULE_KEYS_READ
 from juli_backend.services.shopee_analytics.rules_view import ProfitRules, RuleRow, read_rules
@@ -261,3 +266,113 @@ def test_a_negative_price_line_does_not_set_the_list_price_of_a_priced_key():
     costs = resolve_costs(lines, ProfitRules())
     assert costs.list_price["G1-A"] == D(99_000)
     assert costs.by_key["G1-A"].cogs == D(33_000)
+
+
+# ------------- G3 round 2 (owner 2026-12-20): the guard holds per LINE, not per cost key
+
+# One listing: the seller set the pack of "Hộp lẻ" to 1 and costed that variation only; an order
+# line stored with no variation (same seller SKU, pack unknown) shares the cost key "K1".
+KEYED = build_catalog(
+    [
+        RawItem("21", "", "Hộp", None, "K1", "ok"),
+        RawItem("21", "211", None, "Hộp lẻ", "K1", "ok"),
+        RawItem("21", "212", None, "Combo 3 hộp", "K1", "ok"),
+    ]
+)
+SET_SCOPE = "21:211"
+KEYED_RULES = ProfitRules(sku_cost={SET_SCOPE: D(20_000)}, pack_count={SET_SCOPE: 1})
+DAY_2 = datetime(2026, 10, 4, 10)
+
+
+def _known_raw():
+    return _raw(
+        item_id="21", sku="K", variation_sku="K1", variation_id="211", variation_name="Hộp lẻ"
+    )
+
+
+def _unknown_raw():
+    return _raw(
+        order_ref=f"{2:032x}",
+        item_id="21",
+        sku="K",
+        variation_sku="K1",
+        variation_name="",
+        ordered_at=DAY_2,
+        paid_at=DAY_2,
+    )
+
+
+def _view(raws):
+    lines = to_shop_lines(raws, KEYED, KEYED_RULES)
+    return lines, resolve_costs(lines, KEYED_RULES)
+
+
+def test_the_day_and_the_window_agree_on_the_real_cost_of_a_known_line_sharing_its_key():
+    from juli_backend.services.shopee_analytics.engine import _line_cost
+
+    day_lines, day = _view([_known_raw()])
+    win_lines, win = _view([_known_raw(), _unknown_raw()])
+    assert [sl.cost_key for sl in win_lines] == ["K1", "K1"]
+    assert [sl.pack_source for sl in win_lines] == ["set", "unknown"]
+    for costs in (day, win):
+        assert costs.cogs_is_real("K1")
+        assert costs.by_key["K1"].cogs == D(20_000)
+    for lines, costs in ((day_lines, day), (win_lines, win)):
+        cost = _line_cost(lines[0], costs)
+        assert cost is not None and cost.cogs == D(20_000)
+        assert costs.line_is_real(lines[0].line)
+
+
+def test_the_window_is_the_same_when_the_pack_unknown_line_is_the_older_one():
+    early = _raw(
+        order_ref=f"{2:032x}",
+        item_id="21",
+        sku="K",
+        variation_sku="K1",
+        variation_name="",
+        ordered_at=datetime(2026, 10, 2, 10),
+        paid_at=datetime(2026, 10, 2, 10),
+    )
+    _, win = _view([early, _known_raw()])
+    assert win.cogs_is_real("K1") and win.by_key["K1"].cogs == D(20_000)
+
+
+def test_the_pack_unknown_line_sharing_the_key_stays_assumed_in_the_day_and_the_window():
+    from juli_backend.services.shopee_analytics.engine import _line_cost
+
+    day_lines, day = _view([_unknown_raw()])
+    win_lines, win = _view([_known_raw(), _unknown_raw()])
+    for line, costs in ((day_lines[0], day), (win_lines[1], win)):
+        assert line.pack_source == "unknown"
+        cost = _line_cost(line, costs)
+        assert cost is not None and cost.cogs == D(33_000)  # 1/3 of the 99,000 list price
+        assert not costs.line_is_real(line.line)
+    assert win.pack_source["K1"] == "unknown"  # D488: the key keeps its unknown mark
+
+
+def test_the_known_cost_share_of_the_window_is_the_sum_of_its_days():
+    from juli_backend.services.shopee_analytics.engine import (
+        build_fee_context,
+        cost_coverage,
+        profit_pairs,
+    )
+
+    def coverage(raws):
+        lines, costs = _view(raws)
+        fees = build_fee_context([sl.product_id for sl in lines], KEYED)
+        return cost_coverage(profit_pairs(lines, costs, fees), costs)
+
+    day1, day2 = coverage([_known_raw()]), coverage([_unknown_raw()])
+    win = coverage([_known_raw(), _unknown_raw()])
+    assert day1.real > 0 and day2.real == 0
+    assert (win.real, win.assumed) == (day1.real + day2.real, day1.assumed + day2.assumed)
+
+
+def test_the_builder_reads_a_listing_with_a_pack_unknown_line_as_not_costed():
+    from juli_backend.services.shopee_builder.cost_known import lines_costed
+
+    lines, costs = _view([_known_raw()])
+    assert lines_costed(costs, [sl.line for sl in lines]) is True
+    lines, costs = _view([_known_raw(), _unknown_raw()])
+    assert lines_costed(costs, [sl.line for sl in lines]) is False
+    assert lines_costed(costs, []) is None
