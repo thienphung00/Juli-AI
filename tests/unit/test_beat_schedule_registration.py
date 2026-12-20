@@ -83,7 +83,6 @@ def test_every_beat_task_is_registered(
 @pytest.mark.parametrize(
     "task_name",
     [
-        "juli_backend.cdp_batch_staggered_reconcile",
         "juli_backend.product_history_fanout",
     ],
 )

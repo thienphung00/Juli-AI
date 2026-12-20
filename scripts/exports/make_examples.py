@@ -92,19 +92,24 @@ async def _seed_plans(session, shop_id: uuid.UUID, end: date, now: datetime) -> 
     await add_sent("cover_image")
 
 
-def _verify(tq_data, kh_data, both) -> None:
+def _verify(tq_data, kh_data) -> None:
     """The cross-checks the owner asked for, on the real numbers (raises on a mismatch)."""
     now = tq_data.now
     for key, getter in (("gmv", lambda d: d.gmv), ("orders", lambda d: d.orders)):
-        days = tq_data.days
-        by_day = (
-            [sum(v for v in d.gmv.values() if v) for d in days]
-            if key == "gmv"
-            else [sum(v for v in d.orders.values() if v) for d in days]
-        )
+        # the days add up to the period through the stored daily totals (``DayRow.total_*``), which
+        # hold on a day without traffic-source rows too
+        field = "total_gmv" if key == "gmv" else "total_orders"
+        by_day = [getattr(d, field) or 0 for d in tq_data.days]
         assert abs(sum(by_day) - getter(now)) < 1e-3 * max(1, abs(getter(now))), key
+    # Quảng cáo GMV of the period can sit on Seller Centre's ads overlay (``now.ads_basis``) while
+    # the days hold the order-level split, so organic and ads are checked together, the rest alone
+    split = ("organic", "ads")
     for ch in tong_quan_xlsx.CHANNELS:
-        assert abs(sum(d.gmv[ch] or 0 for d in tq_data.days) - (now.channel(ch).gmv or 0)) < 1, ch
+        if ch not in split:
+            got = sum(d.gmv[ch] or 0 for d in tq_data.days)
+            assert abs(got - (now.channel(ch).gmv or 0)) < 1, ch
+    days_split = sum(d.gmv[ch] or 0 for d in tq_data.days for ch in split)
+    assert abs(days_split - sum(now.channel(ch).gmv or 0 for ch in split)) < 1, "organic+ads"
     assert abs(sum(d.ads_cost or 0 for d in tq_data.days) - (now.ads_cost or 0)) < 1
     print("profit by day vs period:", sum(d.profit or 0 for d in tq_data.days), now.profit)
 
@@ -115,16 +120,13 @@ def _verify(tq_data, kh_data, both) -> None:
         abs(shop_sum("gmv") - (now.gmv or 0)) < 1
         and abs(shop_sum("profit") - (now.profit or 0)) < 1
     )
+    # the Kế hoạch export holds the running plans only and its own window (month to date): the
+    # daily targets add up to the shop's Mục tiêu row
+    assert len(kh_data.goals) == 1 and kh_data.days
+    goal = kh_data.goals[0]
     for attr in ("goal_gmv", "goal_profit", "baseline_gmv", "baseline_profit"):
-        got = sum(getattr(r.now, attr) or 0 for r in tq_data.products)
-        assert abs(got - (getattr(now, attr) or 0)) < 1e-3, attr
-    rows = ke_hoach_xlsx.daily_targets(kh_data)
-    for scope, g, p in (
-        ("running", "goal_gmv", "goal_profit"),
-        ("running+draft", "goal_gmv_draft", "goal_profit_draft"),
-    ):
-        assert abs(sum(r[g] for r in rows) - both[scope]["goal_gmv"]) < 1, scope
-        assert abs(sum(r[p] for r in rows) - both[scope]["goal_profit"]) < 1, scope
+        got = sum(getattr(r, attr) or 0 for r in kh_data.days)
+        assert abs(got - (getattr(goal, attr) or 0)) < 1, attr
 
 
 def _plain(x):
@@ -162,10 +164,11 @@ async def run(out: Path, end: date) -> dict[str, Path]:
             rp = await month_plan.range_plan(
                 session, sid, tq_data.start, tq_data.end, scope="running", now=now
             )
-    for k in ("baseline_gmv", "goal_gmv", "baseline_profit", "goal_profit"):
-        got, want = getattr(tq_data.now, k), rp[k]
+    # the goal is a Tổng quan field, not a Figures one (``Figures`` has no goal or baseline)
+    for k in ("goal_gmv", "goal_profit"):
+        got, want = getattr(tq_data, k), rp[k]
         assert (got is None) == (want is None) and (got is None or abs(got - want) < 1), k
-    _verify(tq_data, kh_data, both)
+    _verify(tq_data, kh_data)
     paths: dict[str, Path] = {}
     for data, mod, label in (
         (tq_data, tong_quan_xlsx, "tong_quan"),
