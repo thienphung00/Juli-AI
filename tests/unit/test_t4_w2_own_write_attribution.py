@@ -12,7 +12,7 @@ Synthetic data only; SQLite schema.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import event, select
@@ -671,6 +671,49 @@ def test_open_card_at_reads_a_closed_at_with_a_timezone_offset():
     assert match.open_card_at(card, datetime(2026, 12, 5, 4, 0, tzinfo=UTC)) is False
     bad = SimpleNamespace(approved_at=approved, metadata_json='{"lifecycle": {"closed_at": "x"}}')
     assert match.open_card_at(bad, datetime(2026, 12, 2)) is False
+
+
+# -- Q185: the open-card window counts from the later of approval and planned start -------------
+
+
+def _planned_card(planned_start: str | None):
+    from types import SimpleNamespace
+
+    life = {} if planned_start is None else {"planned_start": planned_start}
+    return SimpleNamespace(
+        approved_at=datetime(2026, 12, 1, 3, 0),
+        metadata_json=json.dumps({"lifecycle": life}),
+    )
+
+
+def test_the_open_card_window_counts_from_a_later_planned_start():
+    """Approved 1/12, planned start 20/12: 14 days from 00:00 VN on 20/12 (17:00 UTC on 19/12),
+    the moment the overdue close fires, so a write on 25/12 is still the open card's."""
+    card = _planned_card("2026-12-20")
+    assert match.open_card_at(card, datetime(2026, 12, 25, 9, 0)) is True
+    assert match.open_card_at(card, datetime(2026, 12, 2, 9, 0)) is True
+    assert match.open_card_at(card, datetime(2027, 1, 3, 1, 0)) is False
+
+
+def test_the_open_card_window_ends_with_the_overdue_close():
+    from juli_backend.services.shop_proposals import lifecycle
+
+    card = _planned_card("2026-12-20")
+    end = lifecycle.overdue_clock_start(card.approved_at, date(2026, 12, 20)) + (
+        match.OPEN_CARD_EXPIRY
+    )
+    assert end == datetime(2027, 1, 2, 17, 0)
+    assert match.open_card_at(card, end - timedelta(seconds=1)) is True
+    assert match.open_card_at(card, end) is False
+
+
+def test_the_open_card_window_with_no_planned_start_is_14_days_from_the_approval():
+    card = _planned_card(None)
+    assert match.open_card_at(card, datetime(2026, 12, 15, 2, 59)) is True
+    assert match.open_card_at(card, datetime(2026, 12, 15, 3, 0)) is False
+    early = _planned_card("2026-11-25")  # a start before the approval counts from the approval
+    assert match.open_card_at(early, datetime(2026, 12, 15, 2, 59)) is True
+    assert match.open_card_at(early, datetime(2026, 12, 15, 3, 0)) is False
 
 
 # -- G-SPEED: the seller product-creation webhook path ------------------------------------------

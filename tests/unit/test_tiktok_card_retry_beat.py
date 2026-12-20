@@ -108,3 +108,61 @@ def test_the_beat_task_runs_the_fleet_retry_only(monkeypatch):
     out = task_module.tiktok_card_retry()
     assert seen["retry_only"] is True
     assert out == {"shops": 2, "failed": 0, "enqueued": 1}
+
+
+async def _other_shop(session, *, active: bool):
+    """A second TikTok shop with its own product, owned by its own user."""
+    owner = User(id=uuid.uuid4(), phone=f"+8492{uuid.uuid4().int % 10_000_000:07d}")
+    other = Shop(id=uuid.uuid4(), user_id=owner.id, shop_name="Second retry shop", is_active=active)
+    session.add_all([owner, other])
+    await session.flush()
+    prod = Product(
+        id=uuid.uuid4(),
+        shop_id=other.id,
+        tiktok_product_id="tt-life-2",
+        name="Second product",
+        status="active",
+        revenue=Decimal("10.00"),
+        update_time=APPROVED_AT,
+    )
+    session.add(prod)
+    await session.flush()
+    return other, prod
+
+
+async def test_the_retry_beat_writes_nothing_for_an_inactive_shop(session, shop, product):
+    """Owner 2026-12-20: no start-time write and no retry for a shop that is not active; an
+    active shop's due start still fires. Closing the inactive shop's cards is the 02:00 job."""
+    card, run = await _approved(session, shop, product, planned_start=date(2026, 12, 12))
+    off, off_product = await _other_shop(session, active=False)
+    off_card, off_run = await _approved(session, off, off_product, planned_start=date(2026, 12, 12))
+    await session.commit()
+    enqueued: list[uuid.UUID] = []
+    moment = datetime(2026, 12, 11, 17, 14)
+    summary = await fleet.run_all(
+        _SessionFactory(session),
+        now=moment,
+        read_back=FakeReadBack(False),
+        enqueue=enqueued.append,
+        retry_only=True,
+    )
+    assert enqueued == [run.id]
+    assert summary.shops == 1 and summary.enqueued == 1
+    assert run.status == "queued"
+    assert _life(card)["api_state"] == "executing"
+    assert off_run.status != "queued"
+    assert _life(off_card).get("api_state") != "executing"
+
+
+async def test_the_full_fleet_tick_keeps_its_shop_list(session, shop, product):
+    """The full tick's own list is unchanged (the manual run; the chain goes shop by shop)."""
+    off, off_product = await _other_shop(session, active=False)
+    await _approved(session, off, off_product, planned_start=date(2026, 12, 12))
+    await session.commit()
+    summary = await fleet.run_all(
+        _SessionFactory(session),
+        now=datetime(2026, 12, 11, 17, 14),
+        read_back=FakeReadBack(False),
+        enqueue=lambda run_id: None,
+    )
+    assert summary.shops == 2
