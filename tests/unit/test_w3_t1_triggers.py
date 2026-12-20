@@ -55,7 +55,9 @@ class _Analytics:
         self.list_calls += 1
         return [a34_row("p1")]
 
-    def get_product_performance(self, *, product_id: str, start_date_ge: str, end_date_lt: str):
+    def get_product_performance(
+        self, *, product_id: str, start_date_ge: str, end_date_lt: str, granularity: str = "ALL"
+    ):
         start, end = date.fromisoformat(start_date_ge), date.fromisoformat(end_date_lt)
         return {
             "performance": {
@@ -86,6 +88,10 @@ async def test_the_nightly_reread_walks_the_90_days_saves_the_cursor_and_rebuild
         async def save(self, shop_id, state):
             saved.update(state)
 
+    class _NoIngestionState:  # no history walk yet: the re-read keeps its 90 days
+        async def find(self, shop_id):
+            return None
+
     @asynccontextmanager
     async def fake_run(**kwargs):
         yield SimpleNamespace(
@@ -94,6 +100,7 @@ async def test_the_nightly_reread_walks_the_90_days_saves_the_cursor_and_rebuild
             shop_key="tt-shop",
             sync_state=dict(saved),
             sync_state_repo=_Repo(),
+            state_repo=_NoIngestionState(),
         )
 
     async def fake_touch(session, shop_id, days, *, dataset):

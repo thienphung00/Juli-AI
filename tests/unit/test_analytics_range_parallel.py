@@ -169,7 +169,7 @@ async def test_aggregate_intervals_are_never_stored_as_a_day():
     per-day calls; detail aggregates are dropped and counted."""
     analytics = FakeAnalyticsResource(products=("p1",), skus=())
 
-    def aggregate_product(*, product_id, start_date_ge, end_date_lt):
+    def aggregate_product(*, product_id, start_date_ge, end_date_lt, granularity="ALL"):
         analytics._record("get_product_performance", id=product_id, start=start_date_ge)
         return {
             "latest_available_date": LATEST.isoformat(),
@@ -209,16 +209,19 @@ async def test_aggregate_intervals_are_never_stored_as_a_day():
     result = await _run(analytics, handoff=handoff)
 
     assert result.non_daily_rows_dropped >= 1
-    assert not any(c == "tiktok.analytics.product.raw" for c, _ in handoff.rows)
+    # ETL-B13: what remains for products is the one-day list row of each of the 30 days
+    # (read one call per day), never the dropped aggregate.
+    product_rows = [c for c, _ in handoff.rows if c == "tiktok.analytics.product.raw"]
+    assert len(product_rows) == 30
     shop_rows = [c for c, _ in handoff.rows if c == "tiktok.analytics.shop.raw"]
     assert len(shop_rows) == 30, "re-fetched one day at a time"
 
 
 @pytest.mark.asyncio
-async def test_the_product_list_row_merge_hook_runs_only_for_single_day_windows(monkeypatch):
-    """P1-A's `merge_product_analytics_rows` (when present) receives the A-34
-    list row only when the window is one day -- a multi-day list row is an
-    aggregate and must not be merged into a daily row."""
+async def test_the_product_list_row_merge_hook_gets_one_single_day_list_row_per_day(monkeypatch):
+    """P1-A's `merge_product_analytics_rows` receives one A-34 list row PER DAY: since ETL-B13
+    the list is read one day at a time, so a 30-day window merges 30 one-day list rows (never
+    a multi-day aggregate) into the matching daily detail rows."""
     from juli_backend.integrations.tiktok import mapping
 
     seen: list[object] = []
@@ -231,7 +234,12 @@ async def test_the_product_list_row_merge_hook_runs_only_for_single_day_windows(
     analytics = FakeAnalyticsResource(products=("p1",), skus=())
 
     await _run(analytics)
-    assert seen == [], "30-day window: no list-row merge"
+    assert len(seen) == 30, "30-day window: one list-row merge per day"
+    assert all(
+        (date.fromisoformat(r["end_date"]) - date.fromisoformat(r["start_date"])).days == 1
+        for r in seen
+    )
 
+    seen.clear()
     await _run(analytics, start=LATEST, end_exclusive=LATEST + timedelta(days=1))
     assert len(seen) == 1 and seen[0] is not None

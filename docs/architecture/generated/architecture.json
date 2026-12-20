@@ -49979,7 +49979,7 @@
   [
    "ingest",
    "onboarding",
-   1
+   2
   ],
   [
    "ingest",
@@ -51389,7 +51389,7 @@
     "card_events": 1,
     "consent": 1,
     "kpi_cache": 6,
-    "onboarding": 1,
+    "onboarding": 2,
     "ops": 13,
     "order_costs": 1,
     "privacy": 1,

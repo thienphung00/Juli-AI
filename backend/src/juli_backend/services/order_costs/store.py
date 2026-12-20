@@ -1,7 +1,10 @@
 """Cost-data persistence and the per-cycle work lists (fast track P14-C).
 
-- ``orders_needing_price`` / ``orders_needing_finance`` -- which of the shop's
-  orders of the last ``WINDOW_DAYS`` days a cycle should read, newest first.
+- ``orders_needing_price`` -- which of the shop's orders of the last ``WINDOW_DAYS`` days a
+  cycle should read, newest first.
+- ``orders_needing_finance`` -- the same for the settlement transactions, over EVERY stored
+  order (ETL-B17, owner Q176 a: the history walk's older orders get their settlements too),
+  newest first, so the recent ones still come first each cycle.
 - ``replace_price_rows`` / ``replace_finance_rows`` -- an order's rows are
   replaced as a set (delete + insert in one flush), so reading the same order
   twice leaves the same rows: idempotent.
@@ -38,7 +41,8 @@ from juli_backend.models.order_costs import (
 )
 from juli_backend.services.order_costs.parse import FinanceParse, PriceParse
 
-#: D24.13: cost data for the orders of the last 60 days.
+#: D24.13: price detail for the orders of the last 60 days. The settlement read has no age
+#: window since ETL-B17 (Q176 a).
 WINDOW_DAYS = 60
 #: A vendor error on one order is retried on later cycles this many times, then
 #: the order is left alone (its ``last_error`` says why).
@@ -66,10 +70,17 @@ def _window_start(now: datetime) -> datetime:
     return now - timedelta(days=WINDOW_DAYS)
 
 
-def _age_filter(now: datetime, newer_than_days: int | None, older_than_days: int | None) -> list:
-    """Order-age bounds inside the 60-day window (P17: a fast tier for recent orders)."""
+def _age_filter(
+    now: datetime,
+    newer_than_days: int | None,
+    older_than_days: int | None,
+    *,
+    windowed: bool = True,
+) -> list:
+    """Order-age bounds (P17: a fast tier for recent orders), inside the 60-day window when
+    ``windowed``; the settlement read passes ``windowed=False`` (ETL-B17)."""
     created = _order_created()
-    clauses = [created >= _window_start(now)]
+    clauses = [created >= _window_start(now)] if windowed else []
     if newer_than_days is not None:
         clauses.append(created >= now - timedelta(days=newer_than_days))
     if older_than_days is not None:
@@ -131,7 +142,10 @@ async def orders_needing_finance(
     newer_than_days: int | None = None,
     older_than_days: int | None = None,
 ) -> list[OrderRef]:
-    """Delivered orders not yet settled and not asked within ``FINANCE_RECHECK``."""
+    """Delivered orders of any age not yet settled and not asked within ``FINANCE_RECHECK``.
+
+    A vendor refusal for an old order is counted on that order (``finance_attempts``) and the
+    order is left alone after ``MAX_ATTEMPTS``; it never fails the poll (``sync``)."""
     stmt = (
         select(Order.tiktok_order_id, Order.update_time)
         .outerjoin(
@@ -143,7 +157,7 @@ async def orders_needing_finance(
         )
         .where(
             Order.shop_id == shop_id,
-            *_age_filter(now, newer_than_days, older_than_days),
+            *_age_filter(now, newer_than_days, older_than_days, windowed=False),
             func.upper(Order.status).in_(_FINANCE_STATUSES),
             or_(
                 OrderCostFetch.id.is_(None),

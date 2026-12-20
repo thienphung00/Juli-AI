@@ -827,7 +827,7 @@ async def test_the_quick_scan_task_takes_its_own_lock_not_the_cycle_lock():
     assert result == "ran" and seen == [True] and token is not None and skipped is None
 
 
-# -- AC-17.4: history to 180 days, nightly, resumable, capped ----------------------------------
+# -- AC-17.4: history nightly and resumable; uncapped since ETL-B17 ----------------------------
 
 
 async def _hist(session, shop, analytics, **kwargs):
@@ -853,19 +853,17 @@ def _detail_calls(analytics) -> int:
     return len(analytics.calls.get("get_product_performance", []))
 
 
-def test_the_look_back_defaults_to_180_days(monkeypatch):
+def test_the_history_target_is_180_days_and_no_longer_a_cap(monkeypatch):
+    """ETL-B17 (D500): the walk has no look-back cap; 180 is only the onboarding target."""
     from juli_backend.services.onboarding import history
-    from juli_backend.workers.services.polling.ingestion import history_max_lookback_days
 
-    monkeypatch.delenv(history.MAX_LOOKBACK_DAYS_ENV, raising=False)
-    assert history_max_lookback_days() == 180 == history.history_target_days()
+    monkeypatch.setenv("SHOP_HISTORY_MAX_LOOKBACK_DAYS", "120")  # retired: ignored
+    assert history.history_target_days() == 180
     assert (history.connect_days(), history.nightly_chunks(), history.nightly_chunk_days()) == (
         90,
         2,
         15,
     )
-    monkeypatch.setenv(history.MAX_LOOKBACK_DAYS_ENV, "120")
-    assert history.history_target_days() == 120
 
 
 @pytest.mark.asyncio
@@ -898,7 +896,7 @@ async def test_after_connect_the_chain_stops_at_sixty_days_then_extends_nightly(
     same = await _hist(session, shop, analytics, chunk_days=15, max_chunks=2, once_on=night)
     assert same.reason == "already_extended" and _detail_calls(analytics) == calls
 
-    # Nights 2-4 reach the 180-day look-back and end the walk there.
+    # Nights 2-4 walk past 180 days: there is no look-back cap any more (ETL-B17, D500).
     for offset in (1, 2, 3):
         result = await _hist(
             session,
@@ -908,11 +906,11 @@ async def test_after_connect_the_chain_stops_at_sixty_days_then_extends_nightly(
             max_chunks=2,
             once_on=night + timedelta(days=offset),
         )
-    assert result.done and result.reason == "max_lookback"
+    assert not result.done and result.reason == "chunk_budget"
     state = await ShopIngestionStateRepo(session).find(shop.id)
     await session.refresh(state)
-    assert state.history_done_at is not None
-    assert history_days_available(state) >= 179  # floor = today − 180
+    assert state.history_done_at is None
+    assert history_days_available(state) == 180
 
 
 @pytest.mark.asyncio
