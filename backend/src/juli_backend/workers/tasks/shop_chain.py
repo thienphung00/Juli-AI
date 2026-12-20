@@ -83,7 +83,14 @@ def _factory() -> Any:
 
 
 def dispatch(batch: list[events.ShopIngested]) -> None:
-    """``events.set_dispatcher`` target: hand the committed events to a worker."""
+    """``events.set_dispatcher`` target: hand the committed events to a worker. Inside a partner
+    reviewer's request (a sample-shop write) nothing is queued: the reviewer writes Juli's rows of
+    the sample shop only (P100 S2-G); its nightly reload and catch-up rebuild it."""
+    from juli_backend.integrations.tiktok import reviewer_session_active
+
+    if reviewer_session_active():
+        logger.info("shop_ingested_reviewer_skipped", extra={"events": len(batch)})
+        return
     shop_ingested.apply_async(args=([e.to_json() for e in batch],))
 
 

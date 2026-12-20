@@ -557,10 +557,15 @@ async def test_every_sample_write_changes_only_the_sample_shops_rows(
 ):
     """The whole write table, in the order a reviewer would use it, one request at a time:
     after each, every row that moved belongs to the sample shop; no fill job is queued although
-    the Connector switch is on; one audit row per admitted write."""
+    the Connector switch is on; one audit row per admitted write. The REAL ``shop.ingested``
+    dispatcher is registered (as in the API process), so an input write that emits the event
+    would trip the Celery wire: a reviewer's write starts no shop chain (ETL-R2)."""
     from juli_backend.models.shopee_fill import ShopeeFillJob
+    from juli_backend.services.ingest import events
+    from juli_backend.workers.tasks import shop_chain as chain_tasks
 
     monkeypatch.setenv("CONNECTOR_FILL_LISTING", "1")
+    monkeypatch.setattr(events, "_dispatcher", chain_tasks.dispatch)
     _seller, sample, _sandbox, reviewer_id, ids = world
     sid, voucher, ads = sample.shop_id, ids["min_spend_voucher"], ids["ads_budget"]
     hit: dict[str, int] = {}
