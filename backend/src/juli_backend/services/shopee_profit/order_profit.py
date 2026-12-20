@@ -129,6 +129,10 @@ class OrderLine:
     #: C9 (E151): the settlement does not show who bore the shop voucher. It is not charged, and
     #: a sale with it is not costed (missing ``seller_voucher``: a missing cost is never 0)
     voucher_unknown: bool = False
+    #: ETL-G3 (owner 2026-12-20): the line's pack is unknown (D487), so its giá vốn is ASSUMED
+    #: even when its cost key holds a real cost. A mark on the line, not part of its identity:
+    #: such a line equals a genuine single of the same SKU (D488).
+    pack_unknown: bool = field(default=False, compare=False)
 
     def __post_init__(self) -> None:
         if self.qty <= 0:

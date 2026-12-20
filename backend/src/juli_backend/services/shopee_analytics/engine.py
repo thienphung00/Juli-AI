@@ -298,6 +298,7 @@ def to_shop_lines(
                     # T5 vocabulary: a status the profit engine has no member for (pending,
                     # confirmed, on_hold) is an order not delivered yet: no fee, no profit
                     status=status_from_stored(r.status),
+                    pack_unknown=source == SOURCE_UNKNOWN,
                 ),
                 ordered_on=r.order_day,
                 cost_key=key,
@@ -371,9 +372,27 @@ class Costs:
     pack_source: dict[str, str] = field(default_factory=dict)
     #: Cost keys costed from a bill of materials.
     bom: set[str] = field(default_factory=set)
+    #: ETL-G3 per line (owner 2026-12-20): the ASSUMED cost of a key's pack-unknown lines, for a
+    #: key whose cost is real (a known-pack line of the same key keeps the real one).
+    unknown_cost: dict[str, SkuCost] = field(default_factory=dict)
 
     def cogs_is_real(self, key: str) -> bool:
+        """The cost KEY's giá vốn is real (its known-pack lines). A pack-unknown line of the key
+        may still be assumed: ask :meth:`line_is_real` about a line."""
         return self.cogs_source.get(key) == SRC_REAL
+
+    def line_is_real(self, line: OrderLine) -> bool:
+        """This order line's giá vốn is real: its key's is, and the line is not a pack-unknown
+        line held at the assumed cost."""
+        if line.pack_unknown and line.sku in self.unknown_cost:
+            return False
+        return self.cogs_is_real(line.sku)
+
+    def line_cost(self, line: OrderLine) -> SkuCost | None:
+        """The cost of ONE order line: a pack-unknown line's assumed cost, else its key's."""
+        if line.pack_unknown and line.sku in self.unknown_cost:
+            return self.unknown_cost[line.sku]
+        return self.by_key.get(line.sku)
 
 
 def _unit_cost(
@@ -407,10 +426,16 @@ def resolve_costs(lines: Sequence[ShopLine], rules: ProfitRules) -> Costs:
     later free line (the window equals the sum of its days). A key with only 0-price lines keeps
     its newest line (cost 0)."""
     newest: dict[str, ShopLine] = {}
+    #: ETL-G3 per line: the newest line of the key whose pack is KNOWN states the key's giá vốn
+    known: dict[str, ShopLine] = {}
     for sl in lines:
         prev = newest.get(sl.cost_key)
         if prev is None or _newer_list_price(sl, prev):
             newest[sl.cost_key] = sl
+        if sl.pack_source != SOURCE_UNKNOWN:
+            prev = known.get(sl.cost_key)
+            if prev is None or _newer_list_price(sl, prev):
+                known[sl.cost_key] = sl
     costs = Costs()
     unknown_keys = {sl.cost_key for sl in lines if sl.pack_source == SOURCE_UNKNOWN}
     only_variation = only_variation_costs(rules)
@@ -426,12 +451,16 @@ def resolve_costs(lines: Sequence[ShopLine], rules: ProfitRules) -> Costs:
             costs.bom.add(key)
         else:
             # ETL-G3 (D522): a cost saved on a line whose pack is still unknown would count a pack
-            # once (factor 1): it stays ASSUMED (the 1/3 fallback) until the seller states the pack
-            unit = None if key in unknown_keys else _unit_cost(sl, rules, only_variation)
-            cogs = None if unit is None else unit * sl.pack_count
+            # once (factor 1): it stays ASSUMED (the 1/3 fallback) until the seller states the pack.
+            # Per LINE (owner 2026-12-20): a known-pack line of the key states its real cost, so a
+            # day and a window that holds it agree; the key's unknown lines get ``unknown_cost``.
+            rep = known.get(key)
+            unit = None if rep is None else _unit_cost(rep, rules, only_variation)
+            cogs = None if unit is None or rep is None else unit * rep.pack_count
         cogs_src = SRC_REAL
+        assumed = to_dong(ln.original_price * FALLBACK_COGS_RATIO)
         if cogs is None:
-            cogs, cogs_src = to_dong(ln.original_price * FALLBACK_COGS_RATIO), SRC_ASSUMED
+            cogs, cogs_src = assumed, SRC_ASSUMED
         pack = _first_present(
             rules.packaging_by_key.get(sl.scope) if sl.scope else None,
             rules.packaging_by_key.get(sl.base_key or key),
@@ -441,6 +470,8 @@ def resolve_costs(lines: Sequence[ShopLine], rules: ProfitRules) -> Costs:
         if pack is None:
             pack, pack_src = ZERO, SRC_ASSUMED
         costs.by_key[key] = SkuCost(key, cogs, pack, vat=sl.vat)
+        if key in unknown_keys and cogs_src == SRC_REAL and key not in costs.bom:
+            costs.unknown_cost[key] = SkuCost(key, assumed, pack, vat=sl.vat)
         costs.cogs_source[key] = cogs_src
         costs.packaging_source[key] = pack_src
         costs.pack_count[key] = sl.pack_count
@@ -517,12 +548,8 @@ def _line_cost(sl: ShopLine, costs: Costs) -> SkuCost | None:
     is only ASSUMED (1/3 of a list price) costs 0: the assumption is a share of a price, and the
     line has none, which is what the line's own day already says when it holds no priced line of
     the key (the window equals the sum of its days). An imported cost applies to it unchanged."""
-    cost = costs.by_key.get(sl.cost_key)
-    if (
-        cost is not None
-        and sl.line.original_price <= 0
-        and costs.cogs_source.get(sl.cost_key) == SRC_ASSUMED
-    ):
+    cost = costs.line_cost(sl.line)
+    if cost is not None and sl.line.original_price <= 0 and not costs.line_is_real(sl.line):
         return replace(cost, cogs=ZERO)
     return cost
 
@@ -600,7 +627,7 @@ def cost_coverage(pairs: Sequence[tuple[OrderLine, ProfitBreakdown]], costs: Cos
         base += paid
         if pb.contribution is None:
             unknown += paid
-        elif costs.cogs_is_real(ln.sku):
+        elif costs.line_is_real(ln):
             real += paid
         else:
             assumed += paid

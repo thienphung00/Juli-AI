@@ -136,7 +136,7 @@ def margin_basis(view: PeriodView, product_id: str, pp: ProductProfit | None) ->
     if pp is None or product_margin_pct_shown(pp) is None:
         return BASIS_UNKNOWN
     pairs = [(ln, b) for ln, b in getattr(view, "pairs", []) if ln.product_id == product_id]
-    if any(not view.costs.cogs_is_real(ln.sku) for ln, _ in pairs):
+    if any(not view.costs.line_is_real(ln) for ln, _ in pairs):
         return BASIS_ESTIMATE
     if any(ln.income is None for ln, _ in pairs):
         return BASIS_ESTIMATE
@@ -208,7 +208,7 @@ def product_row(view: PeriodView, product_id: str, platform: str = "shopee") -> 
             "break_even_roas": ratio(product_break_even_roas_shown(pp), 2),
             "cost_coverage_pct": pct(pp.cost_coverage_pct),
             "assumed_cost": any(
-                not view.costs.cogs_is_real(ln.sku)
+                not view.costs.line_is_real(ln)
                 for ln, _ in view.pairs
                 if ln.product_id == product_id
             ),

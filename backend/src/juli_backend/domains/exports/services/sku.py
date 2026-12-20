@@ -88,7 +88,7 @@ async def sku_figures(
         if pb.excluded_reason is None:
             included[ln.product_id] += pb.list_value
             fig.list_value += pb.list_value
-            if pb.contribution is None or not view.costs.cogs_is_real(sl.cost_key):
+            if pb.contribution is None or not view.costs.line_is_real(ln):
                 fig.cost_known = False
             else:
                 fig.contribution += pb.contribution

@@ -565,7 +565,7 @@ async def test_the_picker_says_missing_cost_when_the_result_would(session, shop,
     """U1: the picker's "có giá vốn" and the result's "Chưa có giá vốn" read the same function."""
     from juli_backend.services.shopee_builder import catalogue
 
-    monkeypatch.setattr(catalogue, "skus_costed", lambda costs, skus: False)
+    monkeypatch.setattr(catalogue, "lines_costed", lambda costs, lines: False)
     out = await builder.products(session, shop.shop_id, as_of=AS_OF)
     assert all(
         p["has_cost"] is False and p["missing_cost_chip"] == "thiếu giá vốn"
