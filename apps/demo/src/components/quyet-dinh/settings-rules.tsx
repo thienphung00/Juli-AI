@@ -22,6 +22,7 @@ import { AppPageHeader } from "../app-shell/page-header";
 import { ConnectorSettings } from "../connector/connector-settings";
 import { PRIVACY_TAB_LABEL, PrivacySettings } from "../privacy-settings";
 import { SettingsView } from "../settings-view";
+import { ShopeeApiConnect } from "../shopee-api-connect";
 import { PLANNED_CHANGES_TAB_LABEL, PlannedChangesSettings } from "../planned-changes/planned-changes-settings";
 import { EXCLUSIONS_TAB_LABEL, ExclusionsSettings } from "../exclusions/exclusions-settings";
 import { SHOP_INPUTS_TAB_LABEL, ShopInputsSettings } from "../shop-inputs/shop-inputs-settings";
@@ -154,12 +155,22 @@ export function SettingsPageClient() {
   return shown === "privacy" ? (
     <PrivacySettings tabs={tabs} token={auth.token} />
   ) : (
-    <SignedInRulesSettings
-      auth={{ token: auth.token, shopId: auth.shop.shopId }}
-      platform={platform}
-      shopName={auth.shop.shopName}
-      tabs={tabs}
-    />
+    <>
+      <SignedInRulesSettings
+        auth={{ token: auth.token, shopId: auth.shop.shopId }}
+        platform={platform}
+        shopName={auth.shop.shopName}
+        tabs={tabs}
+      />
+      {/* SAPI-U1: the Shopee shop's connection to Juli's three Shopee apps (never a TikTok or sample shop). */}
+      {shopee && (
+        <ShopeeApiConnect
+          accessToken={auth.token}
+          navigate={(url) => window.location.assign(url)}
+          shopId={auth.shop.shopId}
+        />
+      )}
+    </>
   );
 }
 

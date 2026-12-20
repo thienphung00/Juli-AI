@@ -73,6 +73,10 @@ CLOSED = _keys(
     "GET auth_tiktok_business_account_holder:tiktok_business_account_holder_start",
     "GET auth_tiktok_business_advertiser:tiktok_business_advertiser_oauth_start",
     "POST shops:create_shopee_shop",
+    # SAPI-C1: connecting / cancelling / disconnecting a Shopee Open Platform app
+    "GET auth_shopee:shopee_oauth_start",
+    "GET auth_shopee:shopee_cancel_start",
+    "POST auth_shopee:shopee_disconnect",
     # account deletion, privacy and consent changes
     "PATCH me:patch_privacy",
     "POST me:post_consent",

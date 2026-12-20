@@ -141,6 +141,11 @@ payload directly — which is exactly what this seam exists to prevent.
 - ``ReviewerGate`` / ``bind_reviewer_gate`` / ``enforce_reviewer_gate`` — ``get_current_user``
   runs the bound gate for a reviewer token before the ``users`` read; with no gate bound a
   reviewer is refused (403). ``REVIEWER_DENIED_HEADER`` names the refusal.
+- Shopee (SAPI-C1, submodules imported at the package root): ``shopee_oauth`` (signed state per
+  app, ``shopee_connect:<app>`` / ``shopee_cancel:<app>``; ``store_connected_grant``) and
+  ``shopee_credential_refresh`` (``refresh_shopee_grant``: advisory lock per grant, never raises,
+  ``needs_reauth`` on a refused refresh token; ``list_active_grants`` via the SECURITY DEFINER
+  ``enumerate_shopee_grants()``; ``REFRESH_BUFFER`` = 1 h).
 
 ## Dependencies
 - `juli_backend.database` — `UsersRepo`, `User` model, and `tenant_context.with_shop_scope`

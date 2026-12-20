@@ -873,6 +873,11 @@ def test_beat_schedule_has_exactly_the_expected_entries():
         "sale-calendar-check",
         # R0-tiktok-ads: the 06:13 GMT+7 TikTok ads daily pull (Business API, 7-day window).
         "tiktok-ads-daily",
+        # SAPI-C1: the Shopee grant refresh (:11 and :41), the 07:47 GMT+7 AMS terms probe and
+        # the 08:00 GMT+7 grant expiry notice, all on the credentials queue.
+        "shopee-credential-refresh",
+        "shopee-ams-terms-probe",
+        "shopee-grant-expiry-notice",
     }
 
 

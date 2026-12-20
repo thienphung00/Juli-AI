@@ -202,6 +202,15 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
     ),
     MutationSite(
         "public",
+        "shopee_credentials",
+        "UPDATE",
+        "backend/src/juli_backend/repositories/shopee_credentials.py",
+        "grant.refresh_token = encrypt_token(refresh_token)",
+        "SAPI-C1: refresh / reconnect / revoke / terms_pending update the grant in place "
+        "(granted by 159)",
+    ),
+    MutationSite(
+        "public",
         "tiktok_sync_state",
         "UPDATE",
         "backend/src/juli_backend/repositories/tiktok_credentials.py",
