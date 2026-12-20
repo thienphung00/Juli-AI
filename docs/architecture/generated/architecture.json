@@ -24131,6 +24131,10 @@
    null
   ],
   [
+   "scripts/arch/sync_target.py",
+   null
+  ],
+  [
    "scripts/arch/template.html",
    null
   ],
@@ -62666,8 +62670,8 @@
  ],
  "target_diff": {
   "counts": {
-   "extra": 144,
-   "extra_writers": 8,
+   "extra": 142,
+   "extra_writers": 9,
    "missing": 5,
    "pending": 15,
    "wrong_level": 0
@@ -62764,7 +62768,6 @@
     "platform_promotions",
     "pooled_contributor_sets",
     "processed_events",
-    "product_channel_metrics_daily",
     "product_image_assets",
     "product_snapshots",
     "production_write_audit",
@@ -62777,7 +62780,6 @@
     "run_lever_photos",
     "run_revert_questions",
     "settlements",
-    "shop_channel_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -62825,116 +62827,167 @@
   },
   "extra_writers": [
    {
-    "extra": [
+    "packages": [
      {
       "files": [
        "backend/src/juli_backend/services/ingest/writers.py"
       ],
-      "module": "connector"
+      "module": "connector",
+      "package": "services/ingest"
      }
     ],
+    "signal": "module-map",
     "table": "ads_keyword_metrics_daily",
     "target_writer": "warehouse"
    },
    {
-    "extra": [
+    "packages": [
      {
       "files": [
        "backend/src/juli_backend/services/ingest/writers.py"
       ],
-      "module": "connector"
+      "module": "connector",
+      "package": "services/ingest"
      }
     ],
+    "signal": "module-map",
     "table": "affiliate_lines",
     "target_writer": "facts"
    },
    {
-    "extra": [
+    "packages": [
      {
       "files": [
        "backend/src/juli_backend/services/ingest/tiktok_ads.py"
       ],
-      "module": "tiktok"
+      "module": "tiktok",
+      "package": "services/ingest"
      }
     ],
+    "signal": "module-map",
     "table": "campaign_metrics_daily",
     "target_writer": "facts"
    },
    {
-    "extra": [
+    "packages": [
      {
       "files": [
        "backend/src/juli_backend/services/ops/settings.py"
       ],
-      "module": "core"
+      "module": "core",
+      "package": "services/ops"
      }
     ],
+    "signal": "module-map",
     "table": "ops_shop_settings",
     "target_writer": "inputs"
    },
    {
-    "extra": [
+    "packages": [
+     {
+      "files": [
+       "backend/src/juli_backend/repositories/combo_lines.py"
+      ],
+      "module": "shopee",
+      "package": "repositories/combo_lines"
+     },
      {
       "files": [
        "backend/src/juli_backend/services/ingest/combo_parent.py",
        "backend/src/juli_backend/services/ingest/income.py",
        "backend/src/juli_backend/services/ingest/writers.py"
       ],
-      "module": "connector"
-     },
-     {
-      "files": [
-       "backend/src/juli_backend/repositories/combo_lines.py"
-      ],
-      "module": "shopee"
+      "module": "connector",
+      "package": "services/ingest"
      }
     ],
+    "signal": "packages",
     "table": "order_lines",
     "target_writer": "facts"
    },
    {
-    "extra": [
+    "packages": [
+     {
+      "files": [
+       "backend/src/juli_backend/services/execution/production_write.py"
+      ],
+      "module": "cards",
+      "package": "services/execution"
+     },
+     {
+      "files": [
+       "backend/src/juli_backend/services/run_changes/recorder.py"
+      ],
+      "module": "shopee",
+      "package": "services/run_changes"
+     }
+    ],
+    "signal": "packages",
+    "table": "run_write_values",
+    "target_writer": "execution"
+   },
+   {
+    "packages": [
      {
       "files": [
        "backend/src/juli_backend/facts/calendar.py"
       ],
-      "module": "metrics"
+      "module": "metrics",
+      "package": "facts/calendar"
      }
     ],
+    "signal": "module-map",
     "table": "sale_calendar",
     "target_writer": "facts"
    },
    {
-    "extra": [
+    "packages": [
      {
       "files": [
        "backend/src/juli_backend/services/shop_inputs/versions.py"
       ],
-      "module": "shopee"
+      "module": "shopee",
+      "package": "services/shop_inputs"
      }
     ],
+    "signal": "module-map",
     "table": "shop_rule_versions",
     "target_writer": "inputs"
    },
    {
-    "extra": [
+    "packages": [
+     {
+      "files": [
+       "backend/src/juli_backend/domains/stock_alert/services/settings.py"
+      ],
+      "module": "shopee",
+      "package": "domains/stock_alert"
+     },
+     {
+      "files": [
+       "backend/src/juli_backend/services/planned_changes/import_job.py"
+      ],
+      "module": "shopee",
+      "package": "services/planned_changes"
+     },
+     {
+      "files": [
+       "backend/src/juli_backend/services/reviewer/draft_quota.py"
+      ],
+      "module": "shopee",
+      "package": "services/reviewer"
+     },
      {
       "files": [
        "backend/src/juli_backend/services/shop_rules/diag_tunables.py",
        "backend/src/juli_backend/services/shop_rules/openai_cap.py",
        "backend/src/juli_backend/services/shop_rules/rules.py"
       ],
-      "module": "cards"
-     },
-     {
-      "files": [
-       "backend/src/juli_backend/domains/stock_alert/services/settings.py",
-       "backend/src/juli_backend/services/planned_changes/import_job.py",
-       "backend/src/juli_backend/services/reviewer/draft_quota.py"
-      ],
-      "module": "shopee"
+      "module": "cards",
+      "package": "services/shop_rules"
      }
     ],
+    "signal": "packages",
     "table": "shop_rules",
     "target_writer": "inputs"
    }

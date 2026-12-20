@@ -305,8 +305,9 @@ def render_target_diff(data: dict) -> str:
         "a table by name. "
         "Missing: in the target, not in the code. Extra: in the code, not in the target (modules, "
         "tables no target writer owns, tables the target retires that still exist). Wrong level: a "
-        "module whose level is none of the levels of its target modules. Extra writers: modules "
-        "that write a table whose target has one writer.</p>",
+        "module whose level is none of the levels of its target modules. Extra writers: tables "
+        "whose write sites sit in more than one package (or in a module the map does not send to "
+        "the writer).</p>",
         '<div class="figs">'
         f'<div><b id="td-missing-count">{c["missing"]}</b><span>missing</span></div>'
         f'<div><b id="td-extra-count">{c["extra"]}</b><span>extra</span></div>'
@@ -344,16 +345,16 @@ def render_target_diff(data: dict) -> str:
     if td["extra_writers"]:
         out.append(
             '<div class="tw"><table><thead><tr><th>Table</th><th>Target writer</th>'
-            "<th>Extra writer module: write-site files</th></tr></thead><tbody>"
+            "<th>Writer packages (module): write-site files</th></tr></thead><tbody>"
         )
         for e in td["extra_writers"]:
             ex = "".join(
-                f"<div><b>{escape(x['module'])}</b>: "
+                f"<div><b>{escape(x['package'])}</b> ({escape(x['module'])}): "
                 + ", ".join(
                     f"<code>{escape(f.split('juli_backend/')[-1])}</code>" for f in x["files"]
                 )
                 + "</div>"
-                for x in e["extra"]
+                for x in e["packages"]
             )
             out.append(
                 f"<tr><td><code>{escape(e['table'])}</code></td>"

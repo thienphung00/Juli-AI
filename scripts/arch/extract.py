@@ -424,6 +424,18 @@ def _tname(t: dict) -> str:
     return (t["schema"] + "." if t["schema"] != "public" else "") + t["table"]
 
 
+def writer_package(file: str) -> str:
+    """The service/task package a write-site file belongs to (a repository module is its own)."""
+    parts = file.removeprefix(BE + "/").split("/")
+    if parts[0] == "domains":
+        key = parts[:2]
+    elif parts[0] in ("workers", "api") and len(parts) > 2:
+        key = parts[:3]
+    else:
+        key = parts[:2]
+    return "/".join(key).removesuffix(".py")
+
+
 def target_diff(target: dict | None, modules: list, tables: list, table_access: dict) -> dict:
     """Compare the target (design/architecture/target.toml snapshot) with the current tree.
 
@@ -468,21 +480,30 @@ def target_diff(target: dict | None, modules: list, tables: list, table_access: 
     for name in sorted(t_tabs):
         sites = table_access.get(name, {}).get("write_sites", [])
         writer = t_tabs[name]["writer"]
-        by_mod: dict[str, set[str]] = defaultdict(set)
+        pkgs: dict[tuple[str, str], set[str]] = defaultdict(set)  # (package, module) -> files
         for w in sites:
-            mod = w.get("module")
-            if not mod or w.get("op") == DYNAMIC_DELETE:
+            if not w.get("module") or w.get("op") == DYNAMIC_DELETE:
                 continue
-            ok = any(x == writer or x.startswith(writer + "/") for x in t_map.get(mod, []))
-            if not ok:
-                by_mod[mod].add(w["file"])
-        if by_mod:
-            extra_writers.append(
-                dict(
-                    table=name,
-                    target_writer=writer,
-                    extra=[dict(module=m, files=sorted(f)) for m, f in sorted(by_mod.items())],
+            pkgs[(writer_package(w["file"]), w["module"])].add(w["file"])
+        entries = [
+            dict(package=pkg, module=mod, files=sorted(fs))
+            for (pkg, mod), fs in sorted(pkgs.items())
+        ]
+        if len({e["package"] for e in entries}) > 1:
+            signal = "packages"  # more than one writer package: the one-writer rule is broken
+        else:
+            # one package, but in a module the map does not send to the target writer
+            entries = [
+                e
+                for e in entries
+                if not any(
+                    x == writer or x.startswith(writer + "/") for x in t_map.get(e["module"], [])
                 )
+            ]
+            signal = "module-map"
+        if entries:
+            extra_writers.append(
+                dict(table=name, target_writer=writer, signal=signal, packages=entries)
             )
     pending = [
         dict(name=n, spec=b.get("spec", "")) for n, b in sorted(target.get("pending", {}).items())

@@ -121,21 +121,75 @@ def test_wrong_level_only_when_no_target_level_matches():
     ]  # data L0 matches ingest L0 even though warehouse is L2
 
 
-def test_extra_writers_name_module_and_files():
+BE = "backend/src/juli_backend"
+
+
+def test_two_packages_in_one_module_are_extra_writers():
     d = _diff(
         TARGET,
         _mods(core="X", data="L2", calc="L3"),
         _tables("orders"),
-        _access(orders=[("data", "w.py"), ("core", "z.py"), ("core", "y.py")]),
+        _access(
+            orders=[
+                ("data", f"{BE}/services/alpha/w.py"),
+                ("data", f"{BE}/services/beta/w.py"),
+                ("data", f"{BE}/services/beta/v.py"),
+            ]
+        ),
     )
     assert d["extra_writers"] == [
         {
             "table": "orders",
             "target_writer": "warehouse",
-            "extra": [{"module": "core", "files": ["y.py", "z.py"]}],
+            "signal": "packages",
+            "packages": [
+                {
+                    "package": "services/alpha",
+                    "module": "data",
+                    "files": [f"{BE}/services/alpha/w.py"],
+                },
+                {
+                    "package": "services/beta",
+                    "module": "data",
+                    "files": [f"{BE}/services/beta/v.py", f"{BE}/services/beta/w.py"],
+                },
+            ],
         }
     ]
     assert d["counts"]["extra_writers"] == 1
+
+
+def test_one_package_with_two_files_is_not_an_extra_writer():
+    d = _diff(
+        TARGET,
+        _mods(core="X", data="L2", calc="L3"),
+        _tables("orders"),
+        _access(
+            orders=[("data", f"{BE}/services/alpha/w.py"), ("data", f"{BE}/services/alpha/v.py")]
+        ),
+    )
+    assert d["extra_writers"] == []
+
+
+def test_single_package_in_an_unmapped_module_is_the_second_signal():
+    d = _diff(
+        TARGET,
+        _mods(core="X", data="L2", calc="L3"),
+        _tables("orders"),
+        _access(orders=[("core", f"{BE}/services/alpha/w.py")]),
+    )
+    assert [(e["signal"], e["packages"][0]["module"]) for e in d["extra_writers"]] == [
+        ("module-map", "core")
+    ]
+
+
+def test_writer_package_groups_services_domains_and_repositories():
+    assert EX.writer_package(f"{BE}/services/run_changes/recorder.py") == "services/run_changes"
+    assert EX.writer_package(f"{BE}/services/sample_shop/reset.py") == "services/sample_shop"
+    assert EX.writer_package(f"{BE}/services/ingest_dispatch.py") == "services/ingest_dispatch"
+    assert EX.writer_package(f"{BE}/domains/stock_alert/services/s.py") == "domains/stock_alert"
+    assert EX.writer_package(f"{BE}/repositories/commerce.py") == "repositories/commerce"
+    assert EX.writer_package(f"{BE}/workers/tasks/kpi.py") == "workers/tasks/kpi"
 
 
 def test_diff_is_deterministic():

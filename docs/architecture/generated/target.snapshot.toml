@@ -200,10 +200,20 @@ level = "L2"
 writer = "warehouse"
 spec = "v7 s6.4 L2 row"
 
+[table.shop_channel_metrics_daily]
+level = "L2"
+writer = "warehouse"
+spec = "v7 s6.2 metrics row (the layer-4 *_metrics_daily tables go to warehouse)"
+
+[table.product_channel_metrics_daily]
+level = "L2"
+writer = "warehouse"
+spec = "v7 s6.2 metrics row (the layer-4 *_metrics_daily tables go to warehouse)"
+
 [table.ads_keyword_metrics_daily]
 level = "L2"
 writer = "warehouse"
-spec = "v7 s6.4 L2 row (keyword day)"
+spec = "v7 s6.4 L2 row (keyword day); the L2 retire column (reader or retire) stays with R6"
 
 [table.metric_windows]
 level = "L3"
