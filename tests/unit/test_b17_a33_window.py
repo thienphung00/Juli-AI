@@ -169,7 +169,9 @@ async def test_a_product_refused_for_another_reason_does_not_end_the_a33_read(se
     await _history(session, shop, analytics, max_chunks=3)
 
     others = [c for c in _a33_calls(analytics) if c.get("id") != first]
-    assert others, "the other products were still read"
+    assert {c.get("id") for c in others} == {analytics.pid(p) for p in PRODUCTS[1:]}, (
+        "every other product was still read"
+    )
 
 
 # -- Q192 (a): the A-33 end is stored across runs -----------------------------------------

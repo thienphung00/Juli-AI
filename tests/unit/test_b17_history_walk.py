@@ -369,7 +369,7 @@ def test_the_lookback_refusal_tiktok_sends_ends_a_dataset_walk():
     from juli_backend.integrations.tiktok import TikTokAPIError
 
     refusal = TikTokAPIError(28001022, "Invalid Parameter ... lookback window ...")
-    assert analytics_range.is_out_of_range(refusal)
+    assert analytics_range.is_out_of_range(refusal) is True
 
 
 @pytest.mark.asyncio

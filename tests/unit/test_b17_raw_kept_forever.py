@@ -88,8 +88,12 @@ def test_no_beat_is_a_raw_retention_job():
 
 def test_the_ratchet_sees_a_raw_delete():
     """The patterns are not vacuous: they match the shapes a raw purge would take."""
-    assert _SQL_DELETE.search("DELETE FROM ingest_raw_payloads WHERE received_at < now()")
-    assert _SQL_DELETE.search('TRUNCATE TABLE bronze."order_raw_payloads"')
-    assert _ORM_DELETE.search("await session.execute(delete(IngestRawPayload).where(x))")
-    assert _ORM_DELETE.search("delete(BronzeOrderRawPayload)")
-    assert not _SQL_DELETE.search("DELETE FROM processed_events WHERE x")
+    assert (
+        _SQL_DELETE.search("DELETE FROM ingest_raw_payloads WHERE received_at < now()") is not None
+    )
+    assert _SQL_DELETE.search('TRUNCATE TABLE bronze."order_raw_payloads"') is not None
+    assert (
+        _ORM_DELETE.search("await session.execute(delete(IngestRawPayload).where(x))") is not None
+    )
+    assert _ORM_DELETE.search("delete(BronzeOrderRawPayload)") is not None
+    assert _SQL_DELETE.search("DELETE FROM processed_events WHERE x") is None

@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from juli_backend.integrations.tiktok.business import (
     TikTokBusinessAPIError,
@@ -25,9 +26,13 @@ from juli_backend.models.shopee_metrics import CampaignMetricsDaily
 from juli_backend.repositories.tiktok_business import NEEDS_REAUTH, TikTokBusinessGrantRepo
 from juli_backend.services.ingest import tiktok_ads
 from tests.unit.test_r0_tiktok_ads_daily import ADV, TODAY, _linked_shop, _row
-from tests.unit.test_r0_tiktok_ads_daily import factory as factory  # noqa: F401 (fixture)
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture
+def factory(engine):
+    return async_sessionmaker(engine, expire_on_commit=False)
 
 
 class WalkClient:
@@ -118,10 +123,11 @@ async def test_a_refusal_of_the_first_window_is_a_real_error(factory):
     shop = await _linked_shop(factory, store_id=None)
     client = WalkClient(first_day=dt.date(2024, 1, 1), refuse_before=TODAY + dt.timedelta(days=1))
 
-    with pytest.raises(TikTokBusinessAPIError):
+    with pytest.raises(TikTokBusinessAPIError) as excinfo:
         await tiktok_ads.backfill_shop(
             factory, shop.id, client_factory=lambda token: client, today=TODAY
         )
+    assert tiktok_ads.is_backfill_refusal(excinfo.value) is True
 
 
 async def test_a_rejected_token_still_marks_needs_reauth(factory):
@@ -206,10 +212,11 @@ async def test_a_transient_or_auth_error_is_not_a_refusal(factory, error):
     shop = await _linked_shop(factory, store_id=None)
     client = FailingOld(error)
 
-    with pytest.raises(TikTokBusinessAPIError):
+    with pytest.raises(TikTokBusinessAPIError) as excinfo:
         await tiktok_ads.backfill_shop(
             factory, shop.id, client_factory=lambda token: client, today=TODAY
         )
+    assert tiktok_ads.is_backfill_refusal(excinfo.value) is False
     assert await _days(factory, shop.id), "the answered window is kept"
 
 
@@ -226,14 +233,16 @@ async def test_a_rejected_token_on_an_old_window_marks_needs_reauth(factory):
 
 def test_the_refusal_classifier():
     refusal = tiktok_ads.is_backfill_refusal
-    assert refusal(TikTokBusinessAPIError(40002, "start_date is out of the supported range"))
-    assert refusal(TikTokBusinessAPIError(40001, "invalid parameter"))
-    assert not refusal(TikTokBusinessAPIError(0, "transport"))
-    assert not refusal(TikTokBusinessAPIError(50000, "system error"))
-    assert not refusal(TikTokBusinessAPIError(40100, "too many requests"))
-    assert not refusal(TikTokBusinessAPIError(40102, "access token has expired"))
-    assert not refusal(TikTokBusinessThrottledError(40100, "daily cap"))
-    assert not refusal(TikTokBusinessTokenInvalidError(40105, "Access token is invalid"))
+    assert (
+        refusal(TikTokBusinessAPIError(40002, "start_date is out of the supported range")) is True
+    )
+    assert refusal(TikTokBusinessAPIError(40001, "invalid parameter")) is True
+    assert refusal(TikTokBusinessAPIError(0, "transport")) is False
+    assert refusal(TikTokBusinessAPIError(50000, "system error")) is False
+    assert refusal(TikTokBusinessAPIError(40100, "too many requests")) is False
+    assert refusal(TikTokBusinessAPIError(40102, "access token has expired")) is False
+    assert refusal(TikTokBusinessThrottledError(40100, "daily cap")) is False
+    assert refusal(TikTokBusinessTokenInvalidError(40105, "Access token is invalid")) is False
 
 
 # -- N2: advertisers linked before ETL-B17 walk on from their oldest stored day ------------

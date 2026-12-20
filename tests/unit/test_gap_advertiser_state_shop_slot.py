@@ -15,6 +15,7 @@ import pytest
 
 from juli_backend.core.security.exceptions import Unauthorized
 from juli_backend.core.security.oauth_state import mint_oauth_state
+from juli_backend.integrations.tiktok import TikTokBusinessAdvertiserAuth
 from juli_backend.services.tiktok.business_advertiser_oauth import (
     AdvertiserOAuthState,
     TikTokBusinessAdvertiserOAuthService,
@@ -28,7 +29,9 @@ SECRET = "unit-test-secret"
 
 
 def _service() -> TikTokBusinessAdvertiserOAuthService:
-    return TikTokBusinessAdvertiserOAuthService(app_secret=SECRET, business_auth=object())  # type: ignore[arg-type]
+    return TikTokBusinessAdvertiserOAuthService(
+        app_secret=SECRET, business_auth=TikTokBusinessAdvertiserAuth("test-app", SECRET)
+    )
 
 
 def test_old_layout_state_still_verifies_and_names_the_shop() -> None:
@@ -55,5 +58,6 @@ def test_state_with_no_shop_is_refused() -> None:
     old_no_shop = mint_oauth_state(
         uuid.uuid4(), secret=SECRET, flow=ADVERTISER_FLOW, now=int(time.time())
     )
-    with pytest.raises(Unauthorized):
+    with pytest.raises(Unauthorized) as excinfo:
         _service().verify_state(old_no_shop)
+    assert excinfo.type is Unauthorized

@@ -112,7 +112,7 @@ def _writes_in(source: str) -> list[str]:
     ],
 )
 def test_the_scan_recognises_every_way_to_write_the_table(snippet: str) -> None:
-    assert _writes_in(snippet), snippet
+    assert len(_writes_in(snippet)) >= 1, snippet
 
 
 @pytest.mark.parametrize(
