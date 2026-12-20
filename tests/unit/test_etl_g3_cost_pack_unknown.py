@@ -376,3 +376,24 @@ def test_the_builder_reads_a_listing_with_a_pack_unknown_line_as_not_costed():
     lines, costs = _view([_known_raw(), _unknown_raw()])
     assert lines_costed(costs, [sl.line for sl in lines]) is False
     assert lines_costed(costs, []) is None
+
+
+def test_the_recommender_costs_every_line_as_the_dashboard_does():
+    """Verifier round 5 F1: the recommendation code re-profits the view's lines through
+    ``profit_lines`` with ``RecoEnv.costs``; a pack-unknown line on a key that also has a known
+    line must get the same (assumed) cost there as on the dashboard, and the known line the real
+    one."""
+    from types import SimpleNamespace
+
+    from juli_backend.services.shopee_analytics.engine import _line_cost
+    from juli_backend.services.shopee_profit.order_profit import profit_lines
+    from juli_backend.services.shopee_recommendations.env import RecoEnv
+
+    win_lines, win = _view([_known_raw(), _unknown_raw()])
+    env_costs = RecoEnv.costs.fget(SimpleNamespace(view=SimpleNamespace(costs=win)))
+    pairs = profit_lines([sl.line for sl in win_lines], env_costs)
+    for sl, (_, breakdown) in zip(win_lines, pairs, strict=True):
+        cost = _line_cost(sl, win)
+        assert cost is not None
+        assert breakdown.cogs == cost.cogs * sl.line.qty
+    assert [pb.cogs for _, pb in pairs] == [D(20_000), D(33_000)]
