@@ -22,6 +22,7 @@ from juli_backend.integrations.tiktok.business.constants import (
     ENDPOINTS,
     GMV_MAX_PROMOTION_LIVE,
     GMV_MAX_PROMOTION_PRODUCT,
+    REPORT_MAX_DAYS,
 )
 
 __all__ = [
@@ -29,6 +30,7 @@ __all__ = [
     "ENDPOINTS",
     "GMV_MAX_PROMOTION_LIVE",
     "GMV_MAX_PROMOTION_PRODUCT",
+    "REPORT_MAX_DAYS",
     "MinuteRateBucket",
     "RateBucket",
     "RedisRateBucket",

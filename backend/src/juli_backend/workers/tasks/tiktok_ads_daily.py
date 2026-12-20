@@ -6,7 +6,10 @@ UTC+7)
     and link: the last 7 report days, upserted into ``campaign_metrics_daily``.
 
 ``juli_backend.tiktok_ads_backfill`` (default queue, queued by the advertiser OAuth callback)
-    The same read for one shop and its newly linked advertisers, over 90 days.
+    The same read for one shop and its newly linked advertisers, walked back window by window
+    until TikTok refuses an old range or 60 days in a row have no ads (ETL-B17, no fixed
+    look-back). When the daily quota stops it, the task queues itself again for after the
+    quota resets, continuing where it stopped.
 
 Read-only towards TikTok (GET only). The app id and secret are not needed here: the advertiser
 token is the shop's grant. ``TIKTOK_BUSINESS_API_BASE_URL`` (optional) overrides the host. The
@@ -16,8 +19,11 @@ per-app minute budget is shared through Redis when ``REDIS_URL`` is set.
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import logging
 import uuid
+from collections.abc import Callable
+from typing import Any
 
 from juli_backend.services.ingest import tiktok_ads
 from juli_backend.workers.celery_app import celery_app
@@ -56,17 +62,53 @@ def tiktok_ads_daily_task() -> dict[str, int]:
 
 
 @celery_app.task(name=TIKTOK_ADS_BACKFILL_TASK)
-def tiktok_ads_backfill_task(shop_id: str, advertiser_ids: list[str]) -> dict[str, int]:
+def tiktok_ads_backfill_task(
+    shop_id: str, advertiser_ids: list[str], before: str | None = None
+) -> dict[str, Any]:
     from juli_backend.database.database import ensure_worker_session_factory
 
     factory = ensure_worker_session_factory(get_async_database_url())
-    summary = asyncio.run(
-        tiktok_ads.run_tiktok_ads(
+    return asyncio.run(
+        run_backfill(
             factory,
+            shop_id,
+            advertiser_ids,
+            before=before,
             client_factory=_client_factory(),
-            days=tiktok_ads.BACKFILL_DAYS,
-            shop_ids=[uuid.UUID(shop_id)],
-            advertiser_ids=[str(a) for a in advertiser_ids],
+            requeue=tiktok_ads_backfill_task.apply_async,
         )
     )
-    return _counts(summary)
+
+
+async def run_backfill(
+    session_factory: Any,
+    shop_id: str,
+    advertiser_ids: list[str],
+    *,
+    before: str | None,
+    client_factory: tiktok_ads.ClientFactory,
+    requeue: Callable[..., Any],
+    now: dt.datetime | None = None,
+) -> dict[str, Any]:
+    """One backfill walk; a quota stop re-queues the task to continue at ``resume_before``."""
+    result = await tiktok_ads.backfill_shop(
+        session_factory,
+        uuid.UUID(shop_id),
+        client_factory=client_factory,
+        before=dt.date.fromisoformat(before) if before else None,
+        advertiser_ids=[str(a) for a in advertiser_ids],
+    )
+    if result.reason == "throttled" and result.resume_before is not None:
+        current = now or dt.datetime.now(dt.UTC)
+        eta = result.throttled_until or current + dt.timedelta(hours=1)
+        requeue(
+            args=[shop_id, list(advertiser_ids)],
+            kwargs={"before": result.resume_before.isoformat()},
+            countdown=max(60, int((eta - current).total_seconds()) + 60),
+        )
+    return {
+        "reason": result.reason,
+        "windows": result.windows,
+        "rows_written": result.written,
+        "earliest": result.earliest.isoformat() if result.earliest else None,
+    }
