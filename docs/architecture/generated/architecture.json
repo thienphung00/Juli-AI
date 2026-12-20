@@ -8583,6 +8583,10 @@
    "demo"
   ],
   [
+   "apps/demo/src/lib/quyet-dinh/__tests__/external-juli-guard.test.ts",
+   "demo"
+  ],
+  [
    "apps/demo/src/lib/quyet-dinh/__tests__/p10-wire-parity.test.ts",
    "demo"
   ],
@@ -24518,7 +24522,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)",
-   "files": 885,
+   "files": 886,
    "layer": "surface",
    "level": "L6",
    "module": "demo",
