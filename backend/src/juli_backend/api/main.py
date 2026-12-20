@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import logging
 from contextlib import asynccontextmanager
 
@@ -93,7 +94,7 @@ async def lifespan(app: FastAPI):
     # ETL-R2: committed ingest posts start the shop's job chain (``shop.ingested``), which also
     # refreshes the shop's cards; importing the chain's tasks registers that dispatcher and the
     # ingest hooks. The chain is the only reco-refresh trigger (no start-up refresh).
-    import juli_backend.workers.tasks.shop_chain  # noqa: F401
+    importlib.import_module("juli_backend.workers.tasks.shop_chain")
 
     logger.info("api_startup_complete")
     try:

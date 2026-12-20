@@ -68,6 +68,9 @@ MODE_EVENT = "event"
 #: the nightly run of every active shop: its stranded events, then the full chain with the whole
 #: gold window (the safety net for a lost event or a failed chain)
 MODE_CATCHUP = "catchup"
+#: the nightly run of a shop that is NOT active but still has open cards: the close rules only
+#: (no data rebuild, no other step), so its cards still close (owner 2026-12-20, R1)
+MODE_CLOSE_RULES = "close_rules"
 RUN_ACTION = "system_shop_chain"
 #: Registered tasks ETL-R2 took off the beat: their work runs as a chain step (KPI windows, reco
 #: refresh, daily cards, impact reader), in the catch-up's gold step (both layer-4 rebuilds) or
@@ -363,15 +366,24 @@ async def _alerts(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -
 
     shop_id = _shop(ctx)
     moment = _naive(now)
-    async with factory() as session:
-        async with with_shop_scope(session, shop_id):
-            day = await stock_alert.day.compute_day(session, shop_id, now=moment)
+    try:  # a failed compute is logged, never a stop: measurement and record still run
+        async with factory() as session:
+            async with with_shop_scope(session, shop_id):
+                day = await stock_alert.day.compute_day(session, shop_id, now=moment)
+                await session.commit()
+        if not day.sends:
+            return
+        async with factory() as session:
+            if await stock_alert.day.ready_today(session, shop_id, day.day):
+                return  # one mark per shop per GMT+7 day
+            await stock_alert.day.mark_ready(session, shop_id, day, at=moment)
             await session.commit()
-    if not day.sends:
-        return
-    async with factory() as session:
-        await stock_alert.day.mark_ready(session, shop_id, day, at=moment)
-        await session.commit()
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "shop_chain_alerts_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
 
 
 # -- 8. measurement --------------------------------------------------------------------------
@@ -556,17 +568,86 @@ async def chain_shops(session: AsyncSession) -> list[tuple[uuid.UUID, str]]:
     )
 
 
+async def _has_open_cards(session: AsyncSession, shop_id: uuid.UUID, platform: str) -> bool:
+    """True when a close rule still has a card to move: a TikTok approved card with no close, a
+    Shopee card waiting for an answer (expiry) or an approved / executed / measured one not yet
+    closed (the sweep). Read-only, in the shop's scope."""
+    async with with_shop_scope(session, shop_id):
+        if platform == TIKTOK:
+            from juli_backend.services.tiktok_cards import store as tiktok_store
+
+            cards = await tiktok_store.lifecycle_cards(session, shop_id)
+            return any(not _closed(tiktok_store.meta_of(c)) for c in cards)
+        from juli_backend.models.shop_proposals import STATUS_SENT
+        from juli_backend.services.shop_proposals.lifecycle_sweep import LIFECYCLE_STATUSES
+        from juli_backend.services.shopee_recommendations import store
+
+        rows = await store.list_cards(session, shop_id, statuses=[STATUS_SENT, *LIFECYCLE_STATUSES])
+        metas = await store.card_metas(session, shop_id, [p.id for p, _ in rows])
+        return any(p.status == STATUS_SENT or not _closed(metas.get(p.id)) for p, _ in rows)
+
+
+def _closed(meta: dict[str, Any] | None) -> bool:
+    return bool(((meta or {}).get("lifecycle") or {}).get("closed_at"))
+
+
 async def catchup_plan(session: AsyncSession, *, now: datetime) -> list[tuple[uuid.UUID, str, str]]:
     """``(shop, platform, mode)`` for the nightly catch-up: the full chain, with the whole gold
     window, for EVERY active shop, whether or not it ran in the day (few shops; a run in the day
-    proves nothing about an event lost after it). ``now`` is the catch-up's time (kept for the
-    callers' signature)."""
-    return [(shop, platform, MODE_CATCHUP) for shop, platform in await chain_shops(session)]
+    proves nothing about an event lost after it); then, for each shop that is not active but
+    still has open cards, the close rules only (``MODE_CLOSE_RULES``). ``now`` is the catch-up's
+    time (kept for the callers' signature)."""
+    from juli_backend.services.ops.overview import list_shops
+
+    plan = [(shop, platform, MODE_CATCHUP) for shop, platform in await chain_shops(session)]
+    inactive = sorted(
+        (
+            (s.shop_id, s.platform)
+            for s in await list_shops(session)
+            if not s.is_active and s.platform in PLATFORMS
+        ),
+        key=lambda pair: str(pair[0]),
+    )
+    for shop_id, platform in inactive:
+        if await _has_open_cards(session, shop_id, platform):
+            plan.append((shop_id, platform, MODE_CLOSE_RULES))
+    return plan
+
+
+async def run_close_rules(
+    factory: SessionFactory, shop_id: uuid.UUID, platform: str, *, now: datetime
+) -> None:
+    """The close rules of one shop and nothing else (R1): TikTok, the sweep (quá hạn, không kết
+    luận, the overdue close) and the stored API fields; Shopee, the 7-day card expiry and the
+    lifecycle sweep. Committed; raises what failed (the caller logs the type and goes on)."""
+    moment = _naive(now)
+    async with factory() as session:
+        async with with_shop_scope(session, shop_id):
+            if platform == TIKTOK:
+                from juli_backend.services.tiktok_cards import jobs
+
+                await jobs.sweep(session, shop_id, now=moment)
+                await jobs.refresh_fields(session, shop_id, now=moment)
+            else:
+                from juli_backend.services.shop_proposals import lifecycle_sweep
+                from juli_backend.services.shopee_recommendations import service
+
+                await service.expire_old(session, shop_id, now=moment)
+                await lifecycle_sweep.sweep(session, shop_id, now=moment)
+            await session.commit()
+    await _flush_bumps()
+
+
+async def _flush_bumps() -> None:
+    from juli_backend.services.kpi_cache import data_version
+
+    await data_version.flush_pending()
 
 
 __all__ = [
     "OFF_BEAT_JOBS",
     "MODE_CATCHUP",
+    "MODE_CLOSE_RULES",
     "MODE_EVENT",
     "RUN_ACTION",
     "STEPS",
@@ -577,6 +658,7 @@ __all__ = [
     "catchup_plan",
     "chain_shops",
     "new_context",
+    "run_close_rules",
     "run_inline",
     "run_step",
     "vn_today",

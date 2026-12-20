@@ -17,7 +17,13 @@ Every step lands its read-cache bumps. `record` writes one `system_shop_chain` O
 run. Beat `shop-chain-catchup` (19:00 UTC = 02:00 GMT+7) runs the full chain, with the whole
 14-day / 90-day gold window, for EVERY active shop, through the same shop lock (a shop with a
 running chain gets its catch-up right after it), and its first step takes the events a lost
-chain left queued; then it starts the history extension and product fanout. The Connector's
+chain left queued; then it starts the history extension and product fanout. A shop that is NOT
+active but still has open cards (R1, owner 2026-12-20) gets the close rules only from the same
+catch-up (`catchup_plan` mode `close_rules`, `shop_chain.run_close_rules`: TikTok the sweep (quá
+hạn, không kết luận, the overdue close) and the stored fields; Shopee the 7-day card expiry and
+the lifecycle sweep), no data rebuild and no other step; a failure is logged by type and stops no
+other shop. The `alerts` step logs a failed stock compute and goes on (measurement and record
+still run) and writes the ready mark once per shop per GMT+7 day. The Connector's
 daily-run tick and the sample-shop load hand the shop's chain an event instead of calling a
 job. `shop_chain.OFF_BEAT_JOBS` lists the tasks the chain replaced on the beat; they stay
 registered for a manual run. The 07:00 stock alert

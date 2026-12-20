@@ -255,6 +255,21 @@ async def _catchup(now: datetime) -> list[tuple[uuid.UUID, str, str]]:
         return await shop_chain.catchup_plan(session, now=now)
 
 
+def _close_rules_of(shop_id: uuid.UUID, platform: str) -> str:
+    """One inactive shop's close rules; a failure is logged by type and stops no other shop."""
+    try:
+        asyncio.run(
+            shop_chain.run_close_rules(_factory(), shop_id, platform, now=datetime.now(UTC))
+        )
+    except Exception as exc:  # type only: a message can carry client values
+        logger.error(
+            "shop_chain_close_rules_failed",
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
+        return "close_rules_failed"
+    return "close_rules"
+
+
 @celery_app.task(name=CATCHUP_TASK)
 def shop_chain_catchup() -> dict[str, int]:
     """Beat 19:00 UTC (02:00 VN): the nightly catch-up (spec v7 §6.3)."""
@@ -263,8 +278,11 @@ def shop_chain_catchup() -> dict[str, int]:
 
     plan = asyncio.run(_catchup(datetime.now(UTC)))
     counts: dict[str, int] = defaultdict(int)
-    for shop_id, platform, _mode in plan:  # through the lock: never beside a running chain
-        counts[start_or_queue(str(shop_id), platform, [], catchup=True)] += 1
+    for shop_id, platform, mode in plan:
+        if mode == shop_chain.MODE_CLOSE_RULES:  # an inactive shop: the close rules only
+            counts[_close_rules_of(shop_id, platform)] += 1
+            continue
+        counts[start_or_queue(str(shop_id), platform, [], catchup=True)] += 1  # through the lock
     shop_history_extend.delay()
     product_history_fanout.delay()
     logger.info("shop_chain_catchup", extra=dict(counts))
