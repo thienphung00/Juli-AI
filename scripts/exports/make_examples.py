@@ -23,11 +23,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from juli_backend.database import Base
 from juli_backend.database.tenant_context import with_shop_scope
-from juli_backend.domains.exports.services import ke_hoach_xlsx, tong_quan_xlsx
+from juli_backend.domains.exports.services import collect, ke_hoach_xlsx, tong_quan_xlsx
 from juli_backend.domains.exports.services.collect import collect_ke_hoach, collect_tong_quan
 from juli_backend.models.models import Shop
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.models.shopee_plans import PLAN_DRAFT, PLAN_EXECUTED, ShopRecoPlan
+from juli_backend.services.shopee_analytics import channel_split, funnel
+from juli_backend.services.shopee_analytics.queries import Window
 from juli_backend.services.shopee_builder import service as builder
 from juli_backend.services.shopee_builder import specs as sp
 from juli_backend.services.shopee_recommendations import manual, month_plan, plans, service
@@ -92,7 +94,7 @@ async def _seed_plans(session, shop_id: uuid.UUID, end: date, now: datetime) -> 
     await add_sent("cover_image")
 
 
-def _verify(tq_data, kh_data) -> None:
+def _verify(tq_data, kh_data, sources) -> None:
     """The cross-checks the owner asked for, on the real numbers (raises on a mismatch)."""
     now = tq_data.now
     for key, getter in (("gmv", lambda d: d.gmv), ("orders", lambda d: d.orders)):
@@ -101,8 +103,11 @@ def _verify(tq_data, kh_data) -> None:
         field = "total_gmv" if key == "gmv" else "total_orders"
         by_day = [getattr(d, field) or 0 for d in tq_data.days]
         assert abs(sum(by_day) - getter(now)) < 1e-3 * max(1, abs(getter(now))), key
-    # Quảng cáo GMV of the period can sit on Seller Centre's ads overlay (``now.ads_basis``) while
-    # the days hold the order-level split, so organic and ads are checked together, the rest alone
+    # The period's Quảng cáo GMV is on Seller Centre's overlay basis (``now.ads_basis``); a day's
+    # Organic is the traffic-source figure made to add up to the day (``collect.day_channels``:
+    # Quảng cáo gives way when Organic would go negative). So each channel is checked against
+    # the source on its OWN basis (``sources``, read apart in ``_channel_sources``), and the
+    # organic+ads pair against the period as a whole.
     split = ("organic", "ads")
     for ch in tong_quan_xlsx.CHANNELS:
         if ch not in split:
@@ -110,6 +115,7 @@ def _verify(tq_data, kh_data) -> None:
             assert abs(got - (now.channel(ch).gmv or 0)) < 1, ch
     days_split = sum(d.gmv[ch] or 0 for d in tq_data.days for ch in split)
     assert abs(days_split - sum(now.channel(ch).gmv or 0 for ch in split)) < 1, "organic+ads"
+    _verify_channels(tq_data, sources)
     assert abs(sum(d.ads_cost or 0 for d in tq_data.days) - (now.ads_cost or 0)) < 1
     print("profit by day vs period:", sum(d.profit or 0 for d in tq_data.days), now.profit)
 
@@ -127,6 +133,43 @@ def _verify(tq_data, kh_data) -> None:
     for attr in ("goal_gmv", "goal_profit", "baseline_gmv", "baseline_profit"):
         got = sum(getattr(r, attr) or 0 for r in kh_data.days)
         assert abs(got - (getattr(goal, attr) or 0)) < 1, attr
+
+
+async def _channel_sources(session, shop_id: uuid.UUID, tq_data) -> dict:
+    """The channel GMV straight from the funnel rows, on each channel's own basis: the period's
+    raw channel split (Quảng cáo on the overlay basis) and each day's raw split."""
+    window = Window(tq_data.start, tq_data.end)
+    view, rows = await collect._view(session, shop_id, window)
+    period = await channel_split.split_figures(
+        session, shop_id, view, window, None, no_ads=False, allocate=False
+    )
+    days = {}
+    for d in tq_data.days:
+        one = collect._day_scope(rows, d.day, None)
+        by = {
+            r["key"]: r for r in channel_split.split_rows(funnel.base_from_rows(one, str(shop_id)))
+        }
+        days[d.day] = {k: by.get(k, {}).get("gmv") for k in tong_quan_xlsx.CHANNELS}
+    return {"period": {r["key"]: r["gmv"] for r in period["rows"]}, "days": days}
+
+
+def _verify_channels(tq_data, sources) -> None:
+    """Per channel, each against the source on its own basis (raises on a mismatch)."""
+    raw_days, period = sources["days"], sources["period"]
+    for d in tq_data.days:  # a day's channels = the raw split made to add up to the day's GMV
+        want = collect.day_channels(
+            {k: (None if v is None else float(v)) for k, v in raw_days[d.day].items()}, d.total_gmv
+        )
+        for ch in tong_quan_xlsx.CHANNELS:
+            assert (d.gmv[ch] is None) == (want[ch] is None), (d.day, ch)
+            assert d.gmv[ch] is None or abs(d.gmv[ch] - want[ch]) < 1e-6, (d.day, ch)
+    for ch in ("ads", "affiliate"):  # raw days add up to the period on the same (overlay) basis
+        got = sum(raw_days[d.day][ch] or 0 for d in tq_data.days)
+        assert abs(got - (period[ch] or 0)) < 1, ch
+        assert abs((tq_data.now.channel(ch).gmv or 0) - (period[ch] or 0)) < 1, ch
+    now = tq_data.now  # Organic = the period's GMV less the two other channels (partition)
+    rest = (now.gmv or 0) - (period["ads"] or 0) - (period["affiliate"] or 0)
+    assert abs((now.channel("organic").gmv or 0) - rest) < 1, "organic"
 
 
 def _plain(x):
@@ -160,6 +203,7 @@ async def run(out: Path, end: date) -> dict[str, Path]:
             await _seed_plans(session, sid, end, now)
             tq_data = await collect_tong_quan(session, sid, shop_name=name, now=now)
             kh_data = await collect_ke_hoach(session, sid, shop_name=name, now=now)
+            sources = await _channel_sources(session, sid, tq_data)
             both = await month_plan.month_plans(session, sid, now=now)
             rp = await month_plan.range_plan(
                 session, sid, tq_data.start, tq_data.end, scope="running", now=now
@@ -168,7 +212,7 @@ async def run(out: Path, end: date) -> dict[str, Path]:
     for k in ("goal_gmv", "goal_profit"):
         got, want = getattr(tq_data, k), rp[k]
         assert (got is None) == (want is None) and (got is None or abs(got - want) < 1), k
-    _verify(tq_data, kh_data)
+    _verify(tq_data, kh_data, sources)
     paths: dict[str, Path] = {}
     for data, mod, label in (
         (tq_data, tong_quan_xlsx, "tong_quan"),
