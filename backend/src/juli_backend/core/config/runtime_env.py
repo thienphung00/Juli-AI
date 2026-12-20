@@ -69,6 +69,14 @@ CHECKS: tuple[EnvCheck, ...] = (
     EnvCheck(
         "TIKTOK_BUSINESS_APP_SECRET", "info", "TikTok ads connect and the daily ads pull are off"
     ),
+    # SAPI-C1: the three Shopee Open Platform test apps. Info, not required: a missing pair turns
+    # off that app's connect (503), refresh and probe only; the Connector path is unchanged.
+    EnvCheck("SHOPEE_TEST_PARTNER_ID", "info", "Shopee API connect (shop app) is off"),
+    EnvCheck("SHOPEE_TEST_PARTNER_KEY", "info", "Shopee API connect (shop app) is off"),
+    EnvCheck("SHOPEE_TEST_ADS_PARTNER_ID", "info", "Shopee API connect (ads app) is off"),
+    EnvCheck("SHOPEE_TEST_ADS_PARTNER_KEY", "info", "Shopee API connect (ads app) is off"),
+    EnvCheck("SHOPEE_TEST_AMS_PARTNER_ID", "info", "Shopee API connect (affiliate app) is off"),
+    EnvCheck("SHOPEE_TEST_AMS_PARTNER_KEY", "info", "Shopee API connect (affiliate app) is off"),
 )
 
 

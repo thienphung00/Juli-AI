@@ -93,6 +93,7 @@ from juli_backend.models.shopee_connector import (
     ShopeeConnectorState,
     ShopeeConnectorTokenState,
 )
+from juli_backend.models.shopee_credentials import ShopeeCredential
 from juli_backend.models.shopee_fill import ShopeeFillJob
 from juli_backend.models.shopee_metrics import (
     CampaignMetricsDaily,
@@ -259,4 +260,5 @@ _REGISTERED_OUTSIDE_MODELS_PY = (
     TikTokBusinessGrant,
     TikTokAdsLink,
     TikTokAdsCampaign,
+    ShopeeCredential,
 )
