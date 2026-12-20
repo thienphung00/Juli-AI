@@ -58,8 +58,9 @@ def test_module_of_reads_the_v2_path():
 
 
 def test_an_unknown_app_is_refused():
-    with pytest.raises(ShopeeModuleNotOwnedError):
+    with pytest.raises(ShopeeModuleNotOwnedError) as excinfo:
         ensure_app_owns("tiktok", "/api/v2/shop/get_shop_info")
+    assert str(excinfo.value) == "unknown Shopee app 'tiktok'"
 
 
 ENV = {

@@ -59998,7 +59998,15 @@
     "backend/src/juli_backend/core/security/shopee_credential_refresh.py",
     "backend/src/juli_backend/repositories/shopee_credentials.py"
    ],
-   "write_sites": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
    "writer_files": []
   },
   "shopee_fill_jobs": {

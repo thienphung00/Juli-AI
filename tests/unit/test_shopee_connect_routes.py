@@ -15,6 +15,7 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any, cast
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -374,9 +375,14 @@ def test_g_noblock_no_grant_means_no_client():
 
     from juli_backend.integrations.shopee.grants import open_client
 
+    queries: list[object] = []
+
     class NoSession:
-        async def execute(self, *_a, **_k):  # pragma: no cover - must not be reached
-            raise AssertionError
+        async def execute(self, *args, **_k):
+            queries.append(args)
+            raise AssertionError("an unknown app must not query")
 
     # the route-free guard: an unknown app never opens a client (no HTTP, no query)
-    assert asyncio.run(open_client(NoSession(), uuid.uuid4(), "tiktok")) is None  # type: ignore[arg-type]
+    no_session = cast(Any, NoSession())
+    assert asyncio.run(open_client(no_session, uuid.uuid4(), "tiktok")) is None
+    assert queries == []

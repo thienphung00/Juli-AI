@@ -16,6 +16,8 @@ shop calls, evidence/sandbox/summary-2026-12-18.md).
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import re
 
 from juli_backend.integrations.shopee.signing import (
@@ -64,11 +66,15 @@ def test_shop_signature_matches_the_fixed_vector():
 
 
 def test_signature_is_lowercase_hex_sha256():
-    assert re.fullmatch(r"[0-9a-f]{64}", sign(KEY, "anything"))
+    signature = sign(KEY, "anything")
+    assert re.findall(r"[0-9a-f]{64}", signature) == [signature]
+    expected = hmac.new(KEY.encode(), b"anything", hashlib.sha256).hexdigest()
+    assert signature == expected
 
 
 def test_an_empty_partner_key_is_refused():
     import pytest
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as excinfo:
         sign("", "base")
+    assert str(excinfo.value) == "Refusing to sign with an empty partner key"

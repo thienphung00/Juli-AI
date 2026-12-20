@@ -78,7 +78,7 @@ def test_deferred_101_chains_on_159():
 
 
 def test_the_sql_is_literal():
-    assert not F_STRING.search(MIGRATION.read_text("utf-8"))
+    assert F_STRING.findall(MIGRATION.read_text("utf-8")) == []
 
 
 def test_rls_by_shop_and_juli_app_select_insert_update_without_delete():

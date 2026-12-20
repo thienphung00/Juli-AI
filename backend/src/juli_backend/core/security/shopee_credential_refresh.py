@@ -153,7 +153,7 @@ async def refresh_shopee_grant(
         # No transaction is open here: the HTTP call never holds a pooled DB connection.
         try:
             data = await asyncio.to_thread(auth.refresh_access_token, refresh_token, shopee_shop_id)
-        except Exception as exc:  # noqa: BLE001 -- classified by `.needs_reauth`, never re-raised
+        except Exception as exc:  # classified by `.needs_reauth`, never re-raised
             return await _vendor_failure(session, opened, exc)
 
         new_access = data.get("access_token")

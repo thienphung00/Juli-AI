@@ -82,10 +82,12 @@ def test_exchange_code_with_a_main_account():
 
 def test_exchange_code_needs_exactly_one_of_shop_or_main_account():
     auth, _ = _auth(lambda r: httpx.Response(200, json={}))
-    with pytest.raises(ValueError):
+    expected = "exchange_code needs exactly one of shop_id or main_account_id"
+    with pytest.raises(ValueError) as neither:
         auth.exchange_code("C")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as both:
         auth.exchange_code("C", shop_id=1, main_account_id=2)
+    assert str(neither.value) == str(both.value) == expected
 
 
 def test_refresh_posts_the_refresh_token_for_the_shop():
@@ -119,7 +121,8 @@ def test_a_transport_failure_is_transient():
     auth, _ = _auth(_boom)
     with pytest.raises(ShopeeTransportError) as exc:
         auth.refresh_access_token("OLD-REF", 2000002)
-    assert exc.value.transient
+    assert exc.value.transient is True
+    assert (exc.value.error, exc.value.message) == ("transport_error", "ConnectTimeout")
 
 
 def test_authorize_url_has_the_spec_params_on_the_sandbox_host():

@@ -49,7 +49,7 @@ class _RedactShopeeQuery(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         try:
             message = record.getMessage()
-        except Exception:  # noqa: BLE001 -- a malformed record is left as it is
+        except Exception:  # a malformed record is left as it is
             return True
         redacted = _SECRET_QUERY.sub(r"\1***", message)
         if redacted != message:

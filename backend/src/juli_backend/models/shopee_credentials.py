@@ -51,6 +51,11 @@ class ShopeeCredential(Base):
         CheckConstraint(
             "app = 'ams' OR NOT terms_pending", name="ck_shopee_credentials_terms_ams_only"
         ),
+        {
+            # the exact COMMENT migration 159 sets, so autogenerate sees no drift
+            "comment": "grain: one shop x Juli Shopee app (erp/ads/ams) x environment; "
+            "tokens encrypted; never read by credential_refresh_beat"
+        },
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

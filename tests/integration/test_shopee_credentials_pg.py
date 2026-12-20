@@ -224,10 +224,13 @@ async def test_zz_migration_159_downgrades_and_upgrades_again():
     """Rework 4, last in the module: upgrade -> downgrade to 158 -> upgrade head. The downgrade
     drops the table and the enumerator; the second upgrade restores both and juli_app's grant.
     Alembic runs in a thread: its env must not share this test's event loop."""
-    await asyncio.to_thread(_round_trip_159)
+    states = await asyncio.to_thread(_round_trip_159)
+    present, gone = (True, True, True), (False, False, False)
+    assert states == [present, gone, present]
 
 
-def _round_trip_159() -> None:
+def _round_trip_159() -> list[tuple[bool, bool, bool]]:
+    """(table, enumerator, juli_app EXECUTE) after upgrade, downgrade to 158, upgrade again."""
     from juli_backend.core.config.runtime import sync_database_url
 
     cfg = Config(os.path.join(REPO_ROOT, "alembic.ini"))
@@ -236,8 +239,9 @@ def _round_trip_159() -> None:
     )
     cfg.set_main_option("sqlalchemy.url", sync_database_url(database_url()))
     command.upgrade(cfg, "head")
-    assert _schema_state() == (True, True, True)
+    states = [_schema_state()]
     command.downgrade(cfg, "158_b12_tiktok_ads_daily")
-    assert _schema_state() == (False, False, False)
+    states.append(_schema_state())
     command.upgrade(cfg, "head")
-    assert _schema_state() == (True, True, True)
+    states.append(_schema_state())
+    return states

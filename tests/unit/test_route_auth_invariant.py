@@ -195,6 +195,18 @@ ALLOWLISTED_PRODUCT_ROUTES: dict[tuple[str, str], str] = {
         "to a user_id. This route *establishes* the session by exchanging the code, so it "
         "cannot itself require one — the state token is the credential."
     ),
+    ("GET", "/v1/auth/shopee/callback"): (
+        "Shopee OAuth redirect callback (SAPI-C1) — authenticated by a signed OAuth `state` "
+        "(core.security.shopee_oauth.verify_state, signed with that app's partner key), which "
+        "binds the callback to a user_id, shop and app; the shop is re-checked writable. Like "
+        "GET /v1/auth/tiktok/callback it establishes the grant, so the state is the credential; "
+        "every outcome is a 302 to Cài đặt with no query."
+    ),
+    ("GET", "/v1/auth/shopee/deauthorized"): (
+        "Shopee cancel-authorization landing (SAPI-C1) — same signed-state pattern with the "
+        "cancel flow (a connect state cannot revoke); only a state Juli signed for that shop "
+        "and app revokes the grant; every outcome is a 302 to Cài đặt with no query."
+    ),
     ("GET", "/v1/auth/tiktok/business/callback"): (
         "TikTok Business Advertiser OAuth callback — same signed-state-token pattern as "
         "GET /v1/auth/tiktok/callback (TikTokBusinessAdvertiserOAuthService.handle_callback)."
