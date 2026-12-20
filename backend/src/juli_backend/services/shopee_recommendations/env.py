@@ -27,9 +27,9 @@ from juli_backend.services.shopee_profit.fees import FeeSchedule
 from juli_backend.services.shopee_profit.floor import FloorInputs, FloorResult, compute_floor
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
 from juli_backend.services.shopee_profit.order_profit import (
+    LineCosts,
     OrderLine,
     ProfitBreakdown,
-    SkuCost,
     counts_in_sales,
 )
 from juli_backend.services.shopee_profit.shop_profit import ProductProfit
@@ -245,8 +245,9 @@ class RecoEnv:
         return self.view.fees.service_rate
 
     @property
-    def costs(self) -> Mapping[str, SkuCost]:
-        return self.view.costs.by_key
+    def costs(self) -> LineCosts:
+        """The view's costs, per line (G3): a pack-unknown line keeps its assumed cost here too."""
+        return LineCosts(self.view.costs.by_key, self.view.costs.unknown_cost)
 
     def lines_for(self, item_ids: Sequence[str] | None) -> list[OrderLine]:
         """Whole orders (every line) that contain any of ``item_ids`` (None = every order).

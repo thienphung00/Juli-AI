@@ -471,6 +471,31 @@ def _refund_profit(line: OrderLine, cost: SkuCost | None) -> ProfitBreakdown | N
     )
 
 
+def cost_for_line(
+    line: OrderLine, by_key: Mapping[str, SkuCost], unknown: Mapping[str, SkuCost]
+) -> SkuCost | None:
+    """G3 per line (owner 2026-12-20): a pack-unknown line of a key that has its own assumed
+    cost in ``unknown`` takes it; every other line takes its key's cost. The one rule the
+    dashboard (``Costs.line_cost``) and the recommender (``LineCosts``) both read."""
+    if line.pack_unknown and line.sku in unknown:
+        return unknown[line.sku]
+    return by_key.get(line.sku)
+
+
+class LineCosts(dict[str, SkuCost]):
+    """Costs by key plus the pack-unknown lines' own assumed cost, so ``profit_lines`` costs a
+    line exactly as the view does (``cost_for_line``)."""
+
+    def __init__(
+        self, by_key: Mapping[str, SkuCost], unknown: Mapping[str, SkuCost] | None = None
+    ) -> None:
+        super().__init__(by_key)
+        self.unknown: dict[str, SkuCost] = dict(unknown or {})
+
+    def for_line(self, line: OrderLine) -> SkuCost | None:
+        return cost_for_line(line, self, self.unknown)
+
+
 def profit_lines(
     lines: Sequence[OrderLine],
     costs: Mapping[str, SkuCost],
@@ -502,7 +527,7 @@ def profit_lines(
             ln,
             line_profit(
                 ln,
-                costs.get(ln.sku),
+                costs.for_line(ln) if isinstance(costs, LineCosts) else costs.get(ln.sku),
                 schedule=schedule,
                 ads_pool=pools.get(ln.sku),
                 affiliate_rate=affiliate_rate,

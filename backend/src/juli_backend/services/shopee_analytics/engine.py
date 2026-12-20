@@ -57,6 +57,7 @@ from juli_backend.services.shopee_profit.order_profit import (
     ProfitBreakdown,
     PromoKind,
     SkuCost,
+    cost_for_line,
     line_profit,
     status_from_stored,
 )
@@ -390,9 +391,7 @@ class Costs:
 
     def line_cost(self, line: OrderLine) -> SkuCost | None:
         """The cost of ONE order line: a pack-unknown line's assumed cost, else its key's."""
-        if line.pack_unknown and line.sku in self.unknown_cost:
-            return self.unknown_cost[line.sku]
-        return self.by_key.get(line.sku)
+        return cost_for_line(line, self.by_key, self.unknown_cost)
 
 
 def _unit_cost(
