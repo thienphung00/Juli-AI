@@ -100,3 +100,13 @@ modules call `asyncio.run`) -- deliberately not done in P62-B (owner, 2026-10-21
 risky before the cycle reset); see fasttrack/DEBT.md.
 
 `processed_events_retention` (nightly 20:34 UTC): D72.2, see `services/etl/MODULE.md`.
+
+## Old paths (W3 move, ETL-MC-leaf)
+`celery_app`, `agent_broker_guard`, `agent_runtime_boot`, `dispatch_binding`, `reviewer_mark`,
+`tenant_context_wrapper`, `shop_chain` and `tasks/{database,ops_audit_retention,ops_openai_alert,
+privacy_account_purge,reaper,shop_chain}` moved here from `workers/`. The old dotted paths are
+`sys.modules` shims (same module object) until Phase 5, so `celery -A juli_backend.workers.celery_app`,
+string patch targets and Celery task names are unchanged. `workers/tasks/__init__.py` stays the
+registration list and `celery_app.autodiscover_tasks(["juli_backend.workers.tasks"])` is unchanged;
+other modules' task files stay in `workers/tasks` until their own move. Ratchet:
+`tests/unit/test_jobs_move.py`.

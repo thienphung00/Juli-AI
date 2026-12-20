@@ -292,9 +292,9 @@ keywords = ["celery", "beat", "schedule", "lịch chạy", "worker", "cron", "sc
 # diagnosis and content tasks; connector = connector_freshness_alert; tiktok = credential_refresh_beat;
 # forecast = shopee_layer4_rebuild.
 paths = [
-  "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper}.py",
-  "backend/src/juli_backend/workers/{MODULE,README}.md",
-  "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper}.py",
+  "backend/src/juli_backend/jobs/**",
+  "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper}.py{,i}",
+  "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper}.py{,i}",
 ]
 docs = ["backend/src/juli_backend/workers/MODULE.md", "docs/runbooks/"]
 rules = ["R5"]

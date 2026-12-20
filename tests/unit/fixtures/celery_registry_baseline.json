@@ -1,0 +1,203 @@
+{
+ "beat": {
+  "card-change-verification": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 17 1,7,13,19 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.card_change_verification"
+  },
+  "connector-freshness-alert": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 30 3 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.connector_freshness_alert"
+  },
+  "content-analysis-sweep": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 47 * * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.content_analysis_sweep"
+  },
+  "content-runs-poll": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 41 * * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.content_runs_poll"
+  },
+  "credential-refresh-beat": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: */30 * * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.credential_refresh_beat"
+  },
+  "ops-audit-retention": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 31 20 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.ops_audit_retention"
+  },
+  "ops-openai-system-alert": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 19 * * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.ops_openai_system_alert"
+  },
+  "privacy-account-purge": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 13 21 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.privacy_account_purge"
+  },
+  "processed-events-retention": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 34 20 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.processed_events_retention"
+  },
+  "reap-abandoned-workflow-runs": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: */5 * * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.reap_abandoned_workflow_runs"
+  },
+  "sale-calendar-check": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 33 1 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.sale_calendar_check"
+  },
+  "sample-shop-reload": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 30 17 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.sample_shop_reload"
+  },
+  "shop-chain-catchup": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 0 19 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.shop_chain_catchup"
+  },
+  "shop-poll-fanout": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 7,22,37,52 * * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.shop_poll_fanout"
+  },
+  "shopee-ams-terms-probe": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 47 0 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.shopee_ams_terms_probe"
+  },
+  "shopee-credential-refresh": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 11,41 * * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.shopee_credential_refresh"
+  },
+  "shopee-grant-expiry-notice": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 0 1 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.shopee_grant_expiry_notice"
+  },
+  "stock-alert-daily": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 0 0 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.stock_alert_daily"
+  },
+  "tiktok-ads-daily": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 13 23 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.tiktok_ads_daily"
+  },
+  "tiktok-canonical-reconcile": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 39 21 * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.tiktok_canonical_reconcile"
+  },
+  "tiktok-card-retry": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: 14 * * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.tiktok_card_retry"
+  }
+ },
+ "task_routes": {
+  "juli_backend.analyze_content_upload": "{'queue': 'content_analysis'}",
+  "juli_backend.bootstrap_shop": "{'queue': 'ingest_priority'}",
+  "juli_backend.content_analysis_sweep": "{'queue': 'content_analysis'}",
+  "juli_backend.credential_refresh_beat": "{'queue': 'credentials'}",
+  "juli_backend.resume_agent_workflow": "{'queue': 'agent_runs'}",
+  "juli_backend.resume_lever_flow": "{'queue': 'agent_runs'}",
+  "juli_backend.run_agent_workflow": "{'queue': 'agent_runs'}",
+  "juli_backend.shop_history_backfill": "{'queue': 'ingest_backfill'}",
+  "juli_backend.shop_quick_scan": "{'queue': 'ingest_priority'}",
+  "juli_backend.shopee_ams_terms_probe": "{'queue': 'credentials'}",
+  "juli_backend.shopee_credential_refresh": "{'queue': 'credentials'}",
+  "juli_backend.shopee_grant_expiry_notice": "{'queue': 'credentials'}"
+ },
+ "tasks": [
+  "juli_backend.analyze_content_upload",
+  "juli_backend.bootstrap_shop",
+  "juli_backend.build_shop_diagnosis",
+  "juli_backend.businesses_backfill",
+  "juli_backend.capture_run_baseline",
+  "juli_backend.card_change_verification",
+  "juli_backend.card_events_backfill",
+  "juli_backend.card_events_backfill_fanout",
+  "juli_backend.cdp_batch_staggered_reconcile",
+  "juli_backend.connector_freshness_alert",
+  "juli_backend.content_analysis_sweep",
+  "juli_backend.content_runs_poll",
+  "juli_backend.credential_refresh_beat",
+  "juli_backend.daily_impact_reader",
+  "juli_backend.execute_approved_tool",
+  "juli_backend.ingest_rederive",
+  "juli_backend.material_analytics_precompute",
+  "juli_backend.ops_audit_retention",
+  "juli_backend.ops_openai_system_alert",
+  "juli_backend.poll_shop",
+  "juli_backend.privacy_account_purge",
+  "juli_backend.processed_events_retention",
+  "juli_backend.product_history_daily",
+  "juli_backend.product_history_fanout",
+  "juli_backend.product_history_refresh_activity",
+  "juli_backend.product_history_refresh_product",
+  "juli_backend.product_history_replay_webhooks",
+  "juli_backend.reap_abandoned_workflow_runs",
+  "juli_backend.refresh_action_cards",
+  "juli_backend.rescore_shop_cards",
+  "juli_backend.resume_agent_workflow",
+  "juli_backend.resume_lever_flow",
+  "juli_backend.run_agent_workflow",
+  "juli_backend.sale_calendar_check",
+  "juli_backend.sample_shop_reload",
+  "juli_backend.shop_chain_catchup",
+  "juli_backend.shop_chain_step",
+  "juli_backend.shop_history_backfill",
+  "juli_backend.shop_history_extend",
+  "juli_backend.shop_ingested",
+  "juli_backend.shop_poll_fanout",
+  "juli_backend.shop_quick_scan",
+  "juli_backend.shopee_ams_terms_probe",
+  "juli_backend.shopee_credential_refresh",
+  "juli_backend.shopee_daily_cards",
+  "juli_backend.shopee_grant_expiry_notice",
+  "juli_backend.shopee_kpi_daily",
+  "juli_backend.shopee_layer4_rebuild",
+  "juli_backend.shopee_reco_refresh",
+  "juli_backend.stock_alert_daily",
+  "juli_backend.tiktok_ads_backfill",
+  "juli_backend.tiktok_ads_daily",
+  "juli_backend.tiktok_canonical_reconcile",
+  "juli_backend.tiktok_card_lifecycle",
+  "juli_backend.tiktok_card_retry",
+  "juli_backend.tiktok_layer4_rebuild",
+  "juli_backend.tiktok_order_ref_rekey_backfill"
+ ]
+}
