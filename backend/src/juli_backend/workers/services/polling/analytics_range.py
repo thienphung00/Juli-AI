@@ -185,6 +185,9 @@ class AnalyticsRangeResult:
     out_of_range: bool = False
     #: ETL-B17: datasets TikTok refused as out of range in some window while others answered.
     refused_datasets: frozenset[str] = frozenset()
+    #: ETL-B17 C1: the per-product read (A-33) refused this range with its look-back code;
+    #: no window ending on or before this day needs an A-33 call (:func:`a33_needed`).
+    a33_ended_before: date | None = None
     non_daily_rows_dropped: int = 0
     days_with_rows: set[str] = field(default_factory=set)
 
@@ -361,8 +364,14 @@ async def _detail_fan_out(
     deadline: DeadlineLike | None,
     concurrency: int,
     counters: _Counters,
-) -> None:
-    """Fetch one detail per listed item, bounded, and hand each result back."""
+    lookback_probe: bool = False,
+) -> bool:
+    """Fetch one detail per listed item, bounded, and hand each result back.
+
+    ``lookback_probe`` (A-33, ETL-B17 C1): the first item is asked alone; when TikTok
+    refuses it with :data:`LOOKBACK_REFUSAL_CODE` the window is past the endpoint's
+    look-back window for every item, so no other item is called -- each gets the same
+    refusal -- and the function returns True. One call, not one per product."""
     stopped = False
 
     async def worker(item: dict[str, Any]) -> tuple[str, dict[str, Any], Any]:
@@ -407,7 +416,21 @@ async def _detail_fan_out(
         await on_result(item_id, item, response)
 
     eligible = [item for item in listed if isinstance(item, dict) and item.get("id")]
+    if lookback_probe and eligible:
+        first = await worker(eligible[0])
+        _item_id, _item, response = first
+        if is_lookback_refusal(response):
+            logger.info(
+                f"sync_analytics_{kind}_detail_lookback_ended",
+                extra={"shop_id": shop_id, "items": len(eligible)},
+            )
+            for item in eligible:
+                await on_result(str(item["id"]), item, response)
+            return True
+        await handle(first)
+        eligible = eligible[1:]
     await _run_bounded(eligible, worker, handle, concurrency=concurrency)
+    return False
 
 
 async def _list_call(
@@ -468,6 +491,27 @@ def _by_id(
 #: ETL-B13 (D511): A-33 202509 answers one interval per day only when asked for ``1D``.
 PRODUCT_DETAIL_GRANULARITY = "1D"
 
+#: ETL-B17 C1: the code TikTok answers when a date range is older than an analytics
+#: endpoint's look-back window (PLATFORM probe 2026-12-19/20: A-33 202509 refuses everything
+#: older than about 180 days, rolling, with "... must stay within the lookback window
+#: supported by this API version"). For A-33 it means "this read has ended at this date",
+#: for every product of the shop; any other per-product error fails that product alone.
+LOOKBACK_REFUSAL_CODE = 28001022
+
+
+def is_lookback_refusal(error: object) -> bool:
+    """TikTok refused the date range as older than the endpoint's look-back window."""
+    return isinstance(error, TikTokAPIError) and error.code == LOOKBACK_REFUSAL_CODE
+
+
+def a33_needed(window_end: date, a33_ended_before: date | None) -> bool:
+    """Does a window ending on ``window_end`` still need per-product (A-33) calls?
+
+    ``a33_ended_before`` is the start of the newest window A-33 refused with
+    :data:`LOOKBACK_REFUSAL_CODE`; every older window (ending on or before it) is past the
+    look-back window too, so it is read from the product list alone."""
+    return a33_ended_before is None or window_end > a33_ended_before
+
 
 @dataclass
 class _DatasetWindow:
@@ -477,6 +521,8 @@ class _DatasetWindow:
     list_failed: bool = False
     #: The dataset was refused as out of range (history phase only).
     out_of_range: bool = False
+    #: The per-product read (A-33) refused this window with its look-back code (C1).
+    a33_refused: bool = False
 
 
 async def _sku_window(
@@ -570,6 +616,7 @@ async def _product_window(
     concurrency: int,
     counters: _Counters,
     out_of_range_is_end: bool,
+    a33_ended_before: date | None = None,
 ) -> _DatasetWindow:
     """ETL-B13: product traffic for every day of the window.
 
@@ -582,6 +629,11 @@ async def _product_window(
     History phase (``out_of_range_is_end``): a day TikTok refuses as out of range is skipped,
     not a failure, and the window counts as refused for products (the walk then narrows its
     window to the exact limit, as for the window-level reads).
+
+    A-33 look-back (ETL-B17 C1): a window past ``a33_ended_before`` makes no A-33 call; a
+    window A-33 refuses with :data:`LOOKBACK_REFUSAL_CODE` costs one call (the probe) and
+    sets ``a33_refused``. Either way the day's list rows are handed off and the window is
+    complete.
     """
     result = _DatasetWindow()
     days = [day for day, _ in iter_windows(window_start, window_end, 1)]
@@ -658,7 +710,11 @@ async def _product_window(
         if rows:
             await _handoff_analytics_rows(handoff, shop_id, rows)
 
-    await _detail_fan_out(
+    if not a33_needed(window_end, a33_ended_before):
+        for product_id in listed:
+            await on_product(product_id, listed[product_id], None)
+        return result
+    result.a33_refused = await _detail_fan_out(
         list(listed.values()),
         kind="product",
         path_for=analytics_shop_product_performance_path,
@@ -678,6 +734,7 @@ async def _product_window(
         deadline=deadline,
         concurrency=concurrency,
         counters=counters,
+        lookback_probe=out_of_range_is_end,
     )
     return result
 
@@ -715,6 +772,7 @@ async def sync_analytics_range(
     synced_at: int | None = None,
     raise_on_dropped: bool = True,
     skip_datasets: frozenset[str] = frozenset(),
+    a33_ended_before: date | None = None,
 ) -> AnalyticsRangeResult:
     """Fetch SKU, product and shop analytics for ``[start, end_exclusive)``.
 
@@ -728,6 +786,9 @@ async def sync_analytics_range(
     ``out_of_range`` only when every dataset still walked refused it.
     ``skip_datasets`` (``sku`` / ``product`` / ``shop``): datasets whose walk
     already ended at TikTok's limit; they are not called.
+    ``a33_ended_before`` (ETL-B17 C1): the per-product read already ended at TikTok's
+    look-back window; windows past it read products from the list alone
+    (:func:`a33_needed`). A window A-33 refuses moves it (``result.a33_ended_before``).
     """
     pool = concurrency or detail_concurrency()
     stamp = synced_at if synced_at is not None else int(time.time())
@@ -738,6 +799,7 @@ async def sync_analytics_range(
     list_failed = False
     out_of_range = False
     refused_datasets: set[str] = set()
+    a33_floor = a33_ended_before
 
     with _StepRun("analytics", shop_id, backfill=False, handoff_fn=handoff_fn) as step:
         handoff = step.handoff
@@ -791,7 +853,10 @@ async def sync_analytics_range(
                     concurrency=pool,
                     counters=counters,
                     out_of_range_is_end=out_of_range_is_end,
+                    a33_ended_before=a33_floor,
                 )
+                if products_window.a33_refused:
+                    a33_floor = window_start if a33_floor is None else max(a33_floor, window_start)
                 listed_products += products_window.listed
                 list_failed = list_failed or products_window.list_failed
                 if products_window.out_of_range:
@@ -866,6 +931,7 @@ async def sync_analytics_range(
         list_failed=list_failed,
         out_of_range=out_of_range,
         refused_datasets=frozenset(refused_datasets),
+        a33_ended_before=a33_floor,
         non_daily_rows_dropped=counters.non_daily,
         days_with_rows=counters.days,
     )
@@ -883,6 +949,7 @@ async def sync_analytics_range(
             "rate_limited": result.rate_limited,
             "out_of_range": out_of_range,
             "refused_datasets": sorted(refused_datasets),
+            "a33_ended_before": a33_floor.isoformat() if a33_floor else None,
             "non_daily_rows_dropped": result.non_daily_rows_dropped,
             "persisted": outcome.persisted,
         },
@@ -1125,6 +1192,8 @@ class BlocksReread:
     list_calls: int = 0
     detail_calls: int = 0
     rows: int = 0
+    #: ETL-B17 C1: where A-33's look-back window ended (pass it to the next window).
+    a33_ended_before: date | None = None
 
 
 async def reread_product_blocks(
@@ -1142,6 +1211,7 @@ async def reread_product_blocks(
     window_days: int | None = None,
     synced_at: int | None = None,
     history_floor: date | None = None,
+    a33_ended_before: date | None = None,
 ) -> BlocksReread | None:
     """Re-read one window (newest first) of the shop's days back to :func:`blocks_reread_floor`
     so every stored product-day carries the A-34 channel blocks; ``None`` once the walk is done.
@@ -1151,7 +1221,12 @@ async def reread_product_blocks(
     A-33 detail call per product for the window; each day's list row is merged into that day's
     detail row (the interval upsert also merges breakdown keys, so neither wipes the other). A
     product whose detail call fails is handed off not at all and the window is incomplete: the
-    cursor in ``sync_state`` moves only when every call answered."""
+    cursor in ``sync_state`` moves only when every call answered.
+
+    ETL-B17 C1: past A-33's look-back window (TikTok answers :data:`LOOKBACK_REFUSAL_CODE`,
+    about 180 days, rolling) the window is read from the list alone and is COMPLETE: one
+    probe call finds the end (``BlocksReread.a33_ended_before``), and windows past
+    ``a33_ended_before`` make no A-33 call at all."""
     floor = blocks_reread_floor(today, history_floor)
     marker = sync_state.get(BLOCKS_REREAD_STATE_KEY)
     end = date.fromordinal(int(marker)) if marker else today
@@ -1203,11 +1278,18 @@ async def reread_product_blocks(
                 listed.setdefault(pid, {**item, "id": pid})
 
         detail_failed = False
+        a33_refused = False
         if not failed and listed:
             range_ge, range_lt = _window_strings(start, end)
 
             async def on_product(product_id: str, item: dict[str, Any], response: Any) -> None:
                 nonlocal detail_failed, handed
+                if response is None or is_lookback_refusal(response):
+                    # Past A-33's look-back window: the day's list rows are all there is.
+                    rows = [row for _key, row in sorted(lists.get(product_id, {}).items())]
+                    handed += len(rows)
+                    await _handoff_analytics_rows(handoff, shop_id, rows)
+                    return
                 if not isinstance(response, dict):
                     detail_failed = True
                     return
@@ -1227,27 +1309,32 @@ async def reread_product_blocks(
                 handed += len(rows)
                 await _handoff_analytics_rows(handoff, shop_id, rows)
 
-            await _detail_fan_out(
-                list(listed.values()),
-                kind="product",
-                path_for=analytics_shop_product_performance_path,
-                call=_by_id(
-                    resource.get_product_performance,
-                    "product_id",
-                    range_ge,
-                    range_lt,
-                    granularity=PRODUCT_DETAIL_GRANULARITY,
-                ),
-                on_result=on_product,
-                rate_limiter=rate_limiter,
-                app_id=app_id,
-                shop_id=shop_id,
-                sleep=sleep,
-                wait_on_rate_limit=True,
-                deadline=deadline,
-                concurrency=pool,
-                counters=counters,
-            )
+            if not a33_needed(end, a33_ended_before):
+                for product_id in listed:
+                    await on_product(product_id, listed[product_id], None)
+            else:
+                a33_refused = await _detail_fan_out(
+                    list(listed.values()),
+                    kind="product",
+                    path_for=analytics_shop_product_performance_path,
+                    call=_by_id(
+                        resource.get_product_performance,
+                        "product_id",
+                        range_ge,
+                        range_lt,
+                        granularity=PRODUCT_DETAIL_GRANULARITY,
+                    ),
+                    on_result=on_product,
+                    rate_limiter=rate_limiter,
+                    app_id=app_id,
+                    shop_id=shop_id,
+                    sleep=sleep,
+                    wait_on_rate_limit=True,
+                    deadline=deadline,
+                    concurrency=pool,
+                    counters=counters,
+                    lookback_probe=True,
+                )
         step.fetched = step.handoff.offered
         step._report()
 
@@ -1264,6 +1351,7 @@ async def reread_product_blocks(
             "detail_calls": counters.detail_calls,
             "rows": handed,
             "complete": complete,
+            "a33_refused": a33_refused,
         },
     )
     return BlocksReread(
@@ -1274,6 +1362,7 @@ async def reread_product_blocks(
         list_calls=counters.list_calls,
         detail_calls=counters.detail_calls,
         rows=handed,
+        a33_ended_before=start if a33_refused else a33_ended_before,
     )
 
 
@@ -1283,7 +1372,10 @@ __all__ = [
     "AnalyticsRangeResult",
     "BlocksReread",
     "HISTORY_DATASETS",
+    "LOOKBACK_REFUSAL_CODE",
     "PRODUCT_DETAIL_GRANULARITY",
+    "a33_needed",
+    "is_lookback_refusal",
     "blocks_reread_floor",
     "reread_product_blocks",
     "DETAIL_CONCURRENCY_ENV",

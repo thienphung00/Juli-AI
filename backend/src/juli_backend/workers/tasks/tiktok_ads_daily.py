@@ -5,7 +5,8 @@ UTC+7)
     ``services/ingest/tiktok_ads.run_tiktok_ads`` for every shop with an active advertiser grant
     and link: the last 7 report days, upserted into ``campaign_metrics_daily``.
 
-``juli_backend.tiktok_ads_backfill`` (default queue, queued by the advertiser OAuth callback)
+``juli_backend.tiktok_ads_backfill`` (default queue, queued by the advertiser OAuth callback,
+and by the daily task for a shop the old fixed 90-day read stopped at, from its oldest day)
     The same read for one shop and its newly linked advertisers, walked back window by window
     until TikTok refuses an old range or 60 days in a row have no ads (ETL-B17, no fixed
     look-back). When the daily quota stops it, the task queues itself again for after the
@@ -57,8 +58,31 @@ def tiktok_ads_daily_task() -> dict[str, int]:
     from juli_backend.database.database import ensure_worker_session_factory
 
     factory = ensure_worker_session_factory(get_async_database_url())
-    summary = asyncio.run(tiktok_ads.run_tiktok_ads(factory, client_factory=_client_factory()))
-    return _counts(summary)
+    # One event loop for both reads: the worker's pooled engine is bound to the loop.
+    summary, queued = asyncio.run(_daily(factory))
+    counts = _counts(summary)
+    counts["capped_backfills_queued"] = queued
+    return counts
+
+
+async def _daily(factory: Any) -> tuple[tiktok_ads.TikTokAdsRunSummary, int]:
+    summary = await tiktok_ads.run_tiktok_ads(factory, client_factory=_client_factory())
+    queued = await queue_capped_backfills(factory, requeue=tiktok_ads_backfill_task.apply_async)
+    return summary, queued
+
+
+async def queue_capped_backfills(session_factory: Any, *, requeue: Callable[..., Any]) -> int:
+    """ETL-B17 N2: queue the backfill walk, from each shop's oldest stored day, for every shop
+    the old fixed 90-day read stopped at (``tiktok_ads.capped_backfills``)."""
+    due = await tiktok_ads.capped_backfills(session_factory)
+    for item in due:
+        requeue(
+            args=[str(item.shop_id), list(item.advertiser_ids)],
+            kwargs={"before": item.before.isoformat()},
+        )
+    if due:
+        logger.info("tiktok_ads_capped_backfills_queued", extra={"shops": len(due)})
+    return len(due)
 
 
 @celery_app.task(name=TIKTOK_ADS_BACKFILL_TASK)

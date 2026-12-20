@@ -451,6 +451,7 @@ async def _analytics_range(
     out_of_range_is_end: bool = False,
     stage: str = "analytics",
     skip_datasets: frozenset[str] = frozenset(),
+    a33_ended_before: date | None = None,
 ) -> AnalyticsRangeResult:
     return await _within_cycle_budget(
         lambda: sync_analytics_range(
@@ -467,6 +468,7 @@ async def _analytics_range(
             include_per_day_extras=include_per_day_extras,
             out_of_range_is_end=out_of_range_is_end,
             skip_datasets=skip_datasets,
+            a33_ended_before=a33_ended_before,
         ),
         deadline=deadline,
         stage=stage,
@@ -841,17 +843,37 @@ async def _order_history_chunk(
     return _OrderChunk(orders=outcome.fetched)
 
 
-#: ETL-B17: a walk stamped done before this instant (naive UTC, as stored) ended under the
-#: old 180-day cap or without daily product traffic (gap G7). It is reopened once: the walk
-#: goes on from its earliest day, and the channel-block re-read restarts from today so every
-#: stored day gets its 1D product traffic. A walk that ends after it is never reopened.
-HISTORY_UNCAPPED_SINCE = datetime(2026, 12, 19)
+#: The look-back cap the old code stopped every walk at (``max_lookback``, 180 days).
+OLD_MAX_LOOKBACK_DAYS = 180
+
+
+def stopped_at_old_cap(state: ShopIngestionState) -> bool:
+    """Did the OLD code end this walk with reason ``max_lookback`` (ETL-B17 N1)?
+
+    The reason was only logged, so it is read from the stored shape the old stop leaves:
+    done, the earliest day exactly ``OLD_MAX_LOOKBACK_DAYS`` before the day it finished (the
+    old floor, ``today - 180``), and fewer empty days than the empty-day stop. The new code
+    ends only on the empty-day stop (60 empty days) or a refusal at TikTok's own limit, so
+    a reopened walk does not come back here -- unless TikTok itself refuses exactly at
+    ``done - 180``, in which case the next run re-finishes it in one refused chunk."""
+    done_at, earliest = state.history_done_at, state.history_earliest_date
+    if done_at is None or earliest is None:
+        return False
+    return (
+        earliest == done_at.date() - timedelta(days=OLD_MAX_LOOKBACK_DAYS)
+        and state.history_empty_chunks < HISTORY_EMPTY_DAYS_TO_STOP
+    )
 
 
 async def _reopen_capped_history(run: _ShopRun, state: ShopIngestionState) -> bool:
-    done_at = state.history_done_at
-    if done_at is None or done_at >= HISTORY_UNCAPPED_SINCE:
+    """Reopen a walk the old code stopped at its 180-day cap, whenever it finished: the walk
+    goes on from its earliest day, and the channel-block re-read restarts from today so the
+    stored days get their 1D product traffic. Idempotent (the reopened state no longer
+    matches :func:`stopped_at_old_cap`)."""
+    if not stopped_at_old_cap(state):
         return False
+    done_at = state.history_done_at
+    assert done_at is not None
     await run.state_repo.update(
         run.shop_id,
         history_done_at=None,
@@ -956,6 +978,9 @@ async def run_history_chunks(
         orders_refused = False
         #: Datasets whose walk reached TikTok's limit in this run (rediscovered next run).
         ended: set[str] = set()
+        #: ETL-B17 C1: where the per-product read (A-33) hit TikTok's look-back window in
+        #: this run; older chunks read products from the list alone (no A-33 call).
+        a33_ended_before: date | None = None
         try:
             chunks_left = budget_chunks
             # The window length for the next attempt. Halved when TikTok refuses
@@ -983,8 +1008,10 @@ async def run_history_chunks(
                     out_of_range_is_end=True,
                     stage="history",
                     skip_datasets=frozenset(ended),
+                    a33_ended_before=a33_ended_before,
                 )
                 result.detail_calls += analytics.detail_calls
+                a33_ended_before = analytics.a33_ended_before
                 newly_refused = set(analytics.refused_datasets) - ended
                 if analytics.out_of_range or newly_refused:
                     # ETL-B17 (edge 1): out of range is per dataset. A refusal narrows the
@@ -1344,6 +1371,8 @@ async def run_blocks_reread(
         # ETL-B17 A7: the re-read reaches back to the history walk's earliest stored day.
         ingest_state = await run.state_repo.find(shop_id)
         history_floor = ingest_state.history_earliest_date if ingest_state is not None else None
+        # ETL-B17 C1: once A-33 refuses a window (look-back), older windows skip it.
+        a33_ended_before: date | None = None
         for _ in range(max_windows):
             if deadline.remaining() < window_min_seconds:
                 logger.info(
@@ -1365,6 +1394,7 @@ async def run_blocks_reread(
                         deadline=deadline,
                         concurrency=concurrency,
                         history_floor=history_floor,
+                        a33_ended_before=a33_ended_before,
                     ),
                     deadline=deadline,
                     stage="analytics_blocks",
@@ -1377,6 +1407,7 @@ async def run_blocks_reread(
                 break
             if reread is None:
                 break
+            a33_ended_before = reread.a33_ended_before
             if reread.rows:
                 days.update(reread.days)
             if not reread.complete:
@@ -1581,7 +1612,8 @@ __all__ = [
     "history_budget_seconds",
     "history_chunk_days",
     "HISTORY_EMPTY_DAYS_TO_STOP",
-    "HISTORY_UNCAPPED_SINCE",
+    "OLD_MAX_LOOKBACK_DAYS",
+    "stopped_at_old_cap",
     "log_transition",
     "max_stored_analytics_day",
     "BLOCKS_REREAD_BUDGET_SECONDS",

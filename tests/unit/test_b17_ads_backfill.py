@@ -14,7 +14,7 @@ import datetime as dt
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from juli_backend.integrations.tiktok.business import (
     TikTokBusinessAPIError,
@@ -173,3 +173,145 @@ async def test_the_daily_quota_stops_the_walk_and_the_task_resumes_there(factory
     assert queued[0]["args"] == [str(shop.id), [ADV]]
     assert dt.date.fromisoformat(queued[0]["kwargs"]["before"]) > stop
     assert queued[0]["countdown"] >= 60
+
+
+# -- N3: only a refusal of the range ends the walk -----------------------------------------
+
+
+class FailingOld(WalkClient):
+    """Answers the newest window; every older window fails with ``error``."""
+
+    def __init__(self, error: TikTokBusinessAPIError) -> None:
+        super().__init__(first_day=dt.date(2024, 1, 1))
+        self.error = error
+
+    def integrated_report(self, adv, start, end):
+        if self.reports:
+            raise self.error
+        return super().integrated_report(adv, start, end)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        TikTokBusinessAPIError(0, "transport failed"),
+        TikTokBusinessAPIError(50000, "system error"),
+        TikTokBusinessAPIError(51000, "service busy"),
+        TikTokBusinessAPIError(40102, "access token has expired"),
+        TikTokBusinessAPIError(40104, "no permission for this advertiser"),
+    ],
+    ids=["transport", "server-50000", "server-51000", "auth-40102", "auth-40104"],
+)
+async def test_a_transient_or_auth_error_is_not_a_refusal(factory, error):
+    shop = await _linked_shop(factory, store_id=None)
+    client = FailingOld(error)
+
+    with pytest.raises(TikTokBusinessAPIError):
+        await tiktok_ads.backfill_shop(
+            factory, shop.id, client_factory=lambda token: client, today=TODAY
+        )
+    assert await _days(factory, shop.id), "the answered window is kept"
+
+
+async def test_a_rejected_token_on_an_old_window_marks_needs_reauth(factory):
+    shop = await _linked_shop(factory, store_id=None)
+    client = FailingOld(TikTokBusinessTokenInvalidError(40105, "Access token is invalid"))
+
+    with pytest.raises(TikTokBusinessTokenInvalidError):
+        await tiktok_ads.backfill_shop(
+            factory, shop.id, client_factory=lambda token: client, today=TODAY
+        )
+    assert await _grant_status(factory, shop.id) == NEEDS_REAUTH
+
+
+def test_the_refusal_classifier():
+    refusal = tiktok_ads.is_backfill_refusal
+    assert refusal(TikTokBusinessAPIError(40002, "start_date is out of the supported range"))
+    assert refusal(TikTokBusinessAPIError(40001, "invalid parameter"))
+    assert not refusal(TikTokBusinessAPIError(0, "transport"))
+    assert not refusal(TikTokBusinessAPIError(50000, "system error"))
+    assert not refusal(TikTokBusinessAPIError(40100, "too many requests"))
+    assert not refusal(TikTokBusinessAPIError(40102, "access token has expired"))
+    assert not refusal(TikTokBusinessThrottledError(40100, "daily cap"))
+    assert not refusal(TikTokBusinessTokenInvalidError(40105, "Access token is invalid"))
+
+
+# -- N2: advertisers linked before ETL-B17 walk on from their oldest stored day ------------
+
+
+async def _seed_old_backfill(factory, shop, link_day: dt.date) -> dt.date:
+    """What the old fixed 90-day read left: rows from ``link_day - 89`` to ``link_day``."""
+    from sqlalchemy import update
+
+    from juli_backend.models.tiktok_business import TikTokAdsLink
+
+    oldest = link_day - dt.timedelta(days=tiktok_ads.BACKFILL_DAYS - 1)
+    client = WalkClient(first_day=dt.date(2024, 1, 1))
+    await tiktok_ads.run_tiktok_ads(
+        factory,
+        client_factory=lambda token: client,
+        today=link_day,
+        days=tiktok_ads.BACKFILL_DAYS,
+        shop_ids=[shop.id],
+    )
+    async with factory() as session:
+        await session.execute(
+            update(TikTokAdsLink)
+            .where(TikTokAdsLink.shop_id == shop.id)
+            .values(linked_at=dt.datetime.combine(link_day, dt.time(3, 0)))
+        )
+        await session.commit()
+    return oldest
+
+
+async def test_a_shop_the_old_90_day_read_capped_is_walked_on_from_its_oldest_day(factory):
+    from juli_backend.workers.tasks import tiktok_ads_daily as tasks
+
+    shop = await _linked_shop(factory, store_id=None)
+    link_day = TODAY - dt.timedelta(days=40)
+    oldest = await _seed_old_backfill(factory, shop, link_day)
+
+    due = await tiktok_ads.capped_backfills(factory)
+
+    assert [(d.shop_id, d.before) for d in due] == [(shop.id, oldest)]
+    assert due[0].advertiser_ids == [ADV]
+
+    queued: list[dict[str, Any]] = []
+
+    def requeue(**kwargs: Any) -> None:
+        queued.append(kwargs)
+
+    assert await tasks.queue_capped_backfills(factory, requeue=requeue) == 1
+    assert queued[0]["args"] == [str(shop.id), [ADV]]
+    assert queued[0]["kwargs"] == {"before": oldest.isoformat()}
+
+    limit = oldest - dt.timedelta(days=50)
+    client = WalkClient(first_day=dt.date(2024, 1, 1), refuse_before=limit)
+    out = await tasks.run_backfill(
+        factory,
+        str(shop.id),
+        [ADV],
+        before=oldest.isoformat(),
+        client_factory=lambda token: client,
+        requeue=requeue,
+    )
+    assert out["reason"] == "out_of_range"
+    assert (await _days(factory, shop.id))[0] < oldest, "the walk went past the old cap"
+    assert all(start < oldest for start, _ in client.reports), "no day is read twice"
+    assert await tiktok_ads.capped_backfills(factory) == [], "it is due once"
+
+
+async def test_a_shop_whose_ads_start_after_the_old_cap_is_not_due(factory):
+    shop = await _linked_shop(factory, store_id=None)
+    link_day = TODAY - dt.timedelta(days=40)
+    await _seed_old_backfill(factory, shop, link_day)
+    async with factory() as session:
+        await session.execute(
+            delete(CampaignMetricsDaily).where(
+                CampaignMetricsDaily.shop_id == shop.id,
+                CampaignMetricsDaily.day < link_day - dt.timedelta(days=30),
+            )
+        )
+        await session.commit()
+
+    assert await tiktok_ads.capped_backfills(factory) == []

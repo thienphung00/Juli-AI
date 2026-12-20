@@ -509,12 +509,21 @@ class BackfillResult:
     throttled_until: dt.datetime | None = None
 
 
-def _is_refusal(exc: TikTokBusinessAPIError) -> bool:
-    """A refusal of the requested range: a Business API answer with an error code that is not
-    the throttle, not a rejected token and not a transport failure (code 0)."""
-    return not isinstance(
-        exc, (TikTokBusinessThrottledError, TikTokBusinessTokenInvalidError)
-    ) and bool(exc.code)
+#: Business API codes that are never a refusal of the range (ETL-B17 N3): the 401xx family is
+#: rate limit, auth and permission (40100 throttle, 40102 expired token, 40104 no permission,
+#: 40105 invalid token); 5xxxx is a failure on TikTok's side; 0 is a transport failure.
+_AUTH_OR_LIMIT_CODES = range(40100, 40200)
+_CLIENT_ERROR_CODES = range(40000, 50000)
+
+
+def is_backfill_refusal(exc: TikTokBusinessAPIError) -> bool:
+    """TikTok refused the requested range itself: a 4xxxx client error that is not the rate
+    limit, auth or permission family. Anything else (transport, a 5xxxx server failure, an
+    unknown code, a rejected or expired token, the throttle) is raised, never read as "no data
+    this far back", the same rule as the shop side's ``_is_out_of_range``."""
+    if isinstance(exc, (TikTokBusinessThrottledError, TikTokBusinessTokenInvalidError)):
+        return False
+    return exc.code in _CLIENT_ERROR_CODES and exc.code not in _AUTH_OR_LIMIT_CODES
 
 
 async def backfill_shop(
@@ -563,7 +572,7 @@ async def backfill_shop(
             result.throttled_until = exc.retry_at
             break
         except TikTokBusinessAPIError as exc:
-            if first or not _is_refusal(exc):
+            if first or not is_backfill_refusal(exc):
                 raise
             result.reason = "out_of_range"
             logger.info(
@@ -594,6 +603,59 @@ async def backfill_shop(
         },
     )
     return result
+
+
+@dataclass(frozen=True)
+class CappedBackfill:
+    """A shop whose ads the old fixed 90-day read stopped at (ETL-B17 N2): walk on from
+    ``before`` (its oldest stored day) for ``advertiser_ids``."""
+
+    shop_id: uuid.UUID
+    advertiser_ids: list[str]
+    before: dt.date
+
+
+def old_backfill_cap(linked_at: dt.datetime) -> dt.date:
+    """The first day the old fixed read of ``BACKFILL_DAYS`` stored for a link made then."""
+    return linked_at.date() - dt.timedelta(days=BACKFILL_DAYS - 1)
+
+
+async def capped_backfills(session_factory: SessionFactory) -> list[CappedBackfill]:
+    """Shops linked under the old fixed 90-day read whose ads were never walked further back.
+
+    No stop reason was stored, so the shape decides: the shop's oldest stored TikTok ads day
+    is the old read's first day (``old_backfill_cap`` of its earliest active link, one day of
+    slack for the report time zone). Such a walk resumes from that day; once it stores an
+    older day the shop is no longer due. A shop whose stored ads start later had no spend at
+    the cap and is not due."""
+    due: list[CappedBackfill] = []
+    for shop_id in await tiktok_shop_ids(session_factory):
+        async with session_factory() as session, with_shop_scope(session, shop_id):
+            grant = await TikTokBusinessGrantRepo(session).active(shop_id, "advertiser")
+            links = await TikTokAdsLinkRepo(session).active(shop_id)
+            if grant is None or not links:
+                continue
+            oldest = (
+                await session.execute(
+                    select(func.min(CampaignMetricsDaily.day)).where(
+                        CampaignMetricsDaily.shop_id == shop_id,
+                        CampaignMetricsDaily.source == SOURCE_API,
+                        CampaignMetricsDaily.platform == PLATFORM_TIKTOK,
+                    )
+                )
+            ).scalar_one_or_none()
+        if oldest is None:
+            continue
+        cap = min(old_backfill_cap(link.linked_at) for link in links)
+        if abs((oldest - cap).days) <= 1:
+            due.append(
+                CappedBackfill(
+                    shop_id=shop_id,
+                    advertiser_ids=sorted(link.advertiser_id for link in links),
+                    before=oldest,
+                )
+            )
+    return due
 
 
 async def mark_needs_reauth(

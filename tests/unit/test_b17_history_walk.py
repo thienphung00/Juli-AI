@@ -244,10 +244,14 @@ async def test_the_block_re_read_walks_past_90_days_to_the_history_floor(session
     assert sum(len(w.days) for w in windows) == 120
 
 
-# -- shops whose walk ended under the old cap are reopened once ------------------------------
+# -- shops whose walk ended at the old 180-day cap are reopened once (N1) ---------------------
+#
+# The old code stopped a walk with reason ``max_lookback`` exactly at ``today - 180`` (its
+# floor) and logged the reason only; the stored shape of such a stop is: done, earliest day ==
+# done day - 180, fewer than 60 empty days. The new code never produces that stop.
 
 
-async def _finish_walk_at(session, shop, done_at):
+async def _finish_walk(session, shop, *, done_at, earliest, empty):
     from sqlalchemy import update
 
     from juli_backend.models.ingestion import ShopIngestionState
@@ -256,7 +260,7 @@ async def _finish_walk_at(session, shop, done_at):
     await session.execute(
         update(ShopIngestionState)
         .where(ShopIngestionState.shop_id == shop.id)
-        .values(history_done_at=done_at, history_empty_chunks=60)
+        .values(history_done_at=done_at, history_earliest_date=earliest, history_empty_chunks=empty)
     )
     await TikTokSyncStateRepo(session).save(
         shop.id,
@@ -273,14 +277,21 @@ async def _reread_cursor(session, shop):
     )
 
 
-@pytest.mark.asyncio
-async def test_a_walk_done_under_the_old_cap_is_reopened_and_its_re_read_restarts(session):
+def _capped_stop(done_on):
     from datetime import datetime
 
+    done_at = datetime(done_on.year, done_on.month, done_on.day, 19, 43)
+    return done_at, done_on - timedelta(days=180)
+
+
+@pytest.mark.asyncio
+async def test_a_walk_stopped_at_the_old_cap_is_reopened_whenever_it_finished(session):
+    """Including a walk the old code finished AFTER 2026-12-19 but before the deploy."""
     shop = await _make_shop(session, label="b17reopen")
-    analytics = FakeAnalyticsResource(prefix="b17o", earliest_data=LATEST - timedelta(days=200))
+    analytics = FakeAnalyticsResource(prefix="b17o", earliest_data=LATEST - timedelta(days=400))
     await _fast(session, shop, analytics, score_fn=_count_score)
-    await _finish_walk_at(session, shop, datetime(2026, 11, 2, 3, 0))
+    done_at, earliest = _capped_stop(date(2026, 12, 21))
+    await _finish_walk(session, shop, done_at=done_at, earliest=earliest, empty=0)
 
     result = await _history(session, shop, analytics, max_chunks=1)
 
@@ -291,17 +302,30 @@ async def test_a_walk_done_under_the_old_cap_is_reopened_and_its_re_read_restart
 
 
 @pytest.mark.asyncio
-async def test_a_walk_done_after_the_uncap_is_left_alone(session):
+async def test_a_walk_that_ended_on_no_data_or_a_refusal_is_left_alone(session):
     shop = await _make_shop(session, label="b17keep")
     analytics = FakeAnalyticsResource(prefix="b17k", earliest_data=LATEST - timedelta(days=200))
     await _fast(session, shop, analytics, score_fn=_count_score)
-    after = ingestion_module.HISTORY_UNCAPPED_SINCE + timedelta(hours=1)
-    await _finish_walk_at(session, shop, after)
+    done_at, capped = _capped_stop(date(2026, 11, 2))
+    cases = (
+        (capped, ingestion_module.HISTORY_EMPTY_DAYS_TO_STOP),  # the 60-empty-day stop
+        (capped + timedelta(days=7), 0),  # a refusal short of the old floor
+    )
+    for earliest, empty in cases:
+        await _finish_walk(session, shop, done_at=done_at, earliest=earliest, empty=empty)
 
-    result = await _history(session, shop, analytics, max_chunks=1)
+        result = await _history(session, shop, analytics, max_chunks=1)
 
-    assert (result.done, result.reason) == (True, "already_done")
-    assert await _reread_cursor(session, shop) == (LATEST - timedelta(days=90)).toordinal()
+        assert (result.done, result.reason) == (True, "already_done")
+        assert await _reread_cursor(session, shop) == (LATEST - timedelta(days=90)).toordinal()
+
+
+def test_the_reopen_runs_once():
+    """After a reopen the walk ends under the new rules, which never leave the old stop's
+    shape behind with fewer than 60 empty days at exactly done - 180 unless TikTok itself
+    refuses there; the date-keyed constant is gone."""
+    assert not hasattr(ingestion_module, "HISTORY_UNCAPPED_SINCE")
+    assert ingestion_module.OLD_MAX_LOOKBACK_DAYS == 180
 
 
 def test_the_lookback_refusal_tiktok_sends_ends_a_dataset_walk():
