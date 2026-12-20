@@ -499,9 +499,31 @@ PRODUCT_DETAIL_GRANULARITY = "1D"
 LOOKBACK_REFUSAL_CODE = 28001022
 
 
+#: R2-2: 28001022 is TikTok's generic "Invalid Parameter" code. It is read as A-33's look-back
+#: end only for a window starting more than this many days ago (the probed limit is about
+#: 180) whose message names the look-back window; any other 28001022 is a product error.
+A33_LOOKBACK_MIN_AGE_DAYS = 150
+
+
 def is_lookback_refusal(error: object) -> bool:
-    """TikTok refused the date range as older than the endpoint's look-back window."""
-    return isinstance(error, TikTokAPIError) and error.code == LOOKBACK_REFUSAL_CODE
+    """TikTok refused the date range as older than the endpoint's look-back window: the code
+    AND a message naming the look-back window (``lookback``, any case)."""
+    return (
+        isinstance(error, TikTokAPIError)
+        and error.code == LOOKBACK_REFUSAL_CODE
+        and "lookback" in str(getattr(error, "message", "") or "").lower()
+    )
+
+
+def a33_window_is_old(window_start: date, today: date) -> bool:
+    """Is the window old enough that a look-back refusal can be A-33's end (R2-2)?"""
+    return window_start < today - timedelta(days=A33_LOOKBACK_MIN_AGE_DAYS)
+
+
+def is_a33_lookback_end(error: object, *, window_start: date, today: date) -> bool:
+    """A look-back refusal of an old window: A-33 ended at this date for every product.
+    A recent window's 28001022 is never read as the end, whatever its message says."""
+    return a33_window_is_old(window_start, today) and is_lookback_refusal(error)
 
 
 def a33_needed(window_end: date, a33_ended_before: date | None) -> bool:
@@ -617,6 +639,7 @@ async def _product_window(
     counters: _Counters,
     out_of_range_is_end: bool,
     a33_ended_before: date | None = None,
+    today: date | None = None,
 ) -> _DatasetWindow:
     """ETL-B13: product traffic for every day of the window.
 
@@ -734,7 +757,8 @@ async def _product_window(
         deadline=deadline,
         concurrency=concurrency,
         counters=counters,
-        lookback_probe=out_of_range_is_end,
+        lookback_probe=out_of_range_is_end
+        and a33_window_is_old(window_start, today or utc_today()),
     )
     return result
 
@@ -773,6 +797,7 @@ async def sync_analytics_range(
     raise_on_dropped: bool = True,
     skip_datasets: frozenset[str] = frozenset(),
     a33_ended_before: date | None = None,
+    today: date | None = None,
 ) -> AnalyticsRangeResult:
     """Fetch SKU, product and shop analytics for ``[start, end_exclusive)``.
 
@@ -854,6 +879,7 @@ async def sync_analytics_range(
                     counters=counters,
                     out_of_range_is_end=out_of_range_is_end,
                     a33_ended_before=a33_floor,
+                    today=today,
                 )
                 if products_window.a33_refused:
                     a33_floor = window_start if a33_floor is None else max(a33_floor, window_start)
@@ -1301,12 +1327,14 @@ async def reread_product_blocks(
 
         detail_failed = False
         a33_refused = False
+        # R2-2: only an old window may read a look-back refusal as A-33's end.
+        old_window = a33_window_is_old(start, today)
         if not failed and listed:
             range_ge, range_lt = _window_strings(start, end)
 
             async def on_product(product_id: str, item: dict[str, Any], response: Any) -> None:
                 nonlocal detail_failed, handed
-                if response is None or is_lookback_refusal(response):
+                if response is None or (old_window and is_lookback_refusal(response)):
                     # Past A-33's look-back window: the day's list rows are all there is.
                     rows = [row for _key, row in sorted(lists.get(product_id, {}).items())]
                     handed += len(rows)
@@ -1355,7 +1383,7 @@ async def reread_product_blocks(
                     deadline=deadline,
                     concurrency=pool,
                     counters=counters,
-                    lookback_probe=True,
+                    lookback_probe=old_window,
                 )
         step.fetched = step.handoff.offered
         step._report()
@@ -1397,7 +1425,10 @@ __all__ = [
     "AnalyticsRangeResult",
     "BlocksReread",
     "HISTORY_DATASETS",
+    "A33_LOOKBACK_MIN_AGE_DAYS",
     "LOOKBACK_REFUSAL_CODE",
+    "a33_window_is_old",
+    "is_a33_lookback_end",
     "PRODUCT_DETAIL_GRANULARITY",
     "a33_needed",
     "is_lookback_refusal",

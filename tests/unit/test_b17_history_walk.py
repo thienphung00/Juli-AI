@@ -320,6 +320,41 @@ async def test_a_walk_that_ended_on_no_data_or_a_refusal_is_left_alone(session):
         assert await _reread_cursor(session, shop) == (LATEST - timedelta(days=90)).toordinal()
 
 
+@pytest.mark.parametrize("refused_days_past_the_old_floor", [20, 0], ids=["further", "at-once"])
+@pytest.mark.asyncio
+async def test_a_reopened_walk_that_finishes_at_the_refusal_is_not_reopened_again(
+    session, refused_days_past_the_old_floor
+):
+    """R2-6: reopen -> the walk finishes again where TikTok refuses -> the next run leaves it
+    alone (``already_done``), its done stamp and re-read cursor untouched."""
+    from datetime import datetime
+
+    shop = await _make_shop(session, label=f"b17once{refused_days_past_the_old_floor}")
+    done_at = datetime(2026, 7, 15, 19, 43)  # the old code finished the day before NOW
+    old_floor = done_at.date() - timedelta(days=180)
+    analytics = FakeAnalyticsResource(
+        prefix=f"b17r{refused_days_past_the_old_floor}",
+        earliest_data=LATEST - timedelta(days=400),
+        out_of_range_before=old_floor - timedelta(days=refused_days_past_the_old_floor),
+    )
+    await _fast(session, shop, analytics, score_fn=_count_score)
+    await _finish_walk(session, shop, done_at=done_at, earliest=old_floor, empty=0)
+
+    first = await _history(session, shop, analytics, max_chunks=20)
+
+    assert (first.done, first.reason) == (True, "out_of_range"), "reopened, finished again"
+    state = await _state(session, shop.id)
+    assert state.history_done_at is not None and state.history_done_at != done_at
+    assert not ingestion_module.stopped_at_old_cap(state)
+    stamp, cursor = state.history_done_at, await _reread_cursor(session, shop)
+
+    second = await _history(session, shop, analytics, max_chunks=20)
+
+    assert (second.done, second.reason) == (True, "already_done"), "not reopened again"
+    assert (await _state(session, shop.id)).history_done_at == stamp
+    assert await _reread_cursor(session, shop) == cursor
+
+
 def test_the_reopen_runs_once():
     """After a reopen the walk ends under the new rules, which never leave the old stop's
     shape behind with fewer than 60 empty days at exactly done - 180 unless TikTok itself

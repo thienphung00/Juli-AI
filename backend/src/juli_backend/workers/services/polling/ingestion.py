@@ -454,6 +454,7 @@ async def _analytics_range(
     stage: str = "analytics",
     skip_datasets: frozenset[str] = frozenset(),
     a33_ended_before: date | None = None,
+    today: date | None = None,
 ) -> AnalyticsRangeResult:
     return await _within_cycle_budget(
         lambda: sync_analytics_range(
@@ -471,6 +472,7 @@ async def _analytics_range(
             out_of_range_is_end=out_of_range_is_end,
             skip_datasets=skip_datasets,
             a33_ended_before=a33_ended_before,
+            today=today,
         ),
         deadline=deadline,
         stage=stage,
@@ -1011,6 +1013,7 @@ async def run_history_chunks(
                     stage="history",
                     skip_datasets=frozenset(ended),
                     a33_ended_before=a33_ended_before,
+                    today=today,
                 )
                 result.detail_calls += analytics.detail_calls
                 a33_ended_before = analytics.a33_ended_before
