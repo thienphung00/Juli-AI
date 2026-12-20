@@ -14,15 +14,17 @@ SPEC §3.1–3.3 and §3.7. Three entrypoints, one per Celery task in
 ``run_history_chunks``
     Low-priority queue, after the fast phase. Walks analytics backwards in
     ``SHOP_HISTORY_CHUNK_DAYS`` chunks from the earliest date already stored,
-    until TikTok returns no data (``SHOP_HISTORY_EMPTY_CHUNKS_TO_STOP``
-    consecutive empty chunks), refuses the range as out of bounds, or
-    ``SHOP_HISTORY_MAX_LOOKBACK_DAYS`` (180, fast track P17 / D25.12) is
-    reached. The earliest date reached is persisted after every chunk, so a
+    with NO look-back cap (ETL-B17, D500: full history), until TikTok refuses
+    the range as out of bounds for every dataset, or returns no data for
+    ``HISTORY_EMPTY_DAYS_TO_STOP`` (60) days in a row. Product traffic is read
+    one day at a time inside each chunk (ETL-B13), and each chunk also reads the
+    orders created in it, older than the connect read (ETL-B17). The earliest
+    date reached is persisted after every chunk, so a
     re-run resumes where the last one stopped and never refetches a completed
     chunk. A chunk whose calls were rate-limited is not recorded and is retried.
     P17: right after connect the chain stops at ``SHOP_HISTORY_CONNECT_DAYS``
     (60) days (``stop_at_days``); the nightly ``shop-history-extend`` beat then
-    reads a few small chunks a night (``nightly``) up to the look-back.
+    reads a few small chunks a night (``nightly``) until the walk ends.
 
 ``run_shop_cycle``
     The scheduled cycle, once per shop per fan-out (every 15 minutes, kept for
@@ -83,6 +85,7 @@ from juli_backend.integrations.tiktok import (
     ProductionReadClientFactory,
     ProductionReadResources,
     RateLimiter,
+    TikTokAPIError,
     TikTokCapability,
 )
 from juli_backend.models.ingestion import (
@@ -104,10 +107,12 @@ from juli_backend.services.ingest import (
     CanonicalApplyResult,
     RefetchQueue,
     TikTokCanonicalSync,
+    connect_read_start,
+    history_order_window,
     record_touched_days,
 )
 from juli_backend.services.ingest_dispatch import HandoffFn
-from juli_backend.services.onboarding import history_days_available, max_lookback_days
+from juli_backend.services.onboarding import history_days_available
 from juli_backend.services.order_costs import OrderCostsResult, sync_order_costs
 from juli_backend.services.tiktok import (
     backfill_shop_cipher,
@@ -115,9 +120,14 @@ from juli_backend.services.tiktok import (
     list_authorized_shops,
 )
 from juli_backend.workers.services.polling.analytics_range import (
+    BLOCKS_REREAD_STATE_KEY,
+    HISTORY_DATASETS,
     AnalyticsRangeResult,
+    is_out_of_range,
+    load_a33_end,
     probe_latest_available_date,
     reread_product_blocks,
+    store_a33_end,
     sync_analytics_range,
     utc_today,
 )
@@ -140,7 +150,11 @@ from juli_backend.workers.services.polling.orchestrate import (
     canonical_sync_for,
     finish_canonical,
 )
-from juli_backend.workers.services.polling.sync import PollStepDroppedRowsError, SyncOutcome
+from juli_backend.workers.services.polling.sync import (
+    PollStepDroppedRowsError,
+    SyncOutcome,
+    sync_orders,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -148,8 +162,6 @@ logger = logging.getLogger(__name__)
 
 FAST_DAYS_ENV = "SHOP_BOOTSTRAP_FAST_DAYS"
 HISTORY_CHUNK_DAYS_ENV = "SHOP_HISTORY_CHUNK_DAYS"
-HISTORY_MAX_LOOKBACK_DAYS_ENV = "SHOP_HISTORY_MAX_LOOKBACK_DAYS"
-HISTORY_EMPTY_CHUNKS_TO_STOP_ENV = "SHOP_HISTORY_EMPTY_CHUNKS_TO_STOP"
 HISTORY_CHUNKS_PER_TASK_ENV = "SHOP_HISTORY_CHUNKS_PER_TASK"
 BOOTSTRAP_BUDGET_SECONDS_ENV = "SHOP_BOOTSTRAP_BUDGET_SECONDS"
 HISTORY_BUDGET_SECONDS_ENV = "SHOP_HISTORY_BUDGET_SECONDS"
@@ -220,13 +232,10 @@ def history_chunk_days() -> int:
     return _env_int(HISTORY_CHUNK_DAYS_ENV, 30)
 
 
-def history_max_lookback_days() -> int:
-    """D25.12: 180 days (was 1095); see ``services.onboarding.history``."""
-    return max_lookback_days()
-
-
-def history_empty_chunks_to_stop() -> int:
-    return _env_int(HISTORY_EMPTY_CHUNKS_TO_STOP_ENV, 2)
+#: ETL-B17: the walk ends after this many days in a row on which TikTok had nothing for the
+#: shop (no product, no SKU, no shop activity). Counted in DAYS, not calls or chunks, so a
+#: narrowed window or a quiet weekend never ends it early: two 30-day chunks, as before.
+HISTORY_EMPTY_DAYS_TO_STOP = 60
 
 
 def _connect_days() -> int:
@@ -443,6 +452,9 @@ async def _analytics_range(
     include_per_day_extras: bool = False,
     out_of_range_is_end: bool = False,
     stage: str = "analytics",
+    skip_datasets: frozenset[str] = frozenset(),
+    a33_ended_before: date | None = None,
+    today: date | None = None,
 ) -> AnalyticsRangeResult:
     return await _within_cycle_budget(
         lambda: sync_analytics_range(
@@ -458,6 +470,9 @@ async def _analytics_range(
             concurrency=concurrency,
             include_per_day_extras=include_per_day_extras,
             out_of_range_is_end=out_of_range_is_end,
+            skip_datasets=skip_datasets,
+            a33_ended_before=a33_ended_before,
+            today=today,
         ),
         deadline=deadline,
         stage=stage,
@@ -765,6 +780,129 @@ class HistoryResult:
     detail_calls: int = 0
 
 
+class _CreateTimeWindowOrders:
+    """The order resource pinned to one ``create_time`` window (ETL-B17 A5).
+
+    ``sync_orders`` -- the poll's own order step: raw landing, line items, canonical rows in
+    the same job -- reads through it, so the history walk adds older orders by exactly the
+    path every other order takes. The step's own filter (``update_time`` watermark or the
+    connect window) is ignored; the step runs on a throwaway sync state, so the poll's
+    watermark never moves. A vendor error is kept for the caller to classify.
+    """
+
+    def __init__(self, orders: Any, *, create_time_ge: int, create_time_lt: int) -> None:
+        self._orders = orders
+        self._ge = create_time_ge
+        self._lt = create_time_lt
+        self.error: TikTokAPIError | None = None
+
+    def search_all(self, **_step_filter: Any) -> Any:
+        try:
+            return self._orders.search_all(create_time_from=self._ge, create_time_to=self._lt)
+        except TikTokAPIError as exc:
+            self.error = exc
+            raise
+
+
+@dataclass
+class _OrderChunk:
+    orders: int = 0
+    #: TikTok refused this window as out of range: older order reads stop for this run.
+    refused: bool = False
+    #: Rate-limited or a non-refusal error: the chunk is read again.
+    incomplete: bool = False
+
+
+async def _order_history_chunk(
+    run: _ShopRun,
+    *,
+    rate_limiter: RateLimiter,
+    handoff_fn: HandoffFn,
+    start: date,
+    end: date,
+    cutoff: datetime,
+) -> _OrderChunk:
+    """ETL-B17 A5: the orders CREATED in one history chunk, older than the connect read."""
+    window = history_order_window(start, end, cutoff=cutoff)
+    if window is None:
+        return _OrderChunk()
+    pinned = _CreateTimeWindowOrders(
+        run.resources.orders, create_time_ge=window[0], create_time_lt=window[1]
+    )
+    outcome = await sync_orders(
+        resource=pinned,
+        rate_limiter=rate_limiter,
+        handoff_fn=handoff_fn,
+        app_id=run.app_id,
+        shop_id=run.shop_key,
+        sync_state={},
+        canonical=run.canonical,
+    )
+    if pinned.error is not None:
+        if is_out_of_range(pinned.error):
+            return _OrderChunk(refused=True)
+        return _OrderChunk(incomplete=True)
+    if outcome.skipped or outcome.error is not None:
+        return _OrderChunk(incomplete=True)
+    return _OrderChunk(orders=outcome.fetched)
+
+
+#: The look-back cap the old code stopped every walk at (``max_lookback``, 180 days).
+OLD_MAX_LOOKBACK_DAYS = 180
+
+
+def stopped_at_old_cap(state: ShopIngestionState) -> bool:
+    """Did the OLD code end this walk with reason ``max_lookback`` (ETL-B17 N1)?
+
+    The reason was only logged, so it is read from the stored shape the old stop leaves:
+    done, the earliest day exactly ``OLD_MAX_LOOKBACK_DAYS`` before the day it finished (the
+    old floor, ``today - 180``), and fewer empty days than the empty-day stop. The new code
+    ends only on the empty-day stop (60 empty days) or a refusal at TikTok's own limit, so
+    a reopened walk does not come back here -- unless TikTok itself refuses exactly at
+    ``done - 180``, in which case the next run re-finishes it in one refused chunk."""
+    done_at, earliest = state.history_done_at, state.history_earliest_date
+    if done_at is None or earliest is None:
+        return False
+    return (
+        earliest == done_at.date() - timedelta(days=OLD_MAX_LOOKBACK_DAYS)
+        and state.history_empty_chunks < HISTORY_EMPTY_DAYS_TO_STOP
+    )
+
+
+async def _reopen_capped_history(run: _ShopRun, state: ShopIngestionState) -> bool:
+    """Reopen a walk the old code stopped at its 180-day cap, whenever it finished: the walk
+    goes on from its earliest day, and the channel-block re-read restarts from today so the
+    stored days get their 1D product traffic. Idempotent (the reopened state no longer
+    matches :func:`stopped_at_old_cap`)."""
+    if not stopped_at_old_cap(state):
+        return False
+    done_at = state.history_done_at
+    assert done_at is not None
+    await run.state_repo.update(
+        run.shop_id,
+        history_done_at=None,
+        history_empty_chunks=0,
+        status=BOOTSTRAP_HISTORY_RUNNING,
+    )
+    # The re-read restarts from today (a 0 cursor reads as "not started"; ``save`` cannot
+    # delete a row, so a popped key would leave the old cursor stored): the days it re-read
+    # before ETL-B13 got no daily product traffic (A-33 answered one aggregate interval).
+    run.sync_state[BLOCKS_REREAD_STATE_KEY] = 0
+    await run.sync_state_repo.save(run.shop_id, run.sync_state)
+    await run.session.commit()
+    logger.info(
+        "shop_history_reopened",
+        extra={
+            "shop_id": str(run.shop_id),
+            "done_at": done_at.isoformat(),
+            "earliest_date": (
+                state.history_earliest_date.isoformat() if state.history_earliest_date else None
+            ),
+        },
+    )
+    return True
+
+
 async def run_history_chunks(
     *,
     session: AsyncSession,
@@ -780,8 +918,7 @@ async def run_history_chunks(
     now: datetime | None = None,
     max_chunks: int | None = None,
     chunk_days: int | None = None,
-    max_lookback_days: int | None = None,
-    empty_chunks_to_stop: int | None = None,
+    empty_days_to_stop: int | None = None,
     concurrency: int | None = None,
     budget_seconds: float | None = None,
     stop_at_days: int | None = None,
@@ -795,11 +932,9 @@ async def run_history_chunks(
     """
     deadline = _CycleDeadline(budget_seconds=budget_seconds or history_budget_seconds())
     span = chunk_days or history_chunk_days()
-    lookback = max_lookback_days or history_max_lookback_days()
-    stop_after_empty = empty_chunks_to_stop or history_empty_chunks_to_stop()
+    stop_after_empty_days = empty_days_to_stop or HISTORY_EMPTY_DAYS_TO_STOP
     budget_chunks = max_chunks or history_chunks_per_task()
     today = utc_today(now)
-    floor = today - timedelta(days=lookback)
 
     async with _scoped_shop_run(
         session=session,
@@ -819,6 +954,8 @@ async def run_history_chunks(
                 "shop_history_skipped", extra={"shop_id": str(shop_id), "reason": "fast_not_done"}
             )
             return result
+        if await _reopen_capped_history(run, state):
+            state = await repo.ensure(shop_id)
         if state.history_done_at is not None:
             result.done, result.reason = True, "already_done"
             result.earliest_date = state.history_earliest_date
@@ -841,6 +978,13 @@ async def run_history_chunks(
         if first:
             log_transition("shop_history_started", state, shop_id=shop_id, chunk_days=span)
 
+        order_cutoff = connect_read_start(state.connect_committed_at, now=now)
+        orders_refused = False
+        #: Datasets whose walk reached TikTok's limit in this run (rediscovered next run).
+        ended: set[str] = set()
+        #: ETL-B17 C1: where the per-product read (A-33) hit TikTok's look-back window, stored
+        #: across runs (Q192); older chunks read products from the list alone (no A-33 call).
+        a33_ended_before = load_a33_end(run.sync_state)
         try:
             chunks_left = budget_chunks
             # The window length for the next attempt. Halved when TikTok refuses
@@ -855,11 +999,7 @@ async def run_history_chunks(
                     break
                 state = await repo.ensure(shop_id)
                 end = state.history_earliest_date or (today - timedelta(days=fast_days()))
-                if end <= floor:
-                    await _finish_history(run, reason="max_lookback")
-                    result.done, result.reason = True, "max_lookback"
-                    break
-                start = max(end - timedelta(days=window), floor)
+                start = end - timedelta(days=window)
                 analytics = await _analytics_range(
                     run,
                     rate_limiter=rate_limiter,
@@ -871,15 +1011,35 @@ async def run_history_chunks(
                     concurrency=concurrency,
                     out_of_range_is_end=True,
                     stage="history",
+                    skip_datasets=frozenset(ended),
+                    a33_ended_before=a33_ended_before,
+                    today=today,
                 )
                 result.detail_calls += analytics.detail_calls
-                if analytics.out_of_range:
+                a33_ended_before = analytics.a33_ended_before
+                if store_a33_end(run.sync_state, a33_ended_before):
+                    await run.sync_state_repo.save(shop_id, run.sync_state)
+                newly_refused = set(analytics.refused_datasets) - ended
+                if analytics.out_of_range or newly_refused:
+                    # ETL-B17 (edge 1): out of range is per dataset. A refusal narrows the
+                    # window until it ends AT that dataset's limit; at one day the dataset's
+                    # walk ends and the others go on. The walk ends when none is left.
                     if (end - start).days > 1:
                         window = max(1, (end - start).days // 2)
                         continue
-                    await _finish_history(run, reason="out_of_range")
-                    result.done, result.reason = True, "out_of_range"
-                    break
+                    ended |= newly_refused
+                    if analytics.out_of_range or ended >= HISTORY_DATASETS:
+                        await _finish_history(run, reason="out_of_range")
+                        result.done, result.reason = True, "out_of_range"
+                        break
+                    logger.info(
+                        "shop_history_dataset_ended",
+                        extra={
+                            "shop_id": str(shop_id),
+                            "datasets": sorted(newly_refused),
+                            "before": end.isoformat(),
+                        },
+                    )
                 if not analytics.complete:
                     # Not recorded: a chunk whose calls were refused must be
                     # fetched again, not skipped over.
@@ -895,9 +1055,37 @@ async def run_history_chunks(
                         },
                     )
                     break
+                order_chunk = _OrderChunk()
+                if not orders_refused:
+                    order_chunk = await _order_history_chunk(
+                        run,
+                        rate_limiter=rate_limiter,
+                        handoff_fn=handoff_fn,
+                        start=start,
+                        end=end,
+                        cutoff=order_cutoff,
+                    )
+                    orders_refused = order_chunk.refused
+                if order_chunk.incomplete:
+                    result.reason = "incomplete_chunk"
+                    logger.warning(
+                        "shop_history_orders_incomplete",
+                        extra={
+                            "shop_id": str(shop_id),
+                            "start_date_ge": start.isoformat(),
+                            "end_date_lt": end.isoformat(),
+                        },
+                    )
+                    break
+                had_data = analytics.has_data or order_chunk.orders > 0
+                empty_days_before = state.history_empty_chunks or 0
                 state = await repo.record_history_chunk(
-                    shop_id, earliest_date=start, had_data=analytics.has_data
+                    shop_id, earliest_date=start, had_data=had_data
                 )
+                # ETL-B17: ``history_empty_chunks`` holds the empty streak in DAYS (the column
+                # keeps its migration-074 name; no migration in this batch).
+                empty_days = 0 if had_data else empty_days_before + (end - start).days
+                state = await repo.update(shop_id, history_empty_chunks=empty_days)
                 await session.commit()
                 chunks_left -= 1
                 window = span
@@ -910,15 +1098,16 @@ async def run_history_chunks(
                     end_date_lt=end.isoformat(),
                     had_data=analytics.has_data,
                     detail_calls=analytics.detail_calls,
+                    list_calls=analytics.list_calls,
+                    refused_datasets=sorted(analytics.refused_datasets),
+                    orders=order_chunk.orders,
+                    orders_refused=orders_refused,
                     chunks_done=state.history_chunks_done,
+                    empty_days=empty_days,
                 )
-                if state.history_empty_chunks >= stop_after_empty:
+                if empty_days >= stop_after_empty_days:
                     await _finish_history(run, reason="no_data")
                     result.done, result.reason = True, "no_data"
-                    break
-                if start <= floor:
-                    await _finish_history(run, reason="max_lookback")
-                    result.done, result.reason = True, "max_lookback"
                     break
                 if stop_at_days is not None and history_days_available(state) >= stop_at_days:
                     result.reason = "connect_window_done"
@@ -1159,7 +1348,8 @@ async def run_blocks_reread(
     window_min_seconds: float = BLOCKS_REREAD_WINDOW_MIN_SECONDS,
     clock: Callable[[], float] | None = None,
 ) -> frozenset[date]:
-    """P101 W3 (owner W3-Q4 = D): the one automatic 90-day re-read of the A-34 channel blocks,
+    """P101 W3 (owner W3-Q4 = D): the automatic re-read of the A-34 channel blocks back to the
+    history floor (ETL-B17 A7; 90 days before the walk has stored anything),
     run by the nightly layer-4 beat under the shop's cycle lock (so the 15-minute cycle's call
     budget is untouched). Walks up to ``max_windows`` windows newest first; the cursor
     (``tiktok_sync_state`` endpoint ``shop_product_blocks_reread``) is saved, so an interrupted
@@ -1185,6 +1375,12 @@ async def run_blocks_reread(
         create_resources=create_resources,
         sync_state_repo=sync_state_repo,
     ) as run:
+        # ETL-B17 A7: the re-read reaches back to the history walk's earliest stored day.
+        ingest_state = await run.state_repo.find(shop_id)
+        history_floor = ingest_state.history_earliest_date if ingest_state is not None else None
+        # ETL-B17 C1: once A-33 refuses a window (look-back), older windows skip it; the end
+        # is stored across runs (Q192) and saved with the cursor below.
+        a33_ended_before = load_a33_end(run.sync_state)
         for _ in range(max_windows):
             if deadline.remaining() < window_min_seconds:
                 logger.info(
@@ -1205,6 +1401,8 @@ async def run_blocks_reread(
                         sleep=sleep,
                         deadline=deadline,
                         concurrency=concurrency,
+                        history_floor=history_floor,
+                        a33_ended_before=a33_ended_before,
                     ),
                     deadline=deadline,
                     stage="analytics_blocks",
@@ -1217,6 +1415,8 @@ async def run_blocks_reread(
                 break
             if reread is None:
                 break
+            a33_ended_before = reread.a33_ended_before
+            store_a33_end(run.sync_state, a33_ended_before)
             if reread.rows:
                 days.update(reread.days)
             if not reread.complete:
@@ -1420,7 +1620,9 @@ __all__ = [
     "fast_days",
     "history_budget_seconds",
     "history_chunk_days",
-    "history_max_lookback_days",
+    "HISTORY_EMPTY_DAYS_TO_STOP",
+    "OLD_MAX_LOOKBACK_DAYS",
+    "stopped_at_old_cap",
     "log_transition",
     "max_stored_analytics_day",
     "BLOCKS_REREAD_BUDGET_SECONDS",

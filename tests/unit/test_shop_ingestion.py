@@ -584,7 +584,7 @@ class TestHistoryPhase:
         await _fast(session, shop, analytics, score_fn=_count_score)
         caplog.set_level(logging.INFO)
 
-        result = await _history(session, shop, analytics, max_chunks=20, empty_chunks_to_stop=2)
+        result = await _history(session, shop, analytics, max_chunks=20, empty_days_to_stop=60)
 
         fast_start = LATEST - timedelta(days=29)
         expected = [

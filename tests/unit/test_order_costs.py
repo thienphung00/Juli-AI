@@ -313,7 +313,11 @@ async def test_work_lists_window_status_and_change_detection(session):
     price = await order_costs.orders_needing_price(session, shop.id, now=NAIVE_NOW, limit=10)
     assert [r.tiktok_order_id for r in price] == ["1", "2"]
     finance = await order_costs.orders_needing_finance(session, shop.id, now=NAIVE_NOW, limit=10)
-    assert [r.tiktok_order_id for r in finance] == ["1"]
+    # ETL-B17 (Q176 a): settlements have no age window; "5" (61 days) is read too.
+    assert [r.tiktok_order_id for r in finance] == ["1", "5"]
+    await order_costs.record_finance_fetch(
+        session, shop.id, "5", settled=True, fetched_at=NAIVE_NOW
+    )
 
     await order_costs.record_price_fetch(
         session, shop.id, "1", order_update_time=price[0].update_time, fetched_at=NAIVE_NOW

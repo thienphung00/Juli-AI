@@ -47,6 +47,12 @@ from tests.support.shopee_reco import seed_reco_shop
 from tests.unit.test_reviewer_no_write import Tripwire, _endpoint, _routes, _snapshot, _uses
 from tests.unit.test_reviewer_sample_shopee import _foreign_changes, _rows
 
+# GAP-reviewer-routes-flake: these tests walk every served route in one test (12-24 s of calls plus
+# 6 s of fixture setup on an idle machine). pytest.ini's 30 s covers setup and call together, so a
+# loaded machine (a second pytest run, a long multi-file run) timed the two sample-pin walks out:
+# a time budget failure, not shared state. The same file alone fails the same way under load.
+pytestmark = pytest.mark.timeout(180)
+
 _R = "juli_backend.api.routes."
 MARK_HEADER = "juli_reviewer_session"
 

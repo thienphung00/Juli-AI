@@ -150,6 +150,31 @@ def backfill_create_time_from(now: datetime | None = None) -> int:
     return int(connect_window_start(connect_days(), now).timestamp())
 
 
+def connect_read_start(connected_at: datetime | None, *, now: datetime | None = None) -> datetime:
+    """The first instant the shop's connect read covered (aware UTC): the connect window
+    ending on the day the shop connected (``connected_at``, naive UTC as stored), or ending
+    today when it is unknown."""
+    anchor = connected_at if connected_at is not None else (now or datetime.now(UTC))
+    if anchor.tzinfo is None:
+        anchor = anchor.replace(tzinfo=UTC)
+    from juli_backend.services.onboarding.history import connect_days
+
+    return connect_window_start(connect_days(), anchor)
+
+
+def history_order_window(start: date, end: date, *, cutoff: datetime) -> tuple[int, int] | None:
+    """ETL-B17 A5: the ``create_time`` window (unix seconds, ``[ge, lt)``) of the orders one
+    history chunk ``[start, end)`` adds: VN midnight of ``start`` up to VN midnight of ``end``,
+    clipped at ``cutoff`` (where the connect read began, so an order is never read twice by
+    the two reads). ``None`` when the chunk lies wholly inside the connect read."""
+    ge = datetime(start.year, start.month, start.day, tzinfo=DAY_ZONE).astimezone(UTC)
+    lt = datetime(end.year, end.month, end.day, tzinfo=DAY_ZONE).astimezone(UTC)
+    lt = min(lt, cutoff)
+    if ge >= lt:
+        return None
+    return int(ge.timestamp()), int(lt.timestamp())
+
+
 def order_search_kwargs(update_from: Any, *, now: datetime | None = None) -> dict[str, Any]:
     """The order search filter of the poll and the targeted fetch: incremental by
     ``update_time``, or (the first read, no watermark) the connect window by ``create_time``."""
@@ -1424,6 +1449,8 @@ __all__ = [
     "apply_orders",
     "apply_settlements",
     "backfill_create_time_from",
+    "connect_read_start",
+    "history_order_window",
     "connect_window_start",
     "enabled",
     "capture_hash",

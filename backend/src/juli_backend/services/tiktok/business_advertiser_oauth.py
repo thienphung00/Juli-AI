@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
+from typing import NamedTuple
 
 from pydantic import BaseModel
 
@@ -21,6 +22,13 @@ from juli_backend.integrations.tiktok import (
 from juli_backend.services.tiktok.business_oauth_start import ADVERTISER_FLOW
 
 logger = logging.getLogger(__name__)
+
+
+class AdvertiserOAuthState(NamedTuple):
+    """What a verified advertiser state names. Unpacks as ``(user_id, shop_id)``."""
+
+    user_id: uuid.UUID
+    shop_id: uuid.UUID
 
 
 class TikTokBusinessAdvertiserOAuthCallbackResult(BaseModel):
@@ -43,13 +51,16 @@ class TikTokBusinessAdvertiserOAuthService:
         self._app_secret = app_secret
         self._business_auth = business_auth
 
-    def verify_state(self, state: str) -> tuple[uuid.UUID, uuid.UUID]:
+    def verify_state(self, state: str) -> AdvertiserOAuthState:
         """The Juli user and shop the state names; only a state minted by ``.../start`` for this
-        flow. A state with no shop (minted before R0) is refused: a grant always has a shop."""
+        flow. The signed payload carries the shop id in its ``business_id`` slot (the key is
+        shared with the account-holder flow, where it holds a business id, and stays so that a
+        state minted before this change still verifies); this is where it gets its real name.
+        A state with no shop (minted before R0) is refused: a grant always has a shop."""
         verified = verify_oauth_state(state, secret=self._app_secret, expected_flow=ADVERTISER_FLOW)
         if verified.business_id is None:
             raise Unauthorized("OAuth state names no shop")
-        return verified.user_id, verified.business_id
+        return AdvertiserOAuthState(user_id=verified.user_id, shop_id=verified.business_id)
 
     async def exchange_code(self, code: str, *, user_id: uuid.UUID) -> dict:
         """Exchange the auth code; the code itself is never logged, only its length."""

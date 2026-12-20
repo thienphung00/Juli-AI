@@ -118,6 +118,10 @@ async def test_the_reread_stops_between_windows_before_its_budget_and_saves_each
         async def save(self, shop_id, sync_state):
             saves.append(sync_state.get(BLOCKS_REREAD_STATE_KEY))
 
+    class _NoIngestionState:  # no history walk yet: the re-read keeps its 90 days (ETL-B17)
+        async def find(self, shop_id):
+            return None
+
     @asynccontextmanager
     async def fake_run(**kwargs):
         yield SimpleNamespace(
@@ -126,6 +130,7 @@ async def test_the_reread_stops_between_windows_before_its_budget_and_saves_each
             shop_key="tt",
             sync_state=state,
             sync_state_repo=_Repo(),
+            state_repo=_NoIngestionState(),
         )
 
     windows = iter(range(10))

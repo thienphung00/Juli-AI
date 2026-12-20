@@ -34,6 +34,11 @@ class FakeAnalyticsResource:
     products: tuple[str, ...] = ("p1", "p2", "p3")
     skus: tuple[tuple[str, str], ...] = (("s1", "p1"), ("s2", "p2"))
     out_of_range_before: date | None = None
+    #: ETL-B17: a refusal per call name (``list_product_performance_all`` ...), so one dataset
+    #: can hit TikTok's limit while the others keep answering.
+    out_of_range_before_by_call: dict[str, date] = field(default_factory=dict)
+    #: Days inside ``[earliest_data, latest]`` on which the shop sold and showed nothing.
+    quiet_days: frozenset[date] = frozenset()
     detail_delay: float = 0.0
     gmv: str = "2000.00"
     calls: dict[str, list[dict[str, Any]]] = field(default_factory=lambda: defaultdict(list))
@@ -47,9 +52,17 @@ class FakeAnalyticsResource:
         with self._lock:
             self.calls[name].append({**kwargs, "thread": threading.get_ident()})
 
-    def _check_range(self, start: str) -> None:
-        if self.out_of_range_before is not None and _d(start) < self.out_of_range_before:
-            raise TikTokAPIError(36009004, "start_date_ge is out of the supported range")
+    def _check_range(self, start: str, call: str | None = None) -> None:
+        limit = self.out_of_range_before_by_call.get(call or "", self.out_of_range_before)
+        if limit is not None and _d(start) < limit:
+            # The code and wording TikTok answered on the wire (ETL-B17 PLATFORM probe,
+            # 2026-12-19: A-33 202509 at 365 and 730 days back).
+            raise TikTokAPIError(
+                28001022,
+                "Invalid Parameter. Parameter `start_date_ge and end_date_lt` is invalid because"
+                " start_date_ge must be earlier than end_date_lt and must stay within the lookback"
+                " window supported by this API version in the shop timezone.",
+            )
 
     def _days(self, start: str, end: str) -> list[date]:
         first = max(_d(start), self.earliest_data)
@@ -57,7 +70,8 @@ class FakeAnalyticsResource:
         days: list[date] = []
         cursor = first
         while cursor <= last:
-            days.append(cursor)
+            if cursor not in self.quiet_days:
+                days.append(cursor)
             cursor += timedelta(days=1)
         return days
 
@@ -80,7 +94,7 @@ class FakeAnalyticsResource:
 
     def list_sku_performance_all(self, *, start_date_ge: str, end_date_lt: str) -> list[dict]:
         self._record("list_sku_performance_all", start=start_date_ge, end=end_date_lt)
-        self._check_range(start_date_ge)
+        self._check_range(start_date_ge, "list_sku_performance_all")
         if not self._days(start_date_ge, end_date_lt):
             return []
         return [
@@ -121,7 +135,7 @@ class FakeAnalyticsResource:
 
     def list_product_performance_all(self, *, start_date_ge: str, end_date_lt: str) -> list[dict]:
         self._record("list_product_performance_all", start=start_date_ge, end=end_date_lt)
-        self._check_range(start_date_ge)
+        self._check_range(start_date_ge, "list_product_performance_all")
         if not self._days(start_date_ge, end_date_lt):
             return []
         return [
@@ -139,22 +153,39 @@ class FakeAnalyticsResource:
         ]
 
     def get_product_performance(
-        self, *, product_id: str, start_date_ge: str, end_date_lt: str
+        self,
+        *,
+        product_id: str,
+        start_date_ge: str,
+        end_date_lt: str,
+        granularity: str = "ALL",
     ) -> dict:
+        """A-33 202509. Like TikTok (``granularity`` default ``ALL``), a call without
+        ``granularity=1D`` answers ONE aggregate interval for the whole window (ETL-B13, G7)."""
         self._detail_enter()
         try:
             self._record(
-                "get_product_performance", id=product_id, start=start_date_ge, end=end_date_lt
+                "get_product_performance",
+                id=product_id,
+                start=start_date_ge,
+                end=end_date_lt,
+                granularity=granularity,
             )
+            self._check_range(start_date_ge, "get_product_performance")
             if self.detail_delay:
                 time.sleep(self.detail_delay)
+            days = self._days(start_date_ge, end_date_lt)
+            if granularity != "1D" and days:
+                spans = [(_d(start_date_ge), _d(end_date_lt))]
+            else:
+                spans = [(day, day + timedelta(days=1)) for day in days]
             return {
                 "latest_available_date": self.latest.isoformat(),
                 "performance": {
                     "intervals": [
                         {
                             "start_date": day.isoformat(),
-                            "end_date": (day + timedelta(days=1)).isoformat(),
+                            "end_date": end.isoformat(),
                             "sales": {
                                 "gmv": {"amount": self.gmv, "currency": "VND"},
                                 "items_sold": 2,
@@ -169,7 +200,7 @@ class FakeAnalyticsResource:
                                 ]
                             },
                         }
-                        for day in self._days(start_date_ge, end_date_lt)
+                        for day, end in spans
                     ]
                 },
             }
@@ -180,7 +211,7 @@ class FakeAnalyticsResource:
 
     def get_shop_performance(self, *, start_date_ge: str, end_date_lt: str) -> dict:
         self._record("get_shop_performance", start=start_date_ge, end=end_date_lt)
-        self._check_range(start_date_ge)
+        self._check_range(start_date_ge, "get_shop_performance")
         return {
             "latest_available_date": self.latest.isoformat(),
             "performance": {

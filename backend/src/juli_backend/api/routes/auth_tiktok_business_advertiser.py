@@ -169,7 +169,8 @@ async def tiktok_business_advertiser_oauth_callback(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=NOT_CONFIGURED_DETAIL)
 
     try:
-        user_id, shop_id = oauth_service.verify_state(state)
+        verified = oauth_service.verify_state(state)
+        user_id, shop_id = verified.user_id, verified.shop_id
         shop = await ensure_shop_writable_by(session, user_id=user_id, shop_id=shop_id)
         numeric_shop_id = shop.tiktok_numeric_shop_id
         token_data = await oauth_service.exchange_code(code, user_id=user_id)

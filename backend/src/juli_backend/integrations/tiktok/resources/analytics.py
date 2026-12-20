@@ -239,12 +239,19 @@ class AnalyticsResource:
         product_id: str,
         start_date_ge: str,
         end_date_lt: str,
+        granularity: str = "1D",
     ) -> dict[str, Any]:
-        """A-33 Get Shop Product Performance Detail."""
+        """A-33 Get Shop Product Performance Detail (202509).
+
+        ``granularity="1D"`` (ETL-B13, D511): one interval per day. TikTok's default is
+        ``ALL``, one aggregate interval for the whole window, which the daily store drops --
+        so a multi-day window used to keep no product traffic at all (gap G7).
+        """
         params = {
             "version": ANALYTICS_API_VERSION,
             "start_date_ge": start_date_ge,
             "end_date_lt": end_date_lt,
+            "granularity": granularity,
         }
         return self._client.get(
             analytics_shop_product_performance_path(product_id),

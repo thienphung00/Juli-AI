@@ -63,7 +63,8 @@ def advertiser_authorize_url(
     now: int | None = None,
 ) -> str:
     """The advertiser authorization URL for ``user_id`` (taken from the verified JWT only) and the
-    shop it connects ads for (R0: the state's ``business_id`` slot carries the shop id, DESIGN §3;
+    shop it connects ads for (R0: the shop id rides in the state's ``business_id`` payload key,
+    DESIGN §3; ``verify_state`` hands it back as ``shop_id``;
     the callback stores the grant on that shop only)."""
     state = mint_oauth_state(
         user_id, secret=app_secret, flow=ADVERTISER_FLOW, now=now, business_id=shop_id

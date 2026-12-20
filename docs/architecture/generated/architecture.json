@@ -49261,7 +49261,7 @@
   [
    "ingest",
    "onboarding",
-   1
+   2
   ],
   [
    "ingest",
@@ -50658,7 +50658,7 @@
     "capabilities": 1,
     "consent": 1,
     "kpi_cache": 5,
-    "onboarding": 1,
+    "onboarding": 2,
     "ops": 13,
     "order_costs": 1,
     "privacy": 1,

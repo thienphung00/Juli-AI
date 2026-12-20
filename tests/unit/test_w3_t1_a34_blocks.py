@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from juli_backend.integrations.tiktok.constants import ANALYTICS_SHOP_PRODUCTS_PERFORMANCE_PATH
 from juli_backend.integrations.tiktok.mapping import (
     A34_BLOCKS_KEY,
     expand_analytics_product_detail,
@@ -130,7 +131,9 @@ class _Analytics:
         self.calls["list"].append((start_date_ge, end_date_lt))
         return [a34_row(p) for p in self.products]
 
-    def get_product_performance(self, *, product_id: str, start_date_ge: str, end_date_lt: str):
+    def get_product_performance(
+        self, *, product_id: str, start_date_ge: str, end_date_lt: str, granularity: str = "ALL"
+    ):
         self.calls["detail"].append((product_id, start_date_ge))
         if self.fail_detail:
             from juli_backend.integrations.tiktok import TikTokAPIError
@@ -228,7 +231,7 @@ async def test_a_failed_detail_hands_off_nothing_and_keeps_the_marker():
 
 async def test_a_rate_limited_list_keeps_the_marker():
     limiter = FakeRateLimiter()
-    limiter.refuse.add("/analytics/202605/shop_products/performance")
+    limiter.refuse.add(ANALYTICS_SHOP_PRODUCTS_PERFORMANCE_PATH)
     state: dict[str, Any] = {}
     result = await _reread(_Analytics(), state, today=date(2026, 11, 23), limiter=limiter)
     assert result is not None and not result.complete
