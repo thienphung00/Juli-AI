@@ -274,9 +274,10 @@ paths = [
   "backend/src/juli_backend/models/market.py{,i}",
   "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py{,i}",
   "backend/src/juli_backend/api/routes/shopee_market_common.py{,i}",
-  "backend/src/juli_backend/domains/market_forecast/{__init__,facade}.py",
-  "backend/src/juli_backend/domains/market_forecast/MODULE.md",
-  "backend/src/juli_backend/domains/market_forecast/services/{__init__,market_stats}.py",
+  "backend/src/juli_backend/features/__init__.py",
+  "backend/src/juli_backend/features/market/**",
+  "backend/src/juli_backend/domains/market_forecast/{__init__,facade}.py{,i}",
+  "backend/src/juli_backend/domains/market_forecast/services/{__init__,market_stats}.py{,i}",
   "backend/src/juli_backend/domains/market_forecast/{services/keywords,models,api}/**",
 ]
 docs = ["ADR-117", "ADR-051"]

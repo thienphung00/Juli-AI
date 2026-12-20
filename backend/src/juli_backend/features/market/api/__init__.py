@@ -1,0 +1,1 @@
+"""Market read endpoints (internals)."""

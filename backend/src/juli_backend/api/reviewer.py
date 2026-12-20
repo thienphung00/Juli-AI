@@ -83,7 +83,7 @@ STATE_KEY = "juli_reviewer"
 
 _GET = "GET"
 _R = "juli_backend.api.routes."
-_DOMAIN_ROUTE_MODULE = re.compile(r"juli_backend\.domains\.\w+\.api\.(\w+)")
+_DOMAIN_ROUTE_MODULE = re.compile(r"juli_backend\.(?:domains|features)\.\w+\.api\.(\w+)")
 #: P64 (D73.4): the seller's own agent-run routes, for a reviewer ONLY on a writable
 #: sandbox pin (``enter_reviewer_shop`` refuses them, 403 ``sandbox_only``, on any other
 #: pin). Duyệt starts the same run a seller's approve starts; the run streams over the

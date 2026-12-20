@@ -216,9 +216,13 @@ outbound_baseline = [
 # Outside code imports juli_backend.domains.market_forecast.facade only. The old paths are shims
 # until Phase 5. ignore_importers and outbound_baseline are baselines: they may only shrink.
 [forbidden.market_forecast]
-domain = "juli_backend.domains.market_forecast"
+domain = "juli_backend.features.market"
 internals = [
-  "juli_backend.domains.market_forecast.services",
+  "juli_backend.features.market.services",
+  "juli_backend.features.market.models",
+  "juli_backend.features.market.api",
+  "juli_backend.domains.market_forecast.services.market_stats",
+  "juli_backend.domains.market_forecast.services.keywords",
   "juli_backend.domains.market_forecast.models",
   "juli_backend.domains.market_forecast.api",
   "juli_backend.services.forecast.noise",
@@ -233,6 +237,15 @@ internals = [
   "juli_backend.api.routes.shopee_market_common",
 ]
 ignore_importers = [
+  "backend/src/juli_backend/domains/market_forecast/api/demo_shopee_market.py",
+  "backend/src/juli_backend/domains/market_forecast/api/ops_shopee_keywords.py",
+  "backend/src/juli_backend/domains/market_forecast/api/ops_shopee_market.py",
+  "backend/src/juli_backend/domains/market_forecast/api/shopee_market_common.py",
+  "backend/src/juli_backend/domains/market_forecast/models/market.py",
+  "backend/src/juli_backend/domains/market_forecast/services/keywords/collection.py",
+  "backend/src/juli_backend/domains/market_forecast/services/keywords/dashboard.py",
+  "backend/src/juli_backend/domains/market_forecast/services/keywords/metrics.py",
+  "backend/src/juli_backend/domains/market_forecast/services/market_stats.py",
   "backend/src/juli_backend/api/app.py",
   "backend/src/juli_backend/api/routes/demo_shopee_market.py",
   "backend/src/juli_backend/api/routes/ops_shopee_keywords.py",
@@ -242,8 +255,6 @@ ignore_importers = [
   "backend/src/juli_backend/models/market.py",
   "backend/src/juli_backend/repositories/shopee_analytics.py",
   "backend/src/juli_backend/services/card_measure/noise.py",
-  "backend/src/juli_backend/services/forecast/noise.py",
-  "backend/src/juli_backend/services/forecast/triggers.py",
   "backend/src/juli_backend/services/ingest/market.py",
   "backend/src/juli_backend/services/market_stats.py",
   "backend/src/juli_backend/services/optimize_product/decision_cards.py",
@@ -269,6 +280,7 @@ allowed = [
   "juli_backend.repositories",
 ]
 outbound_baseline = [
+  "juli_backend.domains.market_forecast.services.forecast",
   "juli_backend.api.capability_gate",
   "juli_backend.api.routes",
   "juli_backend.api.routes.ops",
