@@ -1083,8 +1083,9 @@ async def test_combo_and_set_estimates_on_the_sample_shop_follow_its_own_orders(
             # rate is its own settled rate on the buyer-paid base (the sample generator charges
             # 10,5 %, same as the default), so the pin stays
             # G3 (owner 2026-12-20): a variation whose pack the name cannot tell keeps an assumed
-            # cost until the seller sets its pack (D488); nothing is hard-coded: -859_203
-            assert cd["profit"] == pytest.approx(-859_203, rel=0.01)
+            # cost until the seller sets its pack (D488); nothing is hard-coded: -859_203. Pinned
+            # within 0,1 %: the old value (-866_699) is inside 1 %, which would not catch a revert
+            assert cd["profit"] == pytest.approx(-859_203, rel=0.001)
             option = common.floor_prior_drivers(
                 option_for(combo, ctx, integrate.extras_for(combo_done.base))
             )

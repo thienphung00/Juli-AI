@@ -2,16 +2,16 @@
 
 Each field of an observed change gets one label:
 
-- ``juli`` -- the value now on TikTok hashes to the ``after_hash`` of a Juli
-  write (``run_write_values``) of that product and field recorded inside the
-  tolerance window ``[occurred_at - 72 h, occurred_at + 1 h]`` (listing edits
-  can sit in TikTok review for hours; clocks skew), or without a look-back while the write's card
-  is still on its open execution (``WriteRecord.open_execution``: approved, not closed, less
-  than 14 days after its approval, D524). A write with no recorded after-value counts, as it
-  always has (not comparable). A description is compared as plain text (TikTok re-wraps what
-  Juli sent in HTML, Q163) only until the first read that matched: from then on that read-back's
-  raw value is the reference (``WriteRecord.read_back_hash``) and any other wording or
-  formatting (tags, whitespace, a line break) is not Juli's (D524);
+- ``juli`` -- the value now on TikTok hashes to the ``after_hash`` of a Juli write
+  (``run_write_values``) of that product and field recorded inside the tolerance window
+  ``[occurred_at - 72 h, occurred_at + 1 h]`` (listing edits can sit in TikTok review for hours;
+  clocks skew), or without a look-back while the write's card is still on its open execution
+  (``WriteRecord.open_execution``: approved, not closed, less than 14 days after the later of its
+  approval and its planned start, D524, Q185). A write with no recorded after-value counts, as it
+  always has (not comparable). A description is compared as plain text (TikTok re-wraps what Juli
+  sent in HTML, Q163) only until the first read that matched: from then on that read-back's raw
+  value is the reference (``WriteRecord.read_back_hash``) and any other wording or formatting (tags,
+  whitespace, a line break) is not Juli's (D524);
 - ``seller_revert`` -- otherwise, the value equals the ``before_hash`` of the
   **most recent** Juli write of that (product, field), whatever its age: the
   seller put back what Juli replaced;
