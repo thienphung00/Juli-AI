@@ -315,6 +315,9 @@ _ENDPOINT_STATE_KEYS: dict[str, str] = {
     # W3: the one 90-day re-read of the A-34 channel blocks (``polling.analytics_range``);
     # the value is the ordinal of the oldest day re-read, not a timestamp.
     "shop_product_blocks_reread": "shop_product_blocks_reread_through",
+    # ETL-B17 C1 (Q192 a): where the per-product A-33 read hit TikTok's look-back window
+    # (``polling.analytics_range.A33_LOOKBACK_STATE_KEY``); a date ordinal, not a timestamp.
+    "shop_product_detail_lookback": "shop_product_detail_lookback_ended_before",
 }
 _STATE_KEY_ENDPOINTS = {state_key: endpoint for endpoint, state_key in _ENDPOINT_STATE_KEYS.items()}
 

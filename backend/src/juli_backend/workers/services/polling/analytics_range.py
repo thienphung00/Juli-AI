@@ -1169,6 +1169,28 @@ BLOCKS_REREAD_DAYS = 90
 #: ``tiktok_sync_state`` cursor (endpoint ``shop_product_blocks_reread``): the ordinal of the
 #: oldest day re-read so far. Absent = never started; at or before ``today - 90`` = done.
 BLOCKS_REREAD_STATE_KEY = "shop_product_blocks_reread_through"
+#: ETL-B17 C1 / Q192: ``tiktok_sync_state`` key (endpoint ``shop_product_detail_lookback``)
+#: holding the ordinal of :func:`a33_needed`'s ``a33_ended_before``: the start of the newest
+#: window A-33 refused with its look-back code. Stored so a later run makes no refused call.
+A33_LOOKBACK_STATE_KEY = "shop_product_detail_lookback_ended_before"
+
+
+def load_a33_end(sync_state: dict[str, Any]) -> date | None:
+    """The stored A-33 end (:data:`A33_LOOKBACK_STATE_KEY`), ``None`` when none is stored."""
+    value = sync_state.get(A33_LOOKBACK_STATE_KEY)
+    return date.fromordinal(int(value)) if value else None
+
+
+def store_a33_end(sync_state: dict[str, Any], ended_before: date | None) -> bool:
+    """Record a newer A-33 end in ``sync_state`` (the caller saves it); never moves it back.
+    True when the stored value changed."""
+    if ended_before is None:
+        return False
+    current = load_a33_end(sync_state)
+    if current is not None and current >= ended_before:
+        return False
+    sync_state[A33_LOOKBACK_STATE_KEY] = ended_before.toordinal()
+    return True
 
 
 def blocks_reread_floor(today: date, history_floor: date | None) -> date:
@@ -1368,6 +1390,9 @@ async def reread_product_blocks(
 
 __all__ = [
     "BLOCKS_REREAD_DAYS",
+    "A33_LOOKBACK_STATE_KEY",
+    "load_a33_end",
+    "store_a33_end",
     "BLOCKS_REREAD_STATE_KEY",
     "AnalyticsRangeResult",
     "BlocksReread",

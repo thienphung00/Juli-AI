@@ -124,8 +124,10 @@ from juli_backend.workers.services.polling.analytics_range import (
     HISTORY_DATASETS,
     AnalyticsRangeResult,
     is_out_of_range,
+    load_a33_end,
     probe_latest_available_date,
     reread_product_blocks,
+    store_a33_end,
     sync_analytics_range,
     utc_today,
 )
@@ -978,9 +980,9 @@ async def run_history_chunks(
         orders_refused = False
         #: Datasets whose walk reached TikTok's limit in this run (rediscovered next run).
         ended: set[str] = set()
-        #: ETL-B17 C1: where the per-product read (A-33) hit TikTok's look-back window in
-        #: this run; older chunks read products from the list alone (no A-33 call).
-        a33_ended_before: date | None = None
+        #: ETL-B17 C1: where the per-product read (A-33) hit TikTok's look-back window, stored
+        #: across runs (Q192); older chunks read products from the list alone (no A-33 call).
+        a33_ended_before = load_a33_end(run.sync_state)
         try:
             chunks_left = budget_chunks
             # The window length for the next attempt. Halved when TikTok refuses
@@ -1012,6 +1014,8 @@ async def run_history_chunks(
                 )
                 result.detail_calls += analytics.detail_calls
                 a33_ended_before = analytics.a33_ended_before
+                if store_a33_end(run.sync_state, a33_ended_before):
+                    await run.sync_state_repo.save(shop_id, run.sync_state)
                 newly_refused = set(analytics.refused_datasets) - ended
                 if analytics.out_of_range or newly_refused:
                     # ETL-B17 (edge 1): out of range is per dataset. A refusal narrows the
@@ -1371,8 +1375,9 @@ async def run_blocks_reread(
         # ETL-B17 A7: the re-read reaches back to the history walk's earliest stored day.
         ingest_state = await run.state_repo.find(shop_id)
         history_floor = ingest_state.history_earliest_date if ingest_state is not None else None
-        # ETL-B17 C1: once A-33 refuses a window (look-back), older windows skip it.
-        a33_ended_before: date | None = None
+        # ETL-B17 C1: once A-33 refuses a window (look-back), older windows skip it; the end
+        # is stored across runs (Q192) and saved with the cursor below.
+        a33_ended_before = load_a33_end(run.sync_state)
         for _ in range(max_windows):
             if deadline.remaining() < window_min_seconds:
                 logger.info(
@@ -1408,6 +1413,7 @@ async def run_blocks_reread(
             if reread is None:
                 break
             a33_ended_before = reread.a33_ended_before
+            store_a33_end(run.sync_state, a33_ended_before)
             if reread.rows:
                 days.update(reread.days)
             if not reread.complete:

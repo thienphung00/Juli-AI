@@ -16,15 +16,25 @@ from datetime import date, timedelta
 import pytest
 
 from juli_backend.integrations.tiktok import TikTokAPIError
-from juli_backend.workers.services.polling.analytics_range import reread_product_blocks
-from tests.support.shop_ingestion_fakes import FakeAnalyticsResource, FakeRateLimiter
+from juli_backend.workers.services.polling.analytics_range import (
+    A33_LOOKBACK_STATE_KEY,
+    reread_product_blocks,
+)
+from tests.support.shop_ingestion_fakes import (
+    FakeAnalyticsResource,
+    FakeRateLimiter,
+    make_resources,
+)
 from tests.unit.test_b17_history_walk import _history
 from tests.unit.test_shop_ingestion import (
+    CONFIG,
     LATEST,
+    NOW,
     Handoffs,
     _count_score,
     _fast,
     _make_shop,
+    _no_sleep,
     _product_days,
 )
 
@@ -158,3 +168,83 @@ async def test_a_product_refused_for_another_reason_does_not_end_the_a33_read(se
 
     others = [c for c in _a33_calls(analytics) if c.get("id") != first]
     assert others, "the other products were still read"
+
+
+# -- Q192 (a): the A-33 end is stored across runs -----------------------------------------
+
+
+async def _stored_a33_end(session, shop):
+    from juli_backend.repositories.tiktok_credentials import TikTokSyncStateRepo
+
+    return (await TikTokSyncStateRepo(session).load(shop.id)).get(A33_LOOKBACK_STATE_KEY)
+
+
+@pytest.mark.asyncio
+async def test_a_second_history_run_starts_with_the_stored_a33_end(session):
+    shop = await _make_shop(session, label="c1persist")
+    a33_floor = LATEST - timedelta(days=90)
+    analytics = FakeAnalyticsResource(
+        prefix="c1p", earliest_data=LATEST - timedelta(days=300), products=PRODUCTS, skus=()
+    )
+    await _fast(session, shop, analytics, score_fn=_count_score)
+    analytics.out_of_range_before_by_call["get_product_performance"] = a33_floor
+
+    await _history(session, shop, analytics, max_chunks=4)
+    assert len(_a33_calls(analytics, before=a33_floor)) == 1, "run 1 finds the end"
+    assert await _stored_a33_end(session, shop), "and stores it"
+
+    analytics.calls["get_product_performance"] = []
+    await _history(session, shop, analytics, max_chunks=3)
+
+    assert analytics.calls["list_product_performance_all"], "run 2 walked on"
+    assert _a33_calls(analytics, before=a33_floor) == [], "0 refused A-33 calls in run 2"
+
+
+async def _set_history_floor(session, shop, earliest):
+    """The history walk has stored days back to ``earliest`` (the re-read's floor)."""
+    from sqlalchemy import update
+
+    from juli_backend.models.ingestion import ShopIngestionState
+
+    await session.execute(
+        update(ShopIngestionState)
+        .where(ShopIngestionState.shop_id == shop.id)
+        .values(history_earliest_date=earliest)
+    )
+    await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_a_second_nightly_re_read_starts_with_the_stored_a33_end(session):
+    from juli_backend.workers.services.polling.ingestion import run_blocks_reread
+
+    shop = await _make_shop(session, label="c1nightly")
+    a33_floor = LATEST - timedelta(days=45)
+    analytics = FakeAnalyticsResource(
+        prefix="c1q", earliest_data=LATEST - timedelta(days=400), products=PRODUCTS, skus=()
+    )
+    await _fast(session, shop, analytics, score_fn=_count_score)
+    analytics.out_of_range_before_by_call["get_product_performance"] = a33_floor
+    await _set_history_floor(session, shop, LATEST - timedelta(days=200))
+
+    async def night():
+        return await run_blocks_reread(
+            session=session,
+            config=CONFIG,
+            shop_id=shop.id,
+            rate_limiter=FakeRateLimiter(),
+            handoff_fn=Handoffs(session),
+            create_resources=lambda _cfg: make_resources(analytics),
+            sleep=_no_sleep,
+            now=NOW,
+            max_windows=2,
+        )
+
+    await night()
+    assert len(_a33_calls(analytics, before=a33_floor)) == 1, "night 1 finds the end"
+
+    analytics.calls["get_product_performance"] = []
+    await night()
+
+    assert analytics.calls["list_product_performance_all"], "night 2 read windows"
+    assert _a33_calls(analytics, before=a33_floor) == [], "0 refused A-33 calls on night 2"
