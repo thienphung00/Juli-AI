@@ -49,8 +49,10 @@ from juli_backend.integrations.tiktok.business import (
     BASE_URL_ENV,
     GMV_MAX_PROMOTION_LIVE,
     GMV_MAX_PROMOTION_PRODUCT,
+    REPORT_MAX_DAYS,
     MinuteRateBucket,
     RedisRateBucket,
+    TikTokBusinessAPIError,
     TikTokBusinessClient,
     TikTokBusinessThrottledError,
     TikTokBusinessTokenInvalidError,
@@ -76,8 +78,12 @@ AD_TYPE_GMV_MAX_LIVE = "gmv_max_live"
 AD_TYPE_AUCTION = "auction"
 #: the nightly window: TikTok restates the last days (late attribution), so a week is re-read
 DAILY_WINDOW_DAYS = 7
-#: the first read after a new advertiser link (DESIGN §5)
+#: the first read after a new advertiser link (DESIGN §5); ETL-B17: the walk then goes on
+#: back past it, see :func:`backfill_shop`
 BACKFILL_DAYS = 90
+#: ETL-B17: the backfill ends after this many report days in a row with no campaign activity
+#: (the same 60 empty days as the shop history walk); there is no fixed look-back cap.
+BACKFILL_EMPTY_DAYS_TO_STOP = 60
 
 SessionFactory = Callable[[], Any]
 ClientFactory = Callable[[str], TikTokBusinessClient]
@@ -129,6 +135,9 @@ class AdvertiserRead:
 class ShopSync:
     written: int
     unmapped_stores: int = 0
+    #: report days on which some campaign spent or sold (what TikTok answered, whatever was
+    #: stored): the backfill walk's "this window had data" (ETL-B17)
+    active_days: int = 0
 
 
 def client_factory_from_env() -> ClientFactory:
@@ -479,7 +488,174 @@ async def sync_shop(
         async with with_shop_scope(session, shop_id):
             written = await upsert_campaign_days(session, shop_id, days, business_id=business_id)
         await session.commit()
-    return ShopSync(written=written, unmapped_stores=unmapped)
+    return ShopSync(
+        written=written,
+        unmapped_stores=unmapped,
+        active_days=len({d.day for d in days if d.has_activity}),
+    )
+
+
+@dataclass
+class BackfillResult:
+    """How one shop's ads backfill walk ended (ETL-B17 A6)."""
+
+    written: int = 0
+    windows: int = 0
+    #: ``out_of_range`` (TikTok refused an old range), ``no_data``, ``not_linked`` or
+    #: ``throttled`` (resumes at ``resume_before``).
+    reason: str | None = None
+    earliest: dt.date | None = None
+    resume_before: dt.date | None = None
+    throttled_until: dt.datetime | None = None
+
+
+#: Business API codes that are never a refusal of the range (ETL-B17 N3): the 401xx family is
+#: rate limit, auth and permission (40100 throttle, 40102 expired token, 40104 no permission,
+#: 40105 invalid token); 5xxxx is a failure on TikTok's side; 0 is a transport failure.
+_AUTH_OR_LIMIT_CODES = range(40100, 40200)
+_CLIENT_ERROR_CODES = range(40000, 50000)
+
+
+def is_backfill_refusal(exc: TikTokBusinessAPIError) -> bool:
+    """TikTok refused the requested range itself: a 4xxxx client error that is not the rate
+    limit, auth or permission family. Anything else (transport, a 5xxxx server failure, an
+    unknown code, a rejected or expired token, the throttle) is raised, never read as "no data
+    this far back", the same rule as the shop side's ``_is_out_of_range``."""
+    if isinstance(exc, (TikTokBusinessThrottledError, TikTokBusinessTokenInvalidError)):
+        return False
+    return exc.code in _CLIENT_ERROR_CODES and exc.code not in _AUTH_OR_LIMIT_CODES
+
+
+async def backfill_shop(
+    session_factory: SessionFactory,
+    shop_id: uuid.UUID,
+    *,
+    client_factory: ClientFactory,
+    today: dt.date | None = None,
+    before: dt.date | None = None,
+    advertiser_ids: Sequence[str] | None = None,
+    window_days: int = REPORT_MAX_DAYS,
+    empty_days_to_stop: int = BACKFILL_EMPTY_DAYS_TO_STOP,
+) -> BackfillResult:
+    """ETL-B17 A6: walk one shop's ads back, newest window first, until TikTok refuses.
+
+    The first window (ending ``today``, or the day before ``before`` when a throttled walk
+    resumes) is read like the nightly job: its errors are real errors and are raised. Every
+    OLDER window that TikTok answers with a refusal ends the walk (``out_of_range``); a refusal
+    is never a rejected token, so the grant is not marked ``needs_reauth`` for it. The walk
+    also ends after ``empty_days_to_stop`` days in a row with no activity (``no_data``). The
+    daily cap (``TikTokBusinessThrottledError``) stops it with ``resume_before`` set, so the
+    task re-queues itself for after ``throttled_until`` and continues there.
+    """
+    result = BackfillResult()
+    end = (
+        (before - dt.timedelta(days=1))
+        if before is not None
+        else (today if today is not None else dt.datetime.now(dt.UTC).date())
+    )
+    empty_days = 0
+    first = before is None
+    while True:
+        start = end - dt.timedelta(days=window_days - 1)
+        try:
+            synced = await sync_shop(
+                session_factory,
+                shop_id,
+                start=start,
+                end=end,
+                client_factory=client_factory,
+                advertiser_ids=advertiser_ids,
+            )
+        except TikTokBusinessThrottledError as exc:
+            result.reason = "throttled"
+            result.resume_before = end + dt.timedelta(days=1)
+            result.throttled_until = exc.retry_at
+            break
+        except TikTokBusinessAPIError as exc:
+            if first or not is_backfill_refusal(exc):
+                raise
+            result.reason = "out_of_range"
+            logger.info(
+                "tiktok_ads_backfill_refused",
+                extra={"shop_id": str(shop_id), "code": exc.code, "end": end.isoformat()},
+            )
+            break
+        first = False
+        if synced is None:
+            result.reason = "not_linked"
+            break
+        result.windows += 1
+        result.written += synced.written
+        result.earliest = start
+        empty_days = 0 if synced.active_days else empty_days + window_days
+        if empty_days >= empty_days_to_stop:
+            result.reason = "no_data"
+            break
+        end = start - dt.timedelta(days=1)
+    logger.info(
+        "tiktok_ads_backfill_done",
+        extra={
+            "shop_id": str(shop_id),
+            "reason": result.reason,
+            "windows": result.windows,
+            "rows_written": result.written,
+            "earliest": result.earliest.isoformat() if result.earliest else None,
+        },
+    )
+    return result
+
+
+@dataclass(frozen=True)
+class CappedBackfill:
+    """A shop whose ads the old fixed 90-day read stopped at (ETL-B17 N2): walk on from
+    ``before`` (its oldest stored day) for ``advertiser_ids``."""
+
+    shop_id: uuid.UUID
+    advertiser_ids: list[str]
+    before: dt.date
+
+
+def old_backfill_cap(linked_at: dt.datetime) -> dt.date:
+    """The first day the old fixed read of ``BACKFILL_DAYS`` stored for a link made then."""
+    return linked_at.date() - dt.timedelta(days=BACKFILL_DAYS - 1)
+
+
+async def capped_backfills(session_factory: SessionFactory) -> list[CappedBackfill]:
+    """Shops linked under the old fixed 90-day read whose ads were never walked further back.
+
+    No stop reason was stored, so the shape decides: the shop's oldest stored TikTok ads day
+    is the old read's first day (``old_backfill_cap`` of its earliest active link, one day of
+    slack for the report time zone). Such a walk resumes from that day; once it stores an
+    older day the shop is no longer due. A shop whose stored ads start later had no spend at
+    the cap and is not due."""
+    due: list[CappedBackfill] = []
+    for shop_id in await tiktok_shop_ids(session_factory):
+        async with session_factory() as session, with_shop_scope(session, shop_id):
+            grant = await TikTokBusinessGrantRepo(session).active(shop_id, "advertiser")
+            links = await TikTokAdsLinkRepo(session).active(shop_id)
+            if grant is None or not links:
+                continue
+            oldest = (
+                await session.execute(
+                    select(func.min(CampaignMetricsDaily.day)).where(
+                        CampaignMetricsDaily.shop_id == shop_id,
+                        CampaignMetricsDaily.source == SOURCE_API,
+                        CampaignMetricsDaily.platform == PLATFORM_TIKTOK,
+                    )
+                )
+            ).scalar_one_or_none()
+        if oldest is None:
+            continue
+        cap = min(old_backfill_cap(link.linked_at) for link in links)
+        if abs((oldest - cap).days) <= 1:
+            due.append(
+                CappedBackfill(
+                    shop_id=shop_id,
+                    advertiser_ids=sorted(link.advertiser_id for link in links),
+                    before=oldest,
+                )
+            )
+    return due
 
 
 async def mark_needs_reauth(

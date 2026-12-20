@@ -12,7 +12,8 @@ bounded per cycle:
    orders per cycle (default 10).
 2. **Finance transactions** -- ``GET /finance/202501/orders/{id}/
    statement_transactions`` for delivered orders not yet settled, asked again at
-   most once a day. ``ORDER_COSTS_FINANCE_PER_CYCLE`` per cycle (default 10).
+   most once a day, of ANY age (ETL-B17, Q176 a: the history walk's older orders
+   too, newest first). ``ORDER_COSTS_FINANCE_PER_CYCLE`` per cycle (default 10).
 
 FAST TIER (fast track P17, D26). Orders created in the last
 ``ORDER_COSTS_FAST_WINDOW_DAYS`` (30) -- the backlog a newly connected shop

@@ -782,6 +782,11 @@ def expand_analytics_product_list_item(
             "ctr": _optional_rate(total.get("ctr")),
             "click_order_rate": _optional_rate(total.get("click_order_rate")),
             "conversion_rate": _optional_rate(total.get("click_order_rate")),
+            # ETL-B13 (A1): the list's own views and clicks, as read. The detail
+            # row (A-33 1D) wins in ``merge_product_analytics_rows``; these only fill a
+            # day the detail answered no traffic for.
+            "impressions": _optional_int(total.get("product_impressions")),
+            "clicks": _optional_int(total.get("product_clicks")),
             "traffic_breakdown": _a34_breakdown(item, total),
         },
     )

@@ -12,7 +12,6 @@ Contract: ``fasttrack/contracts/p17-onboarding-speed.md``.
 from juli_backend.services.onboarding.history import (
     connect_days,
     history_target_days,
-    max_lookback_days,
     nightly_chunk_days,
     nightly_chunks,
 )
@@ -32,7 +31,6 @@ __all__ = [
     "history_days_available",
     "history_progress",
     "history_target_days",
-    "max_lookback_days",
     "nightly_chunk_days",
     "nightly_chunks",
     "onboarding_status",
