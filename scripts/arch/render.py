@@ -288,6 +288,88 @@ def render_levels(data: dict) -> str:
     return "".join(out)
 
 
+def _names(items: list[str]) -> str:
+    return "".join(_tag(i) for i in items) or '<span class="note">none</span>'
+
+
+def render_target_diff(data: dict) -> str:
+    """Target vs current (ETL-V5): counts and the four lists; "" without a target snapshot."""
+    td = data.get("target_diff") or {}
+    if not td.get("present"):
+        return ""
+    c = td["counts"]
+    out = [
+        '<h2 id="target-diff">Target vs current</h2>',
+        '<p class="note">The target is <code>design/architecture/target.toml</code>, '
+        "changed only by an approved spec. A current module meets it through the module map, "
+        "a table by name. "
+        "Missing: in the target, not in the code. Extra: in the code, not in the target (modules, "
+        "tables no target writer owns, tables the target retires that still exist). Wrong level: a "
+        "module whose level is none of the levels of its target modules. Extra writers: tables "
+        "whose write sites sit in more than one package (or in a module the map does not send to "
+        "the writer).</p>",
+        '<div class="figs">'
+        f'<div><b id="td-missing-count">{c["missing"]}</b><span>missing</span></div>'
+        f'<div><b id="td-extra-count">{c["extra"]}</b><span>extra</span></div>'
+        f'<div><b id="td-wrong-level-count">{c["wrong_level"]}</b><span>wrong level</span></div>'
+        f'<div><b id="td-extra-writers-count">{c["extra_writers"]}</b><span>tables with extra '
+        "writers</span></div>"
+        f'<div><b id="td-pending-count">{c["pending"]}</b><span>pending (not diffed)</span></div>'
+        "</div>",
+        f"<h3>Missing ({c['missing']})</h3>",
+        f"<p>Modules: {_names(td['missing']['modules'])}</p>",
+        f"<p>Tables: {_names(td['missing']['tables'])}</p>",
+        f"<h3>Extra ({c['extra']})</h3>",
+        f"<p>Modules: {_names(td['extra']['modules'])}</p>",
+        f"<p>Tables retired by the target that still exist: "
+        f"{_names(td['extra']['retired_still_exist'])}</p>",
+        f"<details><summary>Tables no target writer owns ({len(td['extra']['tables'])})</summary>"
+        f"<p>{_names(td['extra']['tables'])}</p></details>",
+        f"<h3>Wrong level ({c['wrong_level']})</h3>",
+    ]
+    if td["wrong_level"]:
+        out.append(
+            '<div class="tw"><table><thead><tr><th>Module</th><th>Level now</th>'
+            "<th>Target modules and levels</th></tr></thead><tbody>"
+        )
+        for w in td["wrong_level"]:
+            tl = "".join(_tag(f"{k} {v}") for k, v in sorted(w["target_levels"].items()))
+            out.append(
+                f"<tr><td>{escape(w['module'])}</td><td>{escape(str(w['level']))}</td>"
+                f"<td>{tl}</td></tr>"
+            )
+        out.append("</tbody></table></div>")
+    else:
+        out.append('<p class="note">none</p>')
+    out.append(f"<h3>Extra writers ({c['extra_writers']} tables)</h3>")
+    if td["extra_writers"]:
+        out.append(
+            '<div class="tw"><table><thead><tr><th>Table</th><th>Target writer</th>'
+            "<th>Writer packages (module): write-site files</th></tr></thead><tbody>"
+        )
+        for e in td["extra_writers"]:
+            ex = "".join(
+                f"<div><b>{escape(x['package'])}</b> ({escape(x['module'])}): "
+                + ", ".join(
+                    f"<code>{escape(f.split('juli_backend/')[-1])}</code>" for f in x["files"]
+                )
+                + "</div>"
+                for x in e["packages"]
+            )
+            out.append(
+                f"<tr><td><code>{escape(e['table'])}</code></td>"
+                f"<td>{escape(e['target_writer'])}</td><td>{ex}</td></tr>"
+            )
+        out.append("</tbody></table></div>")
+    else:
+        out.append('<p class="note">none</p>')
+    out.append(
+        f"<h3>Pending, not diffed ({c['pending']})</h3>"
+        f"<p>{_names([p['name'] for p in td['pending']])}</p>"
+    )
+    return "".join(out)
+
+
 def _order(repos: list[str]):
     return lambda r: (repos.index(r) if r in repos else len(repos), r)
 
@@ -391,11 +473,14 @@ def render(data: dict) -> str:
     payload = json.dumps(slim, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
     tree = render_tree(data)
     levels = render_levels(data)
+    tdiff = render_target_diff(data)
     page = (HERE / "template.html").read_text(encoding="utf-8")
     link = '<a href="#files">Files</a>' if tree else ""
     link += '<a href="#levels">Levels</a>' if levels else ""
+    link += '<a href="#target-diff">Target vs current</a>' if tdiff else ""
     page = page.replace("<!--TREELINK-->", link).replace("<!--TREE-->", tree)
     page = page.replace("<!--LEVELS-->", levels).replace("<!--TIMELINE-->", render_timeline(data))
+    page = page.replace("<!--TARGETDIFF-->", tdiff)
     return page.replace("/*DATA*/null", payload)
 
 

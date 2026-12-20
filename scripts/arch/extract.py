@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import fnmatch
 import json
 import re
 import subprocess
@@ -31,6 +32,7 @@ from pathlib import Path
 BE = "backend/src/juli_backend"
 GENERATED_DIR = "docs/architecture/generated/"
 DEFAULT_OUT = GENERATED_DIR + "architecture.json"
+TARGET_SNAPSHOT = GENERATED_DIR + "target.snapshot.toml"
 
 
 def glob_to_regex(glob: str) -> re.Pattern[str]:
@@ -415,6 +417,113 @@ def table_access_of(
                 if t := known_tables.get(m.group(1).replace('"', "").lower()):
                     reads.add((qual, t))
     return sorted(writes), sorted(reads), calls_in, sorted(dynamic_deletes)
+
+
+# ---------------------------------------------------------------- target vs current (ETL-V5)
+def _tname(t: dict) -> str:
+    return (t["schema"] + "." if t["schema"] != "public" else "") + t["table"]
+
+
+def writer_package(file: str) -> str:
+    """The service/task package a write-site file belongs to (a repository module is its own)."""
+    parts = file.removeprefix(BE + "/").split("/")
+    if parts[0] == "domains":
+        key = parts[:2]
+    elif parts[0] in ("workers", "api") and len(parts) > 2:
+        key = parts[:3]
+    else:
+        key = parts[:2]
+    return "/".join(key).removesuffix(".py")
+
+
+def target_diff(target: dict | None, modules: list, tables: list, table_access: dict) -> dict:
+    """Compare the target (design/architecture/target.toml snapshot) with the current tree.
+
+    Matching: a current module meets the target through ``[map]`` (v7 s6.2) only; a table by its
+    exact name (schema-qualified when not public). A target writer ``w`` covers the target modules
+    ``w`` and ``w/...``. Pure and deterministic: every list is sorted.
+    """
+    counts = dict(missing=0, extra=0, wrong_level=0, extra_writers=0, pending=0)
+    empty = dict(
+        present=False,
+        counts=counts,
+        missing=dict(modules=[], tables=[]),
+        extra=dict(modules=[], tables=[], retired_still_exist=[]),
+        wrong_level=[],
+        extra_writers=[],
+        pending=[],
+    )
+    if not target:
+        return empty
+    t_mods = target.get("module", {})
+    t_map = target.get("map", {})
+    t_tabs = target.get("table", {})
+    retire = sorted(target.get("retire", {}))
+    current = {m["module"]: m.get("level") for m in modules}
+    names = {_tname(t) for t in tables}
+
+    referenced = {x for m, ts in t_map.items() if m in current for x in ts}
+    missing_modules = sorted(m for m in t_mods if m not in referenced)
+    missing_tables = sorted(n for n in t_tabs if n not in names)
+
+    retired = sorted(n for n in names if any(fnmatch.fnmatchcase(n, pat) for pat in retire))
+    extra_modules = sorted(m for m in current if m not in t_map)
+    extra_tables = sorted(n for n in names if n not in t_tabs and n not in retired)
+
+    wrong_level = []
+    for m in sorted(current):
+        lvs = {x: t_mods[x]["level"] for x in t_map.get(m, []) if x in t_mods}
+        if lvs and current[m] not in lvs.values():
+            wrong_level.append(dict(module=m, level=current[m], target_levels=lvs))
+
+    extra_writers = []
+    for name in sorted(t_tabs):
+        sites = table_access.get(name, {}).get("write_sites", [])
+        writer = t_tabs[name]["writer"]
+        pkgs: dict[tuple[str, str], set[str]] = defaultdict(set)  # (package, module) -> files
+        for w in sites:
+            if not w.get("module") or w.get("op") == DYNAMIC_DELETE:
+                continue
+            pkgs[(writer_package(w["file"]), w["module"])].add(w["file"])
+        entries = [
+            dict(package=pkg, module=mod, files=sorted(fs))
+            for (pkg, mod), fs in sorted(pkgs.items())
+        ]
+        if len({e["package"] for e in entries}) > 1:
+            signal = "packages"  # more than one writer package: the one-writer rule is broken
+        else:
+            # one package, but in a module the map does not send to the target writer
+            entries = [
+                e
+                for e in entries
+                if not any(
+                    x == writer or x.startswith(writer + "/") for x in t_map.get(e["module"], [])
+                )
+            ]
+            signal = "module-map"
+        if entries:
+            extra_writers.append(
+                dict(table=name, target_writer=writer, signal=signal, packages=entries)
+            )
+    pending = [
+        dict(name=n, spec=b.get("spec", "")) for n, b in sorted(target.get("pending", {}).items())
+    ]
+    counts = dict(
+        missing=len(missing_modules) + len(missing_tables),
+        extra=len(extra_modules) + len(extra_tables) + len(retired),
+        wrong_level=len(wrong_level),
+        extra_writers=len(extra_writers),
+        pending=len(pending),
+    )
+    return dict(
+        present=True,
+        counts=counts,
+        missing=dict(modules=missing_modules, tables=missing_tables),
+        extra=dict(modules=extra_modules, tables=extra_tables, retired_still_exist=retired),
+        wrong_level=wrong_level,
+        extra_writers=extra_writers,
+        pending=pending,
+    )
 
 
 def extract(root: Path, config: Path | None = None) -> dict:
@@ -1523,6 +1632,12 @@ def extract(root: Path, config: Path | None = None) -> dict:
         connector_routes=sorted(conn_routes),
         stack=stack,
         checks=checks,
+        target_diff=target_diff(
+            tomllib.loads(read(TARGET_SNAPSHOT)) if read(TARGET_SNAPSHOT) else None,
+            modules,
+            tables,
+            table_access,
+        ),
     )
 
 
