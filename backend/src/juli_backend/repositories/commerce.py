@@ -27,7 +27,7 @@ from juli_backend.models.models import (
     Settlement,
 )
 from juli_backend.models.order_status import CANCELLED, UNKNOWN_ORDER_STATUS, is_cancelled_status
-from juli_backend.repositories._base import ShopScopedRepo, utc_now_naive
+from juli_backend.repositories._base import ShopScopedRepo
 
 AWAITING_SHIPMENT = "AWAITING_SHIPMENT"
 #: Silver stores the mapped values (``models.order_status``): a paid order not yet
@@ -123,20 +123,6 @@ class OrdersRepo(ShopScopedRepo[Order]):
                 setattr(existing, name, value)
         await self._session.flush()
         return existing
-
-    async def confirm_shipment(self, shop_id: uuid.UUID, order_id: uuid.UUID) -> Order:
-        """Move a ``confirmed`` (raw ``AWAITING_SHIPMENT``) order to ``shipped``.
-
-        Raises :class:`NotFound` for a missing or foreign order and ``ValueError``
-        for any other starting status; the state machine has exactly one edge.
-        """
-        order = await self.get(shop_id, order_id)
-        if order.status not in (CONFIRMED, AWAITING_SHIPMENT):
-            raise ValueError(f"Cannot ship order in status '{order.status}'")
-        order.status = SHIPPED
-        order.update_time = utc_now_naive()
-        await self._session.flush()
-        return order
 
 
 class OrderItemsRepo(ShopScopedRepo[OrderItem]):

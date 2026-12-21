@@ -31,10 +31,6 @@ from juli_backend.integrations.tiktok.reviewer_scope import (
 from juli_backend.models.models import ActionCard, ActionCardApproval, Product, WorkflowRun
 from juli_backend.models.ops import OpsAuditLog
 from juli_backend.repositories import TikTokCredentialRepo
-from juli_backend.services.action_cards.refresh_cooldown import (
-    InMemoryRefreshCooldownGate,
-    set_refresh_cooldown_gate,
-)
 from juli_backend.services.execution.dispatch import set_task_dispatcher
 from juli_backend.services.reviewer import sandbox as reviewer_sandbox
 from juli_backend.services.reviewer.config import shop_alias_id
@@ -100,7 +96,6 @@ CLOSED = _keys(
 HELD = _keys(
     "GET me:get_privacy",
     "GET businesses:list_businesses",
-    "GET debug_tiktok:verify_tiktok_connection",
     "GET ingest:get_shop_ingest_status",
     "POST demo_shopee_reco_execution:post_reconcile",
 )
@@ -310,10 +305,8 @@ def published(monkeypatch) -> list[dict[str, Any]]:
 
     monkeypatch.setattr(Producer, "publish", _publish)
     set_task_dispatcher(CeleryTaskDispatcher())
-    set_refresh_cooldown_gate(InMemoryRefreshCooldownGate(cooldown_seconds=60))
     yield sent
     set_task_dispatcher(None)
-    set_refresh_cooldown_gate(None)
 
 
 @pytest.fixture
@@ -516,7 +509,6 @@ async def test_the_sandbox_pin_answers_every_seller_route_like_its_seller(
             kwargs: dict[str, Any] = {} if route.method == "GET" else {"json": {}}
             answers = []
             for headers in (owner, reviewer):
-                set_refresh_cooldown_gate(InMemoryRefreshCooldownGate(cooldown_seconds=60))
                 response = await client.request(route.method, path, headers=headers, **kwargs)
                 answers.append(response)
             seller, mine = answers
@@ -601,9 +593,8 @@ async def test_the_sample_pin_admits_every_seller_route_and_nothing_leaves_juli(
         assert answered[name] == 200, (name, answered[name])
     # the queued work really was published, and every message says it is a reviewer's
     assert answered["executions:enqueue_execution"] == 202
-    assert answered["action_cards:refresh_action_cards"] == 202
     assert answered["demo_stock_alert:set_tracking"] == 200
-    assert len(published) >= 2
+    assert len(published) >= 1
     assert [h for h in published if h.get(MARK_HEADER) is not True] == []
     assert await _audits(session, "reviewer_sandbox_approve") == []
     audited = {r.after["endpoint"].removeprefix(_R) for r in await _audits(
@@ -611,7 +602,6 @@ async def test_the_sample_pin_admits_every_seller_route_and_nothing_leaves_juli(
     )}  # fmt: skip
     assert {
         "executions:enqueue_execution",
-        "action_cards:refresh_action_cards",
         "demo_stock_alert:set_tracking",
     } <= audited
     assert "demo_execution:approve_demo_decision" not in audited

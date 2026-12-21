@@ -10,8 +10,6 @@ audited in ``ops_audit_log``.
 - ``POST /v1/ops/shops/{id}/proposals`` (Vận hành) -- a new draft. An item proposal must
   name an item the shop's exports listed (``platform_items``).
 - ``POST .../proposals/{pid}/send`` -- draft → sent; the text is frozen from here.
-- ``POST .../proposals/{pid}/revise`` -- a sent (or sent-back) proposal changes: the old
-  one is superseded and a new revision starts as a draft.
 - ``POST .../proposals/{pid}/withdraw``
 - ``POST .../proposals/{pid}/approvals`` -- the client's decision from an email or a
   document, with ``evidence_ref`` (where the evidence is kept). In-app decisions come
@@ -44,7 +42,6 @@ router = APIRouter(prefix="/ops", tags=["ops"], route_class=MaskedRoute)
 
 ACTION_PROPOSAL_CREATE = "proposal_create"
 ACTION_PROPOSAL_SEND = "proposal_send"
-ACTION_PROPOSAL_REVISE = "proposal_revise"
 ACTION_PROPOSAL_WITHDRAW = "proposal_withdraw"
 ACTION_PROPOSAL_APPROVAL = "proposal_approval_record"
 ACTION_PROPOSAL_EXECUTION = "proposal_execution_record"
@@ -205,26 +202,6 @@ async def ops_withdraw_proposal(
         return {"proposal_id": str(proposal.id), "status": proposal.status}
 
     return await _step(session, ctx, shop_id, proposal_id, ACTION_PROPOSAL_WITHDRAW, step)
-
-
-@router.post("/shops/{shop_id}/proposals/{proposal_id}/revise", status_code=201)
-async def ops_revise_proposal(
-    shop_id: uuid.UUID,
-    proposal_id: uuid.UUID,
-    body: ProposalWrite,
-    ctx: OpsContext = Depends(operator),
-    session: AsyncSession = Depends(get_session),
-) -> dict[str, Any]:
-    async def step(proposal: Any) -> dict[str, Any]:
-        successor = await shop_proposals.revise(
-            session, proposal, body.draft(), staff_id=ctx.staff.id, now=_now()
-        )
-        return {
-            "superseded_id": str(proposal.id),
-            "proposal": {**shop_proposals.snapshot(successor), "status": successor.status},
-        }
-
-    return await _step(session, ctx, shop_id, proposal_id, ACTION_PROPOSAL_REVISE, step)
 
 
 @router.post("/shops/{shop_id}/proposals/{proposal_id}/approvals", status_code=201)

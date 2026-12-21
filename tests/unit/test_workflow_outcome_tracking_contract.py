@@ -136,7 +136,8 @@ async def test_ac2_metrics_available_for_internal_validation(
     engine,
     monkeypatch,
 ):
-    """AC2: GET /v1/workflow-outcomes/{approval_id} returns metrics envelope."""
+    """AC2: the persisted metrics envelope loads for internal validation (the HTTP route that
+    served it was removed in ETL-D1, D554)."""
     from juli_backend.database.database import create_session_factory, init_session_factory
     from juli_backend.workers.dispatch_binding import bind_celery_dispatchers
     from juli_backend.workers.tasks import tool_execution
@@ -162,11 +163,9 @@ async def test_ac2_metrics_available_for_internal_validation(
     await tool_execution._execute_async(execution_id)
     await session.commit()
 
-    response = await auth_client.get(f"/v1/workflow-outcomes/{approval_id}")
-    assert response.status_code == 200
-    body = response.json()
-    assert body["success"] is True
-    data = body["data"]
+    from juli_backend.services.operations import load_workflow_outcome_metrics
+
+    data = await load_workflow_outcome_metrics(session, shop.id, approval_id)
     assert data["workflow_id"] == "budget_optimization"
     assert data["success_criteria"]["threshold"]
     assert len(data["cadences"]) == 4

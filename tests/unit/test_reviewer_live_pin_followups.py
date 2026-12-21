@@ -265,12 +265,7 @@ async def test_a_sample_revert_of_a_run_with_write_values_builds_no_sandbox_clie
 #: ``api/reviewer.LIVE_PIN_ROUTES`` as reviewed: a new route, a removed one or a changed label fails
 #: here (a write labelled "read" would lose its reviewer audit row unnoticed).
 LIVE_PIN_LABELS: dict[str, str] = {
-    "GET action_cards:get_action_card_inputs": "read",
-    "GET action_cards:list_action_cards": "read",
-    "POST action_cards:refresh_action_cards": "write",
     "GET connector_fill_flag:demo_connector_fill": "read",
-    "GET creators:get_creator_content": "read",
-    "GET creators:list_creators": "read",
     "POST demo_content_analysis:create_content_upload": "write",
     "PUT demo_content_analysis:upload_content_chunk": "write",
     "POST demo_content_runs:mark_content_published": "write",
@@ -342,12 +337,10 @@ LIVE_PIN_LABELS: dict[str, str] = {
     "GET demo_shopee_reco_plan:get_plan_stock": "read",
     "GET demo_shopee_reco_plan:get_aggregate": "read",
     "GET demo_shopee_reco_plan:get_plan": "read",
-    "GET demo_shopee_reco_plan:get_plan_by_id": "read",
     "POST demo_shopee_reco_plan:group_cancel": "write",
     "POST demo_shopee_reco_plan:group_period": "write",
     "POST demo_shopee_reco_plan:group_remove_member": "write",
     "GET demo_shopee_reco_plan:list_change_sets": "read",
-    "GET demo_shopee_reco_plan:list_plans": "read",
     "POST demo_shopee_reco_plan:move_card": "write",
     "GET demo_shopee_reco_plan:plan_by_code": "read",
     "POST demo_shopee_reco_plan:plan_whatif": "write",
@@ -369,13 +362,10 @@ LIVE_PIN_LABELS: dict[str, str] = {
     "GET executions:get_execution_status": "read",
     "POST ingest_fill:seller_cancel_fill_job": "write",
     "GET ingest_fill:seller_fill_jobs": "write",
-    "POST orders:confirm_shipment": "write",
     "GET orders:list_orders": "read",
-    "POST outcomes:record_outcome": "write",
     "GET products:list_products": "read",
     "GET recommendations:list_recommendations": "write",
     "GET tiktok_sync_status:get_current_shop_sync_status": "read",
-    "GET workflow_outcomes:get_workflow_outcome_metrics": "read",
 }
 
 
@@ -547,7 +537,6 @@ async def test_the_sandbox_reviewer_answers_like_its_seller_but_for_the_named_di
         ("GET", "/v1/shops/me/term", "/v1/shops/me/term", None),
         ("GET", "/v1/products", "/v1/products", None),
         ("GET", "/v1/orders", "/v1/orders", None),
-        ("GET", "/v1/action-cards", "/v1/action-cards", None),
         ("GET", "/v1/demo/decisions", "/v1/demo/decisions", None),
         ("GET", f"/v1/demo/decisions/{card_id}", "/v1/demo/decisions/{card}", None),
         ("GET", "/v1/demo/runs", "/v1/demo/runs", None),
@@ -724,12 +713,6 @@ def _write_call(name: str, path: str, ids: dict[str, str]) -> tuple[str, dict[st
     }.get(name, str(uuid.uuid4()))
     url = _fill(path, {"action_card_id": ids["card"], "run_id": run, "order_id": "123"})
     bodies: dict[str, dict[str, Any]] = {
-        "outcomes:record_outcome": {
-            "idempotency_key": "k-1",
-            "creator_id": ids["creator"],
-            "product_ids": [ids["product"]],
-            "realized_gmv": "1000",
-        },
         "executions:enqueue_execution": {
             "approval_id": "a-1",
             "tool_name": "noop.ping",
@@ -831,14 +814,10 @@ async def _drive_writes(
 async def test_every_live_pin_write_answers_the_sandbox_reviewer_like_its_seller(
     session, world, published, monkeypatch, tmp_path
 ):
-    """F6 / X4: the 52 live-pin writes, each with a real record and a body that validates, as
+    """F6 / X4: the 49 live-pin writes, each with a real record and a body that validates, as
     the sandbox shop's seller (one database) and as the sandbox reviewer (an identical second
     one): the same status everywhere but for :data:`NAMED_SANDBOX_WRITE_DIFFERENCES`."""
     from juli_backend.api.routes import demo_content_analysis, demo_execution, demo_run_flows
-    from juli_backend.services.action_cards.refresh_cooldown import (
-        InMemoryRefreshCooldownGate,
-        set_refresh_cooldown_gate,
-    )
     from juli_backend.services.reviewer import sandbox as reviewer_sandbox
 
     monkeypatch.setenv("CONTENT_ANALYSIS_UPLOAD_DIR", str(tmp_path))
@@ -856,7 +835,6 @@ async def test_every_live_pin_write_answers_the_sandbox_reviewer_like_its_seller
 
     async with _second_database() as second:
         twin = await base.build_world(second, monkeypatch)
-        set_refresh_cooldown_gate(InMemoryRefreshCooldownGate(cooldown_seconds=60))
         reviewer_sandbox.forget_sync_slots()
         mine = await _drive_writes(
             second, twin, twin.headers("sandbox"), await _seed_sandbox_records(second, twin)
@@ -865,7 +843,7 @@ async def test_every_live_pin_write_answers_the_sandbox_reviewer_like_its_seller
     names = {f"{m} {e.removeprefix(_R)}" for m, e in reviewer_gate.LIVE_PIN_WRITE_ENDPOINTS}
     assert {f"{r.method} {r.endpoint.removeprefix(_R)}" for r in _served()} >= names
     assert set(seller) == set(mine) == {n.split(" ", 1)[1] for n in names}
-    assert len(seller) == 52
+    assert len(seller) == 49
     refused = {n: v for n, (_, v) in mine.items() if v is not None}
     differing = {n for n in seller if seller[n][0] != mine[n][0]}
     assert differing | set(refused) <= set(NAMED_SANDBOX_WRITE_DIFFERENCES), {
@@ -874,7 +852,6 @@ async def test_every_live_pin_write_answers_the_sandbox_reviewer_like_its_seller
     # the bodies are real: the writes the sandbox (a TikTok shop) serves do their work
     done = {n for n, (code, _) in seller.items() if 200 <= code < 300}
     assert {
-        "action_cards:refresh_action_cards",
         "recommendations:list_recommendations",
         "executions:enqueue_execution",
         "demo_execution:reject_demo_decision",

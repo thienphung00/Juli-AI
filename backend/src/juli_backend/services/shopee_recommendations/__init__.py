@@ -33,7 +33,6 @@ from juli_backend.services.shopee_recommendations.service import (
     recompute,
     requeue,
     seller_view,
-    sim_summary,
     withdraw,
 )
 from juli_backend.services.shopee_recommendations.sim_priors import (
@@ -79,7 +78,6 @@ __all__ = [
     "save_card",
     "save_sim",
     "seller_view",
-    "sim_summary",
     "WITHDRAW_REASONS",
     "withdraw",
 ]

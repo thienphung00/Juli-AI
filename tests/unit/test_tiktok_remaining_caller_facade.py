@@ -14,7 +14,6 @@ FACADE_MODULE = "juli_backend.integrations.tiktok"
 
 # External callers still on leaf imports after OAuth/API packet 2.
 REMAINING_CALLER_FILES = (
-    "juli_backend/api/routes/debug_tiktok.py",
     "juli_backend/core/security/credential_resolver.py",
     "juli_backend/core/security/tiktok_oauth.py",
     "juli_backend/repositories/repos.py",

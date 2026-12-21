@@ -307,7 +307,11 @@ async def test_a_seller_write_on_the_sandbox_shop_is_not_audited_as_a_reviewer(
     session, world, published
 ):
     async with client_for(_app(session)) as client:
-        await client.post("/v1/action-cards/refresh", json={}, headers=_owner(world))
+        await client.post(
+            "/v1/executions",
+            json={"approval_id": "a-1", "tool_name": "noop.ping", "payload": {}},
+            headers=_owner(world),
+        )
     assert await _audits(session, "reviewer_sandbox_write") == []
 
 
