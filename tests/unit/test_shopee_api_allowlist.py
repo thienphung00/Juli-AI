@@ -42,6 +42,16 @@ R1_FIXTURES = {
     "/api/v2/voucher/get_voucher_list": "voucher.get_voucher_list_docschema.json",
     "/api/v2/returns/get_return_list": "returns.get_return_list_docschema.json",
 }
+#: the R2 ads reads (spec §6.3 ads row; API reference fields: the sandbox list was empty)
+R2_FIXTURES = {
+    "/api/v2/ads/get_product_level_campaign_id_list": (
+        "ads.get_product_level_campaign_id_list_docschema.json"
+    ),
+    "/api/v2/ads/get_product_campaign_daily_performance": (
+        "ads.get_product_campaign_daily_performance_docschema.json"
+    ),
+}
+ALL_FIXTURES = {**R1_FIXTURES, **R2_FIXTURES}
 
 #: the buyer fields Shopee returns on these reads (sandbox summary 2026-12-18 + API reference)
 BUYER_KEYS = {
@@ -79,7 +89,7 @@ def test_the_endpoint_name_is_the_module_and_the_call():
     assert shopee_api_endpoint("/api/v2/order/get_order_detail") == "api.order.get_order_detail"
 
 
-@pytest.mark.parametrize("path", sorted(R1_FIXTURES))
+@pytest.mark.parametrize("path", sorted(ALL_FIXTURES))
 def test_every_r1_endpoint_has_its_own_allowlist(path):
     assert spec_for(SHOPEE, shopee_api_endpoint(path))
 
@@ -98,9 +108,9 @@ def test_the_fixture_carries_buyer_fields_to_drop(path):
         assert PII_MARKER in json.dumps(raw)
 
 
-@pytest.mark.parametrize("path", sorted(R1_FIXTURES))
+@pytest.mark.parametrize("path", sorted(ALL_FIXTURES))
 def test_each_saved_response_keeps_zero_buyer_fields(path):
-    kept = allowlist_payload(SHOPEE, shopee_api_endpoint(path), _load(R1_FIXTURES[path]))
+    kept = allowlist_payload(SHOPEE, shopee_api_endpoint(path), _load(ALL_FIXTURES[path]))
     assert PII_MARKER not in json.dumps(kept, ensure_ascii=False)
     keys = _keys(kept)
     assert not keys & BUYER_KEYS, keys & BUYER_KEYS
@@ -142,3 +152,25 @@ def test_the_escrow_keeps_the_fee_lines_and_drops_the_buyer_payment():
     assert {"escrow_amount", "commission_fee", "service_fee", "seller_transaction_fee"} <= set(
         detail["order_income"]
     )
+
+
+def test_the_ads_performance_keeps_the_campaign_counts_and_money_only():
+    kept = allowlist_payload(
+        SHOPEE,
+        "api.ads.get_product_campaign_daily_performance",
+        _load(R2_FIXTURES["/api/v2/ads/get_product_campaign_daily_performance"]),
+    )
+    (shop,) = kept["response"]
+    assert set(shop) == {"campaign_list"}  # Shopee's shop id is not kept
+    (campaign,) = shop["campaign_list"]
+    assert set(campaign) == {"campaign_id", "ad_name", "metrics_list"}
+    assert set(campaign["metrics_list"][0]) == {
+        "date",
+        "impression",
+        "clicks",
+        "expense",
+        "broad_gmv",
+        "broad_order",
+        "direct_gmv",
+        "direct_order",
+    }

@@ -137,6 +137,8 @@ FORBIDDEN_FRAGMENT_EXCEPTIONS: frozenset[str] = frozenset(
         # SAPI-R1: the seller's own programme names on the Shopee API promotion lists
         "discount_name",
         "add_on_deal_name",
+        # SAPI-R2: the seller's own ad campaign name on the Shopee API ads performance read
+        "ad_name",
     }
 )
 
@@ -491,6 +493,29 @@ SHOPEE_API_SPECS: dict[str, Spec] = {
                 "create_time": True,
                 "update_time": True,
             },
+        }
+    ),
+    # SAPI-R2 (spec v3 §6.3 ads row): the CPC product campaigns and their daily counts and money
+    # (no ratio, no Shopee shop id; ``cpc`` there is cost per conversion and is not kept)
+    "api.ads.get_product_level_campaign_id_list": _shopee_answer(
+        {"has_next_page": True, "campaign_list": {"campaign_id": True, "ad_type": True}}
+    ),
+    "api.ads.get_product_campaign_daily_performance": _shopee_answer(
+        {
+            "campaign_list": {
+                "campaign_id": True,
+                "ad_name": True,
+                "metrics_list": {
+                    "date": True,
+                    "impression": True,
+                    "clicks": True,
+                    "expense": True,
+                    "broad_gmv": True,
+                    "broad_order": True,
+                    "direct_gmv": True,
+                    "direct_order": True,
+                },
+            }
         }
     ),
 }

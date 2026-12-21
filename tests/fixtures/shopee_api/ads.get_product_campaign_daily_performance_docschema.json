@@ -1,0 +1,45 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.ads.get_product_campaign_daily_performance (sandbox answer empty or absent)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "request_id": "fixture",
+ "response": [
+  {
+   "campaign_list": [
+    {
+     "ad_name": "s",
+     "ad_type": "s",
+     "campaign_id": 1,
+     "campaign_placement": "s",
+     "metrics_list": [
+      {
+       "broad_cir": 1.0,
+       "broad_gmv": 1.0,
+       "broad_order": 1,
+       "broad_order_amount": 1,
+       "broad_roi": 1.0,
+       "clicks": 1,
+       "cpc": 1.0,
+       "cpdc": 1.0,
+       "cr": 1.0,
+       "ctr": 1.0,
+       "date": "s",
+       "direct_cir": 1.0,
+       "direct_cr": 1.0,
+       "direct_gmv": 1.0,
+       "direct_order": 1,
+       "direct_order_amount": 1,
+       "direct_roi": 1.0,
+       "expense": 1.0,
+       "impression": 1
+      }
+     ]
+    }
+   ],
+   "region": "s",
+   "shop_id": 1
+  }
+ ]
+}
