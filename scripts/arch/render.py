@@ -292,6 +292,81 @@ def _names(items: list[str]) -> str:
     return "".join(_tag(i) for i in items) or '<span class="note">none</span>'
 
 
+PLATFORM_KINDS = (
+    ("modules", "Modules"),
+    ("services", "Services"),
+    ("tables", "Tables"),
+    ("tasks", "Tasks"),
+    ("beat", "Beat entries"),
+    ("routes", "Routes"),
+)
+
+
+def _cell(names: list[str], label: str = "") -> str:
+    """One column cell: the count, the names collapsed (an empty cell says none)."""
+    if not names:
+        return '<span class="note">0</span>'
+    body = "".join(_tag(n, "m") for n in names)
+    return f"<details><summary>{len(names)}{label}</summary><p>{body}</p></details>"
+
+
+def render_platform(data: dict) -> str:
+    """Platform lens (D552): current and target in Shopee | shared and both | TikTok columns.
+
+    "" when the JSON has no platform view. Tags come from architecture.toml and target.toml only.
+    """
+    pv = data.get("platform_view")
+    if not pv:
+        return ""
+    head = (
+        "<thead><tr><th>{first}</th><th>Shopee</th><th>Shared and both</th>"
+        "<th>TikTok</th></tr></thead>"
+    )
+    cur = pv["current"]
+    rows = []
+    for key, label in PLATFORM_KINDS:
+        k = cur[key]
+        mid = _cell(
+            sorted(k["both"] + k["shared"]), f" ({len(k['both'])} both)" if k["both"] else ""
+        )
+        rows.append(
+            f"<tr><td>{label}</td><td>{_cell(k['shopee'])}</td><td>{mid}</td>"
+            f"<td>{_cell(k['tiktok'])}</td></tr>"
+        )
+    tg: dict[str, list[dict]] = {p: [] for p in ("shopee", "tiktok", "both", "shared")}
+    for m in pv["target"]:
+        tg[m["platform"]].append(m)
+
+    def tcell(items: list[dict], spec: bool) -> str:
+        if not items:
+            return '<span class="note">0</span>'
+        if not spec:
+            return _cell([i["module"] for i in items])
+        return "".join(
+            f"<div><code>{escape(i['module'])}</code> "
+            f'<span class="note">{escape(i["spec"])}</span></div>'
+            for i in items
+        )
+
+    mid_items = sorted(tg["both"] + tg["shared"], key=lambda i: i["module"])
+    trow = (
+        f"<tr><td>Target modules, adapters, executors</td><td>{tcell(tg['shopee'], True)}</td>"
+        f"<td>{tcell(mid_items, False)}</td><td>{tcell(tg['tiktok'], True)}</td></tr>"
+    )
+    return (
+        '<h2 id="platform">Platform lens: Shopee and TikTok</h2>'
+        '<p class="note">A tag is read from the <code>platform</code> key of a module in '
+        "<code>architecture.toml</code> (or <code>target.toml</code>) or from an adapter glob, "
+        "never from a file or table name. A service or table takes the tag of the files that "
+        "define or write it; a count such as (1/40) means 1 of its 40 files is tagged. A route, "
+        "task or beat entry takes the tag of its file. Anything untagged is shared.</p>"
+        "<h3>Current</h3>"
+        f'<div class="tw"><table>{head.format(first="Kind")}<tbody>{"".join(rows)}</tbody>'
+        "</table></div><h3>Target (spec v7 s6.5 Platforms)</h3>"
+        f'<div class="tw"><table>{head.format(first="Kind")}<tbody>{trow}</tbody></table></div>'
+    )
+
+
 def render_target_diff(data: dict) -> str:
     """Target vs current (ETL-V5): counts and the four lists; "" without a target snapshot."""
     td = data.get("target_diff") or {}
@@ -319,12 +394,11 @@ def render_target_diff(data: dict) -> str:
         f"<h3>Missing ({c['missing']})</h3>",
         f"<p>Modules: {_names(td['missing']['modules'])}</p>",
         f"<p>Tables: {_names(td['missing']['tables'])}</p>",
-        f"<h3>Extra ({c['extra']})</h3>",
+        f"<h3>Extra ({c['extra']}, of which {td['unclassified_tables']} tables are not yet "
+        "classified, below)</h3>",
         f"<p>Modules: {_names(td['extra']['modules'])}</p>",
         f"<p>Tables retired by the target that still exist: "
         f"{_names(td['extra']['retired_still_exist'])}</p>",
-        f"<details><summary>Tables no target writer owns ({len(td['extra']['tables'])})</summary>"
-        f"<p>{_names(td['extra']['tables'])}</p></details>",
         f"<h3>Wrong level ({c['wrong_level']})</h3>",
     ]
     if td["wrong_level"]:
@@ -366,6 +440,9 @@ def render_target_diff(data: dict) -> str:
     out.append(
         f"<h3>Pending, not diffed ({c['pending']})</h3>"
         f"<p>{_names([p['name'] for p in td['pending']])}</p>"
+        '<details id="td-unclassified"><summary>Not yet classified, waits for the R6 orphan list '
+        f"({len(td['extra']['tables'])} tables no target writer owns)</summary>"
+        f"<p>{_names(td['extra']['tables'])}</p></details>"
     )
     return "".join(out)
 
@@ -474,13 +551,15 @@ def render(data: dict) -> str:
     tree = render_tree(data)
     levels = render_levels(data)
     tdiff = render_target_diff(data)
+    plat = render_platform(data)
     page = (HERE / "template.html").read_text(encoding="utf-8")
     link = '<a href="#files">Files</a>' if tree else ""
     link += '<a href="#levels">Levels</a>' if levels else ""
+    link += '<a href="#platform">Platform lens</a>' if plat else ""
     link += '<a href="#target-diff">Target vs current</a>' if tdiff else ""
     page = page.replace("<!--TREELINK-->", link).replace("<!--TREE-->", tree)
     page = page.replace("<!--LEVELS-->", levels).replace("<!--TIMELINE-->", render_timeline(data))
-    page = page.replace("<!--TARGETDIFF-->", tdiff)
+    page = page.replace("<!--PLATFORM-->", plat).replace("<!--TARGETDIFF-->", tdiff)
     return page.replace("/*DATA*/null", payload)
 
 

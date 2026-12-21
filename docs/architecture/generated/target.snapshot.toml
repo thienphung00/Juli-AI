@@ -17,6 +17,8 @@
 #   [table.<name>]    a target table: level, ONE writer (a target module), spec row
 #   [retire.<name>]   a table the target retires or merges (v7 s6.4 "Retire or merge"); fnmatch glob allowed
 #   [pending.<name>]  a table row s6.4 names loosely or leaves to R5/R6: listed, never diffed
+# Platform lens (D552): an optional `platform = "shopee" | "tiktok" | "both"` on a [module.*]; a module
+# without it is shared. Set only on the adapters and executors of spec v7 s6.5 Platforms.
 # Pseudo targets (no level): archive, repo:juli-web, repo:juli-platform, repo:juli-connector
 # mark modules that leave the backend repo (v7 s6.2 "Moves in" column).
 
@@ -33,15 +35,18 @@ spec = "v7 s6.1 Ingest gateway (L0)"
 
 [module."ingest/adapters/shopee_connector"]
 level = "L0"
-spec = "v7 s6.2 connector row"
+platform = "shopee"
+spec = "v7 s6.2 connector row; v7 s6.5 Raw -> facts (Shopee: `shopee_connector` adapter)"
 
 [module."ingest/adapters/tiktok_api"]
 level = "L0"
-spec = "v7 s6.2 data row (TikTok parts) and tiktok row"
+platform = "tiktok"
+spec = "v7 s6.2 data row (TikTok parts) and tiktok row; v7 s6.5 Raw -> facts (TikTok: `tiktok_api` adapter)"
 
 [module."ingest/adapters/tiktok_webhook"]
 level = "L0"
-spec = "v7 s6.2 core row (webhook_tiktok moves here)"
+platform = "tiktok"
+spec = "v7 s6.2 core row (webhook_tiktok moves here); v7 s6.5 Raw -> facts (TikTok: `tiktok_webhook` adapter)"
 
 [module.facts]
 level = "L1"
@@ -77,11 +82,13 @@ spec = "v7 s6.1 Execution (L5b)"
 
 [module."execution/executors/tiktok_api"]
 level = "L5b"
-spec = "v7 s6.1 Execution (executor port: tiktok_api); s6.2 tiktok row"
+platform = "tiktok"
+spec = "v7 s6.1 Execution (executor port: tiktok_api); s6.2 tiktok row; v7 s6.5 Executor (TikTok: `tiktok_api`)"
 
 [module."execution/executors/connector_command"]
 level = "L5b"
-spec = "v7 s6.1 Execution (executor port: connector_command); s6.2 shopee row"
+platform = "shopee"
+spec = "v7 s6.1 Execution (executor port: connector_command); s6.2 shopee row; v7 s6.5 Executor (Shopee: `connector_command`)"
 
 # s6.1 puts Features "above L4", but the Levels table has no row between L4 and L5a. Chat, forecast
 # and market read L3/L4 (D503), so they are L4 here; exports is L6 (target.md L6 lists exports).
@@ -105,6 +112,8 @@ spec = "target.md Levels L6 (exports); the M13 split module, not a row of v7 s6.
 level = "L6"
 spec = "v7 s6.1 Surfaces (L6); s6.2 core row (surfaces/api)"
 
+# D548: jobs stays L6. `jobs/` only sequences steps (the per-shop chain and the beat list) and
+# computes no numbers; every number comes from L1-L3 services.
 # v7 s6.2 jobs row does not state a level; the chain calls every level and computes nothing,
 # like L6 surfaces, and architecture.toml keeps jobs at L6 today.
 [module.jobs]
