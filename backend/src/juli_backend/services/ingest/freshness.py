@@ -52,10 +52,16 @@ from typing import Any, TypedDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.models.ingest import SOURCE_EXTENSION, IngestRawPayload
+from juli_backend.models.ingest import PLATFORM_SHOPEE, SOURCE_EXTENSION, IngestRawPayload
 from juli_backend.models.ops import OpsAuditLog
 from juli_backend.models.shopee_connector import ShopeeConnectorState
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
+from juli_backend.repositories import (
+    PlatformDailyMetricsRepo,
+    PlatformItemSnapshotsRepo,
+    PlatformPeriodMetricsRepo,
+    ShopeeOrderLinesRepo,
+)
 from juli_backend.services.ingest import min_version, read_days
 from juli_backend.services.ingest.read_days import (
     DAILY_DATASETS,
@@ -64,6 +70,14 @@ from juli_backend.services.ingest.read_days import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: R3 (D468b): the Connector's READ windows (days it re-reads so late settlements land), named
+#: apart from the 7 / 30 / 90-day METRIC windows of ``metrics.window_sum.METRIC_WINDOW_DAYS``.
+CONNECTOR_READ_WINDOW_DAYS = read_days.WINDOW_DAYS
+CONNECTOR_LONG_READ_WINDOW_DAYS = LONG_WINDOW_DAYS
+#: G2: datasets the Connector MAY post (``ads_hourly``, many posts a day beside the daily ads
+#: datasets): never a dataset with missing days; the ads days are judged by the daily datasets
+OPTIONAL_DATASETS = frozenset({"ads_hourly"})
 
 TICK_ACTION = "system_connector_tick"
 ALERT_ACTION = "system_connector_freshness_alert"
@@ -205,6 +219,8 @@ async def freshness(
     unavailable = await unavailable_days(session, shop_id, today=today, now=now)
     out: dict[str, dict[date, DayStatus]] = {}
     for dataset in DAILY_DATASETS:
+        if dataset in OPTIONAL_DATASETS:
+            continue  # G2: optional, never missing
         if dataset in SNAPSHOT_DATASETS and long:
             continue  # snapshot-like: no per-day record (scope 2.3)
         window = read_days.window_of(dataset, long=long)
@@ -269,6 +285,52 @@ def dataset_freshness(record: dict[str, dict[date, DayStatus]]) -> dict[str, Dat
                 if s["status"] == NOT_AVAILABLE
             },
         }
+    return out
+
+
+async def s_freshness(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    platform: str = PLATFORM_SHOPEE,
+    now: datetime | None = None,
+    read_record: bool = True,
+) -> dict[str, dict[str, Any]]:
+    """Gold ``s_freshness`` (R3, D468b): the screens' one freshness record, built in memory.
+
+    Per dataset the newest STORED day, exactly what the screens have shown (D453 pt 2): a day
+    row's ``day``, a period row's ``period_end``, the last order day of the order lines, the last
+    snapshot capture; a dataset with no rows is absent. A daily Connector dataset also carries the
+    :func:`freshness` record of it (:func:`dataset_freshness`): ``last_read`` (the newest day read
+    or empty, ``None`` when none), ``complete`` and ``gaps`` (how many days are left to read).
+    Period, order-line and snapshot datasets have no per-day record and keep the stored day only,
+    and so does every dataset of a shop on another platform (the read record is the Shopee
+    Connector's): the caller passes the shop's real platform. ``read_record`` False skips the
+    read record (9 more queries, G-SPEED) for a caller that shows only the stored day
+    ("Số liệu đến", ``data_through``).
+    """
+    moment = (now or datetime.now(UTC)).astimezone(UTC)
+    daily = await PlatformDailyMetricsRepo(session).latest_days(shop_id)
+    periods = await PlatformPeriodMetricsRepo(session).latest_ends(shop_id)
+    bounds = await ShopeeOrderLinesRepo(session).day_bounds(shop_id)
+    snap = await PlatformItemSnapshotsRepo(session).latest_capture(shop_id)
+    out: dict[str, dict[str, Any]] = {
+        **{d: {"kind": "daily", "latest_day": day} for d, day in daily.items()},
+        **{d: {"kind": "period", "latest_day": end} for d, end in periods.items()},
+    }
+    if bounds is not None:
+        out["order_lines"] = {"kind": "orders", "latest_day": bounds[1]}
+    if snap is not None:
+        out["item_snapshots"] = {"kind": "snapshot", "latest_day": snap.date()}
+    if not read_record or not daily or platform != PLATFORM_SHOPEE:
+        return out  # the Connector read record is Shopee's (no TikTok read days): no read fields
+    record = await freshness(
+        session, shop_id, platform, today=read_days.vietnam_today(moment), now=moment
+    )
+    for dataset, got in dataset_freshness(record).items():
+        row = out.get(dataset)
+        if row is not None and row["kind"] == "daily":
+            row.update(last_read=got["last_day"], complete=got["complete"], gaps=len(got["gaps"]))
     return out
 
 
@@ -714,11 +776,14 @@ async def run_all(
 
 __all__ = [
     "ALERT_ACTION",
+    "CONNECTOR_LONG_READ_WINDOW_DAYS",
+    "CONNECTOR_READ_WINDOW_DAYS",
     "DatasetFreshness",
     "below_release",
     "connector_release",
     "dataset_freshness",
     "DayStatus",
+    "OPTIONAL_DATASETS",
     "alert_body",
     "alert_content",
     "alert_shop",
@@ -727,6 +792,7 @@ __all__ = [
     "last_read",
     "posted_versions",
     "run_all",
+    "s_freshness",
     "shop_connector_version",
     "silent_readers",
     "stale_outdated_days",

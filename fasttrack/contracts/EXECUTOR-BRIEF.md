@@ -1,6 +1,6 @@
 # Executor brief — template (copy per slice; fill every section; delete nothing)
 
-`[ARM:SLICE]` goes at the start of the subagent description, e.g. `[B:b1-s2] Combo estimate`.
+Every subagent description starts with the ledger track it works on: `[<track>]`, or `[<arm>:<track>]` during an A/B trial, e.g. `[t1] Combo estimate`, `[B:t1] Combo estimate` (enforced from W4 dispatch; pipeline-eval charges the subagent's spend to that track's items, batch-1221-ledger-cost).
 
 ## 1. Slice
 - Batch branch / worktree: `…` (absolute path). Start with `cd "<path>" || exit 1` and confirm `git rev-parse --show-toplevel`.

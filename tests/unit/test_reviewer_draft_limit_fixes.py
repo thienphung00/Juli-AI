@@ -220,7 +220,6 @@ async def test_the_sample_all_shops_export_holds_the_sample_shop_only(
 @pytest.mark.parametrize(
     ("method", "url", "expected"),
     [
-        ("POST", "/v1/action-cards/refresh", 202),
         ("GET", "/v1/recommendations", 200),
         ("POST", f"{REC}/plan/refresh-base", None),  # refused by the route, no commit
     ],

@@ -81,6 +81,7 @@ from juli_backend.services.ingest.schemas import (
     ShopeeAdsCampaignPeriodRow,
     ShopeeAdsCampaignSettingRow,
     ShopeeAdsChangeLogRow,
+    ShopeeAdsHourlyRow,
     ShopeeAdsKeywordDailyRow,
     ShopeeAdsKeywordPeriodRow,
     ShopeeAdsKeywordSettingRow,
@@ -291,6 +292,8 @@ _KEY_FIELDS = frozenset(
         # batch 8 (A7): the programme / slot id is the row's item_id
         "promotion_id",
         "flash_sale_id",
+        # ETL-G2 (Q198): the ads hour is the row's segment
+        "hour",
     }
 )
 _AFFILIATE_KPIS: dict[str, str] = {
@@ -757,6 +760,29 @@ def campaign_segment(campaign_id: str) -> str:
     return _short_hash("c", campaign_id)
 
 
+#: ETL-G2 gap 15 (owner Q198 A): the ``segment`` of each ``ads_hourly`` row, one per GMT+7 hour.
+ADS_HOUR_SEGMENTS: tuple[str, ...] = tuple(f"ads_hour_{hour:02d}" for hour in range(24))
+
+
+def ads_hour_segment(hour: int) -> str:
+    """The ``segment`` of the ``ads_hourly`` row of GMT+7 ``hour`` (0..23)."""
+    return ADS_HOUR_SEGMENTS[hour]
+
+
+def _ads_hourly(row: ShopeeAdsHourlyRow) -> NormalizedRow:
+    """One GMT+7 hour of a finished ads day, the whole shop: a Juli ``ads`` row of its own
+    dataset (never an ``ads_campaign_daily`` row, so no spend reader adds it), segment
+    ``ads_hour_NN``; the same kpi columns as the campaign day, ``cost`` in ``extra``."""
+    kpis, extra = _split(row, _ADS_DAILY_KPIS)
+    return NormalizedRow(
+        day=row.date,
+        stream=STREAM_ADS,
+        segment=ads_hour_segment(row.hour),
+        kpis=kpis,
+        extra=extra,
+    )
+
+
 def _ads_campaign_daily(row: ShopeeAdsCampaignDailyRow) -> NormalizedRow:
     """One campaign x one finished day: a Juli ``ads`` overlay row. ``segment`` is a short hash
     of the platform's campaign id, ``platform_source`` the campaign title. The shop-level
@@ -1097,6 +1123,15 @@ DATASETS: dict[tuple[str, str], DatasetSpec] = {
         _ads_campaign_daily,
         True,
         "Per finished day, per ad campaign (Quảng cáo › Tổng quan), plus the day's ROAS target.",
+    ),
+    ("shopee", "ads_hourly"): DatasetSpec(
+        "shopee",
+        "ads_hourly",
+        ShopeeAdsHourlyRow,
+        _ads_hourly,
+        True,
+        "Per finished ads day, per GMT+7 hour, whole shop (Dịch vụ hiển thị time graph, "
+        "quarter-hours summed; ETL-G2, Connector >= 0.3.46).",
     ),
     ("shopee", "ads_campaign_settings"): DatasetSpec(
         "shopee",

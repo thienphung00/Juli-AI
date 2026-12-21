@@ -9,6 +9,7 @@ from typing import Any
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_analytics.fmt import num, pct, pct_of, ratio
 from juli_backend.services.shopee_analytics.funnel import CTOR_NOTE
+from juli_backend.services.shopee_analytics.gold_window import gold_window, on_gold_days
 from juli_backend.services.shopee_profit.five_numbers import (
     FiveNumbers,
     Snapshot,
@@ -35,14 +36,20 @@ def shop_profit_of(view: PeriodView) -> KnownCostProfit:
 
 
 def shop_profit_raw(view: PeriodView) -> KnownCostProfit:
-    """The ungated figure: for the reconciliation sheet and stored values, never for display."""
-    return known_cost_profit(
+    """The ungated figure: for the reconciliation sheet and stored values, never for display.
+
+    R3 (D468b): a screen's window takes its profit, margin and known-cost share from the sum of
+    its gold days (:mod:`.gold_window`); the raw policy (the materializer building one day) keeps
+    the one-pass line figure, which is what writes those days."""
+    kp = known_cost_profit(
         view.profit,
         view.pairs,
         view.metrics.gmv,
         view.data.ads_daily.spend_by_day,
         ads_known=view.ads.known_spend is not None,
     )
+    gold = gold_window(view)
+    return kp if gold is None else on_gold_days(kp, gold, view.metrics.gmv)
 
 
 def order_data_days(view: PeriodView) -> set[date] | None:

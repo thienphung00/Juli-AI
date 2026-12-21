@@ -53,7 +53,6 @@ backend/src/juli_backend/
 │   ├── analytics_backfill/       # Phase 2.9 historical partitions
 │   ├── etl/                      # Ingest consumer + transform
 │   ├── execution/                # Approved tool dispatch + Celery ports
-│   ├── feedback/                 # Campaign outcome ingest
 │   ├── ingestion/                # ETL handoff contracts
 │   ├── operations/               # Workflow outcome tracking (partial)
 │   ├── scoring/                  # Rules scoring pipeline
@@ -128,7 +127,6 @@ Modular monolith upgrade.
 | [`backend/src/juli_backend/services/agent`](../../backend/src/juli_backend/services/agent/MODULE.md) | 1 | Seller-facing agent runtime: LLM loop, guarded tool dispatch, write-path ledger, SSE events, approval pause | `WorkflowRunner`, `ToolRegistry`, `compose()`, `PersistingEventSink` | Intelligence |
 | [`backend/src/juli_backend/services/execution`](../../backend/src/juli_backend/services/execution/MODULE.md) | 1 | Celery-backed approved tool dispatch | `enqueue_approved_tool`, `run_tool`, `run_tool_async`, `ExecutionStatus`, dispatcher ports | Workers & Async |
 | [`backend/src/juli_backend/services/operations`](../../backend/src/juli_backend/services/operations/MODULE.md) | 2 | Workflow outcome tracking (partial — live pipeline deferred) | `record_workflow_outcome`, `load_workflow_outcome_metrics`, `build_workflow_outcome_metrics` | Workers & Async |
-| [`backend/src/juli_backend/services/feedback`](../../backend/src/juli_backend/services/feedback/MODULE.md) | 2 | Campaign outcome ingest for calibration | `ingest_campaign_outcome`, `compute_calibration_weight` | Intelligence |
 | [`backend/src/juli_backend/ai/recommendations`](../../backend/src/juli_backend/ai/recommendations/MODULE.md) | 2 | Decision generation: seller-action suggestions with justification + CTA | `get_host_product_matching`, `get_product_push_suggestions`, `get_stream_optimization` | Intelligence |
 | `apps/dashboard` *(deleted, fast-track P53)* | 2 | Next.js web app — UI for the three seller-money workflows (mock data in Phase 1) | `/login`, `/`, workflow pages | Frontend |
 | [`apps/demo`](../../apps/demo/MODULE.md) | 2 | Standalone Next.js mock Demo; four-destination shell and sparse Home foundation | `/`, `/decisions`, `/analytics`, `/settings` | Frontend |

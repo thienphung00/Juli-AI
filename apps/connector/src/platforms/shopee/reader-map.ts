@@ -33,7 +33,7 @@ import {
   totalOf,
   trafficBlocks,
 } from "./reader";
-import { gmt7Date, lastFinishedDays } from "../../core/time";
+import { gmt7Date, gmt7DateStart, lastFinishedDays } from "../../core/time";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -664,6 +664,62 @@ export function mapAdsDaily(responses: ReaderResponse[]): Mapped[] {
   return posts;
 }
 
+// -- ads hour of day (ETL-G2 gap 15, owner Q198 A, Connector 0.3.46) ----------------------------
+//
+// The DVHT time graph the ads reader already sends once per ads day (POST
+// /api/pas/v1/report/get_time_graph/, captured 2026-12-08, cache `shopee-ads-shopplus-detail`):
+// data.report_by_time[] = {key: <bucket start, unix s>, metrics: {...}}, buckets 900 s apart, money
+// x100 000. The buckets of the day are summed per GMT+7 hour: one `ads_hourly` row per hour that has
+// a bucket, no extra request. A graph of another shape, refused or empty posts nothing: it never
+// stops the ads day (G-NOBLOCK).
+
+const HOURLY_COUNTS = ["impression", "click", "broad_order", "direct_order", "product_impression", "product_click", "checkout", "atc"] as const;
+const HOURLY_MONEY = ["cost", "broad_gmv", "direct_gmv", "voucher_amount", "voucher_sales"] as const;
+const HOUR_S = 3_600;
+const DAY_S = 86_400;
+
+/** One day's graph answer -> {hour -> summed raw metrics}; empty when it is not the captured shape. */
+function hourSums(body: unknown, dayStart: number): Map<number, Record<string, number>> {
+  const hours = new Map<number, Record<string, number>>();
+  const data = payloadOf(body);
+  const points = isRecord(data) && Array.isArray(data.report_by_time) ? data.report_by_time.filter(isRecord) : [];
+  for (const point of points) {
+    const at = num(point.key);
+    if (at === undefined || !isRecord(point.metrics) || at < dayStart || at >= dayStart + DAY_S) continue;
+    const hour = Math.floor((at - dayStart) / HOUR_S);
+    const sums = hours.get(hour) ?? {};
+    for (const key of [...HOURLY_COUNTS, ...HOURLY_MONEY]) {
+      const value = nonNeg(point.metrics[key]);
+      if (value !== undefined) sums[key] = (sums[key] ?? 0) + value;
+    }
+    hours.set(hour, sums);
+  }
+  return hours;
+}
+
+export function mapAdsHourly(responses: ReaderResponse[]): Mapped[] {
+  const graphs = dataResponses(responses, "ads_time_graph").filter((r) => typeof r.day === "string");
+  const days = [...new Set(graphs.map((r) => r.day as string))].sort();
+  const posts: Mapped[] = [];
+  for (const day of days) {
+    // one graph call per day; a second answer for the same day (a retry) replaces the first
+    const answer = graphs.filter((r) => r.day === day).at(-1) as ReaderResponse;
+    const sums = hourSums(answer.body, gmt7DateStart(day));
+    const rows: Row[] = [...sums.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([hour, sum]) => {
+        const row: Row = { date: day, hour };
+        for (const key of HOURLY_COUNTS) put(row, key, sum[key]);
+        for (const key of HOURLY_MONEY) put(row, key, cappedMoney(sum[key], MONEY_DIVISOR.ads));
+        return row;
+      });
+    if (rows.length === 0) continue;
+    const usePaid = responses.some((r) => r.day === day && r.usePaidGmv === true);
+    posts.push({ dataset: "ads_hourly", endpoint: "report/get_time_graph", date: day, orderType: usePaid ? "paid" : "placed", granularity: "day", rows, drift: null });
+  }
+  return posts;
+}
+
 // -- ad campaign settings and edit pages (Connector 0.3.11) --------------------------------
 
 /** A ROAS value of the setup helpers: x100 000 like the targets (a value above 1 000), else plain. */
@@ -1125,7 +1181,9 @@ export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], captur
       const notice = adsExtrasNotice(responses);
       const carrier = daily.length > 0 ? daily : settings ? [settings] : [];
       for (const post of carrier) if (notice && !post.notice) post.notice = notice;
-      return [...daily, ...(settings ? [settings] : []), ...gms, ...(keywords ? [keywords] : [])];
+      // ETL-G2 (Q198): the ads hours ride on the day's time graph (no extra request)
+      const hourly = mapAdsHourly(responses);
+      return [...daily, ...hourly, ...(settings ? [settings] : []), ...gms, ...(keywords ? [keywords] : [])];
     }
     case "ads_detail":
       return [mapAdsDetail(responses, capturedAt)];

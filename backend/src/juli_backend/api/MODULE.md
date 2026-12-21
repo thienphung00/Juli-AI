@@ -46,8 +46,6 @@ from juli_backend.api.dependencies import get_active_shop
   (the page selects the shop and opens Tổng quan) or `?error=shop_claimed|state_invalid|
   exchange_failed|missing_code|unavailable`. The Location never takes a request value.
   `Accept: application/json` (without `text/html`) keeps the JSON body and 4xx/5xx.
-- `GET /v1/creators` — creators with attribution + commission efficiency (matching signal)
-- `GET /v1/creators/{id}/content` — content-to-conversion funnel for a creator
 - `GET /v1/products` — products (product nodes for matching)
 - `GET /v1/orders` — shop-scoped orders
 - `GET /v1/recommendations` — decision-focused recommendations: match/justification + CTA;
@@ -79,9 +77,8 @@ from juli_backend.api.dependencies import get_active_shop
   shop's / unknown / off-desk card. **Idempotent since P61-D**: repeating a reject this
   shop already made answers 200 with the first reject's body and writes nothing (row lock
   on the card; another shop still gets 404).
-- `GET /v1/ops/runtime-env` — Juli Ops (viewer+): the API process's boot env report
-  (fast track P61-D, `core/config/runtime_env.py`) — missing required variables, flags
-  off; names and booleans only, never a value.
+- (`GET /v1/ops/runtime-env` was removed in ETL-D1, D554; the boot report is still logged by
+  `core/config/runtime_env.py` at API and worker start.)
 - `POST /webhooks/tiktok` — TikTok Shop webhook ingress (Issue #381), not under `/v1`.
   Mounted from `juli_backend.services.webhook`; see `api/routes/webhook_tiktok.py` and
   `services/webhook/MODULE.md`.

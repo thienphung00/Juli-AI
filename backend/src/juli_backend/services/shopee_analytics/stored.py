@@ -28,6 +28,7 @@ from juli_backend.models.shopee_metrics import (
     ShopeeShopMetricsDaily,
 )
 from juli_backend.models.shopee_profit import ShopeeOrderLine
+from juli_backend.services.metrics.window_sum import DAY_COMPONENTS, sum_days
 from juli_backend.services.shopee_analytics import tiktok_days
 from juli_backend.services.shopee_analytics.windows import Window
 
@@ -36,6 +37,8 @@ ORDER_TYPE = ORDER_TYPE_CONFIRMED
 DAILY_DATASETS = ("shop_overview", "traffic_overview", "shop_traffic")
 #: = ``materialize.MATERIALIZED_PLATFORMS`` (P101 W3; the days a rebuild writes)
 MATERIALIZED_PLATFORMS = frozenset({"shopee", "tiktok"})
+#: = ``materialize.KNOWN_COST_GMV_KEY``: the day's known-cost GMV in ``detail`` (the R1 gate)
+KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_MISSING_CODE = "rows_not_materialized"
 ROWS_MISSING_TEXT = "Chưa có số liệu theo ngày cho khoảng này — đang tính lại."
 
@@ -163,6 +166,12 @@ class StoredWindow:
     #: T5: a stored day has ad GMV but a NULL ``ads_spend`` (its source stated no cost): the
     #: summed ``ads_spend`` is a partial sum, never a spend
     ads_spend_unknown: bool = False
+    #: R3 (D468b): the window's gold components, the sum of its day rows by
+    #: ``metrics.window_sum.sum_days``; what a screen's profit, ladder and margins read
+    components: dict[str, Decimal | None] = field(default_factory=dict)
+    #: a day of the window whose profit the materializer withheld by rule (TikTok without an
+    #: ads spend source, ``detail.profit_reason``): the window keeps the line computation
+    profit_withheld: bool = False
 
     @property
     def days_with_data(self) -> int:
@@ -246,6 +255,7 @@ async def load_stored(
         for r in rows
     ]
     outcomes = outcome_rollup(rows)
+    gold_days = [day_components(r) for r in all_rows]
     return StoredWindow(
         window=window,
         days_stored=len(all_rows),
@@ -274,7 +284,27 @@ async def load_stored(
         days=frozenset(r.day for r in all_rows),
         data_days=frozenset(shop_day),
         capped_rows=n_capped,
+        components=sum_days(gold_days),
+        profit_withheld=any((r.detail or {}).get(tiktok_days.PROFIT_REASON_KEY) for r in rows),
     )
+
+
+def day_components(row: ShopeeShopMetricsDaily) -> dict[str, Decimal | None]:
+    """One gold day as the additive figures :func:`metrics.window_sum.sum_days` sums.
+
+    ``profit`` is the stored figure as written (a day without a known-cost order stores
+    ``-spend``: the window charges every day's ad spend, owner 02/12). ``other_marketing`` has no
+    writer: the profit engine charges 0 (``shop_profit``'s ``other_marketing_costs`` is never
+    passed), so a day with order data states 0 -- derived here, in memory, so the window's
+    ``cost_other`` / ``cost_total`` keep it (prod probe 2026-12-21: the column is 100 % NULL)."""
+    detail = row.detail or {}
+    known = detail.get(KNOWN_COST_GMV_KEY)
+    out: dict[str, Decimal | None] = {c: getattr(row, c, None) for c in DAY_COMPONENTS}
+    out["orders"] = None if row.orders is None else Decimal(row.orders)
+    out["known_cost_gmv"] = None if known is None else Decimal(str(known))
+    if out["other_marketing"] is None and row.orders is not None:
+        out["other_marketing"] = ZERO
+    return out
 
 
 def no_costed_order(row: ShopeeShopMetricsDaily) -> bool:

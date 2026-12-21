@@ -41,7 +41,7 @@ describe("Connector parity with the backend (contracts/parity)", () => {
 
   it("the new R0 datasets are gated at the backend's floor, never below the package version", () => {
     const [minor = 0, patch = 0] = pkg.version.split(".").slice(1).map(Number);
-    for (const dataset of ["sku_performance", "ads_keyword_daily", "ads_keyword_settings"] as const) {
+    for (const dataset of ["sku_performance", "ads_keyword_daily", "ads_keyword_settings", "ads_hourly"] as const) {
       const [, floorMinor = 0, floorPatch = 0] = minVersionParity.dataset_floors[dataset];
       expect(minor > floorMinor || (minor === floorMinor && patch >= floorPatch), dataset).toBe(true);
     }

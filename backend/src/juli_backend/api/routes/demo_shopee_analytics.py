@@ -28,7 +28,7 @@ from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.capability_gate import ANALYTICS_DATA_PLATFORMS, require_capability
@@ -372,70 +372,6 @@ async def shopee_channel_split_products(
         )
     except REFUSALS as exc:
         raise refusal(exc, shop.platform) from None
-
-
-@router.get("/channel-split/combined")
-async def shopee_channel_split_combined(
-    period: PlanPeriodQ = DEFAULT_PERIOD,
-    month: MonthQ = None,
-    start: Annotated[date | None, Query(alias="from")] = None,
-    end: Annotated[date | None, Query(alias="to")] = None,
-    as_of: DateQ = None,
-    shop: Shop = Depends(_gate_r),
-    session: AsyncSession = Depends(get_session),
-) -> dict[str, Any]:
-    """B8 A10: Tổng quan's two reads in one round trip: ``{"channel_split": <GET /channel-split>,
-    "products": <GET /channel-split/products>}`` for the same window (shop level, no product_id).
-    Each part is the old endpoint's body, from the same cache entry."""
-    if period == "plan":  # a plan window is fixed by the plan: no client month / as_of in any key
-        month, as_of = None, None
-    args = window_args(period, month, start, end, as_of)
-    out: dict[str, Any] = {}
-    try:
-        out["channel_split"] = await _cached(
-            shop,
-            "demo.channel_split",
-            {**args, "product_id": None},
-            lambda: _channel_split_body(session, shop, None, args),
-        )
-    except REFUSALS as exc:
-        out["channel_split"] = _refusal_part(exc, shop.platform)
-    split = out["channel_split"]
-    # the products list has no "plan" span: it reads the split's own resolved window
-    prod_args = args
-    if args["period"] == "plan":
-        if "from" not in split or "to" not in split:
-            # the split's own refusal (404 / 409 / 422) applies to the products too
-            out["products"] = {
-                "status_code": split.get("status_code", status.HTTP_409_CONFLICT),
-                "detail": split.get("detail"),
-            }
-            return out
-        # a plan window is fixed by the plan: the client's month / as_of play no part in the key
-        prod_args = {
-            **args,
-            "period": "custom",
-            "month": None,
-            "as_of": None,
-            "start": date.fromisoformat(split["from"]),
-            "end": date.fromisoformat(split["to"]),
-        }
-    try:
-        out["products"] = await _cached(
-            shop,
-            "demo.channel_split_products",
-            prod_args,
-            lambda: _channel_products_body(session, shop, prod_args),
-        )
-    except REFUSALS as exc:
-        out["products"] = _refusal_part(exc, shop.platform)
-    return out
-
-
-def _refusal_part(exc: Exception, platform: str) -> dict[str, Any]:
-    """One part's refusal, in the old endpoint's error shape (status + ``detail``)."""
-    err = refusal(exc, platform)
-    return {"status_code": err.status_code, "detail": err.detail}
 
 
 MetricQ = Annotated[str, Query(pattern="^(views|ctr|ctor|aov|orders|gmv|margin)$")]

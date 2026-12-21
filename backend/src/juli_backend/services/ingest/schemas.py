@@ -1077,6 +1077,32 @@ class ShopeeAdsCampaignDailyRow(RowBase):
         return (self.date, self.campaign_id)
 
 
+class ShopeeAdsHourlyRow(RowBase):
+    """``shopee.ads_hourly`` (ETL-G2 gap 15, owner Q198 A, Connector 0.3.46): one GMT+7 hour of
+    one finished ads day, the whole shop. The Connector sums the quarter-hour buckets of
+    ``/api/pas/v1/report/get_time_graph/`` (``report_by_time``, the call it already makes per ads
+    day) into the hour. Platform names as in :class:`ShopeeAdsCampaignDailyRow`; a figure the
+    graph did not give stays None."""
+
+    hour: Annotated[int, Field(ge=0, le=23)]
+    impression: Count | None = None
+    click: Count | None = None
+    cost: Money | None = None
+    broad_gmv: Money | None = None
+    broad_order: Count | None = None
+    direct_gmv: Money | None = None
+    direct_order: Count | None = None
+    product_impression: Count | None = None
+    product_click: Count | None = None
+    checkout: Count | None = None
+    atc: Count | None = None
+    voucher_amount: Money | None = None
+    voucher_sales: Money | None = None
+
+    def key(self) -> tuple[Any, ...]:
+        return (self.date, self.hour)
+
+
 _PasWord = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_]{1,32}$")]
 
 

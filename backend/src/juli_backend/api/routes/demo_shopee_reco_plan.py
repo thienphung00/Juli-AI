@@ -95,13 +95,6 @@ async def get_plan_stock(
         raise refused(exc) from None
 
 
-@router.get("/plans")
-async def list_plans(
-    shop: Shop = Depends(_gate_r), session: AsyncSession = Depends(get_session)
-) -> dict[str, Any]:
-    return {"plans": await plans.list_plans(session, shop.id)}
-
-
 @router.get("/plans/code/{code}")
 async def plan_by_code(
     code: str,
@@ -110,18 +103,6 @@ async def plan_by_code(
 ) -> dict[str, Any]:
     try:
         return await plans.plan_by_code(session, shop.id, code, now=_now(), audience="seller")
-    except ProposalError as exc:
-        raise refused(exc) from None
-
-
-@router.get("/plans/{plan_id}")
-async def get_plan_by_id(
-    plan_id: uuid.UUID,
-    shop: Shop = Depends(_gate_r),
-    session: AsyncSession = Depends(get_session),
-) -> dict[str, Any]:
-    try:
-        return await plans.get_plan(session, shop.id, plan_id, now=_now(), audience="seller")
     except ProposalError as exc:
         raise refused(exc) from None
 
