@@ -19,6 +19,8 @@ import importlib.util
 import re
 from pathlib import Path
 
+from tests.support.migration_tail import deferred_tail_down_revision, versions_head
+
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "backend/src/juli_backend"
 MIGRATION = SRC / "database/migrations/versions/159_sapi_shopee_credentials.py"
@@ -61,6 +63,7 @@ def _flat(sql: str) -> str:
 
 
 def test_159_fits_alembic_chains_on_158_and_the_tree_keeps_one_head():
+    """The head is never pinned (the 158 precedent): 160 chains on 159; one head only."""
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
@@ -68,13 +71,14 @@ def test_159_fits_alembic_chains_on_158_and_the_tree_keeps_one_head():
     assert mig.revision == "159_sapi_shopee_credentials" and len(mig.revision) <= 32
     assert mig.down_revision == "158_b12_tiktok_ads_daily"
     script = ScriptDirectory.from_config(Config(str(REPO / "alembic.ini")))
-    assert script.get_heads() == [mig.revision]
+    assert len(script.get_heads()) == 1
+    assert mig.revision in {r.revision for r in script.walk_revisions()}
 
 
-def test_deferred_101_chains_on_159():
+def test_deferred_101_chains_on_the_head():
     text = DEFERRED.read_text("utf-8")
-    assert 'down_revision: str | None = "159_sapi_shopee_credentials"' in text
-    assert "Revises: 159_sapi_shopee_credentials" in text
+    assert deferred_tail_down_revision() in text
+    assert f"Revises: {versions_head()}" in text
 
 
 def test_the_sql_is_literal():

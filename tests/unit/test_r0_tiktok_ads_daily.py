@@ -197,6 +197,7 @@ async def test_a_connector_row_is_never_overwritten(factory):
                 campaign_id="c-prod",
                 ad_type="ads_auto_bid",
                 spend=Decimal("7"),
+                platform="tiktok",  # NOT NULL since migration 160 (D559)
                 derivation_version="connector",
             )
         )
