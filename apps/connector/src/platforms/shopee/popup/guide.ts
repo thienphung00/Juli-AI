@@ -164,6 +164,7 @@ export const DATASET_LABELS: Record<Dataset, string> = {
   item_snapshot: "Giá và tồn kho sản phẩm",
   item_traffic_sources: "Nguồn truy cập sản phẩm",
   ads_campaign_daily: "Quảng cáo theo ngày",
+  ads_hourly: "Quảng cáo theo giờ",
   ads_campaign_settings: "Cài đặt chiến dịch quảng cáo",
   ads_campaign_detail: "Chi tiết chiến dịch quảng cáo",
   ads_campaign_period: "Quảng cáo theo sản phẩm",

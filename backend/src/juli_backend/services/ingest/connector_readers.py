@@ -20,7 +20,8 @@ READER_DATASETS: dict[str, tuple[str, ...]] = {
     "item_traffic": ("item_traffic_sources",),
     "vouchers": ("voucher_settings",),
     "combos": ("combo_settings",),
-    "ads": ("ads_campaign_daily", "ads_campaign_settings"),
+    # ETL-G2 (Q198): the ads hours come from the time graph the ads reader already reads (0.3.46)
+    "ads": ("ads_campaign_daily", "ads_campaign_settings", "ads_hourly"),
     "ads_detail": ("ads_campaign_detail",),
     "health": ("shop_health_daily",),
     "shop_totals": ("shop_overview",),

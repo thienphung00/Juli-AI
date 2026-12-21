@@ -52,11 +52,15 @@ VERSION_0_3_43 = (0, 3, 43)
 #: Q172 (B10-empty-completed-at-x): the first Connector that reads the order list back to the
 #: ``order_lines_completion`` days (delivered orders stored with no completion time).
 VERSION_0_3_45 = (0, 3, 45)
+#: ETL-G2 (Q198): the first Connector that posts the ads hours (``ads_hourly``) from the DVHT
+#: time graph it already reads. No forced minimum.
+VERSION_0_3_46 = (0, 3, 46)
 #: R0: dataset -> the first Connector version that may post it (the gateway reads this).
 DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
     "sku_performance": VERSION_0_3_43,
     "ads_keyword_daily": VERSION_0_3_43,
     "ads_keyword_settings": VERSION_0_3_43,
+    "ads_hourly": VERSION_0_3_46,
 }
 #: D378: the oldest Connector Juli still supports in full. A shop posting from an older one is
 #: "Connector outdated" in the Ops freshness alert (``freshness.alert_shop``). Raised by hand, on

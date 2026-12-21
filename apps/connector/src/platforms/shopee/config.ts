@@ -71,6 +71,8 @@ export type ReaderDataset =
   | "item_snapshot"
   | "item_traffic_sources"
   | "ads_campaign_daily"
+  /** ETL-G2 (0.3.46, Q198): one GMT+7 hour of a finished ads day, whole shop (the day's time graph summed). */
+  | "ads_hourly"
   | "ads_campaign_settings"
   | "ads_campaign_detail"
   | "voucher_settings"
@@ -262,7 +264,7 @@ export const READER_DATASETS: Record<ReaderId, readonly Dataset[]> = {
   item_traffic: ["item_traffic_sources"],
   vouchers: ["voucher_settings"],
   combos: ["combo_settings"],
-  ads: ["ads_campaign_daily", "ads_campaign_settings"],
+  ads: ["ads_campaign_daily", "ads_campaign_settings", "ads_hourly"],
   ads_detail: ["ads_campaign_detail"],
   health: ["shop_health_daily"],
   shop_totals: ["shop_overview"],
@@ -370,6 +372,12 @@ export const ORDER_INCOME_UNSETTLED = "order_income_unsettled";
  */
 export const ORDER_LINES_COMPLETION = "order_lines_completion";
 export const UNSETTLED_MAX_PER_RUN = 40;
+/**
+ * batch-1220-w3 ETL-G2 gap 8: at most this many in-transit orders join the order page queue per orders
+ * run, for their buyer block only ("Mã giảm giá của Shop" before settlement). Each is read once, after
+ * every income / SKU read of the day (inside ORDER_INCOME_MAX_PER_DAY and the daily request budget).
+ */
+export const BUYER_VOUCHER_MAX_PER_RUN = 20;
 /** 40 pages x (20-45 s gap + 2 calls) can take ~30 min: the orders job has its own timeout. */
 export const ORDERS_JOB_TIMEOUT_MS = 45 * 60_000;
 /** Extra wait before an order-list page after the first (ms, plus jitter): 20-45 s like page gaps. */

@@ -714,8 +714,10 @@ async def _zero_totals_with_orders(
 #: set (not an ``order_lines`` hole, so the "Đang đọc đến" status is unchanged).
 #: batch-1124-b CONN (owner Q4): 0.3.36 -- combo lines with their SKUs and the combo discount
 #: from the order page's list prices (the 0.3.35 order-level gap is gone): every day once more.
+#: batch-1220-w3 ETL-G2 gap 4 (owner Q206 = R1, Q207 = i): 0.3.46 -- a cancelled order Shopee never
+#: confirmed posts no paid_at and clears a stored one: the window's order days once more.
 ORDER_LINES_BACKFILL = "order_lines_backfill"
-ORDER_DISCOUNTS_VERSION = (0, 3, 36)
+ORDER_DISCOUNTS_VERSION = (0, 3, 46)
 
 
 async def order_lines_backfill_days(
