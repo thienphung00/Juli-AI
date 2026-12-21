@@ -281,6 +281,26 @@ celery_app.conf.update(
             "task": "juli_backend.shopee_grant_expiry_notice",
             "schedule": crontab(hour=1, minute=0),
         },
+        # SAPI-R1 (spec v3 §6.3, D558): the Shopee API pulls (workers/tasks/shopee_api_pull.py),
+        # credentials queue, off the refresh's :11/:41. Income every 15 min, products and returns
+        # hourly, promotions daily 06:08 VN. The orders pull has no beat until the voucher rule
+        # for api lines lands (Q204).
+        "shopee-income-pull": {
+            "task": "juli_backend.shopee_income_pull",
+            "schedule": crontab(minute="3,18,33,48"),
+        },
+        "shopee-products-pull": {
+            "task": "juli_backend.shopee_products_pull",
+            "schedule": crontab(minute=26),
+        },
+        "shopee-returns-pull": {
+            "task": "juli_backend.shopee_returns_pull",
+            "schedule": crontab(minute=56),
+        },
+        "shopee-promotions-pull": {
+            "task": "juli_backend.shopee_promotions_pull",
+            "schedule": crontab(hour=23, minute=8),
+        },
     },
 )
 
