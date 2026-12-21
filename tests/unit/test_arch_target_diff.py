@@ -193,13 +193,20 @@ def test_writer_package_groups_services_domains_and_repositories():
 
 
 def test_diff_is_deterministic():
-    args = (
+    mods = _mods(core="L6", data="L0", calc="L3", stray="X")
+    forward = _diff(
         TARGET,
-        _mods(core="L6", data="L0", calc="L3", stray="X"),
+        mods,
         _tables("orders", "mystery"),
         _access(orders=[("core", "z.py"), ("data", "a.py")]),
     )
-    assert json.dumps(_diff(*args)) == json.dumps(_diff(*args))
+    reverse = _diff(
+        TARGET,
+        mods,
+        _tables("mystery", "orders"),
+        _access(orders=[("data", "a.py"), ("core", "z.py")]),
+    )
+    assert json.dumps(forward) == json.dumps(reverse)
 
 
 def _page(diff: dict) -> str:
