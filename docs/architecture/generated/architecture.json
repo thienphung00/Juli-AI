@@ -30204,6 +30204,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -30265,6 +30266,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -30725,7 +30727,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -30978,7 +30981,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -31018,7 +31022,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -31266,7 +31271,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -31306,7 +31312,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -31343,7 +31350,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -40173,6 +40181,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -40211,6 +40220,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -40249,6 +40259,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -40287,6 +40298,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -40325,6 +40337,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -40363,6 +40376,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -40401,6 +40415,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -40439,6 +40454,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -40477,6 +40493,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -43032,6 +43049,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -43402,6 +43420,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -49718,7 +49737,7 @@
   [
    "sample_shop",
    "shopee_profit",
-   1
+   2
   ],
   [
    "sample_shop",
@@ -51000,7 +51019,7 @@
     "shop_inputs": 1,
     "shop_rules": 1,
     "shopee_analytics": 1,
-    "shopee_profit": 1,
+    "shopee_profit": 2,
     "shopee_recommendations": 7
    },
    "module": "shopee",
@@ -51102,7 +51121,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -59256,6 +59276,11 @@
   "shopee_fill_jobs": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/services/shop_proposals/lifecycle_sweep.py",
+     "function": "_cards_with_open_fill",
+     "module": "shopee"
+    },
+    {
      "file": "backend/src/juli_backend/services/shopee_recommendations/execution_state.py",
      "function": "execution_states",
      "module": "shopee"
@@ -59352,6 +59377,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/services/shop_proposals/lifecycle_sweep.py",
     "backend/src/juli_backend/services/shopee_recommendations/execution_state.py",
     "backend/src/juli_backend/services/shopee_recommendations/fill_queue.py",
     "backend/src/juli_backend/services/shopee_recommendations/job_view.py",
