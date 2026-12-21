@@ -54,7 +54,6 @@ def test_agent_runs_queue_is_distinct_from_beat_and_analytics_routing():
     assert _resolved_queue_name("juli_backend.resume_agent_workflow") == "agent_runs"
 
     pre_existing_task_names = [
-        "juli_backend.cdp_batch_staggered_reconcile",
         "juli_backend.daily_impact_reader",
     ]
     for task_name in pre_existing_task_names:

@@ -6,7 +6,10 @@ Each run, per shop (``daily_generation.run_shop``, its own SAVEPOINT):
 * an approved card whose planned window ended without an execution is marked quá hạn
   (``overdue_since``): its product is free again, its history stays, nothing is cancelled;
 * a card still unconfirmed 7 days after its window ended closes as "Không kết luận" (D387);
-* a measured card closes 14 days after its measurement ended (D175 / D221).
+* a measured card closes 14 days after its measurement ended (D175 / D221);
+* an approved card never executed closes as ``overdue`` by the shared
+  :func:`lifecycle.overdue_close_due` (Q194, as the TikTok cards), unless a Connector fill job
+  of it is still open (queued / opened / filled / saved): it closes on the sweep after.
 
 Idempotent: a marked or closed card is never marked again. :func:`preview` counts the same
 without writing (the coordinator's dry run, ``dryrun_job.py``).
@@ -21,9 +24,11 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.shop_proposals import STATUS_APPROVED, STATUS_EXECUTED, STATUS_MEASURED
+from juli_backend.models.shopee_fill import OPEN_STATUSES, ShopeeFillJob
 from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shop_proposals.cycle import ProposalError
 
@@ -33,15 +38,21 @@ logger = logging.getLogger(__name__)
 LIFECYCLE_STATUSES = (STATUS_APPROVED, STATUS_EXECUTED, STATUS_MEASURED)
 
 
+#: the action of an overdue close; ``lifecycle.CLOSED_OVERDUE`` is the same string as the quá hạn
+#: state (``STATE_OVERDUE``), so the sweep keeps the two apart by this internal name
+_CLOSE_OVERDUE = "close_overdue"
+
+
 @dataclass(frozen=True)
 class SweepCounts:
     overdue: int = 0
     closed_inconclusive: int = 0
     closed_finished: int = 0
+    closed_overdue: int = 0
 
     @property
     def closed(self) -> int:
-        return self.closed_inconclusive + self.closed_finished
+        return self.closed_inconclusive + self.closed_finished + self.closed_overdue
 
 
 def _parse_dt(raw: Any) -> datetime | None:
@@ -143,8 +154,27 @@ async def guard(
     return current
 
 
+async def _cards_with_open_fill(
+    session: AsyncSession, shop_id: uuid.UUID, card_ids: Sequence[uuid.UUID]
+) -> set[uuid.UUID]:
+    """The cards among ``card_ids`` that still have a Connector fill job queued or running
+    (``shopee_fill.OPEN_STATUSES``; a running fill is never cut short by a close, L10)."""
+    if not card_ids:
+        return set()
+    rows = await session.scalars(
+        select(ShopeeFillJob.proposal_id)
+        .where(
+            ShopeeFillJob.shop_id == shop_id,
+            ShopeeFillJob.proposal_id.in_(list(card_ids)),
+            ShopeeFillJob.status.in_(OPEN_STATUSES),
+        )
+        .distinct()
+    )
+    return set(rows.all())
+
+
 async def _due(
-    session: AsyncSession, shop_id: uuid.UUID, today: date
+    session: AsyncSession, shop_id: uuid.UUID, now: datetime
 ) -> list[tuple[uuid.UUID, dict[str, Any], str]]:
     """``(card id, meta, action)`` for each card the rules move today; action is ``overdue`` or a
     closed reason. A move the state machine forbids is skipped (and logged), never written."""
@@ -153,8 +183,14 @@ async def _due(
     rows = await store.list_cards(session, shop_id, statuses=list(LIFECYCLE_STATUSES))
     cards = {p.id: card for p, card in rows}
     due: list[tuple[uuid.UUID, dict[str, Any], str]] = []
-    for cid, (facts, meta) in (await card_facts(session, shop_id, rows)).items():
+    today = lifecycle.vn_day(now)
+    all_facts = await card_facts(session, shop_id, rows)
+    maybe = [cid for cid, (f, _) in all_facts.items() if lifecycle.overdue_close_due(f, now)]
+    filling = await _cards_with_open_fill(session, shop_id, maybe)  # one query, only if due
+    for cid, (facts, meta) in all_facts.items():
         action = lifecycle.close_reason_due(facts, today)
+        if action is None and cid in maybe and cid not in filling:
+            action = _CLOSE_OVERDUE
         if action is None and lifecycle.overdue_due(facts, today):
             action = lifecycle.STATE_OVERDUE
         if action is None:
@@ -177,13 +213,14 @@ def _count(actions: Sequence[str]) -> SweepCounts:
         overdue=sum(a == lifecycle.STATE_OVERDUE for a in actions),
         closed_inconclusive=sum(a == lifecycle.CLOSED_INCONCLUSIVE for a in actions),
         closed_finished=sum(a == lifecycle.CLOSED_FINISHED for a in actions),
+        closed_overdue=sum(a == _CLOSE_OVERDUE for a in actions),
     )
 
 
 async def preview(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> SweepCounts:
     """Count-only dry run: what :func:`sweep` would mark and close now. Writes nothing."""
-    today = lifecycle.vn_day(lifecycle.utc_naive(now))
-    return _count([a for _, _, a in await _due(session, shop_id, today)])
+    moment = lifecycle.utc_naive(now)
+    return _count([a for _, _, a in await _due(session, shop_id, moment)])
 
 
 async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> SweepCounts:
@@ -194,12 +231,13 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
 
     moment = lifecycle.utc_naive(now)
     today = lifecycle.vn_day(moment)
-    due = await _due(session, shop_id, today)
+    due = await _due(session, shop_id, moment)
     for cid, meta, action in due:
         if action == lifecycle.STATE_OVERDUE:
             patch = lifecycle.mark_overdue(meta, today)
         else:
-            patch = lifecycle.mark_closed(meta, action, moment)
+            reason = lifecycle.CLOSED_OVERDUE if action == _CLOSE_OVERDUE else action
+            patch = lifecycle.mark_closed(meta, reason, moment)
             await fill_queue.cancel_queued_jobs(session, shop_id, cid, now=moment)
         await store.set_meta(session, shop_id, cid, patch)
     await session.flush()

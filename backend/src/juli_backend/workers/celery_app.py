@@ -116,10 +116,9 @@ celery_app.conf.update(
         # retired analytics-backfill-topup, hour=2 only) or 23
         # (daily-impact-reader, hour=3 only) — the two collisions #1659 was
         # filed over.
-        # cdp-batch-staggered-reconcile (every minute, flag defaults OFF) is
-        # the one entry every other beat already "collides" with by design
-        # and is excluded from this reasoning for the same reason it is
-        # excluded from #1659's own daily-beat check.
+        # (The every-minute cdp-batch-staggered-reconcile entry that used to
+        # collide with every beat by design is gone: CL-J1 retired it and its
+        # dead tick task was deleted.)
         #
         # Fast track P18 (D27.3): the fan-out stays every 15 minutes (bootstrap
         # pickup, the daily analytics probe), but each shop's commerce steps run

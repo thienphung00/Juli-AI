@@ -226,6 +226,28 @@ async def list_entries(
         return list((await session.execute(stmt)).scalars().all())
 
 
+async def entry_exists(
+    session: AsyncSession,
+    action: str,
+    shop_id: uuid.UUID,
+    start: datetime,
+    end: datetime,
+) -> bool:
+    """True when the shop has a row of ``action`` with ``start <= at < end`` (naive UTC)."""
+    async with ops_role(session):
+        found = await session.scalar(
+            select(OpsAuditLog.id)
+            .where(
+                OpsAuditLog.action == action,
+                OpsAuditLog.shop_id == shop_id,
+                OpsAuditLog.at >= start,
+                OpsAuditLog.at < end,
+            )
+            .limit(1)
+        )
+    return found is not None
+
+
 async def purge_expired(session: AsyncSession, *, now: datetime | None = None) -> int:
     """D27.4: delete config rows older than 365 days, view / system older than 90 (no commit)."""
     current = now or utc_now_naive()

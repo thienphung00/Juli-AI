@@ -300,6 +300,8 @@ export interface ExternalChange {
   readonly fields?: readonly string[] | null;
   readonly occurred_at: string | null;
   readonly source?: string | null;
+  /** Backend ExternalChange.attribution ("juli", "seller_change", ...); the backend does not send it today. */
+  readonly attribution?: string | null;
 }
 
 export interface Measurement {
