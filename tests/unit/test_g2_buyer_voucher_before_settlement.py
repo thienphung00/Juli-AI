@@ -14,16 +14,26 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
+
 from juli_backend.models.shopee_profit import ShopeeOrderIncome
+from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
 from tests.unit.test_ingest_order_discounts_1124a import (
     _contract,
     _ingest,
     _line,
     _lines,
     _lines_body,
-    generous_gate,  # noqa: F401 (autouse fixture)
 )
 from tests.unit.test_shopee_file_datasets import _rows, _shop
+
+
+@pytest.fixture(autouse=True)
+def generous_gate():
+    set_ingest_rate_gate(InMemoryRateGate())
+    yield
+    set_ingest_rate_gate(None)
+
 
 REF = "0123456789abcdef0123456789abcdef"
 

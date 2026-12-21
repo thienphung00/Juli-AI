@@ -101,8 +101,9 @@ def test_the_24_hour_segment_names_are_pinned():
 
 @pytest.mark.parametrize("hour", [-1, 24])
 def test_an_hour_outside_0_23_is_refused_by_the_row_model(hour):
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError) as excinfo:
         ShopeeAdsHourlyRow(date=DAY, hour=hour)
+    assert [e["loc"] for e in excinfo.value.errors()] == [("hour",)]
 
 
 async def test_each_hour_is_its_own_ads_row_and_no_campaign_day_is_written(session):
@@ -134,8 +135,9 @@ async def test_hourly_rows_never_reach_the_ads_spend_reader(session):
 
 async def test_a_connector_before_0_3_46_is_refused_for_ads_hourly(session):
     shop = await _shop(session)
-    with pytest.raises(IngestRejected):
+    with pytest.raises(IngestRejected) as excinfo:
         await _ingest(session, shop, _post("0.3.45"))
+    assert excinfo.type is IngestRejected
 
 
 def test_the_version_floor_and_reader_map_name_ads_hourly():

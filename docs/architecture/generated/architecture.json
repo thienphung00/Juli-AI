@@ -719,7 +719,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "159_sapi_shopee_credentials"
+   "160_revoke_campaigns_update"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -4454,7 +4454,7 @@
  "counts": {
   "beat": 21,
   "connector_routes": 11,
-  "migrations": 149,
+  "migrations": 150,
   "modules": 19,
   "pages": 52,
   "routes": 370,
@@ -15072,6 +15072,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/160_revoke_campaigns_update.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -24381,7 +24385,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "159_sapi_shopee_credentials",
+  "alembic_head": "160_revoke_campaigns_update",
   "levels": [
    "X",
    "L0",
@@ -24403,9 +24407,9 @@
   ]
  },
  "migrations": {
-  "count": 149,
+  "count": 150,
   "heads": [
-   "159_sapi_shopee_credentials"
+   "160_revoke_campaigns_update"
   ]
  },
  "modules": [
@@ -24441,7 +24445,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 714,
+   "files": 715,
    "layer": "contract",
    "level": "X",
    "module": "core",
