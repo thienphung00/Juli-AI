@@ -1,0 +1,19 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.ams.get_shop_performance (sandbox answer empty or absent)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "request_id": "fixture",
+ "response": {
+  "clicks": 1,
+  "est_commission": "s",
+  "fetched_date_range": "s",
+  "gross_item_sold": 1,
+  "new_buyers": 1,
+  "orders": 1,
+  "roi": "s",
+  "sales": "s",
+  "total_buyers": 1
+ }
+}

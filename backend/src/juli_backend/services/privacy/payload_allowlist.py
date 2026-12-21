@@ -518,6 +518,22 @@ SHOPEE_API_SPECS: dict[str, Spec] = {
             }
         }
     ),
+    # SAPI-R2 affiliate, Q209 owner A: the shop totals only (no product, KOL, buyer or
+    # conversion read; those are SAPI-R2-affiliate-detail)
+    "api.ams.get_performance_data_update_time": _shopee_answer({"last_report_date": True}),
+    "api.ams.get_shop_performance": _shopee_answer(
+        {
+            "sales": True,
+            "gross_item_sold": True,
+            "orders": True,
+            "clicks": True,
+            "est_commission": True,
+            "roi": True,
+            "total_buyers": True,
+            "new_buyers": True,
+            "fetched_date_range": True,
+        }
+    ),
 }
 
 _STATIC_SPECS: dict[tuple[str, str], Spec] = {

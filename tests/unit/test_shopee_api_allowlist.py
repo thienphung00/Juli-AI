@@ -50,6 +50,11 @@ R2_FIXTURES = {
     "/api/v2/ads/get_product_campaign_daily_performance": (
         "ads.get_product_campaign_daily_performance_docschema.json"
     ),
+    # Q209 owner A: the affiliate pull reads the shop totals only
+    "/api/v2/ams/get_performance_data_update_time": (
+        "ams.get_performance_data_update_time_docschema.json"
+    ),
+    "/api/v2/ams/get_shop_performance": "ams.get_shop_performance_docschema.json",
 }
 ALL_FIXTURES = {**R1_FIXTURES, **R2_FIXTURES}
 
@@ -174,3 +179,44 @@ def test_the_ads_performance_keeps_the_campaign_counts_and_money_only():
         "direct_gmv",
         "direct_order",
     }
+
+
+def test_the_affiliate_reads_keep_the_shop_totals_only():
+    """Q209 owner A: shop totals; no product, KOL, buyer or conversion field is kept."""
+    marker = allowlist_payload(
+        SHOPEE,
+        "api.ams.get_performance_data_update_time",
+        _load(R2_FIXTURES["/api/v2/ams/get_performance_data_update_time"]),
+    )
+    assert set(marker["response"]) == {"last_report_date"}
+    shop = allowlist_payload(
+        SHOPEE,
+        "api.ams.get_shop_performance",
+        _load(R2_FIXTURES["/api/v2/ams/get_shop_performance"]),
+    )
+    assert set(shop["response"]) == {
+        "sales",
+        "gross_item_sold",
+        "orders",
+        "clicks",
+        "est_commission",
+        "roi",
+        "total_buyers",
+        "new_buyers",
+        "fetched_date_range",
+    }
+
+
+def test_no_affiliate_detail_endpoint_is_allowlisted():
+    """Product / KOL performance, conversions, campaign lists and GMV Max are
+    SAPI-R2-affiliate-detail (W5): no allowlist, so no call of them can be stored."""
+    for call in (
+        "get_product_performance",
+        "get_affiliate_performance",
+        "get_content_performance",
+        "get_conversion_report",
+        "get_open_campaign_added_product",
+        "get_targeted_campaign_list",
+    ):
+        with pytest.raises(UnknownPayloadEndpoint):
+            spec_for(SHOPEE, shopee_api_endpoint(f"/api/v2/ams/{call}"))
