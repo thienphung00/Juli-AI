@@ -1,0 +1,37 @@
+"""The Shopee Open API reads of each pull (spec G-1218-shopee-api v3 §6.3) and their app.
+
+Every path here has its own payload allowlist entry (``services/privacy/payload_allowlist``,
+``api.<module>.<call>``); ``tests/unit/test_shopee_api_puller.py`` keeps the two equal.
+"""
+
+from __future__ import annotations
+
+ORDER_LIST = "/api/v2/order/get_order_list"
+ORDER_DETAIL = "/api/v2/order/get_order_detail"
+ESCROW_LIST = "/api/v2/payment/get_escrow_list"
+ESCROW_DETAIL_BATCH = "/api/v2/payment/get_escrow_detail_batch"
+ITEM_LIST = "/api/v2/product/get_item_list"
+ITEM_BASE_INFO = "/api/v2/product/get_item_base_info"
+MODEL_LIST = "/api/v2/product/get_model_list"
+DISCOUNT_LIST = "/api/v2/discount/get_discount_list"
+ADD_ON_DEAL_LIST = "/api/v2/add_on_deal/get_add_on_deal_list"
+VOUCHER_LIST = "/api/v2/voucher/get_voucher_list"
+RETURN_LIST = "/api/v2/returns/get_return_list"
+
+#: pull job -> (the Juli Shopee app that owns its modules, the endpoints it reads)
+JOB_ENDPOINTS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "orders": ("erp", (ORDER_LIST, ORDER_DETAIL)),
+    "income": ("erp", (ESCROW_LIST, ESCROW_DETAIL_BATCH)),
+    "products": ("erp", (ITEM_LIST, ITEM_BASE_INFO, MODEL_LIST)),
+    "promotions": ("erp", (DISCOUNT_LIST, ADD_ON_DEAL_LIST, VOUCHER_LIST)),
+    "returns": ("erp", (RETURN_LIST,)),
+}
+
+
+def all_endpoints() -> tuple[str, ...]:
+    """Every endpoint any pull reads, once."""
+    seen: dict[str, None] = {}
+    for _, paths in JOB_ENDPOINTS.values():
+        for path in paths:
+            seen.setdefault(path)
+    return tuple(seen)

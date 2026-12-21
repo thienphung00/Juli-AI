@@ -1,0 +1,459 @@
+"""The Shopee API puller (spec G-1218-shopee-api v3 §6.1 row 4, §6.3 rows 2-6).
+
+``pull(session, shop_id, job, client=..., now=...)`` reads one job's endpoints for one shop with
+the C1 client, passes each answer through its payload allowlist (``api.<module>.<call>``) before
+anything maps it, and posts the mapped rows through the one ingest gateway with
+``source="api"``, platform ``shopee``. The gateway ranks them (API > Connector, a NULL never
+clears), keeps the allowlisted raw copy and emits ``shop.ingested`` after the commit, which runs
+the shop's chain. Nothing here computes a number.
+
+Never raises for the platform (G-NOBLOCK, ADR-081): a Shopee error after the client's own retry,
+a rejected post or a missing order-ref key ends that job for that shop with a logged state; the
+caller's beat goes on with the next shop. A call budget per job keeps a cycle within the rate
+limit (G-SPEED); a job stopped by it posts what it read with ``complete=false``.
+
+The caller holds the shop's scope and owns the transaction (commit after a successful job).
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any, Protocol
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from juli_backend.ingest.adapters.shopee_api import endpoints as ep
+from juli_backend.ingest.adapters.shopee_api.fields import records, response_of
+from juli_backend.ingest.adapters.shopee_api.income import map_order_income
+from juli_backend.ingest.adapters.shopee_api.orders import map_order_lines
+from juli_backend.ingest.adapters.shopee_api.products import map_catalog
+from juli_backend.ingest.adapters.shopee_api.promotions import map_programmes, map_vouchers
+from juli_backend.ingest.adapters.shopee_api.returns import map_returns
+from juli_backend.ingest.adapters.shopee_api.windows import (
+    Window,
+    as_utc,
+    update_window,
+    vn_today,
+)
+from juli_backend.integrations.shopee import ShopeeError
+from juli_backend.models.ingest import IngestRawPayload
+from juli_backend.services.ingest import IngestRejected, ingest
+from juli_backend.services.ingest.order_ref import OrderRefKeyUnavailable, master_key, shop_key
+from juli_backend.services.ingest.order_ref import order_ref as keyed_order_ref
+from juli_backend.services.ingest.schemas import MAX_ROWS, IngestBody
+from juli_backend.services.privacy.payload_allowlist import (
+    SHOPEE,
+    allowlist_payload,
+    shopee_api_endpoint,
+)
+
+logger = logging.getLogger(__name__)
+
+PLATFORM = SHOPEE
+SOURCE_API = "api"
+SOURCE_VERSION = "shopee-api-1"
+PAGE_SIZE = 100
+#: ``get_order_detail`` / ``get_item_base_info`` take at most 50 ids
+DETAIL_BATCH = 50
+#: ``get_escrow_detail_batch``: 1..50, Shopee recommends up to 20
+ESCROW_BATCH = 20
+#: calls one job may make for one shop in one cycle (G-SPEED)
+CALL_BUDGET = 120
+#: the promotion lists read: what runs now and what is planned (ended ones change nothing)
+PROMOTION_STATUSES = ("ongoing", "upcoming")
+
+STATE_OK = "ok"
+STATE_PARTIAL = "partial"
+STATE_SHOPEE_ERROR = "shopee_error"
+STATE_REJECTED = "rejected"
+STATE_NO_ORDER_REF_KEY = "no_order_ref_key"
+
+#: job -> the datasets it posts (the cursor reads the first)
+JOB_DATASETS: dict[str, tuple[str, ...]] = {
+    "orders": ("order_lines",),
+    "income": ("order_income",),
+    "products": ("item_catalog",),
+    "promotions": ("promotions", "voucher_settings"),
+    "returns": ("order_returns",),
+}
+
+
+class ShopeeCaller(Protocol):
+    """The one method of ``integrations.shopee.client.ShopeeClient`` the puller uses."""
+
+    async def call(
+        self,
+        path: str,
+        *,
+        params: Mapping[str, Any] | None = None,
+        body: Mapping[str, Any] | None = None,
+    ) -> Any: ...
+
+
+@dataclass(frozen=True)
+class Post:
+    dataset: str
+    rows: list[dict[str, Any]]
+    complete: bool = True
+
+
+@dataclass(frozen=True)
+class PullOutcome:
+    shop_id: uuid.UUID
+    job: str
+    state: str
+    calls: int = 0
+    posts: int = 0
+    rows: int = 0
+    #: counted, never posted (combo orders, incomplete answers)
+    left_out: dict[str, int] = field(default_factory=dict)
+    error: str | None = None
+
+
+class _Calls:
+    """The client behind a call budget; every answer comes back allowlisted."""
+
+    def __init__(self, client: ShopeeCaller, budget: int) -> None:
+        self._client = client
+        self._budget = budget
+        self.made = 0
+
+    @property
+    def left(self) -> bool:
+        return self.made < self._budget
+
+    async def get(self, path: str, params: Mapping[str, Any]) -> dict[str, Any]:
+        return await self._call(path, params=params)
+
+    async def post(self, path: str, body: Mapping[str, Any]) -> dict[str, Any]:
+        return await self._call(path, body=body)
+
+    async def _call(self, path: str, **kwargs: Any) -> dict[str, Any]:
+        self.made += 1
+        response = await self._client.call(path, **kwargs)
+        return allowlist_payload(PLATFORM, shopee_api_endpoint(path), response.body)
+
+
+@dataclass
+class _Read:
+    posts: list[Post] = field(default_factory=list)
+    left_out: dict[str, int] = field(default_factory=dict)
+
+
+RefFn = Callable[[str], str]
+JobFn = Callable[[_Calls, Window, "RefFn | None", datetime], Awaitable[_Read]]
+
+
+def _chunks(values: Sequence[Any], size: int) -> list[list[Any]]:
+    return [list(values[i : i + size]) for i in range(0, len(values), size)]
+
+
+def _unique(values: list[str]) -> list[str]:
+    return list(dict.fromkeys(v for v in values if v))
+
+
+async def _paged_cursor(
+    calls: _Calls, path: str, params: dict[str, Any], list_key: str
+) -> tuple[list[Mapping[str, Any]], bool]:
+    found: list[Mapping[str, Any]] = []
+    cursor = ""
+    while True:
+        answer = response_of(await calls.get(path, {**params, "cursor": cursor})) or {}
+        found.extend(records(answer.get(list_key)))
+        cursor = str(answer.get("next_cursor") or "")
+        if not answer.get("more") or not cursor:
+            return found, True
+        if not calls.left:
+            return found, False
+
+
+async def _paged_numbers(
+    calls: _Calls, path: str, params: dict[str, Any], list_key: str, *, first: int = 1
+) -> tuple[list[Mapping[str, Any]], bool]:
+    found: list[Mapping[str, Any]] = []
+    page = first
+    while True:
+        answer = response_of(await calls.get(path, {**params, "page_no": page})) or {}
+        found.extend(records(answer.get(list_key)))
+        if not answer.get("more"):
+            return found, True
+        if not calls.left:
+            return found, False
+        page += 1
+
+
+# -- jobs ---------------------------------------------------------------------------------------
+
+
+async def _orders(calls: _Calls, window: Window, ref: RefFn | None, now: datetime) -> _Read:
+    assert ref is not None
+    listed, complete = await _paged_cursor(
+        calls,
+        ep.ORDER_LIST,
+        {
+            "time_range_field": "update_time",
+            "time_from": window.start,
+            "time_to": window.end,
+            "page_size": PAGE_SIZE,
+            "response_optional_fields": "order_status",
+        },
+        "order_list",
+    )
+    order_sns = _unique([str(o.get("order_sn") or "") for o in listed])
+    details: list[Mapping[str, Any]] = []
+    for part in _chunks(order_sns, DETAIL_BATCH):
+        if not calls.left:
+            complete = False
+            break
+        answer = await calls.get(
+            ep.ORDER_DETAIL,
+            {"order_sn_list": ",".join(part), "response_optional_fields": "item_list,pay_time"},
+        )
+        details.extend(records((response_of(answer) or {}).get("order_list")))
+    mapped = map_order_lines(details, ref)
+    return _Read(
+        [Post("order_lines", mapped.rows, complete)],
+        {"combo_orders": mapped.combo_orders, "incomplete": mapped.incomplete},
+    )
+
+
+async def _income(calls: _Calls, window: Window, ref: RefFn | None, now: datetime) -> _Read:
+    assert ref is not None
+    listed, complete = await _paged_numbers(
+        calls,
+        ep.ESCROW_LIST,
+        {
+            "release_time_from": window.start,
+            "release_time_to": window.end,
+            "page_size": PAGE_SIZE,
+        },
+        "escrow_list",
+    )
+    order_sns = _unique([str(e.get("order_sn") or "") for e in listed])
+    details: list[Mapping[str, Any]] = []
+    for part in _chunks(order_sns, ESCROW_BATCH):
+        if not calls.left:
+            complete = False
+            break
+        answer = await calls.post(ep.ESCROW_DETAIL_BATCH, {"order_sn_list": part})
+        for entry in records(response_of(answer)):
+            if isinstance(entry.get("escrow_detail"), Mapping):
+                details.append(entry["escrow_detail"])
+    mapped = map_order_income(details, ref)
+    return _Read([Post("order_income", mapped.rows, complete)], {"incomplete": mapped.incomplete})
+
+
+async def _products(calls: _Calls, window: Window, ref: RefFn | None, now: datetime) -> _Read:
+    items: list[Mapping[str, Any]] = []
+    offset, complete = 0, True
+    while True:
+        params: dict[str, Any] = {
+            "offset": offset,
+            "page_size": PAGE_SIZE,
+            "item_status": ["NORMAL", "UNLIST"],
+        }
+        if not window.first:  # the first pull reads the whole catalogue
+            params.update(update_time_from=window.start, update_time_to=window.end)
+        answer = response_of(await calls.get(ep.ITEM_LIST, params)) or {}
+        page = records(answer.get("item"))
+        items.extend(page)
+        if not answer.get("has_next_page") or not page:
+            break
+        if not calls.left:
+            complete = False
+            break
+        offset = int(answer.get("next_offset") or offset + len(page))
+    item_ids = _unique([str(i.get("item_id") or "") for i in items])
+    base: list[Mapping[str, Any]] = []
+    for part in _chunks(item_ids, DETAIL_BATCH):
+        if not calls.left:
+            complete = False
+            break
+        answer = await calls.get(ep.ITEM_BASE_INFO, {"item_id_list": ",".join(part)})
+        base.extend(records((response_of(answer) or {}).get("item_list")))
+    models: dict[str, list[Mapping[str, Any]]] = {}
+    for item in base:
+        if item.get("has_model") is not True:
+            continue
+        if not calls.left:
+            complete = False
+            break
+        item_id = str(item.get("item_id"))
+        answer = await calls.get(ep.MODEL_LIST, {"item_id": item_id})
+        models[item_id] = records((response_of(answer) or {}).get("model"))
+    return _Read([Post("item_catalog", map_catalog(base, models), complete)])
+
+
+async def _promotions(calls: _Calls, window: Window, ref: RefFn | None, now: datetime) -> _Read:
+    discounts: list[Mapping[str, Any]] = []
+    add_ons: list[Mapping[str, Any]] = []
+    vouchers: list[Mapping[str, Any]] = []
+    complete = True
+    for status in PROMOTION_STATUSES:
+        for path, key, param, sink in (
+            (ep.DISCOUNT_LIST, "discount_list", "discount_status", discounts),
+            (ep.ADD_ON_DEAL_LIST, "add_on_deal_list", "promotion_status", add_ons),
+            (ep.VOUCHER_LIST, "voucher_list", "status", vouchers),
+        ):
+            if not calls.left:
+                complete = False
+                break
+            found, whole = await _paged_numbers(
+                calls, path, {param: status, "page_size": PAGE_SIZE}, key
+            )
+            sink.extend(found)
+            complete = complete and whole
+    return _Read(
+        [
+            Post("promotions", map_programmes(discounts, add_ons), complete),
+            Post("voucher_settings", map_vouchers(vouchers), complete),
+        ]
+    )
+
+
+async def _returns(calls: _Calls, window: Window, ref: RefFn | None, now: datetime) -> _Read:
+    assert ref is not None
+    listed, complete = await _paged_numbers(
+        calls,
+        ep.RETURN_LIST,
+        {
+            "update_time_from": window.start,
+            "update_time_to": window.end,
+            "page_size": PAGE_SIZE,
+        },
+        "return",
+        first=0,
+    )
+    return _Read([Post("order_returns", map_returns(listed, ref), complete)])
+
+
+JOBS: dict[str, JobFn] = {
+    "orders": _orders,
+    "income": _income,
+    "products": _products,
+    "promotions": _promotions,
+    "returns": _returns,
+}
+#: the jobs whose rows carry an order (they need the shop's order-ref key)
+_NEEDS_ORDER_REF = frozenset({"orders", "income", "returns"})
+
+
+# -- the pull -----------------------------------------------------------------------------------
+
+
+async def last_api_post(session: AsyncSession, shop_id: uuid.UUID, dataset: str) -> datetime | None:
+    """When this shop's newest API post of ``dataset`` was read (the pull's cursor)."""
+    found = (
+        await session.execute(
+            select(func.max(IngestRawPayload.captured_at)).where(
+                IngestRawPayload.shop_id == shop_id,
+                IngestRawPayload.platform == PLATFORM,
+                IngestRawPayload.dataset == dataset,
+                IngestRawPayload.source == SOURCE_API,
+            )
+        )
+    ).scalar_one_or_none()
+    return found.replace(tzinfo=UTC) if found is not None and found.tzinfo is None else found
+
+
+def _ref_fn(shop_id: uuid.UUID) -> RefFn:
+    key = shop_key(master_key(), shop_id)
+    return lambda order_sn: keyed_order_ref(order_sn, key)
+
+
+def _body(post: Post, rows: list[dict[str, Any]], now: datetime) -> IngestBody:
+    today = vn_today(now)
+    return IngestBody.model_validate(
+        {
+            "source": SOURCE_API,
+            "source_version": SOURCE_VERSION,
+            "captured_at": as_utc(now).isoformat(),
+            "period": {
+                "start": today.isoformat(),
+                "end": today.isoformat(),
+                "granularity": "period",
+            },
+            "rows": rows,
+            "complete": post.complete,
+        }
+    )
+
+
+def _log(outcome: PullOutcome) -> PullOutcome:
+    logger.info(
+        "shopee_api_pull",
+        extra={
+            "shop_id": str(outcome.shop_id),
+            "job": outcome.job,
+            "state": outcome.state,
+            "calls": outcome.calls,
+            "posts": outcome.posts,
+            "rows": outcome.rows,
+            "left_out": outcome.left_out,
+            "shopee_error": outcome.error,
+        },
+    )
+    return outcome
+
+
+async def pull(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    job: str,
+    *,
+    client: ShopeeCaller,
+    now: datetime,
+    budget: int = CALL_BUDGET,
+) -> PullOutcome:
+    """Read ``job`` for one shop and post it through the gateway (see the module doc)."""
+    run = JOBS[job]
+    ref: RefFn | None = None
+    if job in _NEEDS_ORDER_REF:
+        try:
+            ref = _ref_fn(shop_id)
+        except OrderRefKeyUnavailable:
+            return _log(PullOutcome(shop_id, job, STATE_NO_ORDER_REF_KEY))
+    window = update_window(await last_api_post(session, shop_id, JOB_DATASETS[job][0]), now)
+    calls = _Calls(client, budget)
+    try:
+        read = await run(calls, window, ref, now)
+    except ShopeeError as exc:
+        return _log(PullOutcome(shop_id, job, STATE_SHOPEE_ERROR, calls.made, error=exc.error))
+    posts = rows = 0
+    complete = True
+    gateway_now = as_utc(now).replace(tzinfo=None)
+    for post in read.posts:
+        complete = complete and post.complete
+        for part in _chunks(post.rows, MAX_ROWS):
+            try:
+                await ingest(
+                    session,
+                    shop_id=shop_id,
+                    platform=PLATFORM,
+                    dataset=post.dataset,
+                    body=_body(post, part, now),
+                    token_id=None,
+                    now=gateway_now,
+                )
+            except IngestRejected as exc:
+                return _log(
+                    PullOutcome(
+                        shop_id,
+                        job,
+                        STATE_REJECTED,
+                        calls.made,
+                        posts,
+                        rows,
+                        read.left_out,
+                        error=exc.code,
+                    )
+                )
+            posts += 1
+            rows += len(part)
+    state = STATE_OK if complete else STATE_PARTIAL
+    return _log(PullOutcome(shop_id, job, state, calls.made, posts, rows, read.left_out))
