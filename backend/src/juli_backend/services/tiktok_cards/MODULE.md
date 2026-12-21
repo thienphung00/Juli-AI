@@ -59,7 +59,9 @@ feeds it TikTok facts and stores the result.
   Q185: the later of the approval and 00:00 VN of the planned start; the approval alone when the card has no planned start),
   cancelling its parked run, in the same tick that does the other daily rules (`closed_overdue`
   in `SweepCounts` / `TickResult`). An executed card keeps D221. A card due for the D387 close
-  at the same sweep closes as `khong_ket_luan`. The Shopee sweep (`lifecycle_sweep`) is not changed.
+  at the same sweep closes as `khong_ket_luan`. The Shopee sweep (`shop_proposals/lifecycle_sweep`) applies the same
+  `overdue_close_due` rule, except it holds a card while a Connector fill job for it is open
+  (`shopee_fill.OPEN_STATUSES`) and closes it on the first sweep after the job ends.
 - **Stored fields (D419 L12).** Jobs and handlers write the API fields to
   `lifecycle.fields`; routes read them with `stored_fields` (one query, no computation). A
   legacy card with no stored fields is listed with the `NO_STATE` shape (D420 F7).
