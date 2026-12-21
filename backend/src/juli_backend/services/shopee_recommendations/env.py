@@ -31,6 +31,7 @@ from juli_backend.services.shopee_profit.order_profit import (
     LineCosts,
     OrderLine,
     ProfitBreakdown,
+    SkuCost,
     counts_in_sales,
 )
 from juli_backend.services.shopee_profit.shop_profit import ProductProfit
@@ -249,7 +250,9 @@ class RecoEnv:
     def costs(self) -> LineCosts:
         """The view's costs, per line (G3): a pack-unknown line keeps its assumed cost here too.
         Built once per env (the view is never reassigned)."""
-        return LineCosts(self.view.costs.by_key, self.view.costs.unknown_cost)
+        return LineCosts(
+            self.view.costs.by_key, self.view.costs.unknown_cost, self.view.costs.real_cogs
+        )
 
     def lines_for(self, item_ids: Sequence[str] | None) -> list[OrderLine]:
         """Whole orders (every line) that contain any of ``item_ids`` (None = every order).
@@ -308,7 +311,7 @@ class RecoEnv:
             ]
             paid = sum((pb.revenue for _, pb in items), ZERO)
             commission = sum((pb.commission or ZERO for _, pb in items), ZERO)
-            cost = view.costs.by_key.get(sku)
+            cost = self.sku_cost(sku, [ln for ln, _ in items])
             ad_rate = (
                 safe_div(spend * paid / paid_total, paid) if paid > 0 and paid_total > 0 else ZERO
             )
@@ -331,6 +334,15 @@ class RecoEnv:
             )
         self._floor_cache[item_id] = out
         return out
+
+    def sku_cost(self, sku: str, lines: Sequence[OrderLine]) -> SkuCost | None:
+        """The cost a SKU's floor uses: the per-line cost (G3, the dashboard's rule) of its newest
+        priced line, the line its list price comes from; the key's cost when it has no line."""
+        priced = [ln for ln in lines if ln.original_price > 0]
+        if not priced:
+            return self.view.costs.by_key.get(sku)
+        newest = max(priced, key=lambda ln: ln.order_date)
+        return self.costs.for_line(newest)
 
     def floor_price(self, item_id: str, sku: str) -> Decimal | None:
         """The floor a price must not go under: operating when known, else absolute."""

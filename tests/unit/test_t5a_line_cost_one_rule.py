@@ -1,0 +1,86 @@
+"""t5a items 3 and 4: the recommender and its price floor cost a line as the dashboard does.
+
+Synthetic lines only. One rule, ``order_profit.line_cost``: a 0-price line of a key whose giá vốn
+is only ASSUMED costs 0; an imported cost applies unchanged; a pack-unknown line takes its own
+assumed cost (G3); a priced line is unchanged.
+"""
+
+from __future__ import annotations
+
+from decimal import Decimal as D
+from types import SimpleNamespace
+
+from juli_backend.services.shopee_analytics.engine import _line_cost, resolve_costs, to_shop_lines
+from juli_backend.services.shopee_analytics.rules_view import ProfitRules
+from juli_backend.services.shopee_profit.order_profit import profit_lines
+from juli_backend.services.shopee_recommendations.env import RecoEnv
+from tests.unit.test_etl_g3_cost_pack_unknown import (
+    DAY_2,
+    KEYED,
+    KEYED_RULES,
+    _known_raw,
+    _unknown_raw,
+)
+from tests.unit.test_ops_pack_unknown import _raw
+
+
+def _gift(n: int = 3):
+    return _raw(
+        order_ref=f"{n:032x}",
+        item_id="21",
+        sku="K",
+        variation_sku="K1",
+        variation_id="211",
+        variation_name="Hộp lẻ",
+        ordered_at=DAY_2,
+        paid_at=DAY_2,
+        original_price=D(0),
+        deal_price=D(0),
+    )
+
+
+def _env_costs(costs):
+    return RecoEnv.costs.func(SimpleNamespace(view=SimpleNamespace(costs=costs)))
+
+
+def test_a_zero_price_assumed_only_line_costs_zero_in_the_recommender_as_on_the_dashboard():
+    rules = ProfitRules()  # no imported cost: the key's giá vốn is assumed (1/3 of the list price)
+    lines = to_shop_lines([_known_raw(), _gift()], KEYED, rules)
+    costs = resolve_costs(lines, rules)
+    assert not costs.cogs_is_real("K1")
+    pairs = profit_lines([sl.line for sl in lines], _env_costs(costs))
+    dashboard = [_line_cost(sl, costs) for sl in lines]
+    assert dashboard[1] is not None and dashboard[1].cogs == D(0)
+    assert dashboard[0] is not None and dashboard[0].cogs > 0  # the priced line is unchanged
+    for sl, (_, pb), cost in zip(lines, pairs, dashboard, strict=True):
+        assert pb.cogs == cost.cogs * sl.line.qty
+
+
+def test_an_imported_cost_applies_unchanged_to_a_zero_price_line_in_the_recommender():
+    lines = to_shop_lines([_known_raw(), _gift()], KEYED, KEYED_RULES)
+    costs = resolve_costs(lines, KEYED_RULES)
+    assert costs.cogs_is_real("K1")
+    pairs = profit_lines([sl.line for sl in lines], _env_costs(costs))
+    assert [pb.cogs for _, pb in pairs] == [D(20_000), D(20_000)]
+    assert [_line_cost(sl, costs).cogs for sl in lines] == [D(20_000), D(20_000)]
+
+
+def _floor_cost(costs, lines):
+    env = SimpleNamespace(view=SimpleNamespace(costs=costs), costs=_env_costs(costs))
+    return RecoEnv.sku_cost(env, "K1", [sl.line for sl in lines])
+
+
+def test_the_floor_of_a_pack_unknown_variation_uses_the_per_line_cost_not_the_key_cost():
+    lines = to_shop_lines([_known_raw(), _unknown_raw()], KEYED, KEYED_RULES)
+    costs = resolve_costs(lines, KEYED_RULES)
+    assert costs.by_key["K1"].cogs == D(20_000)  # the key's real cost
+    cost = _floor_cost(costs, lines)  # newest priced line = the pack-unknown one
+    assert cost is not None and cost.cogs == D(33_000)
+    assert cost.cogs == _line_cost(lines[1], costs).cogs
+
+
+def test_the_floor_of_a_known_pack_variation_keeps_the_key_cost():
+    lines = to_shop_lines([_known_raw()], KEYED, KEYED_RULES)
+    costs = resolve_costs(lines, KEYED_RULES)
+    cost = _floor_cost(costs, lines)
+    assert cost is not None and cost.cogs == D(20_000)

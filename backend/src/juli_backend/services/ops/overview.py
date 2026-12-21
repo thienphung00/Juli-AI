@@ -23,7 +23,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, literal_column, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,12 +47,15 @@ from juli_backend.models.ops import (
 )
 from juli_backend.models.shop_diagnosis import ShopDailyStream, ShopDiagnosisReport
 from juli_backend.models.shopee_connector import ShopeeConnectorState, ShopeeConnectorTokenState
+from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.services.ops import overrides as ov
 from juli_backend.services.ops.access import is_sqlite, ops_role
 from juli_backend.services.ops.masking import STAFF_DOMAIN
 
 ACTIVE_WITHIN = timedelta(hours=24)
 WINDOW_DAYS = 30
+#: = ``facts.anchor.ORDER_TYPE_CONFIRMED`` (importing it here is circular via repositories)
+ORDER_TYPE_CONFIRMED = "confirmed"
 CONN_OK = "ok"
 CONN_EXPIRED = "expired"
 CONN_NONE = "none"
@@ -397,6 +400,36 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
     def newest(column: Any, *where: Any) -> Any:
         return select(func.max(column)).where(*where).scalar_subquery()
 
+    # A Shopee shop's GMV 30 ngày: the registry's window over its stored gold days (what the
+    # seller's Tổng quan sums: ``stored.load_stored`` rows with order data, ``window_sum``), the
+    # window ending on the anchor's newest COMPLETE confirmed day (``anchor.last_complete_day``).
+    # One more scalar subquery of the statement below: no added round trip.
+    gold = ShopeeShopMetricsDaily
+    anchor = (
+        select(func.max(gold.day))
+        .where(
+            gold.shop_id == shop_id,
+            gold.order_type == ORDER_TYPE_CONFIRMED,
+            gold.complete.is_(True),
+        )
+        .scalar_subquery()
+    )
+    window_start = (
+        func.date(anchor, f"-{WINDOW_DAYS - 1} days")
+        if is_sqlite(session)
+        else anchor - literal_column(str(WINDOW_DAYS - 1))  # date - integer: a literal, not a bind
+    )
+    gold_gmv = (
+        select(func.sum(gold.gmv))
+        .where(
+            gold.shop_id == shop_id,
+            gold.order_type == ORDER_TYPE_CONFIRMED,
+            gold.orders.is_not(None),  # a day without order data is no day of the window
+            gold.day >= window_start,
+            gold.day <= anchor,
+        )
+        .scalar_subquery()
+    )
     numbers = (
         await session.execute(
             select(
@@ -442,6 +475,7 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
                 ),
                 newest(ShopDailyStream.day, ShopDailyStream.shop_id == shop_id),
                 newest(ShopDiagnosisReport.end_date, ShopDiagnosisReport.shop_id == shop_id),
+                gold_gmv,
             )
         )
     ).one()
@@ -458,6 +492,7 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
         failed,
         stream_through,
         report_through,
+        gold_gmv_30d,
     ) = numbers
     row.connection = _connection(bool(creds), tiktok_ok, int(tokens or 0), int(live_tokens or 0))
     polls = [t for t in (tiktok_poll_at, shop_beat, token_beat) if t is not None]
@@ -482,7 +517,9 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
         .scalars()
         .first()
     )
-    row.gmv_30d = _gmv_last_days(report, WINDOW_DAYS)
+    row.gmv_30d = (
+        float(gold_gmv_30d) if gold_gmv_30d is not None else _gmv_last_days(report, WINDOW_DAYS)
+    )
     row.extra["permissions"] = status_from_credentials(
         [(scopes, status) for status, _, scopes in creds]
     ).to_json()
