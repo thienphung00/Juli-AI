@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 
+from juli_backend.core.money import opt_float
 from juli_backend.services.optimize_product.config import StageDiagnosisConfig
 from juli_backend.services.optimize_product.funnel import ZERO, FunnelWindow, ProductFunnel
 from juli_backend.services.shop_diagnosis.confidence import rate_label, series_label
@@ -303,10 +304,6 @@ def _confidence(
     ).value
 
 
-def _num(value: Decimal | None) -> float | None:
-    return None if value is None else float(value)
-
-
 def funnel_evidence(
     rows: list[ProductDay],
     *,
@@ -347,9 +344,9 @@ def funnel_evidence(
                 "label": label,
                 "unit": unit,
                 "definition": DEFINITIONS[key],
-                "current": _num(now_value),
-                "previous": _num(before),
-                "change": _num(change),
+                "current": opt_float(now_value),
+                "previous": opt_float(before),
+                "change": opt_float(change),
                 "confidence": _confidence(key, cur, prev, cur_rows, prev_rows, windows, config),
                 "note": note,
             }
