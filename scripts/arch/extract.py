@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import fnmatch
 import json
 import re
 import subprocess
@@ -31,6 +32,7 @@ from pathlib import Path
 BE = "backend/src/juli_backend"
 GENERATED_DIR = "docs/architecture/generated/"
 DEFAULT_OUT = GENERATED_DIR + "architecture.json"
+TARGET_SNAPSHOT = GENERATED_DIR + "target.snapshot.toml"
 
 
 def glob_to_regex(glob: str) -> re.Pattern[str]:
@@ -417,6 +419,193 @@ def table_access_of(
     return sorted(writes), sorted(reads), calls_in, sorted(dynamic_deletes)
 
 
+# ---------------------------------------------------------------- target vs current (ETL-V5)
+PLATFORMS = ("shopee", "tiktok", "both")  # the values a platform key may hold; else "shared"
+PLATFORM_ORDER = ("shopee", "tiktok", "both", "shared")
+
+
+def check_platform(value: object, where: str) -> str | None:
+    """A ``platform`` key: one of shopee, tiktok, both (D552); anything else is refused."""
+    if value is None:
+        return None
+    if value not in PLATFORMS:
+        raise ValueError(f"{where}: platform must be one of {', '.join(PLATFORMS)}, got {value!r}")
+    return str(value)
+
+
+def vote(tags: list[str | None]) -> tuple[str, int, int, list[str]]:
+    """Platform of a thing from the tags of its files: (platform, tagged, all, touched_by).
+
+    One platform only when EVERY file carries it, ``both`` only when every file is tagged and both
+    platforms appear. A thing with any untagged file is ``shared``; ``touched_by`` still names the
+    platforms of its tagged files so the page can say "shared (touched by Shopee 1/6)".
+    """
+    touched: set[str] = set()
+    for t in tags:
+        if t:
+            touched |= {"shopee", "tiktok"} if t == "both" else {t}
+    tagged = sum(1 for t in tags if t)
+    if not tags or tagged < len(tags):
+        plat = "shared"
+    else:
+        plat = next(iter(touched)) if len(touched) == 1 else "both"
+    return plat, tagged, len(tags), sorted(touched)
+
+
+def target_platform(target: dict | None) -> dict[str, dict]:
+    """Platform of each target module (the ``platform`` key of target.toml), else ``shared``."""
+    out = {}
+    for name, body in sorted((target or {}).get("module", {}).items()):
+        plat = check_platform(body.get("platform"), f"target module {name}")
+        out[name] = dict(
+            platform=plat or "shared", level=body.get("level", ""), spec=body.get("spec", "")
+        )
+    return out
+
+
+def platform_view(data: dict, target: dict | None) -> dict:
+    """Names per kind and platform for the two-column page: current (from the extract) and target.
+
+    A shared service or table that some tagged file touches shows
+    ``name (touched by Shopee 1/6)``.
+    """
+
+    def names(kind: str, label) -> dict:
+        out: dict[str, list[str]] = {p: [] for p in PLATFORM_ORDER}
+        for row in data[kind]:
+            out[row["platform"]].append(label(row))
+        return {p: sorted(v) for p, v in out.items()}
+
+    def partial(name: str, row: dict) -> str:
+        pf = row["platform_files"]
+        if row["platform"] != "shared" or not row["touched_by"]:
+            return name
+        who = " and ".join({"shopee": "Shopee", "tiktok": "TikTok"}[p] for p in row["touched_by"])
+        return f"{name} (touched by {who} {pf['tagged']}/{pf['total']})"
+
+    current = dict(
+        modules=names("modules", lambda r: r["module"]),
+        services=names("services", lambda r: partial(r["service"], r)),
+        tables=names("tables", lambda r: partial(_tname(r), r)),
+        tasks=names("tasks", lambda r: r["task"]),
+        beat=names("beat", lambda r: r["entry"]),
+        routes=names("routes", lambda r: f"{r['method']} {r['path']}"),
+    )
+    return dict(
+        current=current,
+        target=[dict(module=m, **v) for m, v in target_platform(target).items()],
+    )
+
+
+def _tname(t: dict) -> str:
+    return (t["schema"] + "." if t["schema"] != "public" else "") + t["table"]
+
+
+def writer_package(file: str) -> str:
+    """The service/task package a write-site file belongs to (a repository module is its own)."""
+    parts = file.removeprefix(BE + "/").split("/")
+    if parts[0] == "domains":
+        key = parts[:2]
+    elif parts[0] in ("workers", "api") and len(parts) > 2:
+        key = parts[:3]
+    else:
+        key = parts[:2]
+    return "/".join(key).removesuffix(".py")
+
+
+def target_diff(target: dict | None, modules: list, tables: list, table_access: dict) -> dict:
+    """Compare the target (design/architecture/target.toml snapshot) with the current tree.
+
+    Matching: a current module meets the target through ``[map]`` (v7 s6.2) only; a table by its
+    exact name (schema-qualified when not public). A target writer ``w`` covers the target modules
+    ``w`` and ``w/...``. Pure and deterministic: every list is sorted.
+    """
+    counts = dict(missing=0, extra=0, wrong_level=0, extra_writers=0, pending=0)
+    empty = dict(
+        present=False,
+        unclassified_tables=0,
+        counts=counts,
+        missing=dict(modules=[], tables=[]),
+        extra=dict(modules=[], tables=[], retired_still_exist=[]),
+        wrong_level=[],
+        extra_writers=[],
+        pending=[],
+    )
+    if not target:
+        return empty
+    t_mods = target.get("module", {})
+    t_map = target.get("map", {})
+    t_tabs = target.get("table", {})
+    retire = sorted(target.get("retire", {}))
+    current = {m["module"]: m.get("level") for m in modules}
+    names = {_tname(t) for t in tables}
+
+    referenced = {x for m, ts in t_map.items() if m in current for x in ts}
+    missing_modules = sorted(m for m in t_mods if m not in referenced)
+    missing_tables = sorted(n for n in t_tabs if n not in names)
+
+    retired = sorted(n for n in names if any(fnmatch.fnmatchcase(n, pat) for pat in retire))
+    extra_modules = sorted(m for m in current if m not in t_map)
+    extra_tables = sorted(n for n in names if n not in t_tabs and n not in retired)
+
+    wrong_level = []
+    for m in sorted(current):
+        lvs = {x: t_mods[x]["level"] for x in t_map.get(m, []) if x in t_mods}
+        if lvs and current[m] not in lvs.values():
+            wrong_level.append(dict(module=m, level=current[m], target_levels=lvs))
+
+    extra_writers = []
+    for name in sorted(t_tabs):
+        sites = table_access.get(name, {}).get("write_sites", [])
+        writer = t_tabs[name]["writer"]
+        pkgs: dict[tuple[str, str], set[str]] = defaultdict(set)  # (package, module) -> files
+        for w in sites:
+            if not w.get("module") or w.get("op") == DYNAMIC_DELETE:
+                continue
+            pkgs[(writer_package(w["file"]), w["module"])].add(w["file"])
+        entries = [
+            dict(package=pkg, module=mod, files=sorted(fs))
+            for (pkg, mod), fs in sorted(pkgs.items())
+        ]
+        if len({e["package"] for e in entries}) > 1:
+            signal = "packages"  # more than one writer package: the one-writer rule is broken
+        else:
+            # one package, but in a module the map does not send to the target writer
+            entries = [
+                e
+                for e in entries
+                if not any(
+                    x == writer or x.startswith(writer + "/") for x in t_map.get(e["module"], [])
+                )
+            ]
+            signal = "module-map"
+        if entries:
+            extra_writers.append(
+                dict(table=name, target_writer=writer, signal=signal, packages=entries)
+            )
+    pending = [
+        dict(name=n, spec=b.get("spec", "")) for n, b in sorted(target.get("pending", {}).items())
+    ]
+    counts = dict(
+        missing=len(missing_modules) + len(missing_tables),
+        extra=len(extra_modules) + len(extra_tables) + len(retired),
+        wrong_level=len(wrong_level),
+        extra_writers=len(extra_writers),
+        pending=len(pending),
+    )
+    return dict(
+        present=True,
+        # the tables no target writer owns: inside counts["extra"], shown apart and collapsed (D548)
+        unclassified_tables=len(extra_tables),
+        counts=counts,
+        missing=dict(modules=missing_modules, tables=missing_tables),
+        extra=dict(modules=extra_modules, tables=extra_tables, retired_still_exist=retired),
+        wrong_level=wrong_level,
+        extra_writers=extra_writers,
+        pending=pending,
+    )
+
+
 def extract(root: Path, config: Path | None = None) -> dict:
     ROOT = Path(root).resolve()
     CFG = tomllib.loads((config or ROOT / "architecture.toml").read_text(encoding="utf-8"))
@@ -502,6 +691,24 @@ def extract(root: Path, config: Path | None = None) -> dict:
         found = owners_of(rel)
         return found[0] if len(found) == 1 else None
 
+    # ---------------------------------------------------- platform lens (D552)
+    # A tag comes from a module's ``platform`` key or from a [platform_adapters] glob, nowhere else.
+    MOD_PLATFORM = {
+        n: check_platform(body.get("platform"), f"module {n}")
+        for n, body in CFG.get("module", {}).items()
+    }
+    ADAPTERS = [
+        (check_platform(plat, "platform_adapters"), glob_to_regex(g))
+        for plat, globs in sorted(CFG.get("platform_adapters", {}).items())
+        for g in globs
+    ]
+
+    def file_tag(rel: str) -> str | None:
+        own = owners_of(rel)
+        if len(own) == 1 and MOD_PLATFORM.get(own[0]):
+            return MOD_PLATFORM[own[0]]
+        return next((plat for plat, rx in ADAPTERS if rx.fullmatch(rel)), None)
+
     mod_files: Counter = Counter()
     file_modules: list[list[str | None]] = []  # [path, module or None] per counted file (ETL-V1)
     backend_unowned, backend_double = [], []
@@ -524,6 +731,8 @@ def extract(root: Path, config: Path | None = None) -> dict:
             layer=CFG["module"][n].get("layer", ""),
             description=CFG["module"][n].get("description", ""),
             files=mod_files.get(n, 0),
+            platform=MOD_PLATFORM.get(n) or "shared",
+            platform_source="key" if MOD_PLATFORM.get(n) else "none",
         )
         for n in sorted(MODULES)
     ]
@@ -645,10 +854,14 @@ def extract(root: Path, config: Path | None = None) -> dict:
         for d, c in deps.items():
             svc_edges[(pkg, d)] += c
         svc_tables[pkg] = tbls
+        plat, tagged, total, touched = vote([file_tag(r) for r in rels])
         services.append(
             dict(
                 service=pkg,
                 files=len(rels),
+                platform=plat,
+                platform_files=dict(tagged=tagged, total=total),
+                touched_by=touched,
                 module=module_of(rels[0]),
                 tables=sorted(tbls),
                 imports=dict(deps),
@@ -983,6 +1196,7 @@ def extract(root: Path, config: Path | None = None) -> dict:
                             file=fname,
                             fn=n.name,
                             module=module_of(rel),
+                            platform=file_tag(rel) or "shared",
                             services=svcs,
                             tables_direct=sorted(direct_tables),
                             tables_via_services=sorted(via - direct_tables),
@@ -1020,7 +1234,13 @@ def extract(root: Path, config: Path | None = None) -> dict:
                                 else n.name
                             )
                             tasks.append(
-                                dict(task=tname, fn=n.name, file=rel, module=module_of(rel))
+                                dict(
+                                    task=tname,
+                                    fn=n.name,
+                                    file=rel,
+                                    module=module_of(rel),
+                                    platform=file_tag(rel) or "shared",
+                                )
                             )
             # beat entries: ``"name": {"task": "...", "schedule": crontab(...)}`` anywhere in a
             # dict literal (AST, so a long comment or a comma inside crontab() never cuts it)
@@ -1492,6 +1712,15 @@ def extract(root: Path, config: Path | None = None) -> dict:
         upward_imports=sorted(upward_imports, key=lambda e: (e["importer"], e["imported"])),
         read_before_write=read_before_write,
     )
+    task_platform = {t["task"]: t["platform"] for t in tasks}
+    for b in beat:
+        b["platform"] = task_platform.get(b["task"], "shared")
+    for t in tables:
+        sites = table_access.get(_tname(t), {}).get("write_sites", [])
+        t["platform"], tagged, total, t["touched_by"] = vote(
+            [file_tag(w["file"]) for w in sites if w.get("op") != DYNAMIC_DELETE]
+        )
+        t["platform_files"] = dict(tagged=tagged, total=total)
     counts = dict(
         modules=len(modules),
         routes=len(routes),
@@ -1506,7 +1735,8 @@ def extract(root: Path, config: Path | None = None) -> dict:
     routes.sort(key=lambda r: (r["path"], r["method"], r["file"], r["fn"]))
     tasks.sort(key=lambda t: (t["task"], t["file"]))
     beat.sort(key=lambda b: (b["entry"], b["file"]))
-    return dict(
+    target_cfg = tomllib.loads(read(TARGET_SNAPSHOT)) if read(TARGET_SNAPSHOT) else None
+    data = dict(
         meta=dict(repos=CFG.get("repos", []), alembic_head=",".join(heads), levels=list(LEVELS)),
         counts=counts,
         modules=modules,
@@ -1523,7 +1753,10 @@ def extract(root: Path, config: Path | None = None) -> dict:
         connector_routes=sorted(conn_routes),
         stack=stack,
         checks=checks,
+        target_diff=target_diff(target_cfg, modules, tables, table_access),
     )
+    data["platform_view"] = platform_view(data, target_cfg)
+    return data
 
 
 def dumps(data: dict) -> str:
