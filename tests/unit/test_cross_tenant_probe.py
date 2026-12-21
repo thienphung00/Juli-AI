@@ -28,13 +28,11 @@ from juli_backend.api.app import create_app
 from juli_backend.database import get_session
 from juli_backend.models.models import (
     ActionCard,
-    Order,
     Product,
     RunConfirmation,
     Shop,
     ToolExecution,
     User,
-    WorkflowOutcomeRecord,
     WorkflowRun,
     WorkflowRunEvent,
 )
@@ -273,33 +271,6 @@ class TestCrossTenantProbe:
         assert resp_nonexistent.status_code == 404
         assert resp_cross.text == resp_nonexistent.text
 
-    async def test_cross_tenant_orders_404(self, session, tenant_a_client, tenant_b_shop):
-        """POST /v1/orders/{order_id}/confirm-shipment: 404."""
-        order_id = uuid.uuid4()
-        order = Order(
-            id=order_id,
-            shop_id=tenant_b_shop.id,
-            tiktok_order_id="tiktok_order_123",
-            status="ready_to_ship",
-            total_amount=Decimal("100.00"),
-            currency="USD",
-            update_time=datetime.now(UTC),
-        )
-        session.add(order)
-        await session.flush()
-        await session.commit()
-
-        resp_cross = await tenant_a_client.post(f"/v1/orders/{order_id}/confirm-shipment", json={})
-        assert resp_cross.status_code == 404
-        assert resp_cross.status_code != 403
-
-        nonexistent_id = uuid.uuid4()
-        resp_nonexistent = await tenant_a_client.post(
-            f"/v1/orders/{nonexistent_id}/confirm-shipment", json={}
-        )
-        assert resp_nonexistent.status_code == 404
-        assert resp_cross.text == resp_nonexistent.text
-
     async def test_cross_tenant_demo_runs_cancel_404(
         self, session, tenant_a_client, tenant_b_shop, tenant_b_product
     ):
@@ -406,46 +377,6 @@ class TestCrossTenantProbe:
         assert resp_nonexistent.status_code == 404
         assert resp_cross.text == resp_nonexistent.text
 
-    async def test_cross_tenant_workflow_outcomes_404(
-        self, session, tenant_a_client, tenant_b_shop
-    ):
-        """GET /v1/workflow-outcomes/{approval_id}: cross-tenant 404."""
-        # Create parent chain: execution -> outcome
-        exec_id = uuid.uuid4()
-        execution = ToolExecution(
-            id=exec_id,
-            shop_id=tenant_b_shop.id,
-            approval_id="test_approval",
-            tool_name="test_tool",
-            payload_json="{}",
-            status="queued",
-        )
-        session.add(execution)
-        await session.flush()
-
-        approval_id = "test_approval_" + str(uuid.uuid4())[:8]
-        outcome = WorkflowOutcomeRecord(
-            approval_id=approval_id,
-            shop_id=tenant_b_shop.id,
-            execution_id=exec_id,
-            workflow_id="test_workflow",
-            execution_status="completed",
-            metrics_json="{}",
-            executed_at=datetime.now(UTC),
-        )
-        session.add(outcome)
-        await session.flush()
-        await session.commit()
-
-        resp_cross = await tenant_a_client.get(f"/v1/workflow-outcomes/{approval_id}")
-        assert resp_cross.status_code == 404
-        assert resp_cross.status_code != 403
-
-        nonexistent_id = "nonexistent_" + str(uuid.uuid4())[:8]
-        resp_nonexistent = await tenant_a_client.get(f"/v1/workflow-outcomes/{nonexistent_id}")
-        assert resp_nonexistent.status_code == 404
-        # Both are 404 (status-code level byte-identity ensured)
-
     async def test_weakened_handler_fails_probe_real(
         self, monkeypatch, session, tenant_a_client, tenant_b_shop
     ):
@@ -492,18 +423,16 @@ class TestCrossTenantProbe:
         assert resp_patched.status_code == 403
 
     async def test_seeded_coverage_count(self):
-        """AC: 8-9 of 10 routes seeded with ORM-only construction."""
+        """AC: the id-taking routes are seeded with ORM-only construction."""
         routes = _get_id_taking_routes()
 
         seeded = {
             "/v1/executions/{execution_id}",
             "/v1/demo/decisions/{action_card_id}",
             "/v1/demo/decisions/{action_card_id}/approve",
-            "/v1/orders/{order_id}/confirm-shipment",
             "/v1/demo/runs/{run_id}/cancel",
             "/v1/demo/runs/{run_id}/confirmations/{tool_call_id}",
             "/v1/demo/runs/{run_id}/events",
-            "/v1/workflow-outcomes/{approval_id}",
         }
 
         route_paths = {r["path"] for r in routes}
@@ -514,4 +443,4 @@ class TestCrossTenantProbe:
             f"{len(routes) - seeded_count} unseeded of {len(routes)} routes"
         )
 
-        assert seeded_count >= 8, f"Expected ≥8 seeded, got {seeded_count}"
+        assert seeded_count >= 6, f"Expected ≥6 seeded, got {seeded_count}"

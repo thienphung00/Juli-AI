@@ -140,6 +140,14 @@ async def _seller_support_warning(
     return [WARN_SELLER_SUPPORT_SHIPPING]
 
 
+def is_settlement(row: ShopeeOrderIncomeRow) -> bool:
+    """batch-1220-w3 ETL-G2 gap 8: a row that states no settlement amount (only the order page's
+    buyer vouchers of an order still in transit, or not final yet) is not a settlement: it writes
+    no ``order_settlements`` row (one would hide the order from the unsettled list and read as a
+    NULL payout); its vouchers are still split onto the order's lines."""
+    return any(getattr(row, name) is not None for name in AMOUNT_FIELDS)
+
+
 async def write_order_income(
     session: AsyncSession,
     rows: list[ShopeeOrderIncomeRow],
@@ -150,7 +158,9 @@ async def write_order_income(
     if not rows:
         return []
     warnings = await _seller_support_warning(session, rows, provenance)
-    await upsert_settlement_values(session, income_values(rows, provenance))
+    settled = [row for row in rows if is_settlement(row)]
+    if settled:
+        await upsert_settlement_values(session, income_values(settled, provenance))
     await split_order_vouchers(session, rows, provenance)
     await fill_voucher_codes(session, rows, provenance)
     return warnings

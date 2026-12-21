@@ -275,6 +275,9 @@ UNRESOLVED_ITEM = f"{UNRESOLVED_PREFIX}unresolved_item"
 #: ``extra.sku_given_up`` (posted with no SKU since batch 5 T7-1, never a made-up one).
 GIVEN_UP_VERSION = (0, 3, 39)
 GIVEN_UP_EXTRA = "sku_given_up"
+#: batch-1220-w3 ETL-G2 gap 4 (owner Q206 = R1): the Connector marks a line of an order Shopee
+#: cancelled before confirming it (get_one_order without ``shipping_confirm_time``): never a sale.
+UNCONFIRMED_EXTRA = "unconfirmed"
 
 
 def honours_given_up(source_version: str | None) -> bool:
@@ -373,10 +376,49 @@ async def write_order_lines(
             extra={"shop_id": str(shop_id), "lines": unresolved},
         )
     await upsert_line_values(session, values)
+    await _clear_unconfirmed_paid(session, rows, provenance)
     # batch-1124-b CONN (owner Q4): a combo discount that misses its percent tier is logged only
     await log_combo_discount_mismatches(session, shop_id, platform, rows)
     # batch-1124-b CONN (verifier): an order whose line set changed keeps its voucher totals
     await resplit_order_vouchers(session, shop_id, platform, {row.order_ref for row in rows})
+
+
+async def _clear_unconfirmed_paid(
+    session: AsyncSession, rows: list[ShopeeOrderLineRow], provenance: dict[str, Any]
+) -> int:
+    """Owner Q206 = R1 (Seller Centre's confirmed basis): a cancelled line the Connector marked
+    ``unconfirmed`` never counts as paid. A NULL never clears a stored column in the upsert, so the
+    ``paid_at`` an earlier read stored is cleared here, only on the lines this post just wrote (its
+    raw payload won the upsert) and still ``cancelled``. Returns the lines cleared."""
+    keys = [
+        (row.order_ref, row.line_no)
+        for row in rows
+        if row.extra.get(UNCONFIRMED_EXTRA) is True
+        and row.status.strip().lower() == "cancelled"
+        and row.paid_at is None
+    ]
+    cleared = 0
+    for ref, line_no in keys:
+        result = await session.execute(
+            update(ShopeeOrderLine)
+            .where(
+                ShopeeOrderLine.shop_id == provenance["shop_id"],
+                ShopeeOrderLine.platform == provenance["platform"],
+                ShopeeOrderLine.order_ref == ref,
+                ShopeeOrderLine.line_no == line_no,
+                ShopeeOrderLine.status == "cancelled",
+                ShopeeOrderLine.raw_payload_id == provenance["raw_payload_id"],
+                ShopeeOrderLine.paid_at.is_not(None),
+            )
+            .values(paid_at=None)
+        )
+        cleared += getattr(result, "rowcount", 0) or 0
+    if cleared:
+        logger.info(
+            "order_line_unconfirmed_paid_cleared",
+            extra={"shop_id": str(provenance["shop_id"]), "lines": cleared},
+        )
+    return cleared
 
 
 async def upsert_line_values(session: AsyncSession, values: list[dict[str, Any]]) -> None:

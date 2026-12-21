@@ -1,11 +1,8 @@
-"""Enqueue action-card refresh to Celery — HTTP handlers must not run inline."""
+"""The action-card refresh dispatcher port (bound to Celery in `workers/dispatch_binding.py`)."""
 
 from __future__ import annotations
 
-import uuid
 from typing import Protocol
-
-from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class RefreshDispatcher(Protocol):
@@ -26,13 +23,3 @@ def get_refresh_dispatcher() -> RefreshDispatcher:
 def set_refresh_dispatcher(dispatcher: RefreshDispatcher | None) -> None:
     global _refresh_dispatcher
     _refresh_dispatcher = dispatcher
-
-
-async def enqueue_action_card_refresh(
-    session: AsyncSession,
-    *,
-    shop_id: uuid.UUID,
-) -> str:
-    """Enqueue refresh for *shop_id* and return the Celery task id."""
-    del session  # refresh is fully async via worker; HTTP only enqueues
-    return get_refresh_dispatcher().enqueue(str(shop_id))

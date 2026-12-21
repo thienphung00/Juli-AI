@@ -127,19 +127,6 @@ async def ops_get_aggregate(
     return {"plan": out["plan"], "aggregate": out["aggregate"], "windows": out["windows"]}
 
 
-@router.get(BASE + "/plans")
-async def ops_list_plans(
-    shop_id: uuid.UUID,
-    ctx: OpsContext = Depends(viewer),
-    session: AsyncSession = Depends(get_session),
-    _shop_name: str = Depends(_gate),
-) -> dict[str, Any]:
-    async def call(s: AsyncSession, sid: uuid.UUID) -> dict[str, Any]:
-        return {"plans": await plans.list_plans(s, sid)}
-
-    return await _read(session, shop_id, call)
-
-
 @router.get(BASE + "/plans/code/{code}")
 async def ops_plan_by_code(
     shop_id: uuid.UUID,
@@ -149,17 +136,6 @@ async def ops_plan_by_code(
     _shop_name: str = Depends(_gate),
 ) -> dict[str, Any]:
     return await _read(session, shop_id, plans.plan_by_code, code, now=_now(), audience="ops")
-
-
-@router.get(BASE + "/plans/{plan_id}")
-async def ops_get_plan_by_id(
-    shop_id: uuid.UUID,
-    plan_id: uuid.UUID,
-    ctx: OpsContext = Depends(viewer),
-    session: AsyncSession = Depends(get_session),
-    _shop_name: str = Depends(_gate),
-) -> dict[str, Any]:
-    return await _read(session, shop_id, plans.get_plan, plan_id, now=_now(), audience="ops")
 
 
 @router.get(BASE + "/change-sets")

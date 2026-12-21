@@ -11,7 +11,7 @@ post-hoc chain over that instrumentation.
 - `record_workflow_outcome(session, execution, …) -> WorkflowOutcomeRecordResult` —
   persist `workflow_outcome_metrics` envelope after terminal execution (idempotent)
 - `load_workflow_outcome_metrics(session, shop_id, approval_id) -> dict` — internal
-  validation read model
+  validation read model (no production caller since the route was removed)
 - `build_workflow_outcome_metrics(…)` — ADR-013 envelope builder
 - `list_impact_readings_honest(session, tool_execution_id) -> list[ImpactReading]` —
   ADR-085 d.8 (#1338): the countable readings only
@@ -67,15 +67,15 @@ post-hoc chain over that instrumentation.
 
 ## API
 
-- `GET /v1/workflow-outcomes/{approval_id}` —
-  `backend/src/juli_backend/api/routes/workflow_outcomes.py`
+- None. `GET /v1/workflow-outcomes/{approval_id}` was removed in ETL-D1 (D554);
+  `load_workflow_outcome_metrics` has no HTTP caller and is exercised by tests only.
 - No route exposes `load_outcome_chain`: it is an operator/query surface, and
   rendering is deliberately out of W8 (PRD #1652).
 
 ## API
 
-- `GET /v1/workflow-outcomes/{approval_id}` —
-  `backend/src/juli_backend/api/routes/workflow_outcomes.py`
+- None. `GET /v1/workflow-outcomes/{approval_id}` was removed in ETL-D1 (D554);
+  `load_workflow_outcome_metrics` has no HTTP caller and is exercised by tests only.
 
 ## Dependencies
 

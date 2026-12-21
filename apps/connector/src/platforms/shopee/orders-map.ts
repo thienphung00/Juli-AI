@@ -89,6 +89,8 @@ const ORDER_KEEP = new Set([
   "promotion_type",
   // get_one_order (0.3.20): the order-level price before discount (whole dong).
   "price_before_discount",
+  // batch-1220-w3 ETL-G2 gap 4 (owner Q206 = R1): set once Shopee confirmed the order
+  "shipping_confirm_time",
 ]);
 /** Line-level keys. The product name is dropped too (not needed, and not ours to keep). */
 const ITEM_KEEP = new Set([
@@ -405,7 +407,12 @@ export function mapOrderLines(responses: ReaderResponse[], capturedAt: number): 
     // get_one_order has no pay time (only `payby_date`, the deadline). Juli counts a line as
     // confirmed by `paid_at`, so an order past payment (COD included) is confirmed at its
     // creation; one still "Chờ thanh toán" (unpaid) carries none (verified on client shop B 2026-11-15).
-    const paidAt = wallClock(order.pay_time ?? order.paid_time) ?? (awaitingPayment(order) ? undefined : orderedAt);
+    // batch-1220-w3 ETL-G2 gap 4 (owner Q206 = R1, capture 2026-12-21): Seller Centre's confirmed
+    // basis. A get_one_order answer of a cancelled order without `shipping_confirm_time` was
+    // cancelled before Shopee confirmed it: never a sale (no paid_at; `extra.unconfirmed` clears
+    // one an earlier read stored). A card (no such key) is left as before.
+    const unconfirmed = order.__detail === true && status === "cancelled" && !((num(order.shipping_confirm_time) ?? 0) > 0);
+    const paidAt = unconfirmed ? undefined : (wallClock(order.pay_time ?? order.paid_time) ?? (awaitingPayment(order) ? undefined : orderedAt));
     items.forEach((item, index) => {
       const qty = num(item.amount ?? item.quantity ?? item.qty);
       const deal = money(item.order_price ?? item.deal_price ?? item.item_price);
@@ -460,6 +467,7 @@ export function mapOrderLines(responses: ReaderResponse[], capturedAt: number): 
       if (pageQty !== undefined) extra.page_qty = pageQty;
       // G5-1: a line still without any SKU after the last order-page read (backend reads it >= 0.3.39)
       if (!sku && !variationSku && item[PAGE_SKU_GIVEN_UP] === true) extra.sku_given_up = true;
+      if (unconfirmed) extra.unconfirmed = true;
       if (Object.keys(extra).length > 0) row.extra = extra;
       const returned = num(item.returned_qty);
       if (returned !== undefined && returned >= 0) row.returned_qty = returned;
@@ -536,6 +544,26 @@ export async function unsettledOrders(
     out.push({ id, ...(key !== id ? { sn: key } : {}), completedAt: t !== undefined && t > 0 ? (t > 1e12 ? Math.floor(t / 1000) : t) * 1000 : now });
   }
   return out.sort((a, b) => a.completedAt - b.completedAt);
+}
+
+/** Seller Centre's "awaiting payment" texts: such an order is no sale yet (its page is not read). */
+const UNPAID = /chưa thanh toán|chờ thanh toán|cho thanh toan|unpaid/;
+
+/**
+ * batch-1220-w3 ETL-G2 gap 8: the orders of an answer whose page shows the buyer block before the
+ * order settles: in transit (handed to the carrier, awaiting pickup or delivery), never awaiting
+ * payment, cancelled, returned or completed (a completed order's page is read for its income).
+ */
+export function buyerVoucherOrders(responses: ReaderResponse[]): { id: string; sn?: string }[] {
+  const out: { id: string; sn?: string }[] = [];
+  for (const [key, order] of collectOrders(responses)) {
+    if (statusOfOrder(order) !== "in_transit") continue;
+    const text = order.status_text ?? (typeof order.status === "string" ? order.status : order.order_status);
+    if (typeof text === "string" && UNPAID.test(text.normalize("NFC").toLowerCase())) continue;
+    const id = order.__api ?? key;
+    out.push({ id, ...(key !== id ? { sn: key } : {}) });
+  }
+  return out;
 }
 
 // -- why a run mapped 0 rows (0.3.26) -----------------------------------------------------------
@@ -674,6 +702,11 @@ function pairs(root: unknown, depth = 8): { label: string; amount: number }[] {
  * 0.3.26: the order ids (the id the income call takes) whose income answer was read: an ok answer
  * with the final amount ("Số tiền cuối cùng"). Any other sent order is retried by the scheduler.
  */
+/** batch-1220-w3 ETL-G2 gap 8: an order page answer that holds only the buyer block (no income row). */
+export function isBuyerOnlyAnswer(r: ReaderResponse): boolean {
+  return r.endpoint === "order_income_components" && pairs(incomePayload(r.body)).length === 0 && pairs(buyerPayload(r.body)).length > 0;
+}
+
 export function incomeReadIds(responses: ReaderResponse[]): Set<string> {
   const out = new Set<string>();
   for (const r of responses) {
@@ -700,6 +733,7 @@ export function mapOrderIncome(responses: ReaderResponse[], capturedAt: number):
   for (const response of answers) {
     // The hashed id is the order number when the queue knew it (joins the export and the affiliate lines).
     const row: Row = { [RAW_ORDER_ID]: response.orderSn ?? response.orderId };
+    const buyer: Row = {};
     for (const { label, amount } of pairs(incomePayload(response.body))) {
       const key = plain(label);
       const field = INCOME_LABELS.find(([re]) => re.test(key))?.[1];
@@ -709,10 +743,17 @@ export function mapOrderIncome(responses: ReaderResponse[], capturedAt: number):
     }
     for (const { label, amount } of pairs(buyerPayload(response.body))) {
       const field = BUYER_LABELS.find(([re]) => re.test(plain(label)))?.[1];
-      if (field === undefined || field in row) continue;
-      row[field] = Math.abs(Math.round((amount / divisor) * 100) / 100);
+      if (field === undefined || field in buyer) continue;
+      buyer[field] = Math.abs(Math.round((amount / divisor) * 100) / 100);
     }
     if (!("payout" in row)) {
+      // batch-1220-w3 ETL-G2 gap 8: the order page's buyer block before the order is final (in
+      // transit, or completed but not settled): only its vouchers are posted, never an income
+      // estimate (the backend splits them onto the lines and writes no settlement)
+      if (response.source === "page" && Object.keys(buyer).length > 0) {
+        rows.push({ [RAW_ORDER_ID]: row[RAW_ORDER_ID], ...buyer });
+        continue;
+      }
       // a2 C-A10 (prod 23/11: drift "components.final_amount" from 0.3.32's income CALL): an answer
       // that has its income lines but no final amount is an order not final yet (in transit, not
       // settled): skipped, the reader says `income_not_final`. Drift stops order_income for the
@@ -721,7 +762,7 @@ export function mapOrderIncome(responses: ReaderResponse[], capturedAt: number):
       if (structural && !drift.missing.includes("components")) drift.missing.push("components");
       continue;
     }
-    rows.push(row);
+    rows.push({ ...row, ...buyer });
   }
   const end = today;
   return {

@@ -719,7 +719,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "159_sapi_shopee_credentials"
+   "160_revoke_campaigns_update"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -843,9 +843,6 @@
    "DELETE /v1/ops/shops/{shop_id}/ingest-tokens/{token_id}",
    "DELETE /v1/ops/shops/{shop_id}/members/{user_id}",
    "DELETE /v1/ops/shops/{shop_id}/scenarios/{scenario_id}",
-   "GET /debug/tiktok/verify-connection",
-   "GET /v1/action-cards",
-   "GET /v1/action-cards/{workflow_key}/inputs",
    "GET /v1/auth/shopee/callback",
    "GET /v1/auth/shopee/cancel",
    "GET /v1/auth/shopee/deauthorized",
@@ -854,15 +851,12 @@
    "GET /v1/auth/tiktok/business/callback",
    "GET /v1/auth/tiktok/callback",
    "GET /v1/connector/shopee/read-days",
-   "GET /v1/creators",
-   "GET /v1/creators/{creator_id}/content",
    "GET /v1/demo/juli/conversations",
    "GET /v1/demo/juli/conversations/{conversation_id}",
    "GET /v1/demo/juli/messages/{message_id}/events",
    "GET /v1/demo/juli/templates",
    "GET /v1/demo/photos/{shop_id}/{token}",
    "GET /v1/demo/runs/{run_id}/events",
-   "GET /v1/demo/shopee/channel-split/combined",
    "GET /v1/demo/shopee/dashboard/ads",
    "GET /v1/demo/shopee/dashboard/flows",
    "GET /v1/demo/shopee/dashboard/products",
@@ -872,13 +866,10 @@
    "GET /v1/demo/shopee/recommendations/change-sets",
    "GET /v1/demo/shopee/recommendations/plan/aggregate",
    "GET /v1/demo/shopee/recommendations/plan/export",
-   "GET /v1/demo/shopee/recommendations/plans",
    "GET /v1/demo/shopee/recommendations/plans/code/{code}",
-   "GET /v1/demo/shopee/recommendations/plans/{plan_id}",
    "GET /v1/executions/{execution_id}",
    "GET /v1/ingest/fill",
    "GET /v1/ingest/fill-jobs",
-   "GET /v1/ops/runtime-env",
    "GET /v1/ops/shops/{shop_id}/connector-problems",
    "GET /v1/ops/shops/{shop_id}/consent",
    "GET /v1/ops/shops/{shop_id}/groups",
@@ -891,7 +882,6 @@
    "GET /v1/ops/shops/{shop_id}/shopee/ads",
    "GET /v1/ops/shops/{shop_id}/shopee/exports/ke-hoach.xlsx",
    "GET /v1/ops/shops/{shop_id}/shopee/exports/tong-quan.xlsx",
-   "GET /v1/ops/shops/{shop_id}/shopee/fee-backtest",
    "GET /v1/ops/shops/{shop_id}/shopee/flows",
    "GET /v1/ops/shops/{shop_id}/shopee/orders/ref-key",
    "GET /v1/ops/shops/{shop_id}/shopee/products",
@@ -899,12 +889,8 @@
    "GET /v1/ops/shops/{shop_id}/shopee/recommendations/change-sets",
    "GET /v1/ops/shops/{shop_id}/shopee/recommendations/plan/aggregate",
    "GET /v1/ops/shops/{shop_id}/shopee/recommendations/plan/export",
-   "GET /v1/ops/shops/{shop_id}/shopee/recommendations/plans",
    "GET /v1/ops/shops/{shop_id}/shopee/recommendations/plans/code/{code}",
-   "GET /v1/ops/shops/{shop_id}/shopee/recommendations/plans/{plan_id}",
-   "GET /v1/ops/shops/{shop_id}/shopee/recommendations/sim-priors",
    "GET /v1/ops/shops/{shop_id}/simulation",
-   "GET /v1/ops/shops/{shop_id}/soft-drift",
    "GET /v1/ops/shops/{shop_id}/vat-rates",
    "GET /v1/ops/shops/{shop_id}/view/runs/{run_id}/changes",
    "GET /v1/ops/shops/{shop_id}/view/runs/{run_id}/instructions",
@@ -912,10 +898,8 @@
    "GET /v1/orders",
    "GET /v1/products",
    "GET /v1/recommendations",
-   "GET /v1/workflow-outcomes/{approval_id}",
    "PATCH /v1/ops/shops/{shop_id}/groups/{group_id}",
    "PATCH /v1/ops/shops/{shop_id}/scenarios/{scenario_id}",
-   "POST /v1/action-cards/refresh",
    "POST /v1/auth/shopee/disconnect",
    "POST /v1/businesses/{business_id}/invites",
    "POST /v1/demo/runs/{run_id}/cancel",
@@ -934,7 +918,6 @@
    "POST /v1/ops/shops/{shop_id}/proposals/{proposal_id}/executions",
    "POST /v1/ops/shops/{shop_id}/proposals/{proposal_id}/executions/{execution_id}/verify",
    "POST /v1/ops/shops/{shop_id}/proposals/{proposal_id}/measure",
-   "POST /v1/ops/shops/{shop_id}/proposals/{proposal_id}/revise",
    "POST /v1/ops/shops/{shop_id}/proposals/{proposal_id}/send",
    "POST /v1/ops/shops/{shop_id}/proposals/{proposal_id}/withdraw",
    "POST /v1/ops/shops/{shop_id}/scenarios",
@@ -945,12 +928,9 @@
    "POST /v1/ops/shops/{shop_id}/shopee/recommendations/backfill-codes",
    "POST /v1/ops/shops/{shop_id}/shopee/recommendations/learning/backfill",
    "POST /v1/ops/shops/{shop_id}/shopee/recommendations/requeue",
-   "POST /v1/ops/shops/{shop_id}/shopee/recommendations/sim-priors",
    "POST /v1/ops/shops/{shop_id}/simulation/compute",
    "POST /v1/ops/shops/{shop_id}/simulation/refresh",
    "POST /v1/ops/shops/{shop_id}/view-session",
-   "POST /v1/orders/{order_id}/confirm-shipment",
-   "POST /v1/outcomes",
    "POST {?}",
    "PUT /v1/demo/content-analysis/{analysis_id}/file",
    "PUT /v1/ops/shops/{shop_id}/openai-cap",
@@ -1193,14 +1173,6 @@
     "importer_module": "core"
    },
    {
-    "imported": "backend/src/juli_backend/api/routes/action_cards.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
     "imported": "backend/src/juli_backend/api/routes/agent_runs.py",
     "imported_level": "L4",
     "imported_module": "cards",
@@ -1252,22 +1224,6 @@
     "imported": "backend/src/juli_backend/api/routes/connector_read_days.py",
     "imported_level": "L0",
     "imported_module": "connector",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/creators.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/debug_tiktok.py",
-    "imported_level": "L0",
-    "imported_module": "tiktok",
     "importer": "backend/src/juli_backend/api/app.py",
     "importer_level": "X",
     "importer_module": "core"
@@ -1513,14 +1469,6 @@
     "importer_module": "core"
    },
    {
-    "imported": "backend/src/juli_backend/api/routes/ops_shopee_backtest.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
     "imported": "backend/src/juli_backend/api/routes/ops_shopee_builder.py",
     "imported_level": "L4",
     "imported_module": "shopee",
@@ -1609,14 +1557,6 @@
     "importer_module": "core"
    },
    {
-    "imported": "backend/src/juli_backend/api/routes/outcomes.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
     "imported": "backend/src/juli_backend/api/routes/products.py",
     "imported_level": "L4",
     "imported_module": "cards",
@@ -1665,14 +1605,6 @@
     "importer_module": "core"
    },
    {
-    "imported": "backend/src/juli_backend/api/routes/workflow_outcomes.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
     "imported": "backend/src/juli_backend/domains/market_forecast/api/demo_shopee_market.py",
     "imported_level": "L4",
     "imported_module": "market",
@@ -1709,14 +1641,6 @@
     "imported_level": "L4",
     "imported_module": "shopee",
     "importer": "backend/src/juli_backend/api/dependencies.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/services/action_cards/__init__.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/main.py",
     "importer_level": "X",
     "importer_module": "core"
    },
@@ -4530,11 +4454,11 @@
  "counts": {
   "beat": 21,
   "connector_routes": 11,
-  "migrations": 149,
+  "migrations": 150,
   "modules": 19,
   "pages": 52,
-  "routes": 390,
-  "services": 74,
+  "routes": 370,
+  "services": 73,
   "tables": 159,
   "tasks": 57
  },
@@ -5460,6 +5384,14 @@
    "connector"
   ],
   [
+   "apps/connector/test/ads-hourly-fresh-g2.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/ads-hourly-g2.test.ts",
+   "connector"
+  ],
+  [
    "apps/connector/test/ads-keyword-daily-reader.test.ts",
    "connector"
   ],
@@ -5500,7 +5432,15 @@
    "connector"
   ],
   [
+   "apps/connector/test/buyer-voucher-g2.test.ts",
+   "connector"
+  ],
+  [
    "apps/connector/test/c1123-block-holes.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/cancel-basis-g2.test.ts",
    "connector"
   ],
   [
@@ -14044,10 +13984,6 @@
    "core"
   ],
   [
-   "backend/src/juli_backend/api/routes/action_cards.py",
-   "cards"
-  ],
-  [
    "backend/src/juli_backend/api/routes/agent_runs.py",
    "cards"
   ],
@@ -14078,14 +14014,6 @@
   [
    "backend/src/juli_backend/api/routes/connector_read_days.py",
    "connector"
-  ],
-  [
-   "backend/src/juli_backend/api/routes/creators.py",
-   "cards"
-  ],
-  [
-   "backend/src/juli_backend/api/routes/debug_tiktok.py",
-   "tiktok"
   ],
   [
    "backend/src/juli_backend/api/routes/demo_analysis.py",
@@ -14240,10 +14168,6 @@
    "shopee"
   ],
   [
-   "backend/src/juli_backend/api/routes/ops_shopee_backtest.py",
-   "shopee"
-  ],
-  [
    "backend/src/juli_backend/api/routes/ops_shopee_builder.py",
    "shopee"
   ],
@@ -14305,10 +14229,6 @@
   ],
   [
    "backend/src/juli_backend/api/routes/orders.py",
-   "cards"
-  ],
-  [
-   "backend/src/juli_backend/api/routes/outcomes.py",
    "cards"
   ],
   [
@@ -14378,10 +14298,6 @@
   [
    "backend/src/juli_backend/api/routes/webhook_tiktok.py",
    "core"
-  ],
-  [
-   "backend/src/juli_backend/api/routes/workflow_outcomes.py",
-   "cards"
   ],
   [
    "backend/src/juli_backend/core/__init__.py",
@@ -15149,6 +15065,10 @@
   ],
   [
    "backend/src/juli_backend/database/migrations/versions/159_sapi_shopee_credentials.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/database/migrations/versions/160_revoke_campaigns_update.py",
    "core"
   ],
   [
@@ -15953,10 +15873,6 @@
   ],
   [
    "backend/src/juli_backend/services/action_cards/refresh.py",
-   "cards"
-  ],
-  [
-   "backend/src/juli_backend/services/action_cards/refresh_cooldown.py",
    "cards"
   ],
   [
@@ -17132,18 +17048,6 @@
    "exports"
   ],
   [
-   "backend/src/juli_backend/services/feedback/MODULE.md",
-   "core"
-  ],
-  [
-   "backend/src/juli_backend/services/feedback/__init__.py",
-   "core"
-  ],
-  [
-   "backend/src/juli_backend/services/feedback/outcome_ingest.py",
-   "core"
-  ],
-  [
    "backend/src/juli_backend/services/forecast/__init__.py",
    "forecast"
   ],
@@ -17545,6 +17449,10 @@
   ],
   [
    "backend/src/juli_backend/services/metrics/registry.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/services/metrics/window_sum.py",
    "metrics"
   ],
   [
@@ -18453,6 +18361,10 @@
   ],
   [
    "backend/src/juli_backend/services/shopee_analytics/funnel_check.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/services/shopee_analytics/gold_window.py",
    "shopee"
   ],
   [
@@ -19385,10 +19297,6 @@
   ],
   [
    "backend/src/juli_backend/services/tiktok/token_expiry.py",
-   "tiktok"
-  ],
-  [
-   "backend/src/juli_backend/services/tiktok/verify_connection.py",
    "tiktok"
   ],
   [
@@ -24477,7 +24385,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "159_sapi_shopee_credentials",
+  "alembic_head": "160_revoke_campaigns_update",
   "levels": [
    "X",
    "L0",
@@ -24499,15 +24407,15 @@
   ]
  },
  "migrations": {
-  "count": 149,
+  "count": 150,
   "heads": [
-   "159_sapi_shopee_credentials"
+   "160_revoke_campaigns_update"
   ]
  },
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 335,
+   "files": 330,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -24527,7 +24435,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 289,
+   "files": 293,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -24537,7 +24445,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 717,
+   "files": 715,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -24647,7 +24555,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 83,
+   "files": 84,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -24677,7 +24585,7 @@
   },
   {
    "description": "TikTok adapter: OAuth, webhooks, canonical mapper, API docs, apiwatch",
-   "files": 194,
+   "files": 192,
    "layer": "platform",
    "level": "L0",
    "module": "tiktok",
@@ -29535,11 +29443,7 @@
      "DELETE /v1/ops/shops/{shop_id}/members/{user_id}",
      "DELETE /v1/ops/shops/{shop_id}/rules/{rule_key}",
      "DELETE /v1/ops/shops/{shop_id}/scenarios/{scenario_id}",
-     "GET /v1/action-cards",
-     "GET /v1/action-cards/{workflow_key}/inputs",
      "GET /v1/businesses",
-     "GET /v1/creators",
-     "GET /v1/creators/{creator_id}/content",
      "GET /v1/demo/analysis",
      "GET /v1/demo/analysis/rankings",
      "GET /v1/demo/content-analysis",
@@ -29575,7 +29479,6 @@
      "GET /v1/ops/costs/system",
      "GET /v1/ops/me",
      "GET /v1/ops/overview",
-     "GET /v1/ops/runtime-env",
      "GET /v1/ops/shops/{shop_id}/connector-problems",
      "GET /v1/ops/shops/{shop_id}/consent",
      "GET /v1/ops/shops/{shop_id}/groups",
@@ -29589,7 +29492,6 @@
      "GET /v1/ops/shops/{shop_id}/shopee/builder/products/{item_id}/market-range",
      "GET /v1/ops/shops/{shop_id}/shopee/products/{item_id}/market-price",
      "GET /v1/ops/shops/{shop_id}/simulation",
-     "GET /v1/ops/shops/{shop_id}/soft-drift",
      "GET /v1/ops/shops/{shop_id}/terms",
      "GET /v1/ops/shops/{shop_id}/vat-rates",
      "GET /v1/ops/shops/{shop_id}/view/analysis",
@@ -29614,12 +29516,10 @@
      "GET /v1/shops/me/onboarding",
      "GET /v1/shops/me/permissions",
      "GET /v1/shops/me/term",
-     "GET /v1/workflow-outcomes/{approval_id}",
      "PATCH /v1/me/privacy",
      "PATCH /v1/ops/shops/{shop_id}/groups/{group_id}",
      "PATCH /v1/ops/shops/{shop_id}/scenarios/{scenario_id}",
      "PATCH /v1/ops/trial-signups/{signup_id}",
-     "POST /v1/action-cards/refresh",
      "POST /v1/businesses/{business_id}/invites",
      "POST /v1/demo/content-analysis",
      "POST /v1/demo/decisions/{action_card_id}/approve",
@@ -29656,8 +29556,6 @@
      "POST /v1/ops/shops/{shop_id}/simulation/refresh",
      "POST /v1/ops/shops/{shop_id}/terms",
      "POST /v1/ops/shops/{shop_id}/view-session",
-     "POST /v1/orders/{order_id}/confirm-shipment",
-     "POST /v1/outcomes",
      "POST /v1/shop-invites/accept",
      "POST /v1/shop-invites/preview",
      "POST /v1/shops/shopee",
@@ -29695,7 +29593,6 @@
      "GET /v1/demo/shopee/builder/products/{item_id}/keywords",
      "GET /v1/demo/shopee/builder/products/{item_id}/variations",
      "GET /v1/demo/shopee/channel-split",
-     "GET /v1/demo/shopee/channel-split/combined",
      "GET /v1/demo/shopee/channel-split/products",
      "GET /v1/demo/shopee/critical",
      "GET /v1/demo/shopee/dashboard/ads",
@@ -29725,9 +29622,7 @@
      "GET /v1/demo/shopee/recommendations/plan/aggregate",
      "GET /v1/demo/shopee/recommendations/plan/export",
      "GET /v1/demo/shopee/recommendations/plan/stock",
-     "GET /v1/demo/shopee/recommendations/plans",
      "GET /v1/demo/shopee/recommendations/plans/code/{code}",
-     "GET /v1/demo/shopee/recommendations/plans/{plan_id}",
      "GET /v1/demo/shopee/recommendations/{card_id}",
      "GET /v1/demo/shopee/stock",
      "GET /v1/ingest/fill",
@@ -29769,7 +29664,6 @@
      "GET /v1/ops/shops/{shop_id}/shopee/exclusions",
      "GET /v1/ops/shops/{shop_id}/shopee/exports/ke-hoach.xlsx",
      "GET /v1/ops/shops/{shop_id}/shopee/exports/tong-quan.xlsx",
-     "GET /v1/ops/shops/{shop_id}/shopee/fee-backtest",
      "GET /v1/ops/shops/{shop_id}/shopee/flows",
      "GET /v1/ops/shops/{shop_id}/shopee/funnel-check",
      "GET /v1/ops/shops/{shop_id}/shopee/keywords",
@@ -29787,10 +29681,7 @@
      "GET /v1/ops/shops/{shop_id}/shopee/recommendations/plan",
      "GET /v1/ops/shops/{shop_id}/shopee/recommendations/plan/aggregate",
      "GET /v1/ops/shops/{shop_id}/shopee/recommendations/plan/export",
-     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/plans",
      "GET /v1/ops/shops/{shop_id}/shopee/recommendations/plans/code/{code}",
-     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/plans/{plan_id}",
-     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/sim-priors",
      "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
      "GET /v1/ops/shops/{shop_id}/stock-alert",
      "GET /v1/reviewer/me",
@@ -29858,7 +29749,6 @@
      "POST /v1/ops/shops/{shop_id}/proposals/{proposal_id}/executions",
      "POST /v1/ops/shops/{shop_id}/proposals/{proposal_id}/executions/{execution_id}/verify",
      "POST /v1/ops/shops/{shop_id}/proposals/{proposal_id}/measure",
-     "POST /v1/ops/shops/{shop_id}/proposals/{proposal_id}/revise",
      "POST /v1/ops/shops/{shop_id}/proposals/{proposal_id}/send",
      "POST /v1/ops/shops/{shop_id}/proposals/{proposal_id}/withdraw",
      "POST /v1/ops/shops/{shop_id}/shopee-kpi/run",
@@ -29894,7 +29784,6 @@
      "POST /v1/ops/shops/{shop_id}/shopee/recommendations/publish",
      "POST /v1/ops/shops/{shop_id}/shopee/recommendations/requeue",
      "POST /v1/ops/shops/{shop_id}/shopee/recommendations/rerun-stale",
-     "POST /v1/ops/shops/{shop_id}/shopee/recommendations/sim-priors",
      "POST /v1/ops/shops/{shop_id}/shopee/recommendations/withdraw",
      "POST /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}/executed",
      "POST /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}/revert-fill",
@@ -29912,7 +29801,6 @@
      "PUT /v1/ops/shops/{shop_id}/stock-alert"
     ],
     "tiktok": [
-     "GET /debug/tiktok/verify-connection",
      "GET /v1/auth/tiktok/business/account-holder/callback",
      "GET /v1/auth/tiktok/business/account-holder/start",
      "GET /v1/auth/tiktok/business/callback",
@@ -29952,7 +29840,6 @@
      "etl",
      "execution",
      "exports",
-     "feedback",
      "forecast",
      "gold_kpi_cache",
      "gold_kpi_envelope_contract",
@@ -30376,85 +30263,6 @@
  "routes": [
   {
    "callers": [],
-   "file": "debug_tiktok",
-   "fn": "verify_tiktok_connection",
-   "method": "GET",
-   "module": "tiktok",
-   "path": "/debug/tiktok/verify-connection",
-   "platform": "tiktok",
-   "services": [
-    "tiktok"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "shops"
-   ]
-  },
-  {
-   "callers": [],
-   "file": "action_cards",
-   "fn": "list_action_cards",
-   "method": "GET",
-   "module": "cards",
-   "path": "/v1/action-cards",
-   "platform": "shared",
-   "services": [
-    "action_cards"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "card_group_members",
-    "card_groups",
-    "data_use_consents",
-    "decision_reasons",
-    "promotion_activities",
-    "promotion_activity_products"
-   ]
-  },
-  {
-   "callers": [],
-   "file": "action_cards",
-   "fn": "refresh_action_cards",
-   "method": "POST",
-   "module": "cards",
-   "path": "/v1/action-cards/refresh",
-   "platform": "shared",
-   "services": [
-    "action_cards"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "card_group_members",
-    "card_groups",
-    "data_use_consents",
-    "decision_reasons",
-    "promotion_activities",
-    "promotion_activity_products"
-   ]
-  },
-  {
-   "callers": [],
-   "file": "action_cards",
-   "fn": "get_action_card_inputs",
-   "method": "GET",
-   "module": "cards",
-   "path": "/v1/action-cards/{workflow_key}/inputs",
-   "platform": "shared",
-   "services": [
-    "action_cards"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "card_group_members",
-    "card_groups",
-    "data_use_consents",
-    "decision_reasons",
-    "promotion_activities",
-    "promotion_activity_products"
-   ]
-  },
-  {
-   "callers": [],
    "file": "auth_shopee",
    "fn": "shopee_oauth_callback",
    "method": "GET",
@@ -30822,30 +30630,6 @@
     "shops",
     "sku_metrics_daily"
    ]
-  },
-  {
-   "callers": [],
-   "file": "creators",
-   "fn": "list_creators",
-   "method": "GET",
-   "module": "cards",
-   "path": "/v1/creators",
-   "platform": "shared",
-   "services": [],
-   "tables_direct": [],
-   "tables_via_services": []
-  },
-  {
-   "callers": [],
-   "file": "creators",
-   "fn": "get_creator_content",
-   "method": "GET",
-   "module": "cards",
-   "path": "/v1/creators/{creator_id}/content",
-   "platform": "shared",
-   "services": [],
-   "tables_direct": [],
-   "tables_via_services": []
   },
   {
    "callers": [
@@ -34217,57 +34001,6 @@
    ]
   },
   {
-   "callers": [],
-   "file": "demo_shopee_analytics",
-   "fn": "shopee_channel_split_combined",
-   "method": "GET",
-   "module": "shopee",
-   "path": "/v1/demo/shopee/channel-split/combined",
-   "platform": "shopee",
-   "services": [
-    "kpi_cache",
-    "shopee_analytics",
-    "shopee_recommendations"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "ads_change_log",
-    "affiliate_lines",
-    "card_events",
-    "ingest_dataset_status",
-    "ingest_raw_payloads",
-    "ingest_tokens",
-    "ops_audit_log",
-    "order_lines",
-    "order_settlements",
-    "platform_daily_metrics",
-    "platform_item_snapshots",
-    "platform_items",
-    "platform_promotions",
-    "product_metrics_daily",
-    "shop_metrics_daily",
-    "shop_proposal_approvals",
-    "shop_proposal_code_counters",
-    "shop_proposal_executions",
-    "shop_proposals",
-    "shop_reco_change_sets",
-    "shop_reco_plan_cards",
-    "shop_reco_plan_counters",
-    "shop_reco_plan_group_members",
-    "shop_reco_plan_groups",
-    "shop_reco_plans",
-    "shopee_connector_commands",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_fill_jobs",
-    "shopee_plan_base_snapshots",
-    "shopee_reco_calibrations",
-    "shopee_sim_prior_runs",
-    "source_metrics_daily",
-    "stock_history"
-   ]
-  },
-  {
    "callers": [
     "demo:(app shell)",
     "demo:/decisions",
@@ -37064,110 +36797,10 @@
   {
    "callers": [],
    "file": "demo_shopee_reco_plan",
-   "fn": "list_plans",
-   "method": "GET",
-   "module": "shopee",
-   "path": "/v1/demo/shopee/recommendations/plans",
-   "platform": "shopee",
-   "services": [
-    "shop_proposals",
-    "shopee_recommendations",
-    "stock_alert"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "ads_change_log",
-    "card_events",
-    "ingest_raw_payloads",
-    "ingest_tokens",
-    "ops_audit_log",
-    "order_lines",
-    "platform_daily_metrics",
-    "platform_item_snapshots",
-    "platform_items",
-    "platform_promotions",
-    "product_metrics_daily",
-    "shop_metrics_daily",
-    "shop_proposal_approvals",
-    "shop_proposal_code_counters",
-    "shop_proposal_executions",
-    "shop_proposal_results",
-    "shop_proposals",
-    "shop_reco_change_sets",
-    "shop_reco_plan_cards",
-    "shop_reco_plan_counters",
-    "shop_reco_plan_group_members",
-    "shop_reco_plan_groups",
-    "shop_reco_plans",
-    "shop_rules",
-    "shopee_connector_commands",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_fill_jobs",
-    "shopee_plan_base_snapshots",
-    "shopee_reco_calibrations",
-    "shopee_sim_prior_runs",
-    "shopee_sku_tracking",
-    "stock_history"
-   ]
-  },
-  {
-   "callers": [],
-   "file": "demo_shopee_reco_plan",
    "fn": "plan_by_code",
    "method": "GET",
    "module": "shopee",
    "path": "/v1/demo/shopee/recommendations/plans/code/{code}",
-   "platform": "shopee",
-   "services": [
-    "shop_proposals",
-    "shopee_recommendations",
-    "stock_alert"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "ads_change_log",
-    "card_events",
-    "ingest_raw_payloads",
-    "ingest_tokens",
-    "ops_audit_log",
-    "order_lines",
-    "platform_daily_metrics",
-    "platform_item_snapshots",
-    "platform_items",
-    "platform_promotions",
-    "product_metrics_daily",
-    "shop_metrics_daily",
-    "shop_proposal_approvals",
-    "shop_proposal_code_counters",
-    "shop_proposal_executions",
-    "shop_proposal_results",
-    "shop_proposals",
-    "shop_reco_change_sets",
-    "shop_reco_plan_cards",
-    "shop_reco_plan_counters",
-    "shop_reco_plan_group_members",
-    "shop_reco_plan_groups",
-    "shop_reco_plans",
-    "shop_rules",
-    "shopee_connector_commands",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_fill_jobs",
-    "shopee_plan_base_snapshots",
-    "shopee_reco_calibrations",
-    "shopee_sim_prior_runs",
-    "shopee_sku_tracking",
-    "stock_history"
-   ]
-  },
-  {
-   "callers": [],
-   "file": "demo_shopee_reco_plan",
-   "fn": "get_plan_by_id",
-   "method": "GET",
-   "module": "shopee",
-   "path": "/v1/demo/shopee/recommendations/plans/{plan_id}",
    "platform": "shopee",
    "services": [
     "shop_proposals",
@@ -39806,59 +39439,6 @@
   },
   {
    "callers": [],
-   "file": "ops",
-   "fn": "ops_runtime_env",
-   "method": "GET",
-   "module": "core",
-   "path": "/v1/ops/runtime-env",
-   "platform": "shared",
-   "services": [
-    "action_cards",
-    "consent",
-    "ops",
-    "shop_diagnosis",
-    "shop_diagnosis_daily",
-    "shop_inputs",
-    "shop_rules",
-    "shop_team"
-   ],
-   "tables_direct": [
-    "shop_rules"
-   ],
-   "tables_via_services": [
-    "agent_messages",
-    "business_members",
-    "card_group_members",
-    "card_groups",
-    "content_analyses",
-    "data_use_consents",
-    "decision_reasons",
-    "ingest_tokens",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
-    "pooled_contributor_sets",
-    "promotion_activities",
-    "promotion_activity_products",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_reco_calibrations"
-   ]
-  },
-  {
-   "callers": [],
    "file": "ops_contract_shops",
    "fn": "ops_connector_problems",
    "method": "GET",
@@ -41549,45 +41129,6 @@
    "method": "POST",
    "module": "shopee",
    "path": "/v1/ops/shops/{shop_id}/proposals/{proposal_id}/measure",
-   "platform": "shopee",
-   "services": [
-    "ops",
-    "shop_proposals"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "agent_messages",
-    "content_analyses",
-    "decision_reasons",
-    "ingest_tokens",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "platform_daily_metrics",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_proposal_approvals",
-    "shop_proposal_executions",
-    "shop_proposal_results",
-    "shop_proposals",
-    "shop_rules",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_reco_calibrations"
-   ]
-  },
-  {
-   "callers": [],
-   "file": "ops_proposals",
-   "fn": "ops_revise_proposal",
-   "method": "POST",
-   "module": "shopee",
-   "path": "/v1/ops/shops/{shop_id}/proposals/{proposal_id}/revise",
    "platform": "shopee",
    "services": [
     "ops",
@@ -44204,30 +43745,6 @@
   },
   {
    "callers": [],
-   "file": "ops_shopee_backtest",
-   "fn": "ops_fee_backtest",
-   "method": "GET",
-   "module": "shopee",
-   "path": "/v1/ops/shops/{shop_id}/shopee/fee-backtest",
-   "platform": "shopee",
-   "services": [
-    "shopee_analytics"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "affiliate_lines",
-    "ingest_dataset_status",
-    "order_lines",
-    "order_settlements",
-    "platform_daily_metrics",
-    "product_metrics_daily",
-    "shop_metrics_daily",
-    "source_metrics_daily",
-    "stock_history"
-   ]
-  },
-  {
-   "callers": [],
    "file": "ops_shopee_dashboards",
    "fn": "ops_shopee_flows",
    "method": "GET",
@@ -46619,128 +46136,10 @@
   {
    "callers": [],
    "file": "ops_shopee_reco_plan",
-   "fn": "ops_list_plans",
-   "method": "GET",
-   "module": "shopee",
-   "path": "/v1/ops/shops/{shop_id}/shopee/recommendations/plans",
-   "platform": "shopee",
-   "services": [
-    "ops",
-    "shop_proposals",
-    "shopee_recommendations"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "ads_change_log",
-    "agent_messages",
-    "card_events",
-    "content_analyses",
-    "decision_reasons",
-    "ingest_raw_payloads",
-    "ingest_tokens",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "platform_daily_metrics",
-    "platform_item_snapshots",
-    "platform_items",
-    "platform_promotions",
-    "product_metrics_daily",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_metrics_daily",
-    "shop_proposal_approvals",
-    "shop_proposal_code_counters",
-    "shop_proposal_executions",
-    "shop_proposal_results",
-    "shop_proposals",
-    "shop_reco_change_sets",
-    "shop_reco_plan_cards",
-    "shop_reco_plan_counters",
-    "shop_reco_plan_group_members",
-    "shop_reco_plan_groups",
-    "shop_reco_plans",
-    "shop_rules",
-    "shopee_connector_commands",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_fill_jobs",
-    "shopee_plan_base_snapshots",
-    "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
-   ]
-  },
-  {
-   "callers": [],
-   "file": "ops_shopee_reco_plan",
    "fn": "ops_plan_by_code",
    "method": "GET",
    "module": "shopee",
    "path": "/v1/ops/shops/{shop_id}/shopee/recommendations/plans/code/{code}",
-   "platform": "shopee",
-   "services": [
-    "ops",
-    "shop_proposals",
-    "shopee_recommendations"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "ads_change_log",
-    "agent_messages",
-    "card_events",
-    "content_analyses",
-    "decision_reasons",
-    "ingest_raw_payloads",
-    "ingest_tokens",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "platform_daily_metrics",
-    "platform_item_snapshots",
-    "platform_items",
-    "platform_promotions",
-    "product_metrics_daily",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_metrics_daily",
-    "shop_proposal_approvals",
-    "shop_proposal_code_counters",
-    "shop_proposal_executions",
-    "shop_proposal_results",
-    "shop_proposals",
-    "shop_reco_change_sets",
-    "shop_reco_plan_cards",
-    "shop_reco_plan_counters",
-    "shop_reco_plan_group_members",
-    "shop_reco_plan_groups",
-    "shop_reco_plans",
-    "shop_rules",
-    "shopee_connector_commands",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_fill_jobs",
-    "shopee_plan_base_snapshots",
-    "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
-   ]
-  },
-  {
-   "callers": [],
-   "file": "ops_shopee_reco_plan",
-   "fn": "ops_get_plan_by_id",
-   "method": "GET",
-   "module": "shopee",
-   "path": "/v1/ops/shops/{shop_id}/shopee/recommendations/plans/{plan_id}",
    "platform": "shopee",
    "services": [
     "ops",
@@ -46928,124 +46327,6 @@
    "method": "POST",
    "module": "shopee",
    "path": "/v1/ops/shops/{shop_id}/shopee/recommendations/rerun-stale",
-   "platform": "shopee",
-   "services": [
-    "ops",
-    "shop_proposals",
-    "shopee_recommendations"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "ads_change_log",
-    "agent_messages",
-    "card_events",
-    "content_analyses",
-    "decision_reasons",
-    "ingest_raw_payloads",
-    "ingest_tokens",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "platform_daily_metrics",
-    "platform_item_snapshots",
-    "platform_items",
-    "platform_promotions",
-    "product_metrics_daily",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_metrics_daily",
-    "shop_proposal_approvals",
-    "shop_proposal_code_counters",
-    "shop_proposal_executions",
-    "shop_proposal_results",
-    "shop_proposals",
-    "shop_reco_change_sets",
-    "shop_reco_plan_cards",
-    "shop_reco_plan_counters",
-    "shop_reco_plan_group_members",
-    "shop_reco_plan_groups",
-    "shop_reco_plans",
-    "shop_rules",
-    "shopee_connector_commands",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_fill_jobs",
-    "shopee_plan_base_snapshots",
-    "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
-   ]
-  },
-  {
-   "callers": [],
-   "file": "ops_shopee_recommendations",
-   "fn": "ops_sim_priors",
-   "method": "GET",
-   "module": "shopee",
-   "path": "/v1/ops/shops/{shop_id}/shopee/recommendations/sim-priors",
-   "platform": "shopee",
-   "services": [
-    "ops",
-    "shop_proposals",
-    "shopee_recommendations"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "ads_change_log",
-    "agent_messages",
-    "card_events",
-    "content_analyses",
-    "decision_reasons",
-    "ingest_raw_payloads",
-    "ingest_tokens",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "platform_daily_metrics",
-    "platform_item_snapshots",
-    "platform_items",
-    "platform_promotions",
-    "product_metrics_daily",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_metrics_daily",
-    "shop_proposal_approvals",
-    "shop_proposal_code_counters",
-    "shop_proposal_executions",
-    "shop_proposal_results",
-    "shop_proposals",
-    "shop_reco_change_sets",
-    "shop_reco_plan_cards",
-    "shop_reco_plan_counters",
-    "shop_reco_plan_group_members",
-    "shop_reco_plan_groups",
-    "shop_reco_plans",
-    "shop_rules",
-    "shopee_connector_commands",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_fill_jobs",
-    "shopee_plan_base_snapshots",
-    "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
-   ]
-  },
-  {
-   "callers": [],
-   "file": "ops_shopee_recommendations",
-   "fn": "ops_import_sim",
-   "method": "POST",
-   "module": "shopee",
-   "path": "/v1/ops/shops/{shop_id}/shopee/recommendations/sim-priors",
    "platform": "shopee",
    "services": [
     "ops",
@@ -47719,83 +47000,6 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
-   ]
-  },
-  {
-   "callers": [],
-   "file": "ops_contract_shops",
-   "fn": "ops_soft_drift",
-   "method": "GET",
-   "module": "core",
-   "path": "/v1/ops/shops/{shop_id}/soft-drift",
-   "platform": "shared",
-   "services": [
-    "ingest",
-    "ops",
-    "shop_rules",
-    "shopee_recommendations"
-   ],
-   "tables_direct": [
-    "shop_rules"
-   ],
-   "tables_via_services": [
-    "ads_change_log",
-    "ads_keyword_metrics_daily",
-    "ads_keyword_settings",
-    "affiliate_lines",
-    "agent_messages",
-    "campaign_metrics_daily",
-    "card_events",
-    "content_analyses",
-    "decision_reasons",
-    "ingest_dataset_status",
-    "ingest_pairing_codes",
-    "ingest_raw_payloads",
-    "ingest_tokens",
-    "market_keyword_snapshots",
-    "market_listing_snapshots",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "order_finance_transactions",
-    "order_lines",
-    "order_settlements",
-    "platform_daily_metrics",
-    "platform_item_snapshots",
-    "platform_items",
-    "platform_period_metrics",
-    "platform_product_flags",
-    "platform_promotions",
-    "product_metrics_daily",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_health_daily",
-    "shop_keyword_seeds",
-    "shop_metrics_daily",
-    "shop_proposal_approvals",
-    "shop_proposal_code_counters",
-    "shop_proposal_executions",
-    "shop_proposals",
-    "shop_reco_change_sets",
-    "shop_reco_plan_cards",
-    "shop_reco_plan_counters",
-    "shop_reco_plan_group_members",
-    "shop_reco_plan_groups",
-    "shop_reco_plans",
-    "shopee_connector_commands",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_fill_jobs",
-    "shopee_plan_base_snapshots",
-    "shopee_reco_calibrations",
-    "shopee_sim_prior_runs",
-    "shops",
-    "sku_metrics_daily"
    ]
   },
   {
@@ -49096,32 +48300,6 @@
   },
   {
    "callers": [],
-   "file": "orders",
-   "fn": "confirm_shipment",
-   "method": "POST",
-   "module": "cards",
-   "path": "/v1/orders/{order_id}/confirm-shipment",
-   "platform": "shared",
-   "services": [],
-   "tables_direct": [],
-   "tables_via_services": []
-  },
-  {
-   "callers": [],
-   "file": "outcomes",
-   "fn": "record_outcome",
-   "method": "POST",
-   "module": "cards",
-   "path": "/v1/outcomes",
-   "platform": "shared",
-   "services": [
-    "feedback"
-   ],
-   "tables_direct": [],
-   "tables_via_services": []
-  },
-  {
-   "callers": [],
    "file": "products",
    "fn": "list_products",
    "method": "GET",
@@ -50021,20 +49199,6 @@
   },
   {
    "callers": [],
-   "file": "workflow_outcomes",
-   "fn": "get_workflow_outcome_metrics",
-   "method": "GET",
-   "module": "cards",
-   "path": "/v1/workflow-outcomes/{approval_id}",
-   "platform": "shared",
-   "services": [
-    "operations"
-   ],
-   "tables_direct": [],
-   "tables_via_services": []
-  },
-  {
-   "callers": [],
    "file": "webhook_tiktok",
    "fn": "handle_tiktok_webhook",
    "method": "POST",
@@ -50049,11 +49213,6 @@
   }
  ],
  "service_edges": [
-  [
-   "action_cards",
-   "analytics_kpi_cache",
-   1
-  ],
   [
    "action_cards",
    "card_events",
@@ -51232,7 +50391,7 @@
   [
    "shopee_analytics",
    "ingest",
-   4
+   5
   ],
   [
    "shopee_analytics",
@@ -51242,7 +50401,7 @@
   [
    "shopee_analytics",
    "metrics",
-   15
+   18
   ],
   [
    "shopee_analytics",
@@ -51272,7 +50431,7 @@
   [
    "shopee_analytics",
    "shopee_profit",
-   92
+   94
   ],
   [
    "shopee_analytics",
@@ -51632,9 +50791,8 @@
  ],
  "services": [
   {
-   "files": 15,
+   "files": 14,
    "imports": {
-    "analytics_kpi_cache": 1,
     "card_events": 2,
     "change_strength": 2,
     "consent": 1,
@@ -51656,7 +50814,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 15
+    "total": 14
    },
    "service": "action_cards",
    "tables": [
@@ -52103,19 +51261,6 @@
    "touched_by": []
   },
   {
-   "files": 2,
-   "imports": {},
-   "module": "core",
-   "platform": "shared",
-   "platform_files": {
-    "tagged": 0,
-    "total": 2
-   },
-   "service": "feedback",
-   "tables": [],
-   "touched_by": []
-  },
-  {
    "files": 3,
    "imports": {},
    "module": "forecast",
@@ -52366,7 +51511,7 @@
    "touched_by": []
   },
   {
-   "files": 8,
+   "files": 9,
    "imports": {
     "shopee_profit": 3
    },
@@ -52374,7 +51519,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 8
+    "total": 9
    },
    "service": "metrics",
    "tables": [],
@@ -52871,26 +52016,26 @@
    "touched_by": []
   },
   {
-   "files": 44,
+   "files": 45,
    "imports": {
     "capabilities": 1,
-    "ingest": 4,
+    "ingest": 5,
     "kpi_cache": 3,
-    "metrics": 15,
+    "metrics": 18,
     "ops": 2,
     "shop_diagnosis": 3,
     "shop_inputs": 2,
     "shopee_builder": 6,
     "shopee_kpi": 1,
-    "shopee_profit": 92,
+    "shopee_profit": 94,
     "shopee_recommendations": 6,
     "stock_alert": 1
    },
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 44,
-    "total": 44
+    "tagged": 45,
+    "total": 45
    },
    "service": "shopee_analytics",
    "tables": [
@@ -53177,7 +52322,7 @@
    "touched_by": []
   },
   {
-   "files": 19,
+   "files": 18,
    "imports": {
     "businesses": 1,
     "consent": 1,
@@ -53190,8 +52335,8 @@
    "module": "tiktok",
    "platform": "tiktok",
    "platform_files": {
-    "tagged": 19,
-    "total": 19
+    "tagged": 18,
+    "total": 18
    },
    "service": "tiktok",
    "tables": [
@@ -56342,11 +55487,6 @@
      "module": "cards"
     },
     {
-     "file": "backend/src/juli_backend/api/routes/creators.py",
-     "function": "get_creator_content",
-     "module": "cards"
-    },
-    {
      "file": "backend/src/juli_backend/services/reviewer/catalog.py",
      "function": "_read_dictionary",
      "module": "shopee"
@@ -56358,7 +55498,6 @@
     "backend/src/juli_backend/ai/ranking/scorer.py",
     "backend/src/juli_backend/ai/recommendations/engine.py",
     "backend/src/juli_backend/ai/recommendations/livestream_script.py",
-    "backend/src/juli_backend/api/routes/creators.py",
     "backend/src/juli_backend/services/reviewer/catalog.py"
    ],
    "write_sites": [
@@ -57265,6 +56404,13 @@
     {
      "file": "backend/src/juli_backend/services/ingest/income.py",
      "function": "split_order_vouchers",
+     "module": "connector",
+     "op": "update",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "_clear_unconfirmed_paid",
      "module": "connector",
      "op": "update",
      "via_callers": []
@@ -64326,8 +63472,8 @@
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 8,
-    "total": 8
+    "tagged": 9,
+    "total": 9
    },
    "schema": "public",
    "table": "order_lines",

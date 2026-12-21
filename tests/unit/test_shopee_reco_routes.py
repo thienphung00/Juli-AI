@@ -702,28 +702,15 @@ def _priors_doc(item="1001", med=0.9, weight=0.0):
     }
 
 
-async def test_the_audited_sim_import_stores_the_run_and_a_zero_gate_changes_no_range(
-    session, shop, ops
-):
-    seeded, env, ids = shop
-    base = f"/v1/ops/shops/{seeded.shop_id}/shopee/recommendations"
+async def test_a_stored_sim_run_with_a_zero_gate_changes_no_range(session, shop):
+    """The audited Ops import route was removed (ETL-D1, D554); the service path stays."""
+    seeded, env, _ = shop
     before = build_card(env, _cands()[0], now=NOW)["predicted"]["lift"]["lift"]
-    r = await ops.post(f"{base}/sim-priors", json={"document": _priors_doc()})
-    assert r.status_code == 201, r.text
-    assert r.json()["gate_decisions"]["product_discount"] == {
-        "weight": 0.0,
-        "status": "fail",
-        "override": False,
-    }
-    assert (await ops.get(f"{base}/sim-priors")).json()["active"][
-        "run_id"
-    ] == "client-shop-b-priors-test"
-    audit = [
-        a
-        for a in (await session.scalars(select(OpsAuditLog))).all()
-        if a.action == "reco_sim_import"
-    ]
-    assert len(audit) == 1 and "1001" not in json.dumps(audit[0].after)
+    priors = reco.parse_priors(_priors_doc())
+    assert priors.gate["product_discount"]["weight"] == 0.0
+    assert priors.gate["product_discount"]["status"] == "fail"
+    await reco.save_sim(session, seeded.shop_id, priors, sha256="x", staff_id=None, now=NOW)
+    await session.commit()
     env2 = await load_env(session, seeded.shop_id, as_of=AS_OF)
     assert env2.sim is not None and env2.sim.gate_weight("product_discount") == 0.0
     after = build_card(env2, _cands()[0], now=NOW)
@@ -736,32 +723,25 @@ async def test_the_audited_sim_import_stores_the_run_and_a_zero_gate_changes_no_
     )
 
 
-async def test_an_override_gate_moves_the_range_and_is_recorded(session, shop, ops):
+async def test_an_override_gate_moves_the_range(session, shop):
     seeded, env, _ = shop
-    base = f"/v1/ops/shops/{seeded.shop_id}/shopee/recommendations"
     before = build_card(env, _cands()[0], now=NOW)["predicted"]["lift"]
-    r = await ops.post(
-        f"{base}/sim-priors",
-        json={"document": _priors_doc(), "gate_overrides": {"product_discount": 1.0}},
-    )
-    assert r.json()["gate_decisions"]["product_discount"]["override"] is True
+    priors = reco.parse_priors(_priors_doc(), gate_overrides={"product_discount": 1.0})
+    assert priors.gate["product_discount"]["override"] is True
+    await reco.save_sim(session, seeded.shop_id, priors, sha256="x", staff_id=None, now=NOW)
+    await session.commit()
     env2 = await load_env(session, seeded.shop_id, as_of=AS_OF)
     after = build_card(env2, _cands()[0], now=NOW)["predicted"]
     assert after["sim"]["applied"] is True and after["lift"]["lift"]["p50"] == pytest.approx(
         0.9, abs=0.01
     )
     assert after["lift"]["lift"] != before["lift"]
-    # a newer run supersedes the older one
-    await ops.post(f"{base}/sim-priors", json={"document": {**_priors_doc(), "run_id": "second"}})
-    assert (await ops.get(f"{base}/sim-priors")).json()["active"]["run_id"] == "second"
 
 
-async def test_an_invalid_sim_file_is_a_422_that_quotes_nothing(session, shop, ops):
-    seeded, _, _ = shop
-    base = f"/v1/ops/shops/{seeded.shop_id}/shopee/recommendations"
-    r = await ops.post(f"{base}/sim-priors", json={"document": {**_priors_doc(), "format": "x"}})
-    assert r.status_code == 422 and r.json()["detail"]["code"] == "sim_import_invalid"
-    assert (await ops.get(f"{base}/sim-priors")).json() == {"active": None}
+async def test_an_invalid_sim_file_is_refused():
+    with pytest.raises(reco.SimImportError) as excinfo:
+        reco.parse_priors({**_priors_doc(), "format": "x"})
+    assert excinfo.type is reco.SimImportError
 
 
 # ----------------------------------------------------------------------- learning routes

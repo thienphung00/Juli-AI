@@ -14,9 +14,7 @@ from juli_backend.services.ingest import status as status_service
 from juli_backend.services.ingest.schemas import DriftReport
 from juli_backend.services.ingest.status import DRIFT_SOURCE_API
 from juli_backend.services.ingest.tiktok_order_ref_rekey import enumerate_rekey_shops
-from tests.support.api import client_for
 from tests.support.builders import make_shop, make_tenant, make_user
-from tests.unit.test_ops_contract_shops import _ops_client
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATION = (
@@ -96,28 +94,6 @@ async def test_an_uncounted_dataset_has_no_rate_and_a_connector_report_never_cou
     assert row["api_read_count"] is None and row["soft_drift_rate"] is None  # unknown, not 0
     stored = (await session.execute(IngestDatasetStatus.__table__.select())).first()
     assert stored is not None
-
-
-async def test_the_ops_route_returns_the_rate_with_its_denominator(session, monkeypatch):
-    _, shop = await make_tenant(session)
-    for soft in (1, 0):
-        await svc.report_drift(
-            session,
-            shop_id=shop.id,
-            report=_report(soft_drift=soft),
-            now=NOW,
-            source=DRIFT_SOURCE_API,
-        )
-    await session.commit()
-    app = await _ops_client(session, monkeypatch, "viewer")
-    async with client_for(app) as client:
-        res = await client.get(f"/v1/ops/shops/{shop.id}/soft-drift")
-    app.dependency_overrides.clear()
-    assert res.status_code == 200, res.text
-    data = res.json()["data"]
-    assert data["denominator"] == "api_read_count"
-    assert data["datasets"][0]["api_read_count"] == 2
-    assert data["datasets"][0]["soft_drift_rate"] == 0.5
 
 
 def test_148_is_literal_additive_sql_with_the_074_grants():

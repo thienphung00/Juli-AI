@@ -77,14 +77,11 @@ def bind_celery_dispatchers_for_unit_tests():
 def bind_agent_abuse_limit_gate_for_unit_tests():
     """Default to a generous in-memory gate (ADR-075 decision 4, #1223) so
     every OTHER agent-run route test (approve, confirmations, SSE events)
-    keeps passing without opting in explicitly -- unlike the refresh
-    cooldown gate below (exercised by exactly one dedicated test file), the
+    keeps passing without opting in explicitly -- the
     approve/confirmations/events routes are exercised pervasively across
     many other test files (#1222, #1224, #1128/AGT-W3B and their
     descendants), so this mirrors `bind_celery_dispatchers_for_unit_tests`'
-    "safe permissive default" shape rather than
-    `reset_action_card_refresh_cooldown_gate_for_unit_tests`'
-    "leave unbound" shape. Tests that specifically exercise abuse-limit
+    "safe permissive default" shape. Tests that specifically exercise abuse-limit
     exhaustion (`test_agent_abuse_limits_routes.py`,
     `test_agent_abuse_limits_gate.py`) bind their own tight gate mid-test,
     which simply overwrites this default for the rest of that test.
@@ -104,23 +101,6 @@ def bind_agent_abuse_limit_gate_for_unit_tests():
     )
     yield
     set_agent_abuse_limit_gate(None)
-
-
-@pytest.fixture(autouse=True)
-def reset_action_card_refresh_cooldown_gate_for_unit_tests():
-    """Leave the #899 per-shop refresh cooldown gate unbound by default.
-
-    Deliberately does NOT auto-bind a gate: production fails closed when
-    nothing is bound (see refresh_cooldown.get_refresh_cooldown_gate), and
-    tests that exercise POST /v1/action-cards/refresh must opt in to a gate
-    explicitly, the same way they opt in to a mock Celery dispatcher.
-    """
-    yield
-    from juli_backend.services.action_cards.refresh_cooldown import (
-        set_refresh_cooldown_gate,
-    )
-
-    set_refresh_cooldown_gate(None)
 
 
 @pytest_asyncio.fixture

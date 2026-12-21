@@ -87,15 +87,16 @@ import {
   TRAFFIC_JOB_TIMEOUT_MS,
   TRAFFIC_MAX_ITEMS,
   CONTENT_READY_MINUTE_GMT7,
+  BUYER_VOUCHER_MAX_PER_RUN,
 } from "../config";
-import { completedOrders, incomeReadIds, PAGE_FIX_MAX_FAILS, skuLessOrders, unsettledOrders, zeroRowsStep } from "../orders-map";
+import { buyerVoucherOrders, completedOrders, incomeReadIds, isBuyerOnlyAnswer, PAGE_FIX_MAX_FAILS, skuLessOrders, unsettledOrders, zeroRowsStep } from "../orders-map";
 import { viewedItemIds } from "../product-period-map";
 import { activeItemIds, adsDayAnswer, completedTrafficDays, ongoingAdsCampaigns } from "../reader-map";
 import type { CaptureOutcome } from "./connector";
 import { CATCHUP_URGENT_DAYS, catchupPlans, catchupSummary, daysLeft, earlyReadHoles, HOLE_READER_V2, mergeEarlyHoles, noteEarlyReads, isBackfillHole, parseReadDays, planCatchupTurns, shopTotalsDays, splitHoleDays, totalsFirst, trafficDaysRead, type ReadDays, withHoleDays } from "./catchup";
 import type { ReadDaysQuery, TickV2 } from "../../../core/ingest/client";
 import { READER_PAGES, readerPageUrl, readerSection } from "../endpoints";
-import { answerCode, blockedPath, classify, type ReaderJob, type ReaderResponse, shopPlusCampaigns } from "../reader";
+import { answerCode, blockedPath, BUYER_NOT_SHOWN, classify, INCOME_NOT_SHOWN, type ReaderJob, type ReaderResponse, shopPlusCampaigns } from "../reader";
 import { FLASH_PASS_COST, FLASH_SALE_READ_KEPT, settledRankings } from "../promotion-map";
 import { gmt7Date, gmt7DateStart, lastFinishedDays } from "../../../core/time";
 import {
@@ -349,6 +350,14 @@ export interface SchedulerDeps {
 }
 
 /** The pages to open today, in order: products, vouchers, ads (one tab, several days), health. */
+/**
+ * batch-1220-w3 ETL-G2 (verifier finding 6): datasets a reader may post or not on a day (a day with
+ * no ads time graph posts no ads_hourly). They never decide whether the reader is fresh, so adding
+ * one to a reader adds no request.
+ */
+const FRESHNESS_OPTIONAL: ReadonlySet<string> = new Set(["ads_hourly"]);
+const freshnessDatasets = (id: ReaderId): readonly string[] => READER_DATASETS[id].filter((d) => !FRESHNESS_OPTIONAL.has(d));
+
 export function planJobs(args: {
   shopId: string | undefined;
   nowMs: number;
@@ -400,7 +409,7 @@ export function planJobs(args: {
   const holesIn = args.v2 ? undefined : args.holes;
   const finishedDays = (count: number): string[] => (args.v2 ? [yday] : lastFinishedDays(args.nowMs, count));
   const readTodayFor = (id: ReaderId): boolean =>
-    args.v2 === true && READER_DATASETS[id].every((d) => (args.readToday?.[d] ?? []).includes(yday));
+    args.v2 === true && freshnessDatasets(id).every((d) => (args.readToday?.[d] ?? []).includes(yday));
   const held = args.held ?? HELD_DATASETS;
   const todayJobs: PlannedJob[] = [];
   const backfillJobs: PlannedJob[] = [];
@@ -410,7 +419,7 @@ export function planJobs(args: {
     // A page is only worth opening while at least one of its datasets can be posted.
     const postable = READER_DATASETS[id].some((dataset) => !held.has(dataset as ReaderDataset) && !args.stopped.has(dataset));
     if (!postable) continue;
-    if (args.v2 && args.alreadyFresh && args.alreadyFresh.size > 0 && READER_DATASETS[id].every((d) => args.alreadyFresh?.has(d))) {
+    if (args.v2 && args.alreadyFresh && args.alreadyFresh.size > 0 && freshnessDatasets(id).every((d) => args.alreadyFresh?.has(d))) {
       // item_traffic reads the ids the product list read: keep that read while no id is known
       if (!(id === "products" && !args.haveItemIds)) continue;
     }
@@ -585,6 +594,10 @@ export function jobOutcome(id: ReaderId, posted: Record<string, string>, summary
     const income = posted.order_income;
     // 0.3.32: an order page read only for its lines (not completed: no income asked) is done when they landed
     const linesOnly = !responses.some((r) => r.endpoint === "order_income_components") && (posted.order_lines === "posted" || posted.order_lines === "queued");
+    // batch-1220-w3 ETL-G2 gap 8: an in-transit page without its buyer block is read and done
+    if (note === BUYER_NOT_SHOWN && income === undefined) return `done|${note}`;
+    // gap 8: a completed page whose income is not final stays an error, even when its buyer block posted
+    if (note.startsWith(INCOME_NOT_SHOWN) && (income === "posted" || income === "queued")) return zeroRows("order_income", undefined, note, responses);
     if (income !== "posted" && income !== "queued" && !linesOnly) return zeroRows("order_income", income, note, responses);
   }
   return `${summary ? `done:${summary}` : "done"}${note ? `|${note}` : ""}${refusalReasons(posted)}`;
@@ -1501,7 +1514,7 @@ export class ReaderScheduler {
       // Completed orders (and, 0.3.32, orders with a line that named no SKU) since the last run, oldest
       // first, at most ORDER_INCOME_MAX_PER_DAY a day. 0.3.32: the order page is read as shown, one
       // order per page, so the job becomes one job per order (each a page open against the budget).
-      const queued = (sched.incomeQueue ?? []).slice(0, ORDER_INCOME_MAX_PER_DAY);
+      const queued = incomePicks(sched.incomeQueue ?? [], ORDER_INCOME_MAX_PER_DAY);
       if (queued.length === 0) {
         const skipped: ReaderRun = { ...run, outcomes: withOutcome(run.outcomes, job.id, "no_orders"), index: run.index + 1 };
         return skipped.index >= skipped.jobs.length ? this.finishRun(sched, skipped) : this.startNext(sched, skipped);
@@ -2439,7 +2452,10 @@ export class ReaderScheduler {
       // 7b: orders Juli lists as completed with no payment join whatever their completion day
       const freshIds = new Set([...upgraded, ...fresh].map((o) => o.id));
       const owed = unsettled.filter((o) => !freshIds.has(o.id)).map((o) => ({ ...o, income: true }));
-      const queue = withSkuFixes([...upgraded, ...owed, ...fresh], skuLessOrders(responses).filter((o) => !givenUp.has(o.id)), now)
+      const withFixes = withSkuFixes([...upgraded, ...owed, ...fresh], skuLessOrders(responses).filter((o) => !givenUp.has(o.id)), now);
+      // batch-1220-w3 ETL-G2 gap 8: in-transit orders, for their page's buyer block only (read once)
+      const alreadyRead = new Set((sched.buyerRead ?? []).map((o) => o.id));
+      const queue = withBuyerReads(withFixes, buyerVoucherOrders(responses).filter((o) => !alreadyRead.has(o.id)), now)
         .filter((o) => o.completedAt >= horizon)
         .slice(0, ORDER_INCOME_QUEUE_MAX);
       return {
@@ -2458,8 +2474,11 @@ export class ReaderScheduler {
       // counted once per day, and is dropped after ORDER_INCOME_MAX_FAILED_DAYS failed days. An
       // order never requested (no order key on the page, a stop before its turn) is left unchanged.
       const sent = new Set(job.orderIds ?? []);
+      // gap 8: a page that posted only its buyer block did not answer for the order's income
       const answered = new Set(
-        responses.filter((r) => (r.endpoint === "order_income_components" || r.endpoint === "order_detail") && r.orderId).map((r) => r.orderId as string),
+        responses
+          .filter((r) => (r.endpoint === "order_income_components" || r.endpoint === "order_detail") && r.orderId && !isBuyerOnlyAnswer(r))
+          .map((r) => r.orderId as string),
       );
       const landed = posted.order_income === "posted" || posted.order_income === "queued";
       const read = landed ? incomeReadIds(responses) : new Set<string>();
@@ -2471,11 +2490,18 @@ export class ReaderScheduler {
       const givenUp = (sched.incomeQueue ?? [])
         .filter((o) => sent.has(o.id) && o.fix !== undefined && fixedIds.has(o.id) && (o.fixFailedDays ?? 0) + 1 >= PAGE_FIX_MAX_FAILS)
         .map((o) => o.id);
+      // gap 8 (verifier finding 1): the buyer-only orders read now are recorded, so a later orders run
+      // that still sees them in transit never queues them again (aged out with the orders window)
+      const nowMs = this.deps.now();
+      const buyerSent = (sched.incomeQueue ?? []).filter((o) => sent.has(o.id) && o.buyer === true && o.income === false && o.fix === undefined);
+      const buyerRead = buyerSent.length > 0 ? keptBuyerReads(sched.buyerRead, buyerSent.map((o) => o.id), nowMs) : undefined;
       const incomeQueue = (sched.incomeQueue ?? []).flatMap((o) => {
         // 0.3.32: a page read that could not name the line counts once a day (the last one posts the lines without a SKU)
         if (sent.has(o.id) && o.fix !== undefined && !fixedIds.has(o.id) && o.fixFailedDay !== run.day) {
           o = { ...o, fixFailedDays: (o.fixFailedDays ?? 0) + 1, fixFailedDay: run.day };
         }
+        // gap 8: an in-transit order read for its buyer block leaves after its one read, shown or not
+        if (sent.has(o.id) && o.buyer === true && o.income === false && o.fix === undefined) return [];
         if (!sent.has(o.id) || !answered.has(o.id)) return [o];
         const linesDone = o.fix === undefined || fixedIds.has(o.id);
         const incomeDone = o.income === false || read.has(o.id);
@@ -2490,6 +2516,7 @@ export class ReaderScheduler {
         incomeDay: run.day,
         incomeQueue,
         ...(read.size > 0 ? { incomeReadAt: this.deps.now() } : {}),
+        ...(buyerRead ? { buyerRead } : {}),
         ...(givenUp.length > 0 ? { pageFixGivenUp: [...(sched.pageFixGivenUp ?? []), ...givenUp].slice(-ORDER_INCOME_QUEUE_MAX) } : {}),
       };
     }
@@ -2589,7 +2616,32 @@ export function orderPageJob(job: PlannedJob, o: IncomeQueued): PlannedJob {
     incomeFor: [o.income !== false],
     fixBodies: [o.fix ?? null],
     ...(o.fix !== undefined ? { fixLast: [(o.fixFailedDays ?? 0) + 1 >= PAGE_FIX_MAX_FAILS] } : {}),
+    ...(o.buyer === true && o.income === false ? { buyerFor: [true] } : {}),
   };
+}
+
+/**
+ * batch-1220-w3 ETL-G2 gap 8: in-transit orders join the queue for their page's buyer block only
+ * (`income: false, buyer: true`), at most BUYER_VOUCHER_MAX_PER_RUN a run, never one already queued.
+ */
+export function withBuyerReads(queue: IncomeQueued[], picks: { id: string; sn?: string }[], now: number): IncomeQueued[] {
+  const known = new Set(queue.map((o) => o.id));
+  const fresh = picks.filter((o) => !known.has(o.id)).slice(0, BUYER_VOUCHER_MAX_PER_RUN);
+  return [...queue, ...fresh.map((o) => ({ id: o.id, ...(o.sn ? { sn: o.sn } : {}), completedAt: now, income: false, buyer: true }))];
+}
+
+/** gap 8 (verifier finding 1): the buyer-read record plus `ids`, read at `now`: aged out after ORDER_INCOME_QUEUE_DAYS, capped (newest last). */
+export function keptBuyerReads(record: { id: string; at: number }[] | undefined, ids: string[], now: number): { id: string; at: number }[] {
+  const horizon = now - ORDER_INCOME_QUEUE_DAYS * 86_400_000;
+  const fresh = new Set(ids);
+  const kept = (record ?? []).filter((o) => o.at >= horizon && !fresh.has(o.id));
+  return [...kept, ...ids.map((id) => ({ id, at: now }))].slice(-ORDER_INCOME_QUEUE_MAX);
+}
+
+/** gap 8: a day's order pages: every income / SKU order first, then the buyer-only ones, in queue order. */
+export function incomePicks(queue: IncomeQueued[], max: number): IncomeQueued[] {
+  const buyerOnly = (o: IncomeQueued) => o.buyer === true && o.income === false && o.fix === undefined;
+  return [...queue.filter((o) => !buyerOnly(o)), ...queue.filter(buyerOnly)].slice(0, max);
 }
 
 /**

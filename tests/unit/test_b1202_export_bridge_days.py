@@ -51,7 +51,9 @@ def _bridge_view(pairs, gmv, *, cancelled_scale=None, cancelled=None):
             gmv=Decimal(gmv), orders=3, cancelled_gmv=cancelled[0], cancelled_orders=cancelled[1]
         ),
         data=SimpleNamespace(
-            ads_daily=SimpleNamespace(spend_by_day={}), totals=SimpleNamespace(basis="daily")
+            ads_daily=SimpleNamespace(spend_by_day={}),
+            totals=SimpleNamespace(basis="daily"),
+            stored=None,  # a line-only window: no stored gold days (R3 gold_window keeps lines)
         ),
         ads=SimpleNamespace(known_spend=Decimal(0)),
         coverage=None,

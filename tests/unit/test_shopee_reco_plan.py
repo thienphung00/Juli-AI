@@ -900,8 +900,6 @@ async def test_the_seller_plan_routes_end_to_end(session, shop, seller):
     plan_id, code = r.json()["plan"]["id"], r.json()["plan"]["code"]
     assert plan_codes.parse_plan_code(code) == code and code.endswith("-001")
     assert r.json()["cards"][0]["status"] == "approved"
-    assert (await seller.get(f"{DEMO}/plans")).json()["plans"][0]["code"] == code
-    assert (await seller.get(f"{DEMO}/plans/{plan_id}")).json()["plan"]["code"] == code
     assert (await seller.get(f"{DEMO}/plans/code/{code}")).json()["plan"]["id"] == plan_id
     assert (await seller.get(f"{DEMO}/plans/code/KH-2610-099")).status_code == 404
     card = (await seller.get(f"{DEMO}/{a}")).json()
@@ -970,7 +968,6 @@ async def test_ops_plan_routes_are_viewer_read_operator_write_and_audited(
     viewer = await _ops_client(session, monkeypatch, "viewer")
     async with client_for(viewer) as client:
         assert (await client.get(f"{base}/plan")).status_code == 200
-        assert (await client.get(f"{base}/plans")).json()["plans"] == []
         denied = await client.post(f"{base}/plan/cards", json={"card_id": ids[0]})
         assert denied.status_code == 403
         assert (await client.post(f"{base}/plan/confirm", json={})).status_code == 403

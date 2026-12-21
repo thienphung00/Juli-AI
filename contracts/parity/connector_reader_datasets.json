@@ -1,7 +1,8 @@
 {
   "ads": [
     "ads_campaign_daily",
-    "ads_campaign_settings"
+    "ads_campaign_settings",
+    "ads_hourly"
   ],
   "ads_detail": [
     "ads_campaign_detail"

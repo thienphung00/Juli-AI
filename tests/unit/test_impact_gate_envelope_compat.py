@@ -1,14 +1,15 @@
 """ADR-077 §6 gate suite — envelope-shape compatibility through the existing
-outcome route (#1045, issue area 6).
+outcome reader (#1045, issue area 6).
 
-Proves `GET /v1/workflow-outcomes/{approval_id}` (the "existing outcome
-route" — #306/ADR-013, extended by #1044's ADR-077 decision 5 legacy-
-envelope fill) still returns the stable 4-cadence envelope shape once a
+Proves `load_workflow_outcome_metrics` (the reader the retired `GET
+/v1/workflow-outcomes/{approval_id}` route served — #306/ADR-013, extended by
+#1044's ADR-077 decision 5 legacy-envelope fill; the route was removed in ETL-D1,
+D554) still returns the stable 4-cadence envelope shape once a
 GENUINE, pipeline-computed `impact_readings` row exists for an
 `optimize_product_2` run — the row comes from actually running
 `run_daily_impact_reader` against the gate suite's own golden-shaped
 fixtures, never a hand-inserted row, so this proves the reading is
-computable end-to-end and served through the real route, not merely that
+computable end-to-end and served through the real reader, not merely that
 the envelope-fill function can be called directly (already covered at the
 unit level by `tests/unit/test_outcome_tracking_optimize_product_2.py`).
 
@@ -33,12 +34,14 @@ from decimal import Decimal
 
 import pytest
 import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.models.models import ImpactReading, User
-from juli_backend.services.operations.outcome_tracking import record_workflow_outcome
+from juli_backend.models.models import ImpactReading
+from juli_backend.services.operations.outcome_tracking import (
+    load_workflow_outcome_metrics,
+    record_workflow_outcome,
+)
 from juli_backend.workers.impact_reader.pipeline import run_daily_impact_reader
 from tests.unit._impact_gate_support import (
     REFERENCE_DATE,
@@ -57,40 +60,12 @@ _SCALES = [Decimal("0.6"), Decimal("0.8"), Decimal("1.0"), Decimal("1.2"), Decim
 
 
 @pytest_asyncio.fixture
-async def app(engine, session):
-    from juli_backend.api.app import create_app
-    from juli_backend.database import get_session
-
-    application = create_app()
-
-    async def _test_session():
-        yield session
-
-    application.dependency_overrides[get_session] = _test_session
-    yield application
-    application.dependency_overrides.clear()
-
-
-@pytest_asyncio.fixture
 async def envelope_shop(session: AsyncSession):
     return await make_shop(session, phone_suffix="1045envelope", name="Envelope Compat Shop")
 
 
-@pytest_asyncio.fixture
-async def auth_client(app, envelope_shop):
-    from juli_backend.api.dependencies import get_active_shop
-    from juli_backend.core.security import get_current_user
-
-    fake_user = User(id=envelope_shop.user_id, phone="+8491045envelopeu")
-    app.dependency_overrides[get_current_user] = lambda: fake_user
-    app.dependency_overrides[get_active_shop] = lambda: envelope_shop
-
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        yield client
-
-
 async def test_envelope_shape_survives_a_real_pipeline_computed_reading(
-    session: AsyncSession, envelope_shop, auth_client
+    session: AsyncSession, envelope_shop
 ):
     gmv_base = anchor_gmv_per_order() * Decimal(8)
     product_id = "prod-envelope"
@@ -132,9 +107,8 @@ async def test_envelope_shape_survives_a_real_pipeline_computed_reading(
 
     # Before any reading lands, weekly/monthly must still show the legacy
     # "pending" placeholder — the un-filled envelope shape.
-    before = await auth_client.get(f"/v1/workflow-outcomes/{outcome.approval_id}")
-    assert before.status_code == 200
-    cadences_before = {c["cadence"]: c for c in before.json()["data"]["cadences"]}
+    before = await load_workflow_outcome_metrics(session, envelope_shop.id, outcome.approval_id)
+    cadences_before = {c["cadence"]: c for c in before["cadences"]}
     assert cadences_before["weekly"]["readings"][0]["value"] == "pending"
 
     # Run the REAL pipeline — never hand-insert the ImpactReading row.
@@ -147,11 +121,7 @@ async def test_envelope_shape_survives_a_real_pipeline_computed_reading(
     )
     db_row = (await session.execute(stmt)).scalars().one()
 
-    response = await auth_client.get(f"/v1/workflow-outcomes/{outcome.approval_id}")
-    assert response.status_code == 200
-    body = response.json()
-    assert body["success"] is True
-    data = body["data"]
+    data = await load_workflow_outcome_metrics(session, envelope_shop.id, outcome.approval_id)
     assert data["workflow_id"] == "optimize_product_2"
 
     cadence_ids = [c["cadence"] for c in data["cadences"]]

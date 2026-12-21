@@ -77,6 +77,21 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   (Seller Centre AOV a labelled second line), views / CTR / CTOR, ads, profit, biên, and the product
   splits (order lines scaled to the totals, whole đồng, residual kept). `view.metrics` is what every
   screen reads: the stored daily rows when every day of the window is complete, else the raw tables.
+- `gold_window.py` (R3-window-profit-not-day-sum, D468b) -- a screen window's profit, Biên lợi
+  nhuận, the known-cost share and the profit ladder (Lãi gộp, Lãi đóng góp, the three margins, the
+  TTLK / Ưu đãi cost lines) are the SUM of its stored gold days, through
+  `metrics.window_sum.sum_days` + the registry (`window_value`), never a second one-pass line
+  computation (a one-pass window could sit thousands of dong away from Σ days while every single
+  day matched).
+  `stored.load_stored` fills `StoredWindow.components` (each day by `stored.day_components`;
+  `other_marketing` is NULL in every stored day, so a day with orders counts it 0, the same 0
+  `shop_profit` charges) and `profit_withheld` (a TikTok day stored without profit). The gold path
+  applies when `rows_policy != "raw"`, the window has stored rows, no day withholds profit and no
+  data day lacks its stored row outside the S6 partial window (`rows_missing`: GMV comes from the
+  lines there, so profit does too); the
+  raw policy (the materializer itself, fee backtests) keeps the line computation that writes the
+  days. `shared.shop_profit_raw` and `channel_split._kpis` (shop scope) read it; a product scope
+  stays on the lines.
 - `stored.py` (read), `materialize.py` (build) -- `shop_metrics_daily` /
   `product_metrics_daily` (migration 123; the `shopee_*` names until 134). `after_ingest` is the
   gateway hook (tag 4: the payload period, the order days of the orders a post wrote, and the
