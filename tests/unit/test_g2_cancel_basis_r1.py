@@ -10,14 +10,24 @@ orders only.
 
 from __future__ import annotations
 
+import pytest
+
+from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
 from tests.unit.test_ingest_order_discounts_1124a import (
     _ingest,
     _line,
     _lines,
     _lines_body,
-    generous_gate,  # noqa: F401 (autouse fixture)
 )
 from tests.unit.test_shopee_file_datasets import _shop
+
+
+@pytest.fixture(autouse=True)
+def generous_gate():
+    set_ingest_rate_gate(InMemoryRateGate())
+    yield
+    set_ingest_rate_gate(None)
+
 
 PAID = "2026-11-02T09:00:00"
 

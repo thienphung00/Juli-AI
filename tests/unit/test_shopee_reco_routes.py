@@ -739,8 +739,9 @@ async def test_an_override_gate_moves_the_range(session, shop):
 
 
 async def test_an_invalid_sim_file_is_refused():
-    with pytest.raises(reco.SimImportError):
+    with pytest.raises(reco.SimImportError) as excinfo:
         reco.parse_priors({**_priors_doc(), "format": "x"})
+    assert excinfo.type is reco.SimImportError
 
 
 # ----------------------------------------------------------------------- learning routes

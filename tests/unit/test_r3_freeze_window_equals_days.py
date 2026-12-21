@@ -71,9 +71,14 @@ async def _kpis(session, shop_id) -> dict[str, Any]:
 
 
 def _close(a: Any, b: D | None, tol: D = D(1)) -> bool:
+    return _gap(a, b) <= tol
+
+
+def _gap(a: Any, b: D | None) -> D:
+    """How far a window figure sits from the sum of its days (0 when both are absent)."""
     if a is None or b is None:
-        return a is None and b is None
-    return abs(D(str(a)) - b) <= tol
+        return D(0) if a is None and b is None else D("Infinity")
+    return abs(D(str(a)) - b)
 
 
 async def test_every_additive_component_of_the_window_is_the_sum_of_its_days(session):
@@ -105,13 +110,13 @@ async def test_the_window_follows_a_stored_day_that_differs_from_a_line_recomput
     kpis = await _kpis(session, sid)
     rows = await _rows(session, sid)
     for key, cols in ADDITIVE.items():
-        assert _close(kpis[key], _sum(rows, cols)), (key, kpis[key], _sum(rows, cols))
+        assert _gap(kpis[key], _sum(rows, cols)) <= 1, (key, kpis[key], _sum(rows, cols))
     contribution = (
         _sum(rows, ("net_revenue_known",))
         - _sum(rows, ("cogs", "packaging"))
         - _sum(rows, ("fees", "shipping_net"))
     )
-    assert _close(kpis["contribution"], contribution)
+    assert _gap(kpis["contribution"], contribution) <= 1
 
 
 async def test_the_margins_are_rates_of_the_summed_components(session):
@@ -135,4 +140,4 @@ async def test_the_overview_profit_is_the_sum_of_the_days_too(session):
     await session.flush()
     session.expunge_all()
     ov = await queries.overview(session, sid, period="custom", start=CUR_START, end=CUR_END)
-    assert _close(ov["shop_profit"]["profit"], _sum(await _rows(session, sid), ("profit",)))
+    assert _gap(ov["shop_profit"]["profit"], _sum(await _rows(session, sid), ("profit",))) <= 1
