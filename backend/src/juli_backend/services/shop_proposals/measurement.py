@@ -34,6 +34,7 @@ from typing import Any
 from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import opt_decimal_6dp
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.models import ActionCard
@@ -63,7 +64,6 @@ DATASET = "item_performance"
 STREAM = "total"
 SEGMENT = "all"
 ORDER_TYPE = "confirmed"
-DECIMAL_PLACES = Decimal("0.000001")
 
 #: Kinds that change what a shopper sees in the listing: they move CTR; the rest, clicks.
 CTR_KINDS = frozenset({"title", "images"})
@@ -132,10 +132,6 @@ def target_metric(kind: str, change_after: dict[str, Any]) -> str:
     if named in TARGET_METRICS:
         return str(named)
     return "ctr" if kind in CTR_KINDS else "clicks"
-
-
-def _dec(value: float | None) -> Decimal | None:
-    return None if value is None else Decimal(repr(float(value))).quantize(DECIMAL_PLACES)
 
 
 async def _due(
@@ -230,7 +226,11 @@ async def _read_series(
 
 
 def _changed(outcome: self_baseline.MetricOutcome, stored: _Stored) -> bool:
-    return (outcome.verdict, _dec(outcome.value), _dec(outcome.comparison)) != (
+    return (
+        outcome.verdict,
+        opt_decimal_6dp(outcome.value),
+        opt_decimal_6dp(outcome.comparison),
+    ) != (
         stored.verdict,
         stored.value,
         stored.comparison,
@@ -262,9 +262,9 @@ def _rows(
                 "pre_to": outcome.pre_to,
                 "post_from": outcome.post_from,
                 "post_to": outcome.post_to,
-                "value": _dec(m.value),
-                "comparison": _dec(m.comparison),
-                "band": _dec(m.band),
+                "value": opt_decimal_6dp(m.value),
+                "comparison": opt_decimal_6dp(m.comparison),
+                "band": opt_decimal_6dp(m.band),
                 "verdict": m.verdict,
                 "data_through": outcome.data_through,
                 "job_version": JOB_VERSION,

@@ -351,3 +351,62 @@ def test_no_private_zero_or_div_copy_left_in_shopee_analytics() -> None:
         assert module.ZERO is kernel.ZERO, module.__name__
     assert not hasattr(channel_split, "ZERO_D")
     assert not hasattr(channel_split, "_div") and not hasattr(metric_view, "_div")
+
+
+# --- t5b: the keep-None copies folded into the kernel (old bodies kept here as the reference) --
+
+
+def _old_dec_6dp(value: float | None) -> Decimal | None:
+    """The body of the deleted ``measurement._dec`` / ``shopee_kpi.job._dec``."""
+    return None if value is None else Decimal(repr(float(value))).quantize(Decimal("0.000001"))
+
+
+def _old_num_float(value: Decimal | None) -> float | None:
+    """The body of the deleted ``daily_funnel._num`` / ``computed_kpis._decimal_to_float``."""
+    return None if value is None else float(value)
+
+
+_SIX_DP_TABLE: list[Any] = [
+    None,
+    0,
+    1,
+    -3,
+    0.1,
+    2.5,
+    -0.0000004,
+    0.0000005,
+    0.1234565,
+    0.1234567,
+    1e-9,
+    123456789.123456789,
+    D("0.1"),
+    D("1.0000005"),
+    "0.25",
+    "3",
+]
+
+
+@pytest.mark.parametrize("value", _SIX_DP_TABLE)
+def test_opt_decimal_6dp_equals_the_old_copies(value: Any) -> None:
+    got, want = kernel.opt_decimal_6dp(value), _old_dec_6dp(value)
+    assert got == want
+    assert (got is None) == (want is None)
+    if got is not None:
+        assert got.as_tuple() == want.as_tuple()  # same exponent (6 places), not just equal
+
+
+@pytest.mark.parametrize("value", ["abc", "", object()])
+def test_opt_decimal_6dp_bad_input_raises_like_the_old_copies(value: Any) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        _old_dec_6dp(value)
+    with pytest.raises((TypeError, ValueError)):
+        kernel.opt_decimal_6dp(value)
+
+
+@pytest.mark.parametrize(
+    "value", [None, D("0"), D("1.5"), D("-2.25"), D("0.1"), D("1234567.891"), D("1E+3")]
+)
+def test_opt_float_equals_the_old_copies(value: Decimal | None) -> None:
+    got, want = kernel.opt_float(value), _old_num_float(value)
+    assert got == want
+    assert type(got) is type(want)
