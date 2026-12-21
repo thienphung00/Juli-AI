@@ -254,8 +254,10 @@ def test_platform_view_counts_per_kind_and_platform(ex, tmp_path):
 
 def test_invalid_platform_value_is_refused(ex, tmp_path):
     bad = TOML.replace('platform = "tiktok"', 'platform = "lazada"')
-    with pytest.raises(ValueError, match="platform"):
+    with pytest.raises(ValueError, match="platform") as excinfo:
         ex.extract(build(tmp_path, {}, bad))
+    assert "platform must be one of" in str(excinfo.value)
+    assert "'lazada'" in str(excinfo.value)
 
 
 def test_vote_is_strict_about_untagged_files(ex):
@@ -353,8 +355,10 @@ def test_target_platform_view(ex):
 
 def test_target_platform_rejects_bad_value(ex):
     bad = {"module": {"m": {"level": "L0", "platform": "x"}}}
-    with pytest.raises(ValueError, match="platform"):
+    with pytest.raises(ValueError, match="platform") as excinfo:
         ex.target_platform(bad)
+    assert "platform must be one of" in str(excinfo.value)
+    assert "'x'" in str(excinfo.value)
 
 
 def _page_data() -> dict:
