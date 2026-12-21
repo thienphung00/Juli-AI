@@ -278,7 +278,7 @@ async def load(
     from juli_backend.repositories import utc_now_naive
     from juli_backend.services.kpi_cache import data_version
     from juli_backend.services.shop_inputs import Actor, RuleChange, write_versions
-    from juli_backend.services.shop_rules.rules import SKU_COST
+    from juli_backend.services.shop_rules.rules import PACK_COUNT, SKU_COST
     from juli_backend.services.shopee_analytics import materialize
 
     now = now or utc_now_naive()
@@ -294,7 +294,11 @@ async def load(
             await write_versions(
                 session,
                 sid,
-                [RuleChange(SKU_COST, scope, cost) for scope, cost in sorted(sample.costs.items())],
+                [RuleChange(SKU_COST, scope, cost) for scope, cost in sorted(sample.costs.items())]
+                + [
+                    RuleChange(PACK_COUNT, scope, n)
+                    for scope, n in sorted(sample.pack_counts.items())
+                ],
                 actor=Actor("team", None),
                 reason=COST_REASON,
                 now=now.replace(tzinfo=UTC),

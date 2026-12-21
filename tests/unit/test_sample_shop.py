@@ -399,6 +399,52 @@ async def test_the_screens_hide_the_comparison_when_there_is_no_earlier_period(e
     assert body["kpi_strip"]["gmv"]["change_pct"] is None
 
 
+async def _pack_rules(factory, shop_id) -> dict[str, int]:
+    """The pack_count rules the profit read model sees (the same read it uses)."""
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.services.shopee_analytics.loaders import RULE_KEYS_READ, ShopRulesReadRepo
+    from juli_backend.services.shopee_analytics.rules_view import RuleRow, read_rules
+
+    async with factory() as session:
+        async with with_shop_scope(session, shop_id):
+            rows = await ShopRulesReadRepo(session).current(shop_id, RULE_KEYS_READ)
+    return {
+        k: int(v)
+        for k, v in read_rules(
+            RuleRow(r.rule_key, r.scope_ref, r.value) for r in rows
+        ).pack_count.items()
+    }
+
+
+def _pack_unknown_scopes() -> set[str]:
+    """Scopes the engine reads as pack-unknown (D488), found from the catalogue names alone."""
+    from juli_backend.services.sample_shop.catalog import PRODUCTS
+    from juli_backend.services.shopee_profit.pack import line_pack_unknown
+
+    return {
+        f"{p.item_id}:{v.model_id}"
+        for p in PRODUCTS
+        for v in p.variations
+        if line_pack_unknown(v.name, [w.name for w in p.variations])
+    }
+
+
+def test_the_seed_sets_a_pack_count_for_every_variation_whose_pack_the_name_cannot_tell(sample):
+    unknown = _pack_unknown_scopes()
+    assert len(unknown) == 4  # two single-bottle and two single-box variations next to a pack
+    assert set(sample.pack_counts) == unknown
+    assert all(count == 1 for count in sample.pack_counts.values())
+    assert set(sample.pack_counts) <= set(sample.costs)
+
+
+async def test_the_load_writes_the_pack_rules_the_cost_editor_would(engine):
+    factory, report = await _load(engine)
+    expected = {s: 1 for s in _pack_unknown_scopes()}
+    assert await _pack_rules(factory, report.shop_id) == expected
+    second = await loader.load(factory, generate(END), now=NOW)
+    assert await _pack_rules(factory, second.shop_id) == expected
+
+
 async def test_loading_again_is_idempotent(engine):
     factory, first = await _load(engine)
     async with factory() as session:
@@ -1085,7 +1131,10 @@ async def test_combo_and_set_estimates_on_the_sample_shop_follow_its_own_orders(
             # G3 (owner 2026-12-20): a variation whose pack the name cannot tell keeps an assumed
             # cost until the seller sets its pack (D488); nothing is hard-coded: -859_203. Pinned
             # within 0,1 %: the old value (-866_699) is inside 1 %, which would not catch a revert
-            assert cd["profit"] == pytest.approx(-859_203, rel=0.001)
+            # t3-sample-seed (D488): the sample now seeds pack_count 1 for the single-bottle
+            # variations next to "Combo 3 chai", so their cost is the real 27k, not an assumed
+            # share of the price: the tier's cost -859_203 -> -866_699 (0,87 %).
+            assert cd["profit"] == pytest.approx(-866_699, rel=0.001)
             option = common.floor_prior_drivers(
                 option_for(combo, ctx, integrate.extras_for(combo_done.base))
             )
