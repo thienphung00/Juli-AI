@@ -84,3 +84,36 @@ def test_the_floor_of_a_known_pack_variation_keeps_the_key_cost():
     costs = resolve_costs(lines, KEYED_RULES)
     cost = _floor_cost(costs, lines)
     assert cost is not None and cost.cogs == D(20_000)
+
+
+def test_the_commission_floor_of_a_pack_unknown_variation_uses_the_per_line_cost():
+    """GAP-reco-price-floor-key-cost: ``_floor_with_commission`` (KOL / affiliate cards) read the
+    key's cost; it reads the same per-line cost as ``env.floors`` (``RecoEnv.sku_cost``)."""
+    from juli_backend.services.shopee_recommendations.evaluate import _floor_with_commission
+
+    lines = to_shop_lines([_known_raw(), _unknown_raw()], KEYED, KEYED_RULES)
+    costs = resolve_costs(lines, KEYED_RULES)
+    formula = SimpleNamespace(fixed_per_order=D(0), pct_rate_on_buyer_paid=D("0.1"))
+
+    def floor(sls):
+        pairs = [(sl.line, SimpleNamespace(excluded_reason=None, revenue=D(100_000))) for sl in sls]
+        env = SimpleNamespace(
+            view=SimpleNamespace(
+                costs=costs,
+                pairs=pairs,
+                fees=SimpleNamespace(
+                    schedule=lambda _item: SimpleNamespace(formula_on=lambda _d: formula)
+                ),
+                ads=SimpleNamespace(product_spend={}),
+            ),
+            as_of=None,
+            product=lambda _item: None,
+            margin_target_rate=D(0),
+            costs=_env_costs(costs),
+        )
+        env.sku_cost = lambda sku, ls: RecoEnv.sku_cost(env, sku, ls)
+        return _floor_with_commission(env, "21", "K1", D(0))
+
+    assert floor(lines[:1]) is not None
+    # newest priced line = the pack-unknown one: its assumed 33,000, not the key's 20,000
+    assert floor(lines) > floor(lines[:1])
