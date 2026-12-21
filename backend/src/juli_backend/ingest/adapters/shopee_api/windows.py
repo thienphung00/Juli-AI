@@ -50,3 +50,15 @@ def update_window(last_post: datetime | None, now: datetime) -> Window:
     floor = end - MAX_RANGE
     start = floor if last_post is None else max(as_utc(last_post) - OVERLAP, floor)
     return Window(int(start.timestamp()), int(end.timestamp()), first=last_post is None)
+
+
+#: §6.3 ads row: Shopee closes an ads day at 06:00 Vietnam time
+ADS_DAY_CLOSES = timedelta(hours=6)
+#: the ads attribution window (a click's orders count for 7 days), so 7 finished days are re-read
+ADS_DAYS = 7
+
+
+def finished_ads_days(now: datetime) -> list[date]:
+    """The :data:`ADS_DAYS` newest Vietnam days whose ads day has closed, oldest first."""
+    last = (as_utc(now).astimezone(VN) - ADS_DAY_CLOSES).date() - timedelta(days=1)
+    return [last - timedelta(days=n) for n in range(ADS_DAYS - 1, -1, -1)]

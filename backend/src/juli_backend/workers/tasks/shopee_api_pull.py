@@ -4,7 +4,8 @@ One task per job, queue ``credentials`` (already in the worker's ``-Q``):
 
 - ``juli_backend.shopee_orders_pull``, ``juli_backend.shopee_income_pull``,
   ``juli_backend.shopee_products_pull``, ``juli_backend.shopee_promotions_pull``,
-  ``juli_backend.shopee_returns_pull``.
+  ``juli_backend.shopee_returns_pull`` (app ``erp``); ``juli_backend.shopee_ads_pull`` (app
+  ``ads``, SAPI-R2).
 
 A cycle enumerates the ACTIVE grants (``list_active_grants``, SECURITY DEFINER, no token) of the
 job's app, commits, then for each shop under its own scope opens the C1 client and runs the
@@ -129,3 +130,8 @@ def shopee_promotions_pull() -> None:
 @celery_app.task(name=TASK_NAMES["returns"])
 def shopee_returns_pull() -> None:
     asyncio.run(_pull_async("returns"))
+
+
+@celery_app.task(name=TASK_NAMES["ads"])
+def shopee_ads_pull() -> None:
+    asyncio.run(_pull_async("ads"))

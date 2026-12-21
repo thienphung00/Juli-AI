@@ -21,13 +21,18 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Protocol
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.ingest.adapters.shopee_api import endpoints as ep
+from juli_backend.ingest.adapters.shopee_api.ads import (
+    ADS_ORDER_TYPE,
+    api_date,
+    map_campaign_days,
+)
 from juli_backend.ingest.adapters.shopee_api.fields import records, response_of
 from juli_backend.ingest.adapters.shopee_api.income import map_order_income
 from juli_backend.ingest.adapters.shopee_api.orders import map_order_lines
@@ -37,6 +42,7 @@ from juli_backend.ingest.adapters.shopee_api.returns import map_returns
 from juli_backend.ingest.adapters.shopee_api.windows import (
     Window,
     as_utc,
+    finished_ads_days,
     update_window,
     vn_today,
 )
@@ -62,6 +68,8 @@ PAGE_SIZE = 100
 DETAIL_BATCH = 50
 #: ``get_escrow_detail_batch``: 1..50, Shopee recommends up to 20
 ESCROW_BATCH = 20
+#: ``get_product_campaign_daily_performance`` takes at most 100 campaign ids
+ADS_CAMPAIGN_BATCH = 100
 #: calls one job may make for one shop in one cycle (G-SPEED)
 CALL_BUDGET = 120
 #: the promotion lists read: what runs now and what is planned (ended ones change nothing)
@@ -80,6 +88,7 @@ JOB_DATASETS: dict[str, tuple[str, ...]] = {
     "products": ("item_catalog",),
     "promotions": ("promotions", "voucher_settings"),
     "returns": ("order_returns",),
+    "ads": ("ads_campaign_daily",),
 }
 
 
@@ -100,6 +109,9 @@ class Post:
     dataset: str
     rows: list[dict[str, Any]]
     complete: bool = True
+    #: a daily dataset's days (first, last); None = a snapshot of today (granularity period)
+    days: tuple[date, date] | None = None
+    order_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -332,12 +344,64 @@ async def _returns(calls: _Calls, window: Window, ref: RefFn | None, now: dateti
     return _Read([Post("order_returns", map_returns(listed, ref), complete)])
 
 
+async def _ads(calls: _Calls, window: Window, ref: RefFn | None, now: datetime) -> _Read:
+    days = finished_ads_days(now)
+    campaign_ids: list[str] = []
+    offset, complete = 0, True
+    while True:
+        answer = (
+            response_of(
+                await calls.get(
+                    ep.ADS_CAMPAIGN_ID_LIST,
+                    {"ad_type": "all", "offset": offset, "limit": PAGE_SIZE},
+                )
+            )
+            or {}
+        )
+        page = records(answer.get("campaign_list"))
+        campaign_ids.extend(str(c.get("campaign_id") or "") for c in page)
+        if not answer.get("has_next_page") or not page:
+            break
+        if not calls.left:
+            complete = False
+            break
+        offset += len(page)
+    shops: list[Mapping[str, Any]] = []
+    for part in _chunks(_unique(campaign_ids), ADS_CAMPAIGN_BATCH):
+        if not calls.left:
+            complete = False
+            break
+        answer = await calls.get(
+            ep.ADS_CAMPAIGN_DAILY,
+            {
+                "start_date": api_date(days[0]),
+                "end_date": api_date(days[-1]),
+                "campaign_id_list": ",".join(part),
+            },
+        )
+        shops.extend(records(response_of(answer)))
+    mapped = map_campaign_days(shops, frozenset(days))
+    return _Read(
+        [
+            Post(
+                "ads_campaign_daily",
+                mapped.rows,
+                complete,
+                days=(days[0], days[-1]),
+                order_type=ADS_ORDER_TYPE,
+            )
+        ],
+        {"off_days": mapped.off_days},
+    )
+
+
 JOBS: dict[str, JobFn] = {
     "orders": _orders,
     "income": _income,
     "products": _products,
     "promotions": _promotions,
     "returns": _returns,
+    "ads": _ads,
 }
 #: the jobs whose rows carry an order (they need the shop's order-ref key)
 _NEEDS_ORDER_REF = frozenset({"orders", "income", "returns"})
@@ -368,16 +432,18 @@ def _ref_fn(shop_id: uuid.UUID) -> RefFn:
 
 def _body(post: Post, rows: list[dict[str, Any]], now: datetime) -> IngestBody:
     today = vn_today(now)
+    if post.days is None:
+        period = {"start": today.isoformat(), "end": today.isoformat(), "granularity": "period"}
+    else:
+        first, last = post.days
+        period = {"start": first.isoformat(), "end": last.isoformat(), "granularity": "day"}
     return IngestBody.model_validate(
         {
             "source": SOURCE_API,
             "source_version": SOURCE_VERSION,
             "captured_at": as_utc(now).isoformat(),
-            "period": {
-                "start": today.isoformat(),
-                "end": today.isoformat(),
-                "granularity": "period",
-            },
+            "period": period,
+            "order_type": post.order_type,
             "rows": rows,
             "complete": post.complete,
         }

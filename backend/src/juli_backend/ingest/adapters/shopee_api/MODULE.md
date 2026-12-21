@@ -2,7 +2,8 @@
 
 ## Responsibility
 The Shopee Open API puller (spec G-1218-shopee-api v3 §6.1 row 4, §6.3, §6.5; SAPI-R1). Reads a
-shop's orders, income, products, promotions and returns with the C1 client
+shop's orders, income, products, promotions and returns (`erp`) and its CPC ads (`ads`, SAPI-R2)
+with the C1 client
 (`integrations/shopee`), passes every answer through its payload allowlist before anything maps
 it, and posts the rows through the one ingest gateway (`services/ingest`) with `source="api"`,
 platform `shopee`. The gateway ranks them over the Connector's rows (API 4 > extension 3, a NULL
@@ -19,7 +20,9 @@ computes no metric.
 - `windows`: `update_window` (last API post - 15 min, at most 15 days), `wall_clock`
   (Unix seconds -> Vietnam wall clock), `vn_today`
 - mappers: `orders.map_order_lines`, `income.map_order_income`, `products.map_catalog`,
-  `promotions.map_programmes`, `promotions.map_vouchers`, `returns.map_returns`
+  `promotions.map_programmes`, `promotions.map_vouchers`, `returns.map_returns`,
+  `ads.map_campaign_days` (`ads_campaign_daily`, order type `placed`, counts and money only)
+- `windows.finished_ads_days`: the 7 newest Vietnam days whose ads day closed (06:00 VN)
 
 ## Dependencies
 - `integrations.shopee` (`ShopeeError`; the client is passed in, bound to
@@ -40,6 +43,6 @@ computes no metric.
 - The caller holds the shop scope and commits; nothing here commits
 
 ## Not here
-- Ads and affiliate (SAPI-R2); `item_snapshot`, combo, flash sale and follow prize (Q205);
-  the buyer-side voucher split onto lines (Q204, the Connector's)
+- Affiliate and GMV Max (Q209); `item_snapshot`, combo, flash sale and follow prize
+  (SAPI-R1-unhoused, Q205); the buyer-side voucher split onto lines (Q204)
 - Scheduling: `workers/tasks/shopee_api_pull.py`

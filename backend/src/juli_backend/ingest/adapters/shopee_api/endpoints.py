@@ -17,6 +17,8 @@ DISCOUNT_LIST = "/api/v2/discount/get_discount_list"
 ADD_ON_DEAL_LIST = "/api/v2/add_on_deal/get_add_on_deal_list"
 VOUCHER_LIST = "/api/v2/voucher/get_voucher_list"
 RETURN_LIST = "/api/v2/returns/get_return_list"
+ADS_CAMPAIGN_ID_LIST = "/api/v2/ads/get_product_level_campaign_id_list"
+ADS_CAMPAIGN_DAILY = "/api/v2/ads/get_product_campaign_daily_performance"
 
 #: pull job -> (the Juli Shopee app that owns its modules, the endpoints it reads)
 JOB_ENDPOINTS: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -25,6 +27,7 @@ JOB_ENDPOINTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "products": ("erp", (ITEM_LIST, ITEM_BASE_INFO, MODEL_LIST)),
     "promotions": ("erp", (DISCOUNT_LIST, ADD_ON_DEAL_LIST, VOUCHER_LIST)),
     "returns": ("erp", (RETURN_LIST,)),
+    "ads": ("ads", (ADS_CAMPAIGN_ID_LIST, ADS_CAMPAIGN_DAILY)),
 }
 
 

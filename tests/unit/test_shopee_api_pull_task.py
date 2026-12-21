@@ -115,7 +115,7 @@ async def test_a_shop_with_no_client_is_skipped_and_a_failure_never_stops_the_ne
 
 async def test_an_unknown_job_is_refused_before_any_read():
     with pytest.raises(KeyError):
-        await task.run_shopee_api_pull_cycle(_Session(), "ads", now=NOW)
+        await task.run_shopee_api_pull_cycle(_Session(), "flash_sale", now=NOW)
 
 
 async def _async(value: Any) -> Any:
