@@ -285,8 +285,15 @@ def dump_state(st: dict[str, Any]) -> str:
 
 
 def event(kind: str, **data: Any) -> None:
+    """Append one event. Each event carries the writing Claude Code session's id when the
+    environment has one (CLAUDE_CODE_SESSION_ID), so pipeline-eval can tie spend to items.
+    The field is optional: events from older copies of this file, cron and hand runs have none,
+    and every reader must accept both (batch-1221-ledger-cost)."""
     d = state_dir()
     d.mkdir(parents=True, exist_ok=True)
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
+    if sid and "session_id" not in data:
+        data["session_id"] = sid
     with open(d / "events.jsonl", "a") as f:
         f.write(json.dumps({"at": now(), "kind": kind, **data}, ensure_ascii=False) + "\n")
 
