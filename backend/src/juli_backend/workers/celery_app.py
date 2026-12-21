@@ -51,6 +51,12 @@ celery_app.conf.update(
         "juli_backend.shopee_credential_refresh": {"queue": "credentials"},
         "juli_backend.shopee_ams_terms_probe": {"queue": "credentials"},
         "juli_backend.shopee_grant_expiry_notice": {"queue": "credentials"},
+        # SAPI-R1: the Shopee API pulls (workers/tasks/shopee_api_pull.py), same queue
+        "juli_backend.shopee_orders_pull": {"queue": "credentials"},
+        "juli_backend.shopee_income_pull": {"queue": "credentials"},
+        "juli_backend.shopee_products_pull": {"queue": "credentials"},
+        "juli_backend.shopee_promotions_pull": {"queue": "credentials"},
+        "juli_backend.shopee_returns_pull": {"queue": "credentials"},
         # Fast track P1-B (SPEC §3.1, D10): a connecting shop's fast phase must
         # never queue behind the history backfill, nor behind the fleet's
         # 15-minute cycles on the default queue. Two dedicated queues, both in
