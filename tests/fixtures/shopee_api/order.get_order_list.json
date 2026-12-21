@@ -1,0 +1,18 @@
+{
+ "_fixture": {
+  "fields_from": "SAPI-V0 sandbox capture field paths (design/grills/G-1218-shopee-api/evidence/sandbox)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "request_id": "fixture",
+ "response": {
+  "more": false,
+  "next_cursor": "s",
+  "order_list": [
+   {
+    "booking_sn": "s",
+    "order_sn": "s"
+   }
+  ]
+ }
+}

@@ -1,6 +1,0 @@
-{
-  "_comment": "Shopee's own spelling, seen in the sandbox 2026-12-19; fake request id",
-  "error": "invalid_acceess_token",
-  "message": "Invalid access_token.",
-  "request_id": "fake0000000000000000000000000005"
-}

@@ -1,0 +1,87 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.returns.get_return_list (sandbox answer empty or absent)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "request_id": "fixture",
+ "response": {
+  "more": false,
+  "return": [
+   {
+    "amount_before_discount": 1.0,
+    "create_time": 1,
+    "currency": "s",
+    "dispute_reason": [
+     {}
+    ],
+    "dispute_text_reason": [
+     {}
+    ],
+    "due_date": 1,
+    "follow_up_action_list": [
+     {
+      "current_status": 1,
+      "item_id": 1,
+      "model_id": 1,
+      "qty": 1,
+      "related_order_sn_list": [
+       {}
+      ],
+      "resell_failed_next_step": "s"
+     }
+    ],
+    "image": [
+     {}
+    ],
+    "is_arrived_at_warehouse": 1,
+    "is_partial_quantity_return": false,
+    "is_refund_amount_adjusted": false,
+    "is_seller_arrange": false,
+    "is_shipping_proof_mandatory": false,
+    "item": [
+     {
+      "add_on_deal_id": 1,
+      "amount": 1,
+      "images": [
+       {}
+      ],
+      "is_add_on_deal": false,
+      "is_main_item": false,
+      "item_id": 1,
+      "item_price": 1.0,
+      "item_sku": "s",
+      "model_id": 1,
+      "name": "s",
+      "variation_sku": "s"
+     }
+    ],
+    "needs_logistics": false,
+    "negotiation_status": "s",
+    "order_sn": "s",
+    "reason": "s",
+    "reassessed_request_reason": "s",
+    "refund_amount": 1.0,
+    "return_refund_request_type": 1,
+    "return_refund_type": "s",
+    "return_seller_due_date": 1,
+    "return_ship_due_date": 1,
+    "return_sn": "s",
+    "return_solution": 1,
+    "seller_compensation_status": "s",
+    "seller_proof_status": "s",
+    "shipping_fee_responsibility": "s",
+    "status": "s",
+    "text_reason": "PII-MARKER",
+    "tracking_number": "PII-MARKER",
+    "update_time": 1,
+    "user": {
+     "email": "PII-MARKER",
+     "portrait": "PII-MARKER",
+     "username": "PII-MARKER"
+    },
+    "validation_type": "s"
+   }
+  ]
+ }
+}

@@ -1,6 +1,0 @@
-{
-  "_comment": "ams.* answer before the shop accepted the AMS terms (SAPI-V0, 2026-12-19); fake request id",
-  "error": "error_business",
-  "message": "Please agree to the AMS T&C in Seller Center - Affiliate Marketing Solutions first before using Open API",
-  "request_id": "fake0000000000000000000000000004"
-}

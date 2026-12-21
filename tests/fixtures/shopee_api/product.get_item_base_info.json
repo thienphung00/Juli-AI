@@ -1,0 +1,105 @@
+{
+ "_fixture": {
+  "fields_from": "SAPI-V0 sandbox capture field paths (design/grills/G-1218-shopee-api/evidence/sandbox)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "request_id": "fixture",
+ "response": {
+  "item_list": [
+   {
+    "authorised_brand_id": 1,
+    "brand": {
+     "brand_id": 1,
+     "original_brand_name": "s"
+    },
+    "category_id": 1,
+    "compatibility_info": {},
+    "condition": "s",
+    "create_time": 1,
+    "deboost": false,
+    "default_model_id": 1,
+    "description": "s",
+    "description_type": "s",
+    "dimension": {
+     "package_height": 1,
+     "package_length": 1,
+     "package_width": 1
+    },
+    "has_model": false,
+    "has_promotion": false,
+    "image": {
+     "image_id_list": "s",
+     "image_ratio": "s",
+     "image_url_list": "s"
+    },
+    "is_fulfillment_by_shopee": false,
+    "item_dangerous": 1,
+    "item_id": 1,
+    "item_name": "s",
+    "item_sku": "s",
+    "item_status": "s",
+    "logistic_info": [
+     {
+      "enabled": false,
+      "estimated_shipping_fee": 1.0,
+      "include_pickup": "s",
+      "is_free": false,
+      "logistic_id": 1,
+      "logistic_name": "s",
+      "size_id": 1
+     }
+    ],
+    "pre_order": {
+     "days_to_ship": 1,
+     "is_pre_order": false
+    },
+    "price_info": [
+     {
+      "currency": "s",
+      "current_price": 1.0,
+      "original_price": 1.0
+     }
+    ],
+    "promotion_id": "s",
+    "promotion_image": {
+     "image_id_list": "s",
+     "image_url_list": "s"
+    },
+    "purchase_limit_info": {
+     "min_purchase_limit": 1
+    },
+    "size_chart": "s",
+    "size_chart_id": 1,
+    "stock_info_v2": {
+     "advance_stock": {
+      "in_transit_advance_stock": "s",
+      "sellable_advance_stock": "s"
+     },
+     "seller_stock": [
+      {
+       "if_saleable": "s",
+       "location_id": "s",
+       "stock": "s"
+      }
+     ],
+     "shopee_stock": [
+      {
+       "location_id": "s",
+       "stock": "s"
+      }
+     ],
+     "summary_info": {
+      "total_available_stock": "s",
+      "total_reserved_stock": "s"
+     }
+    },
+    "tag": {
+     "kit": false
+    },
+    "update_time": 1,
+    "weight": "s"
+   }
+  ]
+ }
+}

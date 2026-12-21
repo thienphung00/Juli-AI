@@ -1,0 +1,18 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.payment.get_escrow_list (sandbox answer empty or absent)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "request_id": "fixture",
+ "response": {
+  "escrow_list": [
+   {
+    "escrow_release_time": 1,
+    "order_sn": "s",
+    "payout_amount": 1.0
+   }
+  ],
+  "more": false
+ }
+}
