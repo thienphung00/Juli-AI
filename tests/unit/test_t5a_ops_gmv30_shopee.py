@@ -93,3 +93,24 @@ async def test_the_gold_read_adds_no_statement(session):
     gold = [q for q in seen if "shop_metrics_daily" in q]
     assert len(gold) == 1  # one scalar subquery inside the shop's fused statement
     assert "tiktok_sync_state" in gold[0]
+
+
+async def test_a_tiktok_shop_with_a_gold_day_keeps_the_diagnosis_report_gmv(session):
+    """``shop_metrics_daily`` holds TikTok shops too: the gold read is for Shopee shops only."""
+    from juli_backend.models.shop_diagnosis import ShopDiagnosisReport
+
+    owner = await make_user(session, email=f"t-{uuid.uuid4().hex[:6]}@example.com")
+    shop = await make_shop(session, owner, shop_name="Synthetic TikTok shop", platform="tiktok")
+    session.add(
+        ShopDiagnosisReport(
+            shop_id=shop.id,
+            end_date=END,
+            ranking="60d",
+            report={"daily_gmv": {"2026-12-14": 700, "2026-12-15": 77}},
+            built_at=datetime(2026, 12, 16),
+        )
+    )
+    session.add(_day(shop.id, END, 123))
+    await session.flush()
+    row = await overview._computed_row(session, shop.id, overview._naive_utc(AT))
+    assert row.gmv_30d == 777.0

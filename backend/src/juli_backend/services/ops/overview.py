@@ -423,6 +423,9 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
         select(func.sum(gold.gmv))
         .where(
             gold.shop_id == shop_id,
+            # a Shopee shop only: ``shop_metrics_daily`` holds TikTok shops too, whose GMV
+            # stays the diagnosis report's
+            select(Shop.platform).where(Shop.id == shop_id).scalar_subquery() == "shopee",
             gold.order_type == ORDER_TYPE_CONFIRMED,
             gold.orders.is_not(None),  # a day without order data is no day of the window
             gold.day >= window_start,

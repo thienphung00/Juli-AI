@@ -117,3 +117,31 @@ def test_the_commission_floor_of_a_pack_unknown_variation_uses_the_per_line_cost
     assert floor(lines[:1]) is not None
     # newest priced line = the pack-unknown one: its assumed 33,000, not the key's 20,000
     assert floor(lines) > floor(lines[:1])
+
+
+def test_the_floor_cost_of_a_mixed_sku_is_its_newest_priced_line_and_ties_take_the_later_line():
+    """A SKU with pack-known and pack-unknown lines: the newest priced line decides (the line its
+    list price comes from); on the same day the later line wins, as ``_newer_list_price``."""
+    known, unknown = _known_raw(), _unknown_raw()
+    lines = to_shop_lines([known, unknown], KEYED, KEYED_RULES)
+    costs = resolve_costs(lines, KEYED_RULES)
+    # unknown is the newer day: its assumed cost
+    assert _floor_cost(costs, lines).cogs == D(33_000)
+    # same day: the later line wins in both orders
+    same_day = [_known_on_day_2(), _unknown_raw()]
+    sl = to_shop_lines(same_day, KEYED, KEYED_RULES)
+    assert _floor_cost(costs, sl).cogs == D(33_000)
+    assert _floor_cost(costs, sl[::-1]).cogs == D(20_000)
+
+
+def _known_on_day_2():
+    return _raw(
+        order_ref=f"{4:032x}",
+        item_id="21",
+        sku="K",
+        variation_sku="K1",
+        variation_id="211",
+        variation_name="Hộp lẻ",
+        ordered_at=DAY_2,
+        paid_at=DAY_2,
+    )

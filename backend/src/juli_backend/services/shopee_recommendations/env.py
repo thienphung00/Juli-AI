@@ -288,8 +288,10 @@ class RecoEnv:
 
     # ------------------------------------------------------------------------- floors
     def floors(self, item_id: str) -> dict[str, FloorResult]:
-        """Per SKU of the item: absolute / operating floor (contract 6), same inputs as the
-        product page (``shopee_analytics.product.sku_waterfall``)."""
+        """Per SKU of the item: absolute / operating floor (contract 6). The cost is the per-line
+        cost of ``sku_cost`` (G3); the product page's floor
+        (``shopee_analytics.product.sku_waterfall``) still reads the key's cost for a pack-unknown
+        variation (follow-up)."""
         cached = self._floor_cache.get(item_id)
         if cached is not None:
             return cached
@@ -341,7 +343,10 @@ class RecoEnv:
         priced = [ln for ln in lines if ln.original_price > 0]
         if not priced:
             return self.view.costs.by_key.get(sku)
-        newest = max(priced, key=lambda ln: ln.order_date)
+        newest = priced[0]
+        for ln in priced[1:]:
+            if ln.order_date >= newest.order_date:  # ties: the later line (``_newer_list_price``)
+                newest = ln
         return self.costs.for_line(newest)
 
     def floor_price(self, item_id: str, sku: str) -> Decimal | None:
