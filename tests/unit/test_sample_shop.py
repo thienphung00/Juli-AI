@@ -321,6 +321,11 @@ def test_dry_run_writes_one_jsonl_file_per_dataset(tmp_path, capsys):
 # ================================================== gateway -> materialize -> read model
 
 
+async def _load_sample(engine, sample):
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    return factory, await loader.load(factory, sample, now=NOW)
+
+
 async def _load(engine):
     factory = async_sessionmaker(engine, expire_on_commit=False)
     return factory, await loader.load(factory, generate(END), now=NOW)
@@ -443,6 +448,41 @@ async def test_the_load_writes_the_pack_rules_the_cost_editor_would(engine):
     assert await _pack_rules(factory, report.shop_id) == expected
     second = await loader.load(factory, generate(END), now=NOW)
     assert await _pack_rules(factory, second.shop_id) == expected
+
+
+async def test_the_pack_rows_change_the_profit_and_leave_no_variation_pack_unknown(engine):
+    """t3: without the seeded pack rows the pack-unknown variations are costed on the assumed
+    share (the G3 gap); with them every line is unit cost x pack, the pre-G3 profit. The pre-G3
+    code cannot run here, so (c) is asserted as its invariant: no variation resolves unknown."""
+    from juli_backend.services.sample_shop.catalog import PRODUCTS
+    from juli_backend.services.shopee_analytics.rules_view import ProfitRules
+    from juli_backend.services.shopee_recommendations.unit_cost import (
+        SOURCE_UNKNOWN,
+        unit_cost,
+    )
+
+    async def profit(factory, shop_id) -> Decimal:
+        async with factory() as session:
+            body = await queries.overview(session, shop_id, period="7d")
+        return Decimal(str(body["shop_metrics"]["profit"]))
+
+    without = generate(END)
+    without.pack_counts = {}
+    factory, first = await _load_sample(engine, without)
+    b = await profit(factory, first.shop_id)
+    with_rows = await loader.load(factory, generate(END), now=NOW)
+    a = await profit(factory, with_rows.shop_id)
+    assert a != b
+
+    rules = ProfitRules()
+    for scope, n in generate(END).pack_counts.items():
+        rules.pack_count[scope] = n
+    for p in PRODUCTS:
+        names = [v.name for v in p.variations]
+        for v in p.variations:
+            uc = unit_cost(rules, p.item_id, v.model_id, variation_name=v.name, sibling_names=names)
+            assert uc.pack_source != SOURCE_UNKNOWN
+            assert uc.pack_count >= 1
 
 
 async def test_loading_again_is_idempotent(engine):
