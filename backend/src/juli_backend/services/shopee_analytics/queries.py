@@ -50,6 +50,18 @@ from juli_backend.services.shopee_profit.shop_profit import product_margin_pct_s
 PRODUCT_PERIODS: tuple[str, ...] = ("7d", "30d", "90d")
 
 
+def _read_fields(v: dict[str, Any]) -> dict[str, Any]:
+    """R3 s_freshness: a daily dataset's Connector read record (absent on the other kinds)."""
+    if "complete" not in v:
+        return {}
+    last = v["last_read"]
+    return {
+        "last_read": None if last is None else last.isoformat(),
+        "complete": v["complete"],
+        "gaps": v["gaps"],
+    }
+
+
 def freshness_json(latest: dict[str, Any], anchor: date) -> dict[str, Any]:
     """Per dataset the newest stored day and how many days it trails ``anchor`` (the window end);
     the screens decide when "old" begins."""
@@ -60,6 +72,7 @@ def freshness_json(latest: dict[str, Any], anchor: date) -> dict[str, Any]:
                 "kind": v["kind"],
                 "latest_day": v["latest_day"].isoformat(),
                 "age_days": (anchor - v["latest_day"]).days,
+                **_read_fields(v),
             }
             for name, v in sorted(latest.items())
         },
@@ -203,7 +216,9 @@ async def overview(
     body = build_overview(ctx, now, before, anchor, platform)
     body["period"]["kind"] = period
     body["freshness"] = freshness_json(
-        await loaders.load_freshness(session, shop_id), now.window.end
+        # G-SPEED (coordinator decision a): no screen shows the Connector read record yet
+        await loaders.load_freshness(session, shop_id, platform=platform, read_record=False),
+        now.window.end,
     )
     unsettled = await unsettled_freshness(session, shop_id, platform)
     if unsettled is not None:
@@ -416,7 +431,11 @@ async def product_page(
     history = await PlatformItemSnapshotsRepo(session).history(shop_id, item_id)
     selected_window = views[period][0].window
     daily = await loaders.load_product_daily(session, shop_id, item_id, selected_window)
-    freshness = freshness_json(await loaders.load_freshness(session, shop_id), anchor)
+    freshness = freshness_json(
+        # G-SPEED (coordinator decision a): no screen shows the Connector read record yet
+        await loaders.load_freshness(session, shop_id, platform=platform, read_record=False),
+        anchor,
+    )
     seeds = await loaders.load_keyword_seeds(session, shop_id, item_id)
     market = await loaders.load_keyword_market(session, [s.keyword for s in seeds])
     body = build_product_page(

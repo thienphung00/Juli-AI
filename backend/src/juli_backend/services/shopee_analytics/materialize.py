@@ -148,9 +148,10 @@ NOT_STORED_INPUTS = frozenset(
         "voucher_daily",
     }
 )
-#: ingest datasets that cannot change a day's shop or product numbers
+#: ingest datasets that cannot change a day's shop or product numbers; ``ads_hourly``
+#: (G2, optional, posted many times a day) never rebuilds a day: the daily ads datasets do
 IGNORED_DATASETS = (
-    frozenset({"market_search", "shop_health", "ads_change_log", "item_snapshot"})
+    frozenset({"market_search", "shop_health", "ads_change_log", "item_snapshot", "ads_hourly"})
     | NOT_STORED_INPUTS
 )
 #: the hook rebuilds at most this many of the newest days inline (the payload period, the days
