@@ -171,7 +171,8 @@ def test_adapter_glob_tags_a_file_inside_a_shared_module(ex, tmp_path):
     svcs = by(fixture_data(ex, tmp_path)["services"], "service")
     ing = svcs["ing"]
     assert ing["module"] == "common"
-    assert ing["platform"] == "tiktok"
+    assert ing["platform"] == "shared"  # one tagged file, one untagged: not the whole service
+    assert ing["touched_by"] == ["tiktok"]
     assert ing["platform_files"] == {"tagged": 1, "total": 2}
 
 
@@ -187,13 +188,16 @@ def test_service_takes_its_modules_key(ex, tmp_path):
     assert svcs["shop"]["platform"] == "shopee"
     assert svcs["tt"]["platform"] == "tiktok"
     assert svcs["bm"]["platform"] == "both"
+    assert svcs["bm"]["touched_by"] == ["shopee", "tiktok"]
 
 
 def test_table_tag_follows_write_sites(ex, tmp_path):
     tabs = by(fixture_data(ex, tmp_path)["tables"], "table")
-    assert tabs["widgets"]["platform"] == "shopee"  # shop (shopee) + other (untagged, ignored)
-    assert tabs["gadgets"]["platform"] == "tiktok"
-    assert tabs["gizmos"]["platform"] == "tiktok"  # written by the adapter-glob file
+    assert tabs["widgets"]["platform"] == "shared"  # shop (shopee) + other (untagged)
+    assert tabs["widgets"]["touched_by"] == ["shopee"]
+    assert tabs["widgets"]["platform_files"] == {"tagged": 1, "total": 2}
+    assert tabs["gadgets"]["platform"] == "tiktok"  # every write site is tiktok
+    assert tabs["gizmos"]["platform"] == "tiktok"  # written by the adapter-glob file only
 
 
 def test_table_written_from_both_platforms_is_both(ex, tmp_path):
@@ -207,6 +211,7 @@ def test_table_written_from_both_platforms_is_both(ex, tmp_path):
     tabs = by(ex.extract(root)["tables"], "table")
     assert tabs["widgets"]["platform"] == "both"
     assert tabs["gadgets"]["platform"] == "shared"  # no write site at all
+    assert tabs["gadgets"]["touched_by"] == []
     assert tabs["widgets"]["platform_files"] == {"tagged": 2, "total": 2}
 
 
@@ -253,12 +258,56 @@ def test_invalid_platform_value_is_refused(ex, tmp_path):
         ex.extract(build(tmp_path, {}, bad))
 
 
-def test_tag_of_helpers_are_pure(ex):
-    assert ex.vote(["shopee", None, "shopee"]) == ("shopee", 2, 3)
-    assert ex.vote(["shopee", "tiktok"]) == ("both", 2, 2)
-    assert ex.vote([None, None]) == ("shared", 0, 2)
-    assert ex.vote(["both"]) == ("both", 1, 1)
-    assert ex.vote([]) == ("shared", 0, 0)
+def test_vote_is_strict_about_untagged_files(ex):
+    assert ex.vote(["shopee", "shopee"]) == ("shopee", 2, 2, ["shopee"])
+    assert ex.vote(["shopee", None]) == ("shared", 1, 2, ["shopee"])
+    assert ex.vote(["shopee", None, "shopee"]) == ("shared", 2, 3, ["shopee"])
+    assert ex.vote(["shopee", "tiktok"]) == ("both", 2, 2, ["shopee", "tiktok"])
+    assert ex.vote(["shopee", "tiktok", None]) == ("shared", 2, 3, ["shopee", "tiktok"])
+    assert ex.vote([None, None]) == ("shared", 0, 2, [])
+    assert ex.vote(["both"]) == ("both", 1, 1, ["shopee", "tiktok"])
+    assert ex.vote([]) == ("shared", 0, 0, [])
+
+
+def test_service_one_shopee_file_and_one_untagged_is_shared(ex, tmp_path):
+    toml = TOML + (
+        '[module.mixed]\nrepo = "r"\nplatform = "shopee"\n'
+        'paths = ["backend/src/juli_backend/services/mix/shop_file.py"]\n'
+    )
+    toml = toml.replace(
+        "exclude = [\n", 'exclude = [\n  "backend/src/juli_backend/services/mix/shop_file.py",\n', 1
+    )
+    root = build(
+        tmp_path,
+        {
+            f"{BE}/services/mix/shop_file.py": "x = 1\n",
+            f"{BE}/services/mix/plain.py": "x = 1\n",
+            f"{BE}/services/shop/w.py": "x = 1\n",
+        },
+        toml,
+    )
+    svcs = by(ex.extract(root)["services"], "service")
+    assert svcs["mix"]["platform"] == "shared"
+    assert svcs["mix"]["touched_by"] == ["shopee"]
+    assert svcs["mix"]["platform_files"] == {"tagged": 1, "total": 2}
+
+
+def test_service_all_shopee_files_is_shopee(ex, tmp_path):
+    svcs = by(fixture_data(ex, tmp_path)["services"], "service")
+    assert svcs["shop"]["platform"] == "shopee"
+    assert svcs["shop"]["touched_by"] == ["shopee"]
+
+
+def test_table_written_by_shopee_and_tiktok_only_is_both_not_shared(ex, tmp_path):
+    root = build(
+        tmp_path,
+        {
+            f"{BE}/services/shop/w.py": WRITE.format(cls="Widget"),
+            f"{BE}/services/tt/w.py": WRITE.format(cls="Widget"),
+        },
+    )
+    tab = by(ex.extract(root)["tables"], "table")["widgets"]
+    assert (tab["platform"], tab["touched_by"]) == ("both", ["shopee", "tiktok"])
 
 
 # ---------------------------------------------------------------- target and render (PL-c, PL-e)
@@ -388,3 +437,17 @@ def test_tree_section_does_not_depend_on_the_platform_lens():
     with_view = {**base, "platform_view": _page_data()["platform_view"]}
     assert mod.render_tree(base) == mod.render_tree(with_view)
     assert mod.render_tree(base)  # not vacuous
+
+
+def test_partly_tagged_shared_item_reads_touched_by_in_the_middle_band():
+    data = _page_data()
+    cur = data["platform_view"]["current"]
+    cur["tables"]["shared"] = ["shops (touched by Shopee 1/6)"]
+    html = _render().render_platform(data)
+    assert "shops (touched by Shopee 1/6)" in html
+
+
+def test_platform_view_labels_partly_tagged_shared(ex, tmp_path):
+    view = fixture_data(ex, tmp_path)["platform_view"]["current"]
+    assert "ing (touched by TikTok 1/2)" in view["services"]["shared"]
+    assert "widgets (touched by Shopee 1/2)" in view["tables"]["shared"]

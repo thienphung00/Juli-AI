@@ -433,20 +433,23 @@ def check_platform(value: object, where: str) -> str | None:
     return str(value)
 
 
-def vote(tags: list[str | None]) -> tuple[str, int, int]:
-    """Platform of a thing from the tags of its files: (platform, tagged files, all files).
+def vote(tags: list[str | None]) -> tuple[str, int, int, list[str]]:
+    """Platform of a thing from the tags of its files: (platform, tagged, all, touched_by).
 
-    Only tagged files vote, an untagged file is ignored. One platform gives that platform, both
-    (or a ``both`` file) give ``both``, none gives ``shared``.
+    One platform only when EVERY file carries it, ``both`` only when every file is tagged and both
+    platforms appear. A thing with any untagged file is ``shared``; ``touched_by`` still names the
+    platforms of its tagged files so the page can say "shared (touched by Shopee 1/6)".
     """
-    tagged = {t for t in tags if t}
-    if not tagged:
+    touched: set[str] = set()
+    for t in tags:
+        if t:
+            touched |= {"shopee", "tiktok"} if t == "both" else {t}
+    tagged = sum(1 for t in tags if t)
+    if not tags or tagged < len(tags):
         plat = "shared"
-    elif "both" in tagged or len(tagged) > 1:
-        plat = "both"
     else:
-        plat = next(iter(tagged))
-    return plat, sum(1 for t in tags if t), len(tags)
+        plat = next(iter(touched)) if len(touched) == 1 else "both"
+    return plat, tagged, len(tags), sorted(touched)
 
 
 def target_platform(target: dict | None) -> dict[str, dict]:
@@ -463,7 +466,8 @@ def target_platform(target: dict | None) -> dict[str, dict]:
 def platform_view(data: dict, target: dict | None) -> dict:
     """Names per kind and platform for the two-column page: current (from the extract) and target.
 
-    A service or table with some untagged files shows ``name (tagged/total)``.
+    A shared service or table that some tagged file touches shows
+    ``name (touched by Shopee 1/6)``.
     """
 
     def names(kind: str, label) -> dict:
@@ -474,9 +478,10 @@ def platform_view(data: dict, target: dict | None) -> dict:
 
     def partial(name: str, row: dict) -> str:
         pf = row["platform_files"]
-        if row["platform"] == "shared" or pf["tagged"] == pf["total"]:
+        if row["platform"] != "shared" or not row["touched_by"]:
             return name
-        return f"{name} ({pf['tagged']}/{pf['total']})"
+        who = " and ".join({"shopee": "Shopee", "tiktok": "TikTok"}[p] for p in row["touched_by"])
+        return f"{name} (touched by {who} {pf['tagged']}/{pf['total']})"
 
     current = dict(
         modules=names("modules", lambda r: r["module"]),
@@ -849,13 +854,14 @@ def extract(root: Path, config: Path | None = None) -> dict:
         for d, c in deps.items():
             svc_edges[(pkg, d)] += c
         svc_tables[pkg] = tbls
-        plat, tagged, total = vote([file_tag(r) for r in rels])
+        plat, tagged, total, touched = vote([file_tag(r) for r in rels])
         services.append(
             dict(
                 service=pkg,
                 files=len(rels),
                 platform=plat,
                 platform_files=dict(tagged=tagged, total=total),
+                touched_by=touched,
                 module=module_of(rels[0]),
                 tables=sorted(tbls),
                 imports=dict(deps),
@@ -1711,7 +1717,7 @@ def extract(root: Path, config: Path | None = None) -> dict:
         b["platform"] = task_platform.get(b["task"], "shared")
     for t in tables:
         sites = table_access.get(_tname(t), {}).get("write_sites", [])
-        t["platform"], tagged, total = vote(
+        t["platform"], tagged, total, t["touched_by"] = vote(
             [file_tag(w["file"]) for w in sites if w.get("op") != DYNAMIC_DELETE]
         )
         t["platform_files"] = dict(tagged=tagged, total=total)

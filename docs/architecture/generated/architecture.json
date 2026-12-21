@@ -29975,6 +29975,7 @@
      "scoring",
      "shop_diagnosis",
      "shop_diagnosis_daily",
+     "shop_keywords (touched by Shopee 6/9)",
      "shop_rules",
      "shop_team",
      "subscriptions",
@@ -29989,7 +29990,6 @@
      "run_changes",
      "sample_shop",
      "shop_inputs",
-     "shop_keywords (6/9)",
      "shop_proposals",
      "shopee_analytics",
      "shopee_builder",
@@ -30010,12 +30010,11 @@
    },
    "tables": {
     "both": [
-     "action_cards (6/16)",
-     "ingest_raw_payloads",
-     "workflow_runs (6/18)"
+     "ingest_raw_payloads"
     ],
     "shared": [
      "action_card_approvals",
+     "action_cards (touched by Shopee and TikTok 6/16)",
      "ad_campaign_purposes",
      "agent_card_drafts",
      "agent_conversations",
@@ -30074,6 +30073,7 @@
      "product_channel_metrics_daily",
      "product_image_assets",
      "product_snapshots",
+     "production_write_audit (touched by Shopee 1/2)",
      "production_write_authorizations",
      "production_write_shops",
      "products",
@@ -30082,6 +30082,8 @@
      "recommendations",
      "run_baselines",
      "run_confirmations",
+     "run_measurement_finals (touched by Shopee 1/2)",
+     "run_write_values (touched by Shopee 1/2)",
      "sale_calendar",
      "settlements",
      "shop_channel_metrics_daily",
@@ -30093,9 +30095,11 @@
      "shop_members",
      "shop_metric_rankings",
      "shop_pseudonym_keys",
+     "shop_rules (touched by Shopee 5/10)",
      "shop_subscription_periods",
      "shopee_credentials",
      "shopee_opportunities",
+     "shops (touched by Shopee 1/6)",
      "silver.orders",
      "silver.returns",
      "stock_history",
@@ -30103,8 +30107,11 @@
      "tiktok_ads_links",
      "tool_executions",
      "trial_signups",
+     "users (touched by Shopee 1/6)",
      "webhook_raw_events",
      "workflow_outcome_records",
+     "workflow_run_events (touched by Shopee 1/6)",
+     "workflow_runs (touched by Shopee and TikTok 6/18)",
      "workflow_webhook_signals"
     ],
     "shopee": [
@@ -30132,12 +30139,9 @@
      "platform_product_flags",
      "platform_promotions",
      "product_metrics_daily",
-     "production_write_audit (1/2)",
      "run_lever_flows",
      "run_lever_photos",
-     "run_measurement_finals (1/2)",
      "run_revert_questions",
-     "run_write_values (1/2)",
      "shop_health_daily",
      "shop_keyword_seeds",
      "shop_metrics_daily",
@@ -30153,7 +30157,6 @@
      "shop_reco_plan_groups",
      "shop_reco_plans",
      "shop_rule_versions",
-     "shop_rules (5/10)",
      "shopee_connector_commands",
      "shopee_connector_state",
      "shopee_connector_token_state",
@@ -30164,11 +30167,8 @@
      "shopee_sku_tracking",
      "shopee_stock_alert_sends",
      "shopee_stock_alert_unsubscribes",
-     "shops (1/6)",
      "sku_metrics_daily",
-     "source_metrics_daily",
-     "users (1/6)",
-     "workflow_run_events (1/6)"
+     "source_metrics_daily"
     ],
     "tiktok": [
      "campaign_metrics_daily",
@@ -51666,7 +51666,8 @@
     "decision_reasons",
     "promotion_activities",
     "promotion_activity_products"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 75,
@@ -51694,7 +51695,8 @@
     "total": 75
    },
    "service": "agent",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 6,
@@ -51713,7 +51715,8 @@
     "total": 6
    },
    "service": "agent_runs",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 7,
@@ -51725,7 +51728,8 @@
     "total": 7
    },
    "service": "aggregates",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 37,
@@ -51750,7 +51754,8 @@
    "service": "analytics_agent",
    "tables": [
     "shop_proposals"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 10,
@@ -51764,7 +51769,8 @@
     "total": 10
    },
    "service": "analytics_backfill",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 2,
@@ -51778,7 +51784,8 @@
     "total": 2
    },
    "service": "analytics_kpi_cache",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 3,
@@ -51796,7 +51803,8 @@
     "business_invites",
     "business_members",
     "businesses"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 2,
@@ -51808,7 +51816,8 @@
     "total": 2
    },
    "service": "capabilities",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 1,
@@ -51823,7 +51832,8 @@
     "total": 1
    },
    "service": "card_change_verification",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 7,
@@ -51852,7 +51862,8 @@
     "run_lever_flows",
     "run_measurement_finals",
     "run_write_values"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 4,
@@ -51870,7 +51881,8 @@
    "tables": [
     "run_lever_flows",
     "run_write_values"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 8,
@@ -51886,7 +51898,8 @@
     "total": 8
    },
    "service": "cdp_batch",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 10,
@@ -51908,7 +51921,8 @@
     "total": 10
    },
    "service": "cdp_speed",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 1,
@@ -51920,7 +51934,8 @@
     "total": 1
    },
    "service": "change_strength",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 6,
@@ -51937,7 +51952,8 @@
    "tables": [
     "data_use_consents",
     "pooled_contributor_sets"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 12,
@@ -51959,7 +51975,8 @@
    "service": "content_analysis",
    "tables": [
     "content_analyses"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 17,
@@ -51987,7 +52004,8 @@
    "service": "content_cards",
    "tables": [
     "run_measurement_finals"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 2,
@@ -52003,7 +52021,8 @@
    "service": "decision_reasons",
    "tables": [
     "decision_reasons"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 3,
@@ -52024,7 +52043,8 @@
    "service": "demo_decisions",
    "tables": [
     "run_write_values"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 14,
@@ -52042,7 +52062,8 @@
    "tables": [
     "ingest_dedup_epochs",
     "processed_events"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 17,
@@ -52058,7 +52079,8 @@
    "service": "execution",
    "tables": [
     "run_write_values"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 11,
@@ -52077,7 +52099,8 @@
    "service": "exports",
    "tables": [
     "platform_item_snapshots"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 2,
@@ -52089,7 +52112,8 @@
     "total": 2
    },
    "service": "feedback",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 3,
@@ -52101,7 +52125,8 @@
     "total": 3
    },
    "service": "forecast",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 2,
@@ -52115,7 +52140,8 @@
     "total": 2
    },
    "service": "gold_kpi_cache",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 1,
@@ -52127,7 +52153,8 @@
     "total": 1
    },
    "service": "gold_kpi_envelope_contract",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 1,
@@ -52142,7 +52169,8 @@
     "total": 1
    },
    "service": "gold_kpi_envelope_serving",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 9,
@@ -52154,7 +52182,8 @@
     "total": 9
    },
    "service": "impact",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 37,
@@ -52208,6 +52237,10 @@
     "shopee_connector_token_state",
     "shops",
     "sku_metrics_daily"
+   ],
+   "touched_by": [
+    "shopee",
+    "tiktok"
    ]
   },
   {
@@ -52222,7 +52255,8 @@
     "total": 3
    },
    "service": "ingest_dispatch",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 9,
@@ -52250,7 +52284,8 @@
     "agent_conversations",
     "agent_messages",
     "agent_routing_decisions"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 5,
@@ -52262,7 +52297,8 @@
     "total": 5
    },
    "service": "kpi_cache",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 8,
@@ -52294,6 +52330,9 @@
     "run_measurement_finals",
     "run_revert_questions",
     "run_write_values"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52310,7 +52349,8 @@
    "service": "llm_gate",
    "tables": [
     "llm_call_log"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 1,
@@ -52322,7 +52362,8 @@
     "total": 1
    },
    "service": "market_stats",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 8,
@@ -52336,7 +52377,8 @@
     "total": 8
    },
    "service": "metrics",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 5,
@@ -52359,7 +52401,8 @@
    "tables": [
     "shop_diagnosis_reports",
     "shop_ingestion_state"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 9,
@@ -52375,7 +52418,8 @@
     "total": 9
    },
    "service": "operations",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 21,
@@ -52418,7 +52462,8 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 29,
@@ -52438,7 +52483,10 @@
     "total": 29
    },
    "service": "optimize_product",
-   "tables": []
+   "tables": [],
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "files": 4,
@@ -52456,7 +52504,8 @@
     "order_cost_fetches",
     "order_finance_transactions",
     "order_price_details"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 7,
@@ -52481,6 +52530,9 @@
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52502,7 +52554,8 @@
     "ingest_raw_payloads",
     "shop_ingestion_state",
     "shop_rules"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 10,
@@ -52527,7 +52580,8 @@
     "run_baselines",
     "run_lever_flows",
     "run_write_values"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 1,
@@ -52539,7 +52593,8 @@
     "total": 1
    },
    "service": "product_name",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 16,
@@ -52563,6 +52618,9 @@
     "product_metrics_daily",
     "shop_ingestion_state",
     "shop_rules"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52584,6 +52642,9 @@
     "run_lever_flows",
     "run_revert_questions",
     "run_write_values"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52601,7 +52662,8 @@
    "service": "sale_calendar_check",
    "tables": [
     "shop_metrics_daily"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 10,
@@ -52632,6 +52694,9 @@
     "platform_item_snapshots",
     "shop_keyword_seeds",
     "shop_proposals"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52646,7 +52711,8 @@
     "total": 10
    },
    "service": "scoring",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 13,
@@ -52661,7 +52727,8 @@
     "total": 13
    },
    "service": "shop_diagnosis",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   },
   {
    "files": 9,
@@ -52681,7 +52748,8 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 12,
@@ -52709,6 +52777,9 @@
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52719,7 +52790,7 @@
     "shopee_builder": 2
    },
    "module": "shopee",
-   "platform": "shopee",
+   "platform": "shared",
    "platform_files": {
     "tagged": 6,
     "total": 9
@@ -52729,6 +52800,9 @@
     "market_keyword_metrics",
     "platform_items",
     "shop_keyword_seeds"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52752,6 +52826,9 @@
     "shop_proposal_executions",
     "shop_proposal_results",
     "shop_proposals"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52772,7 +52849,8 @@
     "agent_messages",
     "content_analyses",
     "shop_rules"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 1,
@@ -52789,7 +52867,8 @@
    "service": "shop_team",
    "tables": [
     "business_members"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 44,
@@ -52824,6 +52903,9 @@
     "shop_metrics_daily",
     "source_metrics_daily",
     "stock_history"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52852,6 +52934,9 @@
     "platform_items",
     "platform_period_metrics",
     "shop_proposals"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52864,7 +52949,10 @@
     "total": 1
    },
    "service": "shopee_connect",
-   "tables": []
+   "tables": [],
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "files": 7,
@@ -52886,6 +52974,9 @@
     "kpi_targets",
     "lever_plans",
     "platform_daily_metrics"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52908,6 +52999,9 @@
     "kpi_targets",
     "lever_plans",
     "platform_daily_metrics"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52929,6 +53023,9 @@
     "order_lines",
     "order_settlements",
     "platform_item_snapshots"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52947,6 +53044,9 @@
    "service": "shopee_reco_learning_daily",
    "tables": [
     "ops_shop_settings"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -52964,7 +53064,10 @@
     "total": 1
    },
    "service": "shopee_reco_refresh",
-   "tables": []
+   "tables": [],
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "files": 71,
@@ -53024,6 +53127,9 @@
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -53050,6 +53156,9 @@
     "shop_rules",
     "shopee_sku_tracking",
     "stock_history"
+   ],
+   "touched_by": [
+    "shopee"
    ]
   },
   {
@@ -53064,7 +53173,8 @@
    "service": "subscriptions",
    "tables": [
     "shop_subscription_periods"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 19,
@@ -53086,6 +53196,9 @@
    "service": "tiktok",
    "tables": [
     "shops"
+   ],
+   "touched_by": [
+    "tiktok"
    ]
   },
   {
@@ -53110,6 +53223,9 @@
     "promotion_activities",
     "run_lever_flows",
     "run_measurement_finals"
+   ],
+   "touched_by": [
+    "tiktok"
    ]
   },
   {
@@ -53126,6 +53242,9 @@
    "service": "tiktok_sync_status",
    "tables": [
     "shop_ingestion_state"
+   ],
+   "touched_by": [
+    "tiktok"
    ]
   },
   {
@@ -53142,7 +53261,8 @@
    "service": "trial_signups",
    "tables": [
     "trial_signups"
-   ]
+   ],
+   "touched_by": []
   },
   {
    "files": 8,
@@ -53159,7 +53279,8 @@
     "total": 8
    },
    "service": "webhook",
-   "tables": []
+   "tables": [],
+   "touched_by": []
   }
  ],
  "stack": {
@@ -63291,7 +63412,8 @@
     "total": 0
    },
    "schema": "bronze",
-   "table": "ctor_performance_raw_payloads"
+   "table": "ctor_performance_raw_payloads",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/data_analytics.py",
@@ -63303,7 +63425,8 @@
     "total": 0
    },
    "schema": "bronze",
-   "table": "live_hours_raw_payloads"
+   "table": "live_hours_raw_payloads",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/data_analytics.py",
@@ -63315,7 +63438,8 @@
     "total": 0
    },
    "schema": "bronze",
-   "table": "order_raw_payloads"
+   "table": "order_raw_payloads",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/data_analytics.py",
@@ -63327,7 +63451,8 @@
     "total": 0
    },
    "schema": "bronze",
-   "table": "return_raw_payloads"
+   "table": "return_raw_payloads",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/data_analytics.py",
@@ -63339,7 +63464,8 @@
     "total": 2
    },
    "schema": "gold",
-   "table": "kpi_envelopes"
+   "table": "kpi_envelopes",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/data_analytics.py",
@@ -63351,7 +63477,8 @@
     "total": 3
    },
    "schema": "ops",
-   "table": "analytics_backfill_partitions"
+   "table": "analytics_backfill_partitions",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/recommendations_cards.py",
@@ -63363,19 +63490,24 @@
     "total": 1
    },
    "schema": "public",
-   "table": "action_card_approvals"
+   "table": "action_card_approvals",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/recommendations_cards.py",
    "model": "ActionCard",
    "module": "core",
-   "platform": "both",
+   "platform": "shared",
    "platform_files": {
     "tagged": 6,
     "total": 16
    },
    "schema": "public",
-   "table": "action_cards"
+   "table": "action_cards",
+   "touched_by": [
+    "shopee",
+    "tiktok"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_profit.py",
@@ -63387,7 +63519,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "ad_campaign_purposes"
+   "table": "ad_campaign_purposes",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_profit.py",
@@ -63399,7 +63532,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "ads_change_log"
+   "table": "ads_change_log",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/sku_keyword_daily.py",
@@ -63411,7 +63547,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "ads_keyword_metrics_daily"
+   "table": "ads_keyword_metrics_daily",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/sku_keyword_daily.py",
@@ -63423,7 +63562,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "ads_keyword_settings"
+   "table": "ads_keyword_settings",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_profit.py",
@@ -63435,7 +63577,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "affiliate_lines"
+   "table": "affiliate_lines",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/agent_chat.py",
@@ -63447,7 +63592,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "agent_card_drafts"
+   "table": "agent_card_drafts",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/agent_chat.py",
@@ -63459,7 +63605,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "agent_conversations"
+   "table": "agent_conversations",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/agent_chat.py",
@@ -63471,7 +63618,8 @@
     "total": 5
    },
    "schema": "public",
-   "table": "agent_messages"
+   "table": "agent_messages",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/agent_chat.py",
@@ -63483,7 +63631,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "agent_routing_decisions"
+   "table": "agent_routing_decisions",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/data_analytics.py",
@@ -63495,7 +63644,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "alert_configs"
+   "table": "alert_configs",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/data_analytics.py",
@@ -63507,7 +63657,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "alert_history"
+   "table": "alert_history",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/data_analytics.py",
@@ -63519,7 +63670,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "analytics_kpi_envelopes"
+   "table": "analytics_kpi_envelopes",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -63531,7 +63683,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "analytics_performance_intervals"
+   "table": "analytics_performance_intervals",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/businesses.py",
@@ -63543,7 +63696,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "business_invites"
+   "table": "business_invites",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/businesses.py",
@@ -63555,7 +63709,8 @@
     "total": 4
    },
    "schema": "public",
-   "table": "business_members"
+   "table": "business_members",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/businesses.py",
@@ -63567,7 +63722,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "businesses"
+   "table": "businesses",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_metrics.py",
@@ -63579,7 +63735,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "campaign_metrics_daily"
+   "table": "campaign_metrics_daily",
+   "touched_by": [
+    "tiktok"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -63591,7 +63750,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "campaigns"
+   "table": "campaigns",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/card_content_specs.py",
@@ -63603,7 +63763,10 @@
     "total": 3
    },
    "schema": "public",
-   "table": "card_content_specs"
+   "table": "card_content_specs",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/card_events.py",
@@ -63615,7 +63778,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "card_events"
+   "table": "card_events",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/card_groups.py",
@@ -63627,7 +63791,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "card_group_members"
+   "table": "card_group_members",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/card_groups.py",
@@ -63639,7 +63804,8 @@
     "total": 3
    },
    "schema": "public",
-   "table": "card_groups"
+   "table": "card_groups",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/content_analysis.py",
@@ -63651,7 +63817,8 @@
     "total": 9
    },
    "schema": "public",
-   "table": "content_analyses"
+   "table": "content_analyses",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -63663,7 +63830,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "creators"
+   "table": "creators",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/consent.py",
@@ -63675,7 +63843,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "data_use_consents"
+   "table": "data_use_consents",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/recommendations_cards.py",
@@ -63687,7 +63856,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "decision_emission_novelty_ledger"
+   "table": "decision_emission_novelty_ledger",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/decision_reasons.py",
@@ -63699,7 +63869,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "decision_reasons"
+   "table": "decision_reasons",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/recommendations_cards.py",
@@ -63711,7 +63882,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "demo_execution_records"
+   "table": "demo_execution_records",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/history.py",
@@ -63723,7 +63895,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "external_changes"
+   "table": "external_changes",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -63735,7 +63908,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "graph_edges"
+   "table": "graph_edges",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/data_analytics.py",
@@ -63747,7 +63921,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "impact_readings"
+   "table": "impact_readings",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/ingest.py",
@@ -63759,7 +63934,10 @@
     "total": 5
    },
    "schema": "public",
-   "table": "ingest_dataset_status"
+   "table": "ingest_dataset_status",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/services/etl/persistence/ingest/model.py",
@@ -63771,7 +63949,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "ingest_dedup_epochs"
+   "table": "ingest_dedup_epochs",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/ingest.py",
@@ -63783,7 +63962,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "ingest_pairing_codes"
+   "table": "ingest_pairing_codes",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/ingest.py",
@@ -63795,7 +63977,11 @@
     "total": 3
    },
    "schema": "public",
-   "table": "ingest_raw_payloads"
+   "table": "ingest_raw_payloads",
+   "touched_by": [
+    "shopee",
+    "tiktok"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/ingest.py",
@@ -63807,7 +63993,10 @@
     "total": 6
    },
    "schema": "public",
-   "table": "ingest_tokens"
+   "table": "ingest_tokens",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -63819,7 +64008,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "inventory_items"
+   "table": "inventory_items",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/kpi_contracts.py",
@@ -63831,7 +64021,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "kpi_adjustments"
+   "table": "kpi_adjustments",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/kpi_contracts.py",
@@ -63843,7 +64034,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "kpi_contracts"
+   "table": "kpi_contracts",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/kpi_contracts.py",
@@ -63855,7 +64049,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "kpi_exclusions"
+   "table": "kpi_exclusions",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/kpi_contracts.py",
@@ -63867,7 +64062,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "kpi_forecasts"
+   "table": "kpi_forecasts",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/kpi_contracts.py",
@@ -63879,7 +64075,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "kpi_targets"
+   "table": "kpi_targets",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/lever_flows.py",
@@ -63891,7 +64088,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "lever_calibrations"
+   "table": "lever_calibrations",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/kpi_contracts.py",
@@ -63903,7 +64103,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "lever_plans"
+   "table": "lever_plans",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -63915,7 +64116,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "livestreams"
+   "table": "livestreams",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/llm_call_log.py",
@@ -63927,7 +64129,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "llm_call_log"
+   "table": "llm_call_log",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/domains/market_forecast/models/market.py",
@@ -63939,7 +64142,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "market_keyword_metrics"
+   "table": "market_keyword_metrics",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/domains/market_forecast/models/market.py",
@@ -63951,7 +64155,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "market_keyword_snapshots"
+   "table": "market_keyword_snapshots",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/domains/market_forecast/models/market.py",
@@ -63963,7 +64170,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "market_listing_snapshots"
+   "table": "market_listing_snapshots",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/ops.py",
@@ -63975,7 +64185,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "ops_audit_log"
+   "table": "ops_audit_log",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/ops.py",
@@ -63987,7 +64198,10 @@
     "total": 6
    },
    "schema": "public",
-   "table": "ops_reviewer_accounts"
+   "table": "ops_reviewer_accounts",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/ops.py",
@@ -63999,7 +64213,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "ops_shop_daily_summary"
+   "table": "ops_shop_daily_summary",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/ops.py",
@@ -64011,7 +64226,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "ops_shop_invites"
+   "table": "ops_shop_invites",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/ops.py",
@@ -64023,7 +64239,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "ops_shop_settings"
+   "table": "ops_shop_settings",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/ops.py",
@@ -64035,7 +64252,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "ops_sim_scenarios"
+   "table": "ops_sim_scenarios",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/ops.py",
@@ -64047,7 +64265,8 @@
     "total": 3
    },
    "schema": "public",
-   "table": "ops_staff"
+   "table": "ops_staff",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/ops.py",
@@ -64059,7 +64278,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "ops_system_settings"
+   "table": "ops_system_settings",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/order_costs.py",
@@ -64071,7 +64291,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "order_cost_fetches"
+   "table": "order_cost_fetches",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/order_costs.py",
@@ -64083,7 +64304,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "order_finance_transactions"
+   "table": "order_finance_transactions",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -64095,7 +64317,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "order_items"
+   "table": "order_items",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_profit.py",
@@ -64107,7 +64330,10 @@
     "total": 8
    },
    "schema": "public",
-   "table": "order_lines"
+   "table": "order_lines",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/order_costs.py",
@@ -64119,7 +64345,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "order_price_details"
+   "table": "order_price_details",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_profit.py",
@@ -64131,7 +64358,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "order_settlements"
+   "table": "order_settlements",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/planned_changes.py",
@@ -64143,7 +64373,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "planned_change_imports"
+   "table": "planned_change_imports",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/planned_changes.py",
@@ -64155,7 +64388,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "planned_change_refs"
+   "table": "planned_change_refs",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/ingest.py",
@@ -64167,7 +64403,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "platform_daily_metrics"
+   "table": "platform_daily_metrics",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_profit.py",
@@ -64179,7 +64418,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "platform_fee_formulas"
+   "table": "platform_fee_formulas",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_profit.py",
@@ -64191,7 +64431,10 @@
     "total": 3
    },
    "schema": "public",
-   "table": "platform_item_snapshots"
+   "table": "platform_item_snapshots",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/platform_data.py",
@@ -64203,7 +64446,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "platform_items"
+   "table": "platform_items",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/platform_data.py",
@@ -64215,7 +64461,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "platform_period_metrics"
+   "table": "platform_period_metrics",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/platform_data.py",
@@ -64227,7 +64476,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "platform_product_flags"
+   "table": "platform_product_flags",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/platform_data.py",
@@ -64239,7 +64491,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "platform_promotions"
+   "table": "platform_promotions",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/consent.py",
@@ -64251,7 +64506,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "pooled_contributor_sets"
+   "table": "pooled_contributor_sets",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/services/etl/persistence/ingest/model.py",
@@ -64263,7 +64519,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "processed_events"
+   "table": "processed_events",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_metrics.py",
@@ -64275,7 +64532,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "product_channel_metrics_daily"
+   "table": "product_channel_metrics_daily",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_profit.py",
@@ -64287,7 +64545,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "product_image_assets"
+   "table": "product_image_assets",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_metrics.py",
@@ -64299,7 +64558,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "product_metrics_daily"
+   "table": "product_metrics_daily",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/history.py",
@@ -64311,19 +64573,23 @@
     "total": 1
    },
    "schema": "public",
-   "table": "product_snapshots"
+   "table": "product_snapshots",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/plans_execution.py",
    "model": "ProductionWriteAudit",
    "module": "core",
-   "platform": "shopee",
+   "platform": "shared",
    "platform_files": {
     "tagged": 1,
     "total": 2
    },
    "schema": "public",
-   "table": "production_write_audit"
+   "table": "production_write_audit",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/plans_execution.py",
@@ -64335,7 +64601,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "production_write_authorizations"
+   "table": "production_write_authorizations",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/plans_execution.py",
@@ -64347,7 +64614,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "production_write_shops"
+   "table": "production_write_shops",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -64359,7 +64627,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "products"
+   "table": "products",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/history.py",
@@ -64371,7 +64640,8 @@
     "total": 3
    },
    "schema": "public",
-   "table": "promotion_activities"
+   "table": "promotion_activities",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/history.py",
@@ -64383,7 +64653,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "promotion_activity_products"
+   "table": "promotion_activity_products",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/recommendations_cards.py",
@@ -64395,7 +64666,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "recommendations"
+   "table": "recommendations",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/history.py",
@@ -64407,7 +64679,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "run_baselines"
+   "table": "run_baselines",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/juli_agent.py",
@@ -64419,7 +64692,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "run_confirmations"
+   "table": "run_confirmations",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/lever_flows.py",
@@ -64431,7 +64705,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "run_lever_flows"
+   "table": "run_lever_flows",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/lever_flows.py",
@@ -64443,19 +64720,25 @@
     "total": 2
    },
    "schema": "public",
-   "table": "run_lever_photos"
+   "table": "run_lever_photos",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/lever_flows.py",
    "model": "RunMeasurementFinal",
    "module": "shopee",
-   "platform": "shopee",
+   "platform": "shared",
    "platform_files": {
     "tagged": 1,
     "total": 2
    },
    "schema": "public",
-   "table": "run_measurement_finals"
+   "table": "run_measurement_finals",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/run_changes.py",
@@ -64467,19 +64750,25 @@
     "total": 3
    },
    "schema": "public",
-   "table": "run_revert_questions"
+   "table": "run_revert_questions",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/run_changes.py",
    "model": "RunWriteValue",
    "module": "shopee",
-   "platform": "shopee",
+   "platform": "shared",
    "platform_files": {
     "tagged": 1,
     "total": 2
    },
    "schema": "public",
-   "table": "run_write_values"
+   "table": "run_write_values",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/sale_calendar.py",
@@ -64491,7 +64780,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "sale_calendar"
+   "table": "sale_calendar",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -64503,7 +64793,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "settlements"
+   "table": "settlements",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_metrics.py",
@@ -64515,7 +64806,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "shop_channel_metrics_daily"
+   "table": "shop_channel_metrics_daily",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shop_diagnosis.py",
@@ -64527,7 +64819,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shop_daily_products"
+   "table": "shop_daily_products",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shop_diagnosis.py",
@@ -64539,7 +64832,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shop_daily_streams"
+   "table": "shop_daily_streams",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shop_diagnosis.py",
@@ -64551,7 +64845,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "shop_diagnosis_reports"
+   "table": "shop_diagnosis_reports",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_metrics.py",
@@ -64563,7 +64858,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "shop_facts_status"
+   "table": "shop_facts_status",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_profit.py",
@@ -64575,7 +64871,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shop_health_daily"
+   "table": "shop_health_daily",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/ingestion.py",
@@ -64587,7 +64886,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shop_ingestion_state"
+   "table": "shop_ingestion_state",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shop_keywords.py",
@@ -64599,7 +64899,10 @@
     "total": 3
    },
    "schema": "public",
-   "table": "shop_keyword_seeds"
+   "table": "shop_keyword_seeds",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/platform_kernel.py",
@@ -64611,7 +64914,8 @@
     "total": 2
    },
    "schema": "public",
-   "table": "shop_members"
+   "table": "shop_members",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shop_diagnosis.py",
@@ -64623,7 +64927,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "shop_metric_rankings"
+   "table": "shop_metric_rankings",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_metrics.py",
@@ -64635,7 +64940,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "shop_metrics_daily"
+   "table": "shop_metrics_daily",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shop_proposals.py",
@@ -64647,7 +64955,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "shop_proposal_approvals"
+   "table": "shop_proposal_approvals",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shop_proposals.py",
@@ -64659,7 +64970,10 @@
     "total": 3
    },
    "schema": "public",
-   "table": "shop_proposal_code_counters"
+   "table": "shop_proposal_code_counters",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shop_proposals.py",
@@ -64671,7 +64985,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "shop_proposal_executions"
+   "table": "shop_proposal_executions",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shop_proposals.py",
@@ -64683,7 +65000,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shop_proposal_results"
+   "table": "shop_proposal_results",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shop_proposals.py",
@@ -64695,7 +65015,10 @@
     "total": 12
    },
    "schema": "public",
-   "table": "shop_proposals"
+   "table": "shop_proposals",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/pseudonym_keys.py",
@@ -64707,7 +65030,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "shop_pseudonym_keys"
+   "table": "shop_pseudonym_keys",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_plans.py",
@@ -64719,7 +65043,10 @@
     "total": 7
    },
    "schema": "public",
-   "table": "shop_reco_change_sets"
+   "table": "shop_reco_change_sets",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_plans.py",
@@ -64731,7 +65058,10 @@
     "total": 3
    },
    "schema": "public",
-   "table": "shop_reco_plan_cards"
+   "table": "shop_reco_plan_cards",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_plans.py",
@@ -64743,7 +65073,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "shop_reco_plan_counters"
+   "table": "shop_reco_plan_counters",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_plans.py",
@@ -64755,7 +65088,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shop_reco_plan_group_members"
+   "table": "shop_reco_plan_group_members",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_plans.py",
@@ -64767,7 +65103,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "shop_reco_plan_groups"
+   "table": "shop_reco_plan_groups",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_plans.py",
@@ -64779,7 +65118,10 @@
     "total": 5
    },
    "schema": "public",
-   "table": "shop_reco_plans"
+   "table": "shop_reco_plans",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/run_changes.py",
@@ -64791,19 +65133,25 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shop_rule_versions"
+   "table": "shop_rule_versions",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/run_changes.py",
    "model": "ShopRule",
    "module": "shopee",
-   "platform": "shopee",
+   "platform": "shared",
    "platform_files": {
     "tagged": 5,
     "total": 10
    },
    "schema": "public",
-   "table": "shop_rules"
+   "table": "shop_rules",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/subscriptions.py",
@@ -64815,7 +65163,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shop_subscription_periods"
+   "table": "shop_subscription_periods",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_connector.py",
@@ -64827,7 +65176,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shopee_connector_commands"
+   "table": "shopee_connector_commands",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_connector.py",
@@ -64839,7 +65191,10 @@
     "total": 7
    },
    "schema": "public",
-   "table": "shopee_connector_state"
+   "table": "shopee_connector_state",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_connector.py",
@@ -64851,7 +65206,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shopee_connector_token_state"
+   "table": "shopee_connector_token_state",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_credentials.py",
@@ -64863,7 +65221,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "shopee_credentials"
+   "table": "shopee_credentials",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_fill.py",
@@ -64875,7 +65234,10 @@
     "total": 8
    },
    "schema": "public",
-   "table": "shopee_fill_jobs"
+   "table": "shopee_fill_jobs",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_opportunities.py",
@@ -64887,7 +65249,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "shopee_opportunities"
+   "table": "shopee_opportunities",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/shopee_metrics.py",
@@ -64899,7 +65262,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shopee_plan_base_snapshots"
+   "table": "shopee_plan_base_snapshots",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_recommendations.py",
@@ -64911,7 +65277,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shopee_reco_calibrations"
+   "table": "shopee_reco_calibrations",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_recommendations.py",
@@ -64923,7 +65292,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shopee_sim_prior_runs"
+   "table": "shopee_sim_prior_runs",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
@@ -64935,7 +65307,10 @@
     "total": 4
    },
    "schema": "public",
-   "table": "shopee_sku_tracking"
+   "table": "shopee_sku_tracking",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
@@ -64947,7 +65322,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shopee_stock_alert_sends"
+   "table": "shopee_stock_alert_sends",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
@@ -64959,19 +65337,25 @@
     "total": 1
    },
    "schema": "public",
-   "table": "shopee_stock_alert_unsubscribes"
+   "table": "shopee_stock_alert_unsubscribes",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/platform_kernel.py",
    "model": "Shop",
    "module": "core",
-   "platform": "shopee",
+   "platform": "shared",
    "platform_files": {
     "tagged": 1,
     "total": 6
    },
    "schema": "public",
-   "table": "shops"
+   "table": "shops",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/sku_keyword_daily.py",
@@ -64983,7 +65367,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "sku_metrics_daily"
+   "table": "sku_metrics_daily",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_metrics.py",
@@ -64995,7 +65382,10 @@
     "total": 3
    },
    "schema": "public",
-   "table": "source_metrics_daily"
+   "table": "source_metrics_daily",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
@@ -65007,7 +65397,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "stock_history"
+   "table": "stock_history",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/tiktok_business.py",
@@ -65019,7 +65410,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "tiktok_ads_campaigns"
+   "table": "tiktok_ads_campaigns",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/tiktok_business.py",
@@ -65031,7 +65423,8 @@
     "total": 0
    },
    "schema": "public",
-   "table": "tiktok_ads_links"
+   "table": "tiktok_ads_links",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/tiktok_business.py",
@@ -65043,7 +65436,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "tiktok_business_grants"
+   "table": "tiktok_business_grants",
+   "touched_by": [
+    "tiktok"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -65055,7 +65451,10 @@
     "total": 1
    },
    "schema": "public",
-   "table": "tiktok_credentials"
+   "table": "tiktok_credentials",
+   "touched_by": [
+    "tiktok"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -65067,7 +65466,10 @@
     "total": 2
    },
    "schema": "public",
-   "table": "tiktok_sync_state"
+   "table": "tiktok_sync_state",
+   "touched_by": [
+    "tiktok"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/juli_agent.py",
@@ -65079,7 +65481,8 @@
     "total": 4
    },
    "schema": "public",
-   "table": "tool_executions"
+   "table": "tool_executions",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/trial_signups.py",
@@ -65091,19 +65494,23 @@
     "total": 2
    },
    "schema": "public",
-   "table": "trial_signups"
+   "table": "trial_signups",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/platform_kernel.py",
    "model": "User",
    "module": "core",
-   "platform": "shopee",
+   "platform": "shared",
    "platform_files": {
     "tagged": 1,
     "total": 6
    },
    "schema": "public",
-   "table": "users"
+   "table": "users",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -65115,7 +65522,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "webhook_raw_events"
+   "table": "webhook_raw_events",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/juli_agent.py",
@@ -65127,31 +65535,39 @@
     "total": 0
    },
    "schema": "public",
-   "table": "workflow_outcome_records"
+   "table": "workflow_outcome_records",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/juli_agent.py",
    "model": "WorkflowRunEvent",
    "module": "core",
-   "platform": "shopee",
+   "platform": "shared",
    "platform_files": {
     "tagged": 1,
     "total": 6
    },
    "schema": "public",
-   "table": "workflow_run_events"
+   "table": "workflow_run_events",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/juli_agent.py",
    "model": "WorkflowRun",
    "module": "core",
-   "platform": "both",
+   "platform": "shared",
    "platform_files": {
     "tagged": 6,
     "total": 18
    },
    "schema": "public",
-   "table": "workflow_runs"
+   "table": "workflow_runs",
+   "touched_by": [
+    "shopee",
+    "tiktok"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -65163,7 +65579,8 @@
     "total": 1
    },
    "schema": "public",
-   "table": "workflow_webhook_signals"
+   "table": "workflow_webhook_signals",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -65175,7 +65592,8 @@
     "total": 2
    },
    "schema": "silver",
-   "table": "orders"
+   "table": "orders",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -65187,7 +65605,8 @@
     "total": 0
    },
    "schema": "silver",
-   "table": "returns"
+   "table": "returns",
+   "touched_by": []
   }
  ],
  "target_diff": {

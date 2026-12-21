@@ -358,7 +358,8 @@ def render_platform(data: dict) -> str:
         '<p class="note">A tag is read from the <code>platform</code> key of a module in '
         "<code>architecture.toml</code> (or <code>target.toml</code>) or from an adapter glob, "
         "never from a file or table name. A service or table takes the tag of the files that "
-        "define or write it; a count such as (1/40) means 1 of its 40 files is tagged. A route, "
+        "define or write it; a platform needs every one of those files tagged. One with some "
+        'untagged files is shared and reads "touched by Shopee 1/6" (1 of its 6 files). A route, '
         "task or beat entry takes the tag of its file. Anything untagged is shared.</p>"
         "<h3>Current</h3>"
         f'<div class="tw"><table>{head.format(first="Kind")}<tbody>{"".join(rows)}</tbody>'
