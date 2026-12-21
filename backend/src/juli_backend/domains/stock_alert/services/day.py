@@ -152,20 +152,12 @@ async def mark_ready(
 
 async def ready_today(session: AsyncSession, shop_id: uuid.UUID, day: date) -> bool:
     """True when the chain marked this shop's GMT+7 day ``day`` computed."""
-    from juli_backend.core.ops_access import ops_role
-    from juli_backend.models.ops import OpsAuditLog
+    from juli_backend.services.ops import audit
 
     since = datetime.combine(day, datetime.min.time()) - _VN
-    async with ops_role(session):
-        found = await session.scalar(
-            select(OpsAuditLog.id).where(
-                OpsAuditLog.action == READY_ACTION,
-                OpsAuditLog.shop_id == shop_id,
-                OpsAuditLog.at >= since,
-                OpsAuditLog.at < since + timedelta(days=1),
-            )
-        )
-    return found is not None
+    return await audit.entry_exists(
+        session, READY_ACTION, shop_id, since, since + timedelta(days=1)
+    )
 
 
 __all__ = ["DayAlert", "READY_ACTION", "compute_day", "day_of", "mark_ready", "ready_today"]

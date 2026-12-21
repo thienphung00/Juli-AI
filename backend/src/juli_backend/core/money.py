@@ -22,6 +22,7 @@ from typing import Any
 ZERO = Decimal(0)
 ONE = Decimal(1)
 DISCOUNT_STEP = Decimal(1000)
+_SIX_PLACES = Decimal("0.000001")
 
 
 def to_dong(value: Decimal) -> Decimal:
@@ -54,6 +55,16 @@ def rate_div(numerator: Decimal | None, denominator: Decimal | None) -> Decimal 
 def opt_decimal(value: Any) -> Decimal | None:
     """A stored or JSON number as ``Decimal`` (through ``str``); None stays None."""
     return None if value is None else Decimal(str(value))
+
+
+def opt_decimal_6dp(value: Any) -> Decimal | None:
+    """A float-ish number as ``Decimal`` at 6 places (through ``repr(float)``); None stays None."""
+    return None if value is None else Decimal(repr(float(value))).quantize(_SIX_PLACES)
+
+
+def opt_float(value: Decimal | None) -> float | None:
+    """A ``Decimal`` as ``float`` for JSON-ready output; None stays None."""
+    return None if value is None else float(value)
 
 
 def dec_or_zero(value: Any) -> Decimal:

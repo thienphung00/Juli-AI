@@ -47,7 +47,7 @@ Rules:
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
@@ -484,18 +484,48 @@ def cost_for_line(
     return by_key.get(line.sku)
 
 
+def line_is_real(
+    line: OrderLine, unknown: Mapping[str, SkuCost], real_keys: Container[str]
+) -> bool:
+    """The line's giá vốn is real: its key's is, and the line is not a pack-unknown line held at
+    the key's assumed own cost (``unknown``)."""
+    if line.pack_unknown and line.sku in unknown:
+        return False
+    return line.sku in real_keys
+
+
+def line_cost(
+    line: OrderLine,
+    by_key: Mapping[str, SkuCost],
+    unknown: Mapping[str, SkuCost],
+    real_keys: Container[str],
+) -> SkuCost | None:
+    """The ONE per-line cost rule (dashboard ``engine._line_cost`` and the recommender's
+    ``LineCosts``): the G3 line cost (``cost_for_line``), and a 0-price line (add-on, gift) whose
+    giá vốn is only ASSUMED (1/3 of a list price) costs 0: the assumption is a share of a price
+    the line does not have. An imported cost applies to it unchanged."""
+    cost = cost_for_line(line, by_key, unknown)
+    if cost is not None and line.original_price <= 0 and not line_is_real(line, unknown, real_keys):
+        return replace(cost, cogs=ZERO)
+    return cost
+
+
 class LineCosts(dict[str, SkuCost]):
-    """Costs by key plus the pack-unknown lines' own assumed cost, so ``profit_lines`` costs a
-    line exactly as the view does (``cost_for_line``)."""
+    """Costs by key plus the pack-unknown lines' own assumed cost and the keys whose cost is
+    real, so ``profit_lines`` costs a line exactly as the view does (``line_cost``)."""
 
     def __init__(
-        self, by_key: Mapping[str, SkuCost], unknown: Mapping[str, SkuCost] | None = None
+        self,
+        by_key: Mapping[str, SkuCost],
+        unknown: Mapping[str, SkuCost] | None = None,
+        real_keys: Container[str] = (),
     ) -> None:
         super().__init__(by_key)
         self.unknown: dict[str, SkuCost] = dict(unknown or {})
+        self.real_keys: Container[str] = real_keys
 
     def for_line(self, line: OrderLine) -> SkuCost | None:
-        return cost_for_line(line, self, self.unknown)
+        return line_cost(line, self, self.unknown, self.real_keys)
 
 
 def profit_lines(

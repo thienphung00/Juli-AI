@@ -22,7 +22,7 @@ The synthetic Shopee sample shop ("Dữ liệu mẫu", P100 Session 2) shared by
 - `generator` (moved from `scripts/`, b5) — `generate(end_date)` → `SampleShop`: the 30 days of
   Connector-shaped posts, pure and deterministic.
 - `loader` (b5) — `load(factory, sample, shop_id=, now=, replace=)`: ensure the shop (the safety
-  rules: `check_target`, `SampleShopRefused`), replace its generated data, write costs, ingest
+  rules: `check_target`, `SampleShopRefused`), replace its generated data, write costs and the `pack_count` rows (`SampleShop.pack_counts`: 1 for each variation whose name states no pack while a sibling's does, D488; the cost-editor path) , ingest
   through `services.ingest`, `materialize.backfill_shop`, `decisions.run`. The CLI
   (`python -m scripts.sample_shop`) and the job call it.
 - `reset` (moved, b5) — `GENERATED_TABLES` / `REVIEWER_TABLES` / `SEED_TABLES` / `KEEP_TABLES`,
