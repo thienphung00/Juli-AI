@@ -1,6 +1,6 @@
 """``ads.get_product_campaign_daily_performance`` -> the gateway's ``ads_campaign_daily`` rows
 (spec v3 §6.3 ads row, §6.5; brief §7 D1: through the gateway's Shopee ads dataset, into
-``platform_daily_metrics`` stream ``ads``, never ``campaign_metrics_daily``).
+``platform_daily_metrics`` stream ``ads``, never the campaign-level metrics table).
 
 One row per CPC product campaign per finished Vietnam day, under the row model's own field names
 (the Connector's row of the same campaign and day, keyed by the same Shopee campaign id):
