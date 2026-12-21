@@ -33,6 +33,13 @@ from juli_backend.ingest.adapters.shopee_api.ads import (
     api_date,
     map_campaign_days,
 )
+from juli_backend.ingest.adapters.shopee_api.affiliate import (
+    SHOP_PERFORMANCE_PARAMS,
+    affiliate_days,
+    map_shop_day,
+    parse_report_date,
+    request_date,
+)
 from juli_backend.ingest.adapters.shopee_api.fields import records, response_of
 from juli_backend.ingest.adapters.shopee_api.income import map_order_income
 from juli_backend.ingest.adapters.shopee_api.orders import map_order_lines
@@ -40,6 +47,8 @@ from juli_backend.ingest.adapters.shopee_api.products import map_catalog
 from juli_backend.ingest.adapters.shopee_api.promotions import map_programmes, map_vouchers
 from juli_backend.ingest.adapters.shopee_api.returns import map_returns
 from juli_backend.ingest.adapters.shopee_api.windows import (
+    OVERLAP,
+    VN,
     Window,
     as_utc,
     finished_ads_days,
@@ -89,6 +98,7 @@ JOB_DATASETS: dict[str, tuple[str, ...]] = {
     "promotions": ("promotions", "voucher_settings"),
     "returns": ("order_returns",),
     "ads": ("ads_campaign_daily",),
+    "affiliate": ("affiliate_shop_period",),
 }
 
 
@@ -112,6 +122,8 @@ class Post:
     #: a daily dataset's days (first, last); None = a snapshot of today (granularity period)
     days: tuple[date, date] | None = None
     order_type: str | None = None
+    #: the body's granularity when ``days`` is set (a per-day period dataset posts "period")
+    granularity: str = "day"
 
 
 @dataclass(frozen=True)
@@ -395,6 +407,40 @@ async def _ads(calls: _Calls, window: Window, ref: RefFn | None, now: datetime) 
     )
 
 
+def _last_post_day(window: Window) -> date | None:
+    """The Vietnam day of the dataset's last API post (``update_window`` starts there minus
+    :data:`OVERLAP`); ``None`` on the first pull."""
+    if window.first:
+        return None
+    return (datetime.fromtimestamp(window.start, UTC) + OVERLAP).astimezone(VN).date()
+
+
+async def _affiliate(calls: _Calls, window: Window, ref: RefFn | None, now: datetime) -> _Read:
+    answer = response_of(await calls.get(ep.AMS_DATA_UPDATE_TIME, {"marker_type": "AmsMarker"}))
+    latest = parse_report_date((answer or {}).get("last_report_date"))
+    if latest is None:
+        return _Read()
+    read = _Read(left_out={"shifted_days": 0})
+    for day in affiliate_days(_last_post_day(window), latest):
+        if not calls.left:
+            break
+        ymd = request_date(day)
+        performance = await calls.get(
+            ep.AMS_SHOP_PERFORMANCE,
+            {**SHOP_PERFORMANCE_PARAMS, "start_date": ymd, "end_date": ymd},
+        )
+        row = map_shop_day(response_of(performance), day)
+        if row is None:
+            read.left_out["shifted_days"] += 1
+            continue
+        read.posts.append(
+            Post("affiliate_shop_period", [row], days=(day, day), granularity="period")
+        )
+    if not read.left_out["shifted_days"]:
+        read.left_out = {}
+    return read
+
+
 JOBS: dict[str, JobFn] = {
     "orders": _orders,
     "income": _income,
@@ -402,6 +448,7 @@ JOBS: dict[str, JobFn] = {
     "promotions": _promotions,
     "returns": _returns,
     "ads": _ads,
+    "affiliate": _affiliate,
 }
 #: the jobs whose rows carry an order (they need the shop's order-ref key)
 _NEEDS_ORDER_REF = frozenset({"orders", "income", "returns"})
@@ -436,7 +483,11 @@ def _body(post: Post, rows: list[dict[str, Any]], now: datetime) -> IngestBody:
         period = {"start": today.isoformat(), "end": today.isoformat(), "granularity": "period"}
     else:
         first, last = post.days
-        period = {"start": first.isoformat(), "end": last.isoformat(), "granularity": "day"}
+        period = {
+            "start": first.isoformat(),
+            "end": last.isoformat(),
+            "granularity": post.granularity,
+        }
     return IngestBody.model_validate(
         {
             "source": SOURCE_API,

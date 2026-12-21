@@ -5,7 +5,9 @@ One task per job, queue ``credentials`` (already in the worker's ``-Q``):
 - ``juli_backend.shopee_orders_pull``, ``juli_backend.shopee_income_pull``,
   ``juli_backend.shopee_products_pull``, ``juli_backend.shopee_promotions_pull``,
   ``juli_backend.shopee_returns_pull`` (app ``erp``); ``juli_backend.shopee_ads_pull`` (app
-  ``ads``, SAPI-R2).
+  ``ads``, SAPI-R2); ``juli_backend.shopee_affiliate_pull`` (app ``ams``, SAPI-R2 Q209: shop
+  totals only; an ``ams`` grant still pending the AMS terms is skipped). The affiliate task has
+  no beat until a saved API-vs-Connector shop-total comparison exists (owner, Q209; SAPI-V1).
 
 A cycle enumerates the ACTIVE grants (``list_active_grants``, SECURITY DEFINER, no token) of the
 job's app, commits, then for each shop under its own scope opens the C1 client and runs the
@@ -40,6 +42,9 @@ logger = logging.getLogger(__name__)
 TASK_NAMES: dict[str, str] = {job: f"juli_backend.shopee_{job}_pull" for job in shopee_api.JOBS}
 STATE_NO_CLIENT = "no_client"
 STATE_FAILED = "failed"
+STATE_TERMS_PENDING = "terms_pending"
+#: the app whose calls need the seller's acceptance of the AMS terms first
+TERMS_APP = "ams"
 
 GrantsFn = Callable[[AsyncSession], Awaitable[list[refresh.ActiveGrant]]]
 OpenerFn = Callable[..., Awaitable[Any]]
@@ -72,6 +77,9 @@ async def run_shopee_api_pull_cycle(
     await session.commit()
     states: Counter[str] = Counter()
     for grant in due:
+        if app == TERMS_APP and grant.terms_pending:
+            states[STATE_TERMS_PENDING] += 1
+            continue
         async with with_shop_scope(session, grant.shop_id):
             try:
                 client = await opener(session, grant.shop_id, app, grant.environment)
@@ -135,3 +143,8 @@ def shopee_returns_pull() -> None:
 @celery_app.task(name=TASK_NAMES["ads"])
 def shopee_ads_pull() -> None:
     asyncio.run(_pull_async("ads"))
+
+
+@celery_app.task(name=TASK_NAMES["affiliate"])
+def shopee_affiliate_pull() -> None:
+    asyncio.run(_pull_async("affiliate"))

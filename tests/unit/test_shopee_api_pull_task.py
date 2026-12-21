@@ -113,6 +113,41 @@ async def test_a_shop_with_no_client_is_skipped_and_a_failure_never_stops_the_ne
     assert session.rollbacks == 1
 
 
+async def test_a_grant_still_pending_the_ams_terms_is_never_pulled_for_affiliate(no_scope):
+    """Q209: an ``ams`` grant whose seller has not accepted the AMS terms is skipped."""
+    pending = ActiveGrant(**{**_grant("ams").__dict__, "terms_pending": True})
+    ready = _grant("ams")
+    opened: list[uuid.UUID] = []
+
+    async def opener(_session, shop_id, app, environment):
+        assert app == "ams"
+        opened.append(shop_id)
+        return object()
+
+    async def pull(_session, shop_id, job, *, client, now):
+        return PullOutcome(shop_id, job, "ok")
+
+    summary = await task.run_shopee_api_pull_cycle(
+        _Session(),
+        "affiliate",
+        now=NOW,
+        grants=lambda _s: _async([pending, ready]),
+        opener=opener,
+        pull_fn=pull,
+    )
+    assert opened == [ready.shop_id]
+    assert summary.by_state == {"terms_pending": 1, "ok": 1}
+
+
+def test_the_affiliate_pull_has_no_beat_until_the_source_comparison_exists():
+    """Owner condition on Q209: the API becomes the affiliate source only after a saved
+    API-vs-Connector shop-total comparison on one shop (SAPI-V1, after Go Live). Until then the
+    task is registered (routable, runnable by hand) but nothing schedules it."""
+    scheduled = {entry["task"] for entry in celery_module.celery_app.conf.beat_schedule.values()}
+    assert task.TASK_NAMES["affiliate"] == "juli_backend.shopee_affiliate_pull"
+    assert task.TASK_NAMES["affiliate"] not in scheduled
+
+
 async def test_an_unknown_job_is_refused_before_any_read():
     with pytest.raises(KeyError):
         await task.run_shopee_api_pull_cycle(_Session(), "flash_sale", now=NOW)

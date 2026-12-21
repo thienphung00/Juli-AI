@@ -19,6 +19,9 @@ VOUCHER_LIST = "/api/v2/voucher/get_voucher_list"
 RETURN_LIST = "/api/v2/returns/get_return_list"
 ADS_CAMPAIGN_ID_LIST = "/api/v2/ads/get_product_level_campaign_id_list"
 ADS_CAMPAIGN_DAILY = "/api/v2/ads/get_product_campaign_daily_performance"
+#: SAPI-R2 affiliate (Q209 owner A): the shop totals only
+AMS_DATA_UPDATE_TIME = "/api/v2/ams/get_performance_data_update_time"
+AMS_SHOP_PERFORMANCE = "/api/v2/ams/get_shop_performance"
 
 #: pull job -> (the Juli Shopee app that owns its modules, the endpoints it reads)
 JOB_ENDPOINTS: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -28,6 +31,7 @@ JOB_ENDPOINTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "promotions": ("erp", (DISCOUNT_LIST, ADD_ON_DEAL_LIST, VOUCHER_LIST)),
     "returns": ("erp", (RETURN_LIST,)),
     "ads": ("ads", (ADS_CAMPAIGN_ID_LIST, ADS_CAMPAIGN_DAILY)),
+    "affiliate": ("ams", (AMS_DATA_UPDATE_TIME, AMS_SHOP_PERFORMANCE)),
 }
 
 
