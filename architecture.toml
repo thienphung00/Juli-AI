@@ -54,7 +54,7 @@ paths = [
   "backend/src/juli_backend/repositories/{__init__,_base,commerce,consent,decisions,identity,graph,pseudonym_keys,production_write,repos,workflow}.py",
   "backend/src/juli_backend/repositories/MODULE.md",
   "backend/src/juli_backend/services/{businesses,consent,privacy,subscriptions,ops,seeds,llm_gate,onboarding,capabilities,feedback,operations,shop_team,trial_signups}/**",
-  "backend/src/juli_backend/services/{shop_team,trial_signups}.py",
+  "backend/src/juli_backend/services/{shop_connect_access,shop_team,trial_signups}.py",
   "backend/{constraints.txt,pyproject.toml,README.md}",
   "alembic.ini",
   "requirements.txt",
