@@ -270,19 +270,6 @@ async def ops_connector_problems(
     return {"data": data, "orders_unread_hours": unread}
 
 
-@router.get("/shops/{shop_id}/soft-drift")
-async def ops_soft_drift(
-    shop_id: uuid.UUID,
-    ctx: OpsContext = Depends(viewer),
-    session: AsyncSession = Depends(get_session),
-) -> dict[str, Any]:
-    """Soft-drift RATE per dataset (soft drifts / ``api_read_count`` reads), not the raw count."""
-    await _shop(session, shop_id)
-    data = await ingest_service.status.soft_drift_rates(session, shop_id)
-    await session.commit()
-    return {"data": data}
-
-
 @router.delete("/shops/{shop_id}/ingest-tokens/{token_id}", status_code=204)
 async def ops_revoke_ingest_token(
     shop_id: uuid.UUID,

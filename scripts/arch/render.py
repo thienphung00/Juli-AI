@@ -288,6 +288,166 @@ def render_levels(data: dict) -> str:
     return "".join(out)
 
 
+def _names(items: list[str]) -> str:
+    return "".join(_tag(i) for i in items) or '<span class="note">none</span>'
+
+
+PLATFORM_KINDS = (
+    ("modules", "Modules"),
+    ("services", "Services"),
+    ("tables", "Tables"),
+    ("tasks", "Tasks"),
+    ("beat", "Beat entries"),
+    ("routes", "Routes"),
+)
+
+
+def _cell(names: list[str], label: str = "") -> str:
+    """One column cell: the count, the names collapsed (an empty cell says none)."""
+    if not names:
+        return '<span class="note">0</span>'
+    body = "".join(_tag(n, "m") for n in names)
+    return f"<details><summary>{len(names)}{label}</summary><p>{body}</p></details>"
+
+
+def render_platform(data: dict) -> str:
+    """Platform lens (D552): current and target in Shopee | shared and both | TikTok columns.
+
+    "" when the JSON has no platform view. Tags come from architecture.toml and target.toml only.
+    """
+    pv = data.get("platform_view")
+    if not pv:
+        return ""
+    head = (
+        "<thead><tr><th>{first}</th><th>Shopee</th><th>Shared and both</th>"
+        "<th>TikTok</th></tr></thead>"
+    )
+    cur = pv["current"]
+    rows = []
+    for key, label in PLATFORM_KINDS:
+        k = cur[key]
+        mid = _cell(
+            sorted(k["both"] + k["shared"]), f" ({len(k['both'])} both)" if k["both"] else ""
+        )
+        rows.append(
+            f"<tr><td>{label}</td><td>{_cell(k['shopee'])}</td><td>{mid}</td>"
+            f"<td>{_cell(k['tiktok'])}</td></tr>"
+        )
+    tg: dict[str, list[dict]] = {p: [] for p in ("shopee", "tiktok", "both", "shared")}
+    for m in pv["target"]:
+        tg[m["platform"]].append(m)
+
+    def tcell(items: list[dict], spec: bool) -> str:
+        if not items:
+            return '<span class="note">0</span>'
+        if not spec:
+            return _cell([i["module"] for i in items])
+        return "".join(
+            f"<div><code>{escape(i['module'])}</code> "
+            f'<span class="note">{escape(i["spec"])}</span></div>'
+            for i in items
+        )
+
+    mid_items = sorted(tg["both"] + tg["shared"], key=lambda i: i["module"])
+    trow = (
+        f"<tr><td>Target modules, adapters, executors</td><td>{tcell(tg['shopee'], True)}</td>"
+        f"<td>{tcell(mid_items, False)}</td><td>{tcell(tg['tiktok'], True)}</td></tr>"
+    )
+    return (
+        '<h2 id="platform">Platform lens: Shopee and TikTok</h2>'
+        '<p class="note">A tag is read from the <code>platform</code> key of a module in '
+        "<code>architecture.toml</code> (or <code>target.toml</code>) or from an adapter glob, "
+        "never from a file or table name. A service or table takes the tag of the files that "
+        "define or write it; a platform needs every one of those files tagged. One with some "
+        'untagged files is shared and reads "touched by Shopee 1/6" (1 of its 6 files). A route, '
+        "task or beat entry takes the tag of its file. Anything untagged is shared.</p>"
+        "<h3>Current</h3>"
+        f'<div class="tw"><table>{head.format(first="Kind")}<tbody>{"".join(rows)}</tbody>'
+        "</table></div><h3>Target (spec v7 s6.5 Platforms)</h3>"
+        f'<div class="tw"><table>{head.format(first="Kind")}<tbody>{trow}</tbody></table></div>'
+    )
+
+
+def render_target_diff(data: dict) -> str:
+    """Target vs current (ETL-V5): counts and the four lists; "" without a target snapshot."""
+    td = data.get("target_diff") or {}
+    if not td.get("present"):
+        return ""
+    c = td["counts"]
+    out = [
+        '<h2 id="target-diff">Target vs current</h2>',
+        '<p class="note">The target is <code>design/architecture/target.toml</code>, '
+        "changed only by an approved spec. A current module meets it through the module map, "
+        "a table by name. "
+        "Missing: in the target, not in the code. Extra: in the code, not in the target (modules, "
+        "tables no target writer owns, tables the target retires that still exist). Wrong level: a "
+        "module whose level is none of the levels of its target modules. Extra writers: tables "
+        "whose write sites sit in more than one package (or in a module the map does not send to "
+        "the writer).</p>",
+        '<div class="figs">'
+        f'<div><b id="td-missing-count">{c["missing"]}</b><span>missing</span></div>'
+        f'<div><b id="td-extra-count">{c["extra"]}</b><span>extra</span></div>'
+        f'<div><b id="td-wrong-level-count">{c["wrong_level"]}</b><span>wrong level</span></div>'
+        f'<div><b id="td-extra-writers-count">{c["extra_writers"]}</b><span>tables with extra '
+        "writers</span></div>"
+        f'<div><b id="td-pending-count">{c["pending"]}</b><span>pending (not diffed)</span></div>'
+        "</div>",
+        f"<h3>Missing ({c['missing']})</h3>",
+        f"<p>Modules: {_names(td['missing']['modules'])}</p>",
+        f"<p>Tables: {_names(td['missing']['tables'])}</p>",
+        f"<h3>Extra ({c['extra']}, of which {td['unclassified_tables']} tables are not yet "
+        "classified, below)</h3>",
+        f"<p>Modules: {_names(td['extra']['modules'])}</p>",
+        f"<p>Tables retired by the target that still exist: "
+        f"{_names(td['extra']['retired_still_exist'])}</p>",
+        f"<h3>Wrong level ({c['wrong_level']})</h3>",
+    ]
+    if td["wrong_level"]:
+        out.append(
+            '<div class="tw"><table><thead><tr><th>Module</th><th>Level now</th>'
+            "<th>Target modules and levels</th></tr></thead><tbody>"
+        )
+        for w in td["wrong_level"]:
+            tl = "".join(_tag(f"{k} {v}") for k, v in sorted(w["target_levels"].items()))
+            out.append(
+                f"<tr><td>{escape(w['module'])}</td><td>{escape(str(w['level']))}</td>"
+                f"<td>{tl}</td></tr>"
+            )
+        out.append("</tbody></table></div>")
+    else:
+        out.append('<p class="note">none</p>')
+    out.append(f"<h3>Extra writers ({c['extra_writers']} tables)</h3>")
+    if td["extra_writers"]:
+        out.append(
+            '<div class="tw"><table><thead><tr><th>Table</th><th>Target writer</th>'
+            "<th>Writer packages (module): write-site files</th></tr></thead><tbody>"
+        )
+        for e in td["extra_writers"]:
+            ex = "".join(
+                f"<div><b>{escape(x['package'])}</b> ({escape(x['module'])}): "
+                + ", ".join(
+                    f"<code>{escape(f.split('juli_backend/')[-1])}</code>" for f in x["files"]
+                )
+                + "</div>"
+                for x in e["packages"]
+            )
+            out.append(
+                f"<tr><td><code>{escape(e['table'])}</code></td>"
+                f"<td>{escape(e['target_writer'])}</td><td>{ex}</td></tr>"
+            )
+        out.append("</tbody></table></div>")
+    else:
+        out.append('<p class="note">none</p>')
+    out.append(
+        f"<h3>Pending, not diffed ({c['pending']})</h3>"
+        f"<p>{_names([p['name'] for p in td['pending']])}</p>"
+        '<details id="td-unclassified"><summary>Not yet classified, waits for the R6 orphan list '
+        f"({len(td['extra']['tables'])} tables no target writer owns)</summary>"
+        f"<p>{_names(td['extra']['tables'])}</p></details>"
+    )
+    return "".join(out)
+
+
 def _order(repos: list[str]):
     return lambda r: (repos.index(r) if r in repos else len(repos), r)
 
@@ -391,11 +551,16 @@ def render(data: dict) -> str:
     payload = json.dumps(slim, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
     tree = render_tree(data)
     levels = render_levels(data)
+    tdiff = render_target_diff(data)
+    plat = render_platform(data)
     page = (HERE / "template.html").read_text(encoding="utf-8")
     link = '<a href="#files">Files</a>' if tree else ""
     link += '<a href="#levels">Levels</a>' if levels else ""
+    link += '<a href="#platform">Platform lens</a>' if plat else ""
+    link += '<a href="#target-diff">Target vs current</a>' if tdiff else ""
     page = page.replace("<!--TREELINK-->", link).replace("<!--TREE-->", tree)
     page = page.replace("<!--LEVELS-->", levels).replace("<!--TIMELINE-->", render_timeline(data))
+    page = page.replace("<!--PLATFORM-->", plat).replace("<!--TARGETDIFF-->", tdiff)
     return page.replace("/*DATA*/null", payload)
 
 

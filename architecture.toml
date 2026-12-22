@@ -16,8 +16,20 @@
 # level_paths (optional): a {glob = level} table that overrides the module's level for the files
 # it matches; used only where one module holds two levels (metrics holds the L1 facts library).
 # This file stays the one level list.
+#
+# platform (D552, optional): a module key `platform = "shopee" | "tiktok" | "both"`, set only where
+# the module is platform-specific by its own definition; every module without it is `shared`.
+# [platform_adapters] (optional) lists globs of files that carry a platform inside a shared module.
+# These two are the only sources of a platform tag on the architecture page; nothing is guessed
+# from a file, table or word name. A service or table takes the tag of the files that define or
+# write it, a route, task or beat entry the tag of its file (scripts/arch/extract.py).
 
 repos = ["juli-backend", "juli-web", "juli-connector", "juli-platform", "archive"]
+
+# Files that are a platform's ingest adapter even where a shared module owns them (D552).
+# Shopee has none: the Connector module below carries its key (decided in the t2 restatement).
+[platform_adapters]
+tiktok = ["backend/src/juli_backend/services/ingest/tiktok_*.py"]
 
 
 [module.core]
@@ -121,7 +133,7 @@ paths = [
   "backend/src/juli_backend/models/sku_keyword_daily.py",  # R0 silver: sku_metrics_daily, ads_keyword_*
   "backend/src/juli_backend/workers/services/**",
   "backend/src/juli_backend/workers/impact_reader/**",
-  "backend/src/juli_backend/workers/tasks/{shop_ingestion,cdp_batch_reconcile,processed_events_retention,product_history,businesses_backfill,card_events_backfill,material_analytics_precompute,impact_reader}.py",
+  "backend/src/juli_backend/workers/tasks/{shop_ingestion,processed_events_retention,product_history,businesses_backfill,card_events_backfill,material_analytics_precompute,impact_reader}.py",
   "backend/src/juli_backend/services/{product_history,order_costs,webhook}/**",
   "backend/src/juli_backend/services/product_name.py",
   "scripts/{backfill_shopee_metrics,recompute_card_results}.py",
@@ -137,6 +149,10 @@ paths = [
 repo = "juli-backend"
 layer = "platform"
 level = "L0"
+# shopee today: v7 s6.2 connector row (it becomes ingest/adapters/shopee_connector), the
+# models/shopee_{connector,fill}.py globs below, and the tiktok_*.py exclude. The TikTok Connector
+# pack is a later batch; when it lands this key becomes "both".
+platform = "shopee"
 description = "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)"
 paths = [
   "apps/connector/**",
@@ -155,6 +171,7 @@ exclude = [
 repo = "juli-backend"
 layer = "platform"
 level = "L4"
+platform = "shopee"
 description = "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)"
 paths = [
   "backend/src/juli_backend/services/{shopee_analytics,shopee_connect,shopee_builder,shopee_kpi,shopee_profit,shopee_recommendations,optimize_product,shop_keywords,shop_inputs,shop_proposals,planned_changes,run_changes,lever_flows}/**",
@@ -192,6 +209,7 @@ exclude = [
 repo = "juli-backend"
 layer = "platform"
 level = "L0"
+platform = "tiktok"
 description = "TikTok adapter: OAuth, webhooks, canonical mapper, API docs, apiwatch"
 paths = [
   "backend/src/juli_backend/services/tiktok/**",

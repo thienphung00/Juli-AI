@@ -20,7 +20,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -46,6 +46,7 @@ from juli_backend.repositories import (
     ShopRulesReadRepo,
 )
 from juli_backend.repositories.shopee_analytics import ShopeeOrderIncomeRepo
+from juli_backend.services.ingest import freshness as ingest_freshness
 from juli_backend.services.ops.access import ops_role
 from juli_backend.services.shopee_analytics import campaign_ad_days, fee_table
 from juli_backend.services.shopee_analytics.catalog import (
@@ -1709,23 +1710,21 @@ async def load_keyword_market(session: AsyncSession, keywords: list[str]) -> dic
         return {m.keyword: m for m in await MarketKeywordMetricsReadRepo(session).latest(keywords)}
 
 
-async def load_freshness(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, Any]:
-    """The newest day each stored dataset reaches, for the screens' "dữ liệu cũ" state. Day rows
-    give their ``day``, period rows their ``period_end``, order lines their last order day and
-    snapshots their last capture. Datasets the shop has no rows for are simply absent."""
-    daily = await PlatformDailyMetricsRepo(session).latest_days(shop_id)
-    periods = await PlatformPeriodMetricsRepo(session).latest_ends(shop_id)
-    bounds = await ShopeeOrderLinesRepo(session).day_bounds(shop_id)
-    snap = await PlatformItemSnapshotsRepo(session).latest_capture(shop_id)
-    out: dict[str, Any] = {
-        **{d: {"kind": "daily", "latest_day": day} for d, day in daily.items()},
-        **{d: {"kind": "period", "latest_day": end} for d, end in periods.items()},
-    }
-    if bounds is not None:
-        out["order_lines"] = {"kind": "orders", "latest_day": bounds[1]}
-    if snap is not None:
-        out["item_snapshots"] = {"kind": "snapshot", "latest_day": snap.date()}
-    return out
+async def load_freshness(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    platform: str = PLATFORM_SHOPEE,
+    now: datetime | None = None,
+    read_record: bool = True,
+) -> dict[str, Any]:
+    """The newest day each stored dataset reaches, for the screens' "dữ liệu cũ" state, plus the
+    Connector read record of the daily datasets: gold ``s_freshness``
+    (:func:`juli_backend.services.ingest.freshness.s_freshness`), the one computation.
+    ``read_record`` False: the stored days only (the "Số liệu đến" callers)."""
+    return await ingest_freshness.s_freshness(
+        session, shop_id, platform=platform, now=now, read_record=read_record
+    )
 
 
 @dataclass

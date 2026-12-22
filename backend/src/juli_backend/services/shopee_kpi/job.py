@@ -38,6 +38,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import opt_decimal_6dp
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.kpi_contracts import (
@@ -69,7 +70,6 @@ ORDER_TYPE = "confirmed"
 SHOP_LEVEL_ITEM = ""
 GLM_HORIZON_DAYS = 14
 GLM_WINDOW_DAYS = 30
-DECIMAL_PLACES = Decimal("0.000001")
 
 
 @dataclass(frozen=True)
@@ -320,12 +320,6 @@ def _json_default(value: Any) -> Any:
     return str(value)
 
 
-def _dec(value: float | None) -> Decimal | None:
-    if value is None:
-        return None
-    return Decimal(repr(float(value))).quantize(DECIMAL_PLACES)
-
-
 def compute_bands(series: Mapping[str, Series]) -> list[flow_glm.RateBand]:
     bands = []
     for flow in FLOW_SOURCES:
@@ -346,10 +340,10 @@ def _target_rows(contract_id: uuid.UUID, report: KpiReport) -> list[KpiTarget]:
             flow=f.flow,
             metric=m.metric,
             role=TARGET_TRACKING if f.tracking else TARGET_KPI,
-            baseline=_dec(m.baseline),
-            d_pct=_dec(m.d_pct),
-            pass_level=_dec(m.pass_level),
-            target_level=_dec(m.target_level),
+            baseline=opt_decimal_6dp(m.baseline),
+            d_pct=opt_decimal_6dp(m.d_pct),
+            pass_level=opt_decimal_6dp(m.pass_level),
+            target_level=opt_decimal_6dp(m.target_level),
             window_days=m.window_days,
         )
         for f in report.flows
@@ -374,11 +368,11 @@ def _forecast_rows(
             metric=f.metric,
             milestone=f.milestone,
             window_end=f.window_end,
-            expected=_dec(f.expected),
-            lo90=_dec(f.lo90),
-            hi90=_dec(f.hi90),
-            p_pass=_dec(min(max(f.p_pass, 0.0), 1.0)) if f.p_pass is not None else None,
-            trend_weight=_dec(f.trend_weight),
+            expected=opt_decimal_6dp(f.expected),
+            lo90=opt_decimal_6dp(f.lo90),
+            hi90=opt_decimal_6dp(f.hi90),
+            p_pass=opt_decimal_6dp(min(max(f.p_pass, 0.0), 1.0)) if f.p_pass is not None else None,
+            trend_weight=opt_decimal_6dp(f.trend_weight),
             inputs_sha256=sha,
             method_version=expected_move.METHOD_VERSION,
         )
@@ -393,9 +387,9 @@ def _forecast_rows(
             metric=b.metric,
             milestone=0,
             window_end=b.last_day + timedelta(b.horizon_days),
-            expected=_dec(b.forecast_mean),
-            lo90=_dec(b.band90_low),
-            hi90=_dec(b.band90_high),
+            expected=opt_decimal_6dp(b.forecast_mean),
+            lo90=opt_decimal_6dp(b.band90_low),
+            hi90=opt_decimal_6dp(b.band90_high),
             p_pass=None,
             trend_weight=None,
             inputs_sha256=sha,

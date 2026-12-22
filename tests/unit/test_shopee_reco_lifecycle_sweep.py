@@ -5,6 +5,7 @@ SQLite; synthetic shops (fixtures of ``test_p97_fill_queue``)."""
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -295,3 +296,139 @@ def _d(raw):
 
 def _dt(raw):
     return None if raw is None else datetime.fromisoformat(raw)
+
+
+# ------------------------------------------------ Q194 overdue close (shared 14-day rule)
+
+LONG_END = START + timedelta(60)  # window far ahead: the 7-day unconfirmed close is not in play
+#: approved NOW (2026-10-08 03:00 UTC), planned start 2026-10-10 -> the clock starts at 00:00 VN of
+#: the start (2026-10-09 17:00 UTC); 14 days later:
+OVERDUE_AT = datetime(2026, 10, 23, 17, 0)
+
+
+async def _fill_job(session, seeded, card_id, status, key="t1"):
+    from juli_backend.models.shopee_fill import ShopeeFillJob
+
+    session.add(
+        ShopeeFillJob(
+            id=uuid.uuid4(),
+            shop_id=seeded.shop_id,
+            proposal_id=card_id,
+            version=1,
+            kind="title",
+            target={},
+            target_key=key,
+            seq=1,
+            payload={},
+            status=status,
+        )
+    )
+    await session.commit()
+
+
+async def _end_fill_jobs(session, card_id, status="captured"):
+    """The approval enqueues the card's fill jobs; a finished fill is what the close waits for."""
+    from juli_backend.models.shopee_fill import ShopeeFillJob
+
+    await session.execute(
+        update(ShopeeFillJob).where(ShopeeFillJob.proposal_id == card_id).values(status=status)
+    )
+    await session.commit()
+
+
+async def _lifecycle_meta(session, seeded, card_id):
+    return (await store.card_meta(session, seeded.shop_id, card_id)).get("lifecycle", {})
+
+
+async def test_an_approved_unexecuted_card_closes_as_overdue_at_fourteen_days(session, shop):
+    seeded, ids = shop
+    await _planned(session, seeded, ids[3], end=LONG_END)
+    await _end_fill_jobs(session, ids[3])
+    early = OVERDUE_AT - timedelta(minutes=1)
+    assert await lifecycle_sweep.sweep(session, seeded.shop_id, now=early) == (
+        lifecycle_sweep.SweepCounts()
+    )  # 13 days and 23:59: not yet
+    preview = await lifecycle_sweep.preview(session, seeded.shop_id, now=OVERDUE_AT)
+    assert preview.closed_overdue == 1
+    done = await lifecycle_sweep.sweep(session, seeded.shop_id, now=OVERDUE_AT)
+    await session.commit()
+    assert (done.closed_overdue, done.closed, done.overdue) == (1, 1, 0)
+    assert preview == done  # A3: the dry run counts what the sweep does
+    meta = await _lifecycle_meta(session, seeded, ids[3])
+    assert meta["closed_reason"] == lifecycle.CLOSED_OVERDUE
+    row = await _fields(session, seeded, ids[3], OVERDUE_AT, status="closed")
+    assert (row["state"], row["closed_reason"], row["can_replan"]) == ("closed", "overdue", False)
+    again = await lifecycle_sweep.sweep(session, seeded.shop_id, now=OVERDUE_AT + timedelta(3))
+    assert again == lifecycle_sweep.SweepCounts()  # idempotent
+
+
+async def test_a_planned_start_after_the_approval_moves_the_overdue_clock(session, shop):
+    seeded, ids = shop
+    later = START + timedelta(10)  # the clock starts at 00:00 VN of this day, not at approval
+    await _planned(session, seeded, ids[3], start=later, end=LONG_END)
+    await _end_fill_jobs(session, ids[3])
+    at_approval_plus_14 = datetime(2026, 10, 22, 3, 0)
+    assert await lifecycle_sweep.sweep(session, seeded.shop_id, now=at_approval_plus_14) == (
+        lifecycle_sweep.SweepCounts()
+    )
+    start_utc = lifecycle.vn_midnight_utc(later)
+    done = await lifecycle_sweep.sweep(
+        session, seeded.shop_id, now=start_utc + lifecycle.OVERDUE_CLOSE_AFTER
+    )
+    assert done.closed_overdue == 1
+
+
+async def test_an_executed_card_is_not_overdue_closed(session, shop):
+    seeded, ids = shop
+    await _planned(session, seeded, ids[3], end=LONG_END)
+    await session.execute(
+        update(ShopProposal).where(ShopProposal.id == ids[3]).values(status="executed")
+    )
+    await session.commit()
+    now = OVERDUE_AT + timedelta(days=5)
+    counts = await lifecycle_sweep.sweep(session, seeded.shop_id, now=now)
+    assert counts.closed_overdue == 0
+    assert "closed_reason" not in await _lifecycle_meta(session, seeded, ids[3])
+
+
+async def test_a_card_with_no_approval_time_is_never_overdue_closed(session, shop):
+    seeded, ids = shop
+    await _planned(session, seeded, ids[3], end=LONG_END)
+    meta = await store.card_meta(session, seeded.shop_id, ids[3])
+    assert meta.get("approved_at")
+    await store.set_meta(session, seeded.shop_id, ids[3], {"approved_at": None})
+    await session.commit()
+    counts = await lifecycle_sweep.sweep(
+        session, seeded.shop_id, now=OVERDUE_AT + timedelta(days=30)
+    )
+    assert counts.closed_overdue == 0
+
+
+@pytest.mark.parametrize("status", ["queued", "opened", "filled", "saved"])
+async def test_an_open_fill_job_blocks_the_overdue_close(session, shop, status):
+    seeded, ids = shop
+    await _planned(session, seeded, ids[3], end=LONG_END)
+    await _end_fill_jobs(session, ids[3])  # only the job under test is open
+    await _fill_job(session, seeded, ids[3], status)
+    assert await lifecycle_sweep.preview(session, seeded.shop_id, now=OVERDUE_AT) == (
+        lifecycle_sweep.SweepCounts()
+    )
+    counts = await lifecycle_sweep.sweep(session, seeded.shop_id, now=OVERDUE_AT)
+    assert counts.closed_overdue == 0
+    assert "closed_reason" not in await _lifecycle_meta(session, seeded, ids[3])
+
+
+async def test_the_card_closes_on_the_next_sweep_after_its_fill_job_ends(session, shop):
+    from juli_backend.models.shopee_fill import ShopeeFillJob
+
+    seeded, ids = shop
+    await _planned(session, seeded, ids[3], end=LONG_END)
+    await _end_fill_jobs(session, ids[3])
+    await _fill_job(session, seeded, ids[3], "filled")
+    assert (await lifecycle_sweep.sweep(session, seeded.shop_id, now=OVERDUE_AT)).closed == 0
+    await session.execute(
+        update(ShopeeFillJob).where(ShopeeFillJob.proposal_id == ids[3]).values(status="captured")
+    )
+    await session.commit()
+    done = await lifecycle_sweep.sweep(session, seeded.shop_id, now=OVERDUE_AT + timedelta(days=1))
+    assert done.closed_overdue == 1

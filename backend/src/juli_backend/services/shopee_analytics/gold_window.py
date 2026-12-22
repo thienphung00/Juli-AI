@@ -1,0 +1,109 @@
+"""A screen's window read from its gold days (R3, D468b): profit, the ladder, the gate share.
+
+Before R3 the screens took the window's shop profit and its ladder (Lợi nhuận gộp / đóng góp,
+the three margins, the cost lines) from one pass over the window's order lines, while GMV, đơn and
+ads came from the stored days: the two disagreed whenever a stored day differed from what the
+lines give today (a day built before its settlement arrived, an older learned fee rate). Now a
+screen's window (a view loaded with a stored-rows policy, ``PeriodData.rows_policy`` other than
+``"raw"``) is the sum of its ``shop_metrics_daily`` rows by :func:`metrics.window_sum.sum_days`,
+and its rates are registry metrics of those sums.
+
+The raw policy (the materializer building one day, the reconciliation and back-test tools) keeps
+the line computation: it is what writes the gold days, so it must never read them back.
+
+A window with a day whose profit the materializer withheld on purpose (``detail.profit_reason``,
+TikTok without an ads spend source, W3-Q5) stays on the line computation: its stored profit is
+``None`` by rule, not a figure to sum.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from decimal import Decimal
+
+from juli_backend.core.money import ZERO, pct_points
+from juli_backend.services.metrics.window_sum import window_value
+from juli_backend.services.shopee_analytics.compute import PeriodView
+from juli_backend.services.shopee_profit.ladder import LADDER_METRICS, Ladder
+from juli_backend.services.shopee_profit.shop_profit import KnownCostProfit
+
+Components = dict[str, Decimal | None]
+
+#: the ladder components a gold day states (``shopee_profit.ladder.components_of``' keys)
+LADDER_COMPONENTS = (
+    "net_revenue_known",
+    "cogs",
+    "packaging",
+    "fees",
+    "shipping_net",
+    "affiliate_commission",
+    "offer_promo",
+    "offer_voucher",
+    "offer_combo",
+)
+OFFER_COMPONENTS = ("offer_promo", "offer_voucher", "offer_combo")
+
+
+def gold_window(view: PeriodView) -> Components | None:
+    """The window's summed gold components, or ``None`` when this view keeps the line
+    computation: raw policy, nothing stored, a day whose profit is withheld by rule, or a data day
+    without its stored row whose GMV / đơn come from the lines (``rows_missing`` outside the S6
+    partial window, which sums the stored rows for every figure)."""
+    stored = view.data.stored
+    if stored is None or view.data.rows_policy == "raw" or stored.profit_withheld:
+        return None
+    if view.rows_missing and not view.stored_days_only:
+        return None
+    return dict(stored.components)
+
+
+def on_gold_days(
+    kp: KnownCostProfit, gold: Components, shop_gmv: Decimal | None
+) -> KnownCostProfit:
+    """``kp`` (the line figure: its order count and the ads lines of the bridge) with the
+    window's profit, margin, margin base and known-cost share taken from the summed gold days.
+    The bridge still adds up: ``product_profit`` is the profit plus what the bridge charges
+    beside it."""
+    profit = gold.get("profit")
+    margin = window_value("margin", gold, profit=profit) if profit is not None else None
+    known = gold.get("known_cost_gmv")
+    share = None
+    if shop_gmv is not None and shop_gmv > 0 and known is not None:
+        share = (known * 100 / shop_gmv).quantize(Decimal("0.1"))
+    return replace(
+        kp,
+        profit=profit,
+        margin_pct=pct_points(margin if isinstance(margin, Decimal) else None),
+        buyer_paid=gold.get("net_revenue_known") or ZERO,
+        gmv_share_pct=share,
+        product_profit=None
+        if profit is None
+        else profit + kp.ads_unattributed_charged + kp.other_marketing_charged,
+    )
+
+
+def offers_of(gold: Components) -> Decimal | None:
+    """Ưu đãi of the window: the three offer components summed over the gold days."""
+    parts = [gold.get(c) for c in OFFER_COMPONENTS]
+    known = [p for p in parts if p is not None]
+    return sum(known, ZERO) if known else None
+
+
+def gold_ladder(
+    gold: Components,
+    *,
+    ads_spend: Decimal | None,
+    other_marketing: Decimal | None,
+    profit: Decimal | None,
+) -> Ladder:
+    """The window's ladder over its summed gold components (``ladder_of``'s contract: the shown
+    ``profit`` wins over the registry's own difference, so ROI and the margin end on it)."""
+    comps: Components = {c: gold.get(c) for c in LADDER_COMPONENTS}
+    comps["ads_spend"] = ads_spend
+    comps["other_marketing"] = other_marketing
+    given = {} if profit is None else {"profit": profit}
+    values = {m: window_value(m, comps, **given) for m in LADDER_METRICS}
+    return Ladder(comps, values)
+
+
+__all__ = ["gold_ladder", "gold_window", "offers_of", "on_gold_days"]

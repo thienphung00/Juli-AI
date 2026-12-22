@@ -156,9 +156,6 @@ LIVE_PIN_ROUTES: dict[tuple[str, str], tuple[Literal["read", "write"], str]] = {
     ("PUT", _R + "demo_stock_alert:set_tracking"): ("write", "Sản phẩm: Theo dõi"),
     (_GET, _R + "products:list_products"): ("read", "Sản phẩm"),
     (_GET, _R + "orders:list_orders"): ("read", "Đơn hàng"),
-    ("POST", _R + "orders:confirm_shipment"): ("write", "Đơn hàng: xác nhận giao (Juli row)"),
-    (_GET, _R + "creators:list_creators"): ("read", "Nhà sáng tạo"),
-    (_GET, _R + "creators:get_creator_content"): ("read", "Nhà sáng tạo: nội dung"),
     (_GET, _R + "tiktok_sync_status:get_current_shop_sync_status"): ("read", "Đồng bộ: trạng thái"),
     (_GET, _R + "connector_fill_flag:demo_connector_fill"): ("read", "Connector: cờ điền form"),
     (_GET, _R + "ingest_fill:seller_fill_jobs"): (
@@ -193,9 +190,7 @@ LIVE_PIN_ROUTES: dict[tuple[str, str], tuple[Literal["read", "write"], str]] = {
     (_GET, _R + "demo_shopee_reco_plan:get_plan"): ("read", "Kế hoạch"),
     (_GET, _R + "demo_shopee_reco_plan:get_aggregate"): ("read", "Kế hoạch"),
     (_GET, _R + "demo_shopee_reco_plan:get_plan_stock"): ("read", "Kế hoạch"),
-    (_GET, _R + "demo_shopee_reco_plan:list_plans"): ("read", "Kế hoạch"),
     (_GET, _R + "demo_shopee_reco_plan:plan_by_code"): ("read", "Kế hoạch"),
-    (_GET, _R + "demo_shopee_reco_plan:get_plan_by_id"): ("read", "Kế hoạch"),
     (_GET, _R + "demo_shopee_reco_plan:export_plan"): ("read", "Kế hoạch: Excel"),
     (_GET, _R + "demo_shopee_reco_plan:list_change_sets"): ("read", "Đo lường"),
     ("POST", _R + "demo_shopee_reco_plan:add_card"): ("write", "Kế hoạch"),
@@ -265,13 +260,8 @@ LIVE_PIN_ROUTES: dict[tuple[str, str], tuple[Literal["read", "write"], str]] = {
         "write",
         "Gợi ý (the first GET stores them)",
     ),
-    (_GET, _R + "action_cards:list_action_cards"): ("read", "Thẻ"),
-    (_GET, _R + "action_cards:get_action_card_inputs"): ("read", "Thẻ: thông số"),
-    ("POST", _R + "action_cards:refresh_action_cards"): ("write", "Thẻ: làm mới (queued)"),
     ("POST", _R + "executions:enqueue_execution"): ("write", "Thực hiện (queued)"),
     (_GET, _R + "executions:get_execution_status"): ("read", "Thực hiện: trạng thái"),
-    ("POST", _R + "outcomes:record_outcome"): ("write", "Kết quả"),
-    (_GET, _R + "workflow_outcomes:get_workflow_outcome_metrics"): ("read", "Kết quả"),
     ("POST", _R + "demo_execution:reject_demo_decision"): ("write", "Từ chối"),
     ("POST", _R + "demo_run_changes:dismiss_revert_question"): ("write", "Giữ thay đổi"),
     ("POST", _R + "demo_run_flows:mark_run_applied"): ("write", "Đã áp dụng (queued)"),
@@ -341,7 +331,6 @@ CLOSED_ROUTES: dict[tuple[str, str], str] = {
 HELD_ROUTES: dict[tuple[str, str], str] = {
     (_GET, _R + "me:get_privacy"): "owner ask: privacy read",
     (_GET, _R + "businesses:list_businesses"): "owner ask: business list",
-    (_GET, _R + "debug_tiktok:verify_tiktok_connection"): "owner ask: TikTok debug check",
     (_GET, _R + "ingest:get_shop_ingest_status"): "owner ask: Connector ingest status",
     ("POST", _R + "demo_shopee_reco_execution:post_reconcile"): (
         "Connector re-check (owner #50: stays refused); it queues Connector work"
@@ -389,7 +378,6 @@ ANALYTICS_READ_ENDPOINTS: frozenset[tuple[str, str]] = frozenset(
         "shopee_product",
         "shopee_channel_split",
         "shopee_channel_split_products",
-        "shopee_channel_split_combined",  # B8 A10: the two reads above in one trip
         "shopee_metric_view",
         "shopee_kol_section",
         "shopee_kols",

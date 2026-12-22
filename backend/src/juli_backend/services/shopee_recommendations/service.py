@@ -2244,15 +2244,9 @@ async def learning_overview(session: AsyncSession, shop_id: uuid.UUID) -> dict[s
     }
 
 
-async def sim_summary(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, Any]:
-    sim = await store.load_sim(session, shop_id)
-    return {"active": None if sim is None else sim.summary()}
-
-
 __all__ = [
     "learning_overview",
     "seller_view",
-    "sim_summary",
     "KINDS",
     "ACTOR_JULI",
     "GenerationReport",

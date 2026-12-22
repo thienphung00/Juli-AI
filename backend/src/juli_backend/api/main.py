@@ -33,7 +33,6 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    from juli_backend.services.action_cards import bind_action_card_refresh_cooldown_gate
     from juli_backend.services.analytics_kpi_cache import (
         close_shared_redis_client,
         get_shared_redis_client,
@@ -41,14 +40,10 @@ async def lifespan(app: FastAPI):
     from juli_backend.workers.dispatch_binding import bind_celery_dispatchers
 
     bind_celery_dispatchers()
-    # ADR-061 §2b: the per-shop refresh cooldown fails closed when REDIS_URL
-    # is unset — unlike the cache warm below, it must not go fail-open.
-    bind_action_card_refresh_cooldown_gate()
 
     # ADR-075 decision 4 / #1223: the inbound agent-route abuse limiter
-    # (approve, confirmations, SSE concurrency) — fails closed on the same
-    # basis as the refresh cooldown gate above; cancel never calls it at
-    # all (see services.agent.abuse_limits's module docstring). Imported as
+    # (approve, confirmations, SSE concurrency) — fails closed; cancel never
+    # calls it at all (see services.agent.abuse_limits's module docstring). Imported as
     # `from juli_backend.services.agent import abuse_limits` rather than
     # `from juli_backend.services.agent.abuse_limits import ...` — the
     # latter is a depth-3 cross-package import `.importlinter.toml`

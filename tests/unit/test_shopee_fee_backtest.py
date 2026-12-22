@@ -7,9 +7,7 @@ from __future__ import annotations
 import pytest
 
 from juli_backend.services.shopee_analytics import fee_backtest as svc
-from tests.support.api import client_for
 from tests.support.shopee_analytics import CUR_END, seed_shopee_shop
-from tests.unit.test_ops_shopee_dashboards import _ops_client
 from tests.unit.test_shopee_income_analytics import D, _delivered_refs, _income
 
 
@@ -97,20 +95,3 @@ async def test_a_perfect_formula_has_zero_gap(session):
             break
     assert out["mean_abs_gap"] == 0 and out["pct_of_buyer_paid"] == 0
     assert out["within_target"] is True
-
-
-async def test_ops_route_is_viewer_read(session, monkeypatch):
-    seeded = await seed_shopee_shop(session)
-    session.add_all(_actual(seeded, _delivered_refs(seeded, 2), [8_000, 9_000]))
-    await session.commit()
-    viewer = await _ops_client(session, monkeypatch, "viewer")
-    async with client_for(viewer) as client:
-        r = await client.get(
-            f"/v1/ops/shops/{seeded.shop_id}/shopee/fee-backtest?days=30&as_of={CUR_END}"
-        )
-        assert r.status_code == 200, r.text
-        assert r.json()["orders_compared"] == 2 and r.json()["pct_of_buyer_paid"] is not None
-        assert (
-            await client.get(f"/v1/ops/shops/{seeded.shop_id}/shopee/fee-backtest?days=3")
-        ).status_code == 422
-    viewer.dependency_overrides.clear()

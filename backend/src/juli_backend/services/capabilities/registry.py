@@ -129,6 +129,12 @@ def reads_seller_centre(platform: str) -> bool:
     return can(platform, "read_orders").route is Route.connector
 
 
+def seller_centre_platforms() -> tuple[str, ...]:
+    """The platforms ``reads_seller_centre`` is true for: those whose shop days Juli stores
+    from the Connector's Seller Centre reads (``shop_metrics_daily`` gold)."""
+    return tuple(p for p in _ROWS if reads_seller_centre(p))
+
+
 _NAMES: Mapping[str, str] = MappingProxyType({"shopee": "Shopee", "tiktok": "TikTok Shop"})
 
 

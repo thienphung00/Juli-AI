@@ -423,12 +423,21 @@ function externalText(change: ExternalChange): string {
   return `${joined} sửa ngoài Juli`;
 }
 
+/** A row Juli itself wrote (attribution or source `juli`) is never an outside edit. */
+function isJuliChange(change: ExternalChange): boolean {
+  const is = (v: string | null | undefined) => (v ?? "").trim().toLowerCase() === "juli";
+  return is(change.attribution) || is(change.source);
+}
+
 /**
  * P23 (D30.4): "Bị ảnh hưởng bởi thay đổi khác" lines ("Tiêu đề sửa ngoài Juli · 12/10",
  * "Flash sale bắt đầu · 14/10"), oldest first; null when nothing overlaps.
  */
 export function externalChangeLines(m: Measurement): string[] | null {
-  const changes = m.external_changes ?? [];
+  const all = m.external_changes ?? [];
+  const changes = all.filter((change) => !isJuliChange(change));
+  // Only Juli's own rows arrived: nothing here was edited outside Juli, so there is no note.
+  if (all.length > 0 && changes.length === 0) return null;
   if (!m.verdict?.affected_by_external_change && changes.length === 0) return null;
   return [...changes]
     .sort((a, b) => Date.parse(a.occurred_at ?? "") - Date.parse(b.occurred_at ?? ""))

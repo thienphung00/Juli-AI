@@ -2,14 +2,13 @@
 
 #303 (reopened)
 AC1 → action_cards table + ActionCardsRepo idempotent upsert
-AC2 → POST /v1/action-cards/refresh returns 202 and enqueues Celery (never blocks)
-AC3 → GET /v1/action-cards returns persisted rows only (no on-the-fly regeneration)
+AC2/AC3 → (the HTTP refresh/list routes were removed, ETL-D1 D554)
 AC4 → two consecutive refreshes update rows in place (same count, bumped updated_at)
 
 #429 (P2-B1 ext)
 AC1 → refresh path unchanged (poll → scoring → persist)
 AC2 → analytics-backed CTR ranks mid/large Ads workflows into persisted cards
-AC3 → analytics fixtures → refresh → GET lists new/updated cards
+AC3 → (GET list route removed, ETL-D1 D554)
 AC4 → freshness via metadata.computed_at + updated_at (no new envelope fields)
 """
 
@@ -20,11 +19,10 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
 
 from juli_backend.models.models import (
     AnalyticsPerformanceInterval,
@@ -71,18 +69,6 @@ async def shop(session, authenticated_user):
     session.add(s)
     await session.flush()
     return s
-
-
-@pytest_asyncio.fixture
-async def auth_client(app, authenticated_user, shop):
-    from juli_backend.api.dependencies import get_active_shop
-    from juli_backend.core.security import get_current_user
-
-    app.dependency_overrides[get_current_user] = lambda: authenticated_user
-    app.dependency_overrides[get_active_shop] = lambda: shop
-
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        yield client
 
 
 @pytest_asyncio.fixture
@@ -172,33 +158,6 @@ def skip_poll(monkeypatch):
     )
 
 
-@pytest.fixture
-def mock_refresh_dispatcher(monkeypatch):
-    dispatcher = MagicMock()
-    dispatcher.enqueue.return_value = "celery-task-id-303"
-    monkeypatch.setattr(
-        "juli_backend.services.action_cards.dispatch.get_refresh_dispatcher",
-        lambda: dispatcher,
-    )
-    return dispatcher
-
-
-@pytest.fixture
-def allow_refresh_cooldown():
-    """Bind a permissive cooldown gate (#899) so this test file's AC2 refresh
-    check exercises only the pre-existing enqueue contract, not the cooldown
-    rejection path — that path has its own dedicated coverage in
-    tests/unit/test_action_card_refresh_cooldown.py."""
-    from juli_backend.services.action_cards.refresh_cooldown import (
-        InMemoryRefreshCooldownGate,
-        set_refresh_cooldown_gate,
-    )
-
-    set_refresh_cooldown_gate(InMemoryRefreshCooldownGate(cooldown_seconds=3600))
-    yield
-    set_refresh_cooldown_gate(None)
-
-
 @pytest.mark.asyncio
 async def test_action_cards_repo_upsert_inserts_new_card(session, shop):
     """AC1: first upsert inserts a row keyed by (shop_id, workflow_key)."""
@@ -261,64 +220,6 @@ async def test_action_cards_repo_second_upsert_updates_not_duplicates(session, s
     assert second.severity == "critical"
     assert second.description == "Updated copy."
     assert second.updated_at >= first_updated_at
-
-
-@pytest.mark.asyncio
-async def test_ac2_post_refresh_returns_202_and_enqueues_without_inline_run(
-    auth_client,
-    mock_refresh_dispatcher,
-    allow_refresh_cooldown,
-    monkeypatch,
-):
-    """AC2: HTTP handler returns 202 after enqueue; refresh worker not called inline."""
-    worker_calls: list[str] = []
-    monkeypatch.setattr(
-        "juli_backend.workers.tasks.action_card_refresh.refresh_action_cards_sync",
-        lambda shop_id: worker_calls.append(shop_id),
-    )
-
-    response = await auth_client.post("/v1/action-cards/refresh")
-    assert response.status_code == 202
-    body = response.json()
-    assert body["success"] is True
-    assert body["data"]["status"] == "queued"
-    assert body["data"]["celery_task_id"] == "celery-task-id-303"
-    assert worker_calls == []
-    mock_refresh_dispatcher.enqueue.assert_called_once()
-
-
-@pytest.mark.asyncio
-async def test_ac3_get_action_cards_returns_persisted_only(
-    auth_client,
-    session,
-    shop,
-):
-    """AC3: GET returns persisted cards; empty when nothing stored."""
-    from juli_backend.repositories.repos import ActionCardsRepo
-
-    empty = await auth_client.get("/v1/action-cards")
-    assert empty.status_code == 200
-    assert empty.json()["data"] == []
-
-    repo = ActionCardsRepo(session)
-    await repo.upsert(
-        shop_id=shop.id,
-        workflow_key="process_order_5",
-        priority=3,
-        severity="healthy",
-        title="Process Orders",
-        description="Fulfill pending orders.",
-        recommendation_payload=json.dumps({"workflow_key": "process_order_5"}),
-        status="active",
-    )
-    await session.commit()
-
-    listed = await auth_client.get("/v1/action-cards")
-    assert listed.status_code == 200
-    data = listed.json()["data"]
-    assert len(data) == 1
-    assert data[0]["workflow_key"] == "process_order_5"
-    assert data[0]["title"] == "Process Orders"
 
 
 @pytest.mark.asyncio
@@ -411,7 +312,6 @@ def test_no_redis_dependency_postgres_only_store():
     persistence_modules = (
         repo_root / "backend/src/juli_backend/services/action_cards/persist.py",
         repo_root / "backend/src/juli_backend/services/action_cards/dispatch.py",
-        repo_root / "backend/src/juli_backend/api/routes/action_cards.py",
     )
     forbidden = {"redis", "aioredis"}
 
@@ -456,42 +356,6 @@ async def test_issue429_analytics_ctr_refresh_persists_ads_workflow_keys(
     assert "computed_at" in payload
     metadata = json.loads(ads_card.metadata_json or "{}")
     assert "computed_at" in metadata
-
-
-@pytest.mark.asyncio
-async def test_issue429_analytics_refresh_then_get_lists_persisted_cards(
-    app,
-    session,
-    mid_large_shop_with_analytics_ctr,
-    skip_poll,
-):
-    """#429 AC3: analytics fixtures → refresh → GET returns persisted Ads cards."""
-    from juli_backend.api.dependencies import get_active_shop
-    from juli_backend.core.security import get_current_user
-    from juli_backend.services.action_cards.refresh import run_action_card_refresh
-
-    shop = mid_large_shop_with_analytics_ctr
-    user = await session.get(User, shop.user_id)
-    assert user is not None
-
-    app.dependency_overrides[get_current_user] = lambda: user
-    app.dependency_overrides[get_active_shop] = lambda: shop
-
-    await run_action_card_refresh(session, shop.id, poll=False)
-    await session.commit()
-
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.get("/v1/action-cards")
-
-    assert response.status_code == 200
-    data = response.json()["data"]
-    workflow_keys = {item["workflow_key"] for item in data}
-    assert "create_activity_7a" in workflow_keys
-
-    ads_item = next(item for item in data if item["workflow_key"] == "create_activity_7a")
-    assert ads_item["recommendation"]["source_kpi_ids"] == ["ctr"]
-    assert ads_item["metadata"]["computed_at"]
-    assert ads_item["updated_at"]
 
 
 @pytest.mark.asyncio

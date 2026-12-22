@@ -144,14 +144,6 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
     ),
     MutationSite(
         "public",
-        "campaigns",
-        "UPDATE",
-        "backend/src/juli_backend/services/feedback/outcome_ingest.py",
-        'campaign.status = "completed"',
-        "ingest_campaign_outcome closes an existing campaign with its realized figures",
-    ),
-    MutationSite(
-        "public",
         "graph_edges",
         "UPDATE",
         "backend/src/juli_backend/repositories/graph.py",
@@ -238,8 +230,8 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "orders",
         "UPDATE",
         "backend/src/juli_backend/repositories/commerce.py",
-        "order.status = SHIPPED",
-        "OrdersRepo marks fulfilment, and upserts by natural key (granted by 043)",
+        "existing.status = value",
+        "OrdersRepo upserts by natural key and rewrites the stored status (granted by 043)",
     ),
     MutationSite(
         "ops",

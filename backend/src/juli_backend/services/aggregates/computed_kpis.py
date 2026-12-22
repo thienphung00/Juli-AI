@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import TypedDict
 
+from juli_backend.core.money import opt_float
 from juli_backend.facts.order_status import is_cancelled
 from juli_backend.models.models import (
     AnalyticsPerformanceInterval,
@@ -233,12 +234,6 @@ def _analytics_in_rolling_window(
     return window_start <= start_date <= anchor_date
 
 
-def _decimal_to_float(value: Decimal | None) -> float | None:
-    if value is None:
-        return None
-    return float(value)
-
-
 def _sum_gmv_by_grain(
     intervals: list[AnalyticsPerformanceInterval],
     *,
@@ -281,7 +276,7 @@ def compute_shop_traffic_conversion_rate(
     if not candidates:
         return None
     _, latest_rate = max(candidates, key=lambda pair: pair[0])
-    return _decimal_to_float(latest_rate)
+    return opt_float(latest_rate)
 
 
 def compute_analytics_weighted_product_ctr(
@@ -303,7 +298,7 @@ def compute_analytics_weighted_product_ctr(
             continue
         if not _analytics_in_rolling_window(row.start_date, anchor=anchor):
             continue
-        ctr_value = _decimal_to_float(row.ctr)
+        ctr_value = opt_float(row.ctr)
         if ctr_value is None:
             continue
         if row.impressions is not None and row.impressions > 0:

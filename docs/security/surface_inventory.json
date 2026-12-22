@@ -1,30 +1,6 @@
 {
   "routes": [
     {
-      "path": "/v1/action-cards",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": true
-    },
-    {
-      "path": "/v1/action-cards/refresh",
-      "methods": [
-        "POST"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": true
-    },
-    {
-      "path": "/v1/action-cards/{workflow_key}/inputs",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": true
-    },
-    {
       "path": "/v1/auth/shopee/callback",
       "methods": [
         "GET"
@@ -151,22 +127,6 @@
       ],
       "requires_auth": false,
       "tenant_scoped": false
-    },
-    {
-      "path": "/v1/creators",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": true
-    },
-    {
-      "path": "/v1/creators/{creator_id}/content",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": true
     },
     {
       "path": "/v1/demo/analysis",
@@ -817,14 +777,6 @@
       "tenant_scoped": true
     },
     {
-      "path": "/v1/demo/shopee/channel-split/combined",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": true
-    },
-    {
       "path": "/v1/demo/shopee/channel-split/products",
       "methods": [
         "GET"
@@ -1217,23 +1169,7 @@
       "tenant_scoped": true
     },
     {
-      "path": "/v1/demo/shopee/recommendations/plans",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": true
-    },
-    {
       "path": "/v1/demo/shopee/recommendations/plans/code/{code}",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": true
-    },
-    {
-      "path": "/v1/demo/shopee/recommendations/plans/{plan_id}",
       "methods": [
         "GET"
       ],
@@ -1601,14 +1537,6 @@
       "tenant_scoped": false
     },
     {
-      "path": "/v1/ops/runtime-env",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": false
-    },
-    {
       "path": "/v1/ops/shops/{shop_id}/connector-problems",
       "methods": [
         "GET"
@@ -1874,14 +1802,6 @@
     },
     {
       "path": "/v1/ops/shops/{shop_id}/proposals/{proposal_id}/measure",
-      "methods": [
-        "POST"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": false
-    },
-    {
-      "path": "/v1/ops/shops/{shop_id}/proposals/{proposal_id}/revise",
       "methods": [
         "POST"
       ],
@@ -2257,14 +2177,6 @@
       "tenant_scoped": false
     },
     {
-      "path": "/v1/ops/shops/{shop_id}/shopee/fee-backtest",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": false
-    },
-    {
       "path": "/v1/ops/shops/{shop_id}/shopee/flows",
       "methods": [
         "GET"
@@ -2593,23 +2505,7 @@
       "tenant_scoped": false
     },
     {
-      "path": "/v1/ops/shops/{shop_id}/shopee/recommendations/plans",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": false
-    },
-    {
       "path": "/v1/ops/shops/{shop_id}/shopee/recommendations/plans/code/{code}",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": false
-    },
-    {
-      "path": "/v1/ops/shops/{shop_id}/shopee/recommendations/plans/{plan_id}",
       "methods": [
         "GET"
       ],
@@ -2634,22 +2530,6 @@
     },
     {
       "path": "/v1/ops/shops/{shop_id}/shopee/recommendations/rerun-stale",
-      "methods": [
-        "POST"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": false
-    },
-    {
-      "path": "/v1/ops/shops/{shop_id}/shopee/recommendations/sim-priors",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": false
-    },
-    {
-      "path": "/v1/ops/shops/{shop_id}/shopee/recommendations/sim-priors",
       "methods": [
         "POST"
       ],
@@ -2732,14 +2612,6 @@
       "path": "/v1/ops/shops/{shop_id}/simulation/refresh",
       "methods": [
         "POST"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": false
-    },
-    {
-      "path": "/v1/ops/shops/{shop_id}/soft-drift",
-      "methods": [
-        "GET"
       ],
       "requires_auth": true,
       "tenant_scoped": false
@@ -2948,22 +2820,6 @@
       "tenant_scoped": true
     },
     {
-      "path": "/v1/orders/{order_id}/confirm-shipment",
-      "methods": [
-        "POST"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": true
-    },
-    {
-      "path": "/v1/outcomes",
-      "methods": [
-        "POST"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": true
-    },
-    {
       "path": "/v1/products",
       "methods": [
         "GET"
@@ -3106,14 +2962,6 @@
       ],
       "requires_auth": false,
       "tenant_scoped": false
-    },
-    {
-      "path": "/v1/workflow-outcomes/{approval_id}",
-      "methods": [
-        "GET"
-      ],
-      "requires_auth": true,
-      "tenant_scoped": true
     }
   ],
   "tools": [

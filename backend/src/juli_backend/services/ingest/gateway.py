@@ -215,7 +215,13 @@ _PROMOTION_KEY_COLUMNS = (
 
 #: Datasets that are the Ads section's own reports: placed (or paid) orders, never confirmed.
 ADS_ONLY_DATASETS = frozenset(
-    {"ads_campaign_daily", "ads_campaign_period", "ads_keyword_period", "ads_keyword_daily"}
+    {
+        "ads_campaign_daily",
+        "ads_campaign_period",
+        "ads_keyword_period",
+        "ads_keyword_daily",
+        "ads_hourly",
+    }
 )
 
 

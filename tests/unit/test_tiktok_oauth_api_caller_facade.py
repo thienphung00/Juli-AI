@@ -17,7 +17,6 @@ OAUTH_API_CALLER_FILES = (
     "juli_backend/api/routes/auth_tiktok_business_account_holder.py",
     "juli_backend/services/tiktok/oauth.py",
     "juli_backend/services/tiktok/business_advertiser_oauth.py",
-    "juli_backend/services/tiktok/verify_connection.py",
     "juli_backend/services/execution/errors.py",
 )
 
@@ -47,15 +46,6 @@ EXPECTED_FACADE_SYMBOLS_BY_CALLER = {
     "juli_backend/services/tiktok/oauth.py": frozenset({"TikTokAuth", "AuthenticationError"}),
     "juli_backend/services/tiktok/business_advertiser_oauth.py": frozenset(
         {"TikTokBusinessAdvertiserAuth", "AuthenticationError"}
-    ),
-    "juli_backend/services/tiktok/verify_connection.py": frozenset(
-        {
-            "DEFAULT_OPEN_API_BASE_URL",
-            "TikTokClient",
-            "TikTokAPIError",
-            "AuthorizationResource",
-            "TikTokSchemaError",
-        }
     ),
     "juli_backend/services/execution/errors.py": frozenset(
         {

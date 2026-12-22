@@ -205,7 +205,7 @@ def test_day_totals_only_and_no_total_is_unknown_never_a_line_guess():
 
 
 def _dash_view(totals, pairs):
-    return SimpleNamespace(pairs=pairs, data=SimpleNamespace(totals=totals))
+    return SimpleNamespace(pairs=pairs, data=SimpleNamespace(totals=totals, stored=None))
 
 
 def test_the_dashboard_row_is_shopee_totals_or_unknown():
@@ -284,6 +284,7 @@ def _bridge_view(pairs, gmv, cancelled, returned=None):
         data=SimpleNamespace(
             ads_daily=SimpleNamespace(spend_by_day={}),
             totals=SimpleNamespace(basis="daily", returned_gmv=returned),
+            stored=None,  # a line-only window: no stored gold days (R3 gold_window keeps lines)
         ),
         ads=SimpleNamespace(known_spend=D(0)),
         coverage=None,
