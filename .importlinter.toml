@@ -106,7 +106,6 @@ outbound_baseline = [
   "juli_backend.api.routes.ops",
   "juli_backend.models.ingest",
   "juli_backend.models.models",
-  "juli_backend.models.ops",
   "juli_backend.models.run_changes",
   "juli_backend.models.shop_proposals",
   "juli_backend.models.shopee_profit",

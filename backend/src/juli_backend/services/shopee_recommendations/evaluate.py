@@ -1951,14 +1951,15 @@ def _floor_with_commission(env: RecoEnv, item: str, sku: str, rate: Decimal) -> 
 
     view = env.view
     formula = view.fees.schedule(item).formula_on(env.as_of)
-    cost = view.costs.by_key.get(sku)
-    if formula is None or cost is None:
-        return None
-    items = [
-        pb
+    pairs = [
+        (ln, pb)
         for ln, pb in view.pairs
         if ln.product_id == item and ln.sku == sku and pb.excluded_reason is None
     ]
+    cost = env.sku_cost(sku, [ln for ln, _ in pairs])  # the per-line cost, as env.floors reads it
+    if formula is None or cost is None:
+        return None
+    items = [pb for _, pb in pairs]
     paid = sum((pb.revenue for pb in items), ZERO)
     product = env.product(item)
     paid_total = product.buyer_paid if product else ZERO

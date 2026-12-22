@@ -3365,6 +3365,14 @@
     "importer_module": "core"
    },
    {
+    "imported": "backend/src/juli_backend/models/shopee_metrics.py",
+    "imported_level": "L3",
+    "imported_module": "metrics",
+    "importer": "backend/src/juli_backend/services/ops/overview.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
     "imported": "backend/src/juli_backend/models/run_changes.py",
     "imported_level": "L4",
     "imported_module": "shopee",
@@ -3960,14 +3968,6 @@
     "imported": "backend/src/juli_backend/workers/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/cdp_batch_reconcile.py",
-    "importer_level": "L2",
-    "importer_module": "data"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
     "importer_level": "L0",
     "importer_module": "connector"
@@ -4460,7 +4460,7 @@
   "routes": 370,
   "services": 73,
   "tables": 159,
-  "tasks": 57
+  "tasks": 56
  },
  "file_modules": [
   [
@@ -8549,6 +8549,10 @@
   ],
   [
    "apps/demo/src/lib/privacy/legal.ts",
+   "demo"
+  ],
+  [
+   "apps/demo/src/lib/quyet-dinh/__tests__/external-juli-guard.test.ts",
    "demo"
   ],
   [
@@ -19512,10 +19516,6 @@
    "data"
   ],
   [
-   "backend/src/juli_backend/workers/tasks/cdp_batch_reconcile.py",
-   "data"
-  ],
-  [
    "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
    "connector"
   ],
@@ -24465,7 +24465,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 141,
+   "files": 140,
    "layer": "contract",
    "level": "L2",
    "module": "data",
@@ -24475,7 +24475,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)",
-   "files": 885,
+   "files": 886,
    "layer": "surface",
    "level": "L6",
    "module": "demo",
@@ -30075,7 +30075,6 @@
      "juli_backend.card_change_verification",
      "juli_backend.card_events_backfill",
      "juli_backend.card_events_backfill_fanout",
-     "juli_backend.cdp_batch_staggered_reconcile",
      "juli_backend.content_analysis_sweep",
      "juli_backend.content_runs_poll",
      "juli_backend.daily_impact_reader",
@@ -30993,6 +30992,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
@@ -31000,6 +31000,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -31055,6 +31056,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
@@ -31062,6 +31064,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -31105,6 +31108,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -31152,6 +31156,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -31199,6 +31204,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -31243,6 +31249,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -31287,6 +31294,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -31355,6 +31363,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -31402,6 +31411,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -31446,6 +31456,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -31490,6 +31501,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -31532,7 +31544,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -31577,6 +31590,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -31625,6 +31639,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -31792,7 +31807,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -31833,7 +31849,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -31893,6 +31910,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -32031,6 +32049,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -32090,7 +32109,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -32131,7 +32151,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -32169,7 +32190,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ]
   },
   {
@@ -32214,6 +32236,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -38938,6 +38961,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -39041,6 +39065,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -39097,6 +39122,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -39153,6 +39179,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -39213,6 +39240,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rules",
     "shopee_connector_state",
@@ -39285,6 +39313,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -39358,6 +39387,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -39430,6 +39460,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -39714,6 +39745,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -39767,6 +39799,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -39820,6 +39853,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -39873,6 +39907,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -40147,6 +40182,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules",
@@ -40188,6 +40224,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules",
@@ -40229,6 +40266,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules",
@@ -40270,6 +40308,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules",
@@ -40311,6 +40350,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules",
@@ -40352,6 +40392,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shop_rules",
@@ -40406,6 +40447,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -40459,6 +40501,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -40512,6 +40555,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -40565,6 +40609,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -40602,6 +40647,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -40719,6 +40765,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules",
@@ -40759,6 +40806,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules",
@@ -40799,6 +40847,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules",
@@ -40839,6 +40888,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules",
@@ -40879,6 +40929,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules",
@@ -40919,6 +40970,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_executions",
     "shop_proposals",
     "shop_rules",
@@ -40956,6 +41008,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
@@ -40963,6 +41016,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -40995,6 +41049,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
@@ -41002,6 +41057,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -41034,6 +41090,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
@@ -41041,6 +41098,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -41073,6 +41131,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
@@ -41080,6 +41139,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -41112,6 +41172,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
@@ -41119,6 +41180,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -41151,6 +41213,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
@@ -41158,6 +41221,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -41190,6 +41254,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
@@ -41197,6 +41262,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -41229,6 +41295,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
@@ -41236,6 +41303,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -41288,6 +41356,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -41344,6 +41413,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -41400,6 +41470,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -41453,6 +41524,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -41509,6 +41581,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -41562,6 +41635,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -41615,6 +41689,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -41668,6 +41743,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -41732,6 +41808,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -41796,6 +41873,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -41849,6 +41927,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -41891,6 +41970,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -41932,6 +42012,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -41965,6 +42046,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -43770,6 +43852,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -43807,6 +43890,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
@@ -43814,6 +43898,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -43876,6 +43961,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rules",
     "shopee_connector_state",
@@ -43917,6 +44003,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rules",
     "shopee_connector_state",
@@ -43958,6 +44045,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rules",
     "shopee_connector_state",
@@ -44184,6 +44272,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
@@ -44191,6 +44280,7 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
+    "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
   },
@@ -44221,6 +44311,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -44271,6 +44362,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -46889,6 +46981,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -46942,6 +47035,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -46995,6 +47089,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -47033,6 +47128,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -47072,6 +47168,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -47135,6 +47232,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -47197,6 +47295,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -47372,6 +47471,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -47428,6 +47528,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -47484,6 +47585,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -47540,6 +47642,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -47596,6 +47699,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -47652,6 +47756,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -47708,6 +47813,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -47764,6 +47870,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -47817,6 +47924,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -47870,6 +47978,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -47923,6 +48032,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -47965,6 +48075,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -48037,6 +48148,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -48109,6 +48221,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
     "shopee_connector_state",
@@ -48171,6 +48284,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -48225,6 +48339,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -48279,6 +48394,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -48371,6 +48487,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -48417,6 +48534,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -48461,6 +48579,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -48505,6 +48624,7 @@
     "shop_daily_streams",
     "shop_diagnosis_reports",
     "shop_ingestion_state",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -48545,6 +48665,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -48585,6 +48706,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -49190,6 +49312,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -49995,6 +50118,11 @@
   ],
   [
    "ops",
+   "capabilities",
+   1
+  ],
+  [
+   "ops",
    "change_strength",
    1
   ],
@@ -50246,7 +50374,7 @@
   [
    "sample_shop",
    "shopee_profit",
-   1
+   2
   ],
   [
    "sample_shop",
@@ -51571,6 +51699,7 @@
    "imports": {
     "agent": 3,
     "businesses": 1,
+    "capabilities": 1,
     "change_strength": 1,
     "consent": 1,
     "ingest": 2,
@@ -51603,6 +51732,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_metrics_daily",
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -51821,7 +51951,7 @@
     "shop_inputs": 1,
     "shop_rules": 1,
     "shopee_analytics": 1,
-    "shopee_profit": 1,
+    "shopee_profit": 2,
     "shopee_recommendations": 7
    },
    "module": "shopee",
@@ -51970,7 +52100,8 @@
     "shop_proposal_approvals",
     "shop_proposal_executions",
     "shop_proposal_results",
-    "shop_proposals"
+    "shop_proposals",
+    "shopee_fill_jobs"
    ],
    "touched_by": [
     "shopee"
@@ -55687,11 +55818,6 @@
   "ops_audit_log": {
    "read_sites": [
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/day.py",
-     "function": "ready_today",
-     "module": "shopee"
-    },
-    {
      "file": "backend/src/juli_backend/services/ingest/freshness.py",
      "function": "_alerted_today",
      "module": "connector"
@@ -55723,6 +55849,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/ops/audit.py",
+     "function": "entry_exists",
+     "module": "core"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ops/audit.py",
      "function": "list_entries",
      "module": "core"
     },
@@ -55733,7 +55864,6 @@
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/domains/stock_alert/services/day.py",
     "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ingest/read_day_claims.py",
     "backend/src/juli_backend/services/ops/audit.py",
@@ -60263,6 +60393,11 @@
   "shopee_fill_jobs": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/services/shop_proposals/lifecycle_sweep.py",
+     "function": "_cards_with_open_fill",
+     "module": "shopee"
+    },
+    {
      "file": "backend/src/juli_backend/services/shopee_recommendations/execution_state.py",
      "function": "execution_states",
      "module": "shopee"
@@ -60359,6 +60494,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/services/shop_proposals/lifecycle_sweep.py",
     "backend/src/juli_backend/services/shopee_recommendations/execution_state.py",
     "backend/src/juli_backend/services/shopee_recommendations/fill_queue.py",
     "backend/src/juli_backend/services/shopee_recommendations/job_view.py",
@@ -60862,6 +60998,11 @@
     {
      "file": "backend/src/juli_backend/services/ops/invites.py",
      "function": "_transfer",
+     "module": "core"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ops/overview.py",
+     "function": "_shop_numbers",
      "module": "core"
     },
     {
@@ -65212,13 +65353,6 @@
    "module": "data",
    "platform": "shared",
    "task": "juli_backend.card_events_backfill_fanout"
-  },
-  {
-   "file": "backend/src/juli_backend/workers/tasks/cdp_batch_reconcile.py",
-   "fn": "cdp_batch_staggered_reconcile_beat_tick",
-   "module": "data",
-   "platform": "shared",
-   "task": "juli_backend.cdp_batch_staggered_reconcile"
   },
   {
    "file": "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",

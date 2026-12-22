@@ -13,6 +13,15 @@ from juli_backend.services.capabilities.registry import (
     can,
     platform_name,
     reads_seller_centre,
+    seller_centre_platforms,
 )
 
-__all__ = ["CAPABILITIES", "Capability", "Route", "can", "platform_name", "reads_seller_centre"]
+__all__ = [
+    "CAPABILITIES",
+    "Capability",
+    "Route",
+    "can",
+    "platform_name",
+    "reads_seller_centre",
+    "seller_centre_platforms",
+]

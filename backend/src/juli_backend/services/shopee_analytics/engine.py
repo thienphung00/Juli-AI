@@ -26,7 +26,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
@@ -57,7 +57,8 @@ from juli_backend.services.shopee_profit.order_profit import (
     ProfitBreakdown,
     PromoKind,
     SkuCost,
-    cost_for_line,
+    line_cost,
+    line_is_real,
     line_profit,
     status_from_stored,
 )
@@ -385,13 +386,27 @@ class Costs:
     def line_is_real(self, line: OrderLine) -> bool:
         """This order line's giá vốn is real: its key's is, and the line is not a pack-unknown
         line held at the assumed cost."""
-        if line.pack_unknown and line.sku in self.unknown_cost:
-            return False
-        return self.cogs_is_real(line.sku)
+        return line_is_real(line, self.unknown_cost, self.real_cogs)
+
+    @property
+    def real_cogs(self) -> Container[str]:
+        """The cost keys whose giá vốn is real, as a container (``key in costs.real_cogs``)."""
+        return _RealCogs(self.cogs_source)
 
     def line_cost(self, line: OrderLine) -> SkuCost | None:
-        """The cost of ONE order line: a pack-unknown line's assumed cost, else its key's."""
-        return cost_for_line(line, self.by_key, self.unknown_cost)
+        """The cost of ONE order line: the one rule ``order_profit.line_cost`` (G3 pack-unknown
+        cost, 0 on a 0-price line whose cost is only assumed), shared with the recommender."""
+        return line_cost(line, self.by_key, self.unknown_cost, self.real_cogs)
+
+
+class _RealCogs:
+    """``key in real`` for the cost keys whose giá vốn source is real (no copy of the map)."""
+
+    def __init__(self, cogs_source: Mapping[str, str]) -> None:
+        self._source = cogs_source
+
+    def __contains__(self, key: object) -> bool:
+        return self._source.get(str(key)) == SRC_REAL
 
 
 def _unit_cost(
@@ -543,14 +558,8 @@ def build_fee_context(
 
 
 def _line_cost(sl: ShopLine, costs: Costs) -> SkuCost | None:
-    """The cost key's cost for this line. A 0-price line (add-on, gift) of a key whose giá vốn
-    is only ASSUMED (1/3 of a list price) costs 0: the assumption is a share of a price, and the
-    line has none, which is what the line's own day already says when it holds no priced line of
-    the key (the window equals the sum of its days). An imported cost applies to it unchanged."""
-    cost = costs.line_cost(sl.line)
-    if cost is not None and sl.line.original_price <= 0 and not costs.line_is_real(sl.line):
-        return replace(cost, cogs=ZERO)
-    return cost
+    """The cost key's cost for this line: the one shared rule (``Costs.line_cost``)."""
+    return costs.line_cost(sl.line)
 
 
 def profit_pairs(

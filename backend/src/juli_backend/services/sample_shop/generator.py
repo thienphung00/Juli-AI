@@ -48,6 +48,7 @@ from juli_backend.services.sample_shop.catalog import (
     Variation,
 )
 from juli_backend.services.shopee_profit.fees import INFRASTRUCTURE_FEE
+from juli_backend.services.shopee_profit.pack import line_pack_unknown
 
 SEED = 20_261_111
 DAYS = 30
@@ -150,6 +151,9 @@ class SampleShop:
     voucher: VoucherRun | None = None
     #: scope ("item_id:model_id") -> giá vốn per unit, VND
     costs: dict[str, int] = field(default_factory=dict)
+    #: scope -> pack_count the seller's cost editor would hold (D488): one row for each variation
+    #: whose own name states no pack while a sibling's does, so its cost is the real one
+    pack_counts: dict[str, int] = field(default_factory=dict)
     #: the simulated truth the tests check the posts against
     days: list[dict[str, Any]] = field(default_factory=list)
 
@@ -665,6 +669,8 @@ def generate(
     for p in PRODUCTS:
         for v in p.variations:
             shop.costs[f"{p.item_id}:{v.model_id}"] = v.cost
+            if line_pack_unknown(v.name, [w.name for w in p.variations]):
+                shop.pack_counts[f"{p.item_id}:{v.model_id}"] = 1
     return shop
 
 
