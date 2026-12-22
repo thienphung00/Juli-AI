@@ -134,6 +134,11 @@ FORBIDDEN_FRAGMENT_EXCEPTIONS: frozenset[str] = frozenset(
         "campaign_name",
         "model_name",
         "voucher_name",
+        # SAPI-R1: the seller's own programme names on the Shopee API promotion lists
+        "discount_name",
+        "add_on_deal_name",
+        # SAPI-R2: the seller's own ad campaign name on the Shopee API ads performance read
+        "ad_name",
     }
 )
 
@@ -323,7 +328,216 @@ _WEBHOOK_OTHER_DATA: Spec = {
     "expiration_time": True,
 }
 
+# -- Shopee Open API (SAPI-R1, spec G-1218-shopee-api v3 §6.5 contract) -------------------------
+# One entry per endpoint the server-side puller reads (``ingest/adapters/shopee_api``), named
+# ``api.<module>.<call>``. Each answer passes its entry BEFORE the adapter maps it, so a buyer
+# field never reaches the mapper or the stored ingest copy. Derived from what the adapter reads,
+# within the field paths of the SAPI-V0 sandbox captures and Shopee's API reference. Never listed:
+# ``buyer_user_id``, ``buyer_user_name``, ``message_to_seller``, ``package_list`` (carrier and
+# parcel numbers), the return's ``user`` / ``text_reason`` / ``image`` / ``tracking_number``, and
+# ``buyer_payment_info`` (the order_income lines carry the seller's side).
+SHOPEE = "shopee"
+SHOPEE_API_PREFIX = "api."
+
+
+def shopee_api_endpoint(path: str) -> str:
+    """``/api/v2/<module>/<call>`` -> the allowlist name ``api.<module>.<call>``."""
+    parts = path.strip("/").split("/")
+    return f"{SHOPEE_API_PREFIX}{parts[-2]}.{parts[-1]}"
+
+
+def _shopee_answer(response: Spec) -> Spec:
+    """Shopee's envelope: the request id and error code, never the free-text ``message``."""
+    return {"request_id": True, "error": True, "response": response}
+
+
+_SHOPEE_ORDER_ITEM: Spec = {
+    "item_id": True,
+    "item_sku": True,
+    "model_id": True,
+    "model_sku": True,
+    "model_name": True,
+    "model_original_price": True,
+    "model_discounted_price": True,
+    "model_quantity_purchased": True,
+    "returned_qty": True,
+    "add_on_deal": True,
+    "add_on_deal_id": True,
+    "main_item": True,
+    "promotion_type": True,
+    "promotion_id": True,
+    "order_item_id": True,
+}
+_SHOPEE_ORDER_INCOME: Spec = {
+    "escrow_amount": True,
+    "commission_fee": True,
+    "service_fee": True,
+    "seller_transaction_fee": True,
+    "actual_shipping_fee": True,
+    "shopee_shipping_rebate": True,
+    "buyer_paid_shipping_fee": True,
+    "order_ams_commission_fee": True,
+    "seller_return_refund": True,
+    "seller_lost_compensation": True,
+    "voucher_from_seller": True,
+    "voucher_from_shopee": True,
+    "seller_coin_cash_back": True,
+    "withholding_vat_tax": True,
+    "withholding_pit_tax": True,
+    "order_original_price": True,
+    "order_selling_price": True,
+    "order_discounted_price": True,
+}
+SHOPEE_API_SPECS: dict[str, Spec] = {
+    "api.order.get_order_list": _shopee_answer(
+        {"more": True, "next_cursor": True, "order_list": {"order_sn": True}}
+    ),
+    "api.order.get_order_detail": _shopee_answer(
+        {
+            "order_list": {
+                "order_sn": True,
+                "order_status": True,
+                "create_time": True,
+                "update_time": True,
+                "pay_time": True,
+                "currency": True,
+                "item_list": _SHOPEE_ORDER_ITEM,
+            }
+        }
+    ),
+    "api.payment.get_escrow_list": _shopee_answer(
+        {
+            "more": True,
+            "escrow_list": {"order_sn": True, "payout_amount": True, "escrow_release_time": True},
+        }
+    ),
+    "api.payment.get_escrow_detail_batch": _shopee_answer(
+        {"escrow_detail": {"order_sn": True, "order_income": _SHOPEE_ORDER_INCOME}}
+    ),
+    "api.product.get_item_list": _shopee_answer(
+        {
+            "has_next_page": True,
+            "next_offset": True,
+            "total_count": True,
+            "item": {"item_id": True, "item_status": True, "update_time": True},
+        }
+    ),
+    "api.product.get_item_base_info": _shopee_answer(
+        {
+            "item_list": {
+                "item_id": True,
+                "item_name": True,
+                "item_sku": True,
+                "item_status": True,
+                "has_model": True,
+                "create_time": True,
+                "update_time": True,
+            }
+        }
+    ),
+    "api.product.get_model_list": _shopee_answer(
+        {"model": {"model_id": True, "model_name": True, "model_sku": True, "model_status": True}}
+    ),
+    "api.discount.get_discount_list": _shopee_answer(
+        {
+            "more": True,
+            "discount_list": {
+                "discount_id": True,
+                "discount_name": True,
+                "status": True,
+                "start_time": True,
+                "end_time": True,
+            },
+        }
+    ),
+    "api.add_on_deal.get_add_on_deal_list": _shopee_answer(
+        {
+            "more": True,
+            "add_on_deal_list": {
+                "add_on_deal_id": True,
+                "add_on_deal_name": True,
+                "promotion_type": True,
+                "start_time": True,
+                "end_time": True,
+            },
+        }
+    ),
+    "api.voucher.get_voucher_list": _shopee_answer(
+        {
+            "more": True,
+            "voucher_list": {
+                "voucher_id": True,
+                "voucher_code": True,
+                "voucher_name": True,
+                "voucher_type": True,
+                "reward_type": True,
+                "usage_quantity": True,
+                "current_usage": True,
+                "start_time": True,
+                "end_time": True,
+                "discount_amount": True,
+                "percentage": True,
+            },
+        }
+    ),
+    "api.returns.get_return_list": _shopee_answer(
+        {
+            "more": True,
+            "return": {
+                "return_sn": True,
+                "order_sn": True,
+                "status": True,
+                "refund_amount": True,
+                "needs_logistics": True,
+                "return_solution": True,
+                "create_time": True,
+                "update_time": True,
+            },
+        }
+    ),
+    # SAPI-R2 (spec v3 §6.3 ads row): the CPC product campaigns and their daily counts and money
+    # (no ratio, no Shopee shop id; ``cpc`` there is cost per conversion and is not kept)
+    "api.ads.get_product_level_campaign_id_list": _shopee_answer(
+        {"has_next_page": True, "campaign_list": {"campaign_id": True, "ad_type": True}}
+    ),
+    "api.ads.get_product_campaign_daily_performance": _shopee_answer(
+        {
+            "campaign_list": {
+                "campaign_id": True,
+                "ad_name": True,
+                "metrics_list": {
+                    "date": True,
+                    "impression": True,
+                    "clicks": True,
+                    "expense": True,
+                    "broad_gmv": True,
+                    "broad_order": True,
+                    "direct_gmv": True,
+                    "direct_order": True,
+                },
+            }
+        }
+    ),
+    # SAPI-R2 affiliate, Q209 owner A: the shop totals only (no product, KOL, buyer or
+    # conversion read; those are SAPI-R2-affiliate-detail)
+    "api.ams.get_performance_data_update_time": _shopee_answer({"last_report_date": True}),
+    "api.ams.get_shop_performance": _shopee_answer(
+        {
+            "sales": True,
+            "gross_item_sold": True,
+            "orders": True,
+            "clicks": True,
+            "est_commission": True,
+            "roi": True,
+            "total_buyers": True,
+            "new_buyers": True,
+            "fetched_date_range": True,
+        }
+    ),
+}
+
 _STATIC_SPECS: dict[tuple[str, str], Spec] = {
+    **{(SHOPEE, endpoint): spec for endpoint, spec in SHOPEE_API_SPECS.items()},
     (TIKTOK, ORDERS_RAW): TIKTOK_ORDER_SPEC,
     (TIKTOK, RETURNS_RAW): TIKTOK_RETURN_SPEC,
     (TIKTOK, ORDERS_RECONCILE_PAGE): TIKTOK_RECONCILE_PAGE_SPEC,

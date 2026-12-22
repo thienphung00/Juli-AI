@@ -44,6 +44,7 @@ from juli_backend.models.models import Shop, User
 from juli_backend.repositories._base import utc_now_naive
 from juli_backend.repositories.shopee_credentials import ShopeeCredentialRepo
 from juli_backend.services import shopee_connect
+from juli_backend.services.shop_connect_access import ensure_shop_writable_by
 from juli_backend.services.shopee_connect import (
     APPS,
     DEFAULT_ENVIRONMENT,
@@ -51,7 +52,6 @@ from juli_backend.services.shopee_connect import (
     ShopeeError,
     credentials_from_env,
 )
-from juli_backend.services.tiktok.advertiser_oauth_store import ensure_shop_writable_by
 
 router = APIRouter(prefix="/auth/shopee", tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -188,7 +188,7 @@ async def shopee_oauth_callback(
             shopee_oauth.CONNECT, state, partner_keys=_partner_keys()
         )
         shop = await ensure_shop_writable_by(
-            session, user_id=verified.user_id, shop_id=verified.shop_id
+            session, user_id=verified.user_id, shop_id=verified.shop_id, platform="shopee"
         )
     except Unauthorized:
         return _landing_failed(failed, "invalid_state")

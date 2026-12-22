@@ -54,7 +54,7 @@ paths = [
   "backend/src/juli_backend/repositories/{__init__,_base,commerce,consent,decisions,identity,graph,pseudonym_keys,production_write,repos,workflow}.py",
   "backend/src/juli_backend/repositories/MODULE.md",
   "backend/src/juli_backend/services/{businesses,consent,privacy,subscriptions,ops,seeds,llm_gate,onboarding,capabilities,feedback,operations,shop_team,trial_signups}/**",
-  "backend/src/juli_backend/services/{shop_team,trial_signups}.py",
+  "backend/src/juli_backend/services/{shop_connect_access,shop_team,trial_signups}.py",
   "backend/{constraints.txt,pyproject.toml,README.md}",
   "alembic.ini",
   "requirements.txt",
@@ -158,6 +158,8 @@ paths = [
   "apps/connector/**",
   "backend/src/juli_backend/api/routes/{ingest,ingest_connector_ticks,ingest_fill,ingest_market,ingest_order_ref,connector_fill_flag,connector_read_days}.py",
   "backend/src/juli_backend/services/ingest/**",
+  # SAPI-R1 (G-1218-shopee-api v3 §6.2, D505): the Shopee API puller + adapter, target layout
+  "backend/src/juli_backend/ingest/**",
   "backend/src/juli_backend/models/shopee_{connector,fill}.py",
   "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
   "backend/src/juli_backend/workers/tasks/ingest_rederive.py",

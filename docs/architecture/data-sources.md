@@ -32,6 +32,8 @@ This is the **only** file that assigns a phase to a data source.
 | **TikTok Affiliate** | Backtest only | Live polling | — | Live | Live | Live | Policy alerts (rules in P2) | ADR-008 |
 | **TikTok Promotion API (Shop Ads)** | Backtest only | Live polling | — | Live | Live | Live | ROAS threshold rules in P2; T2 regressor in P4 | Promotion API |
 | **TikTok Shop Account (SPS / health)** | Backtest only | Live polling (if verified) | — | Live | Live | Live | SPS + proxy rules in P2 | `health_data_source` gate |
+| **Shopee Connector (Chrome extension)** | — | — | — | Live | Live | Live | Shopee reads and guided card fills; extension-only datasets: traffic, funnel, Seller Centre day totals, search keywords, livestream, video, market search | D491: main Shopee source; reads Seller Centre in the seller's own browser, the seller confirms each fill |
+| **Shopee API** (`source="api"`; apps `erp` / `ads` / `ams`) | — | — | — | Planned | Planned | Planned | Orders, settlements, products, promotions, returns, account health (`erp`); CPC and GMV Max ads (`ads`); affiliate (`ams`) | Second source beside the Connector, same pipeline; ranks above it (D523 Q1, v3 Q1); sandbox only until Go Live (SAPI-V1); no buyer fields (payload allowlist) |
 | **Supabase Postgres** | — | Live | — | Live | Live | Live | OLTP + OLAP | ADR-002 |
 | **Redis** | — | Live | — | Live | Live | Live | Action cards, view cache, sessions | [`phase-2-mvp.md`](../product/phases/phase-2-mvp.md) |
 | **Claude Haiku 3.5** | — | — | — | — | Live | Live | Copy layer | Deferred from P2; rules-only in P2 |
@@ -55,4 +57,6 @@ This is the **only** file that assigns a phase to a data source.
 
 ## Forbidden (permanent)
 
-Seller Center scraping · buyer PII · unofficial livestream websockets · buyer chat/review text in MVP.
+Server-side Seller Centre scraping (a Juli server logging in or replaying a session) · buyer PII · unofficial livestream websockets · buyer chat/review text in MVP.
+
+The Juli Connector is the main Shopee source and is not scraping: it reads Seller Centre in the seller's own browser and the seller confirms each fill (D491). The Shopee Open API is a second source ranked beside it in the same pipeline.

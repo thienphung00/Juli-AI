@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.models.ingest import SOURCE_EXTENSION
+from juli_backend.models.ingest import SOURCE_API, SOURCE_EXTENSION
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.services.ingest.precedence import count_gap_fills, log_gap_fills
 from juli_backend.services.ingest.rank_guard import (
@@ -212,15 +212,22 @@ def _shares(amount: Decimal, weights: list[Decimal]) -> list[Decimal]:
     return [*out, amount - sum(out, Decimal(0))]
 
 
+#: SAPI-R2 Q204: rule B's sources. The Connector's line post and the Shopee API's order detail
+#: both state 0 for a buyer voucher they cannot see; the voucher comes with the order's income.
+VOUCHER_SPLIT_SOURCES = frozenset({SOURCE_EXTENSION, SOURCE_API})
+
+
 async def split_order_vouchers(
     session: AsyncSession, rows: list[ShopeeOrderIncomeRow], provenance: dict[str, Any]
 ) -> int:
     """batch-1124-a S1 (owner 2026-11-24, rule B): the Connector's buyer-side shop / Shopee voucher
     of an order is split onto that order's lines by line value (``deal_price x qty``). It may
     overwrite only a 0 that a Connector line post wrote (line ``source`` = extension); a file
-    import's value, or any non-zero, is never touched. Each fill is logged with the income post's
-    raw payload (``order_line_voucher_split``) so it can be audited. Returns the lines filled."""
-    if provenance["source"] != SOURCE_EXTENSION:
+    import's value, or any non-zero, is never touched. SAPI-R2 Q204: the Shopee API counts as the
+    Connector here (:data:`VOUCHER_SPLIT_SOURCES`), for the income post and for the lines. Each
+    fill is logged with the income post's raw payload (``order_line_voucher_split``) so it can
+    be audited. Returns the lines filled."""
+    if provenance["source"] not in VOUCHER_SPLIT_SOURCES:
         return 0
     wanted = {
         row.order_ref: row
@@ -260,7 +267,7 @@ async def split_order_vouchers(
                 continue
             # rule B: every line of the order must still hold the Connector's 0, else none moves
             if not order_lines or any(
-                line.source != SOURCE_EXTENSION or getattr(line, column) != 0
+                line.source not in VOUCHER_SPLIT_SOURCES or getattr(line, column) != 0
                 for line in order_lines
             ):
                 continue
@@ -289,8 +296,8 @@ async def resplit_order_vouchers(
     """batch-1124-b CONN (verifier): when an order's line set changes after its voucher split (a
     combo parent posted first, its page-split lines later), each voucher column's order total is
     split again over the order's CURRENT lines by line value (``deal_price x qty``), the total
-    unchanged. Only an order whose every line is the Connector's (rule B: a file import's value
-    is never touched). Returns the lines changed."""
+    unchanged. Only an order whose every line is the Connector's or the API's (rule B: a file
+    import's value is never touched). Returns the lines changed."""
     if not order_refs:
         return 0
     table = ShopeeOrderLine.__table__
@@ -316,7 +323,9 @@ async def resplit_order_vouchers(
         lines.setdefault(line.order_ref, []).append(line)
     changed = 0
     for order_lines in lines.values():
-        if len(order_lines) < 2 or any(line.source != SOURCE_EXTENSION for line in order_lines):
+        if len(order_lines) < 2 or any(
+            line.source not in VOUCHER_SPLIT_SOURCES for line in order_lines
+        ):
             continue
         weights = [Decimal(line.deal_price) * line.qty for line in order_lines]
         for column in columns:

@@ -43,6 +43,16 @@ KEPT = {
     "shopee-credential-refresh",
     "shopee-ams-terms-probe",
     "shopee-grant-expiry-notice",
+    # SAPI-R1 (D558): the Shopee API pulls (income 15 min, products and returns hourly,
+    # promotions daily), credentials queue
+    "shopee-income-pull",
+    "shopee-products-pull",
+    "shopee-returns-pull",
+    "shopee-promotions-pull",
+    # SAPI-R2 Q204: the orders pull, every 15 min, once rule B treats api lines like extension
+    "shopee-orders-pull",
+    # SAPI-R2 D560: the ads pull, hourly, once an ads post merges extra key by key
+    "shopee-ads-pull",
 }
 
 #: CL-J1 + CL-J2: retired, or now chain steps / catch-up work
@@ -102,6 +112,8 @@ def test_the_tiktok_card_beat_is_hourly_and_retry_only():
 def test_beat_fires_per_day_drop_by_the_retired_and_chained_jobs():
     """G-SPEED: 2,229 fires a day before (28 entries), 614 after the chain (18 entries); CL-J1
     alone removes 1,440. Q187 takes the TikTok card beat from 96 to 24: 542. SAPI-C1's three
-    Shopee credential beats (merged from the deploy tip) add 48 + 1 + 1: 592."""
+    Shopee credential beats (merged from the deploy tip) add 48 + 1 + 1: 592. SAPI-R1's four
+    Shopee API pulls add 96 + 24 + 24 + 1: 737. SAPI-R2's orders pull (Q204) adds 96: 833; its
+    ads pull (D560) adds 24: 857."""
     total = sum(_fires_per_day(e["schedule"]) for e in celery_app.conf.beat_schedule.values())
-    assert total == 592
+    assert total == 857
