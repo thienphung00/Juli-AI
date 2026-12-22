@@ -2,7 +2,7 @@
  "beat": [
   {
    "entry": "card-change-verification",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "02:17",
    "last_vn": "20:17",
    "platform": "shared",
@@ -30,7 +30,7 @@
   },
   {
    "entry": "connector-freshness-alert",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "10:30",
    "last_vn": "10:30",
    "platform": "shopee",
@@ -58,7 +58,7 @@
   },
   {
    "entry": "content-analysis-sweep",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "00:47",
    "last_vn": "23:47",
    "platform": "shared",
@@ -96,7 +96,7 @@
   },
   {
    "entry": "content-runs-poll",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "00:41",
    "last_vn": "23:41",
    "platform": "shared",
@@ -144,7 +144,7 @@
   },
   {
    "entry": "credential-refresh-beat",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "00:00",
    "last_vn": "23:30",
    "platform": "tiktok",
@@ -208,7 +208,7 @@
   },
   {
    "entry": "ops-audit-retention",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "03:31",
    "last_vn": "03:31",
    "platform": "shared",
@@ -223,7 +223,7 @@
   },
   {
    "entry": "ops-openai-system-alert",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "00:19",
    "last_vn": "23:19",
    "platform": "shared",
@@ -261,7 +261,7 @@
   },
   {
    "entry": "privacy-account-purge",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "04:13",
    "last_vn": "04:13",
    "platform": "shared",
@@ -278,7 +278,7 @@
   },
   {
    "entry": "processed-events-retention",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "03:34",
    "last_vn": "03:34",
    "platform": "shared",
@@ -293,7 +293,7 @@
   },
   {
    "entry": "reap-abandoned-workflow-runs",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "00:00",
    "last_vn": "23:55",
    "platform": "shared",
@@ -313,7 +313,7 @@
   },
   {
    "entry": "sale-calendar-check",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "08:33",
    "last_vn": "08:33",
    "platform": "shared",
@@ -335,7 +335,7 @@
   },
   {
    "entry": "sample-shop-reload",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "00:30",
    "last_vn": "00:30",
    "platform": "shopee",
@@ -376,7 +376,7 @@
   },
   {
    "entry": "shop-chain-catchup",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "02:00",
    "last_vn": "02:00",
    "platform": "shared",
@@ -438,7 +438,7 @@
   },
   {
    "entry": "shop-poll-fanout",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "00:07",
    "last_vn": "23:52",
    "platform": "shared",
@@ -479,7 +479,7 @@
   },
   {
    "entry": "shopee-ams-terms-probe",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "07:47",
    "last_vn": "07:47",
    "platform": "shopee",
@@ -494,7 +494,7 @@
   },
   {
    "entry": "shopee-credential-refresh",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "00:11",
    "last_vn": "23:41",
    "platform": "shopee",
@@ -558,7 +558,7 @@
   },
   {
    "entry": "shopee-grant-expiry-notice",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "08:00",
    "last_vn": "08:00",
    "platform": "shopee",
@@ -573,7 +573,7 @@
   },
   {
    "entry": "stock-alert-daily",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "07:00",
    "last_vn": "07:00",
    "platform": "shopee",
@@ -597,7 +597,7 @@
   },
   {
    "entry": "tiktok-ads-daily",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "06:13",
    "last_vn": "06:13",
    "platform": "tiktok",
@@ -618,7 +618,7 @@
   },
   {
    "entry": "tiktok-canonical-reconcile",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "04:39",
    "last_vn": "04:39",
    "platform": "shared",
@@ -661,7 +661,7 @@
   },
   {
    "entry": "tiktok-card-retry",
-   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "00:14",
    "last_vn": "23:14",
    "platform": "tiktok",
@@ -1090,13 +1090,14 @@
     "backend/src/juli_backend/services/sample_shop/loader.py"
    ],
    "workflow_run_events": [
+    "backend/src/juli_backend/jobs/tasks/reaper.py",
     "backend/src/juli_backend/services/agent/events/persisting_sink.py",
     "backend/src/juli_backend/services/agent/golden_scenarios/replay.py",
     "backend/src/juli_backend/services/lever_flows/flows.py",
-    "backend/src/juli_backend/workers/tasks/agent_workflow.py",
-    "backend/src/juli_backend/workers/tasks/reaper.py"
+    "backend/src/juli_backend/workers/tasks/agent_workflow.py"
    ],
    "workflow_runs": [
+    "backend/src/juli_backend/jobs/tasks/reaper.py",
     "backend/src/juli_backend/services/agent/approval.py",
     "backend/src/juli_backend/services/agent/composition.py",
     "backend/src/juli_backend/services/agent/runner/conversation_store.py",
@@ -1106,8 +1107,7 @@
     "backend/src/juli_backend/services/lever_flows/flows.py",
     "backend/src/juli_backend/services/run_changes/revert.py",
     "backend/src/juli_backend/services/tiktok_cards/jobs.py",
-    "backend/src/juli_backend/workers/tasks/agent_workflow.py",
-    "backend/src/juli_backend/workers/tasks/reaper.py"
+    "backend/src/juli_backend/workers/tasks/agent_workflow.py"
    ]
   },
   "tables_without_module": [],
@@ -1605,22 +1605,6 @@
     "importer_module": "core"
    },
    {
-    "imported": "backend/src/juli_backend/domains/market_forecast/api/demo_shopee_market.py",
-    "imported_level": "L4",
-    "imported_module": "market",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/domains/market_forecast/api/ops_shopee_market.py",
-    "imported_level": "L4",
-    "imported_module": "market",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
     "imported": "backend/src/juli_backend/domains/stock_alert/api/demo_stock_alert.py",
     "imported_level": "L4",
     "imported_module": "shopee",
@@ -1637,10 +1621,42 @@
     "importer_module": "core"
    },
    {
+    "imported": "backend/src/juli_backend/features/market/api/demo_shopee_market.py",
+    "imported_level": "L4",
+    "imported_module": "market",
+    "importer": "backend/src/juli_backend/api/app.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/features/market/api/ops_shopee_market.py",
+    "imported_level": "L4",
+    "imported_module": "market",
+    "importer": "backend/src/juli_backend/api/app.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
     "imported": "backend/src/juli_backend/api/reviewer.py",
     "imported_level": "L4",
     "imported_module": "shopee",
     "importer": "backend/src/juli_backend/api/dependencies.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/agent_runtime_boot.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/api/main.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/dispatch_binding.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/api/main.py",
     "importer_level": "X",
     "importer_module": "core"
    },
@@ -1656,22 +1672,6 @@
     "imported": "backend/src/juli_backend/services/analytics_kpi_cache/__init__.py",
     "imported_level": "L2",
     "imported_module": "data",
-    "importer": "backend/src/juli_backend/api/main.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/agent_runtime_boot.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/api/main.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/dispatch_binding.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
     "importer": "backend/src/juli_backend/api/main.py",
     "importer_level": "X",
     "importer_module": "core"
@@ -2045,7 +2045,7 @@
     "importer_module": "core"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/domains/stock_alert/email/task.py",
@@ -2053,7 +2053,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/domains/stock_alert/email/task.py",
@@ -2125,17 +2125,17 @@
     "importer_module": "tiktok"
    },
    {
-    "imported": "backend/src/juli_backend/domains/market_forecast/models/market.py",
+    "imported": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
     "imported_level": "L4",
-    "imported_module": "market",
+    "imported_module": "shopee",
     "importer": "backend/src/juli_backend/models/__init__.py",
     "importer_level": "X",
     "importer_module": "core"
    },
    {
-    "imported": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
+    "imported": "backend/src/juli_backend/features/market/models/market.py",
     "imported_level": "L4",
-    "imported_module": "shopee",
+    "imported_module": "market",
     "importer": "backend/src/juli_backend/models/__init__.py",
     "importer_level": "X",
     "importer_module": "core"
@@ -2701,7 +2701,7 @@
     "importer_module": "connector"
    },
    {
-    "imported": "backend/src/juli_backend/domains/market_forecast/models/market.py",
+    "imported": "backend/src/juli_backend/features/market/models/market.py",
     "imported_level": "L4",
     "imported_module": "market",
     "importer": "backend/src/juli_backend/services/ingest/market.py",
@@ -2709,7 +2709,7 @@
     "importer_module": "connector"
    },
    {
-    "imported": "backend/src/juli_backend/domains/market_forecast/services/market_stats.py",
+    "imported": "backend/src/juli_backend/features/market/services/market_stats.py",
     "imported_level": "L4",
     "imported_module": "market",
     "importer": "backend/src/juli_backend/services/ingest/market.py",
@@ -3869,7 +3869,7 @@
     "importer_module": "data"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/action_card_refresh.py",
@@ -3877,7 +3877,7 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/action_card_refresh.py",
@@ -3885,7 +3885,7 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/agent_workflow.py",
@@ -3893,7 +3893,7 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/agent_workflow.py",
@@ -3901,7 +3901,7 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/businesses_backfill.py",
@@ -3909,7 +3909,7 @@
     "importer_module": "data"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/businesses_backfill.py",
@@ -3917,7 +3917,7 @@
     "importer_module": "data"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/card_change_verification.py",
@@ -3925,12 +3925,28 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/card_change_verification.py",
     "importer_level": "L4",
     "importer_module": "cards"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/card_events_backfill.py",
+    "importer_level": "L2",
+    "importer_module": "data"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/card_events_backfill.py",
+    "importer_level": "L2",
+    "importer_module": "data"
    },
    {
     "imported": "backend/src/juli_backend/models/run_changes.py",
@@ -3949,23 +3965,7 @@
     "importer_module": "data"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/card_events_backfill.py",
-    "importer_level": "L2",
-    "importer_module": "data"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/card_events_backfill.py",
-    "importer_level": "L2",
-    "importer_module": "data"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
@@ -3973,7 +3973,7 @@
     "importer_module": "connector"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
@@ -3981,7 +3981,7 @@
     "importer_module": "connector"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/content_analysis.py",
@@ -3989,7 +3989,7 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/content_analysis.py",
@@ -3997,7 +3997,7 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/content_runs.py",
@@ -4005,7 +4005,7 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/content_runs.py",
@@ -4013,7 +4013,7 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/credential_refresh_beat.py",
@@ -4021,12 +4021,28 @@
     "importer_module": "tiktok"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/credential_refresh_beat.py",
     "importer_level": "L0",
     "importer_module": "tiktok"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/impact_reader.py",
+    "importer_level": "L2",
+    "importer_module": "data"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/impact_reader.py",
+    "importer_level": "L2",
+    "importer_module": "data"
    },
    {
     "imported": "backend/src/juli_backend/services/shop_proposals/lifecycle.py",
@@ -4037,20 +4053,28 @@
     "importer_module": "data"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/impact_reader.py",
-    "importer_level": "L2",
-    "importer_module": "data"
+    "importer": "backend/src/juli_backend/workers/tasks/ingest_rederive.py",
+    "importer_level": "L0",
+    "importer_module": "connector"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/shop_chain.py",
     "imported_level": "L6",
     "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/impact_reader.py",
-    "importer_level": "L2",
-    "importer_module": "data"
+    "importer": "backend/src/juli_backend/workers/tasks/ingest_rederive.py",
+    "importer_level": "L0",
+    "importer_module": "connector"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/ingest_rederive.py",
+    "importer_level": "L0",
+    "importer_module": "connector"
    },
    {
     "imported": "backend/src/juli_backend/models/ingest.py",
@@ -4061,31 +4085,7 @@
     "importer_module": "connector"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/ingest_rederive.py",
-    "importer_level": "L0",
-    "importer_module": "connector"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/shop_chain.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/ingest_rederive.py",
-    "importer_level": "L0",
-    "importer_module": "connector"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/ingest_rederive.py",
-    "importer_level": "L0",
-    "importer_module": "connector"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/material_analytics_precompute.py",
@@ -4093,7 +4093,7 @@
     "importer_module": "data"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/material_analytics_precompute.py",
@@ -4101,7 +4101,7 @@
     "importer_module": "data"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/processed_events_retention.py",
@@ -4109,10 +4109,26 @@
     "importer_module": "data"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/processed_events_retention.py",
+    "importer_level": "L2",
+    "importer_module": "data"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/product_history.py",
+    "importer_level": "L2",
+    "importer_module": "data"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/product_history.py",
     "importer_level": "L2",
     "importer_module": "data"
    },
@@ -4125,23 +4141,7 @@
     "importer_module": "data"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/product_history.py",
-    "importer_level": "L2",
-    "importer_module": "data"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/product_history.py",
-    "importer_level": "L2",
-    "importer_module": "data"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/rescore_shop_cards.py",
@@ -4149,7 +4149,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/rescore_shop_cards.py",
@@ -4157,7 +4157,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/sale_calendar_check.py",
@@ -4165,7 +4165,7 @@
     "importer_module": "data"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/sale_calendar_check.py",
@@ -4173,7 +4173,7 @@
     "importer_module": "data"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/sample_shop_reload.py",
@@ -4181,7 +4181,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/sample_shop_reload.py",
@@ -4189,7 +4189,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shop_diagnosis.py",
@@ -4197,12 +4197,28 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shop_diagnosis.py",
     "importer_level": "L4",
     "importer_module": "cards"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/shop_ingestion.py",
+    "importer_level": "L2",
+    "importer_module": "data"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/shop_ingestion.py",
+    "importer_level": "L2",
+    "importer_module": "data"
    },
    {
     "imported": "backend/src/juli_backend/services/action_cards/__init__.py",
@@ -4216,22 +4232,6 @@
     "imported": "backend/src/juli_backend/services/shopee_analytics/materialize.py",
     "imported_level": "L4",
     "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/workers/tasks/shop_ingestion.py",
-    "importer_level": "L2",
-    "importer_module": "data"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/shop_ingestion.py",
-    "importer_level": "L2",
-    "importer_module": "data"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shop_ingestion.py",
     "importer_level": "L2",
     "importer_module": "data"
@@ -4253,7 +4253,7 @@
     "importer_module": "data"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shop_quick_scan.py",
@@ -4261,7 +4261,7 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shop_quick_scan.py",
@@ -4269,7 +4269,7 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_credential_refresh.py",
@@ -4277,7 +4277,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_credential_refresh.py",
@@ -4285,7 +4285,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_daily_cards.py",
@@ -4293,7 +4293,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_daily_cards.py",
@@ -4301,7 +4301,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_grant_expiry_notice.py",
@@ -4309,7 +4309,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_grant_expiry_notice.py",
@@ -4317,7 +4317,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_kpi_daily.py",
@@ -4325,7 +4325,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_kpi_daily.py",
@@ -4333,7 +4333,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_layer4_rebuild.py",
@@ -4341,7 +4341,7 @@
     "importer_module": "forecast"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_layer4_rebuild.py",
@@ -4349,7 +4349,7 @@
     "importer_module": "forecast"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_reco_refresh.py",
@@ -4357,7 +4357,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/shopee_reco_refresh.py",
@@ -4365,7 +4365,7 @@
     "importer_module": "shopee"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/tiktok_ads_daily.py",
@@ -4373,7 +4373,7 @@
     "importer_module": "tiktok"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/tiktok_ads_daily.py",
@@ -4381,7 +4381,15 @@
     "importer_module": "tiktok"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/tiktok_card_lifecycle.py",
+    "importer_level": "L0",
+    "importer_module": "tiktok"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/tiktok_card_lifecycle.py",
@@ -4397,15 +4405,7 @@
     "importer_module": "tiktok"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/tiktok_card_lifecycle.py",
-    "importer_level": "L0",
-    "importer_module": "tiktok"
-   },
-   {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/tiktok_order_ref_rekey.py",
@@ -4413,7 +4413,7 @@
     "importer_module": "tiktok"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/tiktok_order_ref_rekey.py",
@@ -4421,7 +4421,7 @@
     "importer_module": "tiktok"
    },
    {
-    "imported": "backend/src/juli_backend/workers/celery_app.py",
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/tool_execution.py",
@@ -4429,7 +4429,7 @@
     "importer_module": "cards"
    },
    {
-    "imported": "backend/src/juli_backend/workers/tasks/database.py",
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
     "imported_level": "L6",
     "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/tool_execution.py",
@@ -15148,10 +15148,6 @@
    "exports"
   ],
   [
-   "backend/src/juli_backend/domains/market_forecast/MODULE.md",
-   "market"
-  ],
-  [
    "backend/src/juli_backend/domains/market_forecast/__init__.py",
    "market"
   ],
@@ -15164,7 +15160,15 @@
    "market"
   ],
   [
+   "backend/src/juli_backend/domains/market_forecast/api/demo_shopee_market.pyi",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/domains/market_forecast/api/ops_shopee_keywords.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/domains/market_forecast/api/ops_shopee_keywords.pyi",
    "market"
   ],
   [
@@ -15172,11 +15176,23 @@
    "market"
   ],
   [
+   "backend/src/juli_backend/domains/market_forecast/api/ops_shopee_market.pyi",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/domains/market_forecast/api/shopee_market_common.py",
    "market"
   ],
   [
+   "backend/src/juli_backend/domains/market_forecast/api/shopee_market_common.pyi",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/domains/market_forecast/facade.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/domains/market_forecast/facade.pyi",
    "market"
   ],
   [
@@ -15185,6 +15201,10 @@
   ],
   [
    "backend/src/juli_backend/domains/market_forecast/models/market.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/domains/market_forecast/models/market.pyi",
    "market"
   ],
   [
@@ -15212,7 +15232,15 @@
    "market"
   ],
   [
+   "backend/src/juli_backend/domains/market_forecast/services/keywords/collection.pyi",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/domains/market_forecast/services/keywords/dashboard.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/domains/market_forecast/services/keywords/dashboard.pyi",
    "market"
   ],
   [
@@ -15220,7 +15248,15 @@
    "market"
   ],
   [
+   "backend/src/juli_backend/domains/market_forecast/services/keywords/metrics.pyi",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/domains/market_forecast/services/market_stats.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/domains/market_forecast/services/market_stats.pyi",
    "market"
   ],
   [
@@ -15346,6 +15382,74 @@
   [
    "backend/src/juli_backend/facts/stock_history.py",
    "metrics"
+  ],
+  [
+   "backend/src/juli_backend/features/__init__.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/MODULE.md",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/__init__.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/api/__init__.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/api/demo_shopee_market.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/api/ops_shopee_keywords.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/api/ops_shopee_market.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/api/shopee_market_common.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/facade.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/models/__init__.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/models/market.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/__init__.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/keywords/__init__.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/keywords/collection.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/keywords/dashboard.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/keywords/metrics.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/market_stats.py",
+   "market"
   ],
   [
    "backend/src/juli_backend/integrations/README.md",
@@ -15534,6 +15638,74 @@
   [
    "backend/src/juli_backend/integrations/tiktok/signing.py",
    "tiktok"
+  ],
+  [
+   "backend/src/juli_backend/jobs/MODULE.md",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/README.md",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/__init__.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/agent_broker_guard.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/agent_runtime_boot.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/celery_app.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/dispatch_binding.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/reviewer_mark.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/shop_chain.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/tasks/__init__.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/tasks/database.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/tasks/ops_audit_retention.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/tasks/ops_openai_alert.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/tasks/privacy_account_purge.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/tasks/reaper.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/tasks/shop_chain.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/tenant_context_wrapper.py",
+   "jobs"
   ],
   [
    "backend/src/juli_backend/models/__init__.py",
@@ -19412,15 +19584,11 @@
    "data"
   ],
   [
-   "backend/src/juli_backend/workers/MODULE.md",
-   "jobs"
-  ],
-  [
-   "backend/src/juli_backend/workers/README.md",
-   "jobs"
-  ],
-  [
    "backend/src/juli_backend/workers/agent_broker_guard.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/workers/agent_broker_guard.pyi",
    "jobs"
   ],
   [
@@ -19428,11 +19596,23 @@
    "jobs"
   ],
   [
+   "backend/src/juli_backend/workers/agent_runtime_boot.pyi",
+   "jobs"
+  ],
+  [
    "backend/src/juli_backend/workers/celery_app.py",
    "jobs"
   ],
   [
+   "backend/src/juli_backend/workers/celery_app.pyi",
+   "jobs"
+  ],
+  [
    "backend/src/juli_backend/workers/dispatch_binding.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/workers/dispatch_binding.pyi",
    "jobs"
   ],
   [
@@ -19453,6 +19633,10 @@
   ],
   [
    "backend/src/juli_backend/workers/reviewer_mark.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/workers/reviewer_mark.pyi",
    "jobs"
   ],
   [
@@ -19489,6 +19673,10 @@
   ],
   [
    "backend/src/juli_backend/workers/shop_chain.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/workers/shop_chain.pyi",
    "jobs"
   ],
   [
@@ -19536,6 +19724,10 @@
    "jobs"
   ],
   [
+   "backend/src/juli_backend/workers/tasks/database.pyi",
+   "jobs"
+  ],
+  [
    "backend/src/juli_backend/workers/tasks/impact_reader.py",
    "data"
   ],
@@ -19552,11 +19744,23 @@
    "jobs"
   ],
   [
+   "backend/src/juli_backend/workers/tasks/ops_audit_retention.pyi",
+   "jobs"
+  ],
+  [
    "backend/src/juli_backend/workers/tasks/ops_openai_alert.py",
    "jobs"
   ],
   [
+   "backend/src/juli_backend/workers/tasks/ops_openai_alert.pyi",
+   "jobs"
+  ],
+  [
    "backend/src/juli_backend/workers/tasks/privacy_account_purge.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/workers/tasks/privacy_account_purge.pyi",
    "jobs"
   ],
   [
@@ -19569,6 +19773,10 @@
   ],
   [
    "backend/src/juli_backend/workers/tasks/reaper.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/workers/tasks/reaper.pyi",
    "jobs"
   ],
   [
@@ -19585,6 +19793,10 @@
   ],
   [
    "backend/src/juli_backend/workers/tasks/shop_chain.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/workers/tasks/shop_chain.pyi",
    "jobs"
   ],
   [
@@ -19649,6 +19861,10 @@
   ],
   [
    "backend/src/juli_backend/workers/tenant_context_wrapper.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/workers/tenant_context_wrapper.pyi",
    "jobs"
   ],
   [
@@ -24525,7 +24741,7 @@
   },
   {
    "description": "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)",
-   "files": 16,
+   "files": 44,
    "layer": "feature",
    "level": "L6",
    "module": "jobs",
@@ -24545,7 +24761,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 26,
+   "files": 52,
    "layer": "feature",
    "level": "L4",
    "module": "market",
@@ -55014,6 +55230,11 @@
   "ingest_raw_payloads": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/jobs/shop_chain.py",
+     "function": "_snapshot_rows",
+     "module": "jobs"
+    },
+    {
      "file": "backend/src/juli_backend/repositories/combo_lines.py",
      "function": "counted_lines",
      "module": "shopee"
@@ -55087,14 +55308,10 @@
      "file": "backend/src/juli_backend/services/sample_shop/loader.py",
      "function": "_has_connector_data",
      "module": "shopee"
-    },
-    {
-     "file": "backend/src/juli_backend/workers/shop_chain.py",
-     "function": "_snapshot_rows",
-     "module": "jobs"
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/jobs/shop_chain.py",
     "backend/src/juli_backend/repositories/combo_lines.py",
     "backend/src/juli_backend/services/ingest/combo_parent.py",
     "backend/src/juli_backend/services/ingest/freshness.py",
@@ -55103,8 +55320,7 @@
     "backend/src/juli_backend/services/ingest/read_days.py",
     "backend/src/juli_backend/services/ingest/tiktok_canonical.py",
     "backend/src/juli_backend/services/ingest/unpaid_retry.py",
-    "backend/src/juli_backend/services/sample_shop/loader.py",
-    "backend/src/juli_backend/workers/shop_chain.py"
+    "backend/src/juli_backend/services/sample_shop/loader.py"
    ],
    "write_sites": [
     {
@@ -55661,12 +55877,12 @@
   "market_keyword_metrics": {
    "read_sites": [
     {
-     "file": "backend/src/juli_backend/domains/market_forecast/services/keywords/metrics.py",
+     "file": "backend/src/juli_backend/features/market/services/keywords/metrics.py",
      "function": "metrics_for",
      "module": "market"
     },
     {
-     "file": "backend/src/juli_backend/domains/market_forecast/services/keywords/metrics.py",
+     "file": "backend/src/juli_backend/features/market/services/keywords/metrics.py",
      "function": "store_records",
      "module": "market"
     },
@@ -55682,19 +55898,19 @@
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/domains/market_forecast/services/keywords/metrics.py",
+    "backend/src/juli_backend/features/market/services/keywords/metrics.py",
     "backend/src/juli_backend/repositories/shopee_analytics.py"
    ],
    "write_sites": [
     {
-     "file": "backend/src/juli_backend/domains/market_forecast/services/keywords/metrics.py",
+     "file": "backend/src/juli_backend/features/market/services/keywords/metrics.py",
      "function": "_apply",
      "module": "market",
      "op": "update",
      "via_callers": []
     },
     {
-     "file": "backend/src/juli_backend/domains/market_forecast/services/keywords/metrics.py",
+     "file": "backend/src/juli_backend/features/market/services/keywords/metrics.py",
      "function": "store_records",
      "module": "market",
      "op": "add",
@@ -55702,7 +55918,7 @@
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/domains/market_forecast/services/keywords/metrics.py"
+    "backend/src/juli_backend/features/market/services/keywords/metrics.py"
    ]
   },
   "market_keyword_snapshots": {
@@ -55818,6 +56034,11 @@
   "ops_audit_log": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/jobs/shop_chain.py",
+     "function": "_run_recorded",
+     "module": "jobs"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/freshness.py",
      "function": "_alerted_today",
      "module": "connector"
@@ -55856,18 +56077,13 @@
      "file": "backend/src/juli_backend/services/ops/audit.py",
      "function": "list_entries",
      "module": "core"
-    },
-    {
-     "file": "backend/src/juli_backend/workers/shop_chain.py",
-     "function": "_run_recorded",
-     "module": "jobs"
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/jobs/shop_chain.py",
     "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ingest/read_day_claims.py",
-    "backend/src/juli_backend/services/ops/audit.py",
-    "backend/src/juli_backend/workers/shop_chain.py"
+    "backend/src/juli_backend/services/ops/audit.py"
    ],
    "write_sites": [
     {
@@ -60866,6 +61082,11 @@
      "module": "shopee"
     },
     {
+     "file": "backend/src/juli_backend/jobs/tenant_context_wrapper.py",
+     "function": "resolve_task_tenant_context",
+     "module": "jobs"
+    },
+    {
      "file": "backend/src/juli_backend/repositories/identity.py",
      "function": "ShopsRepo.get_by_tiktok_id",
      "module": "core"
@@ -61134,17 +61355,13 @@
      "file": "backend/src/juli_backend/workers/services/polling/orchestrate.py",
      "function": "_poll",
      "module": "data"
-    },
-    {
-     "file": "backend/src/juli_backend/workers/tenant_context_wrapper.py",
-     "function": "resolve_task_tenant_context",
-     "module": "jobs"
     }
    ],
    "reader_files": [
     "backend/src/juli_backend/api/routes/ops_proposals.py",
     "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
     "backend/src/juli_backend/domains/stock_alert/services/settings.py",
+    "backend/src/juli_backend/jobs/tenant_context_wrapper.py",
     "backend/src/juli_backend/repositories/identity.py",
     "backend/src/juli_backend/repositories/shopee_analytics.py",
     "backend/src/juli_backend/services/action_cards/card_groups.py",
@@ -61187,8 +61404,7 @@
     "backend/src/juli_backend/services/shopee_recommendations/store.py",
     "backend/src/juli_backend/services/tiktok/webhook_handlers.py",
     "backend/src/juli_backend/workers/services/polling/ingestion.py",
-    "backend/src/juli_backend/workers/services/polling/orchestrate.py",
-    "backend/src/juli_backend/workers/tenant_context_wrapper.py"
+    "backend/src/juli_backend/workers/services/polling/orchestrate.py"
    ],
    "write_sites": [
     {
@@ -62150,6 +62366,13 @@
    ],
    "write_sites": [
     {
+     "file": "backend/src/juli_backend/jobs/tasks/reaper.py",
+     "function": "_ReaperEventSink.emit",
+     "module": "jobs",
+     "op": "add",
+     "via_callers": []
+    },
+    {
      "file": "backend/src/juli_backend/services/agent/events/persisting_sink.py",
      "function": "PersistingEventSink.emit",
      "module": "cards",
@@ -62190,21 +62413,14 @@
      "module": "cards",
      "op": "add",
      "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/workers/tasks/reaper.py",
-     "function": "_ReaperEventSink.emit",
-     "module": "jobs",
-     "op": "add",
-     "via_callers": []
     }
    ],
    "writer_files": [
+    "backend/src/juli_backend/jobs/tasks/reaper.py",
     "backend/src/juli_backend/services/agent/events/persisting_sink.py",
     "backend/src/juli_backend/services/agent/golden_scenarios/replay.py",
     "backend/src/juli_backend/services/lever_flows/flows.py",
-    "backend/src/juli_backend/workers/tasks/agent_workflow.py",
-    "backend/src/juli_backend/workers/tasks/reaper.py"
+    "backend/src/juli_backend/workers/tasks/agent_workflow.py"
    ]
   },
   "workflow_runs": {
@@ -62223,6 +62439,26 @@
      "file": "backend/src/juli_backend/api/routes/demo_run_flows.py",
      "function": "_owned_run",
      "module": "cards"
+    },
+    {
+     "file": "backend/src/juli_backend/jobs/tasks/reaper.py",
+     "function": "_ReaperEventSink.emit",
+     "module": "jobs"
+    },
+    {
+     "file": "backend/src/juli_backend/jobs/tasks/reaper.py",
+     "function": "_enumerate_active_runs",
+     "module": "jobs"
+    },
+    {
+     "file": "backend/src/juli_backend/jobs/tasks/reaper.py",
+     "function": "_load_run_facts",
+     "module": "jobs"
+    },
+    {
+     "file": "backend/src/juli_backend/jobs/tenant_context_wrapper.py",
+     "function": "resolve_task_tenant_context",
+     "module": "jobs"
     },
     {
      "file": "backend/src/juli_backend/services/action_cards/run_writes.py",
@@ -62448,32 +62684,14 @@
      "file": "backend/src/juli_backend/workers/tasks/agent_workflow.py",
      "function": "_write_resources_for_leg",
      "module": "cards"
-    },
-    {
-     "file": "backend/src/juli_backend/workers/tasks/reaper.py",
-     "function": "_ReaperEventSink.emit",
-     "module": "jobs"
-    },
-    {
-     "file": "backend/src/juli_backend/workers/tasks/reaper.py",
-     "function": "_enumerate_active_runs",
-     "module": "jobs"
-    },
-    {
-     "file": "backend/src/juli_backend/workers/tasks/reaper.py",
-     "function": "_load_run_facts",
-     "module": "jobs"
-    },
-    {
-     "file": "backend/src/juli_backend/workers/tenant_context_wrapper.py",
-     "function": "resolve_task_tenant_context",
-     "module": "jobs"
     }
    ],
    "reader_files": [
     "backend/src/juli_backend/api/routes/agent_runs.py",
     "backend/src/juli_backend/api/routes/demo_run_changes.py",
     "backend/src/juli_backend/api/routes/demo_run_flows.py",
+    "backend/src/juli_backend/jobs/tasks/reaper.py",
+    "backend/src/juli_backend/jobs/tenant_context_wrapper.py",
     "backend/src/juli_backend/services/action_cards/run_writes.py",
     "backend/src/juli_backend/services/agent/approval.py",
     "backend/src/juli_backend/services/agent/composition.py",
@@ -62503,11 +62721,16 @@
     "backend/src/juli_backend/services/tiktok_cards/readback.py",
     "backend/src/juli_backend/services/tiktok_cards/store.py",
     "backend/src/juli_backend/workers/impact_reader/queries.py",
-    "backend/src/juli_backend/workers/tasks/agent_workflow.py",
-    "backend/src/juli_backend/workers/tasks/reaper.py",
-    "backend/src/juli_backend/workers/tenant_context_wrapper.py"
+    "backend/src/juli_backend/workers/tasks/agent_workflow.py"
    ],
    "write_sites": [
+    {
+     "file": "backend/src/juli_backend/jobs/tasks/reaper.py",
+     "function": "_ReaperEventSink.emit",
+     "module": "jobs",
+     "op": "update",
+     "via_callers": []
+    },
     {
      "file": "backend/src/juli_backend/services/agent/approval.py",
      "function": "approve_action_card",
@@ -62633,16 +62856,10 @@
      "module": "cards",
      "op": "update",
      "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/workers/tasks/reaper.py",
-     "function": "_ReaperEventSink.emit",
-     "module": "jobs",
-     "op": "update",
-     "via_callers": []
     }
    ],
    "writer_files": [
+    "backend/src/juli_backend/jobs/tasks/reaper.py",
     "backend/src/juli_backend/services/agent/approval.py",
     "backend/src/juli_backend/services/agent/composition.py",
     "backend/src/juli_backend/services/agent/runner/conversation_store.py",
@@ -62652,8 +62869,7 @@
     "backend/src/juli_backend/services/lever_flows/flows.py",
     "backend/src/juli_backend/services/run_changes/revert.py",
     "backend/src/juli_backend/services/tiktok_cards/jobs.py",
-    "backend/src/juli_backend/workers/tasks/agent_workflow.py",
-    "backend/src/juli_backend/workers/tasks/reaper.py"
+    "backend/src/juli_backend/workers/tasks/agent_workflow.py"
    ]
   },
   "workflow_webhook_signals": {
@@ -63420,7 +63636,7 @@
    "touched_by": []
   },
   {
-   "file": "backend/src/juli_backend/domains/market_forecast/models/market.py",
+   "file": "backend/src/juli_backend/features/market/models/market.py",
    "model": "MarketKeywordMetric",
    "module": "market",
    "platform": "shared",
@@ -63433,7 +63649,7 @@
    "touched_by": []
   },
   {
-   "file": "backend/src/juli_backend/domains/market_forecast/models/market.py",
+   "file": "backend/src/juli_backend/features/market/models/market.py",
    "model": "MarketKeywordSnapshot",
    "module": "market",
    "platform": "shopee",
@@ -63448,7 +63664,7 @@
    ]
   },
   {
-   "file": "backend/src/juli_backend/domains/market_forecast/models/market.py",
+   "file": "backend/src/juli_backend/features/market/models/market.py",
    "model": "MarketListingSnapshot",
    "module": "market",
    "platform": "shopee",
@@ -65411,14 +65627,14 @@
    "task": "juli_backend.material_analytics_precompute"
   },
   {
-   "file": "backend/src/juli_backend/workers/tasks/ops_audit_retention.py",
+   "file": "backend/src/juli_backend/jobs/tasks/ops_audit_retention.py",
    "fn": "ops_audit_retention",
    "module": "jobs",
    "platform": "shared",
    "task": "juli_backend.ops_audit_retention"
   },
   {
-   "file": "backend/src/juli_backend/workers/tasks/ops_openai_alert.py",
+   "file": "backend/src/juli_backend/jobs/tasks/ops_openai_alert.py",
    "fn": "ops_openai_system_alert",
    "module": "jobs",
    "platform": "shared",
@@ -65432,7 +65648,7 @@
    "task": "juli_backend.poll_shop"
   },
   {
-   "file": "backend/src/juli_backend/workers/tasks/privacy_account_purge.py",
+   "file": "backend/src/juli_backend/jobs/tasks/privacy_account_purge.py",
    "fn": "privacy_account_purge",
    "module": "jobs",
    "platform": "shared",
@@ -65481,7 +65697,7 @@
    "task": "juli_backend.product_history_replay_webhooks"
   },
   {
-   "file": "backend/src/juli_backend/workers/tasks/reaper.py",
+   "file": "backend/src/juli_backend/jobs/tasks/reaper.py",
    "fn": "reap_abandoned_workflow_runs",
    "module": "jobs",
    "platform": "shared",
@@ -65537,14 +65753,14 @@
    "task": "juli_backend.sample_shop_reload"
   },
   {
-   "file": "backend/src/juli_backend/workers/tasks/shop_chain.py",
+   "file": "backend/src/juli_backend/jobs/tasks/shop_chain.py",
    "fn": "shop_chain_catchup",
    "module": "jobs",
    "platform": "shared",
    "task": "juli_backend.shop_chain_catchup"
   },
   {
-   "file": "backend/src/juli_backend/workers/tasks/shop_chain.py",
+   "file": "backend/src/juli_backend/jobs/tasks/shop_chain.py",
    "fn": "shop_chain_step",
    "module": "jobs",
    "platform": "shared",
@@ -65565,7 +65781,7 @@
    "task": "juli_backend.shop_history_extend"
   },
   {
-   "file": "backend/src/juli_backend/workers/tasks/shop_chain.py",
+   "file": "backend/src/juli_backend/jobs/tasks/shop_chain.py",
    "fn": "shop_ingested",
    "module": "jobs",
    "platform": "shared",
