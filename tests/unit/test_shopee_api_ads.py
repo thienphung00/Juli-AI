@@ -278,3 +278,54 @@ async def test_d560_rank_connector_then_api_keeps_the_connector_extra_keys(sessi
     extra = day.extra or {}
     assert (extra.get("cpc"), extra.get("daily_budget")) == (1300, 200000)
     assert day.add_to_cart == Decimal(6)
+
+
+# -- D560 per stream: a mixed post (verifier, check 4) ----------------------------------------
+
+ADS_SOURCE = "psd_label_shopee_ads"
+CARD_SOURCE = "psd_label_product_card"
+
+
+def _by_source(source: str, captured_at: str, order: list[str], **metrics: Any) -> Any:
+    rows = [{"date": "2026-12-20", "item_id": "424242", "source": s, **metrics} for s in order]
+    return svc.IngestBody.model_validate(
+        {
+            "source": source,
+            "source_version": f"{source}-1",
+            "captured_at": captured_at,
+            "period": {"start": "2026-12-20", "end": "2026-12-20", "granularity": "day"},
+            "order_type": "confirmed",
+            "rows": rows,
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "order", [[ADS_SOURCE, CARD_SOURCE], [CARD_SOURCE, ADS_SOURCE]], ids=["ads_first", "card_first"]
+)
+async def test_d560_a_mixed_post_merges_extra_on_its_ads_rows_only(session, order):
+    """``item_by_source`` mixes streams: each ads row merges ``extra`` key by key, each other row
+    has its ``extra`` replaced whole, whichever row the post lists first."""
+    shop = await _shop(session)
+    for body in (
+        _by_source(
+            "extension", "2026-12-21T07:00:00+07:00", order, sales=100, unique_product_clicks=9
+        ),
+        _by_source("api", "2026-12-21T10:00:00+07:00", order, sales=120),
+    ):
+        await svc.ingest(
+            session,
+            shop_id=shop.id,
+            platform="shopee",
+            dataset="item_by_source",
+            body=body,
+            token_id=None,
+            now=datetime(2026, 12, 21, 4, 0),
+        )
+    rows = {r.platform_source: r for r in await _rows(session, shop)}
+    ads, card = rows[ADS_SOURCE], rows[CARD_SOURCE]
+    assert ads.stream == "ads" and card.stream != "ads"
+    assert (ads.source, card.source) == ("api", "api")
+    assert (ads.gmv, card.gmv) == (Decimal(120), Decimal(120))
+    assert (ads.extra or {}).get("unique_product_clicks") == 9  # merged: the Connector key stays
+    assert "unique_product_clicks" not in (card.extra or {})  # replaced whole

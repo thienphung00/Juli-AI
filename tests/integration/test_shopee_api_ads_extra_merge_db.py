@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from tests.integration.test_shopee_precedence_db import _body, _post, _query
 from tests.support.postgres import requires_postgres
 
@@ -60,3 +62,40 @@ async def test_d560_the_api_post_keeps_the_connector_extra_keys(shopee_tenants):
     )
     (row,) = await _query(a.shop_id, ROW, day=day)
     assert tuple(row) == ("api", 1200, 6, 1300, 200000)
+
+
+MIXED = (
+    "SELECT platform_source, stream, source, gmv::int, extra ? 'unique_product_clicks' "
+    "FROM public.platform_daily_metrics WHERE dataset = 'item_by_source' AND day = :day "
+    "ORDER BY platform_source"
+)
+ADS_SOURCE = "psd_label_shopee_ads"
+CARD_SOURCE = "psd_label_product_card"
+
+
+@pytest.mark.parametrize(
+    ("day", "order"),
+    [("2026-10-27", [ADS_SOURCE, CARD_SOURCE]), ("2026-10-28", [CARD_SOURCE, ADS_SOURCE])],
+    ids=["ads_first", "card_first"],
+)
+async def test_d560_a_mixed_post_merges_extra_on_its_ads_rows_only(shopee_tenants, day, order):
+    """Verifier check 4: ``item_by_source`` mixes streams. Each ads row merges ``extra``; each
+    other row has it replaced whole, whichever row the post lists first."""
+    a, _b = shopee_tenants
+    on = date.fromisoformat(day)
+    assert await _query(a.shop_id, MIXED, day=on) == []  # the key starts empty
+
+    def post(source: str, captured_at: str, **metrics) -> dict:
+        rows = [{"date": day, "item_id": "424242", "source": s, **metrics} for s in order]
+        return _body(rows, source=source, day=day, captured_at=captured_at, order_type="confirmed")
+
+    await _post(
+        a.shop_id,
+        "item_by_source",
+        post("extension", "2026-10-29T07:00:00+07:00", sales=100, unique_product_clicks=9),
+    )
+    await _post(a.shop_id, "item_by_source", post("api", "2026-10-29T10:00:00+07:00", sales=120))
+    rows = {r[0]: tuple(r[1:]) for r in await _query(a.shop_id, MIXED, day=on)}
+    assert rows[ADS_SOURCE] == ("ads", "api", 120, True)
+    card_stream, card_source, card_gmv, card_kept = rows[CARD_SOURCE]
+    assert (card_stream != "ads", card_source, card_gmv, card_kept) == (True, "api", 120, False)

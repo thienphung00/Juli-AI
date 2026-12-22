@@ -611,11 +611,24 @@ async def _upsert_metrics(session: AsyncSession, values: list[dict[str, Any]]) -
 
     D560 (SAPI-R2): an ads-stream post merges ``extra`` key by key (the ``platform_promotions``
     rule, ``merge_extra``). The Shopee API outranks the Connector but posts counts and money
-    only; a whole-``extra`` replace would erase the Connector's cpc, add-to-cart and budget."""
-    ads = bool(values) and values[0].get("stream") == STREAM_ADS
-    return await _upsert_ranked(
-        session, PlatformDailyMetric, _KEY_COLUMNS, values, merge_extra=ads, report_changes=True
-    )
+    only; a whole-``extra`` replace would erase the Connector's cpc, add-to-cart and budget.
+    A post may mix streams (``item_by_source`` / ``item_traffic_sources`` carry the ads source
+    next to the others), so the rows are split by stream: the ads rows merge, the rest replace,
+    one statement per group (two at most for a mixed post)."""
+    ads = [v for v in values if v.get("stream") == STREAM_ADS]
+    rest = [v for v in values if v.get("stream") != STREAM_ADS]
+    changed = 0
+    for group, merge in ((ads, True), (rest, False)):
+        if group:
+            changed += await _upsert_ranked(
+                session,
+                PlatformDailyMetric,
+                _KEY_COLUMNS,
+                group,
+                merge_extra=merge,
+                report_changes=True,
+            )
+    return changed
 
 
 async def _upsert_ranked(
