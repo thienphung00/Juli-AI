@@ -14,6 +14,11 @@ paths = [
   "backend/src/juli_backend/__init__.py",
   "backend/src/juli_backend/orm_base.py",
   "backend/src/juli_backend/domains/__init__.py",
+  # the platform-neutral package roots of the ingest adapters (adapters live with their platform)
+  "backend/src/juli_backend/ingest/__init__.py",
+  "backend/src/juli_backend/ingest/adapters/__init__.py",
+  # GAP-c1: the platform-neutral shop-connect access check (architecture.toml: core)
+  "backend/src/juli_backend/services/shop_connect_access.py",
   "backend/src/juli_backend/core/**",
   "contracts/**",
   "scripts/contracts/**",
@@ -168,6 +173,8 @@ paths = [
   "backend/src/juli_backend/api/routes/{ops_planned_changes,ops_proposals,ops_shop_inputs,planned_changes_common}.py",
   "backend/src/juli_backend/models/{shopee_credentials,shopee_plans,shopee_profit,shopee_opportunities,shopee_recommendations,shop_keywords,shop_proposals,planned_changes,run_changes,lever_flows}.py",
   "backend/src/juli_backend/repositories/{shopee_analytics,shopee_credentials}.py",
+  # SAPI-R1/R2: the Shopee API adapter (pull -> gateway rows, source "api")
+  "backend/src/juli_backend/ingest/adapters/shopee_api/**",
   "backend/src/juli_backend/workers/tasks/{shopee_*,rescore_shop_cards,stock_alert}.py",
   "backend/src/juli_backend/services/stock_alert/**",
   "backend/src/juli_backend/domains/stock_alert/**",
