@@ -16,11 +16,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.core.security.exceptions import Unauthorized
-from juli_backend.database.exceptions import NotFound
-from juli_backend.database.tenant_context import with_shop_scope, with_user_scope
-from juli_backend.models.platform_kernel import Shop
-from juli_backend.repositories.repos import ShopsRepo, UsersRepo
+from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.repositories.tiktok_business import TikTokAdsLinkRepo, TikTokBusinessGrantRepo
 
 logger = logging.getLogger(__name__)
@@ -59,41 +55,6 @@ def _scopes_to_str(scopes: object) -> str | None:
     return str(scopes)
 
 
-async def ensure_shop_writable_by(
-    session: AsyncSession, *, user_id: uuid.UUID, shop_id: uuid.UUID
-) -> Shop:
-    """The callback's ``require_writable_shop``: the state's shop must be the user's, writable.
-    Returns that shop (its numeric TikTok shop id maps the advertiser's store, Q155).
-
-    TikTok redirects the browser straight to the callback, with no Juli bearer token, so the
-    user and shop come from the signed state and are checked again here (an other-shop, a
-    read-only shop or an account pending deletion is refused with ``Unauthorized``).
-    """
-    from juli_backend.services.privacy import deletion_pending
-    from juli_backend.services.subscriptions import is_read_only
-
-    shops = await ShopsRepo(session).list_for_authorization(user_id)
-    shop = next((s for s in shops if s.id == shop_id), None)
-    if shop is None:
-        logger.warning(
-            "tiktok_business_advertiser_shop_refused",
-            extra={"user_id": str(user_id), "shop_id": str(shop_id)},
-        )
-        raise Unauthorized("OAuth state names a shop this user cannot connect")
-    async with with_user_scope(session, user_id):
-        try:
-            user = await UsersRepo(session).get(user_id)
-        except NotFound:
-            raise Unauthorized("OAuth state names an unknown user") from None
-    if deletion_pending(user):
-        raise Unauthorized("Account deletion is pending; the shop is read-only")
-    async with with_shop_scope(session, shop_id):
-        read_only = await is_read_only(session, shop_id)
-    if read_only:
-        raise Unauthorized("The shop is read-only")
-    return shop
-
-
 async def persist_advertiser_oauth_tokens(
     session: AsyncSession,
     token_data: dict,
@@ -109,7 +70,8 @@ async def persist_advertiser_oauth_tokens(
 
     A token answer with no access token or no advertiser id returns ``None`` (the route
     answers 502, never "ok" with nothing stored). The caller has already run
-    :func:`ensure_shop_writable_by`. The token is sealed by the repository; it is never logged.
+    ``services.shop_connect_access.ensure_shop_writable_by``. The token is sealed by the
+    repository; it is never logged.
     """
     access_token = token_data.get("access_token")
     advertiser_ids = advertiser_ids_of(token_data)

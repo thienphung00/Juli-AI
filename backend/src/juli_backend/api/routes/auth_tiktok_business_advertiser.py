@@ -23,9 +23,9 @@ from juli_backend.integrations.tiktok import (
 from juli_backend.integrations.tiktok.business import TikTokBusinessClient
 from juli_backend.models.models import Shop, User
 from juli_backend.services.ingest.tiktok_ads import client_factory_from_env
+from juli_backend.services.shop_connect_access import ensure_shop_writable_by
 from juli_backend.services.tiktok.advertiser_oauth_store import (
     advertiser_ids_of,
-    ensure_shop_writable_by,
     persist_advertiser_oauth_tokens,
 )
 from juli_backend.services.tiktok.business_advertiser_oauth import (
@@ -171,7 +171,9 @@ async def tiktok_business_advertiser_oauth_callback(
     try:
         verified = oauth_service.verify_state(state)
         user_id, shop_id = verified.user_id, verified.shop_id
-        shop = await ensure_shop_writable_by(session, user_id=user_id, shop_id=shop_id)
+        shop = await ensure_shop_writable_by(
+            session, user_id=user_id, shop_id=shop_id, platform="tiktok"
+        )
         numeric_shop_id = shop.tiktok_numeric_shop_id
         token_data = await oauth_service.exchange_code(code, user_id=user_id)
         token = token_data.get("access_token")

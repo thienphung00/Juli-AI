@@ -9,7 +9,7 @@ validation, writers), then ``materialize.backfill_shop``. Safety, all refusals r
 
 - the loader writes only a shop IT created: platform shopee, ``shopee_shop_id`` inside the
   reserved synthetic range (``catalog.SAMPLE_SHOPEE_SHOP_ID_MIN..MAX``) and no credential
-  (TikTok credential, ingest token, production-write row);
+  (TikTok credential, Shopee grant, ingest token, production-write row);
 - Client shop A and the Juli sandbox shop ids are refused by name;
 - an end date after today (GMT+7) is refused.
 
@@ -117,6 +117,7 @@ def check_new_shopee_id(shopee_shop_id: str) -> None:
 async def _has_credentials(session: AsyncSession, shop_id: uuid.UUID) -> bool:
     from juli_backend.models.ingest import IngestToken
     from juli_backend.models.models import ProductionWriteShop, TikTokCredential
+    from juli_backend.repositories.shopee_credentials import ShopeeCredentialRepo
 
     for model in (TikTokCredential, IngestToken, ProductionWriteShop):
         found = await session.scalar(
@@ -124,7 +125,8 @@ async def _has_credentials(session: AsyncSession, shop_id: uuid.UUID) -> bool:
         )
         if found:
             return True
-    return False
+    # a Shopee API grant (any app, any status) also proves the shop was connected
+    return bool(await ShopeeCredentialRepo(session).list_for_shop(shop_id))
 
 
 async def _has_connector_data(session: AsyncSession, shop_id: uuid.UUID) -> bool:

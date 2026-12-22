@@ -1406,3 +1406,26 @@ async def test_one_number_chat_card_and_do_luong_own_orders(engine):
         ppo = float(integrate.campaign_profit_per_order(env, c["key"], hist[c["key"]]))
         assert c["profit_per_order"] == pytest.approx(ppo)
         assert c["ads_profit"] == pytest.approx(card * (ppo - c["spend"] / card))
+
+
+async def test_a_shopee_grant_counts_as_a_credential(session):
+    """GAP-c1-sample-loader-shopee-grants: a shop with only a ``shopee_credentials`` grant is a
+    connected shop, so the loader's refusal sees it; a shop with none is not refused."""
+    from juli_backend.repositories.shopee_credentials import ShopeeCredentialRepo
+    from juli_backend.services.sample_shop.loader import _has_credentials
+    from tests.support.builders import make_tenant
+
+    _, bare = await make_tenant(session)
+    _, connected = await make_tenant(session)
+    await ShopeeCredentialRepo(session).save_grant(
+        connected.id,
+        app="erp",
+        environment="sandbox",
+        shopee_shop_id=2000002,
+        access_token="ACC",
+        refresh_token="REF",
+        access_expires_at=datetime(2030, 1, 1),
+    )
+    await session.flush()
+    assert await _has_credentials(session, connected.id) is True
+    assert await _has_credentials(session, bare.id) is False
