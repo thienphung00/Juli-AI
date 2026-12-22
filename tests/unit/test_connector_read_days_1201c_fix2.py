@@ -277,11 +277,12 @@ async def test_v5_a_partial_order_list_post_does_not_close_a_backfill_day(
     day = date(2026, 11, 15)
     session.add(
         ShopeeConnectorState(
-            shop_id=shop.id, connector_version="0.3.37", updated_at=datetime(2026, 11, 18)
+            shop_id=shop.id, connector_version="0.3.46", updated_at=datetime(2026, 11, 18)
         )
     )
     session.add(_order_line(shop.id, "a" * 64, datetime(2026, 11, 15, 9)))
-    session.add(_raw(shop.id, "order_lines", day, complete=complete))
+    # batch-1220-w3 ETL-G2 (Q207): the backfill re-read is 0.3.46's, so the post is 0.3.46's
+    session.add(_raw(shop.id, "order_lines", day, complete=complete, version="0.3.46"))
     await session.commit()
     days = await read_days.order_lines_backfill_days(session, shop.id, "shopee", TODAY)
     assert (day in days) is not complete

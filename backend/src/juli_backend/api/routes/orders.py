@@ -1,12 +1,12 @@
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop
-from juli_backend.database import NotFound, Order, OrdersRepo, Shop, get_session
+from juli_backend.database import Order, OrdersRepo, Shop, get_session
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -57,30 +57,6 @@ async def list_orders(
         items=[_order_to_response(o) for o in items],
         next_cursor=next_cursor,
     )
-
-
-@router.post("/{order_id}/confirm-shipment", response_model=OrderResponse)
-async def confirm_shipment(
-    order_id: uuid.UUID,
-    shop: Shop = Depends(get_active_shop),
-    session: AsyncSession = Depends(get_session),
-) -> OrderResponse:
-    """Mark an order as shipped."""
-    repo = OrdersRepo(session)
-    try:
-        order = await repo.confirm_shipment(shop.id, order_id)
-    except NotFound:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Order not found",
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=str(e),
-        )
-    await session.commit()
-    return _order_to_response(order)
 
 
 def _order_to_response(order: Order) -> OrderResponse:

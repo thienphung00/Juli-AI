@@ -2,7 +2,7 @@
 
 Test mapping from acceptance criteria:
 - AC1 → test_orders_endpoint_filters
-- AC2 → test_confirm_shipment
+- AC2 → (POST confirm-shipment removed, ETL-D1 D554)
 - AC3 → test_products_ranked_by_revenue
 """
 
@@ -168,34 +168,6 @@ class TestOrdersEndpointFilters:
         ids_page1 = {o["id"] for o in data1["items"]}
         ids_page2 = {o["id"] for o in data2["items"]}
         assert ids_page1.isdisjoint(ids_page2)
-
-
-# ---------------------------------------------------------------------------
-# AC2: POST /v1/orders/{id}/confirm-shipment
-# ---------------------------------------------------------------------------
-
-
-class TestConfirmShipment:
-    """AC2: POST /v1/orders/{id}/confirm-shipment marks order as shipped."""
-
-    async def test_confirm_shipment_success(self, auth_client, seed_orders):
-        awaiting = [o for o in seed_orders if o.status == "AWAITING_SHIPMENT"][0]
-        resp = await auth_client.post(f"/v1/orders/{awaiting.id}/confirm-shipment")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["status"] == "shipped"
-        assert "shipped_at" in data
-        assert data["shipped_at"] is not None
-
-    async def test_confirm_shipment_wrong_status(self, auth_client, seed_orders):
-        completed = [o for o in seed_orders if o.status == "COMPLETED"][0]
-        resp = await auth_client.post(f"/v1/orders/{completed.id}/confirm-shipment")
-        assert resp.status_code == 409
-
-    async def test_confirm_shipment_not_found(self, auth_client, seed_orders):
-        fake_id = uuid.uuid4()
-        resp = await auth_client.post(f"/v1/orders/{fake_id}/confirm-shipment")
-        assert resp.status_code == 404
 
 
 # ---------------------------------------------------------------------------

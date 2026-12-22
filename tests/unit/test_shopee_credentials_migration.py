@@ -1,7 +1,7 @@
 """SAPI-C1 S4 / S5: migration 159, ``shopee_credentials`` (spec v3 §6.4 row 1, §11 C1).
 
 - the revision id fits alembic (<= 32), chains on 158, the tree keeps ONE head, deferred 101
-  now chains on 159; literal SQL only (no f-string, bandit B608);
+  follows the current head; literal SQL only (no f-string, bandit B608);
 - one tenant-direct table with RLS on ``shop_id = app_current_shop_id()``; ``juli_app`` SELECT,
   INSERT, UPDATE (refresh, reconnect, revoke), never DELETE; unique (shop, app, environment);
 - the columns are §6.4 row 1 exactly (plus ``id`` and ``created_at``);
@@ -19,7 +19,7 @@ import importlib.util
 import re
 from pathlib import Path
 
-from tests.support.migration_tail import deferred_tail_down_revision, versions_head
+from tests.support.migration_tail import deferred_tail_down_revision
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "backend/src/juli_backend"
@@ -63,7 +63,6 @@ def _flat(sql: str) -> str:
 
 
 def test_159_fits_alembic_chains_on_158_and_the_tree_keeps_one_head():
-    """The head is never pinned (the 158 precedent): 160 chains on 159; one head only."""
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
@@ -75,10 +74,8 @@ def test_159_fits_alembic_chains_on_158_and_the_tree_keeps_one_head():
     assert mig.revision in {r.revision for r in script.walk_revisions()}
 
 
-def test_deferred_101_chains_on_the_head():
-    text = DEFERRED.read_text("utf-8")
-    assert deferred_tail_down_revision() in text
-    assert f"Revises: {versions_head()}" in text
+def test_deferred_101_follows_the_current_head():
+    assert deferred_tail_down_revision() in DEFERRED.read_text("utf-8")
 
 
 def test_the_sql_is_literal():

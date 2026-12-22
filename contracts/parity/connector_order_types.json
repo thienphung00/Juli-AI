@@ -4,6 +4,7 @@
   "ads_campaign_period": true,
   "ads_campaign_settings": false,
   "ads_change_log": false,
+  "ads_hourly": true,
   "ads_keyword_daily": true,
   "ads_keyword_period": true,
   "ads_keyword_settings": false,

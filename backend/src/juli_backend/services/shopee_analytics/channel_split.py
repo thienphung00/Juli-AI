@@ -71,7 +71,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.core.money import ZERO, rate_div
 from juli_backend.models.ingest import IngestDatasetStatus
 from juli_backend.services.metrics import allocation
-from juli_backend.services.metrics.compute import raw_value
+from juli_backend.services.metrics.compute import ratio_value, raw_value
 from juli_backend.services.metrics.registry import (
     METRICS,
     REASON_SOURCE_BREAKDOWN_MISSING,
@@ -84,6 +84,7 @@ from juli_backend.services.shopee_analytics.catalog import UNMATCHED_LABEL, Cata
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_analytics.data_through import ads_last_day, data_through
 from juli_backend.services.shopee_analytics.fmt import frac, num
+from juli_backend.services.shopee_analytics.gold_window import gold_ladder, gold_window, offers_of
 from juli_backend.services.shopee_analytics.shared import shop_profit_of
 from juli_backend.services.shopee_analytics.stored import RowsNotMaterialized
 from juli_backend.services.shopee_analytics.windows import Window
@@ -163,13 +164,17 @@ def _row(
         "parent": parent,
         "views": None if views is None else int(views),
         "clicks": None if clicks is None else int(clicks),
-        "ctr": frac(rate_div(clicks, views)),
-        "ctor": frac(rate_div(orders, clicks)),
-        "aov": num(rate_div(gmv, orders)),
+        "ctr": frac(ratio_value("ctr", clicks=clicks, views=views)),
+        "ctor": frac(ratio_value("ctor", orders=orders, clicks=clicks)),
+        "aov": num(ratio_value("aov", gmv=gmv, orders=orders)),
         "gmv": num(gmv),
         "orders": num(orders),
         "ad_base": ad_base,
     }
+
+
+def _as_float(value: Decimal | None) -> float | None:
+    return None if value is None else float(value)
 
 
 def _by_source(base: FunnelBase) -> dict[str, SourceFunnel]:
@@ -1114,14 +1119,26 @@ def _kpis(
         ads_cost = None if pp is None else pp.ad_spend
         other = ZERO
     pairs = [(ln, pb) for ln, pb in view.pairs if product_id is None or ln.product_id == product_id]
+    gold = gold_window(view) if product_id is None else None
     ladder = (
-        ladder_of(pairs, ads_spend=ads_cost, other_marketing=other, profit=profit, basis=view.pairs)
-        if pairs
-        else None
+        None
+        if not pairs
+        else ladder_of(
+            pairs, ads_spend=ads_cost, other_marketing=other, profit=profit, basis=view.pairs
+        )
+        if gold is None
+        # R3 (D468b): the shop window's ladder is the registry over its summed gold days
+        else gold_ladder(gold, ads_spend=ads_cost, other_marketing=other, profit=profit)
     )
     shown_ads = cost_rules.read_ads_cost(view, ads_cost)
     shown_affiliate = affiliate_cost(pairs, basis=view.pairs)
     shown_offers = _offers_cost(view, product_id)
+    if gold is not None:
+        # the amounts are the gold days'; unknown vs 0 stays the lines' fact (cost_rules)
+        if shown_affiliate is not None:
+            shown_affiliate = gold.get("affiliate_commission")
+        if shown_offers is not None:
+            shown_offers = offers_of(gold)
     if platform == Platform.shopee:  # the zeros stand on Shopee's affiliate mark and ads report
         shown_ads, shown_affiliate, shown_offers = cost_rules.true_zero_costs(
             shown_ads, shown_affiliate, shown_offers, pairs,
@@ -1584,7 +1601,7 @@ async def channel_split(
         r["prev"] = None if before is None else {k: before[k] for k in (*_CELLS, "share")}
     plan = await _plan_block(session, shop_id, view, window, product_id, plan_last)
     through = data_through(
-        await loaders.load_freshness(session, shop_id),
+        await loaders.load_freshness(session, shop_id, platform=platform, read_record=False),
         window.end,
         ads_last=ads_last_day(view.data.ads_daily.source_by_day),
     )
@@ -1662,11 +1679,9 @@ async def channel_split_products(
         orders, gmv = b.total("orders"), b.total("gmv")
         values[item] = {
             "views": None if views is None else float(views),
-            "ctr": None if rate_div(clicks, views) is None else float(rate_div(clicks, views) or 0),
-            "ctor": None
-            if rate_div(orders, clicks) is None
-            else float(rate_div(orders, clicks) or 0),
-            "aov": None if rate_div(gmv, orders) is None else float(rate_div(gmv, orders) or 0),
+            "ctr": _as_float(ratio_value("ctr", clicks=clicks, views=views)),
+            "ctor": _as_float(ratio_value("ctor", orders=orders, clicks=clicks)),
+            "aov": _as_float(ratio_value("aov", gmv=gmv, orders=orders)),
         }
     snaps = await loaders.load_listing_sources(session, shop_id, item_ids)
     products: list[dict[str, Any]] = []

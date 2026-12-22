@@ -14,7 +14,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from juli_backend.services.kpi_cache import data_version, read_cache
-from juli_backend.services.shopee_analytics import channel_split, queries, windows
+from juli_backend.services.shopee_analytics import channel_split
 from juli_backend.services.shopee_recommendations import precompute
 from tests.support.fakes import FakeAsyncRedis
 from tests.unit import test_shopee_analytics_routes as _routes
@@ -428,7 +428,7 @@ async def test_a_part_without_data_is_skipped_not_fatal(redis, monkeypatch):
     assert await precompute.warm_shop(session, SHOP) == 1
 
 
-# ----------------------------------------------------------- A8 + A10 over the real routes
+# ----------------------------------------------------------- A8 over the real routes
 
 
 async def test_the_second_channel_split_call_does_not_recompute(redis, seller, seeded, monkeypatch):
@@ -451,23 +451,6 @@ async def test_the_second_channel_split_call_does_not_recompute(redis, seller, s
     assert third.json() == first.json() and calls["n"] == 2
 
 
-async def test_the_merged_endpoint_equals_the_two_old_responses(redis, seller, seeded):
-    await data_version.flush_pending()
-    old_split = (await seller.get(f"{DEMO}/channel-split", params=PARAMS)).json()
-    old_products = (await seller.get(f"{DEMO}/channel-split/products", params=PARAMS)).json()
-    merged = await seller.get(f"{DEMO}/channel-split/combined", params=PARAMS)
-    assert merged.status_code == 200
-    assert merged.json() == {"channel_split": old_split, "products": old_products}
-
-
-async def test_the_merged_endpoint_equals_the_old_ones_without_a_cache(seller, seeded, monkeypatch):
-    monkeypatch.setattr(read_cache, "get_shared_redis_client", lambda *a, **k: None)
-    old_split = (await seller.get(f"{DEMO}/channel-split", params=PARAMS)).json()
-    old_products = (await seller.get(f"{DEMO}/channel-split/products", params=PARAMS)).json()
-    merged = (await seller.get(f"{DEMO}/channel-split/combined", params=PARAMS)).json()
-    assert merged == {"channel_split": old_split, "products": old_products}
-
-
 async def test_the_matrix_is_served_once_for_both_screens(redis, seller, seeded, monkeypatch):
     calls = {"n": 0}
     real = precompute.matrix_body
@@ -481,88 +464,6 @@ async def test_the_matrix_is_served_once_for_both_screens(redis, seller, seeded,
     for _ in range(2):  # Đề xuất, then Dữ liệu shop
         assert (await seller.get(f"{DEMO}/matrix", params=PARAMS)).status_code == 200
     assert calls["n"] == 1
-
-
-async def test_the_plan_window_reads_the_products_for_the_splits_own_dates(
-    redis,
-    seller,
-    seeded,
-    monkeypatch,
-):
-    seen: dict[str, Any] = {}
-    keys: list[dict[str, Any]] = []
-    real_cached = read_cache.cached_read
-
-    async def split(*_a: Any, **_k: Any) -> Any:
-        return {"from": "2026-11-01", "to": "2026-11-30"}
-
-    async def products(*_a: Any, **k: Any) -> Any:
-        seen.update(k)
-        return {"rows": []}
-
-    async def spy(shop_id: Any, route: str, params: Any, compute: Any, **k: Any) -> Any:
-        keys.append({"route": route, **params})
-        return await real_cached(shop_id, route, params, compute, **k)
-
-    monkeypatch.setattr(channel_split, "channel_split", split)
-    monkeypatch.setattr(channel_split, "channel_split_products", products)
-    monkeypatch.setattr(read_cache, "cached_read", spy)
-    await data_version.flush_pending()
-    response = await seller.get(
-        f"{DEMO}/channel-split/combined",
-        params={"period": "plan", "month": "2026-01", "as_of": "2026-01-15"},
-    )
-    assert response.status_code == 200, response.text
-    assert response.json()["channel_split"]["from"] == "2026-11-01"
-    assert seen["period"] == "custom"
-    assert seen["start"].isoformat() == "2026-11-01"
-    assert seen["end"].isoformat() == "2026-11-30"
-    for route in ("demo.channel_split", "demo.channel_split_products"):
-        key = next(k for k in keys if k["route"] == route)
-        assert key["month"] is None and key["as_of"] is None
-
-
-@pytest.mark.parametrize(
-    ("error", "status_code"),
-    [
-        (windows.InvalidWindow("no plan window"), 422),
-        (queries.ProductNotFound("gone"), 404),
-        (queries.NoShopeeData("shop"), 409),
-    ],
-)
-async def test_a_refused_plan_split_gives_the_products_the_same_status(
-    redis, seller, seeded, monkeypatch, error, status_code
-):
-    async def refuse(*_a: Any, **_k: Any) -> Any:
-        raise error
-
-    monkeypatch.setattr(channel_split, "channel_split", refuse)
-    await data_version.flush_pending()
-    response = await seller.get(f"{DEMO}/channel-split/combined", params={"period": "plan"})
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["channel_split"]["status_code"] == status_code
-    assert body["products"] == {
-        "status_code": status_code,
-        "detail": body["channel_split"]["detail"],
-    }
-
-
-async def test_one_refused_part_does_not_fail_the_other(redis, seller, seeded, monkeypatch):
-    async def refuse(*_a: Any, **_k: Any) -> Any:
-        raise ValueError("bad window")
-
-    monkeypatch.setattr(channel_split, "channel_split_products", refuse)
-    await data_version.flush_pending()
-    old_split = (await seller.get(f"{DEMO}/channel-split", params=PARAMS)).json()
-    merged = await seller.get(f"{DEMO}/channel-split/combined", params=PARAMS)
-    assert merged.status_code == 200
-    body = merged.json()
-    assert body["channel_split"] == old_split
-    assert body["products"] == {
-        "status_code": 422,
-        "detail": {"code": "invalid_request", "message": "bad window"},
-    }
 
 
 async def test_a_released_quota_attempt_marks_a_bump(session, seeded):

@@ -1,0 +1,335 @@
+# generated from design/architecture/target.toml, do not edit
+# Juli target architecture, machine-readable (ETL-V5). The ONE home of the target (D492).
+# scripts/arch/sync_target.py in the juli repo copies this file to
+# docs/architecture/generated/target.snapshot.toml; the architecture extractor reads only that copy.
+#
+# Source rows (every entry below carries its row in `spec`):
+#   spec G-1217-etl-two-platform@v7  s6.1 Services, s6.2 Modules, s6.4 Tables
+#   design/architecture/target.md    "Levels" table (10 rows)
+#   D484 Q12 (10 levels), D459 (levels), D508 (data layers; architecture.toml the only module list)
+# This file changes only with an approved spec (a new G-...@vN), never by hand to make a check pass.
+# Client-neutral: the page built from it is public (D512).
+#
+# Sections
+#   levels            the 10 code levels, lowest first (target.md Levels)
+#   [module.<name>]   a target module: level + spec row
+#   [map]             each CURRENT architecture.toml module -> the target module(s) it becomes (v7 s6.2)
+#   [table.<name>]    a target table: level, ONE writer (a target module), spec row
+#   [retire.<name>]   a table the target retires or merges (v7 s6.4 "Retire or merge"); fnmatch glob allowed
+#   [pending.<name>]  a table row s6.4 names loosely or leaves to R5/R6: listed, never diffed
+# Platform lens (D552): an optional `platform = "shopee" | "tiktok" | "both"` on a [module.*]; a module
+# without it is shared. Set only on the adapters and executors of spec v7 s6.5 Platforms.
+# Pseudo targets (no level): archive, repo:juli-web, repo:juli-platform, repo:juli-connector
+# mark modules that leave the backend repo (v7 s6.2 "Moves in" column).
+
+levels = ["X", "L0", "L1", "L1b", "L2", "L3", "L4", "L5a", "L5b", "L6"]
+
+# ----------------------------------------------------------------------------- modules
+[module.kernel]
+level = "X"
+spec = "v7 s6.2 core row; target.md Levels X (kernel)"
+
+[module.ingest]
+level = "L0"
+spec = "v7 s6.1 Ingest gateway (L0)"
+
+[module."ingest/adapters/shopee_connector"]
+level = "L0"
+platform = "shopee"
+spec = "v7 s6.2 connector row; v7 s6.5 Raw -> facts (Shopee: `shopee_connector` adapter)"
+
+[module."ingest/adapters/tiktok_api"]
+level = "L0"
+platform = "tiktok"
+spec = "v7 s6.2 data row (TikTok parts) and tiktok row; v7 s6.5 Raw -> facts (TikTok: `tiktok_api` adapter)"
+
+[module."ingest/adapters/tiktok_webhook"]
+level = "L0"
+platform = "tiktok"
+spec = "v7 s6.2 core row (webhook_tiktok moves here); v7 s6.5 Raw -> facts (TikTok: `tiktok_webhook` adapter)"
+
+[module.facts]
+level = "L1"
+spec = "v7 s6.1 Facts builder (L1)"
+
+[module.inputs]
+level = "L1b"
+spec = "v7 s6.1 Inputs (L1b)"
+
+[module.warehouse]
+level = "L2"
+spec = "v7 s6.1 Warehouse (L2)"
+
+[module.metrics]
+level = "L3"
+spec = "v7 s6.1 Metrics (L3); s6.2 metrics row"
+
+[module.decisions]
+level = "L4"
+spec = "v7 s6.1 Decisions (L4)"
+
+[module.measurement]
+level = "L4"
+spec = "v7 s6.1 Measurement (L4, reads L2/L3 + card events)"
+
+[module.plans]
+level = "L5a"
+spec = "v7 s6.1 Plans (L5a)"
+
+[module.execution]
+level = "L5b"
+spec = "v7 s6.1 Execution (L5b)"
+
+[module."execution/executors/tiktok_api"]
+level = "L5b"
+platform = "tiktok"
+spec = "v7 s6.1 Execution (executor port: tiktok_api); s6.2 tiktok row; v7 s6.5 Executor (TikTok: `tiktok_api`)"
+
+[module."execution/executors/connector_command"]
+level = "L5b"
+platform = "shopee"
+spec = "v7 s6.1 Execution (executor port: connector_command); s6.2 shopee row; v7 s6.5 Executor (Shopee: `connector_command`)"
+
+# s6.1 puts Features "above L4", but the Levels table has no row between L4 and L5a. Chat, forecast
+# and market read L3/L4 (D503), so they are L4 here; exports is L6 (target.md L6 lists exports).
+[module."features/chat"]
+level = "L4"
+spec = "v7 s6.1 Features + s6.2 chat row; reads L3/L4 (D503); target.md Levels L4"
+
+[module."features/market"]
+level = "L4"
+spec = "v7 s6.2 market row; target.md Levels L4"
+
+[module."features/forecast"]
+level = "L4"
+spec = "v7 s6.2 forecast row; target.md Levels L4 (forecast)"
+
+[module."features/exports"]
+level = "L6"
+spec = "target.md Levels L6 (exports); the M13 split module, not a row of v7 s6.2"
+
+[module.surfaces]
+level = "L6"
+spec = "v7 s6.1 Surfaces (L6); s6.2 core row (surfaces/api)"
+
+# D548: jobs stays L6. `jobs/` only sequences steps (the per-shop chain and the beat list) and
+# computes no numbers; every number comes from L1-L3 services.
+# v7 s6.2 jobs row does not state a level; the chain calls every level and computes nothing,
+# like L6 surfaces, and architecture.toml keeps jobs at L6 today.
+[module.jobs]
+level = "L6"
+spec = "v7 s6.2 jobs row, s6.3 (level not stated in the spec; matches architecture.toml)"
+
+# ----------------------------------------------------------------------------- current -> target
+# v7 s6.2 table, one line per current module. exports is the 19th (M13), not in the spec's 18.
+[map]
+core = ["kernel", "surfaces", "ingest/adapters/tiktok_webhook"]   # s6.2 core row
+metrics = ["metrics", "warehouse"]                                  # s6.2 metrics row
+data = ["ingest", "warehouse", "ingest/adapters/tiktok_api"]        # s6.2 data row
+connector = ["ingest/adapters/shopee_connector", "repo:juli-connector"]  # s6.2 connector row
+shopee = [                                                          # s6.2 shopee row
+  "ingest/adapters/shopee_connector", "warehouse", "metrics", "decisions", "plans",
+  "execution/executors/connector_command", "features/market",
+]
+tiktok = ["ingest/adapters/tiktok_api", "execution/executors/tiktok_api"]  # s6.2 tiktok row
+cards = ["decisions", "plans", "execution"]                         # s6.2 cards row
+chat = ["features/chat"]                                            # s6.2 chat row
+market = ["features/market"]                                        # s6.2 market row
+jobs = ["jobs"]                                                     # s6.2 jobs row
+forecast = ["features/forecast"]                                    # s6.2 forecast row
+dashboard = ["archive"]                                             # s6.2 dashboard, ios row
+ios = ["archive"]                                                   # s6.2 dashboard, ios row
+demo = ["repo:juli-web"]                                            # s6.2 demo, landing, ui-shared row
+landing = ["repo:juli-web"]                                         # s6.2 demo, landing, ui-shared row
+ui-shared = ["repo:juli-web"]                                       # s6.2 demo, landing, ui-shared row
+pipeline = ["repo:juli-platform"]                                   # s6.2 pipeline, infra row
+infra = ["repo:juli-platform"]                                      # s6.2 pipeline, infra row
+exports = ["features/exports"]                                      # M13; target.md Levels L6
+
+# ----------------------------------------------------------------------------- tables (v7 s6.4)
+# One writer each. Only table names the spec writes literally appear here; the rest is [pending].
+
+[table.ingest_raw_payloads]
+level = "L0"
+writer = "ingest"
+spec = "v7 s6.4 L0 row (the one raw scheme)"
+
+[table.order_lines]
+level = "L1"
+writer = "facts"
+spec = "v7 s6.4 L1 row"
+
+[table.affiliate_lines]
+level = "L1"
+writer = "facts"
+spec = "v7 s6.4 L1 row"
+
+[table.campaign_metrics_daily]
+level = "L1"
+writer = "facts"
+spec = "v7 s6.4 L1 row (ads facts per campaign day, kept)"
+
+[table.tiktok_ads_links]
+level = "L1"
+writer = "facts"
+spec = "v7 s6.4 L1 row (kept)"
+
+[table.sale_calendar]
+level = "L1"
+writer = "facts"
+spec = "v7 s6.4 L1 row (migration 157)"
+
+[table.shop_rules]
+level = "L1b"
+writer = "inputs"
+spec = "v7 s6.4 L1b row"
+
+[table.shop_rule_versions]
+level = "L1b"
+writer = "inputs"
+spec = "v7 s6.4 L1b row (shop_rules (+versions))"
+
+[table.ops_shop_settings]
+level = "L1b"
+writer = "inputs"
+spec = "v7 s6.4 L1b row"
+
+[table.shop_metrics_daily]
+level = "L2"
+writer = "warehouse"
+spec = "v7 s6.4 L2 row"
+
+[table.product_metrics_daily]
+level = "L2"
+writer = "warehouse"
+spec = "v7 s6.4 L2 row"
+
+[table.source_metrics_daily]
+level = "L2"
+writer = "warehouse"
+spec = "v7 s6.4 L2 row"
+
+[table.shop_channel_metrics_daily]
+level = "L2"
+writer = "warehouse"
+spec = "v7 s6.2 metrics row (the layer-4 *_metrics_daily tables go to warehouse)"
+
+[table.product_channel_metrics_daily]
+level = "L2"
+writer = "warehouse"
+spec = "v7 s6.2 metrics row (the layer-4 *_metrics_daily tables go to warehouse)"
+
+[table.ads_keyword_metrics_daily]
+level = "L2"
+writer = "warehouse"
+spec = "v7 s6.4 L2 row (keyword day); the L2 retire column (reader or retire) stays with R6"
+
+[table.metric_windows]
+level = "L3"
+writer = "metrics"
+spec = "v7 s6.4 L3 row"
+
+[table.metric_baselines]
+level = "L3"
+writer = "metrics"
+spec = "v7 s6.4 L3 row"
+
+[table.card_events]
+level = "L4"
+writer = "decisions"
+spec = "v7 s6.4 L4 row"
+
+[table.run_write_values]
+level = "L5b"
+writer = "execution"
+spec = "v7 s6.4 L5b row (one writer)"
+
+# ----------------------------------------------------------------------------- retire (v7 s6.4)
+[retire."bronze.ctor_performance_raw_payloads"]
+spec = "v7 s6.4 L0 retire (bronze.* x4)"
+[retire."bronze.live_hours_raw_payloads"]
+spec = "v7 s6.4 L0 retire (bronze.* x4)"
+[retire."bronze.order_raw_payloads"]
+spec = "v7 s6.4 L0 retire (bronze.* x4)"
+[retire."bronze.return_raw_payloads"]
+spec = "v7 s6.4 L0 retire (bronze.* x4)"
+[retire.webhook_raw_events]
+spec = "v7 s6.4 L0 retire"
+[retire."silver.orders"]
+spec = "v7 s6.4 L1 retire (CL-T3)"
+[retire."silver.order_items"]
+spec = "v7 s6.4 L1 retire (CL-T3)"
+[retire."silver.returns"]
+spec = "v7 s6.4 L1 retire (CL-T3)"
+[retire."silver.products"]
+spec = "v7 s6.4 L1 retire (CL-T3)"
+[retire.promotion_activities]
+spec = "v7 s6.4 L1 merge into one promotions table"
+[retire.kpi_adjustments]
+spec = "v7 s6.4 L1b retire (after row-count check)"
+[retire.kpi_exclusions]
+spec = "v7 s6.4 L1b retire (after row-count check)"
+[retire.lever_plans]
+spec = "v7 s6.4 L1b retire (no writer; after row-count check)"
+[retire.shop_proposals]
+spec = "v7 s6.4 L4 fold into the one card table"
+[retire.recommendations]
+spec = "v7 s6.4 L4 fold into the one card table"
+[retire.shopee_opportunities]
+spec = "v7 s6.4 L4 fold into the one card table"
+[retire.agent_card_drafts]
+spec = "v7 s6.4 L4 fold into the one card table"
+[retire."shop_reco_plans*"]
+spec = "v7 s6.4 L5a retire (shop_reco_plans*)"
+[retire.planned_changes]
+spec = "v7 s6.4 L5a retire"
+[retire.run_lever_flows]
+spec = "v7 s6.4 L5a retire"
+[retire.run_measurement_finals]
+spec = "v7 s6.4 Measurement merge into the one impact table"
+[retire.shop_proposal_results]
+spec = "v7 s6.4 Measurement merge into the one impact table"
+[retire.workflow_outcome_records]
+spec = "v7 s6.4 Measurement merge into the one impact table"
+[retire."gold.kpi_envelopes"]
+spec = "v7 s6.4 L6 retire (Redis response cache only)"
+[retire.analytics_kpi_envelopes]
+spec = "v7 s6.4 L6 retire (Redis response cache only)"
+[retire.gold_kpi_cache]
+spec = "v7 s6.4 L6 retire (Redis response cache only)"
+[retire.analytics_kpi_cache]
+spec = "v7 s6.4 L6 retire (Redis response cache only)"
+
+# ----------------------------------------------------------------------------- pending (not diffed)
+# Rows s6.4 names loosely, leaves to R5/R6, or marks "reader or retire". Each waits for its spec
+# row to name a table; the page lists them and does not diff them.
+[pending.settlements]
+spec = "v7 s6.4 L1 row names 'settlements' without a table name"
+[pending.products]
+spec = "v7 s6.4 L1 row names 'products' without a table name"
+[pending.stock]
+spec = "v7 s6.4 L1 row names 'stock' without a table name"
+[pending.promotions]
+spec = "v7 s6.4 L1 row: one promotions table, name not fixed"
+[pending.seller_costs]
+spec = "v7 s6.4 L1b row names 'seller costs' without a table name"
+[pending.shop_window_setting]
+spec = "v7 s6.4 L1b row names 'shop window setting' without a table name"
+[pending.sku_metrics_daily]
+spec = "v7 s6.4 L2 retire column: gets a reader or retires"
+[pending.voucher_promo_affiliate_day]
+spec = "v7 s6.4 L2 row: new voucher, promo, affiliate day tables (ETL-B items), names not fixed"
+[pending.agent_tables]
+spec = "v7 s6.4 L3 row: agent tables (ETL-G4), market gold (ETL-I3), names not fixed"
+[pending.signals]
+spec = "v7 s6.4 L4 row: signals, name not fixed"
+[pending.card_table]
+spec = "v7 s6.4 L4 row: one card table (R5)"
+[pending.plan_state_table]
+spec = "v7 s6.4 L5a row: one plan state table (R5)"
+[pending.write_audit]
+spec = "v7 s6.4 L5b row: write audit, name not fixed"
+[pending.impact_table]
+spec = "v7 s6.4 Measurement row: one impact table (R5)"
+[pending.market_csv_raw]
+spec = "v7 s6.4 L0 row: market CSV raw (ETL-I1), name not fixed"

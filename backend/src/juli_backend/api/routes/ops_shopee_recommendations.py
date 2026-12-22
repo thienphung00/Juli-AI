@@ -17,8 +17,6 @@ shop's own tenant scope and are audited in ``ops_audit_log``.
 - ``POST .../recommendations/{card_id}/withdraw`` | ``/withdraw`` (bulk) -- "Gỡ thẻ" with a
   reason (not_fit / duplicate / done_outside / other), audited; the product's next card moves up.
 - ``POST .../recommendations/rerun-stale`` -- recompute only the cards an import flagged.
-- ``GET/POST .../recommendations/sim-priors`` -- the audited import of a ``juli-sim/priors/v1``
-  run (the per change_kind gate may be overridden, recorded).
 - ``GET  .../recommendations/learning`` -- calibration, coverage and acceptance statistics.
 - ``POST .../recommendations/learning/run`` | ``/backfill`` -- the calibration job; the one-off
   natural-experiment backfill from the ads change log and voucher history.
@@ -26,8 +24,6 @@ shop's own tenant scope and are audited in ``ops_audit_log``.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -63,7 +59,6 @@ ACTION_WITHDRAW = "reco_withdraw"
 ACTION_EXECUTED = "reco_executed"
 ACTION_REVERTED = "reco_reverted"
 ACTION_REVERT_FILL = "reco_revert_fill"
-ACTION_SIM_IMPORT = "reco_sim_import"
 ACTION_LEARNING = "reco_learning_run"
 ACTION_BACKFILL = "reco_backfill"
 ACTION_RERUN_STALE = "reco_rerun_stale"
@@ -94,12 +89,6 @@ class GenerateBody(BaseModel):
 class PublishBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     card_ids: list[uuid.UUID] | None = None
-
-
-class SimImportBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    document: dict[str, Any]
-    gate_overrides: dict[str, float] = Field(default_factory=dict)
 
 
 async def _audited(
@@ -149,17 +138,6 @@ async def ops_learning(
 ) -> dict[str, Any]:
     async with with_shop_scope(session, shop_id):
         return await reco.learning_overview(session, shop_id)
-
-
-@router.get(f"{BASE}/sim-priors")
-async def ops_sim_priors(
-    shop_id: uuid.UUID,
-    ctx: OpsContext = Depends(viewer),
-    session: AsyncSession = Depends(get_session),
-    _shop_name: str = Depends(_gate),
-) -> dict[str, Any]:
-    async with with_shop_scope(session, shop_id):
-        return await reco.sim_summary(session, shop_id)
 
 
 @router.get(f"{BASE}/code/{{code}}")
@@ -487,53 +465,6 @@ async def ops_revert_fill(
         await session.rollback()
         raise refused(exc) from None
     return out
-
-
-@router.post(f"{BASE}/sim-priors", status_code=201)
-async def ops_import_sim(
-    shop_id: uuid.UUID,
-    body: SimImportBody,
-    ctx: OpsContext = Depends(operator),
-    session: AsyncSession = Depends(get_session),
-    _shop_name: str = Depends(_gate),
-) -> dict[str, Any]:
-    try:
-        priors = reco.parse_priors(body.document, gate_overrides=body.gate_overrides)
-    except reco.SimImportError as exc:
-        raise HTTPException(
-            status_code=422, detail={"code": "sim_import_invalid", "message": str(exc)}
-        ) from None
-    sha = hashlib.sha256(json.dumps(body.document, sort_keys=True).encode()).hexdigest()
-    async with with_shop_scope(session, shop_id):
-        run = await reco.save_sim(
-            session, shop_id, priors, sha256=sha, staff_id=ctx.staff.id, now=_now()
-        )
-    summary = priors.summary()
-    await _audited(
-        session,
-        ctx,
-        shop_id,
-        ACTION_SIM_IMPORT,
-        {
-            "run_id": priors.run_id,
-            "rows": len(priors.rows),
-            "sha256": sha,
-            "overrides": sorted(body.gate_overrides),
-            "gate": {k: v.get("weight") for k, v in priors.gate.items()},
-        },
-    )
-    return {
-        "run": summary,
-        "id": str(run.id),
-        "gate_decisions": {
-            k: {
-                "weight": v.get("weight"),
-                "status": v.get("status"),
-                "override": bool(v.get("override")),
-            }
-            for k, v in priors.gate.items()
-        },
-    }
 
 
 @router.post(f"{BASE}/learning/run")

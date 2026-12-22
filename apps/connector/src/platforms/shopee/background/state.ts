@@ -49,6 +49,8 @@ export interface IncomeQueued {
   fixFailedDay?: string;
   /** 0.3.38 (#278): the keyed ref of an order queued ONLY because Juli named it; it leaves the queue on the first daily answer that does not name it. */
   ref?: string;
+  /** batch-1220-w3 ETL-G2 gap 8: an in-transit order queued for its page's buyer block only (read once). */
+  buyer?: boolean;
 }
 
 /** 0.3.38 (contract 8): the request lane a job is charged to. */
@@ -324,6 +326,12 @@ export interface ReaderSchedule {
   incomeQueue?: IncomeQueued[];
   /** 0.3.32: orders whose SKU-less lines were posted without a SKU: never queued for their lines again (newest last, capped). */
   pageFixGivenUp?: string[];
+  /**
+   * batch-1220-w3 ETL-G2 gap 8 (verifier finding 1): in-transit orders already given their one
+   * buyer-block read, with when (ms): never queued for it again; aged out with the orders window
+   * (ORDER_INCOME_QUEUE_DAYS) and capped at ORDER_INCOME_QUEUE_MAX (newest last).
+   */
+  buyerRead?: { id: string; at: number }[];
   /** Orders completing before this time (ms) were queued already: only later ones are added. */
   incomeSince?: number;
   incomeDay?: string;

@@ -11,7 +11,6 @@ from juli_backend.api.middleware import (
     install_error_boundary,
 )
 from juli_backend.api.routes import shopee_analytics_common
-from juli_backend.api.routes.action_cards import router as action_cards_router
 from juli_backend.api.routes.agent_runs import router as agent_runs_router
 from juli_backend.api.routes.auth_shopee import router as auth_shopee_router
 from juli_backend.api.routes.auth_tiktok import router as auth_tiktok_router
@@ -25,8 +24,6 @@ from juli_backend.api.routes.businesses import router as businesses_router
 from juli_backend.api.routes.connector_fill_flag import demo_router as demo_connector_fill_router
 from juli_backend.api.routes.connector_fill_flag import ops_router as ops_connector_fill_router
 from juli_backend.api.routes.connector_read_days import router as connector_read_days_router
-from juli_backend.api.routes.creators import router as creators_router
-from juli_backend.api.routes.debug_tiktok import router as debug_tiktok_router
 from juli_backend.api.routes.demo_analysis import router as demo_analysis_router
 from juli_backend.api.routes.demo_content_analysis import (
     router as demo_content_analysis_router,
@@ -72,7 +69,6 @@ from juli_backend.api.routes.ops_planned_changes import router as ops_planned_ch
 from juli_backend.api.routes.ops_proposals import router as ops_proposals_router
 from juli_backend.api.routes.ops_shop_inputs import router as ops_shop_inputs_router
 from juli_backend.api.routes.ops_shopee_analytics import router as ops_shopee_analytics_router
-from juli_backend.api.routes.ops_shopee_backtest import router as ops_shopee_backtest_router
 from juli_backend.api.routes.ops_shopee_builder import router as ops_shopee_builder_router
 from juli_backend.api.routes.ops_shopee_dashboards import router as ops_shopee_dashboards_router
 from juli_backend.api.routes.ops_shopee_funnel import router as ops_shopee_funnel_router
@@ -91,7 +87,6 @@ from juli_backend.api.routes.ops_shopee_recommendations import (
 from juli_backend.api.routes.ops_stock_alert import router as ops_stock_alert_router
 from juli_backend.api.routes.ops_trial_signups import router as ops_trial_signups_router
 from juli_backend.api.routes.orders import router as orders_router
-from juli_backend.api.routes.outcomes import router as outcomes_router
 from juli_backend.api.routes.products import router as products_router
 from juli_backend.api.routes.recommendations import router as recommendations_router
 from juli_backend.api.routes.reviewer import router as reviewer_router
@@ -102,7 +97,6 @@ from juli_backend.api.routes.tiktok_ads import router as tiktok_ads_router
 from juli_backend.api.routes.tiktok_sync_status import router as tiktok_sync_status_router
 from juli_backend.api.routes.trial_signups import router as trial_signups_router
 from juli_backend.api.routes.webhook_tiktok import router as webhook_tiktok_router
-from juli_backend.api.routes.workflow_outcomes import router as workflow_outcomes_router
 from juli_backend.core.config import is_production
 
 logger = logging.getLogger(__name__)
@@ -167,11 +161,7 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     v1_router.include_router(orders_router)
     v1_router.include_router(products_router)
     v1_router.include_router(recommendations_router)
-    v1_router.include_router(outcomes_router)
     v1_router.include_router(executions_router)
-    v1_router.include_router(action_cards_router)
-    v1_router.include_router(workflow_outcomes_router)
-    v1_router.include_router(creators_router)
     v1_router.include_router(demo_analysis_router)
     v1_router.include_router(demo_decisions_router)
     v1_router.include_router(demo_execution_router)
@@ -208,7 +198,6 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     v1_router.include_router(ops_shopee_reco_manual_router)
     v1_router.include_router(ops_shopee_builder_router)
     v1_router.include_router(ops_shopee_market_router)
-    v1_router.include_router(ops_shopee_backtest_router)
     v1_router.include_router(ops_planned_changes_router)
     v1_router.include_router(ops_connector_fill_router)
     v1_router.include_router(ops_contract_shops_router)
@@ -239,13 +228,6 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     v1_router.include_router(trial_signups_router)
     v1_router.include_router(ops_trial_signups_router)
     app.include_router(v1_router)
-    # The diagnostic router is not mounted in production at all. Its own
-    # ENABLE_TIKTOK_DEBUG flag is deliberately NOT consulted here: the environment check
-    # takes precedence, so an operator who leaves the flag on cannot expose it (#903 AC).
-    # Not-mounted beats mounted-and-404ing — an unregistered route cannot be reached by a
-    # future refactor that forgets the guard.
-    if not production:
-        app.include_router(debug_tiktok_router)
     # Not under /v1 — TikTok Partner Center calls the literal path it was
     # registered with (see juli_backend.services.webhook.app.WEBHOOK_PATH).
     app.include_router(webhook_tiktok_router)

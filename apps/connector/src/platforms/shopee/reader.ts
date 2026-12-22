@@ -107,6 +107,8 @@ export interface ReaderJob {
   fixBodies?: (unknown | null)[];
   /** order_income (0.3.32): per order, this is its last page read for its lines (then its lines are posted without a SKU). */
   fixLast?: boolean[];
+  /** order_income (batch-1220-w3 ETL-G2 gap 8): per order, true when its page is read for its buyer block only (in transit). */
+  buyerFor?: boolean[];
   /** affiliate: older purchase windows to read once (the 6-month history), each ≤ 31 days. */
   history?: ConversionWindow[];
   /** orders (0.3.19): read back until orders placed before this GMT+7 day. */
@@ -1817,7 +1819,7 @@ function readOrderPage(
   ids: string[],
   collected: ReaderResponse[],
   sns: string[],
-  job: Pick<ReaderJob, "incomeFor" | "fixBodies" | "fixLast">,
+  job: Pick<ReaderJob, "incomeFor" | "fixBodies" | "fixLast" | "buyerFor">,
 ): string | undefined {
   const opened = ids[0];
   if (!opened) return undefined;
@@ -1831,6 +1833,12 @@ function readOrderPage(
   if (wantIncome && pageIncomeFinal(income)) {
     collected.push({ endpoint: "order_income_components", url: `${env.origin}${READER_PAGES.order_income.path}${opened}`, status: 200, body: { code: 0, data: { items: income, ...(buyer.length > 0 ? { buyer_items: buyer } : {}) } }, capturedAt: at, source: "page", orderId: opened, ...sn });
   }
+  // batch-1220-w3 ETL-G2 gap 8: a page whose income is not posted (in transit, or not final yet)
+  // still posts its buyer block ("Mã giảm giá của Shop" before settlement), the vouchers only
+  if (buyer.length > 0 && !(wantIncome && pageIncomeFinal(income))) {
+    collected.push({ endpoint: "order_income_components", url: `${env.origin}${READER_PAGES.order_income.path}${opened}`, status: 200, body: { code: 0, data: { items: [], buyer_items: buyer } }, capturedAt: at, source: "page", orderId: opened, ...sn });
+  }
+  const buyerNote = job.buyerFor?.[0] === true && buyer.length === 0 ? BUYER_NOT_SHOWN : undefined;
   const stored = job.fixBodies?.[0];
   let note: string | undefined;
   if (stored) {
@@ -1843,8 +1851,15 @@ function readOrderPage(
     if (fixed) collected.push({ endpoint: "order_detail", url: `${env.origin}${READER_PAGES.order_income.path}${opened}`, status: 200, body: fixed, capturedAt: at, source: "page", orderId: opened, ...sn });
     note = matched ? undefined : fixed ? PAGE_LINES_GIVEN_UP : linesMissNote(env.orderPageItems?.() ?? [], stored);
   }
-  return ids.length > 1 ? "partial:one_order_per_page" : (note ?? incomeNote);
+  return ids.length > 1 ? "partial:one_order_per_page" : (note ?? incomeNote ?? buyerNote);
 }
+
+/**
+ * batch-1220-w3 ETL-G2 gap 8: an in-transit order page read for its buyer block showed no voucher
+ * row (none used, or the block not drawn): nothing posted, the order leaves the queue (its
+ * completion read sees the block again). Never an error: the order sync goes on.
+ */
+export const BUYER_NOT_SHOWN = "buyer_block_not_shown";
 
 /** a2 C-A10: the order page showed its income rows but not "Doanh Thu Đơn Hàng" within the wait: nothing posted for it. */
 export const INCOME_NOT_SHOWN = "income_final_not_shown";
@@ -1892,7 +1907,7 @@ async function readOrderIncome(
   ids: string[],
   collected: ReaderResponse[],
   sns: string[] = [],
-  job: Pick<ReaderJob, "incomeFor" | "fixBodies" | "fixLast"> = {},
+  job: Pick<ReaderJob, "incomeFor" | "fixBodies" | "fixLast" | "buyerFor"> = {},
 ): Promise<string | undefined> {
   const snOf = (index: number) => (sns[index] ? { orderSn: sns[index] } : {});
   // 0.3.26: an account without the Tài chính right sees a permission page (the income call is

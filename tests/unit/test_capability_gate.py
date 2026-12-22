@@ -34,8 +34,10 @@ BODY = {"code": "not_a_shopee_shop", "message": "this shop is not on Shopee"}
 # `builder_cost_preview` GET/POST on `_gate_r`, `builder_cost_save` PUT, `builder_cost_clear`
 # DELETE on `_gate_w`): Shopee-only, each refuses a TikTok shop through the same gate
 # +1 batch b1207-restock: seller GET /demo/shopee/recommendations/plan/stock (`_gate_r`)
-SELLER_GATED = 96  # B8 A10: /channel-split/combined
-OPS_GATED = 94
+# -3 ETL-D1 (D554): seller GET /channel-split/combined and /recommendations/plans, /plans/{id}
+# -5 ETL-D1 (D554): ops fee-backtest, sim-priors GET/POST, recommendations plans, plans/{id}
+SELLER_GATED = 93
+OPS_GATED = 89
 
 
 def _refusal(platform: str, capability: str | None, **kw: Any) -> HTTPException | None:
@@ -106,7 +108,6 @@ GATED_MODULES = (
     "ingest_fill",
     "ops_planned_changes",
     "ops_shopee_analytics",
-    "ops_shopee_backtest",
     "ops_shopee_builder",
     "ops_shopee_dashboards",
     "ops_shopee_funnel",
@@ -135,7 +136,6 @@ WIDENED_ANALYTICS = frozenset(
         "products/{item_id}/kols",
         "channel-split",
         "channel-split/products",
-        "channel-split/combined",
         "metric-view",
         "kol-section",
     )

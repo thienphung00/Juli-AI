@@ -25,6 +25,7 @@ metric through this package (see `analytics_agent/registry_reads.py`), never re-
 | `capabilities` | owner #115: the ONE capability table: scope -> metrics measurable (`SCOPES`, `measurable`), card kind -> metrics moved (`MOVES`, `moves`), section 8 (`SECTION8` = `kinds.WIRING`), and the refusal lines Chat shows. `tests/unit/test_metric_capabilities.py` fails when a registry key or a card kind has no row |
 | `promo_rows` | TD-22: `flash_product_totals` (product row, else model rows, never both) and `voucher_totals` (shop-funded only) feed the `flash_sale_product_*` / `voucher_*` ids |
 | `allocation` | `channel_partition` (§6), `shop_lines` (§7 "Cả shop" lines) |
+| `window_sum` | R3 (D468b): `sum_days` -- a window's components are the sum of its gold day rows (missing is not zero; days without order data are out; profit unknown without a known-cost order), `window_value` -- a rate of the window from the summed components, `METRIC_WINDOW_DAYS` (7/30/90, named apart from the Connector read windows), `days_with_data` |
 
 Generated TS contract: the web app's generated metrics registry, written by
 `scripts/gen_metric_contract.py`; `tests/unit/test_metric_contract.py` fails when it is stale.

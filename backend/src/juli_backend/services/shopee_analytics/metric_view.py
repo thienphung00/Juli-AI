@@ -44,6 +44,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import ZERO, rate_div
+from juli_backend.services.metrics.compute import ratio_value
 from juli_backend.services.metrics.registry import (
     REASON_SOURCE_BREAKDOWN_MISSING,
     Platform,
@@ -133,14 +134,14 @@ def value_of(cell: Cell | None, metric: str) -> Decimal | None:
         return None
     if metric == "ctr":
         if cell.rate_views is not None:
-            return rate_div(cell.rate_clicks, cell.rate_views)
-        return rate_div(cell.clicks, cell.views)
+            return ratio_value("ctr", clicks=cell.rate_clicks, views=cell.rate_views)
+        return ratio_value("ctr", clicks=cell.clicks, views=cell.views)
     if metric == "ctor":
         if cell.rate_views is not None:
-            return rate_div(cell.rate_orders, cell.rate_clicks)
-        return rate_div(cell.orders, cell.clicks)
+            return ratio_value("ctor", orders=cell.rate_orders, clicks=cell.rate_clicks)
+        return ratio_value("ctor", orders=cell.orders, clicks=cell.clicks)
     if metric == "aov":
-        return rate_div(cell.gmv, cell.orders)
+        return ratio_value("aov", gmv=cell.gmv, orders=cell.orders)
     return getattr(cell, metric)
 
 
@@ -669,7 +670,7 @@ async def metric_view(
     names = dict(now_view.names)
     refs = [r for r, _ in await open_cards(session, shop_id, audience=audience)]
     through = data_through(
-        await loaders.load_freshness(session, shop_id),
+        await loaders.load_freshness(session, shop_id, platform=platform, read_record=False),
         window.end,
         ads_last=ads_last_day(now_view.data.ads_daily.source_by_day),
     )
