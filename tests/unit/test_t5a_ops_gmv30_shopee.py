@@ -82,7 +82,7 @@ async def test_the_gold_read_adds_no_statement(session):
     await _seed(session, shop.id)
     seen: list[str] = []
 
-    def count(conn, cursor, statement, *a):  # noqa: ARG001
+    def count(_conn, _cursor, statement, *_rest):
         seen.append(statement)
 
     event.listen(Engine, "before_cursor_execute", count)

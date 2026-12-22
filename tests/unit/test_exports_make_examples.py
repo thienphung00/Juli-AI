@@ -46,5 +46,6 @@ def test_channel_check_passes_and_catches_a_split_error_that_nets_to_zero():
     day = tq.days[0]
     day.gmv["organic"] -= 5.0  # organic -5, ads +5: the pair still adds up
     day.gmv["ads"] += 5.0
-    with pytest.raises(AssertionError):
+    with pytest.raises(AssertionError) as caught:
         make_examples._verify_channels(tq, sources)
+    assert caught.value.args[0][0] == day.day  # the per-day check catches it, not the totals

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import tests.unit.test_ingest_order_discounts_1124a as _discounts
 from juli_backend.models.shopee_profit import ShopeeOrderIncome
 from tests.unit.test_g2_buyer_voucher_before_settlement import _buyer_only
 from tests.unit.test_ingest_order_discounts_1124a import (
@@ -19,9 +20,10 @@ from tests.unit.test_ingest_order_discounts_1124a import (
     _line,
     _lines,
     _lines_body,
-    generous_gate,  # noqa: F401 (autouse fixture)
 )
 from tests.unit.test_shopee_file_datasets import _rows, _shop
+
+generous_gate = _discounts.generous_gate  # the module's autouse fixture, applied here too
 
 
 def _bundle_pair():

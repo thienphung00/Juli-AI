@@ -48,6 +48,7 @@ from juli_backend.models.ops import (
 from juli_backend.models.shop_diagnosis import ShopDailyStream, ShopDiagnosisReport
 from juli_backend.models.shopee_connector import ShopeeConnectorState, ShopeeConnectorTokenState
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
+from juli_backend.services.capabilities import seller_centre_platforms
 from juli_backend.services.ops import overrides as ov
 from juli_backend.services.ops.access import is_sqlite, ops_role
 from juli_backend.services.ops.masking import STAFF_DOMAIN
@@ -423,9 +424,12 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
         select(func.sum(gold.gmv))
         .where(
             gold.shop_id == shop_id,
-            # a Shopee shop only: ``shop_metrics_daily`` holds TikTok shops too, whose GMV
-            # stays the diagnosis report's
-            select(Shop.platform).where(Shop.id == shop_id).scalar_subquery() == "shopee",
+            # a Seller Centre (Connector) shop only: ``shop_metrics_daily`` holds TikTok shops
+            # too, whose GMV stays the diagnosis report's
+            select(Shop.platform)
+            .where(Shop.id == shop_id)
+            .scalar_subquery()
+            .in_(seller_centre_platforms()),
             gold.order_type == ORDER_TYPE_CONFIRMED,
             gold.orders.is_not(None),  # a day without order data is no day of the window
             gold.day >= window_start,

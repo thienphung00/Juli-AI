@@ -397,10 +397,11 @@ def test_opt_decimal_6dp_equals_the_old_copies(value: Any) -> None:
 
 @pytest.mark.parametrize("value", ["abc", "", object()])
 def test_opt_decimal_6dp_bad_input_raises_like_the_old_copies(value: Any) -> None:
-    with pytest.raises((TypeError, ValueError)):
+    with pytest.raises((TypeError, ValueError)) as old:
         _old_dec_6dp(value)
-    with pytest.raises((TypeError, ValueError)):
+    with pytest.raises((TypeError, ValueError)) as new:
         kernel.opt_decimal_6dp(value)
+    assert new.type is old.type
 
 
 @pytest.mark.parametrize(

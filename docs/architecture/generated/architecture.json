@@ -50118,6 +50118,11 @@
   ],
   [
    "ops",
+   "capabilities",
+   1
+  ],
+  [
+   "ops",
    "change_strength",
    1
   ],
@@ -51694,6 +51699,7 @@
    "imports": {
     "agent": 3,
     "businesses": 1,
+    "capabilities": 1,
     "change_strength": 1,
     "consent": 1,
     "ingest": 2,
