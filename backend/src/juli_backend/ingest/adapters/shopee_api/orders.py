@@ -1,6 +1,6 @@
 """``order.get_order_detail`` -> the gateway's ``order_lines`` rows (spec v3 §6.5 row 1).
 
-The same row the Connector sends for the same order (``apps/connector/.../orders-map.ts``), so
+The same row the Connector sends for the same order (the Connector's orders map), so
 the gateway's rank (API > Connector, a NULL never clears) replaces field by field:
 
 - ``order_ref``: the shop's keyed hash of ``order_sn`` (``services/ingest/order_ref``), the

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -81,7 +82,8 @@ async def test_the_owner_is_allowed_and_gets_the_shop(session, tenant):
 async def test_platform_is_required_with_no_default(session, tenant):
     user, shop = tenant
     with pytest.raises(TypeError):
-        await ensure_shop_writable_by(session, user_id=user.id, shop_id=shop.id)  # type: ignore[call-arg]
+        no_platform: dict[str, Any] = {"user_id": user.id, "shop_id": shop.id}
+        await ensure_shop_writable_by(session, **no_platform)
 
 
 @pytest.mark.parametrize("platform", ["shopee", "tiktok"])

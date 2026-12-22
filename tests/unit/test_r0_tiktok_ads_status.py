@@ -39,7 +39,7 @@ async def _connect(session, user, shop, *, link: bool = True):
     return grant
 
 
-def _day(shop, day: dt.date, *, source: str | None, platform: str) -> CampaignMetricsDaily:
+def _day(shop, day: dt.date, *, source: str | None, platform: str | None) -> CampaignMetricsDaily:
     return CampaignMetricsDaily(
         id=uuid.uuid4(),
         shop_id=shop.id,
@@ -70,9 +70,8 @@ async def test_connected_reports_the_newest_api_day_only(session):
         [
             _day(shop, dt.date(2026, 12, 12), source="api", platform="tiktok"),
             _day(shop, dt.date(2026, 12, 13), source="api", platform="tiktok"),
-            # a Connector row (source NULL) is not a TikTok sync, however new (platform is NOT
-            # NULL since migration 161, D559)
-            _day(shop, dt.date(2026, 12, 14), source=None, platform="tiktok"),
+            # a Connector row (source NULL) is not a TikTok sync, however new
+            _day(shop, dt.date(2026, 12, 14), source=None, platform=None),
         ]
     )
     await session.flush()

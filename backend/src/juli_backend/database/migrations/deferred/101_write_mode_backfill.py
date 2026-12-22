@@ -1,7 +1,7 @@
 """DATA step for P61-F: mark agent runs that wrote to the SANDBOX as ``write_mode='simulated'``
 
 Revision ID: 101_write_mode_backfill
-Revises: 161_sapi_cmd_platform_not_null
+Revises: 160_revoke_campaigns_update
 Create Date: 2026-10-21
 
 DECISIONS D71.2 (owner, 2026-10-21); DEBT P61-B "No backfill of ``workflow_runs.write_mode``".
@@ -70,7 +70,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "101_write_mode_backfill"
-down_revision: str | None = "161_sapi_cmd_platform_not_null"
+down_revision: str | None = "160_revoke_campaigns_update"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
