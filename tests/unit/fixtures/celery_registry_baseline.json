@@ -150,7 +150,6 @@
   "juli_backend.card_change_verification",
   "juli_backend.card_events_backfill",
   "juli_backend.card_events_backfill_fanout",
-  "juli_backend.cdp_batch_staggered_reconcile",
   "juli_backend.connector_freshness_alert",
   "juli_backend.content_analysis_sweep",
   "juli_backend.content_runs_poll",
