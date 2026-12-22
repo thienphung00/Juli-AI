@@ -286,8 +286,12 @@ celery_app.conf.update(
         },
         # SAPI-R1 (spec v3 §6.3, D558): the Shopee API pulls (workers/tasks/shopee_api_pull.py),
         # credentials queue, off the refresh's :11/:41. Income every 15 min, products and returns
-        # hourly, promotions daily 06:08 VN. The orders pull has no beat until the voucher rule
-        # for api lines lands (Q204).
+        # hourly, promotions daily 06:08 VN. SAPI-R2 Q204: orders every 15 min (rule B treats
+        # api lines like the Connector's), off income's :03/:18/:33/:48.
+        "shopee-orders-pull": {
+            "task": "juli_backend.shopee_orders_pull",
+            "schedule": crontab(minute="8,23,38,53"),
+        },
         "shopee-income-pull": {
             "task": "juli_backend.shopee_income_pull",
             "schedule": crontab(minute="3,18,33,48"),
