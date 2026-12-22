@@ -422,7 +422,7 @@ class CampaignMetricsDaily(Base):
     __table_args__ = (
         UniqueConstraint("shop_id", "day", "campaign_id", name="uq_campaign_metrics_daily"),
         CheckConstraint("source IN ('api')", name="ck_campaign_metrics_daily_source"),
-        # migration 160 (D559): both keep their 158 names, with no NULL escape
+        # migration 161 (D559): both keep their 158 names, with no NULL escape
         CheckConstraint(
             "platform IN ('shopee', 'tiktok')",
             name="ck_campaign_metrics_daily_platform",
@@ -454,13 +454,13 @@ class CampaignMetricsDaily(Base):
     currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
     #: NULL = the Connector's row; ``api`` = the TikTok Business API report (TBA-D2)
     source: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    #: migration 158 (R0, D467): the shop's platform and business; NOT NULL since migration 160
+    #: migration 158 (R0, D467): the shop's platform and business; NOT NULL since migration 161
     #: (D559: the table never held a row, so nothing was backfilled)
     platform: Mapped[str] = mapped_column(
         String(16),
         nullable=False,
-        # the same text as migration 160's COMMENT ON COLUMN (autogenerate compares comments)
-        comment="shopee or tiktok; set on every row (NOT NULL since migration 160)",
+        # the same text as migration 161's COMMENT ON COLUMN (autogenerate compares comments)
+        comment="shopee or tiktok; set on every row (NOT NULL since migration 161)",
     )
     business_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("businesses.id"), nullable=True

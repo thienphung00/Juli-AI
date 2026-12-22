@@ -1,4 +1,4 @@
-"""SAPI-R2 / D555 + D559: migration 160, ``campaign_metrics_daily.platform`` NOT NULL.
+"""SAPI-R2 / D555 + D559: migration 161, ``campaign_metrics_daily.platform`` NOT NULL.
 
 Constraint-only on a table no row was ever inserted into (D551 read-only count: 0 rows, never
 inserted): ``platform`` becomes NOT NULL and both 158 CHECKs keep their names with the predicate
@@ -21,7 +21,7 @@ from tests.support.migration_tail import deferred_tail_down_revision, versions_h
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "backend/src/juli_backend"
-MIGRATION = SRC / "database/migrations/versions/160_sapi_cmd_platform_not_null.py"
+MIGRATION = SRC / "database/migrations/versions/161_sapi_cmd_platform_not_null.py"
 DEFERRED = SRC / "database/migrations/deferred/101_write_mode_backfill.py"
 PLATFORMS = "platform IN ('shopee', 'tiktok')"
 CHECKS = ("ck_campaign_metrics_daily_platform", "ck_campaign_metrics_daily_source_platform")
@@ -31,7 +31,7 @@ OLD_SOURCE_PLATFORM = "source IS NULL OR platform IS NOT NULL"
 
 
 def _module():
-    spec = importlib.util.spec_from_file_location("m160", MIGRATION)
+    spec = importlib.util.spec_from_file_location("m161", MIGRATION)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -58,18 +58,18 @@ def _executed(fn: str) -> str:
     return " ".join(" ".join(recorder.sql).split())
 
 
-def test_160_fits_alembic_chains_on_159_and_is_the_one_head():
+def test_161_fits_alembic_chains_on_160_and_is_the_one_head():
     mig = _module()
-    assert mig.revision == "160_sapi_cmd_platform_not_null" and len(mig.revision) <= 32
-    assert mig.down_revision == "159_sapi_shopee_credentials"
+    assert mig.revision == "161_sapi_cmd_platform_not_null" and len(mig.revision) <= 32
+    assert mig.down_revision == "160_revoke_campaigns_update"
     assert versions_head() == mig.revision
 
 
-def test_deferred_101_chains_on_160():
+def test_deferred_101_chains_on_161():
     text = DEFERRED.read_text("utf-8")
     assert deferred_tail_down_revision() in text
-    assert 'down_revision: str | None = "160_sapi_cmd_platform_not_null"' in text
-    assert "Revises: 160_sapi_cmd_platform_not_null" in text
+    assert 'down_revision: str | None = "161_sapi_cmd_platform_not_null"' in text
+    assert "Revises: 161_sapi_cmd_platform_not_null" in text
 
 
 def test_the_sql_is_literal():

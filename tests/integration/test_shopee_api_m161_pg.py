@@ -1,10 +1,10 @@
 """SAPI-R2 / D555 + D559 on a REAL Postgres (``fasttrack/bin/pg-test.sh`` only; the ``session``
 fixture is SQLite and is built from the model, not from the migrations).
 
-Migration 160 as deployed: ``campaign_metrics_daily.platform`` is NOT NULL, both 158 CHECKs keep
+Migration 161 as deployed: ``campaign_metrics_daily.platform`` is NOT NULL, both 158 CHECKs keep
 their names and refuse any platform but ``shopee`` / ``tiktok``, a Connector-style row
 (``source`` NULL) with its platform is still accepted. Last in the module: upgrade -> downgrade
-to 159 (the 158 rules are back: a NULL platform is accepted again) -> upgrade head. Synthetic
+to 160 (the 158 rules are back: a NULL platform is accepted again) -> upgrade head. Synthetic
 tenants and values only.
 """
 
@@ -60,13 +60,13 @@ def _cleanup(engine, shop_id) -> None:
         conn.execute(
             text(
                 "DELETE FROM public.campaign_metrics_daily "
-                "WHERE shop_id = :shop AND campaign_id LIKE 'm160-%'"
+                "WHERE shop_id = :shop AND campaign_id LIKE 'm161-%'"
             ),
             {"shop": str(shop_id)},
         )
 
 
-def test_160_platform_is_not_null_and_both_checks_name_the_platforms(owner_engine):
+def test_161_platform_is_not_null_and_both_checks_name_the_platforms(owner_engine):
     with owner_engine.connect() as conn:
         assert conn.execute(text(NULLABLE)).scalar_one() == "NO"
         checks = dict(conn.execute(text(CHECKS)).all())
@@ -83,34 +83,34 @@ def test_a_row_without_a_platform_is_refused_whatever_its_source(owner_engine, t
     a, _b = two_tenants
     for source in (None, "api"):
         with pytest.raises(IntegrityError) as refused:
-            _insert(owner_engine, a.shop_id, f"m160-null-{source}", source=source, platform=None)
+            _insert(owner_engine, a.shop_id, f"m161-null-{source}", source=source, platform=None)
         assert 'null value in column "platform"' in str(refused.value)
 
 
 def test_an_unknown_platform_is_refused(owner_engine, two_tenants):
     a, _b = two_tenants
     with pytest.raises(IntegrityError) as refused:
-        _insert(owner_engine, a.shop_id, "m160-lazada", source=None, platform="lazada")
+        _insert(owner_engine, a.shop_id, "m161-lazada", source=None, platform="lazada")
     assert "ck_campaign_metrics_daily_" in str(refused.value)
 
 
 def test_a_connector_row_with_its_platform_is_accepted(owner_engine, two_tenants):
     a, _b = two_tenants
     try:
-        _insert(owner_engine, a.shop_id, "m160-connector", source=None, platform="shopee")
-        _insert(owner_engine, a.shop_id, "m160-api", source="api", platform="tiktok")
+        _insert(owner_engine, a.shop_id, "m161-connector", source=None, platform="shopee")
+        _insert(owner_engine, a.shop_id, "m161-api", source="api", platform="tiktok")
     finally:
         _cleanup(owner_engine, a.shop_id)
 
 
-async def test_zz_migration_160_downgrades_and_upgrades_again(owner_engine, two_tenants):
+async def test_zz_migration_161_downgrades_and_upgrades_again(owner_engine, two_tenants):
     """Alembic runs in a thread: its env must not share this test's event loop."""
     a, _b = two_tenants
-    states = await asyncio.to_thread(_round_trip_160, owner_engine, a.shop_id)
+    states = await asyncio.to_thread(_round_trip_161, owner_engine, a.shop_id)
     assert states == ["NO", ("YES", "accepted"), "NO"]
 
 
-def _round_trip_160(engine, shop_id) -> list:
+def _round_trip_161(engine, shop_id) -> list:
     from juli_backend.core.config.runtime import sync_database_url
 
     cfg = Config(os.path.join(REPO_ROOT, "alembic.ini"))
@@ -125,10 +125,10 @@ def _round_trip_160(engine, shop_id) -> list:
 
     command.upgrade(cfg, "head")
     states: list = [nullable()]
-    command.downgrade(cfg, "159_sapi_shopee_credentials")
+    command.downgrade(cfg, "160_revoke_campaigns_update")
     try:
         # the 158 rules: a Connector row (source NULL) may keep a NULL platform again
-        _insert(engine, shop_id, "m160-down", source=None, platform=None)
+        _insert(engine, shop_id, "m161-down", source=None, platform=None)
         states.append((nullable(), "accepted"))
     finally:
         _cleanup(engine, shop_id)  # a NULL row left behind would stop the upgrade

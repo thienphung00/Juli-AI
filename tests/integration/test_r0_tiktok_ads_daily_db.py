@@ -3,7 +3,7 @@ the idempotent TikTok campaign-day upsert, and tenant isolation of the stored ro
 tenants, campaign ids and values only; the SQLite twin is
 ``tests/unit/test_r0_tiktok_ads_daily.py``.
 
-Runs at the tip's head (158's columns; platform NOT NULL since 160). Each test writes its OWN
+Runs at the tip's head (158's columns; platform NOT NULL since 161). Each test writes its OWN
 day (the module-scoped tenants keep rows)."""
 
 from __future__ import annotations
@@ -103,7 +103,7 @@ async def test_an_api_row_without_a_platform_is_refused(owner_engine, two_tenant
                 ),
                 {"shop": str(a.shop_id)},
             )
-    # migration 160 (D559): platform is NOT NULL, refused before any CHECK runs
+    # migration 161 (D559): platform is NOT NULL, refused before any CHECK runs
     assert 'null value in column "platform"' in str(excinfo.value)
 
 

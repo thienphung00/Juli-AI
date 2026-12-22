@@ -1,7 +1,7 @@
 """campaign_metrics_daily.platform NOT NULL (batch 1218, SAPI-R2, D555, D559)
 
-Revision ID: 160_sapi_cmd_platform_not_null
-Revises: 159_sapi_shopee_credentials
+Revision ID: 161_sapi_cmd_platform_not_null
+Revises: 160_revoke_campaigns_update
 Create Date: 2026-12-21
 
 Migration 158 added ``platform`` nullable, with two CHECKs that let a row keep NULL
@@ -23,8 +23,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "160_sapi_cmd_platform_not_null"
-down_revision: str | None = "159_sapi_shopee_credentials"
+revision: str = "161_sapi_cmd_platform_not_null"
+down_revision: str | None = "160_revoke_campaigns_update"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -45,7 +45,7 @@ def upgrade() -> None:
     )
     op.execute(
         "COMMENT ON COLUMN public.campaign_metrics_daily.platform IS 'shopee or tiktok; "
-        "set on every row (NOT NULL since migration 160)'"
+        "set on every row (NOT NULL since migration 161)'"
     )
 
 
