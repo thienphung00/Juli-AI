@@ -36,13 +36,13 @@ const row = (over: Partial<ShopeeApiAppStatus>): ShopeeApiAppStatus => ({
   terms_pending: false,
   ...over,
 });
-const status = (apps: ShopeeApiAppStatus[]): ShopeeApiStatus => ({ environment: "sandbox", apps });
-const all = (over: Partial<Record<"erp" | "ads" | "ams", Partial<ShopeeApiAppStatus>>> = {}) =>
+const status = (apps: ShopeeApiAppStatus[], environment = "sandbox"): ShopeeApiStatus => ({ environment, apps });
+const all = (over: Partial<Record<"erp" | "ads" | "ams", Partial<ShopeeApiAppStatus>>> = {}, environment = "sandbox") =>
   status([
     row({ app: "erp", label: "Cửa hàng", required: true, ...over.erp }),
     row({ app: "ads", label: "Quảng cáo", required: false, ...over.ads }),
     row({ app: "ams", label: "Tiếp thị liên kết", required: false, ...over.ams }),
-  ]);
+  ], environment);
 
 afterEach(cleanup);
 
@@ -147,10 +147,17 @@ describe("ShopeeApiConnect", () => {
   });
 
   it("U4: terms_pending shows the Seller Centre step with a link on the affiliate row only", async () => {
-    mount(async () => all({ ams: { state: "connected", terms_pending: true } }));
+    mount(async () => all({ ams: { state: "connected", terms_pending: true } }, "live"));
     const step = await screen.findByTestId("shopee-api-ams-terms");
     expect(step).toHaveTextContent("Kênh Marketing › Tiếp thị liên kết");
     expect(screen.getByRole("link", { name: AMS_TERMS_LINK_LABEL })).toHaveAttribute("href", expect.stringContaining("https://"));
+  });
+
+  it("U2: a sandbox grant with terms pending shows the step text and no link", async () => {
+    mount(async () => all({ ams: { state: "connected", terms_pending: true } }, "sandbox"));
+    const step = await screen.findByTestId("shopee-api-ams-terms");
+    expect(step).toHaveTextContent("Kênh Marketing › Tiếp thị liên kết");
+    expect(screen.queryByRole("link", { name: AMS_TERMS_LINK_LABEL })).toBeNull();
   });
 
   it("U4: no terms step otherwise", async () => {
