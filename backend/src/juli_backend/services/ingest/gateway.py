@@ -38,13 +38,14 @@ import hashlib
 import json
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, TypeVar
 
 from pydantic import ValidationError
-from sqlalchemy import case, false, func, or_, select, update
+from sqlalchemy import and_, case, false, func, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import (
@@ -547,7 +548,7 @@ async def _upsert(
     key_columns: tuple[str, ...],
     values: list[dict[str, Any]],
     *,
-    merge_extra: bool = False,
+    merge_extra: bool | Callable[[Any], Any] = False,
     report_changes: bool = False,
 ) -> int:
     """Insert, or update the row on the same key by the composed precedence rule
@@ -560,7 +561,10 @@ async def _upsert(
     (``rank_guard.merged_json_set``), and an equal-rank older post that carries keys the stored
     ``extra`` lacks adds just those keys (every other column stays). Two writers share a key --
     the programme snapshot and the combo list on the combo's start day -- and neither may erase
-    the other's keys, whichever is posted first.
+    the other's keys, whichever is posted first. A callable instead of ``True`` takes the
+    statement's ``excluded`` and returns a per-row SQL condition: the merge rule applies only to
+    the rows it holds for, the rest of the same statement keeps the plain rule (D560: the ads
+    rows of a mixed-stream metrics post, one statement whatever the streams).
 
     ``report_changes`` (D416, ``platform_daily_metrics``): ``updated_at`` moves only when a value
     column (not provenance) changes, and the count of rows inserted or changed is returned (one
@@ -580,13 +584,17 @@ async def _upsert(
         ]
         set_ = ranked_set(table, stmt.excluded, mutable, _PROVENANCE_COLUMNS)
         where = ranked_where(table, stmt.excluded)
-        if merge_extra and "extra" in mutable:
-            older = equal_rank_older(table, stmt.excluded)
+        if merge_extra is not False and "extra" in mutable:
+            merging = true() if merge_extra is True else merge_extra(stmt.excluded)
+            older = and_(merging, equal_rank_older(table, stmt.excluded))
             set_ = {column: case((older, table.c[column]), else_=v) for column, v in set_.items()}
-            set_["extra"] = merged_json_set(
+            merged = merged_json_set(
                 table, stmt.excluded, "extra", dialect, wins=writer_wins(table, stmt.excluded)
             )
-            where = or_(where, json_adds_keys(table, stmt.excluded, "extra", dialect))
+            set_["extra"] = case((merging, merged), else_=set_["extra"])
+            where = or_(
+                where, and_(merging, json_adds_keys(table, stmt.excluded, "extra", dialect))
+            )
         reporting = report_changes and "updated_at" in set_
         if reporting:
             figures = [column for column in mutable if column not in _PROVENANCE_COLUMNS]
@@ -609,26 +617,25 @@ async def _upsert(
 async def _upsert_metrics(session: AsyncSession, values: list[dict[str, Any]]) -> int:
     """The rows inserted or changed (D416: an identical re-read changes none).
 
-    D560 (SAPI-R2): an ads-stream post merges ``extra`` key by key (the ``platform_promotions``
+    D560 (SAPI-R2): an ads-stream row merges ``extra`` key by key (the ``platform_promotions``
     rule, ``merge_extra``). The Shopee API outranks the Connector but posts counts and money
-    only; a whole-``extra`` replace would erase the Connector's cpc, add-to-cart and budget.
-    A post may mix streams (``item_by_source`` / ``item_traffic_sources`` carry the ads source
-    next to the others), so the rows are split by stream: the ads rows merge, the rest replace,
-    one statement per group (two at most for a mixed post)."""
-    ads = [v for v in values if v.get("stream") == STREAM_ADS]
-    rest = [v for v in values if v.get("stream") != STREAM_ADS]
-    changed = 0
-    for group, merge in ((ads, True), (rest, False)):
-        if group:
-            changed += await _upsert_ranked(
-                session,
-                PlatformDailyMetric,
-                _KEY_COLUMNS,
-                group,
-                merge_extra=merge,
-                report_changes=True,
-            )
-    return changed
+    only; a whole-``extra`` replace would erase the Connector's cpc, add-to-cart and budget. A
+    post may mix streams (``item_by_source`` / ``item_traffic_sources`` carry the ads source next
+    to the others), so the rule is chosen per row inside the one statement
+    (``excluded.stream = 'ads'``): one conflict count and one upsert per post (G-SPEED)."""
+    return await _upsert_ranked(
+        session,
+        PlatformDailyMetric,
+        _KEY_COLUMNS,
+        values,
+        merge_extra=_ads_rows,
+        report_changes=True,
+    )
+
+
+def _ads_rows(excluded: Any) -> Any:
+    """SQL: the incoming row is an ads-stream row (D560's per-row merge)."""
+    return excluded.stream == STREAM_ADS
 
 
 async def _upsert_ranked(
@@ -637,7 +644,7 @@ async def _upsert_ranked(
     key_columns: tuple[str, ...],
     values: list[dict[str, Any]],
     *,
-    merge_extra: bool = False,
+    merge_extra: bool | Callable[[Any], Any] = False,
     report_changes: bool = False,
 ) -> int:
     """``_upsert`` for the metric tables, after counting the keys another source already holds

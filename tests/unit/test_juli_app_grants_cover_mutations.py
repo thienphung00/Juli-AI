@@ -715,7 +715,7 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "platform_daily_metrics",
         "UPDATE",
         "backend/src/juli_backend/services/ingest/gateway.py",
-        "changed += await _upsert_ranked(",
+        "merge_extra=_ads_rows,",
         "the ranked ingest upsert (on_conflict_do_update; ads merge extra, D560) (granted by 088)",
     ),
     MutationSite(

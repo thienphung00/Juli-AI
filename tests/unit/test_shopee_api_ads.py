@@ -329,3 +329,48 @@ async def test_d560_a_mixed_post_merges_extra_on_its_ads_rows_only(session, orde
     assert (ads.gmv, card.gmv) == (Decimal(120), Decimal(120))
     assert (ads.extra or {}).get("unique_product_clicks") == 9  # merged: the Connector key stays
     assert "unique_product_clicks" not in (card.extra or {})  # replaced whole
+
+
+@pytest.mark.parametrize(
+    ("order", "label"),
+    [([CARD_SOURCE], "single"), ([ADS_SOURCE], "single_ads"), ([ADS_SOURCE, CARD_SOURCE], "mixed")],
+)
+async def test_g_speed_a_metrics_write_is_two_statements_whatever_its_streams(
+    session, monkeypatch, order, label
+):
+    """G-SPEED (re-verify of c77d53676): a metrics write is one ``count_source_conflicts`` SELECT
+    plus one upsert, for a single-stream post and for a mixed one (the merge is per row, inside
+    the statement), never one pair per stream."""
+    from sqlalchemy import event
+
+    from juli_backend.services.ingest import gateway
+
+    shop = await _shop(session)
+    engine = session.bind.sync_engine if hasattr(session.bind, "sync_engine") else session.bind
+    counted: list[int] = []
+    original = gateway._upsert_metrics
+
+    async def counting(inner_session, values):
+        n = {"n": 0}
+
+        def tick(*_a, **_k):
+            n["n"] += 1
+
+        event.listen(engine, "before_cursor_execute", tick)
+        try:
+            return await original(inner_session, values)
+        finally:
+            event.remove(engine, "before_cursor_execute", tick)
+            counted.append(n["n"])
+
+    monkeypatch.setattr(gateway, "_upsert_metrics", counting)
+    await svc.ingest(
+        session,
+        shop_id=shop.id,
+        platform="shopee",
+        dataset="item_by_source",
+        body=_by_source("extension", "2026-12-21T07:00:00+07:00", order, sales=100),
+        token_id=None,
+        now=datetime(2026, 12, 21, 4, 0),
+    )
+    assert counted == [2], label
