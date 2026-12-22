@@ -284,9 +284,10 @@ paths = [
   "backend/src/juli_backend/models/market.py{,i}",
   "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py{,i}",
   "backend/src/juli_backend/api/routes/shopee_market_common.py{,i}",
-  "backend/src/juli_backend/domains/market_forecast/{__init__,facade}.py",
-  "backend/src/juli_backend/domains/market_forecast/MODULE.md",
-  "backend/src/juli_backend/domains/market_forecast/services/{__init__,market_stats}.py",
+  "backend/src/juli_backend/features/__init__.py",
+  "backend/src/juli_backend/features/market/**",
+  "backend/src/juli_backend/domains/market_forecast/{__init__,facade}.py{,i}",
+  "backend/src/juli_backend/domains/market_forecast/services/{__init__,market_stats}.py{,i}",
   "backend/src/juli_backend/domains/market_forecast/{services/keywords,models,api}/**",
 ]
 
@@ -296,9 +297,9 @@ layer = "feature"
 level = "L6"
 description = "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)"
 paths = [
-  "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper,shop_chain}.py",
-  "backend/src/juli_backend/workers/{MODULE,README}.md",
-  "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper,shop_chain}.py",
+  "backend/src/juli_backend/jobs/**",
+  "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper,shop_chain}.py{,i}",
+  "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper,shop_chain}.py{,i}",
 ]
 
 [module.forecast]

@@ -1,0 +1,8 @@
+"""Types of the shim: what the moved module defines.
+
+The module is ``juli_backend.features.market.api.shopee_market_common``.
+"""
+
+from juli_backend.features.market.api.shopee_market_common import PriceQuery as PriceQuery
+from juli_backend.features.market.api.shopee_market_common import VariationQuery as VariationQuery
+from juli_backend.features.market.api.shopee_market_common import h_market_price as h_market_price

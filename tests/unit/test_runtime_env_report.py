@@ -151,9 +151,7 @@ def test_no_value_ever_reaches_a_log_line_or_the_json(caplog):
 def test_both_processes_log_the_report_at_boot():
     """API lifespan and the Celery app (worker AND beat import it) call it."""
     api_main = (ROOT / "backend/src/juli_backend/api/main.py").read_text(encoding="utf-8")
-    celery_app = (ROOT / "backend/src/juli_backend/workers/celery_app.py").read_text(
-        encoding="utf-8"
-    )
+    celery_app = (ROOT / "backend/src/juli_backend/jobs/celery_app.py").read_text(encoding="utf-8")
     assert 'log_runtime_env_report("api")' in api_main
     assert 'log_runtime_env_report("worker")' in celery_app
 
