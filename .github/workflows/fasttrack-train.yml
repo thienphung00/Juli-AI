@@ -20,15 +20,16 @@ name: Fast-track deploy train
 # be used: a tag it pushes does not start fasttrack-deploy.yml, and only admins may create
 # fasttrack-deploy-* tags (ruleset Protect_deploy_tags). Missing secret = the plan job fails.
 #
-# Schedule: GitHub runs `schedule` only from the DEFAULT branch (main). A scheduled run there
-# only dispatches this workflow on fasttrack/optimize-product (job `trampoline`); the train itself
-# runs only from the deploy branch. "Ship now" (owner):
+# Trigger (D575/D576, owner 2026-12-22: no timers in the ship path): the `train:ready` label, applied by
+# the owner, dispatches this workflow on fasttrack/optimize-product with ship_now=true
+# (fasttrack-train-label.yml, job `dispatch`; outside this concurrency group so it fires at once).
+# There is no `schedule`. "Ship now" (owner) is the same dispatch by hand:
 #   gh workflow run fasttrack-train.yml --ref fasttrack/optimize-product -f ship_now=true [-f batches="2401 2405"]
-# Without ship_now=true a dispatch is a dry run: it lists the candidates and stops.
+# Without ship_now=true a dispatch is a dry run: it lists the candidates and stops. With ship_now=true and a
+# fasttrack-deploy.yml run in flight, `plan` waits for it (bounded) instead of refusing, holding this group.
+# The default branch must keep a workflow_dispatch-only copy of this file so it can be dispatched.
 
 on:
-  schedule:
-    - cron: "23 */2 * * *"
   workflow_dispatch:
     inputs:
       ship_now:
@@ -51,30 +52,10 @@ permissions:
   issues: read
 
 jobs:
-  trampoline:
-    name: Scheduled run on the default branch -> dispatch the train on the deploy branch
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    if: github.event_name == 'schedule' && github.ref != 'refs/heads/fasttrack/optimize-product'
-    permissions:
-      actions: write
-    steps:
-      - name: Dispatch fasttrack-train.yml on fasttrack/optimize-product
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          curl -sS -f -X POST -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${REPO}/actions/workflows/fasttrack-train.yml/dispatches" \
-            -d '{"ref":"fasttrack/optimize-product","inputs":{"ship_now":"true"}}'
-          echo "dispatched the train on fasttrack/optimize-product"
-
   plan:
     name: Plan and build the train
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55  # up to 40 min waiting for an in-flight deploy run, then the plan
     if: github.ref == 'refs/heads/fasttrack/optimize-product'
     outputs:
       go: ${{ steps.plan.outputs.go }}
@@ -99,7 +80,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TRAIN_TOKEN: ${{ secrets.FASTTRACK_TRAIN_TOKEN }}
-          SHIP_NOW: ${{ github.event_name == 'schedule' || inputs.ship_now }}
+          SHIP_NOW: ${{ inputs.ship_now }}
           BATCHES: ${{ inputs.batches }}
         run: |
           set -o pipefail

@@ -35,6 +35,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import urllib.parse
 from typing import Any, Callable
 
@@ -202,6 +203,33 @@ def select_candidates(
 def deploy_busy(runs: list[dict[str, Any]]) -> list[int]:
     """Ids of fasttrack-deploy.yml runs that have not completed (queued, waiting, in progress)."""
     return [int(r["id"]) for r in runs if r.get("status") != "completed"]
+
+
+def wait_for_deploy(
+    read: Api,
+    repo: str,
+    *,
+    poll_s: float = 30.0,
+    bound_s: float = 2400.0,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> list[int]:
+    """Poll the fasttrack-deploy.yml runs until none is in flight; return the ids still busy when
+    `bound_s` has passed ([] = the deploy finished). Interval, bound, sleep and clock are
+    injectable so the unit test runs instantly."""
+    start = clock()
+    while True:
+        busy = deploy_busy(
+            (
+                read("GET", f"/repos/{repo}/actions/workflows/{DEPLOY_WORKFLOW}/runs?per_page=10")
+                or {}
+            ).get("workflow_runs")
+            or []
+        )
+        if not busy or clock() - start >= bound_s:
+            return busy
+        print(f"waiting for deploy run {', '.join(map(str, busy))} to complete")
+        sleep(poll_s)
 
 
 # --------------------------------------------------------------------------------------
@@ -429,10 +457,21 @@ def cmd_plan(a: argparse.Namespace) -> int:
         ).get("workflow_runs")
         or []
     )
+    if busy and a.ship_now == "true":
+        # D575/D576: a label can arrive while a deploy runs; wait (holding the train's concurrency
+        # group, so still one train at a time) instead of refusing with nothing to retry.
+        busy = wait_for_deploy(read, repo, poll_s=a.wait_poll_s, bound_s=a.wait_bound_s)
+        if busy:
+            ids = ", ".join(map(str, busy))
+            print(
+                f"::error::deploy run {ids} still not completed after {a.wait_bound_s:.0f} s; no train"
+            )
+            _out(a.github_output, go="false", sha="", state="", reason="deploy-running")
+            return 1
     if busy:
         print(f"REFUSED: a deploy run is still running ({', '.join(map(str, busy))}); no train now")
         _out(a.github_output, go="false", sha="", state="", reason="deploy-running")
-        return 1 if a.ship_now == "true" else 0
+        return 0
     prs = read("GET", f"/repos/{repo}/pulls?state=open&base={DEPLOY_BRANCH}&per_page=100") or []
 
     def label_check(n: int) -> tuple[bool, str]:
@@ -610,6 +649,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     pl = sub.add_parser("plan")
     pl.add_argument("--ship-now", default="false")
+    pl.add_argument("--wait-poll-s", type=float, default=30.0)
+    pl.add_argument("--wait-bound-s", type=float, default=2400.0)
     pl.add_argument("--batches", default="")
     pl.add_argument("--stamp", default="")
     pl.add_argument("--github-output")

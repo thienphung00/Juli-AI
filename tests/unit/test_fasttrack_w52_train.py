@@ -48,9 +48,10 @@ FIVE = ["heads", "frontend", "backend-unit", "static", "check"]
 # ---- T1a/T1e: train triggers, concurrency, token --------------------------------------------
 
 
-def test_train_runs_every_two_hours_and_on_ship_now_with_an_optional_batches_list():
+def test_train_has_no_schedule_and_runs_on_ship_now_with_an_optional_batches_list():
     on = TRAIN[True]  # YAML 1.1 reads `on` as True
-    assert on["schedule"] == [{"cron": "23 */2 * * *"}]
+    assert "schedule" not in on and set(on) == {"workflow_dispatch"}  # D576: no timers
+    assert "cron:" not in TRAIN_TEXT and "schedule:" not in TRAIN_TEXT
     inputs = on["workflow_dispatch"]["inputs"]
     assert inputs["ship_now"]["type"] == "boolean" and inputs["ship_now"]["default"] is False
     assert inputs["batches"]["type"] == "string" and inputs["batches"]["default"] == ""
@@ -73,13 +74,11 @@ def test_the_default_token_is_read_only_and_the_train_secret_is_checked_first():
     assert "::error::secret FASTTRACK_TRAIN_TOKEN is not set" in first["run"]
 
 
-def test_the_train_runs_only_from_the_deploy_branch_and_the_schedule_trampolines_there():
+def test_the_train_runs_only_from_the_deploy_branch_and_has_no_trampoline():
     assert TRAIN["jobs"]["plan"]["if"] == "github.ref == 'refs/heads/fasttrack/optimize-product'"
-    tramp = TRAIN["jobs"]["trampoline"]
-    assert "github.event_name == 'schedule'" in tramp["if"]
-    assert tramp["permissions"] == {"actions": "write"}
-    run = tramp["steps"][0]["run"]
-    assert "fasttrack-train.yml/dispatches" in run and '"ref":"fasttrack/optimize-product"' in run
+    assert "trampoline" not in TRAIN["jobs"]
+    env = TRAIN["jobs"]["plan"]["steps"][2]["env"]
+    assert env["SHIP_NOW"] == "${{ inputs.ship_now }}"  # no schedule term any more
 
 
 def test_every_push_in_the_train_is_plain_and_one_tag_only():
@@ -195,12 +194,52 @@ def test_the_fast_verdict_records_only_a_green_run():
     assert upload["with"]["name"] == gate_status.FAST_PREFIX + "${{ env.TREE }}"
 
 
-def test_the_label_is_removed_on_every_new_push():
-    assert LABEL[True]["pull_request"]["types"] == ["synchronize"]
+def test_the_label_is_removed_on_every_new_push_and_only_then():
+    assert LABEL[True]["pull_request"]["types"] == ["synchronize", "labeled"]
+    assert LABEL[True]["pull_request"]["branches"] == ["fasttrack/optimize-product"]
     assert LABEL["permissions"] == {"pull-requests": "write"}
     assert "secrets." not in LABEL_TEXT
-    run = LABEL["jobs"]["reset"]["steps"][0]["run"]
+    reset = LABEL["jobs"]["reset"]
+    # `labeled` must never run the reset, or applying the label would delete it
+    assert "github.event.action == 'synchronize'" in reset["if"]
+    assert "train:ready" in reset["if"]
+    run = reset["steps"][0]["run"]
     assert "-X DELETE" in run and "labels/train%3Aready" in run
+
+
+DISPATCH = LABEL["jobs"]["dispatch"]
+
+
+def test_the_label_dispatches_the_train_on_the_deploy_branch_with_ship_now():
+    assert DISPATCH["permissions"] == {"actions": "write"}
+    run = DISPATCH["steps"][0]["run"]
+    assert "actions/workflows/fasttrack-train.yml/dispatches" in run
+    assert '"ref":"fasttrack/optimize-product"' in run
+    assert '"inputs":{"ship_now":"true"}' in run
+    assert DISPATCH["steps"][0]["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
+    assert "batches" not in run  # plan takes ALL labelled PRs
+
+
+def test_only_the_train_ready_label_by_the_owner_on_a_same_repo_pr_dispatches():
+    cond = DISPATCH["if"]
+    for part in (
+        "github.event.action == 'labeled'",
+        "github.event.label.name == 'train:ready'",
+        "github.event.sender.login == github.repository_owner",
+        "github.event.pull_request.head.repo.full_name == github.repository",
+    ):
+        assert part in cond
+
+
+def test_the_label_job_is_outside_the_train_concurrency_group():
+    # GitHub keeps one pending run per group: the label job must not queue behind a train
+    assert "concurrency" not in LABEL and "concurrency" not in DISPATCH
+    assert "fasttrack-train\n" not in LABEL_TEXT.split("jobs:")[1]
+    assert TRAIN["concurrency"] == {"group": "fasttrack-train", "cancel-in-progress": False}
+
+
+def test_the_plan_job_outlives_the_deploy_wait():
+    assert TRAIN["jobs"]["plan"]["timeout-minutes"] >= 50
 
 
 # ---- T1a: candidates and the label ---------------------------------------------------------
@@ -707,3 +746,85 @@ def test_the_label_follows_the_autotag_conditions(tmp_path, monkeypatch):
         st["facts"][f"autotag:{b}"] = {"value": "approved", "decision": 1}
     assert state.sync_train_label(b) == "train label: label train:ready added to #41"
     assert api.labels == [train.LABEL]
+
+
+# ---- D575/D576 A7: a train dispatched while a deploy runs waits for it ----------------------
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.t = 0.0
+
+    def now(self) -> float:
+        return self.t
+
+    def sleep(self, s: float) -> None:
+        self.t += s
+
+
+def _runs_api(statuses: list[str]):
+    seq = iter(statuses)
+    last = {"v": statuses[-1]}
+
+    def read(method, path, body=None):
+        if "/runs" in path:
+            st = next(seq, last["v"])
+            return {"workflow_runs": [{"id": 7, "status": st}]}
+        return []
+
+    return read
+
+
+def test_wait_for_deploy_proceeds_when_the_deploy_completes():
+    clock = _Clock()
+    read = _runs_api(["in_progress", "in_progress", "completed"])
+    busy = train.wait_for_deploy(
+        read, "o/r", poll_s=30, bound_s=2400, sleep=clock.sleep, clock=clock.now
+    )
+    assert busy == [] and clock.t == 60
+
+
+def test_wait_for_deploy_gives_up_at_the_bound_and_names_the_run():
+    clock = _Clock()
+    read = _runs_api(["in_progress"])
+    busy = train.wait_for_deploy(
+        read, "o/r", poll_s=30, bound_s=90, sleep=clock.sleep, clock=clock.now
+    )
+    assert busy == [7] and clock.t >= 90
+
+
+def _plan_args(ship_now: str, bound: float = 0.0):
+    return train.argparse.Namespace(
+        ship_now=ship_now,
+        batches="",
+        stamp="",
+        github_output=None,
+        wait_poll_s=0.0,
+        wait_bound_s=bound,
+    )
+
+
+def test_plan_ship_now_fails_with_an_error_naming_the_run_when_the_wait_times_out(
+    monkeypatch, capsys
+):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(train, "_env_api", lambda var: _runs_api(["queued"]))
+    assert train.cmd_plan(_plan_args("true")) == 1
+    out = capsys.readouterr().out
+    assert "::error::" in out and "7" in out
+
+
+def test_plan_ship_now_waits_then_proceeds_to_the_candidates(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(train, "_env_api", lambda var: _runs_api(["queued", "queued", "completed"]))
+    assert train.cmd_plan(_plan_args("true", bound=60.0)) == 0
+    out = capsys.readouterr().out
+    assert "waiting for deploy run" in out and "candidates: none" in out
+
+
+def test_plan_dry_run_still_refuses_and_lists_without_waiting(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(train, "_env_api", lambda var: _runs_api(["in_progress"]))
+    assert train.cmd_plan(_plan_args("false", bound=60.0)) == 0
+    out = capsys.readouterr().out
+    assert "REFUSED" in out and "waiting" not in out
