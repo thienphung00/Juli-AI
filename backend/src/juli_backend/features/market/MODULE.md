@@ -1,9 +1,8 @@
-# Module 12: Market and forecast
+# Market (W3: moved from `domains/market_forecast`; the forecast half is still there until phase 2)
 
 Public door: `facade.py`. Everything else under this folder is internal.
 
 ## Contents
-- `services/forecast/` noise band and the shared trigger detector. Pure: no database, models or repositories.
 - `services/market_stats.py` order statistics for the public market lane. Pure.
 - `services/keywords/` market side of the Từ khóa board: collection format, public metrics, the board.
 - `models/market.py` the three market tables (public lane).
@@ -15,7 +14,7 @@ Public door: `facade.py`. Everything else under this folder is internal.
 - `services/shopee_builder/market_price.py` and the analytics loaders: still with their owners.
 
 ## Old paths
-`services/forecast/{noise,triggers}`, `services/market_stats`, `services/shop_keywords/{collection,dashboard,metrics}`,
+The former `domains/market_forecast/{facade,services/market_stats,services/keywords/*,models/market,api/*}` are shims too. `services/forecast/{noise,triggers}`, `services/market_stats`, `services/shop_keywords/{collection,dashboard,metrics}`,
 `models/market` and the three market route files are `sys.modules` aliases of the files here (same module object) until Phase 5.
 `api/routes/ops_shopee_keywords.py` keeps its router and registers the board handler from `api/ops_shopee_keywords.py` at its original position.
 

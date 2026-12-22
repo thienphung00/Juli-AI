@@ -95,18 +95,16 @@ class TestWorkerDatabaseURLContract:
         - Direct calls: os.getenv("DATABASE_URL", ...)
         - Indirect returns: def _database_url() -> str: return os.getenv(...)
         """
-        workers_dir = (
-            Path(__file__).parent.parent.parent
-            / "backend"
-            / "src"
-            / "juli_backend"
-            / "workers"
-            / "tasks"
-        )
+        backend = Path(__file__).parent.parent.parent / "backend" / "src" / "juli_backend"
+        # ETL-MC-leaf: the generic tasks moved to jobs/tasks (their workers/tasks paths are shims);
+        # both folders hold real task modules, so both are scanned.
+        task_dirs = (backend / "workers" / "tasks", backend / "jobs" / "tasks")
 
         violations = []
 
-        for task_file in sorted(workers_dir.glob("*.py")):
+        task_files = sorted(f for d in task_dirs for f in d.glob("*.py"))
+        assert any(f.parent.name == "tasks" and f.parent.parent.name == "jobs" for f in task_files)
+        for task_file in task_files:
             # Only check real task modules (not private __init__.py or underscore-prefixed)
             if task_file.name.startswith("_") or task_file.name == "__init__.py":
                 continue

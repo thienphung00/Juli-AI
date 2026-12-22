@@ -1,4 +1,6 @@
-"""Module 12 (market and forecast) lives in ``domains/market_forecast``; old paths are shims.
+"""Market lives in ``features/market``; forecast is still in ``domains/market_forecast``.
+
+Old paths are shims.
 
 Phase 2 Wave C step 1 (D453): an old import path is the SAME module object as the new one
 (``sys.modules`` alias), so string patch targets and router identity keep working until Phase 5.
@@ -10,20 +12,32 @@ import importlib
 
 import pytest
 
-DOMAIN = "juli_backend.domains.market_forecast"
+DOMAIN = "juli_backend.domains.market_forecast"  # forecast half, still here until phase 2
+MARKET = "juli_backend.features.market"
 
 # old dotted path -> new dotted path
 MOVED = {
     "juli_backend.services.forecast.noise": f"{DOMAIN}.services.forecast.noise",
     "juli_backend.services.forecast.triggers": f"{DOMAIN}.services.forecast.triggers",
-    "juli_backend.services.market_stats": f"{DOMAIN}.services.market_stats",
-    "juli_backend.services.shop_keywords.collection": f"{DOMAIN}.services.keywords.collection",
-    "juli_backend.services.shop_keywords.dashboard": f"{DOMAIN}.services.keywords.dashboard",
-    "juli_backend.services.shop_keywords.metrics": f"{DOMAIN}.services.keywords.metrics",
-    "juli_backend.models.market": f"{DOMAIN}.models.market",
-    "juli_backend.api.routes.demo_shopee_market": f"{DOMAIN}.api.demo_shopee_market",
-    "juli_backend.api.routes.ops_shopee_market": f"{DOMAIN}.api.ops_shopee_market",
-    "juli_backend.api.routes.shopee_market_common": f"{DOMAIN}.api.shopee_market_common",
+    "juli_backend.services.market_stats": f"{MARKET}.services.market_stats",
+    "juli_backend.services.shop_keywords.collection": f"{MARKET}.services.keywords.collection",
+    "juli_backend.services.shop_keywords.dashboard": f"{MARKET}.services.keywords.dashboard",
+    "juli_backend.services.shop_keywords.metrics": f"{MARKET}.services.keywords.metrics",
+    "juli_backend.models.market": f"{MARKET}.models.market",
+    "juli_backend.api.routes.demo_shopee_market": f"{MARKET}.api.demo_shopee_market",
+    "juli_backend.api.routes.ops_shopee_market": f"{MARKET}.api.ops_shopee_market",
+    "juli_backend.api.routes.shopee_market_common": f"{MARKET}.api.shopee_market_common",
+    # the domain paths of the market half (W3 move to features/market)
+    f"{DOMAIN}.facade": f"{MARKET}.facade",
+    f"{DOMAIN}.services.market_stats": f"{MARKET}.services.market_stats",
+    f"{DOMAIN}.services.keywords.collection": f"{MARKET}.services.keywords.collection",
+    f"{DOMAIN}.services.keywords.dashboard": f"{MARKET}.services.keywords.dashboard",
+    f"{DOMAIN}.services.keywords.metrics": f"{MARKET}.services.keywords.metrics",
+    f"{DOMAIN}.models.market": f"{MARKET}.models.market",
+    f"{DOMAIN}.api.demo_shopee_market": f"{MARKET}.api.demo_shopee_market",
+    f"{DOMAIN}.api.ops_shopee_market": f"{MARKET}.api.ops_shopee_market",
+    f"{DOMAIN}.api.ops_shopee_keywords": f"{MARKET}.api.ops_shopee_keywords",
+    f"{DOMAIN}.api.shopee_market_common": f"{MARKET}.api.shopee_market_common",
 }
 
 
@@ -61,12 +75,12 @@ def test_keyword_board_route_is_registered_once_on_the_ops_router() -> None:
     routes = list(mod.router.routes)
     paths = [(getattr(r, "path"), sorted(getattr(r, "methods"))) for r in routes]
     assert paths[0] == ("/ops/shops/{shop_id}/shopee/keywords", ["GET"])
-    board = importlib.import_module(f"{DOMAIN}.api.ops_shopee_keywords")
+    board = importlib.import_module(f"{MARKET}.api.ops_shopee_keywords")
     assert getattr(routes[0], "endpoint") is board.ops_shopee_keywords
 
 
 def test_facade_exports_the_consumer_surface() -> None:
-    facade = importlib.import_module(f"{DOMAIN}.facade")
+    facade = importlib.import_module(f"{MARKET}.facade")
     for name in (
         "within_noise",
         "period_band",
@@ -87,7 +101,7 @@ def test_module_doc_exists() -> None:
 
     import juli_backend
 
-    doc = Path(juli_backend.__file__).parent / "domains/market_forecast/MODULE.md"
+    doc = Path(juli_backend.__file__).parent / "features/market/MODULE.md"
     assert doc.is_file() is True
 
 
@@ -134,10 +148,8 @@ def test_route_key_of_moved_handlers_is_the_pre_move_key() -> None:
 
 def _all_module_paths() -> list[str]:
     extra = [
-        f"{DOMAIN}.services.keywords",
-        f"{DOMAIN}.models",
-        f"{DOMAIN}.facade",
-        f"{DOMAIN}.api.ops_shopee_keywords",
+        f"{MARKET}.services.keywords",
+        f"{MARKET}.models",
     ]
     return sorted({*MOVED, *MOVED.values(), *extra})
 
@@ -152,3 +164,25 @@ def test_cold_import_of_every_old_and_new_path(module: str) -> None:
         [sys.executable, "-c", f"import {module}"], capture_output=True, text=True, timeout=120
     )
     assert (done.returncode, done.stderr[-400:]) == (0, "")
+
+
+def test_shim_set_is_exactly_moved() -> None:
+    """Ratchet (D453 1): the shim files aliasing this module's code are the ``MOVED`` set, no more.
+
+    A new shim must be added to ``MOVED`` on purpose; a Phase 5 removal shrinks both.
+    """
+    import re
+    from pathlib import Path
+
+    import juli_backend
+
+    root = Path(juli_backend.__file__).parent
+    found: set[str] = set()
+    for path in root.rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        if "sys.modules[__name__] = _moved" not in text:
+            continue
+        match = re.search(r"^from ([\w.]+) import (\w+) as _moved$", text, re.M)
+        if match and (f"{match[1]}.{match[2]}" in MOVED.values()):
+            found.add("juli_backend." + ".".join(path.relative_to(root).with_suffix("").parts))
+    assert found == set(MOVED)
