@@ -863,6 +863,14 @@ def test_beat_schedule_has_exactly_the_expected_entries():
         "shopee-credential-refresh",
         "shopee-ams-terms-probe",
         "shopee-grant-expiry-notice",
+        # SAPI-R1/R2 (D558): the Shopee API pulls, credentials queue; the affiliate pull has no
+        # beat until the source comparison (Q209).
+        "shopee-orders-pull",
+        "shopee-income-pull",
+        "shopee-products-pull",
+        "shopee-promotions-pull",
+        "shopee-returns-pull",
+        "shopee-ads-pull",
     }
 
 

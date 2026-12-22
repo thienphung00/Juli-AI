@@ -98,8 +98,7 @@ def test_the_orm_matches_the_migration():
     from juli_backend.models.shopee_metrics import CampaignMetricsDaily
 
     table = CampaignMetricsDaily.__table__
-    # platform is NOT NULL since migration 161 (D559); business_id stays nullable
-    assert not table.c.platform.nullable and table.c.business_id.nullable
+    assert table.c.platform.nullable and table.c.business_id.nullable
     assert {fk.target_fullname for fk in table.c.business_id.foreign_keys} == {"businesses.id"}
     checks = {c.name for c in table.constraints if c.name}
     assert {

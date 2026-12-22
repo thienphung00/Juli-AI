@@ -374,6 +374,28 @@ async def _shopee_expiring_grants(session: Any) -> list[uuid.UUID]:
     return [n.shop_id for n in found]
 
 
+def _shopee_api_pull(job: str) -> ReadPath:
+    """SAPI-R1/R2: the pull's own cycle (its SECURITY DEFINER grant list, then each shop under
+    its scope); the opener seam records the shop and opens no client (no vendor call, no
+    write)."""
+
+    async def _read(session: Any) -> list[uuid.UUID]:
+        from juli_backend.workers.tasks import shopee_api_pull
+
+        if not await _shopee_grants_live(session):
+            return []
+        seen: list[uuid.UUID] = []
+
+        async def _record(_scoped: Any, shop_id: uuid.UUID, *_a: Any) -> None:
+            seen.append(shop_id)
+            return None
+
+        await shopee_api_pull.run_shopee_api_pull_cycle(session, job, opener=_record)
+        return seen
+
+    return _read
+
+
 JOBS: dict[str, ReadPath] = {
     "juli_backend.shop_chain_catchup": _chain_catchup,
     "juli_backend.reap_abandoned_workflow_runs": _active_runs,
@@ -403,6 +425,10 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.shopee_credential_refresh": _shopee_due_grants,
     "juli_backend.shopee_ams_terms_probe": _shopee_ams_pending,
     "juli_backend.shopee_grant_expiry_notice": _shopee_expiring_grants,
+    **{
+        f"juli_backend.shopee_{job}_pull": _shopee_api_pull(job)
+        for job in ("orders", "income", "products", "promotions", "returns", "ads")
+    },
 }
 
 
