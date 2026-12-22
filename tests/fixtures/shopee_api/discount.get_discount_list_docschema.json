@@ -1,0 +1,21 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.discount.get_discount_list (sandbox answer empty or absent)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "request_id": "fixture",
+ "response": {
+  "discount_list": [
+   {
+    "discount_id": 1,
+    "discount_name": "s",
+    "end_time": 1,
+    "source": 1,
+    "start_time": 1,
+    "status": "s"
+   }
+  ],
+  "more": false
+ }
+}

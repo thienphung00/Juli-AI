@@ -293,12 +293,15 @@ async def _tiktok_order_ref_rekey(ctx: Ctx) -> set[uuid.UUID]:
     return ctx.factory.scoped
 
 
-def _seed_shopee_grants(ctx: Ctx) -> None:
+SAPI_C1_GRANTS: tuple[tuple[str, bool], ...] = (("erp", False), ("ams", True))
+
+
+def _seed_shopee_grants(ctx: Ctx, grants: tuple[tuple[str, bool], ...] = SAPI_C1_GRANTS) -> None:
     """SAPI-C1: per Shopee tenant, an ``erp`` grant due for refresh and ending within 7 days,
     and an ``ams`` grant with ``terms_pending``; owner-side set-up, idempotent per tenant."""
     with ctx.owner_engine.begin() as conn:
         for tenant in ctx.tenants["shopee"]:
-            for app, pending in (("erp", False), ("ams", True)):
+            for app, pending in grants:
                 conn.execute(
                     text(
                         "INSERT INTO public.shopee_credentials (id, shop_id, app, terms_pending, "
@@ -361,6 +364,27 @@ async def _shopee_expiry_notice(ctx: Ctx) -> set[uuid.UUID]:
     return {n.shop_id for n in notices}
 
 
+def _shopee_api_pull(job: str) -> Adapter:
+    """SAPI-R1/R2: the pull cycle's own grant list (``list_active_grants``, SECURITY DEFINER)
+    and per-shop scope; the opener returns no client, so no Shopee call is made."""
+
+    async def _run(ctx: Ctx) -> set[uuid.UUID]:
+        from juli_backend.ingest.adapters import shopee_api
+        from juli_backend.workers.tasks import shopee_api_pull
+
+        app = shopee_api.JOB_ENDPOINTS[job][0]
+        _seed_shopee_grants(ctx, ((app, False),))
+
+        async def _no_client(*_a: Any, **_k: Any) -> None:
+            return None  # A3 never calls Shopee; the scope is recorded
+
+        async with ctx.factory() as session:
+            await shopee_api_pull.run_shopee_api_pull_cycle(session, job, opener=_no_client)
+        return ctx.factory.scoped
+
+    return _run
+
+
 # job name -> (adapter, platforms whose two tenants it must reach)
 ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.shop_poll_fanout": (_pollable, ("tiktok",)),
@@ -385,6 +409,10 @@ ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.shopee_credential_refresh": (_shopee_credential_refresh, ("shopee",)),
     "juli_backend.shopee_ams_terms_probe": (_shopee_ams_terms, ("shopee",)),
     "juli_backend.shopee_grant_expiry_notice": (_shopee_expiry_notice, ("shopee",)),
+    **{
+        f"juli_backend.shopee_{job}_pull": (_shopee_api_pull(job), ("shopee",))
+        for job in ("orders", "income", "products", "promotions", "returns", "ads")
+    },
     "juli_backend.tiktok_card_lifecycle": (_tiktok_card_lifecycle, ("tiktok",)),
     "juli_backend.tiktok_card_retry": (_tiktok_card_retry, ("tiktok",)),
     "juli_backend.businesses_backfill": (_businesses, BOTH),

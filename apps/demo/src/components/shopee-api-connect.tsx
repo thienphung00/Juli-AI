@@ -98,6 +98,7 @@ export function ShopeeApiConnect({
     <div className="shopee-api-connect" data-testid="shopee-api-connect">
       {status.apps.map((row) => (
         <ShopeeApiRow
+          environment={status.environment}
           failed={failedApp === row.app}
           key={row.app}
           onConnect={() => begin(row.app)}
@@ -111,11 +112,13 @@ export function ShopeeApiConnect({
 
 function ShopeeApiRow({
   row,
+  environment,
   starting,
   failed,
   onConnect,
 }: {
   row: ShopeeApiAppStatus;
+  environment: string;
   starting: boolean;
   failed: boolean;
   onConnect: () => void;
@@ -148,10 +151,15 @@ function ShopeeApiRow({
       )}
       {row.app === "ams" && row.terms_pending && (
         <p data-testid="shopee-api-ams-terms">
-          {AMS_TERMS_STEP}{" "}
-          <a href={AMS_TERMS_URL} rel="noopener noreferrer" target="_blank">
-            {AMS_TERMS_LINK_LABEL}
-          </a>
+          {AMS_TERMS_STEP}
+          {environment === "live" && (
+            <>
+              {" "}
+              <a href={AMS_TERMS_URL} rel="noopener noreferrer" target="_blank">
+                {AMS_TERMS_LINK_LABEL}
+              </a>
+            </>
+          )}
         </p>
       )}
       {failed && (
