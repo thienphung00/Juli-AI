@@ -219,6 +219,21 @@ def test_an_escrow_maps_to_the_order_income_row():
     assert (income.vat_withheld, income.pit_withheld) == (Decimal(1600), Decimal(800))
 
 
+def test_the_escrow_vouchers_are_the_buyer_side_order_vouchers():
+    """Q204 / verifier: ``voucher_from_seller`` / ``voucher_from_shopee`` ("final value of voucher
+    provided by Seller / Shopee for the order") are the order's buyer-side vouchers the gateway
+    splits onto the lines; the seller's share stays ``seller_voucher_borne`` too."""
+    (row,) = map_order_income(
+        [escrow(voucher_from_seller=10000.0, voucher_from_shopee=5000.0)], ref
+    ).rows
+    income = ShopeeOrderIncomeRow.model_validate(row)
+    assert (income.order_shop_voucher, income.order_platform_voucher) == (
+        Decimal(10000),
+        Decimal(5000),
+    )
+    assert income.seller_voucher_borne == Decimal(10000)
+
+
 def test_a_field_the_escrow_does_not_state_stays_absent_never_0():
     detail = escrow()
     del detail["order_income"]["withholding_pit_tax"]

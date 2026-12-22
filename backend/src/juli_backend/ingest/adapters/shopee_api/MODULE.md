@@ -49,6 +49,7 @@ computes no metric.
 ## Not here
 - Affiliate product / KOL performance, conversions, campaign lists and GMV Max
   (SAPI-R2-affiliate-detail, W5); the affiliate beat (held for the source comparison, SAPI-V1)
-- `item_snapshot`, combo, flash sale and follow prize (SAPI-R1-unhoused, Q205); the buyer-side
-  voucher split onto lines (Q204)
+- `item_snapshot`, combo, flash sale and follow prize (SAPI-R1-unhoused, Q205); the split of
+  the order's buyer-side vouchers onto its lines (the gateway's rule B, Q204: `income` posts
+  `order_shop_voucher` / `order_platform_voucher`, the gateway splits them)
 - Scheduling: `workers/tasks/shopee_api_pull.py`

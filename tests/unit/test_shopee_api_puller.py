@@ -350,6 +350,22 @@ async def test_income_lands_in_order_settlements_and_keeps_what_the_escrow_does_
     assert posted[2] == {"order_sn_list": [ORDER_SN]}
 
 
+async def test_an_api_only_order_gets_its_vouchers_split_by_the_api_income(session):
+    """Q204 end to end: the API's order line (0 vouchers), then the API's income with the order's
+    shop and Shopee vouchers: rule B splits them onto the line."""
+    shop = await _shop(session)
+    await shopee_api.pull(session, shop.id, "orders", client=FakeShopee(order_answers()), now=NOW)
+    client = FakeShopee(income_answers(voucher_from_seller=10000.0, voucher_from_shopee=5000.0))
+    outcome = await shopee_api.pull(session, shop.id, "income", client=client, now=NOW)
+    assert outcome.state == "ok"
+    (line,) = await _all(session, ShopeeOrderLine, shop)
+    assert line.source == "api"
+    assert (line.shop_voucher_share, line.platform_voucher_share) == (
+        Decimal(10000),
+        Decimal(5000),
+    )
+
+
 async def test_products_land_in_the_catalogue_over_the_connector_name(session):
     shop = await _shop(session)
     await _connector(

@@ -24,11 +24,17 @@ withholding_vat_tax        Thuế GTGT                                    vat_wi
 withholding_pit_tax        Thuế TNCN                                    pit_withheld
 =========================  ===========================================  ====================
 
+The order's buyer-side vouchers (Q204, verifier R2): ``voucher_from_seller`` /
+``voucher_from_shopee`` ("final value of voucher provided by Seller / Shopee for the order",
+API reference) also fill ``order_shop_voucher`` / ``order_platform_voucher``, which the gateway
+splits onto the order's lines that still hold 0 (rule B, api like the Connector).
+``buyer_payment_info`` states the same pair at checkout, but it is a buyer object (payment
+method) and stays outside the allowlist.
+
 Not mapped (no field of this answer states them): ``fee_infra`` / ``fee_voucher_xtra`` (parts
 of Phí Dịch Vụ), ``fee_piship``, ``fee_nttd``, ``product_price``, ``refund_amount``,
-``net_shipping_cost``; and the buyer-side vouchers ``order_shop_voucher`` /
-``order_platform_voucher`` (their split onto the lines is the Connector's, Q204). Absent stays
-absent: the gateway keeps the stored value (a NULL never clears).
+``net_shipping_cost``. Absent stays absent: the gateway keeps the stored value (a NULL never
+clears).
 """
 
 from __future__ import annotations
@@ -52,6 +58,11 @@ INCOME_FIELDS: dict[str, str] = {
     "seller_lost_compensation": "lost_compensation",
     "withholding_vat_tax": "vat_withheld",
     "withholding_pit_tax": "pit_withheld",
+}
+#: the order's buyer-side vouchers (split onto the lines by the gateway, rule B)
+ORDER_VOUCHER_FIELDS: dict[str, str] = {
+    "voucher_from_seller": "order_shop_voucher",
+    "voucher_from_shopee": "order_platform_voucher",
 }
 
 
@@ -79,7 +90,7 @@ def map_order_income(
         seen.add(ref)
         row: dict[str, Any] = {"order_ref": ref}
         put(row, "payout", amount(income.get("escrow_amount"), signed=True))
-        for source, target in INCOME_FIELDS.items():
+        for source, target in (*INCOME_FIELDS.items(), *ORDER_VOUCHER_FIELDS.items()):
             put(row, target, amount(income.get(source)))
         out.rows.append(row)
     return out
