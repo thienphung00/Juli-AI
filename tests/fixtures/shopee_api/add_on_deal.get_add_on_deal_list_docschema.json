@@ -1,0 +1,27 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.add_on_deal.get_add_on_deal_list (sandbox answer empty or absent)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "request_id": "fixture",
+ "response": {
+  "add_on_deal_list": [
+   {
+    "add_on_deal_id": 1,
+    "add_on_deal_name": "s",
+    "end_time": 1,
+    "per_gift_num": 1,
+    "promotion_purchase_limit": 1,
+    "promotion_type": 1,
+    "purchase_min_spend": 1.0,
+    "source": 1,
+    "start_time": 1,
+    "sub_item_prioriry": [
+     {}
+    ]
+   }
+  ],
+  "more": false
+ }
+}

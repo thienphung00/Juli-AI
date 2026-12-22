@@ -51,6 +51,15 @@ celery_app.conf.update(
         "juli_backend.shopee_credential_refresh": {"queue": "credentials"},
         "juli_backend.shopee_ams_terms_probe": {"queue": "credentials"},
         "juli_backend.shopee_grant_expiry_notice": {"queue": "credentials"},
+        # SAPI-R1: the Shopee API pulls (workers/tasks/shopee_api_pull.py), same queue
+        "juli_backend.shopee_orders_pull": {"queue": "credentials"},
+        "juli_backend.shopee_income_pull": {"queue": "credentials"},
+        "juli_backend.shopee_products_pull": {"queue": "credentials"},
+        "juli_backend.shopee_promotions_pull": {"queue": "credentials"},
+        "juli_backend.shopee_returns_pull": {"queue": "credentials"},
+        "juli_backend.shopee_ads_pull": {"queue": "credentials"},
+        # SAPI-R2 Q209: registered and routed; no beat until the source comparison (SAPI-V1)
+        "juli_backend.shopee_affiliate_pull": {"queue": "credentials"},
         # Fast track P1-B (SPEC §3.1, D10): a connecting shop's fast phase must
         # never queue behind the history backfill, nor behind the fleet's
         # 15-minute cycles on the default queue. Two dedicated queues, both in
@@ -273,6 +282,36 @@ celery_app.conf.update(
         "shopee-grant-expiry-notice": {
             "task": "juli_backend.shopee_grant_expiry_notice",
             "schedule": crontab(hour=1, minute=0),
+        },
+        # SAPI-R1 (spec v3 §6.3, D558): the Shopee API pulls (workers/tasks/shopee_api_pull.py),
+        # credentials queue, off the refresh's :11/:41. Income every 15 min, products and returns
+        # hourly, promotions daily 06:08 VN. SAPI-R2 Q204: orders every 15 min (rule B treats
+        # api lines like the Connector's), off income's :03/:18/:33/:48.
+        "shopee-orders-pull": {
+            "task": "juli_backend.shopee_orders_pull",
+            "schedule": crontab(minute="8,23,38,53"),
+        },
+        # SAPI-R2 D560: ads hourly at :16 (an ads post now merges extra key by key, so the
+        # Connector's cpc and budget survive the API's counts and money)
+        "shopee-ads-pull": {
+            "task": "juli_backend.shopee_ads_pull",
+            "schedule": crontab(minute=16),
+        },
+        "shopee-income-pull": {
+            "task": "juli_backend.shopee_income_pull",
+            "schedule": crontab(minute="3,18,33,48"),
+        },
+        "shopee-products-pull": {
+            "task": "juli_backend.shopee_products_pull",
+            "schedule": crontab(minute=26),
+        },
+        "shopee-returns-pull": {
+            "task": "juli_backend.shopee_returns_pull",
+            "schedule": crontab(minute=56),
+        },
+        "shopee-promotions-pull": {
+            "task": "juli_backend.shopee_promotions_pull",
+            "schedule": crontab(hour=23, minute=8),
         },
     },
 )

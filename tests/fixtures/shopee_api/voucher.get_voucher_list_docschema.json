@@ -1,0 +1,30 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.voucher.get_voucher_list (sandbox answer empty or absent)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "request_id": "fixture",
+ "response": {
+  "more": false,
+  "voucher_list": [
+   {
+    "cmt_voucher_status": 1,
+    "current_usage": 1,
+    "discount_amount": 1.0,
+    "display_start_time": 1,
+    "end_time": 1,
+    "is_admin": false,
+    "percentage": 1,
+    "reward_type": 1,
+    "start_time": 1,
+    "usage_quantity": 1,
+    "voucher_code": "s",
+    "voucher_id": 1,
+    "voucher_name": "s",
+    "voucher_purpose": 1,
+    "voucher_type": 1
+   }
+  ]
+ }
+}

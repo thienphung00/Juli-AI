@@ -1,0 +1,86 @@
+{
+ "_fixture": {
+  "fields_from": "SAPI-V0 sandbox capture field paths (design/grills/G-1218-shopee-api/evidence/sandbox)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "request_id": "fixture",
+ "response": {
+  "model": [
+   {
+    "dimension": {
+     "package_height": 1,
+     "package_length": 1,
+     "package_width": 1
+    },
+    "has_promotion": false,
+    "is_fulfillment_by_shopee": false,
+    "model_id": 1,
+    "model_name": "s",
+    "model_sku": "s",
+    "model_status": "s",
+    "pre_order": {
+     "days_to_ship": 1,
+     "is_pre_order": false
+    },
+    "price_info": [
+     {
+      "currency": "s",
+      "current_price": 1.0,
+      "inflated_price_of_current_price": 1.0,
+      "inflated_price_of_original_price": 1.0,
+      "original_price": 1.0
+     }
+    ],
+    "promotion_id": "s",
+    "stock_info_v2": {
+     "advance_stock": {
+      "in_transit_advance_stock": 1,
+      "sellable_advance_stock": 1
+     },
+     "seller_stock": [
+      {
+       "if_saleable": false,
+       "location_id": "s",
+       "stock": 1
+      }
+     ],
+     "shopee_stock": [
+      {
+       "location_id": "s",
+       "stock": "s"
+      }
+     ],
+     "summary_info": {
+      "total_available_stock": 1,
+      "total_reserved_stock": 1
+     }
+    },
+    "tier_index": "s",
+    "weight": "s"
+   }
+  ],
+  "standardise_tier_variation": [
+   {
+    "variation_id": 1,
+    "variation_name": "s",
+    "variation_option_list": [
+     {
+      "variation_option_id": 1,
+      "variation_option_name": "s"
+     }
+    ]
+   }
+  ],
+  "tier_variation": [
+   {
+    "name": "s",
+    "option_list": [
+     {
+      "option": "s"
+     }
+    ]
+   }
+  ]
+ }
+}

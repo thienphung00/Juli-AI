@@ -38,7 +38,7 @@ from typing import Any
 from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.models.ingest import SOURCE_EXTENSION, SOURCE_RANK
+from juli_backend.models.ingest import SOURCE_RANK
 from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION, PlatformItem
 from juli_backend.models.shopee_profit import (
     ORDER_LINE_STATUSES,
@@ -53,7 +53,7 @@ from juli_backend.models.shopee_profit import (
 from juli_backend.services.ingest.affiliate_commission import seller_commission
 from juli_backend.services.ingest.combo_discount_check import log_combo_discount_mismatches
 from juli_backend.services.ingest.combo_parent import EARLY, keep_named_combos
-from juli_backend.services.ingest.income import resplit_order_vouchers
+from juli_backend.services.ingest.income import VOUCHER_SPLIT_SOURCES, resplit_order_vouchers
 from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM, UNRESOLVED_PREFIX
 from juli_backend.services.ingest.kol_key import kol_key
 from juli_backend.services.ingest.min_version import at_least
@@ -152,13 +152,15 @@ _SPLIT_VOUCHERS = ("shop_voucher_share", "platform_voucher_share")
 def _keep_split_vouchers(stmt: Any, table: Any, out: dict[str, Any]) -> dict[str, Any]:
     """A Connector line post states 0 for a voucher it cannot see (get_one_order has none): over a
     Connector line whose voucher the income split filled, that 0 keeps the stored amount (owner
-    2026-11-24, rule B). Any other post, or a non-zero value, follows the ranked rule."""
+    2026-11-24, rule B). SAPI-R2 Q204: an API line post (Shopee's order detail has no line
+    voucher either) counts as the Connector's, on either side (:data:`VOUCHER_SPLIT_SOURCES`). Any
+    other post, or a non-zero value, follows the ranked rule."""
     for column in _SPLIT_VOUCHERS:
         if column not in out:
             continue
         keep = and_(
-            stmt.excluded.source == SOURCE_EXTENSION,
-            table.c.source == SOURCE_EXTENSION,
+            stmt.excluded.source.in_(sorted(VOUCHER_SPLIT_SOURCES)),
+            table.c.source.in_(sorted(VOUCHER_SPLIT_SOURCES)),
             stmt.excluded[column] == 0,
             table.c[column] != 0,
         )
