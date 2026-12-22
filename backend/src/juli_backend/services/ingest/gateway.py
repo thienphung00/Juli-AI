@@ -73,6 +73,7 @@ from juli_backend.services.ingest.mapping import (
     KPI_COLUMNS,
     MAPPER_VERSION,
     SHOPEE_PROMO_TYPES,
+    STREAM_ADS,
     WRITE_ADS_LOG,
     WRITE_AFFILIATE_LINES,
     WRITE_DAILY,
@@ -606,9 +607,14 @@ async def _upsert(
 
 
 async def _upsert_metrics(session: AsyncSession, values: list[dict[str, Any]]) -> int:
-    """The rows inserted or changed (D416: an identical re-read changes none)."""
+    """The rows inserted or changed (D416: an identical re-read changes none).
+
+    D560 (SAPI-R2): an ads-stream post merges ``extra`` key by key (the ``platform_promotions``
+    rule, ``merge_extra``). The Shopee API outranks the Connector but posts counts and money
+    only; a whole-``extra`` replace would erase the Connector's cpc, add-to-cart and budget."""
+    ads = bool(values) and values[0].get("stream") == STREAM_ADS
     return await _upsert_ranked(
-        session, PlatformDailyMetric, _KEY_COLUMNS, values, report_changes=True
+        session, PlatformDailyMetric, _KEY_COLUMNS, values, merge_extra=ads, report_changes=True
     )
 
 
@@ -618,6 +624,7 @@ async def _upsert_ranked(
     key_columns: tuple[str, ...],
     values: list[dict[str, Any]],
     *,
+    merge_extra: bool = False,
     report_changes: bool = False,
 ) -> int:
     """``_upsert`` for the metric tables, after counting the keys another source already holds
@@ -625,7 +632,14 @@ async def _upsert_ranked(
     if values:
         found = await count_source_conflicts(session, model, key_columns, values)
         log_source_conflicts(values[0]["shop_id"], values[0]["dataset"], values[0]["source"], found)
-    return await _upsert(session, model, key_columns, values, report_changes=report_changes)
+    return await _upsert(
+        session,
+        model,
+        key_columns,
+        values,
+        merge_extra=merge_extra,
+        report_changes=report_changes,
+    )
 
 
 async def _upsert_items(

@@ -292,6 +292,12 @@ celery_app.conf.update(
             "task": "juli_backend.shopee_orders_pull",
             "schedule": crontab(minute="8,23,38,53"),
         },
+        # SAPI-R2 D560: ads hourly at :16 (an ads post now merges extra key by key, so the
+        # Connector's cpc and budget survive the API's counts and money)
+        "shopee-ads-pull": {
+            "task": "juli_backend.shopee_ads_pull",
+            "schedule": crontab(minute=16),
+        },
         "shopee-income-pull": {
             "task": "juli_backend.shopee_income_pull",
             "schedule": crontab(minute="3,18,33,48"),

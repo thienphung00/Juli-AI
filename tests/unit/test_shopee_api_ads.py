@@ -225,3 +225,56 @@ async def test_the_ads_pull_lands_placed_api_rows_and_ranks_over_the_connector(s
 
 async def test_the_ads_pull_uses_the_ads_app():
     assert shopee_api.JOB_ENDPOINTS["ads"][0] == "ads"
+
+
+async def test_d560_rank_connector_then_api_keeps_the_connector_extra_keys(session):
+    """D560: ``extra`` of an ads row merges key by key (the ``platform_promotions`` rule). The
+    API outranks the Connector but posts counts and money only; its post must not erase the
+    Connector's cpc, atc and daily budget."""
+    shop = await _shop(session)
+    connector = svc.IngestBody.model_validate(
+        {
+            "source": "extension",
+            "source_version": "0.3.45",
+            "captured_at": "2026-12-21T07:00:00+07:00",
+            "period": {"start": "2026-12-20", "end": "2026-12-20", "granularity": "day"},
+            "order_type": "placed",
+            "rows": [
+                {
+                    "date": "2026-12-20",
+                    "campaign_id": "9001",
+                    "campaign_name": "Áo thun - tìm kiếm",
+                    "impression": 1100,
+                    "click": 38,
+                    "cpc": 1300,
+                    "atc": 6,
+                    "daily_budget": 200000,
+                }
+            ],
+        }
+    )
+    await svc.ingest(
+        session,
+        shop_id=shop.id,
+        platform="shopee",
+        dataset="ads_campaign_daily",
+        body=connector,
+        token_id=None,
+        now=datetime(2026, 12, 21, 0, 0),
+    )
+    client = FakeShopee(
+        {
+            ep.ADS_CAMPAIGN_ID_LIST: campaign_list(9001),
+            ep.ADS_CAMPAIGN_DAILY: performance(metrics("20-12-2026")),
+        }
+    )
+    outcome = await shopee_api.pull(session, shop.id, "ads", client=client, now=NOW)
+    assert outcome.state == "ok"
+    (day,) = [r for r in await _rows(session, shop) if r.day == date(2026, 12, 20)]
+    assert day.source == "api"
+    assert day.impressions == Decimal(1200)  # the API's count replaces the Connector's
+    # cpc and the budget live in ``extra`` (D560 merge); atc is the ``add_to_cart`` column, which
+    # the API leaves NULL and a NULL never clears
+    extra = day.extra or {}
+    assert (extra.get("cpc"), extra.get("daily_budget")) == (1300, 200000)
+    assert day.add_to_cart == Decimal(6)
