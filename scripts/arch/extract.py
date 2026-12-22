@@ -650,7 +650,12 @@ def extract(root: Path, config: Path | None = None) -> dict:
     def as_file(dotted: str) -> str:
         return f"backend/src/{dotted.replace('.', '/')}.py"
 
-    BY_SHIM = {as_file(new): as_file(old) for old, new in SHIMS.items()}
+    # ETL-MC-leaf: a file moved twice (layer path -> domains/ -> features/) has two shims naming it;
+    # the layer path (api/routes, services, workers) is its view, so a domains/ shim never wins.
+    BY_SHIM = {
+        as_file(new): as_file(old)
+        for old, new in sorted(SHIMS.items(), key=lambda kv: ".domains." not in kv[0])
+    }
     TRACKED_SET = set(TRACKED)
     SHIM_FILES = {as_file(old) for old in SHIMS}
 
@@ -1156,7 +1161,12 @@ def extract(root: Path, config: Path | None = None) -> dict:
                 and isinstance(c.args[0].value, ast.Name)
                 and c.args[0].value.id in alias_of
             ):
-                dtree = parse(as_file(alias_of[c.args[0].value.id]))
+                target = alias_of[c.args[0].value.id]
+                seen: set[str] = set()
+                while target in SHIMS and target not in seen:  # a shim names the moved file
+                    seen.add(target)
+                    target = SHIMS[target]
+                dtree = parse(as_file(target))
                 fn = next(
                     (
                         f

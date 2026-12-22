@@ -127,8 +127,11 @@ paths = [
   "backend/src/juli_backend/services/sale_calendar_check.py",
   "backend/src/juli_backend/workers/tasks/sale_calendar_check.py",
   # ETL-R2 (D482): the per-shop job chain after an ingest, and its Celery wrappers
-  "backend/src/juli_backend/workers/shop_chain.py",
-  "backend/src/juli_backend/workers/tasks/shop_chain.py",
+  "backend/src/juli_backend/workers/shop_chain.py{,i}",
+  "backend/src/juli_backend/workers/tasks/shop_chain.py{,i}",
+  # ETL-MC-leaf: the chain's code now lives under jobs/ (the workers/ paths above are shims)
+  "backend/src/juli_backend/jobs/shop_chain.py",
+  "backend/src/juli_backend/jobs/tasks/shop_chain.py",
 ]
 docs = ["ADR-038", "ADR-046", "ADR-112", "ADR-113", "ADR-115", "docs/product/data-platform/"]
 rules = ["R5", "R7", "R8", "R9", "R23"]
@@ -285,7 +288,7 @@ rules = ["R6", "R9"]
 
 [component.jobs]
 layer = "feature"
-description = "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)"
+description = "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (jobs/**; old workers/ paths are shims)"
 keywords = ["celery", "beat", "schedule", "lịch chạy", "worker", "cron", "scheduled"]
 # Exceptions (a task that is one component's job stays with it): data = workers/services, workers/impact_reader and the
 # ingestion/retention/backfill tasks; shopee = shopee_* tasks, rescore_shop_cards, stock_alert; cards = card, agent,
@@ -296,7 +299,12 @@ paths = [
   "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper}.py{,i}",
   "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper}.py{,i}",
 ]
-docs = ["backend/src/juli_backend/workers/MODULE.md", "docs/runbooks/"]
+# ETL-MC-leaf: the shop chain moved under jobs/ but stays data's (D482).
+exclude = [
+  "backend/src/juli_backend/jobs/shop_chain.py",
+  "backend/src/juli_backend/jobs/tasks/shop_chain.py",
+]
+docs = ["backend/src/juli_backend/jobs/MODULE.md", "docs/runbooks/"]
 rules = ["R5"]
 
 [component.forecast]
