@@ -375,7 +375,7 @@ def test_every_terminal_writer_uses_the_one_helper_and_no_inline_copy_is_left():
     callers = {
         "services/agent/runner/conversation_store.py",
         "workers/tasks/agent_workflow.py",
-        "workers/tasks/reaper.py",
+        "jobs/tasks/reaper.py",  # ETL-MC-leaf: moved from workers/tasks/
     }
     for rel in callers:
         source = (BACKEND / rel).read_text(encoding="utf-8")

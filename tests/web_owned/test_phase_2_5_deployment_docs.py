@@ -22,7 +22,7 @@ SCAFFOLD_READMES = (
     "apps/demo/MODULE.md",
     "backend/README.md",
     "backend/src/juli_backend/api/README.md",
-    "backend/src/juli_backend/workers/README.md",
+    "backend/src/juli_backend/jobs/README.md",  # ETL-MC-leaf: moved from workers/
     "backend/src/juli_backend/ai/README.md",
     "backend/src/juli_backend/integrations/README.md",
     "backend/src/juli_backend/database/README.md",
