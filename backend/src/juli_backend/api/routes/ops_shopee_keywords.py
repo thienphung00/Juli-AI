@@ -15,7 +15,15 @@ Mounted beside ``api/routes/ops.py`` under ``/v1/ops`` with the same auth depend
   combination (``enabled``). Audited ``keyword_seed_toggle``.
 - ``POST /v1/ops/market/keyword-metrics`` (Vận hành) -- the owner's weekly upload of
   shopeeanalytics.com lookups in the collection format (public lane, no shop). Audited
-  ``keyword_metrics_upload`` with counts only.
+  ``keyword_metrics_upload`` with counts only. Its records also land once, raw, in
+  ``market_upload_raw`` (ETL-I1, Q222); the ``market_keyword_metrics`` write is unchanged.
+  This is the ONE market upload route (D600, v7 ETL-I1), for both kinds; each lands raw
+  through :func:`_store_upload_raw`. The second kind is the ShopeeAnalytics market-tool CSV
+  ("Nghiên cứu thị trường" → "Xuất CSV", decoded by the page): ``{"csv", "file_name",
+  "keyword", "collected_on"}``, the date and keyword from the form with the file name as the
+  fallback (no date anywhere answers 422 ``collected_on_missing``; a wrong header 422
+  ``invalid_market_csv`` naming the columns). Audited ``market_csv_upload`` with counts only.
+  The path keeps its name because the Ops page (apps/demo) calls it; a rename waits for it.
 
 A shop that is not on Shopee answers 409 ``not_a_shopee_shop``. The service is
 ``services/shop_keywords``.
@@ -23,8 +31,9 @@ A shop that is not on Shopee answers 409 ``not_a_shopee_shop``. The service is
 
 from __future__ import annotations
 
+import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -36,8 +45,15 @@ from juli_backend.api.routes.ops import MaskedRoute, OpsContext, operator
 from juli_backend.database import get_session
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.domains.market_forecast.api import ops_shopee_keywords as keywords_board
+from juli_backend.features.market.models.market import (
+    RAW_SOURCE_KEYWORDS,
+    RAW_SOURCE_MARKET_TOOL,
+)
+from juli_backend.features.market.services import raw_intake
+from juli_backend.features.market.services.market_tool import csv_export
 from juli_backend.services import shop_keywords
 from juli_backend.services.ops import audit
+from juli_backend.services.privacy import payload_allowlist
 from juli_backend.services.shop_keywords import llm_seeds
 from juli_backend.services.shopee_builder import llm
 
@@ -49,6 +65,9 @@ PLATFORM = "shopee"
 ACTION_SEEDS_GENERATE = "keyword_seeds_generate"
 ACTION_SEED_TOGGLE = "keyword_seed_toggle"
 ACTION_METRICS_UPLOAD = "keyword_metrics_upload"
+ACTION_MARKET_CSV_UPLOAD = "market_csv_upload"
+#: The export is ~45 KB at its 200-row cap; this only bounds a wrong file.
+MAX_CSV_CHARS = 2_000_000
 
 
 class GenerateWrite(BaseModel):
@@ -66,6 +85,16 @@ class MetricsUpload(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     records: list[dict[str, Any]] = Field(min_length=1, max_length=500)
+
+
+class MarketCsvUpload(BaseModel):
+    """The market-tool export as text (decoded by the page) and the upload form's fields."""
+
+    model_config = ConfigDict(extra="forbid")
+    csv: str = Field(min_length=1, max_length=MAX_CSV_CHARS)
+    file_name: str | None = Field(default=None, max_length=255)
+    keyword: str | None = Field(default=None, max_length=200)
+    collected_on: date | None = None
 
 
 def _now() -> datetime:
@@ -164,9 +193,18 @@ async def ops_set_keyword_seed(
 
 @router.post("/market/keyword-metrics")
 async def ops_upload_keyword_metrics(
-    body: MetricsUpload,
+    body: MetricsUpload | MarketCsvUpload,
     ctx: OpsContext = Depends(operator),
     session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """The one market upload (D600): the keyword collection or the market-tool CSV."""
+    if isinstance(body, MarketCsvUpload):
+        return await _upload_market_tool_csv(body, ctx, session)
+    return await _upload_keyword_collection(body, ctx, session)
+
+
+async def _upload_keyword_collection(
+    body: MetricsUpload, ctx: OpsContext, session: AsyncSession
 ) -> dict[str, Any]:
     try:
         records = shop_keywords.parse_records(body.records)
@@ -179,14 +217,111 @@ async def ops_upload_keyword_metrics(
                 "errors": exc.errors[:20],
             },
         ) from None
-    result = await shop_keywords.store_records(session, records, now=_now())
+    now = _now()
+    result = await shop_keywords.store_records(session, records, now=now)
+    raw = await _store_upload_raw(
+        session,
+        ctx,
+        source=RAW_SOURCE_KEYWORDS,
+        endpoint=payload_allowlist.MARKET_KEYWORD_COLLECTION,
+        collected_on=min(r.collected_on for r in records),
+        keyword=None,
+        file_name=None,
+        file_sha256=raw_intake.content_sha256(
+            json.dumps(body.records, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        ),
+        rows=body.records,
+        now=now,
+    )
     after = {
         "records": result.records,
         "rows_written": result.rows_written,
         "rows_kept": result.rows_kept,
         "by_status": result.by_status,
         "collected_on": result.collected_on,
+        "raw_upload_id": str(raw.id),
+        "raw_duplicate": raw.duplicate,
     }
     await audit.record(session, ctx.staff.actor, ACTION_METRICS_UPLOAD, after=after)
     await session.commit()
     return after
+
+
+async def _upload_market_tool_csv(
+    body: MarketCsvUpload, ctx: OpsContext, session: AsyncSession
+) -> dict[str, Any]:
+    try:
+        meta = csv_export.resolve_meta(
+            body.file_name, keyword=body.keyword, collected_on=body.collected_on
+        )
+    except csv_export.MissingCollectedOn as exc:
+        raise HTTPException(
+            status_code=422, detail={"code": "collected_on_missing", "message": str(exc)}
+        ) from None
+    try:
+        rows = csv_export.parse_csv(body.csv)
+    except csv_export.MarketCsvError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "invalid_market_csv",
+                "message": str(exc),
+                "missing": exc.missing,
+                "unexpected": exc.unexpected,
+                "errors": exc.errors[:20],
+            },
+        ) from None
+    raw = await _store_upload_raw(
+        session,
+        ctx,
+        source=RAW_SOURCE_MARKET_TOOL,
+        endpoint=payload_allowlist.MARKET_TOOL_CSV,
+        collected_on=meta.collected_on,
+        keyword=meta.keyword,
+        file_name=body.file_name,
+        file_sha256=raw_intake.content_sha256(body.csv),
+        rows=rows,
+        now=_now(),
+    )
+    after = {
+        "upload_id": str(raw.id),
+        "duplicate": raw.duplicate,
+        "rows": raw.rows,
+        "collected_on": meta.collected_on.isoformat(),
+        "keyword": meta.keyword,
+        "blank_cells": csv_export.blank_cells(rows),
+    }
+    await audit.record(session, ctx.staff.actor, ACTION_MARKET_CSV_UPLOAD, after=after)
+    await session.commit()
+    return after
+
+
+async def _store_upload_raw(
+    session: AsyncSession,
+    ctx: OpsContext,
+    *,
+    source: str,
+    endpoint: str,
+    collected_on: date,
+    keyword: str | None,
+    file_name: str | None,
+    file_sha256: str,
+    rows: list[dict[str, Any]],
+    now: datetime,
+) -> raw_intake.RawStored:
+    """The one raw intake of every market upload kind (D600): allowlist, then store once.
+
+    The privacy allowlist runs here, in the API layer, because the market module may not
+    import ``services.privacy`` (``[forbidden.market_forecast]``)."""
+    kept = payload_allowlist.allowlist_payload(payload_allowlist.SHOPEE, endpoint, {"rows": rows})
+    return await raw_intake.store_raw(
+        session,
+        source=source,
+        collected_on=collected_on,
+        keyword=keyword,
+        uploaded_by=ctx.staff.id,
+        file_name=file_name,
+        file_sha256=file_sha256,
+        rows=list(kept.get("rows", [])),
+        now=now,
+    )
