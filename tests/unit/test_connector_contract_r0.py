@@ -214,10 +214,11 @@ def test_old_payload_still_accepted():
 def test_parity_min_version_file_carries_the_floors():
     data = json.loads((ROOT / "contracts/parity/connector_min_version.json").read_text())
     assert data["min_version"] == [0, 3, 39]
-    # ETL-G2 (Q198) adds ads_hourly at 0.3.46; the R0 floors stay 0.3.43
+    # ETL-G2 (Q198) adds ads_hourly; its floor is 0.3.47 (GAP-g2-ads-hourly-day-bucket: one-hour
+    # buckets only); the R0 floors stay 0.3.43
     assert set(data["dataset_floors"]) == {*_NEW, "ads_hourly"}
     assert all(data["dataset_floors"][dataset] == [0, 3, 43] for dataset in _NEW)
-    assert data["dataset_floors"]["ads_hourly"] == [0, 3, 46]
+    assert data["dataset_floors"]["ads_hourly"] == [0, 3, 47]
 
 
 def test_new_readers_are_in_the_reader_map():

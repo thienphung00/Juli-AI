@@ -772,7 +772,14 @@ def ads_hour_segment(hour: int) -> str:
 def _ads_hourly(row: ShopeeAdsHourlyRow) -> NormalizedRow:
     """One GMT+7 hour of a finished ads day, the whole shop: a Juli ``ads`` row of its own
     dataset (never an ``ads_campaign_daily`` row, so no spend reader adds it), segment
-    ``ads_hour_NN``; the same kpi columns as the campaign day, ``cost`` in ``extra``."""
+    ``ads_hour_NN``; the same kpi columns as the campaign day, ``cost`` in ``extra``.
+
+    Accepted from Connector 0.3.47 (one-hour buckets). Connector 0.3.46 replayed the page's own
+    graph interval and could post a whole day as one ``ads_hour_00`` row: a reader must skip a day
+    whose only ``ads_hourly`` row is ``ads_hour_00`` posted by 0.3.46. 0.3.47 does not re-read those
+    days (a day already posted leaves the ads catch-up and history plans), so they stay that way; a
+    later re-read of such a day would overwrite ``ads_hour_00`` and add the other hours, the rows
+    being keyed by (day, segment)."""
     kpis, extra = _split(row, _ADS_DAILY_KPIS)
     return NormalizedRow(
         day=row.date,
@@ -1131,7 +1138,7 @@ DATASETS: dict[tuple[str, str], DatasetSpec] = {
         _ads_hourly,
         True,
         "Per finished ads day, per GMT+7 hour, whole shop (Dịch vụ hiển thị time graph, "
-        "quarter-hours summed; ETL-G2, Connector >= 0.3.46).",
+        "buckets summed; ETL-G2, Connector >= 0.3.47).",
     ),
     ("shopee", "ads_campaign_settings"): DatasetSpec(
         "shopee",
