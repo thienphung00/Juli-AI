@@ -162,9 +162,9 @@ def _measure(m: M | None, key: str, days: int) -> Decimal | None:
     if key == "views":
         return None if m.views is None else m.views / d
     if key == "ctr":
-        return None if m.views is None or m.clicks is None else safe_div(m.clicks, m.views)
+        return None if m.views is None or m.clicks is None else rr.ctr(m.clicks, m.views)
     if key == "ctor":
-        return None if m.clicks is None else safe_div(m.orders, m.clicks)
+        return None if m.clicks is None else rr.ctor(m.orders, m.clicks)
     return None
 
 

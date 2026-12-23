@@ -67,6 +67,7 @@ from juli_backend.services.shopee_builder.engine.contract import (
     Source,
     SourceFunnel,
 )
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.flows import (
     FLOW_LABELS,
     FLOW_ORDER,
@@ -570,13 +571,13 @@ class FunnelNumbers:
     def ctr(self) -> Decimal | None:
         if self.views is None or self.clicks is None or self.views <= 0:
             return None
-        return self.clicks / self.views
+        return rr.ctr(self.clicks, self.views)
 
     @property
     def ctor(self) -> Decimal | None:
         if self.clicks is None or self.orders is None or self.clicks <= 0:
             return None
-        return self.orders / self.clicks
+        return rr.ctor(self.orders, self.clicks)
 
 
 def numbers(base: FunnelBase, orders: int | Decimal | None) -> FunnelNumbers:

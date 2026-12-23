@@ -43,6 +43,7 @@ from juli_backend.services.shopee_analytics.funnel import (
 from juli_backend.services.shopee_analytics.loaders import product_totals_for
 from juli_backend.services.shopee_analytics.stored import StoredWindow
 from juli_backend.services.shopee_analytics.windows import Anchor, Window
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div
 from juli_backend.services.shopee_profit.order_profit import (
     counts_in_product_sales,
@@ -241,19 +242,19 @@ class ShopMetrics:
         """The one AOV: shop GMV ÷ shop đơn."""
         if self.gmv is None or not self.orders:
             return None
-        return self.gmv / Decimal(self.orders)
+        return rr.aov(self.gmv, self.orders)
 
     @property
     def ctr(self) -> Decimal | None:
         if self.views is None or self.clicks is None:
             return None
-        return safe_div(Decimal(self.clicks), Decimal(self.views))
+        return rr.ctr(self.clicks, self.views)
 
     @property
     def ctor(self) -> Decimal | None:
         if self.clicks is None or self.orders is None:
             return None
-        return safe_div(Decimal(self.orders), Decimal(self.clicks))
+        return rr.ctor(self.orders, self.clicks)
 
     @property
     def units(self) -> int:
