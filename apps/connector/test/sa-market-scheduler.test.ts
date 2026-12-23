@@ -284,6 +284,37 @@ describe("SaMarketScheduler: walls and drift (A2)", () => {
     expect(s.sched()?.blocked).toBeUndefined();
     expect(s.sched()?.run?.index).toBe(1);
   });
+
+  it("F3: a 503 blocks with the long back-off and opens no further tab", async () => {
+    const s = setup();
+    await s.sa.tick();
+    await s.sa.onResult(70, answer("noi chien", { status: 503, body: null }));
+    expect(s.posts[0]?.post).toMatchObject({ outcome: "blocked", reason: "unavailable", data: null });
+    expect(s.sched()?.blocked).toMatchObject({ reason: "unavailable", until: T0 + READER_BLOCK_CAPTCHA_MS });
+    expect(s.sched()?.run).toBeUndefined();
+    expect(s.sched()?.stopped).toBeUndefined();
+    s.clock.now += GAP;
+    expect(await s.sa.tick()).toBe("blocked");
+    expect(s.opened).toHaveLength(1);
+  });
+
+  it("F3: a 2xx HTML wall page (no JSON) blocks with a back-off; the reader is not stopped for the version", async () => {
+    const s = setup();
+    await s.sa.tick();
+    await s.sa.onResult(70, answer("noi chien", { status: 200, body: null }));
+    expect(s.posts[0]?.post).toMatchObject({ outcome: "blocked", reason: "not_json", data: null });
+    expect(s.sched()?.blocked?.reason).toBe("not_json");
+    expect(s.sched()?.stopped).toBeUndefined();
+    expect(s.opened).toHaveLength(1);
+  });
+
+  it("a shape change on a JSON success answer stays drift", async () => {
+    const s = setup();
+    await s.sa.tick();
+    await s.sa.onResult(70, answer("noi chien", { body: { status: "success", data: { sanPham: "x" } } }));
+    expect(s.posts[0]?.post).toMatchObject({ outcome: "drift", reason: "sanPham" });
+    expect(s.sched()?.stopped?.version).toBe("0.3.48");
+  });
 });
 
 describe("SaMarketScheduler: never stops the Shopee readers (G-NOBLOCK)", () => {

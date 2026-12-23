@@ -161,6 +161,17 @@ describe("SA market: the verdict on an answer (A2)", () => {
     expect(classifySaAnswer(500, null)).toEqual({ outcome: "error", reason: "http_500" });
   });
 
+  it("F3: a 503 (challenge / overload) is blocked like 403 / 429, not an error that opens the next tab", () => {
+    expect(classifySaAnswer(503, null)).toEqual({ outcome: "blocked", reason: "unavailable" });
+    expect(classifySaAnswer(503, "<html>wall</html>")).toEqual({ outcome: "blocked", reason: "unavailable" });
+  });
+
+  it("F3: a 2xx answer that is not JSON (an HTML wall page; the hook relays null) is blocked, not drift", () => {
+    expect(classifySaAnswer(200, null)).toEqual({ outcome: "blocked", reason: "not_json" });
+    expect(classifySaAnswer(200, "<html>")).toEqual({ outcome: "blocked", reason: "not_json" });
+    expect(classifySaAnswer(200, [1, 2])).toEqual({ outcome: "blocked", reason: "not_json" });
+  });
+
   it("a non-success answer or an empty product list is blocked, never zero demand", () => {
     expect(classifySaAnswer(200, { ...fixture, status: "error" })).toEqual({ outcome: "blocked", reason: "status" });
     const empty = clone(fixture);
@@ -169,7 +180,6 @@ describe("SA market: the verdict on an answer (A2)", () => {
   });
 
   it("an answer of another shape, or an implausible price scale, is drift", () => {
-    expect(classifySaAnswer(200, "<html>")).toEqual({ outcome: "drift", reason: "not_json" });
     expect(classifySaAnswer(200, { status: "success", data: { products: [] } })).toEqual({ outcome: "drift", reason: "sanPham" });
     const noId = clone(fixture);
     delete (noId.data.sanPham[0] as Record<string, unknown>).itemId;
