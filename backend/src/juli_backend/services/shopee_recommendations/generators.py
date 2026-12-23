@@ -325,7 +325,7 @@ def gen_gift(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Candi
         if other == item:
             continue
         for sku in env.skus_of(other):
-            c = env.costs.get(sku)
+            c = env.proposed_item_cost(sku)
             if c and c.cogs is not None and (cheapest is None or c.cogs < cheapest[0]):
                 cheapest = (c.cogs, other)
     if cheapest is None:

@@ -336,6 +336,14 @@ class RecoEnv:
         self._floor_cache[item_id] = out
         return out
 
+    def proposed_item_cost(self, sku: str) -> SkuCost | None:
+        """The cost of an item the card PROPOSES (a gift, a combo or add-on partner): the key's
+        cost (owner Q213 A). The per-line rule (``costs.for_line``, G3 / D528) applies to sold
+        lines only, so a proposed gift whose giá vốn is only assumed is priced at that assumed
+        cost, never at 0. Once the gift sells, its 0-price line follows D528 and measurement
+        counts that sold gift line at 0."""
+        return self.view.costs.by_key.get(sku)
+
     def sku_cost(self, sku: str, lines: Sequence[OrderLine]) -> SkuCost | None:
         """The cost a SKU's floor uses: ``order_profit.sku_cost``, the one rule the product page
         (``shopee_analytics.product.page_sku_cost``) reads too (owner Q212)."""
