@@ -34,6 +34,8 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
+from juli_backend.services.metrics.copy_vi import COPY_VI
+
 DERIVATION_VERSION = "2026-12-08.1"
 
 #: an expression: a bare id, or ``(operator, *operands)``
@@ -160,6 +162,13 @@ class MetricDef:
     #: the metric whose value is this metric's ``coverage`` (cost-dependent metrics)
     coverage: str | None = None
     note: str = ""
+    # -- Vietnamese copy (D580): filled from ``copy_vi.COPY_VI`` when METRICS is built --------
+    #: the short chip / column label
+    short_vi: str = ""
+    #: words a seller or Chat uses for the metric
+    aliases_vi: tuple[str, ...] = ()
+    #: the formula in plain Vietnamese
+    formula_text: str = ""
 
 
 # -- fee constants (owner #310/#312: no fee, rate or learning rule outside this file) --------
@@ -920,7 +929,7 @@ def _build() -> dict[str, MetricDef]:
     )
     b.add(
         "clicks",
-        "Lượt click",
+        "Lượt nhấp",
         C,
         Rounding.whole,
         "clicks",
@@ -1236,7 +1245,7 @@ def _build() -> dict[str, MetricDef]:
     for key, word, fld, unit, rounding in (
         ("gmv", "GMV", "sales", V, D),
         ("orders", "Đơn hàng", "orders", C, Rounding.whole),
-        ("units", "Sản phẩm bán", "units", C, Rounding.whole),
+        ("units", "Số lượng bán", "units", C, Rounding.whole),
         ("impressions", "Lượt xem", "product_impression", C, Rounding.whole),
         ("clicks", "Lượt click", "product_clicks", C, Rounding.whole),
     ):
@@ -1387,7 +1396,26 @@ def _with_tiktok(defs: Mapping[str, MetricDef]) -> dict[str, MetricDef]:
     return out
 
 
-METRICS: Mapping[str, MetricDef] = MappingProxyType(_with_tiktok(_build()))
+def _with_copy(defs: Mapping[str, MetricDef]) -> dict[str, MetricDef]:
+    """Apply the Vietnamese copy; a metric without copy, or copy without a metric, raises."""
+    missing = sorted(set(defs) - set(COPY_VI))
+    unknown = sorted(set(COPY_VI) - set(defs))
+    if missing or unknown:
+        raise ValueError(
+            f"copy_vi.py out of step with METRICS: missing {missing}, unknown {unknown}"
+        )
+    return {
+        metric_id: replace(
+            found,
+            short_vi=COPY_VI[metric_id].short_vi,
+            aliases_vi=COPY_VI[metric_id].aliases_vi,
+            formula_text=COPY_VI[metric_id].formula_text,
+        )
+        for metric_id, found in defs.items()
+    }
+
+
+METRICS: Mapping[str, MetricDef] = MappingProxyType(_with_copy(_with_tiktok(_build())))
 
 
 #: How a source reads on a screen / in the export ("Nguồn số liệu"): one place, by dataset.
