@@ -34,6 +34,8 @@ TABLE_CLASSIFICATION_MAP = {
     ("public", "tiktok_ads_campaigns"): "tenant_direct",
     # SAPI-C1, migration 159: Shopee Open Platform grants (one per shop, app, environment)
     ("public", "shopee_credentials"): "tenant_direct",
+    # ETL-I2 schema (migration 161, Q223): a shop's competitor pins and removals
+    ("public", "shop_competitor_pins"): "tenant_direct",
     ("public", "tiktok_sync_state"): "tenant_direct",
     ("public", "orders"): "tenant_direct",
     ("public", "order_items"): "tenant_direct",
@@ -287,6 +289,9 @@ TABLE_CLASSIFICATION_MAP = {
     # ADR-119 (migration 111): shopeeanalytics.com keyword metrics the owner collects --
     # public lane, no ``shop_id``; Ops-only.
     ("public", "market_keyword_metrics"): "ops_only",
+    # ETL-I1 (migration 161): the raw market uploads (CSV and keyword file) -- public lane,
+    # no ``shop_id``; Ops-only.
+    ("public", "market_upload_raw"): "ops_only",
 }
 
 #: Metadata about via-parent relationships (child_table -> (parent_table, fk_col, pk_col))
