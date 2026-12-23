@@ -9,8 +9,10 @@ The owner exports it in their own browser; Juli's servers never fetch the site (
   :func:`untracked_history_is_null` -- on a row the site has never tracked (``Ngày theo dõi``
   = 0) the history-derived fields read 0 but are unknown, so they are NULL (correction 4,
   t4 platform capture 2026-12-23: the site's API reports the same rows with zero history).
-- ``Shop`` is kept as given (a shop-type suffix such as ``(Cửa hàng chính hãng)`` included:
-  ETL-I2/I3 interpret it). ``Link sản phẩm`` gives the platform shop and item ids.
+- Text cells are stored whole, as given (only surrounding spaces are dropped; the upload body's
+  size limit bounds the file). ``Shop`` is kept as given (a shop-type suffix such as
+  ``(Cửa hàng chính hãng)`` included: ETL-I2/I3 interpret it). ``Link sản phẩm`` gives the
+  platform shop and item ids.
 - The file has no collected date and no keyword: they come from the upload form, with the file
   name ``thi-truong-<slug>-<YYYY-MM-DD>.csv`` as the fallback. No date anywhere is refused;
   it is never today.
@@ -60,7 +62,6 @@ ROW_KEYS: tuple[str, ...] = (
 )
 #: The site exports at most 200 rows; this only bounds a wrong file.
 MAX_ROWS = 5000
-MAX_TEXT = 500
 
 #: Fields the site derives from its tracking history. ``days_tracked`` itself is a real count
 #: and stays as written (0 included).
@@ -157,7 +158,7 @@ def parse_csv(text: str) -> list[dict[str, Any]]:
         row: dict[str, Any] = dict.fromkeys(ROW_KEYS)
         for header_name, key, cell in zip(header, keys, cells, strict=True):
             if key in TEXT_COLUMNS.values():
-                row[key] = cell.strip()[:MAX_TEXT] or None
+                row[key] = cell.strip() or None
                 continue
             try:
                 row[key] = _number(cell)
