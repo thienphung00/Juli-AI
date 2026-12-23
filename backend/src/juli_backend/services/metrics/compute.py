@@ -4,6 +4,12 @@ Rules (doc §2): ratios come from summed components (a formula reads components,
 average of a metric); a missing component is ``None`` and every metric over it is ``None``
 (missing is not zero); a division by 0 or ``None`` is ``None``; rounding happens once, on the
 metric asked for -- the metrics it reads are used unrounded. No database, no clock.
+
+D326 / D611 (ETL-G1 gap 6): a division whose operands, as actually given, count đơn on two bases
+(placed against confirmed / known-cost) is withheld (``None``), never a mixed ratio. The basis of
+an operand is that of the component handed in (its source), of a derived part the caller hands in
+with its ``bases`` entry (none: no basis), or of the parts a metric is computed from -- not the
+default sources of a formula the caller did not run.
 """
 
 from __future__ import annotations
@@ -21,6 +27,8 @@ from juli_backend.services.metrics.registry import (
     PARAMS,
     Basis,
     Expr,
+    OrderBasis,
+    Platform,
     Rounding,
 )
 from juli_backend.services.shopee_profit.money import ONE, ZERO, pct_points, safe_div, to_dong
@@ -39,14 +47,76 @@ class MetricValue:
     partial: bool
 
 
+#: the two đơn bases a ratio must not mix (known-cost orders are confirmed ones)
+_PLACED, _CONFIRMED = "placed", "confirmed"
+_FAMILY = {
+    OrderBasis.placed: _PLACED,
+    OrderBasis.confirmed: _CONFIRMED,
+    OrderBasis.known_cost: _CONFIRMED,
+}
+#: the Vietnamese qualifier shown beside a value (never inside its label, D433)
+#: (the seller glossary's words, ``docs/chi-so/nguoi-ban-huong-dan-chi-so.md``)
+ORDER_BASIS_LABEL_VI = {_PLACED: "đơn đã đặt", _CONFIRMED: "đơn đã xác nhận"}
+
+
+def _component_basis(component_id: str) -> frozenset[str]:
+    sources = COMPONENTS[component_id].sources
+    spec = sources.get(Platform.shopee) or next(iter(sources.values()), None)
+    family = None if spec is None else _FAMILY.get(spec.order_basis)
+    return frozenset() if family is None else frozenset({family})
+
+
+def order_basis_of(metric_id: str, platform: Platform = Platform.shopee) -> str | None:
+    """The order basis a metric declares ("placed" / "confirmed"; ``None``: it counts no đơn)."""
+    spec = METRICS[metric_id].sources.get(platform)
+    return None if spec is None else _FAMILY.get(spec.order_basis)
+
+
+def order_basis_label_vi(metric_id: str, platform: Platform = Platform.shopee) -> str | None:
+    """The qualifier shown beside the metric's value: "đơn đã xác nhận" / "đơn đã đặt" (Q6)."""
+    basis = order_basis_of(metric_id, platform)
+    return None if basis is None else ORDER_BASIS_LABEL_VI[basis]
+
+
 class _Context:
     def __init__(
-        self, components: Components, as_of: date | None, params: Mapping[str, Decimal]
+        self,
+        components: Components,
+        as_of: date | None,
+        params: Mapping[str, Decimal],
+        bases: Mapping[str, OrderBasis] | None = None,
     ) -> None:
         self.components = components
         self.as_of = as_of
         self.params = params
         self.memo: dict[str, Value] = {}
+        #: the derived parts the caller handed in (``given``) and their declared bases
+        self.given: frozenset[str] = frozenset()
+        self.bases = bases or {}
+        self._basis_memo: dict[str, frozenset[str]] = {}
+
+    def basis(self, expr: Expr) -> frozenset[str]:
+        """The đơn bases of the operands ``expr`` actually reads (module doc, D611)."""
+        if isinstance(expr, str):
+            if expr in self._basis_memo:
+                return self._basis_memo[expr]
+            if expr in self.given:
+                declared = _FAMILY.get(self.bases.get(expr, OrderBasis.none))
+                got = frozenset() if declared is None else frozenset({declared})
+            elif expr in COMPONENTS:
+                given = self.components.get(expr) is not None
+                got = _component_basis(expr) if given else frozenset()
+            else:
+                got = self.basis(METRICS[expr].formula)
+            self._basis_memo[expr] = got
+            return got
+        op, *args = expr
+        if op in ("const", "param", "helper"):
+            return frozenset()
+        out: frozenset[str] = frozenset()
+        for a in args:
+            out |= self.basis(a)
+        return out
 
     def ref(self, id: str) -> Value:
         if id in COMPONENTS:
@@ -89,6 +159,8 @@ class _Context:
         if op == "mul":
             return nums[0] * nums[1]
         if op == "div":
+            if {_PLACED, _CONFIRMED} <= self.basis(args[0]) | self.basis(args[1]):
+                return None  # D326 / D611: a ratio of placed against confirmed đơn is withheld
             return safe_div(nums[0], nums[1])
         if op == "min":
             return min(nums)
@@ -158,25 +230,30 @@ def raw_value(
     *,
     as_of: date | None = None,
     given: Mapping[str, Decimal | None] | None = None,
+    bases: Mapping[str, OrderBasis] | None = None,
 ) -> Value:
     """The unrounded value (for allocation sums that must add up before rounding).
 
     ``given`` hands in a derived metric a caller already holds as a sum (the covered
     ``contribution`` of a scope, the shown ``profit``); the registry formula of ``metric_id``
-    then reads it instead of rebuilding it from every cost component."""
-    ctx = _Context(components, as_of, {})
+    then reads it instead of rebuilding it from every cost component. ``bases``: the order basis
+    of a ``given`` part that counts đơn (D611; a ratio mixing placed and confirmed is None)."""
+    ctx = _Context(components, as_of, {}, bases)
     ctx.memo.update(given or {})
+    ctx.given = frozenset(given or ())
     return ctx.ref(metric_id)
 
 
-def ratio_value(metric_id: str, **parts: Decimal | None) -> Decimal | None:
+def ratio_value(
+    metric_id: str, *, bases: Mapping[str, OrderBasis] | None = None, **parts: Decimal | None
+) -> Decimal | None:
     """The unrounded value of a ratio metric from its parts: a part named like a component is
     one, any other (``profit``, ``profit_per_order``, ...) is a derived metric the caller already
     holds (``raw_value``'s ``given``). ``None`` on an unknown part or a zero denominator. Callers
     must not divide the same operands themselves."""
     components = {k: v for k, v in parts.items() if k in COMPONENTS}
     given = {k: v for k, v in parts.items() if k not in COMPONENTS}
-    value = raw_value(metric_id, components, given=given)
+    value = raw_value(metric_id, components, given=given, bases=bases)
     return value if isinstance(value, Decimal) else None
 
 

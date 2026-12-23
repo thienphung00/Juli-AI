@@ -39,6 +39,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Any
 
 from juli_backend.services.metrics.components import resolve_cancelled
+from juli_backend.services.metrics.compute import order_basis_label_vi
 from juli_backend.services.shopee_analytics.compute import SCREEN_POLICIES, PeriodView
 from juli_backend.services.shopee_analytics.fmt import num, pct, platform_name, ratio
 from juli_backend.services.shopee_analytics.funnel import (
@@ -296,9 +297,12 @@ class WindowTotals:
             "ctr": ratio(self.ctr),
             "ctor": ratio(self.ctor),
             "ctor_note": CTOR_NOTE,
+            # ETL-G1 gap 6 (Q6): the đơn basis as a qualifier beside the value, never in a label
+            "ctor_basis": order_basis_label_vi("ctor"),
             "funnel_basis": self.funnel_basis,
             "ad_spend": num(self.ad_spend),
             "ads_roas_placed": ratio(self.ads_roas_placed, 2),
+            "roas_basis": order_basis_label_vi("roas"),
             "profit": num(self.profit),
             "profit_is_partial": self.profit_is_partial,
             "margin_pct": pct(self.margin_pct),

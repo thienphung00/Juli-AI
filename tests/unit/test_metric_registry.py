@@ -196,9 +196,18 @@ def test_summable_metrics_are_sums_of_summable_ids(metric_id: str) -> None:
         assert COMPONENTS[r].summable if r in COMPONENTS else METRICS[r].summable, r
 
 
+#: ETL-G1 gap 6 (D326, D611): built from its own components this metric divides placed đơn
+#: (voucher_daily) by confirmed ones, so it is withheld; its one caller hands in confirmed parts
+MIXED_ORDER_BASIS_FROM_COMPONENTS = frozenset({"break_even_added_basket"})
+
+
 @pytest.mark.parametrize("metric_id", sorted(set(METRICS) - HELPER_IDS))
 def test_every_metric_evaluates_on_complete_components(metric_id: str) -> None:
-    assert evaluate(metric_id, ones(), as_of=AS_OF).value is not None
+    value = evaluate(metric_id, ones(), as_of=AS_OF).value
+    if metric_id in MIXED_ORDER_BASIS_FROM_COMPONENTS:
+        assert value is None
+    else:
+        assert value is not None
 
 
 @pytest.mark.parametrize("metric_id", sorted(set(METRICS) - HELPER_IDS))

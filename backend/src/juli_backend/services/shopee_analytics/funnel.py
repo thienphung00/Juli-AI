@@ -53,6 +53,7 @@ from juli_backend.models.shopee_metrics import (
     ShopeeSourceMetricsDaily,
 )
 from juli_backend.models.stock_alert import ShopeeStockHistory
+from juli_backend.services.metrics.compute import order_basis_label_vi
 from juli_backend.services.shopee_analytics.stored import ORDER_TYPE, capped, known_profit
 from juli_backend.services.shopee_analytics.unavailable_days import (
     StockRead,
@@ -82,7 +83,8 @@ if TYPE_CHECKING:
     from juli_backend.services.shopee_analytics.compute import PeriodView
 
 #: the one line every payload that shows CTOR carries (ADR-122 d.2)
-CTOR_NOTE = "CTOR = đơn (theo Tổng quan) ÷ lượt nhấp"
+#: ETL-G1 gap 6: the đơn's basis named from the registry (a qualifier, the "CTOR" label unchanged)
+CTOR_NOTE = f"CTOR = {order_basis_label_vi('ctor')} ÷ lượt nhấp"
 BASIS_SOURCES = "source_funnel"
 BASIS_FLOWS = "flow_tables"
 FALLBACK_NOTE = (

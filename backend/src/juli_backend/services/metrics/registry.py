@@ -299,6 +299,12 @@ def _src(dataset: str, basis: OrderBasis, fld: str | None = None, note: str = ""
     return SourceSpec(dataset, basis, fld, note)
 
 
+def _derived(basis: OrderBasis) -> SourceSpec:
+    """ETL-G1 gap 6 (Q217): a derived metric that declares the order basis of the đơn it counts
+    (the source line stays "derived", so no screen source label moves)."""
+    return replace(DERIVED, order_basis=basis)
+
+
 #: B3 slice B: the per-campaign-day source of ``ads_spend`` / ``ads_spend_product``: the campaigns'
 #: spend reconciled to the day's ONE total (``ads_days.resolve_ad_days``), the remainder under
 #: ``campaign_ad_days.UNATTRIBUTED``. Not part of the generated contract.
@@ -472,7 +478,16 @@ def _build() -> dict[str, MetricDef]:
         basis=Basis.platform,
         shopee=_src("shop_overview", _SC, "units"),
     )
-    b.add("aov", "AOV", V, D, div("gmv", "orders"), summable=False, basis=Basis.platform)
+    b.add(
+        "aov",
+        "AOV",
+        V,
+        D,
+        div("gmv", "orders"),
+        summable=False,
+        basis=Basis.platform,
+        shopee=_derived(_SC),
+    )
     b.add(
         "net_revenue",
         "Doanh thu thực",
@@ -896,6 +911,7 @@ def _build() -> dict[str, MetricDef]:
         div("net_revenue_known", "contribution"),
         summable=False,
         known=True,
+        shopee=_derived(OrderBasis.known_cost),
     )
     b.add(
         "roi_kol",
@@ -940,7 +956,16 @@ def _build() -> dict[str, MetricDef]:
         shopee=_src("traffic_overview", OrderBasis.none, "product_clicks", "per source"),
     )
     b.add("ctr", "CTR", PP, P1, div("clicks", "views"), summable=False, basis=Basis.platform)
-    b.add("ctor", "CTOR", PP, P1, div("orders", "clicks"), summable=False, basis=Basis.platform)
+    b.add(
+        "ctor",
+        "CTOR",
+        PP,
+        P1,
+        div("orders", "clicks"),
+        summable=False,
+        basis=Basis.platform,
+        shopee=_derived(_SC),
+    )
     # Diagnosis ratios (batch 7 C4, owner D368): shop_diagnosis reads these, never divides
     b.add(
         "add_to_cart_rate",
@@ -959,6 +984,7 @@ def _build() -> dict[str, MetricDef]:
         div("orders", "add_to_cart"),
         summable=False,
         basis=Basis.platform,
+        shopee=_derived(_SC),
     )
     b.add(
         "items_per_order",
@@ -968,6 +994,7 @@ def _build() -> dict[str, MetricDef]:
         div("units", "orders"),
         summable=False,
         basis=Basis.platform,
+        shopee=_derived(_SC),
     )
     b.add(
         "refund_share",
@@ -996,6 +1023,7 @@ def _build() -> dict[str, MetricDef]:
         div("ads_orders", "ads_clicks"),
         summable=False,
         basis=Basis.platform,
+        shopee=_derived(_SC),
         note="days with both counts (#2294)",
     )
 
@@ -1354,6 +1382,7 @@ def _build() -> dict[str, MetricDef]:
         D,
         div("cost_ads", ("clamp0", "ads_orders")),
         summable=False,
+        shopee=_derived(OrderBasis.placed),
         note="ads_orders = the campaign's own-product orders; none (≤ 0) is None, not a ratio",
     )
     b.add(
