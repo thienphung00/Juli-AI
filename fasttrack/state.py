@@ -1866,17 +1866,95 @@ def parse_spec_rows(text: str) -> tuple[list[str], list[str]]:
     return rows, skipped
 
 
+_ACC_RANGE = re.compile(r"\b([A-Z][A-Za-z]*)(\d+)\s*[\u2013\u2014-]\s*(?:\1)?(\d+)\b")
+
+
+def parse_spec_acceptance(text: str) -> tuple[list[str], dict[str, set[str]]]:
+    """(§10 row ids, {§11 item row id: the §10 rows its Acceptance cell names}). The column is the
+    one whose header starts with `acceptance` (`Acceptance`, `Acceptance rows`); a cell is free
+    text (`A1\u2013A3`, `feeds A4, A5 (live)`, `\u2014`): ranges are expanded, and only tokens that
+    are §10 row ids count, so words never create rows. Fenced blocks are skipped."""
+    ten: list[str] = []
+    cells_by_item: dict[str, str] = {}
+    in_fence = False
+    section = ""
+    ids_col: int | None = None
+    acc_col: int | None = None
+    in_table = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = _SPEC_SECTION.match(line)
+        if m:
+            section, in_table = m.group(2), False
+            continue
+        row = _ROW_RE.match(line) if section in ("10", "11") else None
+        if not row:
+            in_table = False
+            continue
+        cells = split_cells(row.group(1))
+        if not in_table:
+            in_table = True
+            ids_col = _row_id_column(cells)
+            names = [c.replace("**", "").strip().lower() for c in cells]
+            acc_col = next((i for i, n in enumerate(names) if n.startswith("acceptance")), None)
+            continue
+        if _SEP_RE.match(line) or ids_col is None or ids_col >= len(cells):
+            continue
+        words = cells[ids_col].replace("**", "").replace("`", "").split()
+        rid = words[0] if words else ""
+        if not _SPEC_ROW_ID.fullmatch(rid):
+            continue
+        if section == "10" and rid not in ten:
+            ten.append(rid)
+        elif section == "11" and acc_col is not None and acc_col < len(cells):
+            cells_by_item[rid] = cells[acc_col]
+    named: dict[str, set[str]] = {}
+    ids = set(ten)
+    for item, cell in cells_by_item.items():
+        found: set[str] = set()
+        for r in _ACC_RANGE.finditer(cell):
+            lo, hi = int(r.group(2)), int(r.group(3))
+            found |= {f"{r.group(1)}{n}" for n in range(lo, hi + 1)}
+        found |= set(re.findall(r"[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*", cell))
+        found &= ids
+        if found:
+            named[item] = found
+    return ten, named
+
+
 def spec_check(
-    st: dict[str, Any], ref: str, rows: list[str], batch: str | None
+    st: dict[str, Any],
+    ref: str,
+    rows: list[str],
+    batch: str | None,
+    acceptance: tuple[list[str], dict[str, set[str]]] | None = None,
 ) -> tuple[list[str], list[dict[str, Any]]]:
-    """(spec rows with no item, items of this spec whose row is not in it)."""
+    """(spec rows with no item, items of this spec whose row is not in it).
+
+    With `acceptance` (parse_spec_acceptance), a §10 row is also covered when a §11 item that has
+    a ledger item in scope names it in its Acceptance cell; under `batch`, a §10 row is required
+    only when such an in-batch item names it (other waves' acceptance rows are not missing)."""
     mine = [
         i
         for i in st["items"]
         if i.get("spec") == ref and (batch is None or i.get("batch") == batch)
     ]
     covered = {i.get("row") for i in mine}
-    return [r for r in rows if r not in covered], [i for i in mine if i.get("row") not in rows]
+    ten, named = acceptance if acceptance else ([], {})
+    via = set().union(*(named.get(r, set()) for r in covered)) if named else set()
+    gone = covered | via
+    missing = []
+    for r in rows:
+        if r in gone:
+            continue
+        if named and batch is not None and r in ten:
+            continue  # a §10 row no in-batch item names belongs to another wave
+        missing.append(r)
+    return missing, [i for i in mine if i.get("row") not in rows]
 
 
 def spec_check_command(st: dict[str, Any], args: argparse.Namespace) -> int:
@@ -1889,13 +1967,23 @@ def spec_check_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     if not path.is_file():
         print(f"REFUSED spec {args.spec} not found at {path}", file=sys.stderr)
         return 2
-    rows, skipped = parse_spec_rows(path.read_text(encoding="utf-8"))
-    missing, stray = spec_check(st, args.spec, rows, args.batch)
+    spec_text = path.read_text(encoding="utf-8")
+    rows, skipped = parse_spec_rows(spec_text)
+    acceptance = parse_spec_acceptance(spec_text)
+    missing, stray = spec_check(st, args.spec, rows, args.batch, acceptance)
     scope = f" in {args.batch}" if args.batch else ""
     print(f"spec {args.spec}: {len(rows)} rows in §10/§11 ({path})")
     for header in skipped:
         print(f"  skipped table: {header}")
     print(f"rows with no item{scope} ({len(missing)}): {', '.join(missing) or '-'}")
+    if acceptance[1]:
+        mine = [
+            i
+            for i in st["items"]
+            if i.get("spec") == args.spec and (args.batch is None or i.get("batch") == args.batch)
+        ]
+        via = {r for i in mine for r in acceptance[1].get(i.get("row"), ())}
+        print(f"§10 rows covered through §11 acceptance: {len(via - set(missing))}")
     print(
         f"items with no row{scope} ({len(stray)}): "
         + (", ".join(f"{i['id']} ({i.get('row')})" for i in stray) or "-")

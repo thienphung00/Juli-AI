@@ -370,3 +370,57 @@ def test_cli_help_lists_the_new_commands():
         text=True,
     ).stdout
     assert "spec-check" in out and "migrate-dir" in out and "next" in out
+
+
+# ---- GAP-spec-check-acceptance-rows: §10 rows covered through the §11 Acceptance column ----
+
+ACC = "G-0102-acc@v1"
+
+
+def _acc_text() -> str:
+    return (FIXTURE_DESIGN / "grills" / "G-0102-acc" / "v1.md").read_text()
+
+
+def test_parse_spec_acceptance_reads_ranges_and_free_text_cells():
+    ten, named = state.parse_spec_acceptance(_acc_text())
+    assert ten == ["A1", "A2", "A3", "A4", "A5"]
+    assert named == {"ACC-C1": {"A1", "A2", "A3"}, "ACC-R1": {"A4"}}
+
+
+def test_parse_spec_acceptance_accepts_the_acceptance_rows_header_and_an_ascii_range():
+    text = (
+        "## 10. Acceptance table\n| Row | Check |\n|---|---|\n| A1 | x |\n| A2 | y |\n\n"
+        "## 11. Items\n| Item | What | Acceptance rows |\n|---|---|---|\n| X-1 | w | A1-A2 |\n"
+    )
+    assert state.parse_spec_acceptance(text) == (["A1", "A2"], {"X-1": {"A1", "A2"}})
+
+
+def test_spec_check_covers_section_10_rows_through_the_acceptance_column(env, capsys):
+    _add("c1", "--spec", ACC, "--row", "ACC-C1")
+    _add("r1", "--spec", ACC, "--row", "ACC-R1")
+    _add("d1", "--spec", ACC, "--row", "ACC-D1")
+    capsys.readouterr()
+    assert state.main(["spec-check", ACC]) == 1
+    out = capsys.readouterr().out
+    assert "rows with no item (1): A5" in out  # named by no §11 row: a real gap, still reported
+    assert "§10 rows covered through §11 acceptance: 4" in out
+
+
+def test_spec_check_batch_only_requires_the_rows_of_that_batchs_items(env, capsys):
+    _add("c1", "--spec", ACC, "--row", "ACC-C1")
+    _add("r1", "--spec", ACC, "--row", "ACC-R1", batch="b-other")
+    capsys.readouterr()
+    state.main(["spec-check", ACC, "--batch", BATCH])
+    out = capsys.readouterr().out
+    # A4 belongs to another batch's item, A5 to nobody in this batch: neither is MISSING here
+    assert f"rows with no item in {BATCH} (2): ACC-R1, ACC-D1" in out
+    assert "A4" not in out.split("rows with no item")[1].split("\n")[0]
+
+
+def test_spec_check_without_an_acceptance_column_is_unchanged(env, capsys):
+    _add("e1", "--spec", SPEC, "--row", "E1")
+    capsys.readouterr()
+    assert state.main(["spec-check", SPEC]) == 1
+    out = capsys.readouterr().out
+    assert "rows with no item (5): E2, X-A1, X-A2, X-MC, T1-1" in out
+    assert "covered through" not in out

@@ -5,10 +5,20 @@ name: Fast-track train label reset
 # owner's Mac). Any new push to the PR makes that statement stale, so the label is removed
 # here; the session re-runs `state.py ready` once the fast check is green again.
 # No secrets; the token can only edit this repository's PR labels.
+#
+# D575/D576 (owner, 2026-12-22): no timers in the ship path. The same label, applied by the owner,
+# also STARTS the train: job `dispatch` calls the workflow_dispatch API for fasttrack-train.yml on
+# fasttrack/optimize-product with ship_now=true. The default GITHUB_TOKEN may do that (workflow_dispatch
+# events created with it always start a run). The job lives here, not in fasttrack-train.yml, so it is
+# outside the `fasttrack-train` concurrency group: GitHub keeps ONE pending run per group (a newer
+# pending run replaces the older), so a label run inside the group would queue behind a running train
+# and could displace a pending one. Here it dispatches at once; the dispatched run is the group's
+# single pending run, which is enough because `plan` takes ALL labelled PRs. The train's own
+# label_actor_ok check stays authoritative; the guards below only avoid spurious dispatches.
 
 on:
   pull_request:
-    types: [synchronize]
+    types: [synchronize, labeled]
     branches: ["fasttrack/optimize-product"]
 
 permissions:
@@ -19,7 +29,7 @@ jobs:
     name: Remove train:ready on a new push
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: contains(github.event.pull_request.labels.*.name, 'train:ready')
+    if: github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'train:ready')
     steps:
       - name: Remove the label
         env:
@@ -32,3 +42,28 @@ jobs:
             -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${REPO}/issues/${PR_NUMBER}/labels/train%3Aready"
           echo "train:ready removed from #${PR_NUMBER} (new push)" >> "${GITHUB_STEP_SUMMARY}"
+
+  dispatch:
+    name: Label train:ready -> dispatch the train on the deploy branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event.action == 'labeled'
+      && github.event.label.name == 'train:ready'
+      && github.event.sender.login == github.repository_owner
+      && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch fasttrack-train.yml on fasttrack/optimize-product (ship_now=true)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          curl -sS -f -X POST -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${REPO}/actions/workflows/fasttrack-train.yml/dispatches" \
+            -d '{"ref":"fasttrack/optimize-product","inputs":{"ship_now":"true"}}'
+          echo "train:ready on #${PR_NUMBER}: dispatched the train on fasttrack/optimize-product" >> "${GITHUB_STEP_SUMMARY}"
