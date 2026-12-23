@@ -33,6 +33,7 @@ from juli_backend.services.shopee_profit.order_profit import (
     SkuCost,
     counts_in_sales,
 )
+from juli_backend.services.shopee_profit.order_profit import sku_cost as one_sku_cost
 from juli_backend.services.shopee_profit.shop_profit import ProductProfit
 from juli_backend.services.shopee_recommendations import current
 from juli_backend.services.shopee_recommendations.listing import Listing
@@ -288,9 +289,8 @@ class RecoEnv:
     # ------------------------------------------------------------------------- floors
     def floors(self, item_id: str) -> dict[str, FloorResult]:
         """Per SKU of the item: absolute / operating floor (contract 6). The cost is the per-line
-        cost of ``sku_cost`` (G3); the product page's floor
-        (``shopee_analytics.product.sku_waterfall``) still reads the key's cost for a pack-unknown
-        variation (follow-up)."""
+        cost of ``sku_cost`` (G3), the same rule as the product page's floor
+        (``shopee_analytics.product.sku_waterfall``, owner Q212)."""
         cached = self._floor_cache.get(item_id)
         if cached is not None:
             return cached
@@ -337,16 +337,9 @@ class RecoEnv:
         return out
 
     def sku_cost(self, sku: str, lines: Sequence[OrderLine]) -> SkuCost | None:
-        """The cost a SKU's floor uses: the per-line cost (G3, the dashboard's rule) of its newest
-        priced line, the line its list price comes from; the key's cost when it has no line."""
-        priced = [ln for ln in lines if ln.original_price > 0]
-        if not priced:
-            return self.view.costs.by_key.get(sku)
-        newest = priced[0]
-        for ln in priced[1:]:
-            if ln.order_date >= newest.order_date:  # ties: the later line (``_newer_list_price``)
-                newest = ln
-        return self.costs.for_line(newest)
+        """The cost a SKU's floor uses: ``order_profit.sku_cost``, the one rule the product page
+        (``shopee_analytics.product.page_sku_cost``) reads too (owner Q212)."""
+        return one_sku_cost(sku, lines, self.costs)
 
     def floor_price(self, item_id: str, sku: str) -> Decimal | None:
         """The floor a price must not go under: operating when known, else absolute."""
