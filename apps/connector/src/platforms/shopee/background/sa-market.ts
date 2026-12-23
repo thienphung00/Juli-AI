@@ -3,7 +3,7 @@
 // PUBLIC market tool page for each due keyword in a background tab, one at a time, logged out; the
 // page makes its own /api/market/index.php call, the hook keeps that answer, the run posts it and
 // closes the tab. It never calls the endpoint itself, never clicks (not "Xuất CSV" either) and never
-// logs in. A wall (challenge, login, 403 / 429, a non-success or empty answer) stops the run with a
+// logs in. A wall (challenge, login, 403 / 429 / 503, a non-JSON page, a non-success or empty answer) stops the run with a
 // back-off and a `blocked` post, never zero demand; an answer of another shape stops the reader
 // for this version (`drift`).
 //
@@ -249,11 +249,11 @@ export class SaMarketScheduler {
     return blocked ? `blocked:${blocked}` : outcome;
   }
 
-  /** A wall: back off (72 h for a challenge / rate limit, 6 h otherwise), say `blocked`, end the run. */
+  /** A wall: back off (72 h for a challenge / rate limit / 503, 6 h otherwise), say `blocked`, end the run. */
   private async block(sched: SaMarketSchedule, run: SaMarketRun, reason: string, posted = false): Promise<string> {
     const keyword = run.keywords[run.index];
     if (!posted && keyword) await this.post(saWallPost(keyword, this.deps.now(), this.deps.version, reason));
-    const long = reason === "captcha" || reason === "rate";
+    const long = reason === "captcha" || reason === "rate" || reason === "unavailable";
     const until = this.deps.now() + (long ? READER_BLOCK_CAPTCHA_MS : READER_BLOCK_LOGIN_MS);
     return this.finishRun(
       { ...sched, blocked: { at: this.iso(), reason, until } },

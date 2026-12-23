@@ -85,7 +85,7 @@ export interface SaMarketPost {
   /** The Connector version. */
   source_version: string;
   outcome: SaOutcome;
-  /** Why it was not `ok`: captcha | rate | login | status | empty | not_json | <missing field> | price_scale | http_<n>. */
+  /** Why it was not `ok`: captcha | rate | unavailable | login | status | empty | not_json | <missing field> | price_scale | http_<n>. */
   reason?: string;
   /** The trimmed answer; null unless `ok` (a wall is never stored as zero demand). */
   data: SaMarketData | null;
@@ -303,15 +303,18 @@ function median(values: number[]): number {
 }
 
 /**
- * HTTP status + body -> ok | blocked | drift | error, with the reason. A wall (403 / 429, a
- * non-`success` status, an empty product list) is `blocked`, never zero demand; an answer of
- * another shape is `drift`.
+ * HTTP status + body -> ok | blocked | drift | error, with the reason. A wall (403 / 429 / 503, a
+ * 2xx answer that is not JSON, a non-`success` status, an empty product list) is `blocked`, never
+ * zero demand; a JSON success answer of another shape is `drift`.
  */
 export function classifySaAnswer(httpStatus: number, body: unknown): { outcome: SaOutcome; reason?: string } {
   if (httpStatus === 403) return { outcome: "blocked", reason: "captcha" };
   if (httpStatus === 429) return { outcome: "blocked", reason: "rate" };
+  // F3: a 503 is the usual challenge / overload status: back off, never open the next tab against it
+  if (httpStatus === 503) return { outcome: "blocked", reason: "unavailable" };
   if (httpStatus < 200 || httpStatus >= 300) return { outcome: "error", reason: `http_${httpStatus}` };
-  if (!isRecord(body)) return { outcome: "drift", reason: "not_json" };
+  // F3: a 2xx page that is not JSON is a wall page (HTML interstitial), not a changed answer shape
+  if (!isRecord(body)) return { outcome: "blocked", reason: "not_json" };
   if (body.status !== "success") return { outcome: "blocked", reason: "status" };
   const data = isRecord(body.data) ? body.data : null;
   const rows = data ? rowsOf(data) : null;
