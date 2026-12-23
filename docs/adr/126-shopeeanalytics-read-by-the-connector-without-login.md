@@ -1,6 +1,6 @@
 # ADR-126: ShopeeAnalytics is read by the Juli Connector, in the seller's browser, without login
 
-**Status:** Accepted (owner decision D601, 2026-12-23; Q234–Q237). Supersedes ADR-119 §3 only.
+**Status:** Accepted (owner decision D601, 2026-12-23; Q234–Q237, Q239, Q240). Supersedes ADR-119 §3 only.
 **Date:** 2026-12-23
 **Related:** ADR-119 (Shopee keywords; §3 "collection is the owner's" is replaced here, the rest
 stands), ADR-117 (public market lane), ADR-116 (data lanes), D493 (the "later, after a terms check"
@@ -33,10 +33,11 @@ table.
      answer. The Connector **never calls the endpoint itself, never clicks** (not "Xuất CSV"
      either) **and never logs in**.
    - The answer is trimmed in the page to an allow list (below); any other field is dropped.
-   - A wall (a challenge page, a login page, HTTP 403 / 429, a non-`success` answer, an empty
-     product list) ends the run with a back-off (72 h for a challenge or rate limit, 6 h
-     otherwise) and a `blocked` post. **A wall is never stored as zero demand.**
-   - An answer of another shape (no product list, a row without `itemId` / `productName` /
+   - A wall (a challenge page, a login page, HTTP 403 / 429 / 503, a 2xx answer that is not JSON,
+     a non-`success` answer, an empty product list) ends the run with a back-off (72 h for a challenge or rate limit, 6 h
+     otherwise; 503 counts as a challenge) and a `blocked` post. **A wall is never stored as zero
+     demand.**
+   - A JSON `success` answer of another shape (no product list, a row without `itemId` / `productName` /
      `price`, an implausible price scale) is `drift`: a `drift` post, and the reader stops for
      that Connector version.
    - Its own alarm and its own storage key (`saMarket`): a blocked or failed SA run never stops
@@ -46,13 +47,15 @@ table.
    it once from the popup ("Cho phép đọc ShopeeAnalytics"). The hook and relay are registered at
    runtime (`chrome.scripting.registerContentScripts`, the hook in the MAIN world at
    `document_start`) only after the grant; there is no static manifest content script for the
-   origin, because a manifest `content_scripts.matches` entry is itself a host permission (Q239).
+   origin, because a manifest `content_scripts.matches` entry is itself a host permission (Q239,
+   owner answer 2026-12-23: keep the runtime start).
 6. **Server switch.** The reader runs only when the optional permission is granted **and** Juli's
    keyword answer (`GET /v1/ingest/market/keywords`) carries `sa_enabled: true`. A missing field
    means off, so a Connector that ships before the server side (phase 2) never posts to an
-   endpoint that does not exist. The answer may carry `sa_due_keywords` (SA's own due list); when
-   it does not, the products' keywords are read under the Connector's weekly gate. The Shopee
-   `due_keywords` list is not reused: the Shopee market reader's reads on the same day empty it.
+   endpoint that does not exist. **SA has its own due list** (Q240, owner answer 2026-12-23):
+   phase 2 adds `sa_due_keywords` to that answer. Until it does, the Connector falls back to the
+   products' keywords under its own weekly gate. The Shopee `due_keywords` list is not reused: the
+   Shopee market reader's reads on the same day empty it.
 7. **Version (Q235).** Ships in Connector 0.3.48 with t2's release (0.3.51 if t2 slips).
 
 ## The post contract (phase 2 builds the server side)
@@ -68,7 +71,7 @@ One post per keyword: `POST /v1/ingest/shopee/shopeeanalytics_market`, body (typ
 | `captured_at` | ISO UTC | the same moment |
 | `source_version` | string | the Connector version |
 | `outcome` | `ok` \| `blocked` \| `drift` \| `error` | |
-| `reason` | string, optional | why not `ok`: `captcha`, `rate`, `login`, `status`, `empty`, `not_json`, `sanPham`, `sanPham[].<field>`, `price_scale`, `http_<n>` |
+| `reason` | string, optional | why not `ok`: `captcha`, `rate`, `unavailable` (503), `login`, `status`, `empty`, `not_json`, `sanPham`, `sanPham[].<field>`, `price_scale`, `http_<n>` |
 | `data` | object \| null | the trimmed answer; **null unless `ok`** |
 
 `data` holds:
