@@ -28,6 +28,8 @@ package; its allowlist is empty (`ALLOWED_RATIOS = ()`). Read a metric through t
 | `capabilities` | owner #115: the ONE capability table: scope -> metrics measurable (`SCOPES`, `measurable`), card kind -> metrics moved (`MOVES`, `moves`), section 8 (`SECTION8` = `kinds.WIRING`), and the refusal lines Chat shows. `tests/unit/test_metric_capabilities.py` fails when a registry key or a card kind has no row |
 | `promo_rows` | TD-22: `flash_product_totals` (product row, else model rows, never both) and `voucher_totals` (shop-funded only) feed the `flash_sale_product_*` / `voucher_*` ids |
 | `allocation` | `channel_partition` (§6), `shop_lines` (§7 "Cả shop" lines) |
+| `copy_vi` | D580/D604: `COPY_VI` -- the owner-approved Vietnamese copy per metric id (`short_vi`, `aliases_vi`, `formula_text`); `registry._with_copy` applies it when `METRICS` is built and raises on a missing or unknown id |
+| `entities` | ETL-R3: `ENTITIES` -- one row per (business, platform, level, id field) a metric can be read at; `entity(platform, level)`. `tests/unit/test_r3_metric_guards.py` fails when a metric's `levels` or `sources` do not resolve to a row |
 | `window_sum` | R3 (D468b): `sum_days` -- a window's components are the sum of its gold day rows (missing is not zero; days without order data are out; profit unknown without a known-cost order), `window_value` -- a rate of the window from the summed components, `METRIC_WINDOW_DAYS` (7/30/90, named apart from the Connector read windows), `days_with_data` |
 
 Generated TS contract: the web app's generated metrics registry, written by
