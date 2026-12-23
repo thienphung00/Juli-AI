@@ -1824,6 +1824,16 @@ class ShopeeMarketSearchRow(PeriodRowBase):
     sold_lifetime: Count | None = None
     sold_text: Annotated[str, StringConstraints(max_length=120)] | None = None
     image_id: Annotated[str, StringConstraints(max_length=100)] | None = None
+    #: ETL-I2 (Connector 0.3.48, owner Q242): ``official`` for the Mall label (``OFFICIAL_SHOP``),
+    #: ``other`` for any other label or none; absent when the card had no ``seller_flag`` field.
+    #: Shopee has no distributor label, so there is no third value in W4.
+    shop_type: Literal["official", "other"] | None = None
+    #: The raw label name the type came from (``OFFICIAL_SHOP`` / ``PREFERRED_PLUS`` / ...).
+    seller_flag: Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]{0,31}$")] | None = None
+    #: The card's brand (``global_brand.display_name``); absent when the card states none.
+    brand: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+    #: The card's category path (``global_cat.catid``), root first, digit strings (Q243).
+    category_path: Annotated[list[ItemId], Field(min_length=1, max_length=8)] | None = None
 
     @model_validator(mode="after")
     def _range_ordered(self) -> ShopeeMarketSearchRow:
@@ -1833,6 +1843,10 @@ class ShopeeMarketSearchRow(PeriodRowBase):
             and self.price_min > self.price_max
         ):
             raise ValueError("price_min is above price_max")
+        if self.seller_flag is not None:
+            expected = "official" if self.seller_flag == "OFFICIAL_SHOP" else "other"
+            if self.shop_type != expected:
+                raise ValueError("shop_type does not match seller_flag")
         return self
 
     def key(self) -> tuple[Any, ...]:

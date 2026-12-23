@@ -425,3 +425,26 @@ describe("Connector.postMarket", () => {
     expect(s.client.posts[0]?.body.period.granularity).toBe("period");
   });
 });
+
+describe("ETL-I2 (Q243): only keyword search pages open, never a category page", () => {
+  it("a plan that also names categories opens one keyword search page per keyword and nothing else", async () => {
+    // a server that one day sends categories (not part of the plan today) changes nothing
+    const plan = { ...PLAN, categories: ["100001", "11000001"], due_categories: ["100001"] } as MarketPlan;
+    const s = setup({ plan });
+    for (let i = 0; i < 6; i += 1) {
+      await s.market.tick();
+      const last = s.opened[s.opened.length - 1];
+      if (last) await s.market.onResult(last.id, answer(decodeURIComponent(last.url.split("keyword=")[1] ?? "")));
+      s.clock.now += GAP;
+    }
+    expect(s.opened.map((o) => o.url)).toEqual([
+      "https://shopee.vn/search?keyword=gang%20tay",
+      "https://shopee.vn/search?keyword=gang%20y%20te",
+      "https://shopee.vn/search?keyword=hop%20dung",
+    ]);
+    for (const { url } of s.opened) {
+      expect(url).toMatch(/^https:\/\/shopee\.vn\/search\?keyword=[^&]+$/);
+      expect(url).not.toMatch(/-cat\.|recommend|\/mall\//);
+    }
+  });
+});

@@ -772,6 +772,14 @@ export const MARKET_RUN_START_JITTER_MINUTES = 120;
 /** A search tab with no answer after this long is closed and counted as a timeout. */
 export const MARKET_JOB_TIMEOUT_MS = 90_000;
 export const MARKET_SORT = "relevancy";
+/** ETL-I2 (capture 23/12, owner Q242): the seller label Shopee shows as "Mall" -> shop type official. */
+export const MARKET_OFFICIAL_FLAG = "OFFICIAL_SHOP";
+/** The label names seen: OFFICIAL_SHOP, PREFERRED_PLUS, PREFERRED, PREMIUM. Another shape is not read. */
+export const MARKET_SELLER_FLAG_PATTERN = /^[A-Z][A-Z0-9_]{0,31}$/;
+/** The brand's display name is cut to this many characters (the ingest row's limit). */
+export const MARKET_BRAND_MAX = 200;
+/** A card's category path (global_cat.catid, root first) longer than this is not read. */
+export const MARKET_CATEGORY_PATH_MAX = 8;
 
 export function marketActive(shopId: string | undefined): boolean {
   return !!shopId;

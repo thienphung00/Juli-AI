@@ -163,7 +163,11 @@ def _num(value: Any) -> float | None:
 def _discounted(row: Any) -> bool:
     if row.discount_pct is not None and row.discount_pct > 0:
         return True
-    return row.price_before_discount is not None and row.price_before_discount > row.price
+    return (
+        row.price is not None
+        and row.price_before_discount is not None
+        and row.price_before_discount > row.price
+    )
 
 
 def card_values(row: Any, *, collected_at: datetime, source: str, source_version: str) -> dict:
@@ -179,6 +183,11 @@ def card_values(row: Any, *, collected_at: datetime, source: str, source_version
         extra["shop_title"] = row.shop_title
     if row.image_id:
         extra["image_id"] = row.image_id
+    # ETL-I2: the raw seller label beside ``shop_type``, and the card's category path (Q243)
+    if row.seller_flag:
+        extra["seller_flag"] = row.seller_flag
+    if row.category_path:
+        extra["category_path"] = list(row.category_path)
     return {
         "id": uuid.uuid4(),
         "platform": PLATFORM,
@@ -197,6 +206,8 @@ def card_values(row: Any, *, collected_at: datetime, source: str, source_version
         "sold_text": row.sold_text,
         "sold_monthly": row.sold_monthly,
         "sold_lifetime": row.sold_lifetime,
+        "shop_type": row.shop_type,
+        "brand": row.brand,
         "collector": source,
         "extra": extra,
     }
@@ -228,10 +239,12 @@ def keyword_summaries(rows: list[Any], collected_on: date) -> list[dict[str, Any
             groups[(row.keyword, row.sort)].append(row)
     out: list[dict[str, Any]] = []
     for (keyword, sort), cards in sorted(groups.items()):
-        prices = [float(c.price) for c in cards]
+        prices = [float(c.price) for c in cards if c.price is not None]
         sold = [float(c.sold_monthly) for c in cards if c.sold_monthly is not None]
         shops = {c.shop_id for c in cards if c.shop_id}
         med, p75 = median(sold), percentile(sold, 0.75)
+        # Q224: no price on the page is NULL, never a 0 median
+        med_price = median(prices)
         out.append(
             {
                 "id": uuid.uuid4(),
@@ -243,7 +256,9 @@ def keyword_summaries(rows: list[Any], collected_on: date) -> list[dict[str, Any
                 "pages": max(c.page for c in cards),
                 "n_cards": len(cards),
                 "n_shops": len(shops),
-                "median_price_page1": Decimal(str(round(median(prices) or 0, 4))),
+                "median_price_page1": (
+                    None if med_price is None else Decimal(str(round(med_price, 4)))
+                ),
                 "share_discounted": Decimal(
                     str(round(sum(1 for c in cards if _discounted(c)) / len(cards), 4))
                 ),
@@ -298,6 +313,11 @@ async def write_market_search(
                     "category": func.coalesce(
                         stmt.excluded.category, MarketListingSnapshot.category
                     ),
+                    # ETL-I2: nor a shop type or brand (a Connector below 0.3.48 sends neither)
+                    "shop_type": func.coalesce(
+                        stmt.excluded.shop_type, MarketListingSnapshot.shop_type
+                    ),
+                    "brand": func.coalesce(stmt.excluded.brand, MarketListingSnapshot.brand),
                     **{
                         c: stmt.excluded[c]
                         for c in (
