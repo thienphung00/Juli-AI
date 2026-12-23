@@ -7,7 +7,7 @@
   "minimum_chrome_version": "111",
   "permissions": ["storage", "alarms", "scripting"],
   "host_permissions": ["https://banhang.shopee.vn/*", "https://shopee.vn/*", "__JULI_API_ORIGIN__/*"],
-  "optional_host_permissions": ["https://seller-vn.tiktok.com/*"],
+  "optional_host_permissions": ["https://seller-vn.tiktok.com/*", "https://www.shopeeanalytics.com/*"],
   "background": { "service_worker": "sw.js" },
   "content_scripts": [
     {

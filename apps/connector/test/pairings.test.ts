@@ -159,7 +159,8 @@ describe("rotateIfDue for a scoped pairing", () => {
 describe("the manifest", () => {
   it("keeps the Shopee host permissions and adds the TikTok Seller Centre only as an optional host", () => {
     expect(manifest.host_permissions).toEqual(["https://banhang.shopee.vn/*", "https://shopee.vn/*", "__JULI_API_ORIGIN__/*"]);
-    expect(manifest.optional_host_permissions).toEqual(["https://seller-vn.tiktok.com/*"]);
+    // ETL-I4 (Q234): ShopeeAnalytics is an optional host too (the SA market reader)
+    expect(manifest.optional_host_permissions).toEqual(["https://seller-vn.tiktok.com/*", "https://www.shopeeanalytics.com/*"]);
     expect(manifest.version).toBe("0.3.46");
     expect(pkg.version).toBe(manifest.version);
   });
