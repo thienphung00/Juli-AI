@@ -65,7 +65,8 @@ export type RuleKey =
   | "platform_campaign_note"
   | "target_roas"
   | "gmv_max_daily_budget"
-  | "live_schedule";
+  | "live_schedule"
+  | "engine_window";
 
 export interface FieldChange {
   readonly field: string;
