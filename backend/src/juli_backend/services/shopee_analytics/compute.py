@@ -84,7 +84,7 @@ from juli_backend.services.shopee_profit.vat import vat_label
 from juli_backend.services.shopee_profit.vouchers import VoucherJoin
 
 if TYPE_CHECKING:
-    from juli_backend.services.shopee_analytics.metrics import ShopMetrics
+    from juli_backend.services.shopee_analytics.metrics import WindowTotals
 
 SHOP_KEY = "__shop__"
 #: S6 (owner #72): a screen's window that shows the stored days it has, missing days and all
@@ -498,13 +498,19 @@ class PeriodView:
     _metrics: Any = field(default=None, repr=False, compare=False)
 
     @property
-    def metrics(self) -> ShopMetrics:
-        """The window's core numbers (D85.2), computed once per view: every screen reads this."""
+    def window_totals(self) -> WindowTotals:
+        """The window's totals from its gold days (D85.2), computed once per view: every screen
+        reads them, and reads AOV / CTR / CTOR over them from the metrics registry."""
         if self._metrics is None:
             from juli_backend.services.shopee_analytics.metrics import metrics_of
 
             self._metrics = metrics_of(self)
-        return cast("ShopMetrics", self._metrics)
+        return cast("WindowTotals", self._metrics)
+
+    @property
+    def metrics(self) -> WindowTotals:
+        """Shim (R3, D456): the old name of :attr:`window_totals`, for the exports until w4-r4."""
+        return self.window_totals
 
     @property
     def window(self) -> Window:

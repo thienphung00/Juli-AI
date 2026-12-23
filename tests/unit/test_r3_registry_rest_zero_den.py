@@ -23,7 +23,7 @@ from juli_backend.services.content_cards.measurement import live_totals
 from juli_backend.services.metrics.compute import RatioInvariantError, required_ratio
 from juli_backend.services.shopee_analytics.forecast_base import OwnConversion
 from juli_backend.services.shopee_analytics.funnel import FunnelNumbers
-from juli_backend.services.shopee_analytics.metrics import ShopMetrics
+from juli_backend.services.shopee_analytics.metrics import WindowTotals
 from juli_backend.services.shopee_builder.engine.contract import FunnelBase, Scenario, SourceFunnel
 from juli_backend.services.shopee_builder.engine_families import ads_edit, common, integrate
 from juli_backend.services.shopee_builder.engine_families.ads_edit import _Flow
@@ -36,8 +36,8 @@ from juli_backend.services.shopee_recommendations import cards, plan_aggregate, 
 from juli_backend.services.shopee_recommendations import forecast as reco_forecast
 
 
-def _totals(**over: Any) -> ShopMetrics:
-    base = ShopMetrics(
+def _totals(**over: Any) -> WindowTotals:
+    base = WindowTotals(
         window=Window(date(2026, 12, 1), date(2026, 12, 30)),
         gmv=D("1000"),
         orders=3,

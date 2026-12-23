@@ -46,7 +46,7 @@ def _gap(crit: dict[str, Any] | None) -> float | None:
 def _shop_aov(env: RecoEnv) -> Decimal | None:
     """The one AOV (D85.2): shop GMV ÷ shop đơn, the number every screen shows; ``None`` when
     the shop has no AOV (unknown, never a 0 that reads as a figure)."""
-    return env.metrics.aov
+    return env.view.window_totals.aov
 
 
 def _mk(

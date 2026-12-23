@@ -64,7 +64,7 @@ class AdShare:
 class SourceFunnel:
     """One source over the window: sums, never daily averages. ``views`` / ``clicks`` are ``None``
     when the traffic tables have no rows for it (then CTR / CTOR are "chưa có dữ liệu"). ``orders``
-    and ``gmv`` are ShopMetrics, scaled so the sources add up to the scope's totals exactly."""
+    and ``gmv`` are WindowTotals, scaled so the sources add up to the scope's totals exactly."""
 
     source: Source
     views: Decimal | None

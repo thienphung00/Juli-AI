@@ -71,12 +71,15 @@ payback orders, `low_data` below 10 pair orders. Clicks exist per creator only (
 carries the same facts for the KOL cards. Entry points `queries.kol_table` / `queries.kol_product_tab`;
 `kol.pair_daily` is the KOL x product daily series the measurement reads.
 
-## ShopMetrics and the materialized daily tables (P97 D85.2)
+## WindowTotals and the materialized daily tables (P97 D85.2)
 
-- `metrics.py` -- `ShopMetrics`: headline GMV / đơn = Shopee shop totals, one AOV = GMV ÷ đơn
-  (Seller Centre AOV a labelled second line), views / CTR / CTOR, ads, profit, biên, and the product
-  splits (order lines scaled to the totals, whole đồng, residual kept). `view.metrics` is what every
-  screen reads: the stored daily rows when every day of the window is complete, else the raw tables.
+- `metrics.py` -- `WindowTotals`: headline GMV / đơn = Shopee shop totals, views / clicks, ads,
+  profit, biên, and the product splits (order lines scaled to the totals, whole đồng, residual
+  kept). AOV / CTR / CTOR hold no formula: they are metrics-registry reads over those totals (R3,
+  D456). `view.window_totals` is what every screen reads: the stored daily rows when every day of
+  the window is complete, else the raw tables. `ShopMetrics` / `view.metrics` are a shim kept
+  only for the exports (`profit_bridge`, `collect`) until w4-r4;
+  `tests/unit/test_r3_shopmetrics_ratchet.py` names exactly the files that still read them.
 - `gold_window.py` (R3-window-profit-not-day-sum, D468b) -- a screen window's profit, Biên lợi
   nhuận, the known-cost share and the profit ladder (Lãi gộp, Lãi đóng góp, the three margins, the
   TTLK / Ưu đãi cost lines) are the SUM of its stored gold days, through
@@ -109,7 +112,7 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
 - A day whose order data never arrived (`shop_overview` without đơn, or all-zero with no visitor
   and no click: `loaders.order_day`) is NULL in `shop_metrics_daily`, never 0. Window sums
   (`stored.load_stored`), the funnel base (`funnel.load_rows`) and the spread series leave it out;
-  `ShopMetrics.coverage()` says "N/30 ngày có dữ liệu" on Tổng quan, Sản phẩm and Luồng.
+  `WindowTotals.coverage()` says "N/30 ngày có dữ liệu" on Tổng quan, Sản phẩm and Luồng.
 - A day with orders and no costed line has a NULL profit (shop and product), never 0.
 - Tổng quan screen (`channel_split` `kpis` / `kpis_prev`) and Excel (`services/exports`), one
   rule (`cost_rules`): Chi phí marketing is unknown ("—") when any of its three parts is unknown,
@@ -246,7 +249,7 @@ Thẻ sản phẩm + Video + LIVE, Quảng cáo is `None`, and a row / luồng w
 - Tổng quan's channel rows (shop level): `ads_livestream` ("Livestream") and `ads_other` ("Khác":
   unknown types + the spend no type explains) after DVHT Sản phẩm / DVHT Shop+, only when their
   spend > 0. Every ads-report row carries `spend`; the four add up to `kpis.cost_ads`.
-- `overview.kpi_strip.gmv` / `.orders` and `gmv.shopee_gmv` / `.shopee_orders` are ShopMetrics
+- `overview.kpi_strip.gmv` / `.orders` and `gmv.shopee_gmv` / `.shopee_orders` are WindowTotals
   (`shop_metrics.gmv`), never the raw window total `PeriodView.shop_gmv`.
 
 ## TikTok product names, product page price and stock, partial periods (batch-1201-b, #70 / #72)

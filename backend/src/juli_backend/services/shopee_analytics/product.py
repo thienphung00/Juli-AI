@@ -390,7 +390,7 @@ def _row(view: PeriodView, product_id: str, platform: str) -> dict[str, Any]:
     row = product_row(view, product_id, platform)
     if not view.stored_days_only:
         return row
-    split = view.metrics.split(product_id)
+    split = view.window_totals.split(product_id)
     return {
         **row,
         **dict.fromkeys(_NOT_STORED),
@@ -460,7 +460,7 @@ def kpi_block(
         "aov": num(rr.aov(gmv, orders)) if gmv and orders else None,
         "profit": row["profit"],
         "five_numbers": _unknown_five(five) if partial else five,
-        "coverage": now.metrics.coverage(),
+        "coverage": now.window_totals.coverage(),
         "basis": {
             "gmv": row["gmv_basis"],
             "flows": now.data.product_flows.flows_basis.json(),

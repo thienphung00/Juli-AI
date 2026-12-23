@@ -23,7 +23,6 @@ from typing import TYPE_CHECKING, Any
 
 from juli_backend.services.shopee_analytics.compute import PeriodView, campaign_of
 from juli_backend.services.shopee_analytics.loaders import ShopContext
-from juli_backend.services.shopee_analytics.metrics import ShopMetrics
 from juli_backend.services.shopee_profit.fees import FeeSchedule
 from juli_backend.services.shopee_profit.floor import FloorInputs, FloorResult, compute_floor
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
@@ -358,20 +357,15 @@ class RecoEnv:
 
     # ---------------------------------------------------------------- shop-level figures
     @property
-    def metrics(self) -> ShopMetrics:
-        """The window's core numbers (D85.2): the same read model as every analytics screen."""
-        return self.view.metrics
-
-    @property
     def shop_gmv_30d(self) -> Decimal:
         """F1: hiện tại of the shop (``current.current_30d``); the window's metrics without rows."""
         now = current.gmv_30d(self)
-        return (self.metrics.gmv or ZERO) if now is None else now
+        return (self.view.window_totals.gmv or ZERO) if now is None else now
 
     @property
     def shop_orders_30d(self) -> int:
         now = current.orders_30d(self)
-        return int(self.metrics.orders or 0) if now is None else int(now)
+        return int(self.view.window_totals.orders or 0) if now is None else int(now)
 
     def shop_chi_per_day(self) -> Decimal:
         """Marketing spend per day in the window: ads + voucher + khuyen mai + combo + commission

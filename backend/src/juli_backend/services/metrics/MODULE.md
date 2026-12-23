@@ -9,11 +9,14 @@ decisions §11). Pure: no DB, no I/O, no clock.
 
 Who evaluates it today: `shopee_profit/ladder.py` (profit ladder, margins, cost lines; feeds the
 Tổng quan KPIs through `shopee_analytics/channel_split.py`), `shopee_analytics/cost_rules.py`, and
-`analytics_agent/{registry_reads,chains,entities}.py` (Chat). Other modules still divide by hand;
-`tests/unit/test_registry_single_source.py` is the CI guard: it derives the registry's ratios and
-`PARAMS` from `registry.py`, fails on any new hand-written copy outside this package, and fails on
-an allowlist row whose violation was fixed, so the known-violation list can only shrink. Read a
-metric through this package (see `analytics_agent/registry_reads.py`), never re-divide.
+`analytics_agent/{registry_reads,chains,entities}.py` (Chat). Since R3 (W4) no module divides a
+registry ratio by hand: CTR / CTOR / AOV / margin everywhere go through `compute.ratio_value` /
+`ratio_float` (or `shopee_profit/registry_ratios.py`), and `compute.required_ratio` where the
+caller's own guard already rules out a zero denominator (it raises `RatioInvariantError` naming
+that guard, never a 0). `tests/unit/test_registry_single_source.py` is the CI guard: it derives the
+registry's ratios and `PARAMS` from `registry.py` and fails on any hand-written copy outside this
+package; its allowlist is empty (`ALLOWED_RATIOS = ()`). Read a metric through this package (see
+`analytics_agent/registry_reads.py`), never re-divide.
 
 ## Layers
 

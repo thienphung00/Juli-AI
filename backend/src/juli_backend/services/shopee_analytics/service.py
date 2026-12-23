@@ -72,7 +72,8 @@ async def load_view(
     if funnel:
         funnel_mod.apply_to_view(view, await funnel_mod.load_rows(session, shop_id, window))
     if policy == "require":
-        _ = view.metrics  # raise the missing-rows state here, before any screen reads a number
+        # raise the missing-rows state here, before any screen reads a number
+        _ = view.window_totals
     return view
 
 

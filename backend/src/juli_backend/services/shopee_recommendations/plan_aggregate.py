@@ -1389,7 +1389,7 @@ def _cost_block(env: RecoEnv, j: Joint, base: Mapping[str, Any] | None = None) -
 
 
 def _today(env: RecoEnv, base: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """ "Hôm nay": the plan's frozen base when it has one, else ShopMetrics of the env. The shop
+    """ "Hôm nay": the plan's frozen base when it has one, else WindowTotals of the env. The shop
     profit and margin are the one known-cost figure (P100 B.5, ``shared.shop_profit_of``): the
     same number Tổng quan and Sản phẩm show."""
     if base is not None:
@@ -1410,7 +1410,7 @@ def _today(env: RecoEnv, base: Mapping[str, Any] | None = None) -> dict[str, Any
             "profit_30d": profit,
             "shop_profit": base.get("shop_profit"),
         }
-    m = env.metrics
+    m = env.view.window_totals
     fig = shop_profit_of(env.view).json()
     gmv, orders = float(env.shop_gmv_30d), env.shop_orders_30d
     now = current.current_30d(env)  # F1: the same hiện tại as the builder's and the cards'

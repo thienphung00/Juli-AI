@@ -1,4 +1,11 @@
-"""ShopMetrics: the one read model every Shopee screen takes its core numbers from (P97 D85.2).
+"""WindowTotals: a window's totals from its gold days, which every Shopee screen reads (D85.2).
+
+R3 (D456): the metrics registry (``services/metrics``) is the only read model for business
+numbers. This module no longer holds a formula: its AOV / CTR / CTOR are registry reads over the
+totals below; what stays here is the window's totals (GMV, đơn, lượt xem, lượt nhấp), the product
+splits and the coverage. ``ShopMetrics`` is the old name, kept as a shim for the exports
+(``profit_bridge``, ``collect``) until ``w4-r4`` removes it;
+``tests/unit/test_r3_shopmetrics_ratchet.py`` names every file that still reads it.
 
 Before this module Tổng quan, Phân tích, Sản phẩm, Luồng, the builder's catalogue, the cards and
 Kế hoạch each picked their own GMV, window and AOV. Now:
@@ -181,7 +188,7 @@ class ProductSplit:
 
 
 @dataclass(frozen=True)
-class ShopMetrics:
+class WindowTotals:
     window: Window
     gmv: Decimal | None
     orders: int | None
@@ -458,7 +465,7 @@ def shop_metrics(
     anchor: Anchor | None = None,
     *,
     spread: Mapping[str, SpreadDay] | None = None,
-) -> ShopMetrics:
+) -> WindowTotals:
     """The window's core numbers, once. Every screen's headline comes from here. ``spread``: the
     rebuild's per-day share of longer Shopee periods (P99, :mod:`.period_spread`)."""
     gmv, orders = view.shop_gmv, view.shop_orders
@@ -478,7 +485,7 @@ def shop_metrics(
         profit = profit * scale
     totals_ok = view.data.totals.gmv is not None and gmv == view.data.totals.gmv
     gmv_tag = "shop_totals" if totals_ok else "order_lines"
-    return ShopMetrics(
+    return WindowTotals(
         window=view.window,
         gmv=gmv,
         orders=orders,
@@ -558,7 +565,7 @@ def stored_gmv_scale(
     return max(gmv - (cancelled_gmv or ZERO), ZERO) / line_gmv
 
 
-def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
+def from_stored(view: PeriodView, stored: StoredWindow) -> WindowTotals:
     """The same read model summed from the materialized daily rows (D85.2)."""
     gmv = stored.gmv
     line_gmv = stored.line_gmv or ZERO
@@ -580,7 +587,7 @@ def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
         else None
     )
     line_orders = stored.line_orders or 0
-    return ShopMetrics(
+    return WindowTotals(
         window=stored.window,
         gmv=gmv,
         orders=stored.orders,
@@ -622,9 +629,9 @@ def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
     )
 
 
-def _nothing_stored(view: PeriodView) -> ShopMetrics:
+def _nothing_stored(view: PeriodView) -> WindowTotals:
     """S6: a partial window with data days and not one stored row: every number is unknown."""
-    return ShopMetrics(
+    return WindowTotals(
         window=view.window,
         gmv=None,
         orders=None,
@@ -645,8 +652,8 @@ def _nothing_stored(view: PeriodView) -> ShopMetrics:
     )
 
 
-def metrics_of(view: PeriodView) -> ShopMetrics:
-    """What ``view.metrics`` returns: the stored daily rows when every day of the window is
+def metrics_of(view: PeriodView) -> WindowTotals:
+    """What ``view.window_totals`` returns: the stored daily rows when every day of the window is
     complete, or (P99b, a screen's window) when every data day of it has a stored row. A screen's
     window with a data day missing its row raises :class:`stored.RowsNotMaterialized` (the state
     the screen shows instead of numbers); the raw tables only for the rebuild / direct callers.
@@ -690,6 +697,10 @@ def metrics_of(view: PeriodView) -> ShopMetrics:
     )
 
 
+#: shim (R3, D456): the old name of :class:`WindowTotals`; ``w4-r4`` removes it with
+#: ``PeriodView.metrics`` once the exports read the window totals
+ShopMetrics = WindowTotals
+
 __all__ = [
     "from_stored",
     "metrics_of",
@@ -698,6 +709,7 @@ __all__ = [
     "SPLIT_SPREAD_PERIOD",
     "ProductSplit",
     "ShopMetrics",
+    "WindowTotals",
     "allocate",
     "shop_metrics",
 ]

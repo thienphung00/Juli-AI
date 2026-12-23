@@ -184,7 +184,7 @@ def product_row(view: PeriodView, product_id: str, platform: str = "shopee") -> 
     total = view.matrix.totals.get(product_id)
     flows = view.flows.products.get(product_id) if view.flows else None
     pf = view.data.product_flows
-    split = view.metrics.split(product_id)  # order lines scaled to the shop totals (D85.2)
+    split = view.window_totals.split(product_id)  # order lines scaled to the shop totals (D85.2)
     gmv = split.gmv if split else (total.gmv if total else None)
     return {
         "product_id": product_id,
@@ -275,7 +275,7 @@ def build_matrix(
         "platform": "shopee",
         "order_basis": {"key": "confirmed", "label": "Đơn đã xác nhận"},
         "window": view.window.json(),
-        "coverage": view.metrics.coverage(),
+        "coverage": view.window_totals.coverage(),
         "sort": sort,
         "products": rows,
         "product_count": total,

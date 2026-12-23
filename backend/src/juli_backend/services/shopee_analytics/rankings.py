@@ -251,7 +251,7 @@ def _product_m(view: PeriodView, pid: str, source: str, sub: str | None) -> M | 
             return None  # owner #99: an unknown ads GMV is left out, never ranked as 0
         return M(fig.gmv, ZERO, None, ZERO, spend=fig.spend, extra={"direct_gmv": fig.direct_gmv})
     # all
-    split = view.metrics.split(pid)  # order lines scaled to the shop totals (D85.2)
+    split = view.window_totals.split(pid)  # order lines scaled to the shop totals (D85.2)
     gmv = split.gmv if split else ZERO
     orders = Decimal(split.orders) if split else ZERO
     if gmv == 0 and orders == 0 and pp is None:
@@ -327,8 +327,8 @@ def _cell_products(view: PeriodView, source: str, sub: str | None) -> M:
     discount = sum((pb.promo_discount + pb.voucher + pb.bundle for _, pb in view.pairs), ZERO)
     views, clicks = _funnel_sum(view.flows.shop.rows) if view.flows else (None, None)
     return M(
-        view.metrics.gmv or ZERO,
-        Decimal(view.metrics.orders or 0),
+        view.window_totals.gmv or ZERO,
+        Decimal(view.window_totals.orders or 0),
         fig.profit,
         fig.buyer_paid,  # its margin base (known-cost orders' buyer paid)
         discount,

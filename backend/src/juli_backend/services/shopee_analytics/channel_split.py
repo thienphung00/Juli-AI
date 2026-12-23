@@ -10,7 +10,7 @@ Rules (the owner's, client shop B 11/10-09/11 as the sanity shape):
   Video, Tiếp thị liên kết (``lien_ket``) and the residual ``chenh_lech_nguon``.
 - **Quảng cáo, traffic-overview base** = the "trong đó Quảng cáo" overlay of Thẻ sản phẩm
   (``AdShare``: views, clicks, orders, GMV). It sits inside the sources, never beside them.
-  P100 B.4b -- **one order basis, confirmed**: the sources' đơn / GMV are ShopMetrics
+  P100 B.4b -- **one order basis, confirmed**: the sources' đơn / GMV are WindowTotals
   (confirmed), so the stored overlay is too (``materialize.ads_overlay``: Shopee's confirmed ads
   row, else the placed row times the card's own confirmed ÷ placed ratio).
 - P100 B.4a -- **which report each cell comes from** (shop level; one basis per CTR):

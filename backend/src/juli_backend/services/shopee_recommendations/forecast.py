@@ -135,7 +135,7 @@ def metrics_of_result(r: OptionResult) -> dict[str, dict[str, Any]]:
 
 
 def coverage(days_with_data: int, window_days: int) -> dict[str, Any] | None:
-    """``ShopMetrics.coverage``'s shape; ``None`` when the base does not say."""
+    """``WindowTotals.coverage``'s shape; ``None`` when the base does not say."""
     if days_with_data <= 0 or window_days <= 0:
         return None
     return {

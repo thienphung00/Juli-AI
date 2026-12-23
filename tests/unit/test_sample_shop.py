@@ -1155,7 +1155,7 @@ async def test_combo_and_set_estimates_on_the_sample_shop_follow_its_own_orders(
             # #117(b): Túi đựng rác's giá vốn is 40 % of its price (was 47 %), so the combo's extra
             # orders on it earn more: -907k (was -918_479). The tier's cost is unchanged.
             assert c["detail"]["before"]["orders"] == sum(
-                ctx.env.metrics.split(i).orders for i in (nrc, tdr)
+                ctx.env.view.window_totals.split(i).orders for i in (nrc, tdr)
             )
             before, after = c["detail"]["before"], c["detail"]["likely"]
             assert after["gmv"] == pytest.approx(after["orders"] * after["aov"], rel=1e-9)

@@ -30,9 +30,9 @@ LABEL = "Số liệu gốc của kế hoạch"
 
 def funnel_json(env: RecoEnv, rows: FunnelRows | None) -> dict[str, Any]:
     """Lượt xem / lượt nhấp / CTR / CTOR of the plan's base (P98 / ADR-122 d.2): the stored funnel
-    of the base window, CTOR = ShopMetrics đơn ÷ lượt nhấp; the traffic tables (with a note) only
+    of the base window, CTOR = WindowTotals đơn ÷ lượt nhấp; the traffic tables (with a note) only
     while the shop has no source rows yet."""
-    m = env.metrics
+    m = env.view.window_totals
     if rows is not None and rows.available:
         base = funnel.base_from_rows(
             rows, "", day_totals=True
@@ -55,9 +55,9 @@ def funnel_json(env: RecoEnv, rows: FunnelRows | None) -> dict[str, Any]:
 
 
 def base_json(env: RecoEnv, rows: FunnelRows | None = None) -> dict[str, Any]:
-    """The aggregates the plan math shows as "hôm nay" (D85.2: from ShopMetrics; the funnel from
+    """The aggregates the plan math shows as "hôm nay" (D85.2: from WindowTotals; the funnel from
     the stored source rows, P98)."""
-    m = env.metrics
+    m = env.view.window_totals
     gmv, orders = float(env.shop_gmv_30d), env.shop_orders_30d
     if rows is not None and rows.available:  # the same base the funnel lines stand on
         one = funnel.base_from_rows(rows, "", day_totals=True)
