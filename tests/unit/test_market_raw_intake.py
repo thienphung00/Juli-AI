@@ -147,6 +147,14 @@ def test_a_link_that_is_not_a_product_link_keeps_the_link_and_no_ids():
     assert row["platform_shop_id"] is None and row["platform_item_id"] is None
 
 
+def test_a_long_text_cell_is_stored_whole_as_given():
+    title = "Bình giữ nhiệt " + "x" * 700
+    shop = "Shop " + "y" * 600 + " (Cửa hàng chính hãng)"
+    text = HEADER + f'\n"{title}","{shop}",https://shopee.vn/product/1/2,1,1,1,1,1,1,1,1\n'
+    (row,) = csv_export.parse_csv(text)
+    assert row["title"] == title and row["shop"] == shop
+
+
 def test_an_unknown_or_missing_required_column_is_refused_naming_them():
     renamed = HEADER.replace("Tên sản phẩm", "Tên SP")
     with pytest.raises(csv_export.MarketCsvError) as caught:

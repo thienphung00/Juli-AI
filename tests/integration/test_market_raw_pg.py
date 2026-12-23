@@ -9,15 +9,21 @@ ETL-I1 / ETL-I2 schema (D596, D599, D601):
   and cannot write one for shop A; ``juli_app`` holds SELECT and INSERT only (Q232); one row per
   (shop, platform, competitor shop, item) with a NULL item counted as one value; the privacy
   purge removes the pins with the account (D599);
+- the intake itself, from a ``juli_app`` login as production runs it: ``raw_intake.store_raw``
+  switches to ``juli_ops`` through ``ops_role`` and the row lands; the same file again is one
+  row and answers the first upload's id; two uploads of one file racing each other end as one
+  row (the unique key and the savepoint fallback); ``juli_app`` alone cannot read the table
+  (verifier F1);
 - ``market_listing_snapshots.shop_type`` / ``brand`` are nullable and an existing row keeps
   NULL in both; the downgrade drops exactly what 161 added and the upgrade restores it.
 """
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 import pytest_asyncio
@@ -30,7 +36,8 @@ from sqlalchemy.pool import NullPool
 
 from juli_backend.core.config.runtime import async_database_url
 from juli_backend.database.tenant_context import with_shop_scope
-from juli_backend.features.market.models.market import ShopCompetitorPin
+from juli_backend.features.market.models.market import RAW_SOURCE_MARKET_TOOL, ShopCompetitorPin
+from juli_backend.features.market.services import raw_intake
 from juli_backend.models.models import Shop, User
 from tests.support.postgres import (
     database_url,
@@ -130,6 +137,90 @@ def test_source_is_open_text_and_origin_is_checked():
                     "sha": uuid.uuid4().hex * 2,
                 },
             )
+
+
+def _store(session, sha: str, *, keyword: str):
+    return raw_intake.store_raw(
+        session,
+        source=RAW_SOURCE_MARKET_TOOL,
+        collected_on=date(2026, 12, 23),
+        keyword=keyword,
+        uploaded_by=uuid.uuid4(),
+        file_name="thi-truong-pg-test-2026-12-23.csv",
+        file_sha256=sha,
+        rows=[{"title": "PG test", "sales_rhythm": None, "price_change_pct": 0}],
+        now=_now(),
+    )
+
+
+def _raw_rows(sha: str) -> list[tuple]:
+    with owner_sync_engine() as engine, engine.connect() as conn:
+        return [
+            tuple(r)
+            for r in conn.execute(
+                text(
+                    "SELECT id, keyword, origin, rows FROM public.market_upload_raw "
+                    "WHERE file_sha256 = :s"
+                ),
+                {"s": sha},
+            ).all()
+        ]
+
+
+def _drop_raw(sha: str) -> None:
+    with owner_sync_engine() as engine, engine.begin() as conn:
+        conn.execute(
+            text("DELETE FROM public.market_upload_raw WHERE file_sha256 = :s"), {"s": sha}
+        )
+
+
+async def test_juli_app_alone_cannot_read_the_raw_table():
+    async with juli_app_async_sessionmaker() as factory:
+        async with factory() as session:
+            with pytest.raises(DBAPIError, match="permission denied"):
+                await session.execute(text("SELECT count(*) FROM public.market_upload_raw"))
+            await session.rollback()
+
+
+async def test_store_raw_lands_through_ops_role_and_the_same_file_is_one_row():
+    sha = uuid.uuid4().hex * 2
+    try:
+        async with juli_app_async_sessionmaker() as factory:
+            async with factory() as session:
+                first = await _store(session, sha, keyword="first")
+                await session.commit()
+            async with factory() as session:
+                again = await _store(session, sha, keyword="second")
+                await session.commit()
+        assert first.duplicate is False and first.rows == 1
+        assert again.duplicate is True and again.id == first.id
+        rows = _raw_rows(sha)
+        assert len(rows) == 1
+        row_id, keyword, origin, payload = rows[0]
+        assert (row_id, keyword, origin) == (first.id, "first", "upload")
+        assert payload == [{"title": "PG test", "sales_rhythm": None, "price_change_pct": 0}]
+    finally:
+        _drop_raw(sha)
+
+
+async def test_two_racing_uploads_of_one_file_end_as_one_row():
+    """The second insert waits on the unique key, fails, and answers with the first's row."""
+    sha = uuid.uuid4().hex * 2
+    try:
+        async with juli_app_async_sessionmaker() as factory:
+            async with factory() as a, factory() as b:
+                first = await _store(a, sha, keyword="a")  # inserted, not yet committed
+                racing = asyncio.create_task(_store(b, sha, keyword="b"))
+                await asyncio.sleep(0.5)
+                assert not racing.done(), "the second insert should wait on the unique key"
+                await a.commit()
+                second = await asyncio.wait_for(racing, timeout=15)
+                await b.commit()
+        assert first.duplicate is False
+        assert second.duplicate is True and second.id == first.id
+        assert [r[1] for r in _raw_rows(sha)] == ["a"]
+    finally:
+        _drop_raw(sha)
 
 
 def test_the_listing_columns_are_nullable():
