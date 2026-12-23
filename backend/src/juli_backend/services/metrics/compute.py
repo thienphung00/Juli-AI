@@ -251,6 +251,16 @@ def ratio_value(
     one, any other (``profit``, ``profit_per_order``, ...) is a derived metric the caller already
     holds (``raw_value``'s ``given``). ``None`` on an unknown part or a zero denominator. Callers
     must not divide the same operands themselves."""
+    return ratio_of(metric_id, parts, bases=bases)
+
+
+def ratio_of(
+    metric_id: str,
+    parts: Mapping[str, Decimal | None],
+    *,
+    bases: Mapping[str, OrderBasis] | None = None,
+) -> Decimal | None:
+    """:func:`ratio_value` with the parts as one mapping (callers that build them)."""
     components = {k: v for k, v in parts.items() if k in COMPONENTS}
     given = {k: v for k, v in parts.items() if k not in COMPONENTS}
     value = raw_value(metric_id, components, given=given, bases=bases)
@@ -259,8 +269,8 @@ def ratio_value(
 
 def ratio_float(metric_id: str, **parts: float | None) -> float | None:
     """:func:`ratio_value` for float callers (forecast / volatility / engine maths)."""
-    value = ratio_value(
-        metric_id, **{k: None if v is None else Decimal(repr(v)) for k, v in parts.items()}
+    value = ratio_of(
+        metric_id, {k: None if v is None else Decimal(repr(v)) for k, v in parts.items()}
     )
     return None if value is None else float(value)
 
@@ -274,9 +284,9 @@ def required_ratio(metric_id: str, invariant: str, **parts: Decimal | float | in
     """:func:`ratio_value` where an earlier guard of the caller already rules out a missing part
     and a zero denominator (``invariant`` names that guard); raises :class:`RatioInvariantError`
     instead of returning ``None``. ``float`` / ``int`` parts are read through ``repr``."""
-    value = ratio_value(
+    value = ratio_of(
         metric_id,
-        **{k: v if isinstance(v, Decimal) else Decimal(repr(v)) for k, v in parts.items()},
+        {k: v if isinstance(v, Decimal) else Decimal(repr(v)) for k, v in parts.items()},
     )
     if value is None:
         raise RatioInvariantError(f"{metric_id} is unknown although {invariant}")
