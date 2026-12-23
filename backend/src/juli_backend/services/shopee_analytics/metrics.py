@@ -39,7 +39,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Any
 
 from juli_backend.services.metrics.components import resolve_cancelled
-from juli_backend.services.shopee_analytics.compute import PeriodView
+from juli_backend.services.shopee_analytics.compute import SCREEN_POLICIES, PeriodView
 from juli_backend.services.shopee_analytics.fmt import num, pct, platform_name, ratio
 from juli_backend.services.shopee_analytics.funnel import (
     BASIS_SOURCES,
@@ -695,6 +695,10 @@ def metrics_of(view: PeriodView) -> WindowTotals:
         )
     else:
         base = shop_metrics(view)
+    if data.rows_policy in SCREEN_POLICIES and view.window_gmv_unknown:
+        # D610, GAP-live-sparse-shop: a lines-only window the one-GMV rule calls unknown shows
+        # GMV / đơn (and AOV over them) as missing, never the stored days' part sum
+        base = replace(base, gmv=None, orders=None)
     rows = getattr(view.data, "funnel", None)
     if rows is None or not rows.available:
         return base

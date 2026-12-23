@@ -82,6 +82,10 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   the window is complete, else the raw tables. `ShopMetrics` / `view.metrics` are a shim kept
   only for the exports (`profit_bridge`, `collect`) until w4-r4;
   `tests/unit/test_r3_shopmetrics_ratchet.py` names exactly the files that still read them.
+  D610 (amends D606): a screen window with no Seller Centre day whose order lines do not cover
+  it (`PeriodView.window_gmv_unknown`, the sparse shop) shows GMV / đơn / AOV as missing, and
+  `cost_rules.runs_no_ads` gives it no "runs no ads" 0 (GAP-live-sparse-shop-missing-as-zero). A
+  window with at least one Seller Centre day keeps D469 D6 ("n/m ngày có dữ liệu").
 - `gold_window.py` (R3-window-profit-not-day-sum, D468b) -- a screen window's profit, Biên lợi
   nhuận, the known-cost share and the profit ladder (Lãi gộp, Lãi đóng góp, the three margins, the
   TTLK / Ưu đãi cost lines) are the SUM of its stored gold days, through

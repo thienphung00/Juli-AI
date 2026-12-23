@@ -122,6 +122,11 @@ class PeriodData:
     data_days: frozenset[Any] | None = None
 
 
+#: the screens' windows (``service.load_view``): a lines-only window the one-GMV rule calls
+#: unknown shows GMV / đơn as missing (D610). The rebuild ("raw") writes the gold days as before.
+SCREEN_POLICIES = frozenset({"require", "soft"})
+
+
 SOURCE_DAILY = "daily"  # every figure is the Connector's own days
 SOURCE_MIXED = "mixed"  # Connector days + the report's share of the days it did not read
 SOURCE_REPORT = "report"  # the period report alone
@@ -506,6 +511,15 @@ class PeriodView:
 
             self._metrics = metrics_of(self)
         return cast("WindowTotals", self._metrics)
+
+    @property
+    def window_gmv_unknown(self) -> bool:
+        """D610 (amends D606), GAP-live-sparse-shop-missing-as-zero: the window has no Seller
+        Centre day at all, so its GMV could only come from the order lines, and the one-GMV rule
+        (M185, ``metrics.gmv_window``) says the lines do not speak for every day of it (a sparse
+        shop). Its GMV / đơn / AOV and a "runs no ads" 0 are then unknown too. A window with at
+        least one Seller Centre day keeps D469 D6 (the days with data, "n/m ngày có dữ liệu")."""
+        return not self.gmv_from_totals and not self.data.totals.by_day and self.shop_gmv is None
 
     @property
     def metrics(self) -> WindowTotals:
