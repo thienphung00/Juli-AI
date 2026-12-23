@@ -93,6 +93,8 @@ freezegun==1.5.5
     # via juli-backend (pyproject.toml)
 greenlet==3.5.5
     # via sqlalchemy
+grimp==3.15
+    # via import-linter
 h11==0.16.0
     # via
     #   httpcore
@@ -106,6 +108,8 @@ idna==3.19
     #   anyio
     #   httpx
     #   requests
+import-linter==2.13
+    # via juli-backend (pyproject.toml)
 iniconfig==2.3.0
     # via pytest
 joblib==1.6.0
