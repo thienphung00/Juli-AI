@@ -14,6 +14,7 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
 from types import SimpleNamespace
+from typing import Any, cast
 
 from juli_backend.services.shopee_analytics import product
 from juli_backend.services.shopee_analytics.engine import build_fee_context, profit_pairs
@@ -94,3 +95,35 @@ def test_the_shared_pick_takes_the_newest_priced_line_else_the_key_cost() -> Non
     costs = LineCosts(view.costs.by_key, view.costs.unknown_cost, view.costs.real_cogs)
     no_sale = sku_cost("K1", [], costs)
     assert no_sale is not None and no_sale.cogs == D(20_000)  # no sold line: the key cost
+
+
+def test_the_sku_waterfall_of_a_pack_unknown_variation_reads_the_recommenders_cost_and_floor():
+    """The product page's per-SKU block (``product.sku_waterfall``, the floor and cost the seller
+    sees) and the recommender's floor (``RecoEnv.floors``) stand on the same cost, the per-line
+    cost of the newest priced sold line (``order_profit.sku_cost``), not the key's real cost."""
+    from juli_backend.services.shopee_analytics.windows import Window
+    from tests.unit.test_etl_g3_cost_pack_unknown import KEYED_RULES
+
+    lines, costs = _view([_known_raw(), _unknown_raw()])
+    fees = build_fee_context(["21"], KEYED)
+    pairs = profit_pairs(lines, costs, fees)
+    view = SimpleNamespace(
+        costs=costs,
+        pairs=pairs,
+        fees=fees,
+        lines=lines,
+        window=Window(date(2026, 10, 3), AS_OF),
+        ads=SimpleNamespace(product_spend={}, known_spend=D(0)),
+        profit=SimpleNamespace(products={}),
+    )
+    ctx = SimpleNamespace(rules=KEYED_RULES)
+    (row,) = product.sku_waterfall(cast(Any, view), cast(Any, ctx), "21")
+    env = RecoEnv(ctx=cast(Any, ctx), view=cast(Any, view), as_of=AS_OF)
+    reco_cost = env.sku_cost("K1", [ln for ln, _ in pairs])
+    reco_floor = env.floors("21")["K1"]
+    assert reco_cost is not None and reco_cost.cogs == D(33_000)  # the pack-unknown line's own
+    assert row["sku"] == "K1"
+    assert row["cost"]["cogs_per_unit"] == 33_000  # not the key's real 20,000
+    assert row["floor"] is not None
+    assert row["floor"]["absolute"] == product.num(reco_floor.absolute_floor)
+    assert row["floor"]["operating"] == product.num(reco_floor.operating_floor)
