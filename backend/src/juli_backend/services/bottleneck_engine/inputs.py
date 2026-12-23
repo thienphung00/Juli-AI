@@ -1,0 +1,142 @@
+"""Engine input and output values (plain frozen dataclasses; no I/O).
+
+Every sum is ``Decimal | None``: ``None`` is "unknown" and is never read as 0 (spec §6.5).
+Ratios are never fields; ``values.metric`` computes them from the sums through the registry.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+Platform = Literal["shopee", "tiktok"]
+Level = Literal["shop", "product"]
+WindowDays = Literal[7, 30, 90]
+Num = Decimal | None
+
+
+@dataclass(frozen=True)
+class PeriodSums:
+    """The additive figures of one window (a day range) of one item or of the shop."""
+
+    views: Num = None
+    clicks: Num = None
+    orders: Num = None
+    gmv: Num = None
+    ads_spend: Num = None
+    ads_gmv_direct: Num = None
+    affiliate_commission: Num = None
+    offers_cost: Num = None  # promo + voucher + combo cost (registry ``cost_offers``)
+    net_revenue: Num = None
+    net_revenue_known: Num = None
+    contribution: Num = None  # before ads (registry ``contribution``)
+    profit: Num = None
+
+
+@dataclass(frozen=True)
+class ItemSeries:
+    """One item (``item_id`` ``None`` = the shop row): its window and its baseline windows."""
+
+    item_id: str | None
+    window: PeriodSums
+    baseline_windows: tuple[PeriodSums, ...] = ()
+
+
+@dataclass(frozen=True)
+class MinCounts:
+    views: int = 350
+    clicks: int = 140
+    orders: int = 7
+
+    def scaled(self, window_days: int) -> MinCounts:
+        f = window_days / 7
+        return MinCounts(int(self.views * f), int(self.clicks * f), int(self.orders * f))
+
+
+@dataclass(frozen=True)
+class EngineParams:
+    """The owner's constants (D507, D499, ADR-106); nothing else is a threshold."""
+
+    z: float = 1.28
+    materiality: float = 0.01
+    shop_explained_cut: float = 0.5
+    min_windows: int = 6
+    similar_value_share: float = 0.10
+    min_counts: MinCounts = field(default_factory=MinCounts)
+
+
+@dataclass(frozen=True)
+class EngineInput:
+    platform: Platform
+    window_days: WindowDays
+    end_day: date
+    shop: ItemSeries
+    products: tuple[ItemSeries, ...] = ()
+    params: EngineParams = field(default_factory=EngineParams)
+
+
+@dataclass(frozen=True)
+class CardKey:
+    level: Level
+    item_id: str | None
+    metric: str
+
+
+@dataclass(frozen=True)
+class Strategy:
+    name: str
+    level: Literal["S", "P"]
+    write: Literal["W", "W*", "R"]
+    trade_off: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class HiddenStrategy:
+    strategy: Strategy
+    reason: str
+
+
+@dataclass(frozen=True)
+class Signal:
+    key: CardKey
+    # critical | a | b | thin_b | shop_card | shop_redirect | ads_break_even | ads_drift
+    # | cost_drift
+    path: str
+    kind: Literal["funnel", "cost"]
+    current: float
+    reference: float
+    bound: float | None  # the floor (funnel) or ceiling (cost) it was judged against
+    sigma: float | None
+    drop_pct: float
+    delta_gmv: float | None
+    delta_profit: float | None
+    share_of_period_gmv: float | None
+    explained_share: float | None = None
+    notes: tuple[str, ...] = ()
+    strategies: tuple[Strategy, ...] = ()
+    hidden_strategies: tuple[HiddenStrategy, ...] = ()
+    rank_value: float = 0.0
+
+
+@dataclass(frozen=True)
+class Skipped:
+    key: CardKey
+    reason: str  # insufficient_history | below_min_counts | unknown_input
+
+
+@dataclass(frozen=True)
+class EngineResult:
+    """ONE ranked list by ΔGMV (owner Q230); a cost signal enters as Δprofit ÷ profit per GMV."""
+
+    signals: tuple[Signal, ...]
+    skipped: tuple[Skipped, ...]
+
+    @property
+    def funnel_signals(self) -> tuple[Signal, ...]:
+        return tuple(s for s in self.signals if s.kind == "funnel")
+
+    @property
+    def cost_signals(self) -> tuple[Signal, ...]:
+        return tuple(s for s in self.signals if s.kind == "cost")
