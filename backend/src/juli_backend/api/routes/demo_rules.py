@@ -70,6 +70,8 @@ class ShopRulesData(BaseModel):
     #: (≤ 50 terms), read by the content runs.
     content_tone: RuleValueItem | None
     banned_terms: RuleValueItem
+    #: ETL-B7: the bottleneck engine window in days, 7 / 30 / 90 (default 7).
+    engine_window: RuleValueItem
     band_metrics: list[str]
     listing_levers: list[str]
     # P14-F: what no TikTok API gives Juli (contract p14-rules-and-cost.md §3).
@@ -143,6 +145,7 @@ async def get_shop_rules(
             protected_terms=_item(rules.protected_terms),
             content_tone=_optional(rules.content_tone),
             banned_terms=_item(rules.banned_terms),
+            engine_window=_item(rules.engine_window),
             band_metrics=list(shop_rules.BAND_METRICS),
             listing_levers=list(shop_rules.LISTING_LEVERS),
             sku_cost={k: _item(v) for k, v in rules.sku_cost.items()},

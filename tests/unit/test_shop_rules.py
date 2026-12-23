@@ -312,3 +312,39 @@ async def test_the_rules_routes_need_a_signed_in_caller(engine, session):
     async with _client(engine, shop, authenticated=False) as client:
         resp = await client.get("/v1/demo/rules", headers={"X-Shop-Id": str(shop.id)})
     assert resp.status_code == 401
+
+
+# ETL-B7 (spec G-1217-bottleneck-engine v3 §3, story 6): the engine window, 7 / 30 / 90, default 7.
+@pytest.mark.parametrize("window", [7, 30, 90])
+def test_engine_window_accepts_only_7_30_90(window):
+    assert shop_rules.validate_rule("engine_window", "", window) == ("", window)
+
+
+@pytest.mark.parametrize("value", [14, 0, 365, "7", 7.5, True, None])
+def test_engine_window_refuses_everything_else(value):
+    with pytest.raises(shop_rules.RuleValidationError):
+        shop_rules.validate_rule("engine_window", "", value)
+
+
+def test_engine_window_is_shop_wide():
+    with pytest.raises(shop_rules.RuleValidationError):
+        shop_rules.validate_rule("engine_window", "p-1", 30)
+
+
+@pytest.mark.asyncio
+async def test_engine_window_defaults_to_7_and_reads_back_what_was_saved(engine, session):
+    shop = await _shop(session, "w")
+    assert (await shop_rules.get_rules(session, shop.id)).engine_window.value == 7
+    async with _client(engine, shop) as client:
+        first = (await client.get("/v1/demo/rules")).json()["data"]["engine_window"]
+        assert first["value"] == 7 and first["set_by"] is None
+        bad = await client.put(
+            "/v1/demo/rules/engine_window", json={"value": 14, "set_by": "seller"}
+        )
+        assert bad.status_code == 422
+        ok = await client.put(
+            "/v1/demo/rules/engine_window", json={"value": 30, "set_by": "seller"}
+        )
+        assert ok.status_code == 200
+        back = (await client.get("/v1/demo/rules")).json()["data"]["engine_window"]
+        assert back["value"] == 30 and back["set_by"] == "seller"

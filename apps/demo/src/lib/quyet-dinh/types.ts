@@ -24,6 +24,8 @@ export interface ShopRules {
   // D24.21 (5): the content runs' voice. Optional so an older backend parses.
   readonly content_tone?: RuleValueItem | null;
   readonly banned_terms?: RuleValueItem;
+  // ETL-B7: the bottleneck engine window in days (7 / 30 / 90). Optional so an older backend parses.
+  readonly engine_window?: RuleValueItem;
   readonly band_metrics: readonly string[];
   /**
    * P23 (D29.9): per-metric default hold threshold (± %) from the metric's own
