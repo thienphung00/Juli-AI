@@ -5364,6 +5364,10 @@
    "connector"
   ],
   [
+   "apps/connector/src/platforms/shopee/background/sa-market.ts",
+   "connector"
+  ],
+  [
    "apps/connector/src/platforms/shopee/background/scheduler.ts",
    "connector"
   ],
@@ -5389,6 +5393,10 @@
   ],
   [
    "apps/connector/src/platforms/shopee/content/messages.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/src/platforms/shopee/content/sa-market-content.ts",
    "connector"
   ],
   [
@@ -5476,6 +5484,10 @@
    "connector"
   ],
   [
+   "apps/connector/src/platforms/shopee/page/sa-market-hook.ts",
+   "connector"
+  ],
+  [
    "apps/connector/src/platforms/shopee/popup/guide.ts",
    "connector"
   ],
@@ -5517,6 +5529,10 @@
   ],
   [
    "apps/connector/src/platforms/shopee/runner.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/src/platforms/shopee/sa-market.ts",
    "connector"
   ],
   [
@@ -5988,6 +6004,10 @@
    "connector"
   ],
   [
+   "apps/connector/test/fixtures/sa-market/market_index.json",
+   "connector"
+  ],
+  [
    "apps/connector/test/fixtures/shop_traffic.json",
    "connector"
   ],
@@ -6145,6 +6165,22 @@
   ],
   [
    "apps/connector/test/returns-b4t2.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sa-market-hook.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sa-market-manifest.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sa-market-scheduler.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sa-market.test.ts",
    "connector"
   ],
   [
@@ -20684,6 +20720,10 @@
    "core"
   ],
   [
+   "docs/adr/126-shopeeanalytics-read-by-the-connector-without-login.md",
+   "core"
+  ],
+  [
    "docs/adr/README.md",
    "core"
   ],
@@ -24923,7 +24963,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 308,
+   "files": 317,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -24933,7 +24973,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 717,
+   "files": 718,
    "layer": "contract",
    "level": "X",
    "module": "core",
