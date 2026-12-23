@@ -57,7 +57,7 @@ jobs:
           pkgs="$(has '^(packages/|pnpm-lock\.yaml$|package\.json$)')"
           or_pkgs() { if [ "$1" = true ] || [ "${pkgs}" = true ]; then echo true; else echo false; fi; }
           {
-            echo "python=$(has '\.py$|^backend/|^infra/scripts/|^fasttrack/check\.sh$')"
+            echo "python=$(has '\.py$|^backend/|^infra/scripts/|^fasttrack/|^\.github/')"
             echo "backend_py=$(has '^backend/src/juli_backend/.*\.py$')"
             echo "demo=$(or_pkgs "$(has '^apps/demo/')")"
             echo "landing=$(or_pkgs "$(has '^apps/landing/')")"
@@ -141,6 +141,23 @@ jobs:
           JULI_TEST_DATABASE_DISPOSABLE: "1"
           SHARD: ${{ matrix.shard }}/3
         run: PYTHON="$(command -v python)" ./fasttrack/check.sh --since "${SINCE}" --shard "${SHARD}"
+      # GAP-pr-check-misses-guard-tests (#2467): check.sh runs only the tests a PR touches, so a
+      # tree-wide guard (components map, celery/beat registry, dry-run jobs, web paths, ratchets,
+      # additive migration gate, model snapshot, test-quality ratchet) stayed green here and failed
+      # the full gate. fasttrack/guard_tests.txt names them; a new tree-wide guard goes in that list.
+      # GITHUB_BASE_REF is set on pull_request runs and the checkout is fetch-depth 0, so the
+      # test-quality ratchet finds origin/<base> (in Actions a missing base fails, never skips).
+      - name: Tree-wide guard tests (fasttrack/guard_tests.txt)
+        if: matrix.shard == 1
+        run: |
+          set -euo pipefail
+          python -m pytest $(grep -v '^#' fasttrack/guard_tests.txt) -q -p no:cacheprovider \
+            -rs --tb=short | tee /tmp/guards.txt
+          # test_dryrun_job's DB cases skip without DATABASE_URL (they are the full gate's); any other skip
+          # (e.g. the test-quality ratchet with no base) means a guard did not run.
+          if grep '^SKIPPED' /tmp/guards.txt | grep -v 'DATABASE_URL is not set'; then
+            echo "FAIL: a guard test skipped (a skip is not a pass)"; exit 1
+          fi
       - name: Mypy on the changed backend modules
         if: matrix.shard == 1 && needs.changes.outputs.backend_py == 'true'
         run: |

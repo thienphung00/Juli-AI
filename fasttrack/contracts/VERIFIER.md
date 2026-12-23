@@ -19,3 +19,34 @@ Rules:
 - `must be 0` checks that are not 0 fail the row.
 - Write the verdict per goal as `PASS`, `FAIL` or `n/a`, and keep the numbers in the verdict so the
   coordinator can quote them in the report's Acceptance table.
+
+## Test quality (the train's detector): run it, do not only read the tests
+
+"Every new test has an assert" is not the gate. The full gate runs `eval/quality_detectors.py`
+(`zero_assertion`, `trivial_assertion` such as a self-comparison, weak asserts) and fails when a count
+rises against the merge base; PR #2462 passed two verifiers on that reading and failed the full gate.
+From the repo root, with the diff's added or changed test files (Python, `tests/**`):
+
+```bash
+export PYTHONPATH=backend/src:.
+python3 - $(git diff --name-only --diff-filter=AM origin/<base>...HEAD -- 'tests/**/*.py') <<'PY'
+import pathlib, sys
+import eval.quality_detectors as qd
+root = pathlib.Path(".").resolve()
+n = 0
+for p in sys.argv[1:]:
+    for f in qd.scan_file(root, pathlib.Path(p).resolve()):
+        n += 1
+        print(f.rule_code, f.path, f.symbol, f.detail)
+print("findings:", n)
+sys.exit(1 if n else 0)
+PY
+python3 -m pytest tests/unit/test_test_quality.py -k merge_base -q -p no:cacheprovider
+```
+
+The second command is `test_no_bad_pattern_count_rises_against_the_merge_base`; it needs the base ref
+fetched (`origin/<base>`). A skip means it did not run: fetch the base and rerun, never record it as a pass.
+
+| id | requirement | measured | verdict |
+|---|---|---|---|
+| TEST-QUALITY | `qd.scan_file` findings on added tests: N (must be 0); merge_base test: passed / failed / skipped (only passed counts) | | |
