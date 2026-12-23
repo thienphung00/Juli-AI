@@ -26,7 +26,9 @@ Routes: `api/routes/demo_shopee_analytics.py` (seller scope, `/v1/demo/shopee/*`
 Repositories: `repositories/shopee_analytics.py`.
 
 Beyond the screens' numbers: `matrix` rows carry numbers 1 and 2 against the previous period and
-the Thẻ sản phẩm children (only when `item_traffic_sources` day rows exist); the product page
+the Thẻ sản phẩm children (only when `item_traffic_sources` day rows exist), and the matrix has an
+`unassigned` row of its own ("Chưa gán sản phẩm" = shop GMV − Σ product GMV, absent when 0;
+never inside `products`), so products + unassigned = the shop GMV (ETL-G1 gap 5); the product page
 carries `header.versions` (snapshot changes), `daily` (GMV / orders / views / clicks by day),
 `ads.campaigns` and `freshness`; the overview carries `freshness` (newest stored day per dataset).
 `critical` adds a product-level Lượt xem (search) item against the shop median when the per-source
