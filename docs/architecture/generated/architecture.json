@@ -869,9 +869,7 @@
  ],
  "checks": {
   "backend_files_in_two_modules": [],
-  "backend_files_without_module": [
-   "backend/src/juli_backend/api/routes/ops_competitor_pins.py"
-  ],
+  "backend_files_without_module": [],
   "dynamic_deletes": [
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
@@ -1095,10 +1093,7 @@
    "PUT /v1/ops/shops/{shop_id}/openai-cap",
    "PUT /v1/ops/shops/{shop_id}/shopee/keywords/seeds/{seed_id}"
   ],
-  "routes_without_module": [
-   "GET /v1/ops/shops/{shop_id}/competitor-pins",
-   "PUT /v1/ops/shops/{shop_id}/competitor-pins"
-  ],
+  "routes_without_module": [],
   "tables_with_multiple_writers": {
    "action_cards": [
     "backend/src/juli_backend/services/action_cards/emission_budget.py",
@@ -1595,6 +1590,14 @@
     "imported": "backend/src/juli_backend/api/routes/juli_agent.py",
     "imported_level": "L4",
     "imported_module": "chat",
+    "importer": "backend/src/juli_backend/api/app.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/api/routes/ops_competitor_pins.py",
+    "imported_level": "L4",
+    "imported_module": "market",
     "importer": "backend/src/juli_backend/api/app.py",
     "importer_level": "X",
     "importer_module": "core"
@@ -14384,7 +14387,7 @@
   ],
   [
    "backend/src/juli_backend/api/routes/ops_competitor_pins.py",
-   null
+   "market"
   ],
   [
    "backend/src/juli_backend/api/routes/ops_contract_shops.py",
@@ -25100,7 +25103,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 58,
+   "files": 59,
    "layer": "feature",
    "level": "L4",
    "module": "market",
@@ -40045,7 +40048,7 @@
    "file": "ops_competitor_pins",
    "fn": "ops_competitor_pins",
    "method": "GET",
-   "module": null,
+   "module": "market",
    "path": "/v1/ops/shops/{shop_id}/competitor-pins",
    "platform": "shared",
    "services": [
@@ -40079,7 +40082,7 @@
    "file": "ops_competitor_pins",
    "fn": "ops_set_competitor_pin",
    "method": "PUT",
-   "module": null,
+   "module": "market",
    "path": "/v1/ops/shops/{shop_id}/competitor-pins",
    "platform": "shared",
    "services": [
