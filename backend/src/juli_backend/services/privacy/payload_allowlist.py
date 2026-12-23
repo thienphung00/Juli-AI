@@ -536,7 +536,51 @@ SHOPEE_API_SPECS: dict[str, Spec] = {
     ),
 }
 
+# -- Raw market uploads (ETL-I1, D493, D600, migration 161) -----------------------------------
+# What ``market_upload_raw.rows`` keeps, per upload kind, stored as ``{"rows": [...]}``. Public
+# market data the owner collects in their own browser: the market-tool CSV's listing title, the
+# seller's shop cell (shop name, shop-type suffix), link, ids and the site's numbers
+# (``features/market/services/market_tool/csv_export.py``); the keyword collection's own format
+# (``features/market/services/keywords/collection.py``). No buyer field exists in either.
+MARKET_TOOL_CSV = "market.market_tool_csv"
+MARKET_KEYWORD_COLLECTION = "market.keyword_collection"
+
+_MARKET_TOOL_ROW: Spec = {
+    "title": True,
+    "shop": True,
+    "link": True,
+    "platform_shop_id": True,
+    "platform_item_id": True,
+    "price": True,
+    "sold_30d": True,
+    "revenue_30d": True,
+    "rating": True,
+    "days_tracked": True,
+    "commission_pct": True,
+    "sales_rhythm": True,
+    "price_change_pct": True,
+}
+
+_KEYWORD_RECORD: Spec = {
+    "source": True,
+    "collected_on": True,
+    "seed": True,
+    "status": True,
+    "total_volume": True,
+    "rows": {
+        "keyword": True,
+        "volume": True,
+        "cpc_min": True,
+        "cpc_max": True,
+        "difficulty": True,
+        "competition": True,
+        "opportunity": True,
+    },
+}
+
 _STATIC_SPECS: dict[tuple[str, str], Spec] = {
+    (SHOPEE, MARKET_TOOL_CSV): {"rows": _MARKET_TOOL_ROW},
+    (SHOPEE, MARKET_KEYWORD_COLLECTION): {"rows": _KEYWORD_RECORD},
     **{(SHOPEE, endpoint): spec for endpoint, spec in SHOPEE_API_SPECS.items()},
     (TIKTOK, ORDERS_RAW): TIKTOK_ORDER_SPEC,
     (TIKTOK, RETURNS_RAW): TIKTOK_RETURN_SPEC,
