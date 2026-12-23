@@ -70,6 +70,7 @@ click==8.5.0
     #   click-didyoumean
     #   click-plugins
     #   click-repl
+    #   import-linter
     #   uvicorn
 click-didyoumean==0.3.1
     # via celery
@@ -210,7 +211,9 @@ requests==2.34.2
 responses==0.26.3
     # via juli-backend (pyproject.toml)
 rich==15.0.0
-    # via bandit
+    # via
+    #   bandit
+    #   import-linter
 ruff==0.16.8
     # via juli-backend (pyproject.toml)
 scikit-learn==1.9.0
@@ -238,6 +241,7 @@ typing-extensions==4.16.0
     #   alembic
     #   anyio
     #   fastapi
+    #   import-linter
     #   mypy
     #   pydantic
     #   pydantic-core
