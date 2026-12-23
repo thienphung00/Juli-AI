@@ -620,8 +620,11 @@ async def _shopee_digest() -> str:
 # private `kept` carry event (its product and period); nothing else moved. Re-pinned after the
 # b10-a2-metrics merge: the parser prompt's registry lists its 17 Flash Sale product / voucher /
 # D10 ratio ids; no event, stop, cost or Jev call moved. Re-pinned on ETL-G1 gap 21: the parser
-# prompt's registry lists the 3 channel_profit_before_discount_* ids; nothing else moved.
-SHOPEE_GOLDEN = "edaa960c69d5ec05d943a2bc6799b3f78a6a6d488b939d23170816e8e26527bf"
+# prompt's registry lists the 3 channel_profit_before_discount_* ids; nothing else moved. Re-pinned
+# after the rebase on t2 (batch-1222-w4-r3): the prompt's two t2 (Q233) labels (clicks "Lượt nhấp",
+# flash_sale_product_units "Số lượng bán ...") and the 3 ids above; no event, stop, cost or Jev
+# call moved.
+SHOPEE_GOLDEN = "0935ea95539cd74ff73028804ef0130055e71aca82dc88fb2491c294914b450e"
 
 
 async def test_shopee_chat_is_byte_identical_events_and_prompts(

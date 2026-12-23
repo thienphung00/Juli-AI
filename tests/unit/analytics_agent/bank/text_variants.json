@@ -656,11 +656,11 @@
    "shorthand": "lượt xem"
   },
   "clicks": {
-   "accent": "lượt click",
-   "no_accent": "luot click",
-   "typo": "lượtt clickk",
+   "accent": "lượt nhấp",
+   "no_accent": "luot nhap",
+   "typo": "lượtt nhấpp",
    "english_mix": "lượt clicks",
-   "shorthand": "lượt click"
+   "shorthand": "lượt nhấp"
   },
   "ctr": {
    "accent": "ctr",
@@ -1013,11 +1013,11 @@
    "shorthand": "đh sp flash sale"
   },
   "flash_sale_product_units": {
-   "accent": "sản phẩm bán sản phẩm flash sale",
-   "no_accent": "san pham ban san pham flash sale",
-   "typo": "sản phẩmm bán sản phẩmm flashh salee",
-   "english_mix": "sản phẩm bán flash sale product units",
-   "shorthand": "sp bán sp flash sale"
+   "accent": "số lượng bán sản phẩm flash sale",
+   "no_accent": "so luong ban san pham flash sale",
+   "typo": "số lượngg bán sản phẩmm flashh salee",
+   "english_mix": "số lượng bán flash sale product units",
+   "shorthand": "số lượng bán sp flash sale"
   },
   "flash_sale_product_impressions": {
    "accent": "lượt xem sản phẩm flash sale",

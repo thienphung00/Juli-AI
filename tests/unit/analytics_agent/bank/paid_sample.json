@@ -962,7 +962,7 @@
    "id": "paid.data.30d.shop.clicks.comparison.typo",
    "combo_id": "data.30d.shop.clicks.comparison",
    "text_kind": "typo",
-   "question": "lượtt clickk cả shopp 30 ngàyy qua so với kỳ trướcc thế nào?",
+   "question": "lượtt nhấpp cả shopp 30 ngàyy qua so với kỳ trướcc thế nào?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1820,7 +1820,7 @@
    "id": "paid.data.30d.channel_organic.flash_sale_product_units.breakdown.english_mix",
    "combo_id": "data.30d.channel_organic.flash_sale_product_units.breakdown",
    "text_kind": "english_mix",
-   "question": "sản phẩm bán flash sale product units tự organic 30 last 30 days theo by channel?",
+   "question": "số lượng bán flash sale product units tự organic 30 last 30 days theo by channel?",
    "expect": {
     "stop": [
      "not_applicable"
