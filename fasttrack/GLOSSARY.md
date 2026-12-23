@@ -209,3 +209,18 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | **Route label** | the text on a card in Đề xuất and Kế hoạch, and on a Chat draft, that says before approval whether Juli writes the card through the API or the Connector fills it for the seller. The route is chosen per card; a shop with no connection keeps the Connector (D523 Q2). | the card kind; the source rank |
 | **Payload allowlist** | `services/privacy/payload_allowlist.py`: one entry per endpoint, fails closed on an unknown endpoint. No buyer field (name, username, phone, email, address, note, tracking, buyer message) passes, masked or not. | the Connector's own allowlist |
 | **Masked buyer details** | buyer name, phone, email and address as Shopee returns them without the PII declaration. Juli never requests them unmasked (the Go Live PII declaration stays OFF) and drops them. | stored buyer data |
+
+## Market Search (spec G-1217-etl-two-platform v7 §3 and §11.1 ETL-I2; D494, D495, D600)
+The first four rows are v7 §3 verbatim (owner 2026-12-17). Shop type, competitor and pin / removal come from the v7 ETL-I2 row with D494 / D495. The two rows marked "(proposed, owner to check)" have no grilled definition yet (D600).
+
+| Term | Means | Not |
+|---|---|---|
+| **Duplicate product (Market Search)** | the same branded product sold by several shops, namely the brand's own store and its licensed distributors, on Shopee or TikTok. Market Search counts it once, as one product group with several sellers. | |
+| **Market Search** | a background job in Juli that reads keywords, categories and prices from ShopeeAnalytics and from competitors. | |
+| **Traffic** | Organic / TTLK / Ads. | |
+| **Funnel** | Shop tab, Product tab, Live and Video. | |
+| **Shop type** | a competitor listing's seller kind: official brand store / Mall, licensed distributor, or other, read from the listing's badges (ETL-I2). Market Search keeps every seller of a product group with its shop type (D495). | |
+| **Competitor** | the top N per main keyword and category from Shopee search page 1, read by the Connector in the seller's browser, counted as distinct products (a duplicate product once), plus the seller's pins and minus the seller's removals (ETL-I2, D494, D495). | |
+| **Pin / removal** | the seller's own edit of the competitor list: a pin adds a competitor and always stays; a removal takes one out (D494). Set through Ops in W4 as an interim step; seller pins come later (D599). | |
+| **Market-tool CSV** (proposed, owner to check) | the CSV the ShopeeAnalytics market tool exports ("Nghiên cứu thị trường" → "Xuất CSV"), the only ShopeeAnalytics tool with an export. The owner exports it in their own browser and uploads it through Ops; it lands raw with its source and collected date, and a blank cell is stored as missing, never 0 (ETL-I1). | the keyword lookups (no export) |
+| **Main keyword** (proposed, owner to check) | one of the few keywords that best describe what a seller's products are searched by; the Connector reads Shopee search page 1 for each of them and each main category to find competitors (ETL-I2, D494). | every keyword in a product title |
