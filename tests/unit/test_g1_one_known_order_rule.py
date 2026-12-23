@@ -16,10 +16,10 @@ from typing import Any
 
 import pytest
 
+from juli_backend.core.windows import Window
 from juli_backend.models.platform_data import PlatformItem
 from juli_backend.models.run_changes import ShopRule
 from juli_backend.services.shopee_analytics import channel_split, loaders, queries, service, shared
-from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit import shop_profit as sp
 from tests.support.builders import make_shop, make_user
 from tests.support.shopee_analytics import CUR_END, CUR_START, NOW, _daily, _line, _src
@@ -27,7 +27,7 @@ from tests.support.shopee_analytics import CUR_END, CUR_START, NOW, _daily, _lin
 pytestmark = pytest.mark.timeout(180)
 
 
-async def _shop(session: Any, unknown_deal: int = 40_000) -> Any:
+async def _shop(session: Any, unknown_deal: int = 40_000, bundle: int = 0) -> Any:
     """Lines on every day of the window (no Seller Centre totals: the lines are the GMV) and ads
     read on every day; G1 has a giá vốn. Order 50 holds a known G1 line and an affiliate line
     with no commission (unknown): the whole order is out of the profit, though one line is
@@ -58,7 +58,7 @@ async def _shop(session: Any, unknown_deal: int = 40_000) -> Any:
     )
     for k in range(7):
         day = CUR_START + timedelta(days=k)
-        session.add(_line(shop.id, k + 1, day, "G1", deal=90_000))
+        session.add(_line(shop.id, k + 1, day, "G1", deal=90_000, bundle=bundle))
         session.add(  # the ads are read (a known 5,000 a day): the gate looks at the share only
             _daily(
                 shop.id,

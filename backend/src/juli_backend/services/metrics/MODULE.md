@@ -30,6 +30,7 @@ package; its allowlist is empty (`ALLOWED_RATIOS = ()`). Read a metric through t
 | `allocation` | `channel_partition` (§6), `shop_lines` (§7 "Cả shop" lines) |
 | `copy_vi` | D580/D604: `COPY_VI` -- the owner-approved Vietnamese copy per metric id (`short_vi`, `aliases_vi`, `formula_text`); `registry._with_copy` applies it when `METRICS` is built and raises on a missing or unknown id |
 | `entities` | ETL-R3: `ENTITIES` -- one row per (business, platform, level, id field) a metric can be read at; `entity(platform, level)`. `tests/unit/test_r3_metric_guards.py` fails when a metric's `levels` or `sources` do not resolve to a row |
+| `discounts` | ETL-G1 gap 21 (D609): `DISCOUNT_TYPES`, the dimension of `channel_profit_before_discount_<ch>`; `discount_amounts` gives each type's amount from components a view already holds (combo = `offer_combo`; shop / product / smart voucher `None` with a reason code: the stored data cannot tell them apart, never 0) |
 | `window_sum` | R3 (D468b): `sum_days` -- a window's components are the sum of its gold day rows (missing is not zero; days without order data are out; profit unknown without a known-cost order), `window_value` -- a rate of the window from the summed components, `METRIC_WINDOW_DAYS` (7/30/90, named apart from the Connector read windows), `days_with_data` |
 
 Generated TS contract: the web app's generated metrics registry, written by

@@ -1069,6 +1069,20 @@ def _build() -> dict[str, MetricDef]:
             levels=CHANNEL,
             basis=Basis.estimated,
         )
+        # ETL-G1 gap 21 (Q219, D609): the channel's profit before one discount type (the
+        # dimension, ``metrics.discounts``): + that discount's amount x the channel's GMV share
+        b.add(
+            f"channel_profit_before_discount_{ch}",
+            f"Lợi nhuận {label_of[ch]} trước ưu đãi",
+            V,
+            D,
+            s(f"channel_profit_{ch}", mul("discount_amount", div(gmv_id, "gmv"))),
+            summable=False,
+            levels=CHANNEL,
+            basis=Basis.estimated,
+            note="discount type = a dimension (metrics.discounts.DISCOUNT_TYPES); the after "
+            "figure is channel_profit_<ch>; an unknown amount is None, never 0",
+        )
         b.add(
             f"channel_cost_pct_{ch}",
             f"Chi phí {label_of[ch]} (%)",

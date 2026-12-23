@@ -111,6 +111,34 @@ COPY_VI: Mapping[str, MetricCopy] = MappingProxyType(
             ("lợi nhuận tiếp thị liên kết", "lãi affiliate"),
             "Doanh thu thực Tiếp thị liên kết × tỷ lệ đóng góp − hoa hồng tiếp thị liên kết",
         ),
+        # ETL-G1 gap 21: drafted in the t3 addendum, owner approval pending (D580)
+        "channel_profit_before_discount_ads": MetricCopy(
+            "LN QC trước ƯĐ",
+            (
+                "lợi nhuận quảng cáo trước ưu đãi",
+                "lãi từ quảng cáo nếu không giảm giá",
+                "lợi nhuận quảng cáo trước combo",
+            ),
+            "Lợi nhuận Quảng cáo + số tiền ưu đãi × tỷ trọng GMV Quảng cáo",
+        ),
+        "channel_profit_before_discount_affiliate": MetricCopy(
+            "LN TTLK trước ƯĐ",
+            (
+                "lợi nhuận tiếp thị liên kết trước ưu đãi",
+                "lãi affiliate nếu không giảm giá",
+                "lợi nhuận TTLK trước combo",
+            ),
+            "Lợi nhuận Tiếp thị liên kết + số tiền ưu đãi × tỷ trọng GMV Tiếp thị liên kết",
+        ),
+        "channel_profit_before_discount_organic": MetricCopy(
+            "LN Organic trước ƯĐ",
+            (
+                "lợi nhuận organic trước ưu đãi",
+                "lãi tự nhiên nếu không giảm giá",
+                "lợi nhuận organic trước combo",
+            ),
+            "Lợi nhuận Organic + số tiền ưu đãi × tỷ trọng GMV Organic",
+        ),
         "channel_profit_organic": MetricCopy(
             "LN Organic",
             ("lợi nhuận organic", "lãi tự nhiên"),
