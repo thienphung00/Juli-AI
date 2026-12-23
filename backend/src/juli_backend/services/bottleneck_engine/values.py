@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import statistics
 from decimal import Decimal
+from typing import Any
 
 from juli_backend.services.metrics.window_sum import window_value
 
@@ -26,7 +27,7 @@ _ALL_FIELDS = (*_COMPONENT_FIELDS, "offers_cost", "contribution", "profit")
 
 def add(sums: tuple[PeriodSums, ...] | list[PeriodSums]) -> PeriodSums:
     """Window sums add field by field; a field unknown in any window is unknown in the total."""
-    out: dict[str, Decimal | None] = {}
+    out: dict[str, Any] = {}
     for name in _ALL_FIELDS:
         vals = [getattr(s, name) for s in sums]
         out[name] = None if not vals or any(v is None for v in vals) else sum(vals, Decimal(0))

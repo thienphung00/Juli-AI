@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from .floors import FUNNEL, Floor, floor_of, window_metric
-from .inputs import CardKey, EngineInput, ItemSeries, PeriodSums, Signal, Skipped
+from .floors import FUNNEL, Floor, baseline_value, floor_of, window_metric
+from .inputs import CardKey, EngineInput, ItemSeries, Level, PeriodSums, Signal, Skipped
 from .values import add, count_noise, metric
 
 _COUNT_FIELD = {"views": "views", "ctr": "views", "ctor": "clicks", "aov": "orders"}
@@ -18,6 +18,27 @@ def delta_gmv(gmv: float, current: float, reference: float) -> float | None:
     if current <= 0:
         return None
     return gmv * (reference / current - 1)
+
+
+def delta_to_reference(
+    series: ItemSeries, name: str, current: float, reference: float
+) -> float | None:
+    """ΔGMV of moving one metric to ``reference``. A known 0 is real (unknown ≠ 0 both ways):
+    at 0 the identity gives the GMV from the item's own baseline ratios; ``None`` if it can't."""
+    gmv = series.window.gmv
+    if gmv is None:
+        return None
+    if current > 0:
+        return delta_gmv(float(gmv), current, reference)
+    aov = baseline_value(series.baseline_windows, "aov")
+    if aov is None:
+        return None
+    if name == "ctor" and series.window.clicks is not None:
+        return float(series.window.clicks) * reference * aov
+    if name == "ctr" and series.window.views is not None:
+        ctor = baseline_value(series.baseline_windows, "ctor")
+        return None if ctor is None else float(series.window.views) * reference * ctor * aov
+    return None
 
 
 def _gate(series: ItemSeries, name: str, inp: EngineInput) -> str | None:
@@ -85,7 +106,7 @@ def _blend(
 
 def _signal(
     inp: EngineInput,
-    level: str,
+    level: Level,
     series: ItemSeries,
     name: str,
     path: str,
@@ -95,9 +116,10 @@ def _signal(
     period_gmv: float,
     notes: tuple[str, ...] = (),
 ) -> Signal:
-    cur = window_metric(series.window, FUNNEL[name][0]) or 0.0
+    cur = window_metric(series.window, FUNNEL[name][0])
+    assert cur is not None  # callers judge only a known current value
     return Signal(
-        key=CardKey(level, series.item_id, name),  # type: ignore[arg-type]
+        key=CardKey(level, series.item_id, name),
         path=path,
         kind="funnel",
         current=cur,
@@ -122,7 +144,6 @@ def product_signals(
     skipped: list[Skipped] = []
     if gmv is None:
         return [], [Skipped(CardKey("product", series.item_id, n), "unknown_input") for n in FUNNEL]
-    cur_gmv = float(gmv)
     critical: list[Signal] = []
     a_cands: list[Signal] = []
     b_ctx: list[tuple[str, float, Floor | None]] = []
@@ -145,18 +166,20 @@ def product_signals(
             else:
                 skipped.append(Skipped(key, "insufficient_history"))
             continue
-        d = delta_gmv(cur_gmv, cur, fl.baseline)
-        if cur < fl.bound:
+        d = delta_to_reference(series, name, cur, fl.baseline)
+        if d is None and cur < fl.baseline:
+            skipped.append(Skipped(key, "not_evaluable"))
+        elif d is not None and cur < fl.bound:
             if _is_material(d, period_gmv, inp):
                 critical.append(
                     _signal(
                         inp, "product", series, name, "critical", fl.baseline, fl, d, period_gmv
                     )
-                )  # type: ignore[arg-type]
-        elif cur < fl.baseline and _is_material(d, period_gmv, inp):
+                )
+        elif d is not None and cur < fl.baseline and _is_material(d, period_gmv, inp):
             a_cands.append(
                 _signal(inp, "product", series, name, "a", fl.baseline, fl, d, period_gmv)
-            )  # type: ignore[arg-type]
+            )
         if name in _RATIO_METRICS:
             b_ctx.append((name, cur, fl))
     if critical:
@@ -166,23 +189,29 @@ def product_signals(
     b_cands: list[Signal] = []
     for name, cur, fl in b_ctx:
         ref = _peer_ratio(inp, name)
-        if ref is None or cur >= ref:
+        if ref is None:
+            skipped.append(Skipped(CardKey("product", series.item_id, name), "no_reference"))
+            continue
+        if cur >= ref:
             continue
         notes: tuple[str, ...] = ()
         path = "b"
         if fl is None:  # thin: the credibility blend, only outside the noise band
             blend = _blend(inp, series, name, ref)
             if blend is None:
+                skipped.append(Skipped(CardKey("product", series.item_id, name), "not_evaluable"))
                 continue
             ref, n = blend
             if cur >= ref - params.z * count_noise(ref, n):
                 continue
             path, notes = "thin_b", ("uses_blend",)
-        d = delta_gmv(cur_gmv, cur, ref)
-        if _is_material(d, period_gmv, inp):
+        d = delta_to_reference(series, name, cur, ref)
+        if d is None:
+            skipped.append(Skipped(CardKey("product", series.item_id, name), "not_evaluable"))
+        elif _is_material(d, period_gmv, inp):
             b_cands.append(
                 _signal(inp, "product", series, name, path, ref, fl, d, period_gmv, notes)
-            )  # type: ignore[arg-type]
+            )
     return ([max(b_cands, key=lambda s: s.rank_value)] if b_cands else []), skipped
 
 
@@ -212,8 +241,13 @@ def shop_signals(
         if fl is None:
             skipped.append(Skipped(key, "insufficient_history"))
             continue
-        d = delta_gmv(float(shop.window.gmv), cur, fl.baseline)
-        if cur >= fl.bound or not _is_material(d, period_gmv, inp):
+        d = delta_to_reference(shop, name, cur, fl.baseline)
+        if cur >= fl.bound:
+            continue
+        if d is None:
+            skipped.append(Skipped(key, "not_evaluable"))
+            continue
+        if not _is_material(d, period_gmv, inp):
             continue
         explained = sum(s.delta_gmv or 0.0 for s in product_sigs if s.key.metric == name)
         share = explained / d if d else 0.0
@@ -243,7 +277,7 @@ def _lowest_ctr_product(
     """CTR has no shop-level strategy: the card goes to the lowest-CTR product (rule 3, note §9)."""
     params = inp.params
     taken = {s.key.item_id for s in product_sigs if s.key.metric == "ctr"}
-    best: tuple[float, ItemSeries] | None = None
+    best: tuple[float, ItemSeries, float] | None = None
     for p in inp.products:
         if p.item_id in taken or _gate(p, "ctr", inp):
             continue
@@ -252,16 +286,16 @@ def _lowest_ctr_product(
             continue
         if cur >= shop_ctr - params.z * count_noise(shop_ctr, float(p.window.views or 0)):
             continue
-        d = delta_gmv(float(p.window.gmv), cur, shop_ctr)
-        if not _is_material(d, period_gmv, inp):
+        d = delta_to_reference(p, "ctr", cur, shop_ctr)
+        if d is None or not _is_material(d, period_gmv, inp):
             continue
         if best is None or cur < best[0]:
-            best = (cur, p)
+            best = (cur, p, d)
     if best is None:
         return None
-    p = best[1]
-    d = delta_gmv(float(p.window.gmv), best[0], shop_ctr) or 0.0
-    return _signal(inp, "product", p, "ctr", "shop_redirect", shop_ctr, None, d, period_gmv)  # type: ignore[arg-type]
+    return _signal(
+        inp, "product", best[1], "ctr", "shop_redirect", shop_ctr, None, best[2], period_gmv
+    )
 
 
 __all__ = ["PeriodSums", "delta_gmv", "product_signals", "shop_signals"]

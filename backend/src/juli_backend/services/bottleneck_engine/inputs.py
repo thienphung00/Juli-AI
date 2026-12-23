@@ -33,11 +33,21 @@ class PeriodSums:
     net_revenue_known: Num = None
     contribution: Num = None  # before ads (registry ``contribution``)
     profit: Num = None
+    #: last day of this window; set it on baseline windows so an overlap with the current
+    #: window is caught (``baseline_overlaps_window``). ``None`` = not checked.
+    end_day: date | None = None
 
 
 @dataclass(frozen=True)
 class ItemSeries:
-    """One item (``item_id`` ``None`` = the shop row): its window and its baseline windows."""
+    """One item (``item_id`` ``None`` = the shop row): its window and its baseline windows.
+
+    Contract for the callers (B2 / B18): ``baseline_windows`` are rolling windows of the SAME
+    length as the engine window (7, 30 or 90 days), stepped by 7 days, newest last, together
+    covering 84 days for windows 7 and 30 and 180 days for 90, and ending before the current
+    window starts (no overlap). A window with an unknown field is passed as is (``None``): it
+    leaves the baseline and the spread of that metric and does not by itself make the item thin.
+    """
 
     item_id: str | None
     window: PeriodSums

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import ast
 import statistics
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -591,3 +591,214 @@ def test_ratios_are_computed_only_through_the_registry_in_values_py():
         if path.name == "values.py":
             continue
         assert "window_value" not in path.read_text(), path.name
+
+
+# ======================= fix round 1 (verify.md F1-F10, M1): through run_engine ===============
+def full_product(
+    item_id,
+    *,
+    orders=40,
+    ads_ratio=0.20,
+    contribution_rate=0.30,
+    nr=200_000,
+    nr_known=None,
+    base_end_days=None,
+) -> ItemSeries:
+    """A product with funnel, ads and margin figures; baseline CTOR 20 %, ads 20 %, margin 30 %."""
+    nr_known = nr if nr_known is None else nr_known
+    base = tuple(
+        PeriodSums(
+            views=D(1_000),
+            clicks=D(200),
+            orders=D(40),
+            gmv=D(40_000),
+            net_revenue=D(nr),
+            net_revenue_known=D(nr_known),
+            ads_spend=D(nr * r),
+            contribution=D(nr_known * m),
+        )
+        for r, m in ((0.19, 0.29), (0.21, 0.31)) * 6
+    )
+    win = PeriodSums(
+        views=D(1_000),
+        clicks=D(200),
+        orders=D(orders),
+        gmv=D(orders * 1_000),
+        net_revenue=D(nr),
+        net_revenue_known=D(nr_known),
+        ads_spend=D(nr * ads_ratio),
+        contribution=D(nr_known * contribution_rate),
+    )
+    return ItemSeries(item_id, win, base)
+
+
+def test_f1_rule_4_hides_a_funnel_strategy_that_worsens_a_cost_signal_on_the_same_product():
+    p = full_product("a", orders=20, ads_ratio=0.35)  # critical CTOR and an ads-ratio drift
+    res = run(FLAT_SHOP, [p])
+    ctor = next(s for s in res.signals if s.key.metric == "ctor")
+    assert any(s.key.metric == "ads_ratio" for s in res.signals)
+    hidden = {h.strategy.name: h.reason for h in ctor.hidden_strategies}
+    assert "Product discount" in hidden and "ads_ratio" in hidden["Product discount"]
+    assert "Product discount" not in {s.name for s in ctor.strategies}
+    assert "First line of the description" in {s.name for s in ctor.strategies}
+    ads = next(s for s in res.signals if s.key.metric == "ads_ratio")
+    assert any("ctor" in h.reason for h in ads.hidden_strategies) or ads.strategies
+
+
+def test_f3_a_product_cost_signal_carries_the_larger_of_margin_and_ads_ratio_delta_profit():
+    # ads 35 % vs 20 % of 200,000 = 30,000; margin 30 % -> 15 % of known 100,000 = 15,000
+    p = full_product("a", ads_ratio=0.35, contribution_rate=0.15, nr=200_000, nr_known=100_000)
+    res = run(FLAT_SHOP, [p])  # shop profit unknown: no conversion
+    margin = next(s for s in res.signals if s.key.metric == "margin")
+    ads = next(s for s in res.signals if s.key.metric == "ads_ratio")
+    assert margin.delta_profit == pytest.approx(15_000)  # F10: base is net_revenue_known
+    assert ads.delta_profit == pytest.approx(30_000)
+    assert margin.rank_value == pytest.approx(30_000) and ads.rank_value == pytest.approx(30_000)
+
+
+def test_f3_with_profit_known_both_enter_the_list_at_the_larger_delta_profit_over_profit_per_gmv():
+    p = full_product("a", ads_ratio=0.35, contribution_rate=0.15, nr=200_000, nr_known=100_000)
+    base = tuple(
+        PeriodSums(**{**w.__dict__, "gmv": D(1_000_000), "profit": D(150_000)})
+        for w in FLAT_SHOP.baseline_windows
+    )
+    res = run(ItemSeries(None, FLAT_SHOP.window, base), [p])
+    costs = [s for s in res.signals if s.kind == "cost"]
+    assert {s.key.metric for s in costs} == {"margin", "ads_ratio"}
+    assert all(s.rank_value == pytest.approx(30_000 / 0.15) for s in costs)
+
+
+def test_f3_without_shop_profit_cost_signals_follow_funnel_ordered_by_delta_profit():
+    big = full_product("big", ads_ratio=0.35)
+    small = full_product("small", ads_ratio=0.30)
+    f = prod("f", ps(1_000, 200, 20, 1_000), BASE_P)  # a funnel signal
+    res = run(FLAT_SHOP, [small, big, f])
+    kinds = [s.kind for s in res.signals]
+    assert kinds == sorted(kinds, key=lambda k: k == "cost")  # funnel first
+    cost_items = [s.key.item_id for s in res.signals if s.kind == "cost"]
+    assert cost_items == ["big", "small"]
+
+
+def test_f4_cost_signals_carry_no_invented_delta_gmv_so_ties_keep_the_delta_profit_order():
+    a = full_product("a", ads_ratio=0.35)  # 30,000
+    b = full_product("b", ads_ratio=0.345)  # 29,000: within 10 %
+    res = run(FLAT_SHOP, [b, a])
+    cost = [s for s in res.signals if s.kind == "cost"]
+    assert all(s.delta_gmv is None for s in cost)
+    assert [s.key.item_id for s in cost] == ["a", "b"]
+
+
+def test_f5_ctr_redirect_goes_to_the_lowest_ctr_product():
+    shop = item(
+        None, ps(100_000, 8_500, 850, 10_000), baseline(100_000, 20_000, 2_000, 10_000, wobble=0.02)
+    )
+    p2 = prod("p2", ps(5_000, 250, 20, 10_000), baseline(5_000, 250, 50, 10_000))  # CTR 5 %
+    p4 = prod("p4", ps(5_000, 150, 20, 10_000), baseline(5_000, 150, 30, 10_000))  # CTR 3 %
+    res = run(shop, [p2, p4])
+    ctr = [(s.key.item_id, s.path) for s in res.signals if s.key.metric == "ctr"]
+    assert ctr == [("p4", "shop_redirect")]
+
+
+def test_f5_ctr_redirect_ignores_a_product_inside_the_shop_ctr_noise_band():
+    shop = item(
+        None, ps(100_000, 8_500, 850, 10_000), baseline(100_000, 20_000, 2_000, 10_000, wobble=0.02)
+    )
+    near = prod(
+        "near", ps(5_000, 415, 20, 10_000), baseline(5_000, 415, 83, 10_000)
+    )  # 8.3 % vs 8.5 %
+    res = run(shop, [near])
+    assert not [s for s in res.signals if s.key.metric == "ctr"]
+
+
+def thin_shop_products():
+    return [
+        prod(f"s{i}", ps(10_000, 2_000, 400, 100_000), baseline(10_000, 2_000, 400, 100_000))
+        for i in range(3)
+    ]
+
+
+def test_f5_thin_product_below_the_peer_but_inside_the_noise_band_gets_no_card():
+    inside = prod("in", ps(2_000, 400, 74, 100_000), baseline(2_000, 400, 74, 100_000, n=3))
+    far = prod("far", ps(2_000, 400, 20, 100_000), baseline(2_000, 400, 20, 100_000, n=3))
+    res = run(FLAT_SHOP, thin_shop_products() + [inside, far])
+    got = {s.key.item_id: s.path for s in res.signals if s.key.metric == "ctor"}
+    assert got.get("far") == "thin_b" and "in" not in got
+
+
+def test_f5_a_small_drop_inside_the_floor_is_not_an_a_signal_below_one_percent():
+    # CTOR 19.8 % vs 20 %: worth about 1 % of 40,000, far under 1 % of the shop's GMV
+    p = prod("a", ps(1_000, 200, 39.6, 1_000), BASE_P)
+    res = run(FLAT_SHOP, [p])
+    assert not res.signals
+
+
+def test_f5_shop_card_boundary_exactly_half_explained_shows_no_shop_card():
+    shop = item(None, ps(100_000, 20_000, 1_000, 10_000), baseline(100_000, 20_000, 2_000, 10_000))
+    a = prod("a", ps(50_000, 10_000, 500, 10_000), baseline(50_000, 10_000, 1_000, 10_000))
+    res = run(shop, [a])
+    assert {s.key.level for s in res.signals} == {"product"}
+    assert next(s for s in res.signals).delta_gmv == pytest.approx(5_000_000)
+
+
+def test_f5_ads_materiality_a_cost_drift_under_one_percent_of_gmv_gives_no_signal():
+    res = run(ads_shop(500, spend=108))  # (10.8 % - 10 %) x 1,000 = 8 < 10
+    assert not [s for s in res.signals if s.key.metric == "ads_ratio"]
+
+
+def test_f5_break_even_uses_the_baseline_margin_not_the_window_margin():
+    shop = ads_shop(300)
+    w = PeriodSums(**{**shop.window.__dict__, "contribution": D(400)})  # window margin 40 %
+    res = run(ItemSeries(None, w, shop.baseline_windows))
+    sig = next(s for s in res.signals if s.key.metric == "ads_roas")
+    assert sig.reference == pytest.approx(4)  # baseline margin 25 %
+
+
+def test_f6_one_unknown_baseline_window_does_not_make_a_product_thin():
+    base = list(BASE_P)
+    base[3] = ps(1_000, None, None, None)
+    p = prod("a", ps(1_000, 200, 20, 1_000), tuple(base))
+    res = run(FLAT_SHOP, [p])
+    assert {(s.key.metric, s.path) for s in res.signals} == {("ctor", "critical")}
+
+
+def test_f7_every_product_card_on_the_metric_counts_as_explained_note_9():
+    # note §9: explained = the sum of ΔGMV of the product cards on the same metric, (b) included
+    shop = shop_critical_ctor()  # shop dGMV 10,000,000
+    a = prod("a", ps(50_000, 10_000, 500, 12_000), baseline(50_000, 10_000, 500, 12_000))
+    b = prod("b", ps(50_000, 10_000, 1_500, 10_000), baseline(50_000, 10_000, 1_500, 10_000))
+    res = run(shop, [a, b])
+    card = next(s for s in res.signals if s.key.item_id == "a" and s.key.metric == "ctor")
+    assert card.path == "b" and card.delta_gmv == pytest.approx(6_000_000)
+    assert not [s for s in res.signals if s.key.level == "shop"]
+
+
+def test_f8_ctor_falling_to_zero_is_a_critical_signal_not_a_silent_drop():
+    p = prod("a", ps(1_000, 200, 0, 1_000), BASE_P)  # 200 clicks, 0 orders
+    res = run(FLAT_SHOP, [p])
+    sig = next(s for s in res.signals if s.key.metric == "ctor")
+    assert sig.path == "critical" and sig.current == 0
+    assert sig.delta_gmv == pytest.approx(200 * 0.2 * 1_000)
+
+
+def test_f8_a_metric_that_cannot_be_evaluated_is_skipped_with_a_reason():
+    p = prod("a", ps(1_000, 200, 0, 1_000), baseline(1_000, 200, 40, 1_000, n=3))  # thin, 0 orders
+    res = run(FLAT_SHOP, [p])
+    assert any(k.key.item_id == "a" and k.key.metric == "ctor" and k.reason for k in res.skipped)
+
+
+def test_f9_a_baseline_that_overlaps_the_window_is_skipped():
+    def dated(offset):
+        return tuple(
+            PeriodSums(**{**w.__dict__, "end_day": END - timedelta(days=offset + 7 * (11 - i))})
+            for i, w in enumerate(BASE_P)
+        )
+
+    ok = prod("ok", ps(1_000, 200, 20, 1_000), dated(7))  # last window ends 7 days before END
+    bad = prod(
+        "bad", ps(1_000, 200, 20, 1_000), dated(3)
+    )  # last window ends 3 days before: overlap
+    res = run(FLAT_SHOP, [ok, bad])
+    assert [s.key.item_id for s in res.signals] == ["ok"]
+    assert any(
+        k.key.item_id == "bad" and k.reason == "baseline_overlaps_window" for k in res.skipped
+    )

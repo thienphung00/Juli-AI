@@ -47,7 +47,8 @@ def baseline_value(windows: tuple[PeriodSums, ...], metric_id: str) -> float | N
     if metric_id == "views":
         views = [float(w.views) for w in windows if w.views is not None]
         return sum(views) / len(views) if views else None
-    return metric(add(windows), metric_id)
+    known = [w for w in windows if metric(w, metric_id) is not None]
+    return metric(add(known), metric_id) if known else None
 
 
 def floor_of(

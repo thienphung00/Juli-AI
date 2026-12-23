@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import timedelta
 
 from .chain import product_signals, shop_signals
 from .conflicts import attach_strategies
 from .cost import item_cost_signals, shop_ads_card
-from .inputs import EngineInput, EngineResult, Signal, Skipped
+from .inputs import CardKey, EngineInput, EngineResult, ItemSeries, Signal, Skipped
 from .values import add, profit_per_gmv
 
 
@@ -21,24 +22,39 @@ def _rank(signals: list[Signal], share: float, converted: bool) -> list[Signal]:
     ordered = sorted(signals, key=lambda s: -s.rank_value)
     if not converted:  # profit unknown: funnel first, then cost by Δprofit
         ordered = [s for s in ordered if s.kind == "funnel"] + [
-            s for s in sorted(signals, key=lambda s: -(s.delta_profit or 0)) if s.kind == "cost"
+            s for s in sorted(signals, key=lambda s: -s.rank_value) if s.kind == "cost"
         ]
     for i in range(len(ordered) - 1):
         a, b = ordered[i], ordered[i + 1]
-        if a.kind == b.kind == "cost" and (b.delta_profit or 0) >= (a.delta_profit or 0) * (
-            1 - share
-        ):
+        if a.kind == b.kind == "cost" and b.rank_value >= a.rank_value * (1 - share):
             if _tie_key(b) > _tie_key(a):
                 ordered[i], ordered[i + 1] = b, a
     return ordered
 
 
+def _overlaps(inp: EngineInput, series: ItemSeries) -> bool:
+    """A baseline window ending inside the current window (needs ``PeriodSums.end_day``)."""
+    start = inp.end_day - timedelta(days=inp.window_days - 1)
+    return any(w.end_day is not None and w.end_day >= start for w in series.baseline_windows)
+
+
 def run_engine(inp: EngineInput) -> EngineResult:
     skipped: list[Skipped] = []
+    if _overlaps(inp, inp.shop):
+        return EngineResult(
+            (), (Skipped(CardKey("shop", None, "baseline"), "baseline_overlaps_window"),)
+        )
+    kept = []
+    for p in inp.products:
+        if _overlaps(inp, p):
+            skipped.append(
+                Skipped(CardKey("product", p.item_id, "baseline"), "baseline_overlaps_window")
+            )
+        else:
+            kept.append(p)
+    inp = replace(inp, products=tuple(kept))
     period_gmv_raw = inp.shop.window.gmv
     if period_gmv_raw is None or period_gmv_raw <= 0:
-        from .inputs import CardKey  # noqa: PLC0415
-
         return EngineResult((), (Skipped(CardKey("shop", None, "gmv"), "unknown_input"),))
     period_gmv = float(period_gmv_raw)
     product_f: list[Signal] = []
@@ -55,11 +71,14 @@ def run_engine(inp: EngineInput) -> EngineResult:
     shop_c, csk = item_cost_signals(inp, inp.shop, "shop", period_gmv)
     skipped += csk
     shop_c = shop_ads_card(inp, shop_c, product_c)
-    funnel = attach_strategies(inp, product_f + shop_f)
-    cost = attach_strategies(inp, product_c + shop_c)
-    ppg = profit_per_gmv(add(inp.shop.baseline_windows)) if inp.shop.baseline_windows else None
+    # rule 4 sees every open signal of a product, funnel and cost together
+    every = attach_strategies(inp, product_f + shop_f + product_c + shop_c)
+    funnel = [s for s in every if s.kind == "funnel"]
+    cost = [s for s in every if s.kind == "cost"]
+    known = [w for w in inp.shop.baseline_windows if w.profit is not None and w.gmv is not None]
+    ppg = profit_per_gmv(add(known)) if known else None
     cost = [s for s in cost if (s.delta_profit or 0) > 0]
     if ppg is not None:
-        cost = [replace(s, rank_value=(s.delta_profit or 0) / ppg) for s in cost]
+        cost = [replace(s, rank_value=s.rank_value / ppg) for s in cost]
     ranked = _rank(funnel + cost, inp.params.similar_value_share, ppg is not None)
     return EngineResult(tuple(ranked), tuple(skipped))

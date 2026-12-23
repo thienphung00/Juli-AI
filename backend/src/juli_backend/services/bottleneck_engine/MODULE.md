@@ -22,6 +22,13 @@ registry (`services.metrics`) only.
 | `strategies` | `platform-matrix-v3.md` §3 as data: 26 rows, W / W* / R per platform, trade-off tags |
 | `engine` | `run_engine(EngineInput) -> EngineResult`: ONE list ranked by ΔGMV; a cost signal enters as Δprofit ÷ the shop's baseline profit per GMV (owner Q230) |
 
+## Input contract (B2 / B18 fill it)
+
+`ItemSeries.baseline_windows`: rolling windows of the window's length (7, 30 or 90 days),
+stepped by 7 days, newest last, covering 84 days for windows 7 and 30 and 180 days for 90, with no
+overlap with the current window (set `PeriodSums.end_day` on them and an overlap is skipped with
+`baseline_overlaps_window`). Fewer than 6 windows with the metric known: the item is thin for it.
+
 ## Rules
 
 - Unknown is not zero: a missing sum gives a `Skipped` row, never a signal or an error.

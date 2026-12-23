@@ -5,28 +5,23 @@ from __future__ import annotations
 from dataclasses import replace
 
 from . import profit
-from .floors import COST_RATIO, floor_of
-from .inputs import CardKey, EngineInput, ItemSeries, Signal, Skipped
-from .values import add, metric
-
-
-def _base(series: ItemSeries) -> object:
-    return add(series.baseline_windows) if series.baseline_windows else None
+from .floors import COST_RATIO, Floor, baseline_value, floor_of
+from .inputs import CardKey, EngineInput, ItemSeries, Level, Signal, Skipped
+from .values import metric, spread
 
 
 def item_cost_signals(
-    inp: EngineInput, series: ItemSeries, level: str, period_gmv: float
+    inp: EngineInput, series: ItemSeries, level: Level, period_gmv: float
 ) -> tuple[list[Signal], list[Skipped]]:
     out: list[Signal] = []
     skipped: list[Skipped] = []
     w = series.window
-    level_ = level
     item = series.item_id
 
     def key(m: str) -> CardKey:
-        return CardKey(level_, item, m)  # type: ignore[arg-type]
+        return CardKey(level, item, m)
 
-    def sig(m: str, path: str, cur: float, ref: float, fl, dp: float) -> Signal:
+    def sig(m: str, path: str, cur: float, ref: float, fl: Floor | None, dp: float) -> Signal:
         return Signal(
             key=key(m),
             path=path,
@@ -53,26 +48,23 @@ def item_cost_signals(
         dp = profit.cost_ratio_drift(cur, fl.baseline, float(w.net_revenue))
         if dp is not None and dp >= inp.params.materiality * period_gmv:
             out.append(sig("ads_ratio", "ads_drift", cur, fl.baseline, fl, dp))
-    # primary: direct ROAS under break-even (needs no history of its own beyond the margin)
-    base = _base(series)
+    # primary: direct ROAS under break-even, from the BASELINE margin (needs no history of its own)
     roas = metric(w, "roas_direct")
-    if base is None or roas is None or w.ads_spend is None:
+    be = baseline_value(series.baseline_windows, "roas_break_even")
+    margin = baseline_value(series.baseline_windows, "margin_contribution")
+    if roas is None or w.ads_spend is None or be is None or margin is None:
         skipped.append(Skipped(key("ads_roas"), "unknown_input"))
-    else:
-        be = metric(base, "roas_break_even")  # type: ignore[arg-type]
-        margin = metric(base, "margin_contribution")  # type: ignore[arg-type]
-        if be is None or margin is None:
-            skipped.append(Skipped(key("ads_roas"), "unknown_input"))
-        elif roas < be:
-            dp = profit.ads_under_break_even(float(w.ads_spend), roas, margin)
-            if dp is not None and dp >= inp.params.materiality * period_gmv:
-                out.append(sig("ads_roas", "ads_break_even", roas, be, None, dp))
+    elif roas < be:
+        dp = profit.ads_under_break_even(float(w.ads_spend), roas, margin)
+        if dp is not None and dp >= inp.params.materiality * period_gmv:
+            out.append(sig("ads_roas", "ads_break_even", roas, be, None, dp))
     # product margin drop under its own floor (Discount cost, product level)
     if level == "product":
         fm = _margin_floor(series, inp)
         curm = metric(w, "margin_contribution")
-        if curm is not None and fm is not None and curm < fm[1] and w.net_revenue is not None:
-            dp = profit.margin_drop(curm, fm[0], float(w.net_revenue))
+        if curm is not None and fm is not None and curm < fm[1] and w.net_revenue_known is not None:
+            # the registry margin is contribution ÷ net_revenue_known: its own denominator
+            dp = profit.margin_drop(curm, fm[0], float(w.net_revenue_known))
             if dp is not None and dp >= inp.params.materiality * period_gmv:
                 out.append(sig("margin", "cost_drift", curm, fm[0], None, dp))
         rank = profit.product_rank_value(
@@ -88,20 +80,14 @@ def item_cost_signals(
 
 
 def _margin_floor(series: ItemSeries, inp: EngineInput) -> tuple[float, float] | None:
-    from .floors import window_metric  # noqa: PLC0415
-    from .values import count_noise, spread  # noqa: PLC0415
-
+    """(baseline margin, its floor) from the product's own windows that state the margin."""
     vals = [
         v for w in series.baseline_windows if (v := metric(w, "margin_contribution")) is not None
     ]
-    if len(vals) < inp.params.min_windows:
+    base = baseline_value(series.baseline_windows, "margin_contribution")
+    if len(vals) < inp.params.min_windows or base is None:
         return None
-    base = metric(add(series.baseline_windows), "margin_contribution")
-    if base is None:
-        return None
-    sigma = spread(vals)
-    _ = (window_metric, count_noise)
-    return base, base - inp.params.z * sigma
+    return base, base - inp.params.z * spread(vals)
 
 
 def shop_ads_card(
