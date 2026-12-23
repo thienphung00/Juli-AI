@@ -25,18 +25,16 @@ inside those tests, not new files here.
 - Refused: a refused read is keyed on `code != 0` only, never on the shape of `result`.
 - `image` is a 32-char hash, not a URL. Prices are stored as read (micro-units).
 
-## Pending SCA-P0 page check (D585)
-Until the page check is recorded in the ledger, these lines hold the neutral defaults. Each
-line below names the answer that changes it; the post-check edit is mechanical.
+## SCA-P0 page check results (page check 2026-12-23, D585; ledger fact `sca_p0_page_check`)
 
-- PRICE-SCALE: pending page check (raw capture is in the 1e9-1e10 range).
-  - Changed by Q1a: replace with "x<scale> (confirmed <date>, ledger <fact id>)". No fixture value changes.
-- PRICE-RANGE: every competing row has `price_min == price_max == price` (6/6 captured rows).
-  - Changed by Q1b: if the page shows a range "₫a-₫b" with a != b, one row of
-    `competing_products_5.json` gets `price_min < price_max` (`price == price_min`), and this line says so.
-- SEARCH-CNT-PERIOD: unconfirmed (spec Q6); no period is stamped.
-  - Changed by Q2a/Q2b/Q2c: replace with the recorded period, or keep "unconfirmed".
-- SCORE-RELATION: no relation assumed between `score` and `search_cnt`; pending SCA-P0 page check.
-  - Changed by Q2c: if `score ~= 100 x search_cnt / max` is confirmed, regenerate
-    `top_keywords_3x30.json` with `score = round(100 x search_cnt / max(search_cnt), 2)` per
-    category (top item int 100) and replace this line.
+- PRICE-SCALE: x100000, confirmed by order of magnitude only (raw / 100000 = VND; card prices
+  were in the 1e4-1e5 ₫ range, raw capture in the 1e9-1e10 range). Source: page check 2026-12-23 (D585).
+  No fixture value changes; prices are stored as read and scaled once at display.
+- PRICE-RANGE: ranges with `price_min < price_max` occur on the page. Row 2 of
+  `competing_products_5.json` has `price_min < price_max` with `price == price_min` (as in every
+  captured row); the other rows keep `price_min == price_max == price`. Source: page check 2026-12-23 (D585).
+- SEARCH-CNT-PERIOD: unconfirmed (spec Q6 stays open); no period is stamped. The page labels its
+  index window "7 days ending yesterday", but no tooltip and no readable answer body ties
+  `search_cnt` to it. Source: page check 2026-12-23 (D585).
+- SCORE-RELATION: no relation assumed between `score` and `search_cnt` (the answer body was not
+  readable to check one). Values are independent descending numbers. Source: page check 2026-12-23 (D585).
