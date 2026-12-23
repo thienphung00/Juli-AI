@@ -67,9 +67,9 @@ describe("Settings tab wiring", () => {
     expect(screen.getByRole("tab", { name: "Cửa sổ phân tích" })).toBeInTheDocument();
   });
 
-  it("is not offered to a partner account (no showEngine)", () => {
-    render(<SettingsTabs active="rules" onChange={() => {}} />);
-    expect(screen.queryByRole("tab", { name: "Cửa sổ phân tích" })).not.toBeInTheDocument();
+  it("is offered to a partner account too (R19: the sample copies the seller app)", () => {
+    render(<SettingsTabs active="rules" onChange={() => {}} showEngine showShopData={false} />);
+    expect(screen.getByRole("tab", { name: "Cửa sổ phân tích" })).toBeInTheDocument();
   });
 
   it("opens from ?tab=cua-so-phan-tich", () => {

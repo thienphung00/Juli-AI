@@ -81,13 +81,16 @@ export function SettingsPageClient() {
     if (platform === null) return <p className="demo-kicker">Đang tải…</p>;
     const download = isLivePinReviewer(reviewer);
     const shopData = isSampleShopReviewer(reviewer);
-    const open = (download && tab === "privacy") || (shopData && isShopDataTab(tab));
+    const open = (download && (tab === "privacy" || tab === "engine")) || (shopData && isShopDataTab(tab));
     const shown: SettingsTab = open ? tab : "rules";
     const pick = (next: SettingsTab) => {
       setTab(next);
       writeSettingsTab(next);
     };
-    const reviewerTabs = download ? <SettingsTabs active={shown} onChange={pick} showShopData={shopData} /> : undefined;
+    const reviewerTabs = download ? <SettingsTabs active={shown} onChange={pick} showEngine showShopData={shopData} /> : undefined;
+    if (shown === "engine") {
+      return <EngineWindowSettings auth={{ token: auth.token, shopId: auth.shop.shopId }} shopName={auth.shop.shopName} tabs={reviewerTabs} />;
+    }
     if (isShopDataTab(shown)) {
       return (
         <ShopDataSettings
@@ -248,7 +251,7 @@ export function SettingsTabs({
   readonly showConnector?: boolean;
   /** false (a TikTok shop): no Thông số shop, Loại trừ or Đề xuất kế hoạch tab. */
   readonly showShopData?: boolean;
-  /** ETL-B7: the seller's own Cửa sổ phân tích tab, on both platforms (a partner account has no such tab). */
+  /** ETL-B7: the Cửa sổ phân tích tab, on both platforms and for a partner account too (R19). */
   readonly showEngine?: boolean;
 }) {
   const tab = (key: SettingsTab, label: string) => (

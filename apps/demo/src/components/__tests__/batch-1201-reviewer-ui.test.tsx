@@ -112,8 +112,8 @@ describe("U2 · Cài đặt → Quyền riêng tư for a partner account", () =>
   });
 
   it.each([
-    ["sample", SAMPLE, ["Quy tắc", "Thông số shop", "Loại trừ sản phẩm", "Đề xuất kế hoạch", "Quyền riêng tư"]],
-    ["sandbox", SANDBOX, ["Quy tắc", "Quyền riêng tư"]],
+    ["sample", SAMPLE, ["Quy tắc", "Thông số shop", "Loại trừ sản phẩm", "Đề xuất kế hoạch", "Cửa sổ phân tích", "Quyền riêng tư"]],
+    ["sandbox", SANDBOX, ["Quy tắc", "Cửa sổ phân tích", "Quyền riêng tư"]],
   ])("%s pin: the download block only, sent with the selected shop", async (_name, reviewer, tabs) => {
     mount(reviewer, <SettingsPageClient />);
     await userEvent.click(await screen.findByRole("tab", { name: "Quyền riêng tư" }));
