@@ -36,7 +36,7 @@ def gate(monkeypatch):
     set_ingest_rate_gate(None)
 
 
-def _post(version: str = "0.3.46", rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def _post(version: str = "0.3.47", rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     return {
         "source": "extension",
         "source_version": version,
@@ -133,18 +133,30 @@ async def test_hourly_rows_never_reach_the_ads_spend_reader(session):
     assert spend.total == Decimal(0)
 
 
-async def test_a_connector_before_0_3_46_is_refused_for_ads_hourly(session):
+async def test_a_connector_before_0_3_47_is_refused_for_ads_hourly(session):
+    # GAP-g2-ads-hourly-day-bucket: 0.3.46 replayed the page's agg_interval and could post a whole
+    # day as hour 00, so its ads_hourly posts are refused from 0.3.47's deploy on.
     shop = await _shop(session)
-    with pytest.raises(IngestRejected) as excinfo:
-        await _ingest(session, shop, _post("0.3.45"))
-    assert excinfo.type is IngestRejected
+    for version in ("0.3.45", "0.3.46"):
+        with pytest.raises(IngestRejected) as excinfo:
+            await _ingest(session, shop, _post(version))
+        assert excinfo.type is IngestRejected
+    assert await _rows(session, shop, "ads_hourly") == []
+
+
+async def test_a_0_3_47_connector_posts_ads_hourly(session):
+    shop = await _shop(session)
+    await _ingest(session, shop, _post("0.3.47"))
+    await session.commit()
+    segments = {r.segment for r in await _rows(session, shop, "ads_hourly")}
+    assert segments == {"ads_hour_00", "ads_hour_13"}
 
 
 def test_the_version_floor_and_reader_map_name_ads_hourly():
-    assert min_version.VERSION_0_3_46 == (0, 3, 46)
-    assert min_version.dataset_floor("ads_hourly") == (0, 3, 46)
-    assert not min_version.dataset_allowed("ads_hourly", "0.3.45")
-    assert min_version.dataset_allowed("ads_hourly", "0.3.46")
+    assert min_version.VERSION_0_3_47 == (0, 3, 47)
+    assert min_version.dataset_floor("ads_hourly") == (0, 3, 47)
+    assert not min_version.dataset_allowed("ads_hourly", "0.3.46")
+    assert min_version.dataset_allowed("ads_hourly", "0.3.47")
     assert "ads_hourly" in connector_readers.READER_DATASETS["ads"]
     assert "ads_hourly" in gateway.ADS_ONLY_DATASETS
     assert mapping.DATASETS[("shopee", "ads_hourly")].has_order_type is True

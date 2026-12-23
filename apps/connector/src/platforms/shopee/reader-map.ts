@@ -672,20 +672,40 @@ export function mapAdsDaily(responses: ReaderResponse[]): Mapped[] {
 // x100 000. The buckets of the day are summed per GMT+7 hour: one `ads_hourly` row per hour that has
 // a bucket, no extra request. A graph of another shape, refused or empty posts nothing: it never
 // stops the ads day (G-NOBLOCK).
+//
+// 0.3.47 (GAP-g2-ads-hourly-day-bucket): the reader asks for one-hour buckets (agg_interval 4), and a
+// day whose buckets are coarser than one hour posts nothing: a day is coarse when it has fewer than 2
+// in-day buckets, or the smallest step between consecutive in-day keys is above 3600 s (Shopee answers
+// every bucket of the range, so a 1-day or 3-hour answer is caught; a 900 s or 3600 s answer with gaps
+// is not). 0.3.46 replayed the page's own interval and could post a whole day as hour 00.
 
 const HOURLY_COUNTS = ["impression", "click", "broad_order", "direct_order", "product_impression", "product_click", "checkout", "atc"] as const;
 const HOURLY_MONEY = ["cost", "broad_gmv", "direct_gmv", "voucher_amount", "voucher_sales"] as const;
 const HOUR_S = 3_600;
 const DAY_S = 86_400;
 
-/** One day's graph answer -> {hour -> summed raw metrics}; empty when it is not the captured shape. */
+/** True when the day's bucket keys are at most one hour apart: at least 2 keys, smallest step <= 3600 s. */
+function finerThanAnHour(keys: number[]): boolean {
+  const sorted = [...new Set(keys)].sort((a, b) => a - b);
+  if (sorted.length < 2) return false;
+  let step = Infinity;
+  for (let i = 1; i < sorted.length; i += 1) step = Math.min(step, (sorted[i] as number) - (sorted[i - 1] as number));
+  return step <= HOUR_S;
+}
+
+/** One day's graph answer -> {hour -> summed raw metrics}; empty when it is not the captured shape or coarser than one hour. */
 function hourSums(body: unknown, dayStart: number): Map<number, Record<string, number>> {
   const hours = new Map<number, Record<string, number>>();
   const data = payloadOf(body);
   const points = isRecord(data) && Array.isArray(data.report_by_time) ? data.report_by_time.filter(isRecord) : [];
-  for (const point of points) {
+  const inDay = points.filter((point) => {
     const at = num(point.key);
-    if (at === undefined || !isRecord(point.metrics) || at < dayStart || at >= dayStart + DAY_S) continue;
+    return at !== undefined && isRecord(point.metrics) && at >= dayStart && at < dayStart + DAY_S;
+  });
+  if (!finerThanAnHour(inDay.map((point) => num(point.key) as number))) return hours;
+  for (const point of inDay) {
+    const at = num(point.key) as number;
+    if (!isRecord(point.metrics)) continue;
     const hour = Math.floor((at - dayStart) / HOUR_S);
     const sums = hours.get(hour) ?? {};
     for (const key of [...HOURLY_COUNTS, ...HOURLY_MONEY]) {
