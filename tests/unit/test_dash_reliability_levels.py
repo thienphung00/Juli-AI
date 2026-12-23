@@ -65,7 +65,7 @@ def test_product_contribution_counts_whole_known_orders():
 
 def _view(known, shop):
     pairs = [_line("o1", "A", known, known // 4)]
-    return SimpleNamespace(
+    view = SimpleNamespace(
         profit=_profit(pairs),
         pairs=pairs,
         metrics=SimpleNamespace(gmv=D(shop), orders=1),
@@ -81,6 +81,9 @@ def _view(known, shop):
         window=SimpleNamespace(days=7),
         costs=SimpleNamespace(cogs_is_real=lambda sku: True),
     )
+    # a PeriodView's ``metrics`` (the exports' shim) IS its ``window_totals``: one object
+    view.window_totals = view.metrics
+    return view
 
 
 def test_every_shop_level_is_withheld_below_70():
