@@ -486,8 +486,11 @@ def test_one_strategy_list_per_platform_with_write_status_and_trade_offs():
 def test_catalog_counts_match_platform_matrix_v3():
     rows = all_rows()
     assert len(rows) == 26
-    for idx, want in ((3, {"W": 16, "W*": 5, "R": 5}), (4, {"W": 1, "W*": 15, "R": 10})):
-        got = {k: sum(1 for r in rows if r[idx] == k) for k in ("W", "W*", "R")}
+    for attr, want in (
+        ("shopee", {"W": 16, "W*": 5, "R": 5}),
+        ("tiktok", {"W": 1, "W*": 15, "R": 10}),
+    ):
+        got = {k: sum(1 for r in rows if getattr(r, attr) == k) for k in ("W", "W*", "R")}
         assert got == want
 
 
@@ -567,6 +570,7 @@ def test_package_imports_nothing_below_l3_and_no_io():
                 assert top in {
                     "__future__",
                     "ast",
+                    "collections",
                     "dataclasses",
                     "datetime",
                     "decimal",
@@ -783,7 +787,10 @@ def test_f8_ctor_falling_to_zero_is_a_critical_signal_not_a_silent_drop():
 def test_f8_a_metric_that_cannot_be_evaluated_is_skipped_with_a_reason():
     p = prod("a", ps(1_000, 200, 0, 1_000), baseline(1_000, 200, 40, 1_000, n=3))  # thin, 0 orders
     res = run(FLAT_SHOP, [p])
-    assert any(k.key.item_id == "a" and k.key.metric == "ctor" and k.reason for k in res.skipped)
+    # no product with sales to compare with: the exact reason is pinned
+    # kills: no_reference made silent / reason string changed
+    reasons = {k.reason for k in res.skipped if k.key.item_id == "a" and k.key.metric == "ctor"}
+    assert reasons == {"no_reference"}
 
 
 def test_f9_a_baseline_that_overlaps_the_window_is_skipped():
@@ -802,3 +809,99 @@ def test_f9_a_baseline_that_overlaps_the_window_is_skipped():
     assert any(
         k.key.item_id == "bad" and k.reason == "baseline_overlaps_window" for k in res.skipped
     )
+
+
+# ======================= fix round 2 (re-verify C1-C5) =======================================
+def skipped_reasons(res, item_id, metric):
+    return {k.reason for k in res.skipped if k.key.item_id == item_id and k.key.metric == metric}
+
+
+def test_c1_product_chain_not_evaluable_when_zero_ctor_has_no_baseline_aov():
+    # kills: chain.py product critical/(a) branch `not_evaluable` made silent (N3)
+    base = tuple(PeriodSums(views=D(1_000), clicks=D(200), orders=D(40)) for _ in range(12))
+    p = ItemSeries("a", ps(1_000, 200, 0, 1_000), base)  # baseline GMV unknown: no AOV
+    res = run(FLAT_SHOP, [p])
+    assert "not_evaluable" in skipped_reasons(res, "a", "ctor")
+    assert not [s for s in res.signals if s.key.item_id == "a"]
+
+
+def test_c1_thin_b_path_not_evaluable_when_zero_ctor_has_no_baseline_aov():
+    # kills: chain.py (b) / thin path `not_evaluable` made silent (N11)
+    thin_base = tuple(PeriodSums(views=D(2_000), clicks=D(400), orders=D(20)) for _ in range(3))
+    thin = ItemSeries("thin", ps(2_000, 400, 0, 1_000), thin_base)
+    res = run(FLAT_SHOP, thin_shop_products() + [thin])
+    assert skipped_reasons(res, "thin", "ctor") == {"not_evaluable"}
+    assert not [s for s in res.signals if s.key.item_id == "thin"]
+
+
+def test_c1_shop_not_evaluable_when_zero_ctor_has_no_baseline_aov():
+    # kills: chain.py shop_signals `not_evaluable` made silent (N12)
+    # a shop whose GMV is known (other sources) while its CTOR is 0 and its baseline has no GMV
+    base = tuple(PeriodSums(views=D(100_000), clicks=D(20_000), orders=D(2_000)) for _ in range(12))
+    window = PeriodSums(views=D(100_000), clicks=D(20_000), orders=D(0), gmv=D(1_000_000))
+    res = run(ItemSeries(None, window, base))
+    shop = {k.reason for k in res.skipped if k.key.level == "shop" and k.key.metric == "ctor"}
+    assert shop == {"not_evaluable"} and not res.signals
+
+
+def test_c1_thin_blend_not_evaluable_branch_is_unreachable_from_run_engine():
+    # `_blend` returns None only when the rate or n is unknown or n <= 0; run_engine gates every
+    # metric on its count (views for CTR, clicks for CTOR) and on a known value before it gets
+    # there, so that fourth `not_evaluable` site cannot be reached from the public entry point.
+    # This pins the gate that makes it so: zero clicks is below the minimum, never evaluated.
+    thin = ItemSeries("t", ps(2_000, 0, 0, 1_000), (ps(2_000, 400, 20, 1_000),) * 3)
+    res = run(FLAT_SHOP, thin_shop_products() + [thin])
+    assert skipped_reasons(res, "t", "ctor") == {"below_min_counts"}
+
+
+def shop_with_ctr_gap():
+    return item(
+        None, ps(100_000, 8_500, 850, 10_000), baseline(100_000, 20_000, 2_000, 10_000, wobble=0.02)
+    )
+
+
+def test_c3_ctr_redirect_noise_band_alone_rejects_a_material_product():
+    # kills: _lowest_ctr_product noise band removed (M6). The product is MATERIAL (its CTR gap
+    # is worth about 120,000 > 1 % of 8.5 M) and only the band keeps it from a CTR card.
+    near = prod("near", ps(5_000, 415, 50, 100_000), baseline(5_000, 415, 83, 100_000))
+    res = run(shop_with_ctr_gap(), [near])
+    assert [s.key.metric for s in res.signals if s.key.item_id == "near"] == ["ctor"]
+    from juli_backend.services.bottleneck_engine.chain import delta_gmv
+
+    gap = delta_gmv(float(near.window.gmv), 415 / 5_000, 0.085)
+    assert gap is not None and gap >= 0.01 * 8_500_000  # material
+    assert 0.085 - 415 / 5_000 < 1.28 * (0.085 * 0.915 / 5_000) ** 0.5  # but inside the band
+
+
+@pytest.mark.parametrize(("period_gmv", "shown"), [(2_600, False), (2_400, True)])
+def test_c4_break_even_roas_signal_needs_one_percent_of_the_period_gmv(period_gmv, shown):
+    # kills: ads_roas materiality removed (M18b). Δprofit = 100 x (1 - 3 x 0.25) = 25.
+    shop = ads_shop(300)
+    w = PeriodSums(**{**shop.window.__dict__, "gmv": D(period_gmv)})
+    res = run(ItemSeries(None, w, shop.baseline_windows))
+    assert bool([s for s in res.signals if s.key.metric == "ads_roas"]) is shown
+
+
+@pytest.mark.parametrize(("period_gmv", "shown"), [(1_510_000, False), (1_490_000, True)])
+def test_c4_margin_drop_signal_needs_one_percent_of_the_period_gmv(period_gmv, shown):
+    # kills: margin-drop materiality removed (M18c). Δprofit = (30 % - 15 %) x 100,000 = 15,000.
+    aov = period_gmv // 2_000
+    shop = item(None, ps(100_000, 20_000, 2_000, aov), baseline(100_000, 20_000, 2_000, aov))
+    p = full_product("a", contribution_rate=0.15, nr=200_000, nr_known=100_000)
+    res = run(shop, [p])
+    assert bool([s for s in res.signals if s.key.metric == "margin"]) is shown
+
+
+@pytest.mark.parametrize(("offset", "overlaps"), [(7, False), (6, True)])
+def test_c5_baseline_boundary_day_before_the_window_is_allowed_its_first_day_is_not(
+    offset, overlaps
+):
+    # kills: overlap `>=` -> `>` (N7). Window = END-6 .. END; END-7 is the day before it.
+    base = tuple(
+        PeriodSums(**{**w.__dict__, "end_day": END - timedelta(days=offset + 7 * (11 - i))})
+        for i, w in enumerate(BASE_P)
+    )
+    p = prod("a", ps(1_000, 200, 20, 1_000), base)
+    res = run(FLAT_SHOP, [p])
+    assert (skipped_reasons(res, "a", "baseline") == {"baseline_overlaps_window"}) is overlaps
+    assert bool(res.signals) is not overlaps

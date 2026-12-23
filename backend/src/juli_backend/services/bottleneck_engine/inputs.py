@@ -15,6 +15,8 @@ Platform = Literal["shopee", "tiktok"]
 Level = Literal["shop", "product"]
 WindowDays = Literal[7, 30, 90]
 Num = Decimal | None
+StrategyLevel = Literal["S", "P"]
+Write = Literal["W", "W*", "R"]
 
 
 @dataclass(frozen=True)
@@ -97,8 +99,8 @@ class CardKey:
 @dataclass(frozen=True)
 class Strategy:
     name: str
-    level: Literal["S", "P"]
-    write: Literal["W", "W*", "R"]
+    level: StrategyLevel
+    write: Write
     trade_off: tuple[str, ...]
 
 

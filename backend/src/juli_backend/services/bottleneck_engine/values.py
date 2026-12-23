@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import math
 import statistics
+from collections.abc import Sequence
 from decimal import Decimal
-from typing import Any
 
 from juli_backend.services.metrics.window_sum import window_value
 
@@ -22,16 +22,29 @@ _COMPONENT_FIELDS = (
     "net_revenue",
     "net_revenue_known",
 )
-_ALL_FIELDS = (*_COMPONENT_FIELDS, "offers_cost", "contribution", "profit")
 
 
-def add(sums: tuple[PeriodSums, ...] | list[PeriodSums]) -> PeriodSums:
+def _sum(sums: Sequence[PeriodSums], name: str) -> Decimal | None:
+    vals = [getattr(s, name) for s in sums]
+    return None if not vals or any(v is None for v in vals) else sum(vals, Decimal(0))
+
+
+def add(sums: Sequence[PeriodSums]) -> PeriodSums:
     """Window sums add field by field; a field unknown in any window is unknown in the total."""
-    out: dict[str, Any] = {}
-    for name in _ALL_FIELDS:
-        vals = [getattr(s, name) for s in sums]
-        out[name] = None if not vals or any(v is None for v in vals) else sum(vals, Decimal(0))
-    return PeriodSums(**out)
+    return PeriodSums(
+        views=_sum(sums, "views"),
+        clicks=_sum(sums, "clicks"),
+        orders=_sum(sums, "orders"),
+        gmv=_sum(sums, "gmv"),
+        ads_spend=_sum(sums, "ads_spend"),
+        ads_gmv_direct=_sum(sums, "ads_gmv_direct"),
+        affiliate_commission=_sum(sums, "affiliate_commission"),
+        offers_cost=_sum(sums, "offers_cost"),
+        net_revenue=_sum(sums, "net_revenue"),
+        net_revenue_known=_sum(sums, "net_revenue_known"),
+        contribution=_sum(sums, "contribution"),
+        profit=_sum(sums, "profit"),
+    )
 
 
 def metric(sums: PeriodSums, metric_id: str) -> float | None:

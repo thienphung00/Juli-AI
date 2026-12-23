@@ -7,10 +7,23 @@ ad_orders_down, effort_up, stock_draw. Rule 4 conflict map: ``CONFLICTS``.
 
 from __future__ import annotations
 
-from .inputs import Platform, Strategy
+from dataclasses import dataclass
 
-# signal -> (name, level S|P, shopee write, tiktok write, trade-off tags)
-_ROWS: tuple[tuple[str, str, str, str, str, tuple[str, ...]], ...] = (
+from .inputs import Platform, Strategy, StrategyLevel, Write
+
+
+# (signal, name, level S|P, shopee write, tiktok write, trade-off tags)
+@dataclass(frozen=True)
+class Row:
+    signal: str
+    name: str
+    level: StrategyLevel
+    shopee: Write
+    tiktok: Write
+    trade_off: tuple[str, ...]
+
+
+_RAW: tuple[tuple[str, str, StrategyLevel, Write, Write, tuple[str, ...]], ...] = (
     ("views", "Raise the budget of a paying campaign", "S", "W", "W*", ("cost_up", "roas_down")),
     ("views", "New ads campaign", "S", "W*", "W*", ("cost_up",)),
     ("views", "Affiliate Target Campaign with samples", "P", "W*", "R", ("cost_up",)),
@@ -53,6 +66,8 @@ _ROWS: tuple[tuple[str, str, str, str, str, tuple[str, ...]], ...] = (
     ("discount_cost", "Shrink / end a discount; price up", "P", "W", "W*", ("ctor_down",)),
 )
 
+_ROWS: tuple[Row, ...] = tuple(Row(*r) for r in _RAW)
+
 #: engine metric -> catalog signal
 SIGNAL_OF_METRIC = {
     "views": "views",
@@ -81,10 +96,11 @@ def strategies_for(
 ) -> tuple[Strategy, ...]:
     signal = SIGNAL_OF_METRIC[metric]
     out = []
-    for sig, name, level, shopee, tiktok, tags in _ROWS:
-        if sig != signal or (shop_only and level != "S"):
+    for row in _ROWS:
+        if row.signal != signal or (shop_only and row.level != "S"):
             continue
-        out.append(Strategy(name, level, shopee if platform == "shopee" else tiktok, tags))  # type: ignore[arg-type]
+        write = row.shopee if platform == "shopee" else row.tiktok
+        out.append(Strategy(row.name, row.level, write, row.trade_off))
     return tuple(out)
 
 
@@ -92,5 +108,5 @@ def has_shop_level_strategy(metric: str) -> bool:
     return bool(strategies_for(metric, "shopee", shop_only=True))
 
 
-def all_rows() -> tuple[tuple[str, str, str, str, str, tuple[str, ...]], ...]:
+def all_rows() -> tuple[Row, ...]:
     return _ROWS
