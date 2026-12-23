@@ -285,7 +285,8 @@ async def test_pins_rls_keeps_another_shop_out_as_juli_app(owner_factory):
     with owner_sync_engine() as engine, engine.connect() as conn:
         assert _privilege(conn, "juli_app", "shop_competitor_pins", "SELECT") is True
         assert _privilege(conn, "juli_app", "shop_competitor_pins", "INSERT") is True
-        assert _privilege(conn, "juli_app", "shop_competitor_pins", "UPDATE") is False
+        # 163 (ETL-I2, Q232) adds UPDATE: test_competitor_pins_pg.py checks it
+        assert _privilege(conn, "juli_app", "shop_competitor_pins", "UPDATE") is True
         assert _privilege(conn, "juli_app", "shop_competitor_pins", "DELETE") is False
 
 
