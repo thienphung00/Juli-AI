@@ -238,13 +238,38 @@ describe("ads", () => {
     expect(sent.map((r) => r.endpoint)).toEqual(["ads_homepage", "ads_homepage", "ads_time_graph"]);
     expect(bodies[0]).toMatchObject({ ...bounds, offset: 0, limit: 1, use_paid_gmv: false, filter_list: [{ sample: 1 }] });
     expect(bodies[1]).toMatchObject({ ...bounds, offset: 1 });
-    expect(bodies[2]).toMatchObject({ ...bounds, agg_interval: 1, campaign_type: "all", filter_params: {} });
+    // 0.3.47 (GAP-g2-ads-hourly-day-bucket): one-hour buckets whatever the template carried (it had 1)
+    expect(bodies[2]).toMatchObject({ ...bounds, agg_interval: 4, campaign_type: "all", filter_params: {} });
     expect(h.sent[0]!.headers["x-sample"]).toBe("h");
     expect(outcome.responses.every((r) => r.day === "2026-11-02")).toBe(true);
     // batch 7 (7-B verifier): the other ads types are read only after the day's own list and its graph
     expect(h.sent.map((r) => r.endpoint).indexOf("ads_time_graph")).toBe(2);
     expect(h.sent.length).toBeGreaterThan(3);
     expect(outcome.responses[0]!.usePaidGmv).toBe(false);
+  });
+
+  it("0.3.47: the time graph always asks for one-hour buckets (agg_interval 4), whatever the page's template carries", async () => {
+    // capture shopee-ads-time-graph-agg-1222: a page left on a 31-day range carries agg_interval 96 (one bucket a day)
+    const monthView: Template = {
+      query: {},
+      body: { agg_interval: 96, campaign_type: "product_homepage_v2", start_time: 5, end_time: 6, need_roi_target_setting: false, filter_params: { campaign_type: "new_cpc_homepage" } },
+    };
+    const wide = { ...home, body: { ...(home.body as object), limit: 20 } };
+    const h = harness({ ads_homepage: wide, ads_time_graph: monthView }, (request) => ({ body: request.endpoint === "ads_time_graph" ? adsGraph : adsHome }));
+    const outcome = await runReaderJob({ id: "ads", days: ["2026-11-02"], historyDays: ["2026-10-01"] }, h.env);
+    expect(outcome.status).toBe("done");
+    const graphs = h.sent.filter((r) => r.endpoint === "ads_time_graph").map((r) => JSON.parse(r.body as string));
+    // one graph call per ads day (the regular day and the history day), nothing extra
+    expect(graphs).toHaveLength(2);
+    for (const [index, day] of ["2026-11-02", "2026-10-01"].entries()) {
+      expect(graphs[index]).toEqual({
+        ...dayBounds(day),
+        agg_interval: 4,
+        campaign_type: "product_homepage_v2",
+        need_roi_target_setting: false,
+        filter_params: { campaign_type: "new_cpc_homepage" },
+      });
+    }
   });
 
   it("several days = several request sets, never one multi-day call", async () => {
