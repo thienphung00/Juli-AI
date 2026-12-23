@@ -1043,6 +1043,11 @@ def profit_split(
     }
 
 
+#: ETL-G1 gap 1 (Q233 (1)): Ưu đãi is shown as its own line, never inside Tổng chi phí: the
+#: revenue (doanh thu thực) is already after the offers
+OFFERS_DISPLAY_LABEL = "Ưu đãi (đã trừ trong DT thực)"
+
+
 def kpis_of(
     gmv: Decimal | None,
     orders: Decimal | None,
@@ -1055,9 +1060,10 @@ def kpis_of(
     """Tổng quan's KPIs (decision #44). ``cost_marketing`` = Quảng cáo (ads report) + Tiếp thị
     liên kết + Ưu đãi (``None`` when any of the three is unknown). With the scope's ``ladder``
     (the registry's ladder on its covered lines): Lợi nhuận gộp / đóng góp, the three margins,
-    ``cost_total`` = Tổng chi phí (giá vốn + đóng gói + phí + vận chuyển + QC + AFF + Ưu đãi +
-    khác) and ROI = Lợi nhuận ròng ÷ Tổng chi phí. No ladder: ``cost_total`` / ROI are ``None``
-    (never ÷ the marketing costs)."""
+    ``cost_total`` = Tổng chi phí (giá vốn + đóng gói + phí + vận chuyển + QC + AFF + khác; no
+    Ưu đãi, already out of doanh thu thực: ETL-G1 gap 1, shown apart under
+    :data:`OFFERS_DISPLAY_LABEL`) and ROI = Lợi nhuận ròng ÷ Tổng chi phí. No ladder:
+    ``cost_total`` / ROI are ``None`` (never ÷ the marketing costs)."""
     marketing = cost_rules.marketing_cost(cost_ads, cost_affiliate, cost_offers)
 
     def lv(mid: str) -> Decimal | None:
@@ -1074,6 +1080,7 @@ def kpis_of(
         "cost_ads": num(cost_ads),
         "cost_affiliate": num(cost_affiliate),
         "cost_offers": num(cost_offers),
+        "cost_offers_label": OFFERS_DISPLAY_LABEL,
         "roi": frac(roi, 4),
     }
     for mid in ("cost_cogs", "cost_packaging", "cost_fees", "cost_shipping", "cost_other"):

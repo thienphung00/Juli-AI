@@ -36,7 +36,7 @@ from typing import Any
 
 from juli_backend.services.metrics.copy_vi import COPY_VI
 
-DERIVATION_VERSION = "2026-12-08.1"
+DERIVATION_VERSION = "2026-12-23.1"
 
 #: an expression: a bare id, or ``(operator, *operands)``
 Expr = str | tuple[Any, ...]
@@ -805,10 +805,12 @@ def _build() -> dict[str, MetricDef]:
             "cost_shipping",
             "cost_ads",
             "cost_affiliate",
-            "cost_offers",
             "cost_other",
         ),
         summable=True,
+        note="ETL-G1 gap 1 (Q233 (1)): no Ưu đãi -- doanh thu thực is already after the offers, "
+        "so adding them again counted them twice; Ưu đãi stays a display-only line and a part of "
+        "cost_marketing (decision #44)",
     )
     for cid in (
         "cost_cogs",

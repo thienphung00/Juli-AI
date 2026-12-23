@@ -154,7 +154,7 @@ def test_comparisons_are_an_enum_not_metrics() -> None:
 
 
 def test_derivation_version_is_dated() -> None:
-    assert DERIVATION_VERSION == "2026-12-08.1"
+    assert DERIVATION_VERSION == "2026-12-23.1"  # ETL-G1
 
 
 @pytest.mark.parametrize("metric_id", sorted(METRICS))
@@ -578,7 +578,8 @@ def test_card_return_is_its_own_metric_and_roi_keeps_one_meaning() -> None:
 
 def test_roi_is_net_profit_over_total_cost() -> None:
     """Decision #44 (P8): ROI = lợi nhuận ròng ÷ cost_total (giá vốn + đóng gói + phí + vận chuyển
-    + QC + AFF + Ưu đãi + khác), never ÷ the marketing costs only."""
+    + QC + AFF + khác), never ÷ the marketing costs only. ETL-G1 gap 1: no Ưu đãi in cost_total
+    (doanh thu thực is already after the offers)."""
     comps = ones(
         net_revenue_known=D(1000),
         cogs=D(300),
@@ -594,6 +595,6 @@ def test_roi_is_net_profit_over_total_cost() -> None:
         cogs_known_gmv=D(1000),
         line_gmv=D(1000),
     )
-    assert evaluate("cost_total", comps).value == D(700)
+    assert evaluate("cost_total", comps).value == D(650)
     assert METRICS["roi"].formula == ("div", "profit", "cost_total")
     assert evaluate("roi", comps).value == D("0.5")
