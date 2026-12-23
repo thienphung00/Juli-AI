@@ -499,7 +499,7 @@ def voucher_whatif(
     )
     predicted = _predicted(cpo, extra, predicted_extra_orders)
     if predicted is not None and predicted_extra_orders is not None:
-        aov = safe_div(snap_after.gmv, snap_after.orders)
+        aov = rr.aov(snap_after.gmv, snap_after.orders)
         avg_discount = safe_div(plan.hist_cost, Decimal(n_q)) or ZERO
 
         def ratio(n: Decimal) -> Decimal | None:
