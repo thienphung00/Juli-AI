@@ -101,7 +101,7 @@ def test_the_sku_waterfall_of_a_pack_unknown_variation_reads_the_recommenders_co
     """The product page's per-SKU block (``product.sku_waterfall``, the floor and cost the seller
     sees) and the recommender's floor (``RecoEnv.floors``) stand on the same cost, the per-line
     cost of the newest priced sold line (``order_profit.sku_cost``), not the key's real cost."""
-    from juli_backend.services.shopee_analytics.windows import Window
+    from juli_backend.core.windows import Window
     from tests.unit.test_etl_g3_cost_pack_unknown import KEYED_RULES
 
     lines, costs = _view([_known_raw(), _unknown_raw()])
