@@ -27,8 +27,7 @@ describe("the manifest for the SA reader (A5)", () => {
     expect(matches.some((m: string) => m.includes("shopeeanalytics"))).toBe(false);
   });
 
-  it("keeps the version (0.3.48 is set by t2's release)", () => {
-    expect(manifest.version).toBe("0.3.46");
+  it("keeps manifest and package versions in step (the version itself is set by t2's release, D583)", () => {
     expect(pkg.version).toBe(manifest.version);
   });
 
