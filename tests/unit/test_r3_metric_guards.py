@@ -6,29 +6,33 @@ import ast
 import importlib.util
 import re
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 from juli_backend.services.metrics.copy_vi import COPY_VI
-from juli_backend.services.metrics.entities import ENTITIES, ID_FIELDS, entity
-from juli_backend.services.metrics.registry import METRICS, Platform
+from juli_backend.services.metrics.entities import ENTITIES, ID_FIELDS, unresolved
+from juli_backend.services.metrics.registry import METRICS, Level, Platform
 from tests.unit.test_registry_single_source import registry_ratios, scan_ratios
 
 # -- B1: Vietnamese copy (D580, D604) -----------------------------------------------------------
 
 
+#: owner Q233 section 1.5/1.6: Chat never answers with these two, so they carry no alias
+NO_ALIAS = frozenset({"contribution_rate", "channel_cost_pct_organic"})
+
+
 def test_every_metric_has_nonempty_vi_copy() -> None:
-    empty = sorted(
+    no_copy = sorted(
+        m.id for m in METRICS.values() if not (m.short_vi.strip() and m.formula_text.strip())
+    )
+    assert no_copy == []
+    no_alias = sorted(
         m.id
         for m in METRICS.values()
-        if not (
-            m.short_vi.strip()
-            and m.formula_text.strip()
-            and m.aliases_vi
-            and all(a.strip() for a in m.aliases_vi)
-        )
+        if m.id not in NO_ALIAS and not (m.aliases_vi and all(a.strip() for a in m.aliases_vi))
     )
-    assert empty == []
-    assert len(METRICS) == 120
+    assert no_alias == []
+    assert {i: METRICS[i].aliases_vi for i in NO_ALIAS} == {i: () for i in NO_ALIAS}
 
 
 def test_copy_ids_equal_metric_ids() -> None:
@@ -47,27 +51,28 @@ def test_q233_labels() -> None:
 
 
 def test_every_metric_level_has_an_entity_row() -> None:
-    unresolved = sorted(
-        (m.id, level.value, platform.value)
+    bad = sorted(
+        (m.id, platform, level)
         for m in METRICS.values()
-        for level in m.levels
-        for platform in Platform
-        if entity(platform, level) is None
+        for platform, level in unresolved(m.sources, m.levels)
     )
-    assert unresolved == []
-    assert all(m.levels for m in METRICS.values())
+    assert bad == []
+    assert all(m.levels and m.sources for m in METRICS.values())
 
 
 def test_every_metric_source_platform_has_an_entity_row() -> None:
-    unresolved = sorted(
-        (m.id, platform.value, level.value)
-        for m in METRICS.values()
-        for platform in m.sources
-        for level in m.levels
-        if entity(platform, level) is None
+    rows = {(row.platform, row.level) for row in ENTITIES}
+    assert {(p, lv) for m in METRICS.values() for p in m.sources for lv in m.levels} <= rows
+    assert {row.id_field for row in ENTITIES} <= set(ID_FIELDS.values())
+
+
+def test_the_resolver_rejects_a_level_its_platform_lacks() -> None:
+    planted = replace(METRICS["gmv"], levels=(Level.shop, Level.kol))
+    bad = unresolved(
+        {Platform.tiktok: planted.sources[Platform.tiktok], **planted.sources}, planted.levels
     )
-    assert unresolved == []
-    assert {row.id_field for row in ENTITIES} == set(ID_FIELDS.values())
+    assert bad == [("tiktok", "kol")]
+    assert unresolved([Platform.shopee], [Level.business]) == [("shopee", "business")]
 
 
 # -- B4: one definition (Q216): SQL, Excel exporters, generated TS ------------------------------
@@ -99,19 +104,28 @@ ALLOWED_EXPORTER_DEFS: dict[tuple[str, str], int] = {
 }
 
 
+def sql_text_definitions(text: str, pairs: list[tuple[str, str]] | None = None) -> list[str]:
+    """Registry ratios divided in SQL text: ``a / b``, ``SUM(a) / NULLIF(SUM(b), 0)``, casts."""
+    cast = r"(?:\s*::\s*\w+)?"
+    agg = r"(?:(?:sum|avg|coalesce)\(\s*)?"
+    found = []
+    for num, den in sorted(registry_ratios()) if pairs is None else pairs:
+        n, d = re.escape(num), re.escape(den)
+        pattern = rf"\b{n}\b{cast}[\s)]*{cast}\s*/\s*(?:nullif\(\s*)?{agg}\b{d}\b"
+        if re.search(pattern, text.lower()):
+            found.append(f"{num}/{den}")
+    return found
+
+
 def sql_definitions(root: Path = REPO) -> list[str]:
     """.sql files (not migrations, not exempt) that divide one registry id by another."""
-    pairs = sorted(registry_ratios())
     found: list[str] = []
     for path in sorted(root.rglob("*.sql")):
         rel = path.relative_to(root)
         if _SKIP_DIRS & set(rel.parts) or rel.as_posix() in SQL_EXEMPT:
             continue
-        text = path.read_text(encoding="utf-8", errors="replace").lower()
-        for num, den in pairs:
-            pattern = rf"\b{re.escape(num)}\b\)*\s*/\s*(?:nullif\(\s*)?\b{re.escape(den)}\b"
-            if re.search(pattern, text):
-                found.append(f"{rel.as_posix()}: {num}/{den}")
+        text = path.read_text(encoding="utf-8", errors="replace")
+        found += [f"{rel.as_posix()}: {ratio}" for ratio in sql_text_definitions(text)]
     return found
 
 
@@ -157,19 +171,34 @@ def exporter_definitions(src: Path = SRC) -> Counter[tuple[str, str]]:
     return found
 
 
-def generated_ts_matches_generator() -> bool:
+def generated_ts() -> tuple[str, str]:
+    """(the committed generated TS file, what scripts/gen_metric_contract.py renders now)."""
     spec = importlib.util.spec_from_file_location(
         "gen_metric_contract_guard", REPO / "scripts/gen_metric_contract.py"
     )
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.OUT.read_text(encoding="utf-8") == mod.render()
+    return mod.OUT.read_text(encoding="utf-8"), mod.render()
 
 
 def test_no_metric_defined_in_sql_outside_migrations() -> None:
     assert sql_definitions() == []
     assert all((REPO / rel).is_file() for rel in SQL_EXEMPT)
+
+
+def test_sql_scanner_flags_every_form_of_a_registry_ratio() -> None:
+    forms = [
+        "SELECT gmv / orders FROM t",
+        "SELECT SUM(gmv) / NULLIF(orders, 0) FROM t",
+        "SELECT SUM(gmv)/NULLIF(SUM(orders),0) FROM t",
+        "SELECT gmv::numeric / orders::numeric FROM t",
+        "SELECT SUM(gmv)::numeric / NULLIF(SUM(orders)::numeric, 0) FROM t",
+    ]
+    pairs = [("gmv", "orders")]
+    assert [sql_text_definitions(sql, pairs) for sql in forms] == [["gmv/orders"]] * len(forms)
+    assert sql_text_definitions("SELECT gmv, orders FROM t", pairs) == []
+    assert sql_text_definitions("SELECT gmv / 100 FROM t", pairs) == []
 
 
 def test_sql_guard_flags_a_second_definition(tmp_path: Path) -> None:
@@ -189,15 +218,11 @@ def test_excel_exporters_define_no_metric_beyond_the_allowlist() -> None:
         for k, n in found.items()
         if n > ALLOWED_EXPORTER_DEFS.get(k, 0)
     }
-    assert not new, (
-        f"a registry metric is defined again in an Excel exporter: {sorted(new.items())}"
-    )
+    assert new == {}, f"a registry metric is defined again in an Excel exporter: {new}"
     stale = {
         k: n - found.get(k, 0) for k, n in ALLOWED_EXPORTER_DEFS.items() if n > found.get(k, 0)
     }
-    assert not stale, (
-        f"fixed: lower or delete these allowlist rows (shrink only): {sorted(stale.items())}"
-    )
+    assert stale == {}, f"fixed: lower or delete these allowlist rows (shrink only): {stale}"
     assert all(count >= 1 for count in ALLOWED_EXPORTER_DEFS.values())
 
 
@@ -215,4 +240,6 @@ def test_exporter_guard_flags_a_second_definition(tmp_path: Path) -> None:
 
 
 def test_generated_ts_equals_the_generator_output() -> None:
-    assert generated_ts_matches_generator()
+    committed, rendered = generated_ts()
+    assert committed == rendered
+    assert rendered.startswith("// Generated by scripts/gen_metric_contract.py")

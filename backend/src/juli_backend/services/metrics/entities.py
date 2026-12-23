@@ -1,12 +1,14 @@
 """The entity table: what a metric can be read at (R3-guards-meta, ETL-R3).
 
-One row per (business, platform, level, id): the kind of thing a number is about, on each
-platform, at each level of ``Level``. ``id_field`` names the key that picks one such thing.
-A metric's ``levels`` and ``sources`` must resolve to rows here (tests/unit/test_r3_metric_guards).
+One row per (business, platform, level, id field): a kind of thing a number is about, on a
+platform that has a read path for it. ``id_field`` names the key that picks one such thing.
+A metric's ``levels`` and ``sources`` must resolve to rows here (``unresolved``); a level a
+platform has no read path for is rejected, never added to make a metric pass.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import NamedTuple
 
 from juli_backend.services.metrics.registry import Level, Platform
@@ -24,6 +26,16 @@ ID_FIELDS: dict[Level, str] = {
     Level.kol: "kol_id",
 }
 
+#: the levels each platform has a read path for, from the registry's sources (2026-12-23):
+#: Shopee reads shop / product / sku (shop_overview, order_lines, ...), channel
+#: (channel_split over ads_report + affiliate_lines) and kol (affiliate_lines). TikTok's
+#: sources (analytics_performance_intervals, order_income, order_lines, shop_rules) reach shop,
+#: product and sku only; it has no channel split and no KOL read. No metric reads ``business``.
+PLATFORM_LEVELS: dict[Platform, tuple[Level, ...]] = {
+    Platform.shopee: (Level.shop, Level.product, Level.sku, Level.channel, Level.kol),
+    Platform.tiktok: (Level.shop, Level.product, Level.sku),
+}
+
 
 class EntityRow(NamedTuple):
     business: str
@@ -34,8 +46,8 @@ class EntityRow(NamedTuple):
 
 ENTITIES: tuple[EntityRow, ...] = tuple(
     EntityRow(BUSINESS, platform, level, ID_FIELDS[level])
-    for platform in Platform
-    for level in Level
+    for platform, levels in PLATFORM_LEVELS.items()
+    for level in levels
 )
 
 
@@ -45,3 +57,13 @@ def entity(platform: Platform, level: Level, business: str = BUSINESS) -> Entity
         if (row.business, row.platform, row.level) == (business, platform, level):
             return row
     return None
+
+
+def unresolved(platforms: Iterable[Platform], levels: Iterable[Level]) -> list[tuple[str, str]]:
+    """The (platform, level) pairs that have no entity row."""
+    return [
+        (platform.value, level.value)
+        for platform in platforms
+        for level in levels
+        if entity(platform, level) is None
+    ]

@@ -63,7 +63,7 @@ COPY_VI: Mapping[str, MetricCopy] = MappingProxyType(
         ),
         "channel_cost_pct_organic": MetricCopy(
             "CP Organic %",
-            ("(none, see §1.6)",),
+            (),
             "Luôn 0: Organic không có chi phí kênh",
         ),
         "channel_gmv_ads": MetricCopy(
@@ -143,7 +143,7 @@ COPY_VI: Mapping[str, MetricCopy] = MappingProxyType(
         ),
         "contribution_rate": MetricCopy(
             "Tỷ lệ đóng góp (nội bộ)",
-            ("(none, see §1.5)",),
+            (),
             "Lợi nhuận đóng góp ÷ doanh thu thực (đơn đủ chi phí); dùng để chia lợi nhuận theo kênh",
         ),
         "cost_ads": MetricCopy(
