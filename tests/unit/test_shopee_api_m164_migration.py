@@ -5,7 +5,7 @@ inserted): ``platform`` becomes NOT NULL and both 158 CHECKs keep their names wi
 ``platform IN ('shopee', 'tiktok')`` (no NULL escape). The downgrade restores the 158 texts and
 the nullability. No backfill.
 
-- the revision id fits alembic (<= 32), chains on 159, the tree keeps ONE head, deferred 101
+- the revision id fits alembic (<= 32), chains on 160, the tree keeps ONE head, deferred 101
   chains on it; literal SQL only (no f-string, bandit B608);
 - the model states the same column and CHECKs (the SQLite test schema is built from it).
 """

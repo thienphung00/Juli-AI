@@ -99,6 +99,18 @@ def test_a_connector_row_with_its_platform_is_accepted(owner_engine, two_tenants
     try:
         _insert(owner_engine, a.shop_id, "m164-connector", source=None, platform="shopee")
         _insert(owner_engine, a.shop_id, "m164-api", source="api", platform="tiktok")
+        with owner_engine.connect() as conn:
+            stored = conn.execute(
+                text(
+                    "SELECT campaign_id, source, platform FROM public.campaign_metrics_daily "
+                    "WHERE shop_id = :shop AND campaign_id LIKE 'm164-%' ORDER BY campaign_id"
+                ),
+                {"shop": str(a.shop_id)},
+            ).all()
+        assert [tuple(r) for r in stored] == [
+            ("m164-api", "api", "tiktok"),
+            ("m164-connector", None, "shopee"),
+        ]
     finally:
         _cleanup(owner_engine, a.shop_id)
 
