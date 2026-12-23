@@ -66,9 +66,6 @@ class AllowConst:
 # implementations (and exports re-deriving them), 4 measurement reads tables / own resolver,
 # 8 duplicate ratios in tools and builders, 9 stock constants.
 ALLOWED_RATIOS: tuple[Allow, ...] = (
-    Allow("services/action_cards/group_design.py", "orders/clicks", 1, 8, "CTOR by hand"),
-    Allow("services/content_cards/measurement.py", "orders/clicks", 1, 8, "CTOR by hand"),
-    Allow("services/content_cards/poll.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow(
         "domains/market_forecast/services/forecast/triggers.py", "clicks/views", 1, 8, "CTR by hand"
     ),
