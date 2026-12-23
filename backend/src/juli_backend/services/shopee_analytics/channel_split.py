@@ -70,7 +70,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import ZERO, rate_div
 from juli_backend.models.ingest import IngestDatasetStatus
-from juli_backend.services.metrics import allocation
+from juli_backend.services.metrics import allocation, discounts
 from juli_backend.services.metrics.compute import ratio_value, raw_value
 from juli_backend.services.metrics.discounts import (
     STRUCTURAL_REASONS as DISCOUNT_STRUCTURAL_REASONS,
@@ -1337,7 +1337,7 @@ def _channel_components(
 
 #: gap 21: the whole before-discount block is "—" (the split is not on the registry basis or R1
 #: withheld the profit)
-BEFORE_DISCOUNT_WITHHELD = "profit_withheld"
+BEFORE_DISCOUNT_WITHHELD = discounts.REASON_PROFIT_WITHHELD
 
 
 def before_discount(
@@ -1368,7 +1368,12 @@ def before_discount(
             k: r if r in DISCOUNT_STRUCTURAL_REASONS else BEFORE_DISCOUNT_WITHHELD
             for k, r in reasons.items()
         }
-    return {"rows": cells, "reasons": reasons}
+    return {
+        "rows": cells,
+        "reasons": reasons,
+        "labels": dict(discounts.DISCOUNT_TYPE_LABELS_VI),
+        "reason_text": {k: discounts.REASON_TEXT_VI[r] for k, r in reasons.items()},
+    }
 
 
 def registry_channel_rows(

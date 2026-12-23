@@ -59,6 +59,30 @@ def test_an_unknown_combo_amount_is_none_not_zero() -> None:
     assert combo.reason == discounts.REASON_AMOUNT_UNKNOWN
 
 
+def test_the_owner_approved_copy_d612() -> None:
+    for ch in CHANNELS:
+        assert METRICS[f"channel_profit_before_discount_{ch}"].short_vi == "LN trước ƯĐ"
+    assert METRICS["channel_profit_before_discount_ads"].label_vi == (
+        "Lợi nhuận Quảng cáo trước ưu đãi"
+    )
+    assert dict(discounts.DISCOUNT_TYPE_LABELS_VI) == {
+        discounts.SHOP_VOUCHER: "Voucher shop",
+        discounts.PRODUCT_VOUCHER: "Voucher sản phẩm",
+        discounts.SMART_VOUCHER: "Voucher thông minh (DVHT)",
+        discounts.COMBO: "Combo",
+    }
+    assert dict(discounts.REASON_TEXT_VI) == {
+        discounts.REASON_VOUCHER_TYPE_UNKNOWN: "Chưa tách được loại voucher: dữ liệu đơn hàng "
+        "chưa cho biết voucher nào là voucher shop, voucher nào là voucher sản phẩm.",
+        discounts.REASON_SMART_VOUCHER_NOT_READ: "Chưa đọc được chi phí voucher thông minh "
+        "(DVHT) cho kỳ này.",
+        discounts.REASON_AMOUNT_UNKNOWN: "Chưa đủ dữ liệu: kỳ này chưa có đơn nào đủ chi phí "
+        "để tính số tiền combo.",
+        discounts.REASON_PROFIT_WITHHELD: "Lợi nhuận kỳ này chưa hiện vì chưa đủ giá vốn, nên "
+        "lợi nhuận trước ưu đãi cũng chưa hiện.",
+    }
+
+
 async def _split(session: Any, shop_id: Any) -> dict[str, Any]:
     await materialize.backfill_shop(session, shop_id)
     await session.flush()
@@ -87,6 +111,11 @@ async def test_the_shop_split_shows_combo_before_and_after_per_channel(session) 
         discounts.PRODUCT_VOUCHER: discounts.REASON_VOUCHER_TYPE_UNKNOWN,
         discounts.SMART_VOUCHER: discounts.REASON_SMART_VOUCHER_NOT_READ,
     }
+    assert block["labels"] == dict(discounts.DISCOUNT_TYPE_LABELS_VI)
+    assert (
+        block["reason_text"][discounts.SHOP_VOUCHER]
+        == (discounts.REASON_TEXT_VI[discounts.REASON_VOUCHER_TYPE_UNKNOWN])
+    )
 
 
 async def test_a_withheld_profit_withholds_every_before_discount_cell(session) -> None:

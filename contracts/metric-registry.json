@@ -829,7 +829,7 @@
       "none_rule": "propagate",
       "note": "discount type = a dimension (metrics.discounts.DISCOUNT_TYPES); the after figure is channel_profit_<ch>; an unknown amount is None, never 0",
       "rounding": "dong",
-      "short_vi": "LN QC trước ƯĐ",
+      "short_vi": "LN trước ƯĐ",
       "sources": {
         "shopee": {
           "available_on": [
@@ -882,7 +882,7 @@
       "none_rule": "propagate",
       "note": "discount type = a dimension (metrics.discounts.DISCOUNT_TYPES); the after figure is channel_profit_<ch>; an unknown amount is None, never 0",
       "rounding": "dong",
-      "short_vi": "LN TTLK trước ƯĐ",
+      "short_vi": "LN trước ƯĐ",
       "sources": {
         "shopee": {
           "available_on": [
@@ -935,7 +935,7 @@
       "none_rule": "propagate",
       "note": "discount type = a dimension (metrics.discounts.DISCOUNT_TYPES); the after figure is channel_profit_<ch>; an unknown amount is None, never 0",
       "rounding": "dong",
-      "short_vi": "LN Organic trước ƯĐ",
+      "short_vi": "LN trước ƯĐ",
       "sources": {
         "shopee": {
           "available_on": [

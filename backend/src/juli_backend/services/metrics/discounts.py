@@ -39,8 +39,33 @@ REASON_VOUCHER_TYPE_UNKNOWN = "voucher_type_unknown"
 REASON_SMART_VOUCHER_NOT_READ = "smart_voucher_not_read"
 #: a readable type whose component is unknown for the window (no known-cost order)
 REASON_AMOUNT_UNKNOWN = "amount_unknown"
+#: the shop's profit is "—" (D98 / R1), so its before-discount figures are too
+REASON_PROFIT_WITHHELD = "profit_withheld"
 #: the reasons that hold whatever the window: the stored data cannot give the type at all
 STRUCTURAL_REASONS = frozenset({REASON_VOUCHER_TYPE_UNKNOWN, REASON_SMART_VOUCHER_NOT_READ})
+
+#: the discount types' labels (owner-approved addendum, D612)
+DISCOUNT_TYPE_LABELS_VI: Mapping[str, str] = {
+    SHOP_VOUCHER: "Voucher shop",
+    PRODUCT_VOUCHER: "Voucher sản phẩm",
+    SMART_VOUCHER: "Voucher thông minh (DVHT)",
+    COMBO: "Combo",
+}
+#: the note beside a "—" cell, per reason code (owner-approved addendum, D612); a card or Chat
+#: says "chưa đủ dữ liệu" plus the same note (those surfaces' wording is w4-r4's)
+REASON_TEXT_VI: Mapping[str, str] = {
+    REASON_VOUCHER_TYPE_UNKNOWN: (
+        "Chưa tách được loại voucher: dữ liệu đơn hàng chưa cho biết voucher nào là voucher "
+        "shop, voucher nào là voucher sản phẩm."
+    ),
+    REASON_SMART_VOUCHER_NOT_READ: ("Chưa đọc được chi phí voucher thông minh (DVHT) cho kỳ này."),
+    REASON_AMOUNT_UNKNOWN: (
+        "Chưa đủ dữ liệu: kỳ này chưa có đơn nào đủ chi phí để tính số tiền combo."
+    ),
+    REASON_PROFIT_WITHHELD: (
+        "Lợi nhuận kỳ này chưa hiện vì chưa đủ giá vốn, nên lợi nhuận trước ưu đãi cũng chưa hiện."
+    ),
+}
 
 #: the component each type reads; ``None`` = the stored data cannot give it (with the reason)
 _SOURCE: Mapping[str, tuple[str | None, str | None]] = {
@@ -76,8 +101,11 @@ def discount_amounts(components: Components) -> dict[str, DiscountAmount]:
 __all__ = [
     "COMBO",
     "DISCOUNT_TYPES",
+    "DISCOUNT_TYPE_LABELS_VI",
     "PRODUCT_VOUCHER",
     "REASON_AMOUNT_UNKNOWN",
+    "REASON_PROFIT_WITHHELD",
+    "REASON_TEXT_VI",
     "REASON_SMART_VOUCHER_NOT_READ",
     "REASON_VOUCHER_TYPE_UNKNOWN",
     "SHOP_VOUCHER",
