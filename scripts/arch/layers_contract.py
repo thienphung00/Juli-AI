@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""The import-linter ``layers`` contract (D603, D608): the L0-L6 levels of ``architecture.toml``.
+
+``architecture.toml`` stays the one level list. This script renders the layers of
+``.importlinter.layers.ini`` from it (via ``scripts/arch/extract.py``), so the committed file
+cannot drift: ``tests/unit/test_r3_import_linter_wrapper.py`` fails when ``render_layers()``
+differs from the file. The ``ignore_imports`` block is today's upward imports as import-linter
+reports them (shrink only; an entry that no longer matches an import fails the run).
+
+Usage:
+    python scripts/arch/layers_contract.py            # print the layers block
+    python scripts/arch/layers_contract.py --update   # rewrite the file (layers + ignores)
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from collections import defaultdict
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+CONFIG = REPO / ".importlinter.layers.ini"
+BE = "backend/src/"
+ROOT = "juli_backend"
+#: highest first, as import-linter reads ``layers``
+ORDER = ("L6", "L5b", "L5a", "L4", "L3", "L2", "L1b", "L1", "L0", "X")
+IGNORE_MARK = "ignore_imports ="
+#: ignore entries that keep their own line and reason (D582)
+NOTES = {
+    "juli_backend.services.shop_keywords.roles": "D582: shop_keywords.roles stays an upward import",
+}
+
+
+def _extract(repo: Path):
+    spec = importlib.util.spec_from_file_location(
+        "arch_extract_layers", repo / "scripts/arch/extract.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["arch_extract_layers"] = mod
+    spec.loader.exec_module(mod)
+    return mod, mod.extract(repo)
+
+
+def _importable(repo: Path, rel: str) -> bool:
+    """grimp (so import-linter) sees a module only when every package above it has an __init__.
+
+    ``juli_backend/workers`` has none, so import-linter cannot see it; the extract.py ratchet
+    (tests/unit/test_r3_layers_ratchet.py) still counts its upward imports.
+    """
+    folder = (repo / rel).parent
+    while folder != repo / BE.rstrip("/"):
+        if not (folder / "__init__.py").is_file():
+            return False
+        folder = folder.parent
+    return True
+
+
+def file_levels(repo: Path = REPO) -> dict[str, str]:
+    """backend python file (repo-relative) -> its level, by module level and ``level_paths``."""
+    mod, result = _extract(repo)
+    cfg = tomllib.loads((repo / "architecture.toml").read_text(encoding="utf-8"))["module"]
+    by_module = {m["module"]: m["level"] for m in result["modules"]}
+    overrides = {
+        name: [(mod.glob_to_regex(g), lv) for g, lv in body.get("level_paths", {}).items()]
+        for name, body in cfg.items()
+    }
+    out: dict[str, str] = {}
+    for rel, module in result["file_modules"]:
+        if not (rel.startswith(BE + ROOT + "/") and rel.endswith(".py")) or module is None:
+            continue
+        level = next((lv for rx, lv in overrides.get(module, []) if rx.fullmatch(rel)), None)
+        if not _importable(repo, rel):
+            continue
+        out[rel] = level or by_module[module]
+    return out
+
+
+def _dotted(rel: str) -> str:
+    parts = rel[len(BE) : -3].split("/")
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+
+def layer_modules(levels: dict[str, str]) -> dict[str, list[str]]:
+    """level -> importable names: a whole package when every file under it shares a level."""
+    tree: dict[str, set[str]] = defaultdict(set)
+    for rel, level in levels.items():
+        parts = rel[len(BE) : -3].split("/")
+        for i in range(1, len(parts) + 1):
+            tree[".".join(parts[:i])].add(level)
+    out: dict[str, list[str]] = defaultdict(list)
+    for rel, level in sorted(levels.items()):
+        parts = rel[len(BE) : -3].split("/")
+        pkgs = [".".join(parts[:i]) for i in range(1, len(parts))]
+        if any(len(tree[p]) == 1 for p in pkgs):
+            top = next(p for p in pkgs if len(tree[p]) == 1)
+            if top not in out[level]:
+                out[level].append(top)
+        elif parts[-1] != "__init__":
+            out[level].append(_dotted(rel))
+    return out
+
+
+def render_layers(repo: Path = REPO) -> str:
+    by_level = layer_modules(file_levels(repo))
+    lines = ["layers ="]
+    for level in ORDER:
+        names = sorted(by_level.get(level, []))
+        if names:
+            lines.append(f"  # {level}")
+            lines.append("  " + " : ".join(names))
+    return "\n".join(lines)
+
+
+def read_ignores(text: str) -> list[str]:
+    block = text.split(IGNORE_MARK, 1)[1] if IGNORE_MARK in text else ""
+    return [
+        ln.strip() for ln in block.splitlines() if "->" in ln and not ln.strip().startswith("#")
+    ]
+
+
+def render(ignores: list[str], repo: Path = REPO) -> str:
+    head = (
+        "# import-linter layers contract (D603, D608). Generated by\n"
+        "# python scripts/arch/layers_contract.py --update. Layers come from architecture.toml\n"
+        "# (the one level list); ignore_imports are today's upward imports and may only shrink\n"
+        "# (an entry that matches no import fails the run).\n"
+        "[importlinter]\n"
+        f"root_package = {ROOT}\n\n"
+        "[importlinter:contract:levels]\n"
+        "name = L0-L6 levels: a module imports only its own level or a lower one\n"
+        "type = layers\n"
+        "unmatched_ignore_imports_alerting = error\n"
+    )
+    rows = [IGNORE_MARK]
+    for entry in sorted(set(ignores)):
+        importer, imported = (p.strip() for p in entry.split("->"))
+        if imported in NOTES:
+            rows.append(f"  # {NOTES[imported]}")
+        rows.append(f"  {importer} -> {imported}")
+    return head + render_layers(repo) + "\n" + "\n".join(rows) + "\n"
+
+
+def broken_imports(config: Path = CONFIG) -> list[str]:
+    """Run lint-imports and return every ``importer -> imported`` it reports as broken."""
+    env = {**os.environ, "PYTHONPATH": str(REPO / "backend/src"), "COLUMNS": "2000"}
+    proc = subprocess.run(
+        ["lint-imports", "--config", str(config), "--no-cache", "--verbose"],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return sorted(set(_first_edges(proc.stdout)))
+
+
+def _first_edges(report: str) -> list[tuple[str, str]]:
+    """The first edge of every broken chain in a ``lint-imports`` report.
+
+    A chain starts with ``- importer -> imported (l.N)``; importers of the same module can share
+    it as ``- a (l.N)`` / ``  & b -> imported (l.N)``. Continuation lines of the chain are
+    indented without ``&`` and are skipped.
+    """
+    edges: list[tuple[str, str]] = []
+    importers: list[str] = []
+    for line in report.splitlines():
+        head = re.match(r"^(?:- |  & )(juli_backend\S*)(?:\s+->\s*(juli_backend\S*)?)?", line)
+        if head is None:
+            importers = [] if not line.startswith("  ") else importers
+            continue
+        importers.append(head.group(1))
+        if "->" in line:
+            imported = head.group(2)
+            if imported is None:  # wrapped: the module is on the next line (only without COLUMNS)
+                continue
+            edges += [(name, imported) for name in importers]
+            importers = []
+    return edges
+
+
+if __name__ == "__main__":
+    if "--update" in sys.argv:
+        CONFIG.write_text(render([]), encoding="utf-8")
+        found = [f"{a} -> {b}" for a, b in broken_imports()]
+        CONFIG.write_text(render(found), encoding="utf-8")
+        print(f"{len(found)} ignore_imports written to {CONFIG.name}")
+    else:
+        print(render_layers())
