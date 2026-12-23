@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.shopee_metrics import ShopeePlanBaseSnapshot
+from juli_backend.services.metrics.compute import ratio_float
 from juli_backend.services.shopee_analytics import funnel
 from juli_backend.services.shopee_analytics.fmt import num, ratio
 from juli_backend.services.shopee_analytics.funnel import FunnelRows
@@ -69,7 +70,7 @@ def base_json(env: RecoEnv, rows: FunnelRows | None = None) -> dict[str, Any]:
         # F1: hiện tại of a NEW snapshot (a frozen one never moves)
         "gmv_30d": gmv,
         "orders_30d": orders,
-        "aov": gmv / orders if orders else None,
+        "aov": ratio_float("aov", gmv=gmv, orders=orders) if orders else None,
         "margin_pct": fig["margin_pct"],
         "profit_30d": fig["profit"],
         "shop_profit": fig,

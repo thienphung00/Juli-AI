@@ -87,27 +87,6 @@ ALLOWED_RATIOS: tuple[Allow, ...] = (
     Allow("services/shopee_profit/flows.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow("services/shopee_profit/sources.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_profit/whatif.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow("services/shopee_recommendations/cards.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow("services/shopee_recommendations/forecast.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow(
-        "services/shopee_recommendations/forecast.py",
-        "profit/net_revenue_known",
-        1,
-        3,
-        "net margin by hand (found by net_revenue denominator rule)",
-    ),
-    Allow("services/shopee_recommendations/no_order_prior.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow("services/shopee_recommendations/plan.py", "clicks/views", 1, 8, "CTR by hand"),
-    Allow("services/shopee_recommendations/plan.py", "orders/clicks", 1, 8, "CTOR by hand"),
-    Allow("services/shopee_recommendations/plan_aggregate.py", "clicks/views", 2, 8, "CTR by hand"),
-    Allow("services/shopee_recommendations/plan_aggregate.py", "gmv/orders", 6, 8, "AOV by hand"),
-    Allow(
-        "services/shopee_recommendations/plan_aggregate.py", "orders/clicks", 2, 8, "CTOR by hand"
-    ),
-    Allow("services/shopee_recommendations/plan_base.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow("services/shopee_recommendations/result_store.py", "clicks/views", 1, 8, "CTR by hand"),
-    Allow("services/shopee_recommendations/result_store.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow("services/shopee_recommendations/result_store.py", "orders/clicks", 1, 8, "CTOR by hand"),
 )
 
 ALLOWED_CONSTANTS: tuple[AllowConst, ...] = ()
