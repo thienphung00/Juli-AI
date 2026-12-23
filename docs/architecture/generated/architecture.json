@@ -869,12 +869,14 @@
  ],
  "checks": {
   "backend_files_in_two_modules": [],
-  "backend_files_without_module": [],
+  "backend_files_without_module": [
+   "backend/src/juli_backend/api/routes/ops_competitor_pins.py"
+  ],
   "dynamic_deletes": [
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "161_etl_i1_market_raw"
+   "163_etl_i2_pins_update"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1025,6 +1027,7 @@
    "GET /v1/executions/{execution_id}",
    "GET /v1/ingest/fill",
    "GET /v1/ingest/fill-jobs",
+   "GET /v1/ops/shops/{shop_id}/competitor-pins",
    "GET /v1/ops/shops/{shop_id}/connector-problems",
    "GET /v1/ops/shops/{shop_id}/consent",
    "GET /v1/ops/shops/{shop_id}/groups",
@@ -1088,10 +1091,14 @@
    "POST /v1/ops/shops/{shop_id}/view-session",
    "POST {?}",
    "PUT /v1/demo/content-analysis/{analysis_id}/file",
+   "PUT /v1/ops/shops/{shop_id}/competitor-pins",
    "PUT /v1/ops/shops/{shop_id}/openai-cap",
    "PUT /v1/ops/shops/{shop_id}/shopee/keywords/seeds/{seed_id}"
   ],
-  "routes_without_module": [],
+  "routes_without_module": [
+   "GET /v1/ops/shops/{shop_id}/competitor-pins",
+   "PUT /v1/ops/shops/{shop_id}/competitor-pins"
+  ],
   "tables_with_multiple_writers": {
    "action_cards": [
     "backend/src/juli_backend/services/action_cards/emission_budget.py",
@@ -4634,10 +4641,10 @@
  "counts": {
   "beat": 27,
   "connector_routes": 11,
-  "migrations": 151,
+  "migrations": 152,
   "modules": 19,
   "pages": 52,
-  "routes": 370,
+  "routes": 372,
   "services": 74,
   "tables": 161,
   "tasks": 63
@@ -5936,6 +5943,10 @@
    "connector"
   ],
   [
+   "apps/connector/test/fixtures/market/search_items_badges.json",
+   "connector"
+  ],
+  [
    "apps/connector/test/fixtures/market/search_items_current.json",
    "connector"
   ],
@@ -6065,6 +6076,10 @@
   ],
   [
    "apps/connector/test/map.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/market-competitor.test.ts",
    "connector"
   ],
   [
@@ -14368,6 +14383,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/api/routes/ops_competitor_pins.py",
+   null
+  ],
+  [
    "backend/src/juli_backend/api/routes/ops_contract_shops.py",
    "core"
   ],
@@ -15296,6 +15315,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/163_etl_i2_pins_update.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -15649,6 +15672,10 @@
   ],
   [
    "backend/src/juli_backend/features/market/repositories/__init__.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/repositories/competitor_pins.py",
    "market"
   ],
   [
@@ -24913,7 +24940,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "161_etl_i1_market_raw",
+  "alembic_head": "163_etl_i2_pins_update",
   "levels": [
    "X",
    "L0",
@@ -24935,9 +24962,9 @@
   ]
  },
  "migrations": {
-  "count": 151,
+  "count": 152,
   "heads": [
-   "161_etl_i1_market_raw"
+   "163_etl_i2_pins_update"
   ]
  },
  "modules": [
@@ -24963,7 +24990,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 317,
+   "files": 319,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -24973,7 +25000,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 718,
+   "files": 719,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -25073,7 +25100,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 57,
+   "files": 58,
    "layer": "feature",
    "level": "L4",
    "module": "market",
@@ -30013,6 +30040,7 @@
      "GET /v1/ops/costs/system",
      "GET /v1/ops/me",
      "GET /v1/ops/overview",
+     "GET /v1/ops/shops/{shop_id}/competitor-pins",
      "GET /v1/ops/shops/{shop_id}/connector-problems",
      "GET /v1/ops/shops/{shop_id}/consent",
      "GET /v1/ops/shops/{shop_id}/groups",
@@ -30098,6 +30126,7 @@
      "PUT /v1/demo/content-analysis/{analysis_id}/file",
      "PUT /v1/demo/rules/{rule_key}",
      "PUT /v1/ops/costs/system-cap",
+     "PUT /v1/ops/shops/{shop_id}/competitor-pins",
      "PUT /v1/ops/shops/{shop_id}/openai-cap",
      "PUT /v1/ops/shops/{shop_id}/rules/{rule_key}",
      "PUT /v1/ops/shops/{shop_id}/settings",
@@ -40006,6 +40035,74 @@
     "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shopee_reco_calibrations"
+   ]
+  },
+  {
+   "callers": [],
+   "file": "ops_competitor_pins",
+   "fn": "ops_competitor_pins",
+   "method": "GET",
+   "module": null,
+   "path": "/v1/ops/shops/{shop_id}/competitor-pins",
+   "platform": "shared",
+   "services": [
+    "ops"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "agent_messages",
+    "content_analyses",
+    "decision_reasons",
+    "ingest_tokens",
+    "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
+    "shop_metrics_daily",
+    "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shopee_reco_calibrations"
+   ]
+  },
+  {
+   "callers": [],
+   "file": "ops_competitor_pins",
+   "fn": "ops_set_competitor_pin",
+   "method": "PUT",
+   "module": null,
+   "path": "/v1/ops/shops/{shop_id}/competitor-pins",
+   "platform": "shared",
+   "services": [
+    "ops"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "agent_messages",
+    "content_analyses",
+    "decision_reasons",
+    "ingest_tokens",
+    "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
+    "shop_metrics_daily",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
