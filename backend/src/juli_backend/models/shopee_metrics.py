@@ -422,12 +422,13 @@ class CampaignMetricsDaily(Base):
     __table_args__ = (
         UniqueConstraint("shop_id", "day", "campaign_id", name="uq_campaign_metrics_daily"),
         CheckConstraint("source IN ('api')", name="ck_campaign_metrics_daily_source"),
+        # migration 164 (D559): both keep their 158 names, with no NULL escape
         CheckConstraint(
-            "platform IS NULL OR platform IN ('shopee', 'tiktok')",
+            "platform IN ('shopee', 'tiktok')",
             name="ck_campaign_metrics_daily_platform",
         ),
         CheckConstraint(
-            "source IS NULL OR platform IS NOT NULL",
+            "platform IN ('shopee', 'tiktok')",
             name="ck_campaign_metrics_daily_source_platform",
         ),
     )
@@ -453,14 +454,13 @@ class CampaignMetricsDaily(Base):
     currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
     #: NULL = the Connector's row; ``api`` = the TikTok Business API report (TBA-D2)
     source: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    #: migration 158 (R0, D467): the shop's platform and business, written by every API row;
-    #: NULL only on a row stored before 158 (the Connector's Shopee rows)
-    platform: Mapped[str | None] = mapped_column(
+    #: migration 158 (R0, D467): the shop's platform and business; NOT NULL since migration 164
+    #: (D559: the table never held a row, so nothing was backfilled)
+    platform: Mapped[str] = mapped_column(
         String(16),
-        nullable=True,
-        # the same text as migration 158's COMMENT ON COLUMN (autogenerate compares comments)
-        comment="shopee or tiktok; set on every Business API row (R0); "
-        "NULL only on a row stored before migration 158",
+        nullable=False,
+        # the same text as migration 164's COMMENT ON COLUMN (autogenerate compares comments)
+        comment="shopee or tiktok; set on every row (NOT NULL since migration 164)",
     )
     business_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("businesses.id"), nullable=True
