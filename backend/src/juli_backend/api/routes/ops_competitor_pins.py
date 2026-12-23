@@ -86,15 +86,22 @@ async def ops_set_competitor_pin(
     _shop_name: str = Depends(_gate),
 ) -> dict[str, Any]:
     repo = CompetitorPinsRepo(session)
-    key = {
-        "platform": PLATFORM,
-        "platform_shop_id": body.platform_shop_id,
-        "platform_item_id": body.platform_item_id,
-    }
     async with with_shop_scope(session, shop_id):
-        before = await repo.find(shop_id, **key)
+        before = await repo.find(
+            shop_id,
+            platform=PLATFORM,
+            platform_shop_id=body.platform_shop_id,
+            platform_item_id=body.platform_item_id,
+        )
         before_action = before.action if before is not None else None
-        pin = await repo.set_action(shop_id=shop_id, **key, action=body.action, set_by=ctx.staff.id)
+        pin = await repo.set_action(
+            shop_id=shop_id,
+            platform=PLATFORM,
+            platform_shop_id=body.platform_shop_id,
+            platform_item_id=body.platform_item_id,
+            action=body.action,
+            set_by=ctx.staff.id,
+        )
         after = _pin_json(pin)
     await audit.record(
         session,
