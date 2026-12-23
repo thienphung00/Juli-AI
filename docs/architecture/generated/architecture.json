@@ -874,7 +874,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "160_revoke_campaigns_update"
+   "161_etl_i1_market_raw"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1295,6 +1295,7 @@
    "production_write_shops",
    "settlements",
    "shop_channel_metrics_daily",
+   "shop_competitor_pins",
    "shop_diagnosis_reports",
    "shop_facts_status",
    "shop_metric_rankings",
@@ -4633,12 +4634,12 @@
  "counts": {
   "beat": 27,
   "connector_routes": 11,
-  "migrations": 150,
+  "migrations": 151,
   "modules": 19,
   "pages": 52,
   "routes": 370,
   "services": 74,
-  "tables": 159,
+  "tables": 161,
   "tasks": 63
  },
  "file_modules": [
@@ -15255,6 +15256,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/161_etl_i1_market_raw.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -15607,6 +15612,14 @@
    "market"
   ],
   [
+   "backend/src/juli_backend/features/market/repositories/__init__.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/features/market/services/__init__.py",
    "market"
   ],
@@ -15628,6 +15641,18 @@
   ],
   [
    "backend/src/juli_backend/features/market/services/market_stats.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/market_tool/__init__.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/market_tool/csv_export.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/raw_intake.py",
    "market"
   ],
   [
@@ -24848,7 +24873,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "160_revoke_campaigns_update",
+  "alembic_head": "161_etl_i1_market_raw",
   "levels": [
    "X",
    "L0",
@@ -24870,9 +24895,9 @@
   ]
  },
  "migrations": {
-  "count": 150,
+  "count": 151,
   "heads": [
-   "160_revoke_campaigns_update"
+   "161_etl_i1_market_raw"
   ]
  },
  "modules": [
@@ -24908,7 +24933,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 716,
+   "files": 717,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -25008,7 +25033,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 52,
+   "files": 57,
    "layer": "feature",
    "level": "L4",
    "module": "market",
@@ -30412,6 +30437,7 @@
      "livestreams",
      "llm_call_log",
      "market_keyword_metrics",
+     "market_upload_raw",
      "ops.analytics_backfill_partitions",
      "ops_audit_log",
      "ops_shop_daily_summary",
@@ -30444,6 +30470,7 @@
      "sale_calendar",
      "settlements",
      "shop_channel_metrics_daily",
+     "shop_competitor_pins",
      "shop_daily_products",
      "shop_daily_streams",
      "shop_diagnosis_reports",
@@ -39689,6 +39716,7 @@
    "platform": "shopee",
    "services": [
     "ops",
+    "privacy",
     "shop_keywords",
     "shopee_builder"
    ],
@@ -39698,6 +39726,7 @@
     "card_content_specs",
     "content_analyses",
     "decision_reasons",
+    "ingest_raw_payloads",
     "ingest_tokens",
     "market_keyword_metrics",
     "ops_audit_log",
@@ -39712,6 +39741,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_ingestion_state",
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_proposals",
@@ -44410,6 +44440,7 @@
    "platform": "shopee",
    "services": [
     "ops",
+    "privacy",
     "shop_keywords",
     "shopee_builder"
    ],
@@ -44419,6 +44450,7 @@
     "card_content_specs",
     "content_analyses",
     "decision_reasons",
+    "ingest_raw_payloads",
     "ingest_tokens",
     "market_keyword_metrics",
     "ops_audit_log",
@@ -44433,6 +44465,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_ingestion_state",
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_proposals",
@@ -44452,6 +44485,7 @@
    "platform": "shopee",
    "services": [
     "ops",
+    "privacy",
     "shop_keywords",
     "shopee_builder"
    ],
@@ -44461,6 +44495,7 @@
     "card_content_specs",
     "content_analyses",
     "decision_reasons",
+    "ingest_raw_payloads",
     "ingest_tokens",
     "market_keyword_metrics",
     "ops_audit_log",
@@ -44475,6 +44510,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_ingestion_state",
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_proposals",
@@ -44494,6 +44530,7 @@
    "platform": "shopee",
    "services": [
     "ops",
+    "privacy",
     "shop_keywords",
     "shopee_builder"
    ],
@@ -44503,6 +44540,7 @@
     "card_content_specs",
     "content_analyses",
     "decision_reasons",
+    "ingest_raw_payloads",
     "ingest_tokens",
     "market_keyword_metrics",
     "ops_audit_log",
@@ -44517,6 +44555,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_ingestion_state",
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_proposals",
@@ -56257,6 +56296,30 @@
     "backend/src/juli_backend/services/ingest/market.py"
    ]
   },
+  "market_upload_raw": {
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
+     "function": "MarketUploadRawRepo.find_by_hash",
+     "module": "market"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/features/market/repositories/raw_uploads.py"
+   ],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/features/market/services/raw_intake.py",
+     "function": "store_raw",
+     "module": "market",
+     "op": "add",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/features/market/services/raw_intake.py"
+   ]
+  },
   "ops.analytics_backfill_partitions": {
    "read_sites": [
     {
@@ -58965,6 +59028,20 @@
    "writer_files": []
   },
   "shop_channel_metrics_daily": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": []
+  },
+  "shop_competitor_pins": {
    "read_sites": [],
    "reader_files": [],
    "write_sites": [
@@ -63956,6 +64033,19 @@
    ]
   },
   {
+   "file": "backend/src/juli_backend/features/market/models/market.py",
+   "model": "MarketUploadRaw",
+   "module": "market",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 1
+   },
+   "schema": "public",
+   "table": "market_upload_raw",
+   "touched_by": []
+  },
+  {
    "file": "backend/src/juli_backend/models/ops.py",
    "model": "OpsAuditLog",
    "module": "core",
@@ -64587,6 +64677,19 @@
    },
    "schema": "public",
    "table": "shop_channel_metrics_daily",
+   "touched_by": []
+  },
+  {
+   "file": "backend/src/juli_backend/features/market/models/market.py",
+   "model": "ShopCompetitorPin",
+   "module": "market",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 0
+   },
+   "schema": "public",
+   "table": "shop_competitor_pins",
    "touched_by": []
   },
   {
@@ -65391,7 +65494,7 @@
  ],
  "target_diff": {
   "counts": {
-   "extra": 142,
+   "extra": 144,
    "extra_writers": 9,
    "missing": 5,
    "pending": 15,
@@ -65465,6 +65568,7 @@
     "market_keyword_metrics",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops.analytics_backfill_partitions",
     "ops_audit_log",
     "ops_reviewer_accounts",
@@ -65501,6 +65605,7 @@
     "run_lever_photos",
     "run_revert_questions",
     "settlements",
+    "shop_competitor_pins",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -65787,7 +65892,7 @@
    }
   ],
   "present": true,
-  "unclassified_tables": 120,
+  "unclassified_tables": 122,
   "wrong_level": []
  },
  "tasks": [
