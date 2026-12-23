@@ -22,6 +22,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
+from juli_backend.services.shopee_profit import registry_ratios as rr
+
 # -- the stored funnel ---------------------------------------------------------------------------
 
 #: Source keys (ADR-122 d.3), as ``shopee_profit.flows.Flow`` plus the residual.
@@ -83,17 +85,17 @@ class SourceFunnel:
     def ctr(self) -> Decimal | None:
         if self.views is None or self.clicks is None or self.views <= 0:
             return None
-        return self.clicks / self.views
+        return rr.ctr(self.clicks, self.views)
 
     @property
     def ctor(self) -> Decimal | None:
         if self.clicks is None or self.clicks <= 0:
             return None
-        return self.orders / self.clicks
+        return rr.ctor(self.orders, self.clicks)
 
     @property
     def aov(self) -> Decimal | None:
-        return self.gmv / self.orders if self.orders > 0 else None
+        return rr.aov(self.gmv, self.orders) if self.orders > 0 else None
 
 
 @dataclass(frozen=True)

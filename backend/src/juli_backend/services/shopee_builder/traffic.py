@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from juli_backend.services.metrics.compute import ratio_float
 from juli_backend.services.shopee_recommendations.env import RecoEnv
 
 
@@ -24,11 +25,13 @@ class Traffic:
 
     @property
     def ctor(self) -> float | None:
-        return self.orders / self.clicks if self.clicks > 0 else None
+        return (
+            ratio_float("ctor", orders=self.orders, clicks=self.clicks) if self.clicks > 0 else None
+        )
 
     @property
     def ctr(self) -> float | None:
-        return self.clicks / self.views if self.views > 0 else None
+        return ratio_float("ctr", clicks=self.clicks, views=self.views) if self.views > 0 else None
 
     def pace(self, days: int) -> tuple[float, float]:
         """``(orders, clicks)`` the same pace gives over ``days`` days."""

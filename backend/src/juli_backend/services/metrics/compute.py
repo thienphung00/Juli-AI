@@ -188,6 +188,24 @@ def ratio_float(metric_id: str, **parts: float | None) -> float | None:
     return None if value is None else float(value)
 
 
+class RatioInvariantError(RuntimeError):
+    """A ratio the caller's own guard promises is known came back ``None``: the guard and the
+    registry disagree, which is a bug, never a figure to show (no 0 stands in)."""
+
+
+def required_ratio(metric_id: str, invariant: str, **parts: Decimal | float | int) -> Decimal:
+    """:func:`ratio_value` where an earlier guard of the caller already rules out a missing part
+    and a zero denominator (``invariant`` names that guard); raises :class:`RatioInvariantError`
+    instead of returning ``None``. ``float`` / ``int`` parts are read through ``repr``."""
+    value = ratio_value(
+        metric_id,
+        **{k: v if isinstance(v, Decimal) else Decimal(repr(v)) for k, v in parts.items()},
+    )
+    if value is None:
+        raise RatioInvariantError(f"{metric_id} is unknown although {invariant}")
+    return value
+
+
 def change(value: Decimal | None, ref: Decimal | None) -> Decimal | None:
     """ "Thay đổi" = value ÷ ref − 1; ``None`` when either is missing or ref is 0."""
     if value is None or ref is None:

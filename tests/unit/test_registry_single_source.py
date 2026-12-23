@@ -82,43 +82,6 @@ ALLOWED_RATIOS: tuple[Allow, ...] = (
         8,
         "CTOR by hand",
     ),
-    Allow("services/shopee_builder/engine/contract.py", "clicks/views", 1, 8, "CTR by hand"),
-    Allow("services/shopee_builder/engine/contract.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow("services/shopee_builder/engine/contract.py", "orders/clicks", 1, 8, "CTOR by hand"),
-    Allow("services/shopee_builder/engine/wire.py", "clicks/views", 1, 8, "CTR by hand"),
-    Allow("services/shopee_builder/engine/wire.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow("services/shopee_builder/engine/wire.py", "orders/clicks", 1, 8, "CTOR by hand"),
-    Allow(
-        "services/shopee_builder/engine_families/ads_edit.py", "orders/clicks", 1, 8, "CTOR by hand"
-    ),
-    Allow(
-        "services/shopee_builder/engine_families/families.py", "clicks/views", 1, 8, "CTR by hand"
-    ),
-    Allow("services/shopee_builder/engine_families/families.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow(
-        "services/shopee_builder/engine_families/families.py", "orders/clicks", 1, 8, "CTOR by hand"
-    ),
-    Allow(
-        "services/shopee_builder/engine_families/integrate.py", "clicks/views", 2, 8, "CTR by hand"
-    ),
-    Allow(
-        "services/shopee_builder/engine_families/integrate.py", "gmv/orders", 2, 8, "AOV by hand"
-    ),
-    Allow(
-        "services/shopee_builder/engine_families/integrate.py",
-        "orders/clicks",
-        2,
-        8,
-        "CTOR by hand",
-    ),
-    Allow("services/shopee_builder/engine_families/measure.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow(
-        "services/shopee_builder/engine_families/measure.py", "orders/clicks", 1, 8, "CTOR by hand"
-    ),
-    Allow("services/shopee_builder/picker_table.py", "orders/clicks", 1, 8, "CTOR by hand"),
-    Allow("services/shopee_builder/service.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow("services/shopee_builder/traffic.py", "clicks/views", 1, 8, "CTR by hand"),
-    Allow("services/shopee_builder/traffic.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow("services/shopee_profit/five_numbers.py", "gmv/orders", 2, 8, "AOV by hand"),
     Allow("services/shopee_profit/flows.py", "clicks/views", 1, 8, "CTR by hand"),
     Allow("services/shopee_profit/flows.py", "orders/clicks", 1, 8, "CTOR by hand"),

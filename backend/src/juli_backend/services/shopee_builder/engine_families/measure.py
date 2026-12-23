@@ -10,6 +10,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Literal
 
 from juli_backend.core.money import ONE, ZERO, rate_div
+from juli_backend.services.metrics.compute import required_ratio
 from juli_backend.services.shopee_analytics.forecast_base import MIN_EVENTS
 from juli_backend.services.shopee_builder.engine.contract import Band
 from juli_backend.services.shopee_builder.engine_families import common
@@ -175,7 +176,12 @@ def own_rates(item_ids: Sequence[str], own: Mapping[str, OwnProduct]) -> OwnRate
     for p in products:
         rate = p.contribution_rate
         kept = None if rate is None or kept is None else kept + rate * a_day(p, p.conversion.gmv)
-    return OwnRates(orders / clicks, gmv / orders, None if kept is None else kept / orders)
+    why = "_own_gap passes only products with orders >= MIN_EVENTS and clicks >= orders"
+    return OwnRates(
+        required_ratio("ctor", why, orders=orders, clicks=clicks),
+        required_ratio("aov", why, gmv=gmv, orders=orders),
+        None if kept is None else kept / orders,
+    )
 
 
 # -- ads edits (P100 B.15): is the campaign held back by its daily budget? -----------------------
