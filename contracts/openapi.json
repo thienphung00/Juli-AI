@@ -6755,6 +6755,59 @@
         "title": "ManualBody",
         "type": "object"
       },
+      "MarketCsvUpload": {
+        "additionalProperties": false,
+        "description": "The market-tool export as text (decoded by the page) and the upload form's fields.",
+        "properties": {
+          "collected_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collected On"
+          },
+          "csv": {
+            "maxLength": 2000000,
+            "minLength": 1,
+            "title": "Csv",
+            "type": "string"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "keyword": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyword"
+          }
+        },
+        "required": [
+          "csv"
+        ],
+        "title": "MarketCsvUpload",
+        "type": "object"
+      },
       "MegaBody": {
         "additionalProperties": false,
         "properties": {
@@ -24868,6 +24921,7 @@
     },
     "/v1/ops/market/keyword-metrics": {
       "post": {
+        "description": "The one market upload (D600): the keyword collection or the market-tool CSV.",
         "operationId": "ops_upload_keyword_metrics_v1_ops_market_keyword_metrics_post",
         "parameters": [
           {
@@ -24891,7 +24945,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MetricsUpload"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MetricsUpload"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MarketCsvUpload"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },

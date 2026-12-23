@@ -5,7 +5,10 @@ Public door: `facade.py`. Everything else under this folder is internal.
 ## Contents
 - `services/market_stats.py` order statistics for the public market lane. Pure.
 - `services/keywords/` market side of the Từ khóa board: collection format, public metrics, the board.
-- `models/market.py` the three market tables (public lane).
+- `services/market_tool/csv_export.py` the ShopeeAnalytics market-tool CSV parser (ETL-I1). Pure.
+- `services/raw_intake.py` the raw (L0) market intake: one `market_upload_raw` row per upload (ETL-I1).
+- `repositories/raw_uploads.py` `MarketUploadRawRepo` (public lane, on `repositories/_base.py`).
+- `models/market.py` the market tables (public lane) plus `market_upload_raw` and the per-shop `shop_competitor_pins` (migration 161; t2 writes the pins).
 - `api/` market price and range read endpoints (Demo, Ops) and the keyword board read endpoint.
 
 ## Not here
@@ -20,4 +23,4 @@ The former `domains/market_forecast/{facade,services/market_stats,services/keywo
 
 ## Rules
 - Boundary: `[forbidden.market_forecast]` in `.importlinter.toml`.
-- No migration; the tables are untouched. Feature-frozen while moving (D453).
+- Feature-frozen while moving (D453); migration 161 (ETL-I1, D596/D599) is the one schema change since the move.
