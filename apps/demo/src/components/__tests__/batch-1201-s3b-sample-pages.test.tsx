@@ -173,9 +173,9 @@ describe("S3B-2 · Cài đặt on the sample shop", () => {
     expect(calls.some((c) => c.path === "/v1/demo/shopee/exclusions")).toBe(false);
   });
 
-  it("a Shopee seller keeps all six tabs", async () => {
+  it("a Shopee seller keeps all seven tabs", async () => {
     SETTINGS(null);
     await screen.findByRole("tab", { name: "Juli Connector" });
-    expect(tabNames()).toEqual(["Quy tắc", "Thông số shop", "Loại trừ sản phẩm", "Đề xuất kế hoạch", "Juli Connector", "Quyền riêng tư"]);
+    expect(tabNames()).toEqual(["Quy tắc", "Thông số shop", "Loại trừ sản phẩm", "Đề xuất kế hoạch", "Cửa sổ phân tích", "Juli Connector", "Quyền riêng tư"]);
   });
 });

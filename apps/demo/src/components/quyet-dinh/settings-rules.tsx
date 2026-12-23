@@ -116,7 +116,7 @@ export function SettingsPageClient() {
   // an unknown platform (the read failed) keeps the restricted set: it never falls back to the Shopee tabs
   const restricted = platform !== "shopee";
   const shown: SettingsTab = restricted && SHOPEE_DATA_TABS.includes(tab) ? "rules" : tab;
-  const tabs = <SettingsTabs active={shown} onChange={choose} showConnector={shopee} showShopData={!restricted} />;
+  const tabs = <SettingsTabs active={shown} onChange={choose} showConnector={shopee} showEngine showShopData={!restricted} />;
   if (shown === "connector" && shopee) {
     return (
       <ConnectorSettings
@@ -240,6 +240,7 @@ export function SettingsTabs({
   onChange,
   showConnector = false,
   showShopData = true,
+  showEngine = false,
 }: {
   readonly active: SettingsTab;
   readonly onChange: (tab: SettingsTab) => void;
@@ -247,6 +248,8 @@ export function SettingsTabs({
   readonly showConnector?: boolean;
   /** false (a TikTok shop): no Thông số shop, Loại trừ or Đề xuất kế hoạch tab. */
   readonly showShopData?: boolean;
+  /** ETL-B7: the seller's own Cửa sổ phân tích tab, on both platforms (a partner account has no such tab). */
+  readonly showEngine?: boolean;
 }) {
   const tab = (key: SettingsTab, label: string) => (
     <button
@@ -267,7 +270,7 @@ export function SettingsTabs({
         {showShopData ? tab("inputs", SHOP_INPUTS_TAB_LABEL) : null}
         {showShopData ? tab("exclusions", EXCLUSIONS_TAB_LABEL) : null}
         {showShopData ? tab("plan", PLANNED_CHANGES_TAB_LABEL) : null}
-        {tab("engine", ENGINE_WINDOW_TAB_LABEL)}
+        {showEngine ? tab("engine", ENGINE_WINDOW_TAB_LABEL) : null}
         {showConnector ? tab("connector", "Juli Connector") : null}
         {tab("privacy", PRIVACY_TAB_LABEL)}
       </div>

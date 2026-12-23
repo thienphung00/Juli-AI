@@ -61,10 +61,15 @@ describe("Cài đặt › Cửa sổ phân tích", () => {
 
 describe("Settings tab wiring", () => {
   it("has the tab on both platforms (it is not a Shopee-only data tab)", () => {
-    const { rerender } = render(<SettingsTabs active="rules" onChange={() => {}} showShopData={false} />);
+    const { rerender } = render(<SettingsTabs active="rules" onChange={() => {}} showEngine showShopData={false} />);
     expect(screen.getByRole("tab", { name: "Cửa sổ phân tích" })).toBeInTheDocument();
-    rerender(<SettingsTabs active="rules" onChange={() => {}} showShopData />);
+    rerender(<SettingsTabs active="rules" onChange={() => {}} showEngine showShopData />);
     expect(screen.getByRole("tab", { name: "Cửa sổ phân tích" })).toBeInTheDocument();
+  });
+
+  it("is not offered to a partner account (no showEngine)", () => {
+    render(<SettingsTabs active="rules" onChange={() => {}} />);
+    expect(screen.queryByRole("tab", { name: "Cửa sổ phân tích" })).not.toBeInTheDocument();
   });
 
   it("opens from ?tab=cua-so-phan-tich", () => {
