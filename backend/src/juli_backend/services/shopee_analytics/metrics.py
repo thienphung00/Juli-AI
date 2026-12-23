@@ -56,6 +56,7 @@ from juli_backend.services.shopee_profit.order_profit import (
     counts_in_product_sales,
     counts_in_sales,
 )
+from juli_backend.services.shopee_profit.shop_profit import gate_profit, known_cost_profit
 
 if TYPE_CHECKING:
     from juli_backend.services.shopee_analytics.period_spread import SpreadDay
@@ -478,11 +479,23 @@ def shop_metrics(
     views, clicks = _funnel(view)
     daily = view.data.ads_daily
     p = view.profit
-    profit: Decimal | None = p.profit if p.profit is not None else p.profit_on_covered
-    if p.profit is None and p.buyer_paid_covered <= 0 and (orders or p.buyer_paid > 0):
-        profit = None  # P100-A (A.2): orders whose cost is unknown have no profit, never 0
+    profit: Decimal | None = p.profit
     if profit is not None and scale is not None and view.line_gmv > 0:
         profit = profit * scale
+    elif profit is None:
+        # ETL-G1 gap 2 (Q218, D97, D322 (1)): ONE known-order rule. Below 100 % coverage the
+        # window's profit is the whole-order figure (an order with any unknown line is out),
+        # behind the 70-100 % gate (D98): never the covered lines of a partly costed order, never
+        # scaled to the shop GMV, ``None`` without a known-cost order (P100-A A.2)
+        profit = gate_profit(
+            known_cost_profit(
+                p,
+                view.pairs,
+                gmv,
+                daily.spend_by_day,
+                ads_known=view.ads.known_spend is not None,
+            )
+        ).profit
     totals_ok = view.data.totals.gmv is not None and gmv == view.data.totals.gmv
     gmv_tag = "shop_totals" if totals_ok else "order_lines"
     return WindowTotals(
