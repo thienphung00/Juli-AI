@@ -67,7 +67,7 @@ from juli_backend.models.platform_data import (
 )
 from juli_backend.services.capabilities.registry import Route, can
 from juli_backend.services.consent import ConsentRequired, require_consent
-from juli_backend.services.ingest import events, min_version
+from juli_backend.services.ingest import events, min_version, oneshot_days
 from juli_backend.services.ingest import market as market_search
 from juli_backend.services.ingest.income import write_order_income
 from juli_backend.services.ingest.mapping import (
@@ -1097,6 +1097,13 @@ async def _write(
         )
     elif spec.writes == WRITE_ORDER_LINES:
         await write_order_lines(session, _typed(rows, ShopeeOrderLineRow), body, provenance)
+        await oneshot_days.clear_after_post(
+            provenance["shop_id"],
+            provenance["platform"],
+            body.source_version,
+            body.period.start,
+            body.period.end,
+        )
     elif spec.writes == WRITE_ORDER_RETURNS:
         await write_order_returns(session, _typed(rows, ShopeeOrderReturnRow), body, provenance)
     elif spec.writes == WRITE_ORDER_INCOME:
