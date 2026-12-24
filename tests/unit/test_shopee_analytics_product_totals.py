@@ -112,7 +112,7 @@ def test_a_matrix_row_reports_the_split_and_keeps_the_raw_line_figures():
             lever={}, totals={PID: SimpleNamespace(gmv=Decimal(8_680_000), orders=90)}
         ),
         flows=None,
-        metrics=SimpleNamespace(split=lambda i: split if i == PID else None),
+        window_totals=SimpleNamespace(split=lambda i: split if i == PID else None),
         data=SimpleNamespace(
             product_flows=_flows(30, "exact"),
             lines=_lines(date(2026, 10, 9), date(2026, 11, 2), 24),

@@ -355,7 +355,7 @@ def combo_lines(env: RecoEnv, spec_lines: Sequence[Mapping[str, Any]]) -> list[O
 
 def _gift_cost(env: RecoEnv, gift_item: str) -> tuple[Decimal, bool]:
     skus = env.skus_of(gift_item)
-    cost = env.costs.get(skus[0]) if skus else None
+    cost = env.proposed_item_cost(skus[0]) if skus else None  # Q213 A: the key cost
     if cost is None or cost.cogs is None:
         raise ComboRefusal("gift_cost_unknown")
     return cost.cogs + (cost.packaging or ZERO), cost.packaging is not None

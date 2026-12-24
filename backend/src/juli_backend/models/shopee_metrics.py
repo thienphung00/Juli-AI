@@ -18,7 +18,7 @@ INSERT, UPDATE -- rows are rebuilt by upsert, never deleted):
   version is the active one.
 - ``source_metrics_daily`` (P98 / ADR-122 d.3, migration 126) -- the funnel per traffic
   source: one row per (shop, day, item or NULL = the shop, source). Lượt xem / lượt nhấp from the
-  traffic tables; đơn / GMV / lợi nhuận are ShopMetrics allocated over the sources, so the six
+  traffic tables; đơn / GMV / lợi nhuận are WindowTotals allocated over the sources, so the six
   sources of a scope add up to its shop (or product) row exactly; ``chenh_lech_nguon`` holds what
   Shopee does not assign. ``ads_*`` is the "trong đó Quảng cáo" share of ``the_san_pham_khac``.
 
@@ -270,7 +270,7 @@ class ShopeeSourceMetricsDaily(Base):
     ads_orders: Mapped[int | None] = mapped_column(Integer, nullable=True)
     ads_gmv: Mapped[Decimal | None] = mapped_column(_MONEY, nullable=True)
     ads_spend: Mapped[Decimal | None] = mapped_column(_MONEY, nullable=True)
-    #: the traffic tables' own đơn / GMV for this source were scaled to the ShopMetrics totals
+    #: the traffic tables' own đơn / GMV for this source were scaled to the window totals
     scaled_to_totals: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     derivation_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
     built_at: Mapped[datetime] = mapped_column(UTC_TIME, server_default=func.now())

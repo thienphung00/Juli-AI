@@ -53,7 +53,13 @@ def read_ads_cost(view: PeriodView, spend: Decimal | None) -> Decimal | None:
 
 
 def runs_no_ads(*periods: tuple[PeriodView | None, FunnelRows | None]) -> bool:
-    """No period read has an ad cost or an ad figure of any kind: the shop runs no ads."""
+    """No period read has an ad cost or an ad figure of any kind: the shop runs no ads. The first
+    period is the window shown: when its order data is unknown (``PeriodView.window_gmv_unknown``:
+    no Seller Centre day and order lines that do not cover the window, D610) "no ads" is not a
+    fact there, and the ads stay missing, never 0 (GAP-live-sparse-shop-missing-as-zero)."""
+    shown = periods[0][0] if periods else None
+    if shown is not None and shown.window_gmv_unknown:
+        return False
     return all(
         view.ads.known_spend is None
         and view.data.ads_daily.days_covered == 0

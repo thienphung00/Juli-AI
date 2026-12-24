@@ -6,15 +6,15 @@ for the shop (``item_id`` NULL) and for each product the item-traffic reader cov
 are summed over a window -- ratios always from the window's sums, never averaged per day -- into
 the engine's :class:`FunnelBase`:
 
-- **Shop scope:** the shop rows. A day of the window that has a ShopMetrics row but no source rows
+- **Shop scope:** the shop rows. A day of the window that has a gold day row but no source rows
   yet (built before migration 126 / the backfill) adds its đơn / GMV / lợi nhuận to the residual
   ``chenh_lech_nguon``, so đơn always add up to Tổng quan.
 - **Product scope:** the products' source rows when they cover every day the products sold or were
   seen; otherwise one all-source funnel from ``shopee_product_metrics_daily`` stands in
   (``source_detail="all_sources"``, carried on ``the_san_pham_khac``) and the card says so.
-- **CTR = lượt nhấp ÷ lượt xem; CTOR = đơn (ShopMetrics) ÷ lượt nhấp**, so Lượt xem × CTR × CTOR =
+- **CTR = lượt nhấp ÷ lượt xem; CTOR = đơn (WindowTotals) ÷ lượt nhấp**, so Lượt xem × CTR × CTOR =
   Đơn exactly. The residual has orders but never traffic (``FunnelBase.total`` counts it as 0).
-- **The totals are ShopMetrics' (F1, 2026-11-25; ``day_totals``).** đơn and GMV of a scope are
+- **The totals are the window totals' (F1, 2026-11-25; ``day_totals``).** đơn and GMV of a scope are
   its stored shop / product day rows -- the figures of Tổng quan and the picker's table; the
   source rows only split them. Source rows that add up to less leave the difference on the
   residual; to more are scaled down (a stale source stamp), never shown as extra sales.
@@ -53,6 +53,7 @@ from juli_backend.models.shopee_metrics import (
     ShopeeSourceMetricsDaily,
 )
 from juli_backend.models.stock_alert import ShopeeStockHistory
+from juli_backend.services.metrics.compute import order_basis_label_vi
 from juli_backend.services.shopee_analytics.stored import ORDER_TYPE, capped, known_profit
 from juli_backend.services.shopee_analytics.unavailable_days import (
     StockRead,
@@ -67,6 +68,7 @@ from juli_backend.services.shopee_builder.engine.contract import (
     Source,
     SourceFunnel,
 )
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.flows import (
     FLOW_LABELS,
     FLOW_ORDER,
@@ -81,7 +83,8 @@ if TYPE_CHECKING:
     from juli_backend.services.shopee_analytics.compute import PeriodView
 
 #: the one line every payload that shows CTOR carries (ADR-122 d.2)
-CTOR_NOTE = "CTOR = đơn (theo Tổng quan) ÷ lượt nhấp"
+#: ETL-G1 gap 6: the đơn's basis named from the registry (a qualifier, the "CTOR" label unchanged)
+CTOR_NOTE = f"CTOR = {order_basis_label_vi('ctor')} ÷ lượt nhấp"
 BASIS_SOURCES = "source_funnel"
 BASIS_FLOWS = "flow_tables"
 FALLBACK_NOTE = (
@@ -121,7 +124,7 @@ class SourceDay:
 
 @dataclass(frozen=True)
 class ScopeDay:
-    """One ShopMetrics day row: the shop's (``item_id`` None) or a product's."""
+    """One gold day row: the shop's (``item_id`` None) or a product's."""
 
     day: date
     item_id: str | None
@@ -135,7 +138,7 @@ class ScopeDay:
 
 @dataclass(frozen=True)
 class FunnelRows:
-    """A window's stored funnel rows plus the ShopMetrics day rows they must add up to."""
+    """A window's stored funnel rows plus the gold day rows they must add up to."""
 
     window: Window
     sources: tuple[SourceDay, ...] = ()
@@ -558,7 +561,7 @@ def known_total(base: FunnelBase, name: Literal["views", "clicks"]) -> Decimal |
 
 @dataclass(frozen=True)
 class FunnelNumbers:
-    """Lượt xem, lượt nhấp, CTR and CTOR of one scope, CTOR on the given đơn (ShopMetrics)."""
+    """Lượt xem, lượt nhấp, CTR and CTOR of one scope, CTOR on the given đơn (WindowTotals)."""
 
     views: Decimal | None
     clicks: Decimal | None
@@ -570,17 +573,17 @@ class FunnelNumbers:
     def ctr(self) -> Decimal | None:
         if self.views is None or self.clicks is None or self.views <= 0:
             return None
-        return self.clicks / self.views
+        return rr.ctr(self.clicks, self.views)
 
     @property
     def ctor(self) -> Decimal | None:
         if self.clicks is None or self.orders is None or self.clicks <= 0:
             return None
-        return self.orders / self.clicks
+        return rr.ctor(self.orders, self.clicks)
 
 
 def numbers(base: FunnelBase, orders: int | Decimal | None) -> FunnelNumbers:
-    """The base's traffic with CTOR on ``orders`` (ShopMetrics đơn of the same scope)."""
+    """The base's traffic with CTOR on ``orders`` (WindowTotals đơn of the same scope)."""
     return FunnelNumbers(
         known_total(base, "views"),
         known_total(base, "clicks"),
@@ -683,7 +686,7 @@ def flow_tables(rows: FunnelRows, raw: FlowTables | None) -> FlowTables | None:
 
 
 def apply_to_view(view: PeriodView, rows: FunnelRows) -> PeriodView:
-    """Make ``view`` read the stored funnel: its flow tables and ShopMetrics traffic (the screens'
+    """Make ``view`` read the stored funnel: its flow tables and WindowTotals traffic (the screens'
     path only; the rebuild reads the raw tables)."""
     view.data.funnel = rows
     view.flows = flow_tables(rows, view.flows)

@@ -510,6 +510,35 @@ def line_cost(
     return cost
 
 
+def newest_priced_line(lines: Sequence[OrderLine]) -> OrderLine | None:
+    """The newest line with a price (``original_price > 0``): the line a SKU's list price comes
+    from. Ties on the day go to the later line in ``lines`` (``_newer_list_price``)."""
+    newest: OrderLine | None = None
+    for ln in lines:
+        if ln.original_price > 0 and (newest is None or ln.order_date >= newest.order_date):
+            newest = ln
+    return newest
+
+
+def sku_cost(sku: str, lines: Sequence[OrderLine], costs: LineCosts) -> SkuCost | None:
+    """THE cost a SKU's floor and its unit waterfall use (one rule for the product page and the
+    recommender, owner Q212): the per-line cost (:func:`line_cost`) of the SKU's newest priced
+    line, so a pack-unknown variation keeps its own assumed cost; the key's cost when the SKU
+    has no priced line. The per-line rule applies to sold lines only: a proposed item that has
+    not sold (a gift, a combo partner) keeps the key cost."""
+    newest = newest_priced_line(lines)
+    return costs.get(sku) if newest is None else costs.for_line(newest)
+
+
+def sku_cost_is_real(sku: str, lines: Sequence[OrderLine], costs: LineCosts) -> bool:
+    """The giá vốn :func:`sku_cost` picks is real (imported or typed), by the same line: a
+    pack-unknown newest line held at the key's assumed own cost is not."""
+    newest = newest_priced_line(lines)
+    if newest is None:
+        return sku in costs.real_keys
+    return line_is_real(newest, costs.unknown, costs.real_keys)
+
+
 class LineCosts(dict[str, SkuCost]):
     """Costs by key plus the pack-unknown lines' own assumed cost and the keys whose cost is
     real, so ``profit_lines`` costs a line exactly as the view does (``line_cost``)."""

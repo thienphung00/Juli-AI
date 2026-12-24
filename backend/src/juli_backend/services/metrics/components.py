@@ -310,6 +310,16 @@ _ALL = (
     _c("card_delta_gmv", V, "a card's measured ΔGMV", "measurement", _C, "delta_gmv", in_doc=False),
     _c("card_cost", V, "a card's cost", "measurement", _N, "cost", in_doc=False),
     _c("window_days", Unit.days, "days in the window", "derived", _N, None, in_doc=False),
+    _c(
+        "discount_amount",
+        V,
+        "one discount type's amount in the window (ETL-G1 gap 21: metrics.discounts)",
+        "derived",
+        _C,
+        None,
+        summable=True,
+        in_doc=False,
+    ),
     # one unit at the selling price (margin_sale): per-unit values, never summed
     _c(
         "sale_revenue_after_vat",

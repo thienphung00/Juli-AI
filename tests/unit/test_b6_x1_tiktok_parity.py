@@ -325,7 +325,7 @@ async def test_the_stored_and_the_live_profit_of_a_no_rate_day_are_both_unknown(
         pp.profit is None and pp.margin_pct is None for pp in live.profit.products.values()
     )
     # F6: the contribution side is unknown too, and so is the break-even ROAS read from it
-    assert live.profit.contribution is None and live.profit.profit_on_covered is None
+    assert live.profit.contribution is None
     assert live.profit.break_even_roas is None
     assert all(
         pp.contribution is None and pp.break_even_roas is None

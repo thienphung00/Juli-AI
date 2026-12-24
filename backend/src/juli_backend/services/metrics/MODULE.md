@@ -9,11 +9,14 @@ decisions §11). Pure: no DB, no I/O, no clock.
 
 Who evaluates it today: `shopee_profit/ladder.py` (profit ladder, margins, cost lines; feeds the
 Tổng quan KPIs through `shopee_analytics/channel_split.py`), `shopee_analytics/cost_rules.py`, and
-`analytics_agent/{registry_reads,chains,entities}.py` (Chat). Other modules still divide by hand;
-`tests/unit/test_registry_single_source.py` is the CI guard: it derives the registry's ratios and
-`PARAMS` from `registry.py`, fails on any new hand-written copy outside this package, and fails on
-an allowlist row whose violation was fixed, so the known-violation list can only shrink. Read a
-metric through this package (see `analytics_agent/registry_reads.py`), never re-divide.
+`analytics_agent/{registry_reads,chains,entities}.py` (Chat). Since R3 (W4) no module divides a
+registry ratio by hand: CTR / CTOR / AOV / margin everywhere go through `compute.ratio_value` /
+`ratio_float` (or `shopee_profit/registry_ratios.py`), and `compute.required_ratio` where the
+caller's own guard already rules out a zero denominator (it raises `RatioInvariantError` naming
+that guard, never a 0). `tests/unit/test_registry_single_source.py` is the CI guard: it derives the
+registry's ratios and `PARAMS` from `registry.py` and fails on any hand-written copy outside this
+package; its allowlist is empty (`ALLOWED_RATIOS = ()`). Read a metric through this package (see
+`analytics_agent/registry_reads.py`), never re-divide.
 
 ## Layers
 
@@ -25,6 +28,9 @@ metric through this package (see `analytics_agent/registry_reads.py`), never re-
 | `capabilities` | owner #115: the ONE capability table: scope -> metrics measurable (`SCOPES`, `measurable`), card kind -> metrics moved (`MOVES`, `moves`), section 8 (`SECTION8` = `kinds.WIRING`), and the refusal lines Chat shows. `tests/unit/test_metric_capabilities.py` fails when a registry key or a card kind has no row |
 | `promo_rows` | TD-22: `flash_product_totals` (product row, else model rows, never both) and `voucher_totals` (shop-funded only) feed the `flash_sale_product_*` / `voucher_*` ids |
 | `allocation` | `channel_partition` (§6), `shop_lines` (§7 "Cả shop" lines) |
+| `copy_vi` | D580/D604: `COPY_VI` -- the owner-approved Vietnamese copy per metric id (`short_vi`, `aliases_vi`, `formula_text`); `registry._with_copy` applies it when `METRICS` is built and raises on a missing or unknown id |
+| `entities` | ETL-R3: `ENTITIES` -- one row per (business, platform, level, id field) a metric can be read at; `entity(platform, level)`. `tests/unit/test_r3_metric_guards.py` fails when a metric's `levels` or `sources` do not resolve to a row |
+| `discounts` | ETL-G1 gap 21 (D609): `DISCOUNT_TYPES`, the dimension of `channel_profit_before_discount_<ch>`; `discount_amounts` gives each type's amount from components a view already holds (combo = `offer_combo`; shop / product / smart voucher `None` with a reason code: the stored data cannot tell them apart, never 0) |
 | `window_sum` | R3 (D468b): `sum_days` -- a window's components are the sum of its gold day rows (missing is not zero; days without order data are out; profit unknown without a known-cost order), `window_value` -- a rate of the window from the summed components, `METRIC_WINDOW_DAYS` (7/30/90, named apart from the Connector read windows), `days_with_data` |
 
 Generated TS contract: the web app's generated metrics registry, written by
