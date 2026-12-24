@@ -294,9 +294,11 @@ one needs its own amendment here. Product detail stays on 202309 (the 202509 det
 
 ### Amendment 2026-12-24 (W5, ETL-B15): TikTok promotion, coupon, price and variation writes
 
-**Status of this amendment:** Proposed. The owner accepts it before ETL-B15 merges (spec
-G-1217-bottleneck-engine v3 §7, D505). Until then nothing below is open in production.
-Owner answers on the restatement are recorded as Q247.
+**Status of this amendment:** Accepted by the owner on 2026-12-24 (D626), including the ETL-B15
+migration of point 3. The spec required acceptance before ETL-B15 merges (spec
+G-1217-bottleneck-engine v3 §7, D505). Owner answers on the restatement are recorded as Q247.
+The amendment opens nothing by itself: ETL-B15 builds the allowlist entries, the kinds and the
+migration.
 
 The 2026-11-16 amendment kept production free of promotion writes until "its own amendment
 here". This is that amendment. It opens the TikTok rows that engine v3 marks W\* for ETL-B15
@@ -352,7 +354,14 @@ reverts a price. For TikTok this amendment replaces that:
 - Each new request is on the sandbox allowlist and covered by a test that pins production as a
   strict subset.
 
-**7. Still closed.**
+**7. First write and the per-shop enable (D626).**
+- The first TikTok production write of these kinds runs on the sandbox shop.
+- The per-shop write enable is ON by default.
+- "On" still writes nothing by itself. Every call passes the four-precondition resolver of
+  decision 7, including a single-use authorization row for that mutation, and is subject to the
+  per-call kill switch.
+
+**8. Still closed.**
 - TikTok affiliate strategies stay recommend-only, because the app's category is not offered
   Manage Seller Affiliate Collaboration (D513).
 - Gift with purchase and add-on deal stay closed: there is no promotion type for them.
