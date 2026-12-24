@@ -48,6 +48,7 @@ from juli_backend.models.ops import (
 from juli_backend.models.shop_diagnosis import ShopDailyStream, ShopDiagnosisReport
 from juli_backend.models.shopee_connector import ShopeeConnectorState, ShopeeConnectorTokenState
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
+from juli_backend.repositories.tiktok_credentials import DEAUTHORISED_ERROR
 from juli_backend.services.capabilities import seller_centre_platforms
 from juli_backend.services.ops import overrides as ov
 from juli_backend.services.ops.access import is_sqlite, ops_role
@@ -59,6 +60,8 @@ WINDOW_DAYS = 30
 ORDER_TYPE_CONFIRMED = "confirmed"
 CONN_OK = "ok"
 CONN_EXPIRED = "expired"
+#: the seller revoked the app in Seller Center (deauthorization webhook): not a lapsed token
+CONN_DEAUTHORISED = "deauthorised"
 CONN_NONE = "none"
 FAILED_RUN_STATUSES = ("failed", "timed_out")
 
@@ -388,11 +391,12 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
                 TikTokCredential.status,
                 TikTokCredential.refresh_token_expires_at,
                 TikTokCredential.scopes,
+                TikTokCredential.last_refresh_error,
             ).where(TikTokCredential.shop_id == shop_id)
         )
     ).all()
     tiktok_ok = any(
-        status == "active" and (expires is None or expires > now) for status, expires, _ in creds
+        status == "active" and (expires is None or expires > now) for status, expires, _, _ in creds
     )
 
     def count(model: Any, *where: Any) -> Any:
@@ -502,6 +506,8 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
         gold_gmv_30d,
     ) = numbers
     row.connection = _connection(bool(creds), tiktok_ok, int(tokens or 0), int(live_tokens or 0))
+    if row.connection == CONN_EXPIRED and any(error == DEAUTHORISED_ERROR for *_, error in creds):
+        row.connection = CONN_DEAUTHORISED
     polls = [t for t in (tiktok_poll_at, shop_beat, token_beat) if t is not None]
     row.last_poll_at = max(polls) if polls else None
     row.cards_open = int(cards_open or 0)
@@ -528,7 +534,7 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
         float(gold_gmv_30d) if gold_gmv_30d is not None else _gmv_last_days(report, WINDOW_DAYS)
     )
     row.extra["permissions"] = status_from_credentials(
-        [(scopes, status) for status, _, scopes in creds]
+        [(scopes, status) for status, _, scopes, _ in creds]
     ).to_json()
 
 
