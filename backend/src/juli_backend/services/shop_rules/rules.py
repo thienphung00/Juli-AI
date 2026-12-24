@@ -130,6 +130,10 @@ LIVE_SCHEDULE = "live_schedule"
 # D24.21 (5): the content runs' voice.
 CONTENT_TONE = "content_tone"
 BANNED_TERMS = "banned_terms"
+#: ETL-B7: the bottleneck engine's window in days (shop-wide), 7 until the seller sets it.
+ENGINE_WINDOW = "engine_window"
+ENGINE_WINDOWS: tuple[int, ...] = (7, 30, 90)
+DEFAULT_ENGINE_WINDOW = 7
 
 # P90 step 4: the seller import's SKU and monthly keys.
 PACKAGING = "packaging_cost"
@@ -219,6 +223,7 @@ RULE_KEYS: tuple[str, ...] = (
     PROTECTED_TERMS,
     CONTENT_TONE,
     BANNED_TERMS,
+    ENGINE_WINDOW,
     *OFF_API_RULE_KEYS,
     PACKAGING,
     STOCK,
@@ -323,6 +328,9 @@ class ShopRules:
     # D24.21 (5): unset until the seller sets them.
     content_tone: RuleValue | None = None
     banned_terms: RuleValue = field(default_factory=lambda: RuleValue([], None, None, None))
+    engine_window: RuleValue = field(
+        default_factory=lambda: RuleValue(DEFAULT_ENGINE_WINDOW, None, None, None)
+    )
     # P14-F: unset (``None`` / empty) until the seller sets them.
     sku_cost: dict[str, RuleValue] = field(default_factory=dict)
     default_gross_margin_pct: RuleValue | None = None
@@ -400,6 +408,10 @@ def validate_rule(rule_key: str, scope_ref: str, value: Any) -> tuple[str, Any]:
                 f"max_open_cards: value must be between {MIN_OPEN_CARDS_FLOOR} "
                 f"and {MAX_OPEN_CARDS_CEILING}"
             )
+        return scope_ref, value
+    if rule_key == ENGINE_WINDOW:
+        if isinstance(value, bool) or not isinstance(value, int) or value not in ENGINE_WINDOWS:
+            raise RuleValidationError(f"engine_window: value must be one of {list(ENGINE_WINDOWS)}")
         return scope_ref, value
     if rule_key == CONTENT_TONE:
         if not isinstance(value, str) or not value.strip():
@@ -765,6 +777,8 @@ async def get_rules(session: AsyncSession, shop_id: uuid.UUID) -> ShopRules:
             rules.content_tone = _value(row)
         elif row.rule_key == BANNED_TERMS:
             rules.banned_terms = _value(row)
+        elif row.rule_key == ENGINE_WINDOW:
+            rules.engine_window = _value(row)
         elif row.rule_key == SKU_COST:
             rules.sku_cost[row.scope_ref] = _value(row)
         elif row.rule_key in _SHOP_WIDE_OFF_API:

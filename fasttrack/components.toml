@@ -237,7 +237,7 @@ description = "action cards, execution, agent runs, diagnosis, ai/*, shop rules 
 keywords = ["thẻ", "card", "action card", "execution", "thực hiện", "đề xuất", "diagnosis", "chẩn đoán", "đo lường", "agent run"]
 ui = true
 paths = [
-  "backend/src/juli_backend/services/{action_cards,card_events,card_change_verification,content_cards,decision_reasons,execution,demo_execution,demo_decisions,agent_runs,agent}/**",
+  "backend/src/juli_backend/services/{action_cards,bottleneck_engine,card_events,card_change_verification,content_cards,decision_reasons,execution,demo_execution,demo_decisions,agent_runs,agent}/**",
   "backend/src/juli_backend/services/card_change_verification.py",
   "backend/src/juli_backend/api/routes/{action_cards,agent_runs,executions,outcomes,recommendations,workflow_outcomes,products,orders,creators,demo_execution,demo_decisions,demo_planned_changes,demo_run_changes,demo_run_flows,demo_rules}.py",
   "backend/src/juli_backend/api/agent_run_sse.py",

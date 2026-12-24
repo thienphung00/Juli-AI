@@ -28,10 +28,14 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+import pytest
+
 from juli_backend.services.metrics.registry import METRICS, PARAMS
 
 SRC = Path(__file__).resolve().parents[2] / "backend" / "src" / "juli_backend"
 EXEMPT_PREFIX = "services/metrics/"
+# The first scan parses every backend file (~12 s alone, ~29 s on a loaded machine): own budget.
+pytestmark = pytest.mark.timeout(120)
 _PASS_THROUGH = frozenset({"Decimal", "float", "int", "abs", "_d", "D"})
 
 FIX_HINT = (
