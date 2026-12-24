@@ -371,7 +371,8 @@
         "window_days": 30
       },
       "ctor": 0.071429,
-      "ctor_note": "CTOR = đơn (theo Tổng quan) ÷ lượt nhấp",
+      "ctor_basis": "đơn đã xác nhận",
+      "ctor_note": "CTOR = đơn đã xác nhận ÷ lượt nhấp",
       "ctr": 0.063636,
       "funnel_basis": "source_funnel",
       "gmv": 3850000,
@@ -386,6 +387,7 @@
       "profit_is_partial": true,
       "read_from": "tables",
       "returned_coverage": null,
+      "roas_basis": "đơn đã đặt",
       "shop_profit": {
         "ads_basis": "daily",
         "ads_charged": 420000,
@@ -937,7 +939,8 @@
         "window_days": 7
       },
       "ctor": 0.071429,
-      "ctor_note": "CTOR = đơn (theo Tổng quan) ÷ lượt nhấp",
+      "ctor_basis": "đơn đã xác nhận",
+      "ctor_note": "CTOR = đơn đã xác nhận ÷ lượt nhấp",
       "ctr": 0.063636,
       "funnel_basis": "source_funnel",
       "gmv": 1925000,
@@ -952,6 +955,7 @@
       "profit_is_partial": true,
       "read_from": "tables",
       "returned_coverage": null,
+      "roas_basis": "đơn đã đặt",
       "shop_profit": {
         "ads_basis": "daily",
         "ads_charged": 210000,
