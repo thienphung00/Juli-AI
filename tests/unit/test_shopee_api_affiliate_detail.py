@@ -285,16 +285,28 @@ def test_twin_lines_get_their_place_and_a_repeated_order_is_read_once():
     assert [r["line_no"] for r in rows] == [0, 1]
 
 
-def test_a_zero_model_and_unstated_money_stay_absent_never_0():
+def test_unstated_money_stays_absent_never_0():
     """Shape probe: ``qty`` 0 occurs, ``refund_amount`` is null on 14 %."""
     answer = conversions(linked_mcn="")
     item = answer["response"]["list"][0]["items"][0]
-    item.update(model_id=0, qty=0, refund_amount=None, item_brand_commission="--")
+    item.update(qty=0, refund_amount=None, item_brand_commission="--")
     [row] = map_conversions(kept("get_conversion_report", answer)["list"], plain_ref).rows
-    assert "model_id" not in row
     assert row["qty"] == 0
     assert "refund_amount" not in row and "cost" not in row
     assert "mcn" not in row
+
+
+@pytest.mark.parametrize(
+    ("model_id", "expected"),
+    [(0, "0"), (3000000001, "3000000001"), ("42", "42"), (None, ""), (-1, ""), ("4a", "")],
+)
+def test_the_model_id_is_keyed_exactly_as_the_connector_keys_it(model_id, expected):
+    """Verifier R-A: the Connector's ``digits`` keeps a model id of 0 as "0"
+    (``affiliate-map.ts``); the model is part of the ``affiliate_lines`` key."""
+    answer = conversions()
+    answer["response"]["list"][0]["items"][0]["model_id"] = model_id
+    [row] = map_conversions(kept("get_conversion_report", answer)["list"], plain_ref).rows
+    assert ShopeeAffiliateOrderLineRow.model_validate(row).model_id == expected
 
 
 def test_the_order_status_is_passed_as_the_platform_states_it():
@@ -602,3 +614,89 @@ async def test_an_api_conversion_ranks_over_the_connector_line_and_keeps_its_han
     [line] = await _all(session, ShopeeAffiliateLine, shop)
     assert (line.source, line.commission, line.status) == ("api", Decimal(15000), "Completed")
     assert line.kol_handle == "creator.handle"
+
+
+async def test_a_model_0_line_from_both_sources_is_one_stored_line(session):
+    """Verifier R-A: the Connector posts model 0 as "0"; the API line of the same order, item and
+    model must land on the same ``affiliate_lines`` key (the real writer's upsert), not twice."""
+    from juli_backend.services import ingest as svc
+
+    shop = await _shop(session)
+    connector_row = {
+        "order_ref": ref_of(shop.id),
+        "item_id": "2000000001",
+        "model_id": "0",
+        "ordered_at": "2026-12-10T09:05:07",
+    }
+    await svc.ingest(
+        session,
+        shop_id=shop.id,
+        platform="shopee",
+        dataset="affiliate_order_lines",
+        body=svc.IngestBody.model_validate(
+            {
+                "source": "extension",
+                "source_version": "0.3.38",
+                "captured_at": (NOW - timedelta(hours=2)).isoformat(),
+                "period": {"start": "2026-12-10", "end": "2026-12-10", "granularity": "period"},
+                "rows": [connector_row],
+                "complete": True,
+            }
+        ),
+        token_id=None,
+        now=(NOW - timedelta(hours=2)).replace(tzinfo=None),
+    )
+    answer = conversions()
+    answer["response"]["list"][0]["items"][0]["model_id"] = 0
+    api_row = map_conversions(
+        kept("get_conversion_report", answer)["list"], lambda sn: ref_of(shop.id, sn)
+    ).rows[0]
+    assert (
+        ShopeeAffiliateOrderLineRow.model_validate(api_row).key()
+        == ShopeeAffiliateOrderLineRow.model_validate(connector_row).key()
+    )
+    client = FakeShopee(get_conversion_report=answer)
+    await shopee_api.pull(session, shop.id, "affiliate", client=client, now=NOW)
+    [line] = await _all(session, ShopeeAffiliateLine, shop)
+    assert (line.variation_id, line.source) == ("0", "api")
+
+
+async def test_a_refused_product_read_still_runs_the_kol_read_and_logs_its_code(session, caplog):
+    """Verifier N1 + N2: each detail read is refused on its own; the refusal is logged with the
+    read and Shopee's code; the outcome is partial."""
+    shop = await _shop(session)
+    refused = ShopeeError("error_permission", "no", "req")
+    client = FakeShopee(get_product_performance=refused)
+    with caplog.at_level("WARNING"):
+        outcome = await shopee_api.pull(session, shop.id, "affiliate", client=client, now=NOW)
+    assert outcome.state == "partial"
+    assert outcome.left_out == {"refused_reads": 1}
+    assert len(client.asked(ep.AMS_PRODUCT_PERFORMANCE)) == 1  # its later days are skipped
+    assert len(client.asked(ep.AMS_AFFILIATE_PERFORMANCE)) == 7
+    datasets = {m.dataset for m in await _all(session, PlatformPeriodMetric, shop)}
+    assert "affiliate_partner_period" in datasets
+    assert "affiliate_product_period" not in datasets
+    [record] = [r for r in caplog.records if r.getMessage() == "shopee_api_refused_read"]
+    assert (record.read, record.shopee_error) == (
+        "api.ams.get_product_performance",
+        "error_permission",
+    )
+
+
+async def test_a_refusal_on_a_later_conversion_page_keeps_the_pages_read(session):
+    """Verifier N2: page 2 refused; page 1's lines are still posted, marked incomplete."""
+    shop = await _shop(session)
+
+    def pages(params: dict[str, Any]) -> dict[str, Any]:
+        if params["page_no"] == 2:
+            raise ShopeeError("error_server", "busy", "req")
+        answer = conversions(order_sn="FIXTUREORDER1")
+        answer["response"]["has_more"] = True
+        return answer
+
+    client = FakeShopee(get_conversion_report=pages)
+    outcome = await shopee_api.pull(session, shop.id, "affiliate", client=client, now=NOW)
+    assert [p["page_no"] for p in client.asked(ep.AMS_CONVERSION_REPORT)] == [1, 2]
+    assert (outcome.state, outcome.left_out) == ("partial", {"refused_reads": 1})
+    [line] = await _all(session, ShopeeAffiliateLine, shop)
+    assert line.order_ref == ref_of(shop.id)

@@ -230,7 +230,7 @@ def map_conversions(
             if item_id is None:
                 out.incomplete += 1
                 continue
-            model_id = id_text(item.get("model_id")) or ""
+            model_id = _model_id(item.get("model_id"))
             line_no = twins.get((order_sn, item_id, model_id), 0)
             twins[(order_sn, item_id, model_id)] = line_no + 1
             row: dict[str, Any] = {
@@ -241,7 +241,8 @@ def map_conversions(
                 "ordered_at": ordered_at,
                 **head,
             }
-            put(row, "model_id", model_id or None)
+            if model_id:
+                row["model_id"] = model_id
             put(row, "price", amount(item.get("price")))
             put(row, "qty", count(item.get("qty")))
             put(row, "order_value", amount(item.get("purchase_value")))
@@ -250,6 +251,17 @@ def map_conversions(
             put(row, "campaign_type", text(item.get("seller_campaign_type"), 64))
             out.rows.append(row)
     return out
+
+
+def _model_id(value: Any) -> str:
+    """The model id exactly as the Connector keys it (``affiliate-map.ts`` ``digits``): any
+    non-negative integer, 0 included, as its digits; a digit string as sent; else ``""``. The
+    model is part of the ``affiliate_lines`` key, so a different form would store the line twice."""
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return str(value)
+    if isinstance(value, str) and value.isascii() and value.isdigit() and len(value) <= 32:
+        return value
+    return ""
 
 
 def _valid(verified: Any) -> bool | None:

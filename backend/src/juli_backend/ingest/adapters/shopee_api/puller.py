@@ -435,7 +435,8 @@ def _last_post_day(window: Window) -> date | None:
 async def _affiliate(calls: _Calls, window: Window, ref: RefFn | None, now: datetime) -> _Read:
     """The latest data date first; then the shop totals per day, the conversions, the campaign
     list and the product / KOL performance per day (in that order, so the call budget cuts the
-    least used reads first). A refused detail read is counted and the others go on."""
+    least used reads first). A refused detail read is logged with its code and counted; the
+    pages it already answered are posted (``complete=false``) and the other reads go on."""
     answer = response_of(await calls.get(ep.AMS_DATA_UPDATE_TIME, {"marker_type": "AmsMarker"}))
     latest = parse_report_date((answer or {}).get("last_report_date"))
     if latest is None:
@@ -458,17 +459,32 @@ async def _affiliate(calls: _Calls, window: Window, ref: RefFn | None, now: date
             Post("affiliate_shop_period", [row], days=(day, day), granularity="period")
         )
     for detail in (_conversions, _campaigns, _performances):
-        try:
-            await detail(calls, read, latest, days, ref)
-        except ShopeeError:
-            _count(read, "refused_reads")
-            read.complete = False
+        await detail(calls, read, latest, days, ref)
     read.left_out = {key: n for key, n in read.left_out.items() if n}
     return read
 
 
 def _count(read: _Read, key: str, n: int = 1) -> None:
     read.left_out[key] = read.left_out.get(key, 0) + n
+
+
+async def _detail_get(
+    calls: _Calls, read: _Read, path: str, params: Mapping[str, Any]
+) -> Mapping[str, Any] | None:
+    """One page of a detail read: its ``response`` (``{}`` when absent), or ``None`` when Shopee
+    refused it (logged with the read and Shopee's code, counted, the job made ``partial``)."""
+    try:
+        answer = await calls.get(path, params)
+    except ShopeeError as exc:
+        logger.warning(
+            "shopee_api_refused_read",
+            extra={"read": shopee_api_endpoint(path), "shopee_error": exc.error},
+        )
+        _count(read, "refused_reads")
+        read.complete = False
+        return None
+    found = response_of(answer)
+    return found if isinstance(found, Mapping) else {}
 
 
 async def _conversions(
@@ -485,20 +501,20 @@ async def _conversions(
         if not calls.left:
             complete = False
             break
-        answer = (
-            response_of(
-                await calls.get(
-                    ep.AMS_CONVERSION_REPORT,
-                    {
-                        "page_no": page,
-                        "page_size": CONVERSION_PAGE_SIZE,
-                        "place_order_time_start": span.start,
-                        "place_order_time_end": span.end,
-                    },
-                )
-            )
-            or {}
+        answer = await _detail_get(
+            calls,
+            read,
+            ep.AMS_CONVERSION_REPORT,
+            {
+                "page_no": page,
+                "page_size": CONVERSION_PAGE_SIZE,
+                "place_order_time_start": span.start,
+                "place_order_time_end": span.end,
+            },
         )
+        if answer is None:  # the pages already read are still posted
+            complete = False
+            break
         orders.extend(records(answer.get("list")))
         if not answer.get("has_more"):
             break
@@ -526,15 +542,15 @@ async def _campaigns(
         if not calls.left:
             complete = False
             break
-        answer = (
-            response_of(
-                await calls.get(
-                    ep.AMS_TARGETED_CAMPAIGN_LIST,
-                    {"page_no": page, "page_size": CAMPAIGN_PAGE_SIZE},
-                )
-            )
-            or {}
+        answer = await _detail_get(
+            calls,
+            read,
+            ep.AMS_TARGETED_CAMPAIGN_LIST,
+            {"page_no": page, "page_size": CAMPAIGN_PAGE_SIZE},
         )
+        if answer is None:
+            complete = False
+            break
         listed = records(answer.get("campaign_list"))
         found.extend(listed)
         total = answer.get("total_count")
@@ -551,7 +567,10 @@ async def _performances(
         (ep.AMS_PRODUCT_PERFORMANCE, "affiliate_product_period", map_product_page),
         (ep.AMS_AFFILIATE_PERFORMANCE, "affiliate_partner_period", map_partner_page),
     ):
+        refused = False  # a refused read skips its later days; the other read still runs
         for day in days:
+            if refused:
+                break
             ymd = request_date(day)
             rows: list[dict[str, Any]] = []
             page, complete = 1, True
@@ -559,25 +578,28 @@ async def _performances(
                 if not calls.left:
                     complete = False
                     break
-                answer = response_of(
-                    await calls.get(
-                        path,
-                        {
-                            **SHOP_PERFORMANCE_PARAMS,
-                            "start_date": ymd,
-                            "end_date": ymd,
-                            "page_no": page,
-                            "page_size": PERFORMANCE_PAGE_SIZE,
-                        },
-                    )
+                answer = await _detail_get(
+                    calls,
+                    read,
+                    path,
+                    {
+                        **SHOP_PERFORMANCE_PARAMS,
+                        "start_date": ymd,
+                        "end_date": ymd,
+                        "page_no": page,
+                        "page_size": PERFORMANCE_PAGE_SIZE,
+                    },
                 )
+                if answer is None:
+                    refused, complete = True, False
+                    break
                 mapped = mapper(answer, day)
                 if mapped is None:
                     rows = []
                     _count(read, "shifted_detail_days")
                     break
                 rows.extend(mapped)
-                if not (answer or {}).get("has_more"):
+                if not answer.get("has_more"):
                     break
                 page += 1
             read.posts.append(Post(dataset, rows, complete, days=(day, day), granularity="period"))

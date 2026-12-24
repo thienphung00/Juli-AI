@@ -52,8 +52,11 @@ computes no metric.
 - A field the answer does not state is absent from the row, never 0
 - `pull` never raises for Shopee, a refused post or a missing order-ref key: it returns a state
   and logs `shopee_api_pull` (counts, no buyer data) (G-NOBLOCK). In the affiliate job a refused
-  detail read (`refused_reads`) or a missing order-ref key (`no_order_ref_key`, conversions
-  only) leaves the other reads posting and the outcome `partial`
+  detail read (`refused_reads`, logged as `shopee_api_refused_read` with the read and Shopee's
+  code) or a missing order-ref key (`no_order_ref_key`, conversions only) leaves the other reads
+  posting and the outcome `partial`; the pages a refused read already answered are posted
+- A conversion line's `model_id` is keyed exactly as the Connector's (`digits`: 0 is "0"), so the
+  same line from both sources is one `affiliate_lines` row
 - The caller holds the shop scope and commits; nothing here commits
 
 ## Affiliate edge cases (doc schema only; check on the live shop in SAPI-V1)
