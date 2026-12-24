@@ -1,6 +1,6 @@
 # ADR-119: Shopee keywords come from the shop's own titles; their market numbers are public data the owner collects in their own browser and uploads through Ops
 
-**Status:** Accepted (owner grill D81.4–D81.8, 2026-11-03)
+**Status:** Accepted (owner grill D81.4–D81.8, 2026-11-03). §3 superseded by [ADR-126](126-shopeeanalytics-read-by-the-connector-without-login.md) (D601, 2026-12-23).
 **Date:** 2026-11-03
 **Related ADRs / decisions:** ADR-116 (client / public lanes), ADR-117 (Shopee files through the
 ingest gateway; `platform_items`; public market lane `market_*_snapshots`), ADR-118 (proposals —

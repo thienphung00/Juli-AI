@@ -64,6 +64,7 @@ from juli_backend.api.routes.juli_agent import router as juli_agent_router
 from juli_backend.api.routes.me import router as me_router
 from juli_backend.api.routes.ops import router as ops_router
 from juli_backend.api.routes.ops_billing import router as ops_billing_router
+from juli_backend.api.routes.ops_competitor_pins import router as ops_competitor_pins_router
 from juli_backend.api.routes.ops_contract_shops import router as ops_contract_shops_router
 from juli_backend.api.routes.ops_planned_changes import router as ops_planned_changes_router
 from juli_backend.api.routes.ops_proposals import router as ops_proposals_router
@@ -204,6 +205,7 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     v1_router.include_router(ops_shopee_kpi_router)
     v1_router.include_router(ops_shopee_dashboards_router)
     v1_router.include_router(ops_shopee_keywords_router)
+    v1_router.include_router(ops_competitor_pins_router)
     v1_router.include_router(ops_shopee_funnel_router)
     v1_router.include_router(ops_shopee_orders_router)
     v1_router.include_router(ops_shop_inputs_router)

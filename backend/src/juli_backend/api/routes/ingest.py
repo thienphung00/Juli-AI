@@ -37,6 +37,8 @@ from juli_backend.models.shopee_connector import ShopeeConnectorState, ShopeeCon
 from juli_backend.repositories import utc_now_naive
 from juli_backend.services import ingest as ingest_service
 from juli_backend.services.ingest import read_days
+from juli_backend.services.ingest import shopeeanalytics_market as sa_market
+from juli_backend.services.ingest.schemas import SaMarketPost
 from juli_backend.services.shopee_recommendations import connector_state
 
 logger = logging.getLogger(__name__)
@@ -423,6 +425,8 @@ async def post_dataset(
     if platform != principal.platform:
         await _keep_refusal(session, principal, platform, dataset, None, "platform_not_allowed")
         raise _error(status.HTTP_403_FORBIDDEN, "platform_not_allowed")
+    if platform == PLATFORM_SHOPEE and dataset == sa_market.DATASET:
+        return await _post_sa_market(request, principal, session)
     if ingest_service.dataset_spec(platform, dataset) is None:
         await _keep_refusal(session, principal, platform, dataset, None, "unknown_dataset")
         raise _error(status.HTTP_404_NOT_FOUND, "unknown_dataset")
@@ -473,6 +477,50 @@ async def post_dataset(
             },
         )
         await _keep_refusal(session, principal, platform, dataset, body, exc.code, exc.errors)
+        raise _error(exc.status, exc.code, errors=exc.errors) from None
+    await session.commit()
+    return result.to_json()
+
+
+async def _post_sa_market(
+    request: Request,
+    principal: ingest_service.IngestPrincipal,
+    session: AsyncSession,
+) -> dict[str, Any]:
+    """ETL-I4 (ADR-126): the Connector's ShopeeAnalytics market read, one keyword per post, in its
+    own body (``SaMarketPost``); ``services/ingest/shopeeanalytics_market.py`` checks and stores
+    it. Refusals are kept in the audit log like the gateway's."""
+    platform, dataset = PLATFORM_SHOPEE, sa_market.DATASET
+    try:
+        raw_body = await _json_body(request)
+    except HTTPException as exc:
+        code = exc.detail.get("code") if isinstance(exc.detail, dict) else None
+        if code == "invalid_json":
+            await _keep_refusal(session, principal, platform, dataset, None, "invalid_json")
+        raise
+    try:
+        post = SaMarketPost.model_validate(raw_body)
+    except ValidationError as exc:
+        await _keep_refusal(session, principal, platform, dataset, None, "invalid_body")
+        raise _validation_error(exc) from None
+    try:
+        async with with_shop_scope(session, principal.shop_id):
+            result = await sa_market.ingest(
+                session, shop_id=principal.shop_id, post=post, now=utc_now_naive()
+            )
+    except ingest_service.IngestRejected as exc:
+        await session.rollback()
+        logger.info(
+            "ingest_rejected",
+            extra={
+                "shop_id": str(principal.shop_id),
+                "platform": platform,
+                "dataset": dataset,
+                "code": exc.code,
+                "source_version": post.source_version,
+            },
+        )
+        await _keep_refusal(session, principal, platform, dataset, None, exc.code, exc.errors)
         raise _error(exc.status, exc.code, errors=exc.errors) from None
     await session.commit()
     return result.to_json()
