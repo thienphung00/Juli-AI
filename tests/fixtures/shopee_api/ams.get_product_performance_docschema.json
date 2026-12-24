@@ -1,0 +1,28 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.ams.get_product_performance (the sandbox has no AMS data, Q250)",
+  "values": "synthetic; PII-MARKER marks every person field the allowlist must drop"
+ },
+ "error": "",
+ "message": "PII-MARKER",
+ "request_id": "fixture",
+ "response": {
+  "list": [
+   {
+    "item_id": 2000000001,
+    "item_name": "PII-MARKER",
+    "sales": "300000",
+    "items_sold": 2,
+    "orders": 2,
+    "clicks": 40,
+    "est_commission": "30000",
+    "roi": "10",
+    "total_buyers": 2,
+    "new_buyers": 1
+   }
+  ],
+  "total_count": 1,
+  "has_more": false,
+  "fetched_date_range": "20261220-20261220"
+ }
+}
