@@ -154,6 +154,7 @@ paths = [
   "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
   "backend/src/juli_backend/workers/tasks/ingest_rederive.py",
   "docs/runbooks/ingest-gateway-runbook.md",
+  "scripts/register_oneshot_days.py",
 ]
 exclude = [
   "backend/src/juli_backend/services/ingest/tiktok_*.py",

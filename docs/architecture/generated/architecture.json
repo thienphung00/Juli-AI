@@ -437,6 +437,19 @@
    ]
   },
   {
+   "entry": "shop-chain-restart-stranded",
+   "file": "backend/src/juli_backend/jobs/celery_app.py",
+   "first_vn": "00:00",
+   "last_vn": "23:50",
+   "platform": "shared",
+   "reads": [],
+   "runs_per_day": 144,
+   "schedule": "crontab(minute='*/10')",
+   "task": "juli_backend.shop_chain_restart_stranded",
+   "vn_times": [],
+   "writes": []
+  },
+  {
    "entry": "shop-poll-fanout",
    "file": "backend/src/juli_backend/jobs/celery_app.py",
    "first_vn": "00:07",
@@ -2904,6 +2917,22 @@
     "importer_module": "connector"
    },
    {
+    "imported": "backend/src/juli_backend/jobs/tasks/shop_chain.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/services/ingest/oneshot_days.py",
+    "importer_level": "L0",
+    "importer_module": "connector"
+   },
+   {
+    "imported": "backend/src/juli_backend/models/ingest.py",
+    "imported_level": "L2",
+    "imported_module": "data",
+    "importer": "backend/src/juli_backend/services/ingest/oneshot_days.py",
+    "importer_level": "L0",
+    "importer_module": "connector"
+   },
+   {
     "imported": "backend/src/juli_backend/models/ingest.py",
     "imported_level": "L2",
     "imported_module": "data",
@@ -3531,6 +3560,14 @@
     "imported": "backend/src/juli_backend/models/shopee_metrics.py",
     "imported_level": "L3",
     "imported_module": "metrics",
+    "importer": "backend/src/juli_backend/services/ops/overview.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/repositories/tiktok_credentials.py",
+    "imported_level": "L0",
+    "imported_module": "tiktok",
     "importer": "backend/src/juli_backend/services/ops/overview.py",
     "importer_level": "X",
     "importer_module": "core"
@@ -4631,7 +4668,7 @@
   "POST /v1/ingest/{platform}/{dataset}"
  ],
  "counts": {
-  "beat": 27,
+  "beat": 28,
   "connector_routes": 11,
   "migrations": 151,
   "modules": 19,
@@ -4639,7 +4676,7 @@
   "routes": 370,
   "services": 75,
   "tables": 159,
-  "tasks": 63
+  "tasks": 64
  },
  "file_modules": [
   [
@@ -17663,6 +17700,10 @@
    "connector"
   ],
   [
+   "backend/src/juli_backend/services/ingest/oneshot_days.py",
+   "connector"
+  ],
+  [
    "backend/src/juli_backend/services/ingest/order_ref.py",
    "connector"
   ],
@@ -24747,6 +24788,10 @@
    "data"
   ],
   [
+   "scripts/register_oneshot_days.py",
+   null
+  ],
+  [
    "scripts/sample_shop/__init__.py",
    "shopee"
   ],
@@ -24958,7 +25003,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 308,
+   "files": 309,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -29911,6 +29956,7 @@
      "reap-abandoned-workflow-runs",
      "sale-calendar-check",
      "shop-chain-catchup",
+     "shop-chain-restart-stranded",
      "shop-poll-fanout",
      "shopee-ads-pull",
      "shopee-income-pull",
@@ -30628,6 +30674,7 @@
      "juli_backend.run_agent_workflow",
      "juli_backend.sale_calendar_check",
      "juli_backend.shop_chain_catchup",
+     "juli_backend.shop_chain_restart_stranded",
      "juli_backend.shop_chain_step",
      "juli_backend.shop_history_backfill",
      "juli_backend.shop_history_extend",
@@ -52018,7 +52065,7 @@
    "touched_by": []
   },
   {
-   "files": 37,
+   "files": 38,
    "imports": {
     "analytics_kpi_cache": 1,
     "businesses": 1,
@@ -52036,8 +52083,8 @@
    "module": "connector",
    "platform": "both",
    "platform_files": {
-    "tagged": 37,
-    "total": 37
+    "tagged": 38,
+    "total": 38
    },
    "service": "ingest",
    "tables": [
@@ -55618,6 +55665,11 @@
      "module": "connector"
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/oneshot_days.py",
+     "function": "_covered",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/rank_guard.py",
      "function": "excluded_payload_captured_at",
      "module": "connector"
@@ -55674,6 +55726,7 @@
     "backend/src/juli_backend/services/ingest/combo_parent.py",
     "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ingest/gateway.py",
+    "backend/src/juli_backend/services/ingest/oneshot_days.py",
     "backend/src/juli_backend/services/ingest/rank_guard.py",
     "backend/src/juli_backend/services/ingest/read_days.py",
     "backend/src/juli_backend/services/ingest/tiktok_canonical.py",
@@ -62188,6 +62241,11 @@
      "module": "tiktok"
     },
     {
+     "file": "backend/src/juli_backend/repositories/tiktok_credentials.py",
+     "function": "TikTokCredentialRepo.mark_shop_needs_reauth",
+     "module": "tiktok"
+    },
+    {
      "file": "backend/src/juli_backend/services/ops/disconnect.py",
      "function": "disconnect_shop",
      "module": "core"
@@ -66116,6 +66174,13 @@
    "module": "jobs",
    "platform": "shared",
    "task": "juli_backend.shop_chain_catchup"
+  },
+  {
+   "file": "backend/src/juli_backend/jobs/tasks/shop_chain.py",
+   "fn": "shop_chain_restart_stranded",
+   "module": "jobs",
+   "platform": "shared",
+   "task": "juli_backend.shop_chain_restart_stranded"
   },
   {
    "file": "backend/src/juli_backend/jobs/tasks/shop_chain.py",

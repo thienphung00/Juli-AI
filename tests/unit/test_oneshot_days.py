@@ -87,8 +87,9 @@ def test_a1_the_edges_of_the_allowed_range_are_accepted(redis):
 
 def test_a1_register_without_redis_says_so(monkeypatch):
     monkeypatch.setattr(oneshot_days, "_client", lambda: None)
-    with pytest.raises(RuntimeError, match="REDIS_URL"):
+    with pytest.raises(RuntimeError, match="REDIS_URL") as excinfo:
         oneshot_days.register(SHOP, "shopee", [OLD_A], today=TODAY)
+    assert "REDIS_URL" in str(excinfo.value)
 
 
 def test_a1_the_owner_script_prints_the_stored_days_and_refuses_bad_ones(
