@@ -23,7 +23,6 @@ from typing import TYPE_CHECKING, Any
 
 from juli_backend.services.shopee_analytics.compute import PeriodView, campaign_of
 from juli_backend.services.shopee_analytics.loaders import ShopContext
-from juli_backend.services.shopee_analytics.metrics import ShopMetrics
 from juli_backend.services.shopee_profit.fees import FeeSchedule
 from juli_backend.services.shopee_profit.floor import FloorInputs, FloorResult, compute_floor
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
@@ -34,6 +33,7 @@ from juli_backend.services.shopee_profit.order_profit import (
     SkuCost,
     counts_in_sales,
 )
+from juli_backend.services.shopee_profit.order_profit import sku_cost as one_sku_cost
 from juli_backend.services.shopee_profit.shop_profit import ProductProfit
 from juli_backend.services.shopee_recommendations import current
 from juli_backend.services.shopee_recommendations.listing import Listing
@@ -289,9 +289,8 @@ class RecoEnv:
     # ------------------------------------------------------------------------- floors
     def floors(self, item_id: str) -> dict[str, FloorResult]:
         """Per SKU of the item: absolute / operating floor (contract 6). The cost is the per-line
-        cost of ``sku_cost`` (G3); the product page's floor
-        (``shopee_analytics.product.sku_waterfall``) still reads the key's cost for a pack-unknown
-        variation (follow-up)."""
+        cost of ``sku_cost`` (G3), the same rule as the product page's floor
+        (``shopee_analytics.product.sku_waterfall``, owner Q212)."""
         cached = self._floor_cache.get(item_id)
         if cached is not None:
             return cached
@@ -337,17 +336,18 @@ class RecoEnv:
         self._floor_cache[item_id] = out
         return out
 
+    def proposed_item_cost(self, sku: str) -> SkuCost | None:
+        """The cost of an item the card PROPOSES (a gift, a combo or add-on partner): the key's
+        cost (owner Q213 A). The per-line rule (``costs.for_line``, G3 / D528) applies to sold
+        lines only, so a proposed gift whose giá vốn is only assumed is priced at that assumed
+        cost, never at 0. Once the gift sells, its 0-price line follows D528 and measurement
+        counts that sold gift line at 0."""
+        return self.view.costs.by_key.get(sku)
+
     def sku_cost(self, sku: str, lines: Sequence[OrderLine]) -> SkuCost | None:
-        """The cost a SKU's floor uses: the per-line cost (G3, the dashboard's rule) of its newest
-        priced line, the line its list price comes from; the key's cost when it has no line."""
-        priced = [ln for ln in lines if ln.original_price > 0]
-        if not priced:
-            return self.view.costs.by_key.get(sku)
-        newest = priced[0]
-        for ln in priced[1:]:
-            if ln.order_date >= newest.order_date:  # ties: the later line (``_newer_list_price``)
-                newest = ln
-        return self.costs.for_line(newest)
+        """The cost a SKU's floor uses: ``order_profit.sku_cost``, the one rule the product page
+        (``shopee_analytics.product.page_sku_cost``) reads too (owner Q212)."""
+        return one_sku_cost(sku, lines, self.costs)
 
     def floor_price(self, item_id: str, sku: str) -> Decimal | None:
         """The floor a price must not go under: operating when known, else absolute."""
@@ -358,20 +358,15 @@ class RecoEnv:
 
     # ---------------------------------------------------------------- shop-level figures
     @property
-    def metrics(self) -> ShopMetrics:
-        """The window's core numbers (D85.2): the same read model as every analytics screen."""
-        return self.view.metrics
-
-    @property
     def shop_gmv_30d(self) -> Decimal:
         """F1: hiện tại of the shop (``current.current_30d``); the window's metrics without rows."""
         now = current.gmv_30d(self)
-        return (self.metrics.gmv or ZERO) if now is None else now
+        return (self.view.window_totals.gmv or ZERO) if now is None else now
 
     @property
     def shop_orders_30d(self) -> int:
         now = current.orders_30d(self)
-        return int(self.metrics.orders or 0) if now is None else int(now)
+        return int(self.view.window_totals.orders or 0) if now is None else int(now)
 
     def shop_chi_per_day(self) -> Decimal:
         """Marketing spend per day in the window: ads + voucher + khuyen mai + combo + commission

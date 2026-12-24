@@ -20,6 +20,7 @@ from decimal import Decimal
 from statistics import mean, pstdev
 from typing import TYPE_CHECKING, Any
 
+from juli_backend.services.metrics.compute import ratio_float
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_recommendations import config
 
@@ -215,9 +216,9 @@ def stats_for(env: RecoEnv, items: tuple[str, ...] | list[str] | None, metric: s
     rate = None
     trials = 0.0
     if metric == "ctr" and views > 0:
-        rate, trials = clicks / views, views / days
+        rate, trials = ratio_float("ctr", clicks=clicks, views=views), views / days
     elif metric == "ctor" and clicks > 0:
-        rate, trials = orders / clicks, clicks / days
+        rate, trials = ratio_float("ctor", orders=orders, clicks=clicks), clicks / days
     count = (views / days) if metric == "views" else orders / days
     return MetricStats(rate, trials, count, orders / days, cv, phi)
 

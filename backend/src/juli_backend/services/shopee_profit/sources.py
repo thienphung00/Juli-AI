@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div
 from juli_backend.services.shopee_profit.order_profit import (
     OrderLine,
@@ -62,7 +63,7 @@ class CellStats:
 
     @property
     def aov(self) -> Decimal | None:
-        return safe_div(self.gmv, Decimal(self.orders))
+        return rr.aov(self.gmv, self.orders)
 
     @property
     def margin_rate(self) -> Decimal | None:

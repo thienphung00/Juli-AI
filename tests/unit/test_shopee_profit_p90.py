@@ -216,7 +216,9 @@ def test_end_to_end_shop_consistency() -> None:
     # contribution 392.000 ; ads 80.000 (all campaigns) ; other 5.000
     assert sp.contribution == D(392000) and sp.total_ad_spend == D(80000)
     # coverage 88,4 % -> shop profit in dong is NOT shown (contract 9); components stay
-    assert sp.profit is None and sp.profit_on_covered == D(307000)
+    # (ETL-G1 gap 2: no per-line profit field; the components still add up)
+    on_covered = sp.contribution - sp.total_ad_spend - sp.other_marketing_costs
+    assert sp.profit is None and on_covered == D(307000)
     assert sp.unattributed_ad_spend == D(30000) and sp.zero_revenue_campaign_spend == D(30000)
     assert sp.ad_spend_consistent is True
     # sum(product profit) - unattributed ads - other costs == shop profit components
@@ -225,7 +227,7 @@ def test_end_to_end_shop_consistency() -> None:
         sum((p.profit for p in sp.products.values()), D(0))
         - sp.unattributed_ad_spend
         - sp.other_marketing_costs
-        == sp.profit_on_covered
+        == on_covered
     )
     assert sp.products["P1"].profit == D(167250) - D(50000)
     assert sp.products["P1"].break_even_roas == D(560000) / D(167250)

@@ -194,8 +194,10 @@ async def test_every_surface_shows_the_same_core_metrics(session, seeded, monkey
         assert rk_aov["cell"]["now"] == pytest.approx(aov, abs=0.01)
         # Kế hoạch / cards read the same environment
         assert env is not None
-        assert int(env.metrics.gmv) == int(gmv) and env.metrics.orders == orders
-        assert float(env.metrics.aov) == pytest.approx(aov, abs=0.01)
+        assert (
+            int(env.view.window_totals.gmv) == int(gmv) and env.view.window_totals.orders == orders
+        )
+        assert float(env.view.window_totals.aov) == pytest.approx(aov, abs=0.01)
         # builder catalogue: the 90-day GMV column
         picker = await builder.products(session, seeded.shop_id, as_of=CUR_END)
         assert picker["products"]

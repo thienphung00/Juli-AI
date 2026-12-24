@@ -9,6 +9,7 @@ from typing import Any
 
 from juli_backend.core.money import ZERO, opt_decimal
 from juli_backend.services.metrics.compute import _Context, ratio_value, raw_value
+from juli_backend.services.metrics.registry import OrderBasis
 
 
 def aov(gmv: Any, orders: Any) -> float | None:
@@ -196,9 +197,16 @@ def cpa(ads_spend: Any, ads_orders: Any) -> float | None:
 
 
 def break_even_added_basket(voucher_cost_per_order: Any, profit_rate: Any) -> float | None:
-    """`break_even_added_basket` (registry); None when a part is missing or the rate is 0."""
+    """`break_even_added_basket` (registry); None when a part is missing or the rate is 0. Both
+    parts are on confirmed đơn (step 4: the voucher's cost per order is profit per order with
+    − without on the confirmed base; the rate is the known-cost margin), so the D326 withhold of
+    a placed-vs-confirmed ratio does not apply (D611)."""
     v = ratio_value(
         "break_even_added_basket",
+        bases={
+            "voucher_cost_per_order": OrderBasis.confirmed,
+            "profit_rate_order_value": OrderBasis.known_cost,
+        },
         voucher_cost_per_order=opt_decimal(voucher_cost_per_order),
         profit_rate_order_value=opt_decimal(profit_rate),
     )

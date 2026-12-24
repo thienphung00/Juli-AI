@@ -40,6 +40,7 @@ from juli_backend.services.content_cards.constants import (
 from juli_backend.services.content_cards.copy import pct
 from juli_backend.services.content_cards.emission import payload_of
 from juli_backend.services.lever_flows import measurement as p10
+from juli_backend.services.metrics.compute import ratio_float
 
 #: Too little data for a conclusion: product impressions on the new videos
 #: (video) / product clicks over the new sessions (LIVE).
@@ -91,7 +92,7 @@ def live_totals(readings: Mapping[str, Any]) -> tuple[int, int, float | None]:
     sessions = [s for s in readings.get("sessions") or [] if isinstance(s, Mapping)][:LIVE_SESSIONS]
     clicks = sum(int(s.get("clicks") or 0) for s in sessions)
     orders = sum(int(s.get("orders") or 0) for s in sessions)
-    return clicks, orders, (orders / clicks if clicks else None)
+    return clicks, orders, (ratio_float("ctor", orders=orders, clicks=clicks) if clicks else None)
 
 
 def _rows_video(reading: Mapping[str, Any] | None, target: float | None) -> list[dict[str, Any]]:
