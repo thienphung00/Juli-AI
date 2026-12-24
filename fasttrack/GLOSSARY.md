@@ -224,3 +224,17 @@ The first four rows are v7 §3 verbatim (owner 2026-12-17). Shop type, competito
 | **Pin / removal** | the seller's own edit of the competitor list: a pin adds a competitor and always stays; a removal takes one out (D494). Set through Ops in W4 as an interim step; seller pins come later (D599). | |
 | **Market-tool CSV** (proposed, owner to check) | the CSV the ShopeeAnalytics market tool exports ("Nghiên cứu thị trường" → "Xuất CSV"), the only ShopeeAnalytics tool with an export. The owner exports it in their own browser and uploads it through Ops; it lands raw with its source and collected date, and a blank cell is stored as missing, never 0 (ETL-I1). | the keyword lookups (no export) |
 | **Main keyword** (proposed, owner to check) | one of the few keywords that best describe what a seller's products are searched by; the Connector reads Shopee search page 1 for each of them and each main category to find competitors (ETL-I2, D494). | every keyword in a product title |
+
+## Bottleneck engine (G-1217-bottleneck-engine v3 §3, owner 2026-12-17, D496 / D499 / D507)
+| Term | Means | Not |
+|---|---|---|
+| **Engine window** | the current period the bottleneck engine judges: 7, 30 or 90 days, default 7, set per shop in Settings (`engine_window` rule). | the calendar `Window` of `core/windows.py` (start, end, days, kind), which is a date range |
+| **Level (engine)** | Shop or Product. Each has funnel metrics (Views = product impressions, CTR, CTOR, AOV) and Cost metrics (Ads, Affiliate, Discount). GMV = Views × CTR × CTOR × AOV. | Live and Video (out for now) |
+| **Baseline (engine)** | the same metric over the period before the engine window: 84 days for 7 and 30, 180 days for 90. | a period that includes the window |
+| **Floor / ceiling** | floor = baseline − z·σ with z = 1.28; σ = max(the spread of rolling windows, the count noise). Cost metrics have a ceiling (baseline + z·σ). | a fixed threshold |
+| **Critical** | a metric below its floor (above its ceiling for cost). | Chat's "critical" read |
+| **(a) / (b)** | (a): the biggest drop against the metric's own baseline. (b): the gap to the shop's value, CTR and CTOR only (shop ratio of totals over products with sales). | |
+| **Thin product** | a product with too little data; it uses the credibility blend of its own and the shop's value. | |
+| **Materiality** | a signal counts only when ΔGMV or Δprofit is at least 1 % of the period's GMV. | |
+| **Card key** | shop × level × product (or shop) × metric. | |
+| **W / W\* / R** | W: Juli writes it today; W\*: a target write built by an item; R: recommend only. | |

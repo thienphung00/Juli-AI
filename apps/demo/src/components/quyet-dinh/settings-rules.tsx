@@ -24,6 +24,7 @@ import { PRIVACY_TAB_LABEL, PrivacySettings } from "../privacy-settings";
 import { SettingsView } from "../settings-view";
 import { ShopeeApiConnect } from "../shopee-api-connect";
 import { PLANNED_CHANGES_TAB_LABEL, PlannedChangesSettings } from "../planned-changes/planned-changes-settings";
+import { ENGINE_WINDOW_TAB_LABEL, EngineWindowSettings } from "../engine-window/engine-window-settings";
 import { EXCLUSIONS_TAB_LABEL, ExclusionsSettings } from "../exclusions/exclusions-settings";
 import { SHOP_INPUTS_TAB_LABEL, ShopInputsSettings } from "../shop-inputs/shop-inputs-settings";
 import { RulesEditor, type RulesEditorProps } from "./rules-editor";
@@ -80,13 +81,16 @@ export function SettingsPageClient() {
     if (platform === null) return <p className="demo-kicker">Đang tải…</p>;
     const download = isLivePinReviewer(reviewer);
     const shopData = isSampleShopReviewer(reviewer);
-    const open = (download && tab === "privacy") || (shopData && isShopDataTab(tab));
+    const open = (download && (tab === "privacy" || tab === "engine")) || (shopData && isShopDataTab(tab));
     const shown: SettingsTab = open ? tab : "rules";
     const pick = (next: SettingsTab) => {
       setTab(next);
       writeSettingsTab(next);
     };
-    const reviewerTabs = download ? <SettingsTabs active={shown} onChange={pick} showShopData={shopData} /> : undefined;
+    const reviewerTabs = download ? <SettingsTabs active={shown} onChange={pick} showEngine showShopData={shopData} /> : undefined;
+    if (shown === "engine") {
+      return <EngineWindowSettings auth={{ token: auth.token, shopId: auth.shop.shopId }} shopName={auth.shop.shopName} tabs={reviewerTabs} />;
+    }
     if (isShopDataTab(shown)) {
       return (
         <ShopDataSettings
@@ -115,10 +119,19 @@ export function SettingsPageClient() {
   // an unknown platform (the read failed) keeps the restricted set: it never falls back to the Shopee tabs
   const restricted = platform !== "shopee";
   const shown: SettingsTab = restricted && SHOPEE_DATA_TABS.includes(tab) ? "rules" : tab;
-  const tabs = <SettingsTabs active={shown} onChange={choose} showConnector={shopee} showShopData={!restricted} />;
+  const tabs = <SettingsTabs active={shown} onChange={choose} showConnector={shopee} showEngine showShopData={!restricted} />;
   if (shown === "connector" && shopee) {
     return (
       <ConnectorSettings
+        auth={{ token: auth.token, shopId: auth.shop.shopId }}
+        shopName={auth.shop.shopName}
+        tabs={tabs}
+      />
+    );
+  }
+  if (shown === "engine") {
+    return (
+      <EngineWindowSettings
         auth={{ token: auth.token, shopId: auth.shop.shopId }}
         shopName={auth.shop.shopName}
         tabs={tabs}
@@ -179,7 +192,7 @@ interface SettingsAuth {
   readonly shop: { readonly shopId: string; readonly shopName: string } | null;
 }
 
-export type SettingsTab = "rules" | "inputs" | "plan" | "privacy" | "exclusions" | "connector";
+export type SettingsTab = "rules" | "inputs" | "plan" | "privacy" | "exclusions" | "connector" | "engine";
 
 /** The tabs that stand on Shopee data and routes: not on a TikTok shop (owner #256). */
 const SHOPEE_DATA_TABS: readonly SettingsTab[] = ["inputs", "exclusions", "plan"];
@@ -196,12 +209,16 @@ export const PLAN_TAB_QUERY = "de-xuat-ke-hoach";
 /** `/settings?tab=loai-tru-san-pham` opens Loại trừ sản phẩm (P92 B-1). */
 export const EXCLUSIONS_TAB_QUERY = "loai-tru-san-pham";
 
+/** `/settings?tab=cua-so-phan-tich` opens Cửa sổ phân tích (ETL-B7: the engine window, 7 / 30 / 90 ngày). */
+export const ENGINE_TAB_QUERY = "cua-so-phan-tich";
+
 /** `/settings?tab=juli-connector` opens Juli Connector (P96: the seller's pairing code; Shopee shops). */
 export const CONNECTOR_TAB_QUERY = "juli-connector";
 
 export function readSettingsTab(search: string): SettingsTab {
   const tab = new URLSearchParams(search).get("tab");
   if (tab === EXCLUSIONS_TAB_QUERY) return "exclusions";
+  if (tab === ENGINE_TAB_QUERY) return "engine";
   if (tab === CONNECTOR_TAB_QUERY) return "connector";
   if (tab === PRIVACY_TAB_QUERY) return "privacy";
   if (tab === PLAN_TAB_QUERY) return "plan";
@@ -214,6 +231,7 @@ function writeSettingsTab(tab: SettingsTab): void {
   else if (tab === "inputs") url.searchParams.set("tab", INPUTS_TAB_QUERY);
   else if (tab === "plan") url.searchParams.set("tab", PLAN_TAB_QUERY);
   else if (tab === "exclusions") url.searchParams.set("tab", EXCLUSIONS_TAB_QUERY);
+  else if (tab === "engine") url.searchParams.set("tab", ENGINE_TAB_QUERY);
   else if (tab === "connector") url.searchParams.set("tab", CONNECTOR_TAB_QUERY);
   else url.searchParams.delete("tab");
   window.history.replaceState(window.history.state, "", url);
@@ -225,6 +243,7 @@ export function SettingsTabs({
   onChange,
   showConnector = false,
   showShopData = true,
+  showEngine = false,
 }: {
   readonly active: SettingsTab;
   readonly onChange: (tab: SettingsTab) => void;
@@ -232,6 +251,8 @@ export function SettingsTabs({
   readonly showConnector?: boolean;
   /** false (a TikTok shop): no Thông số shop, Loại trừ or Đề xuất kế hoạch tab. */
   readonly showShopData?: boolean;
+  /** ETL-B7: the Cửa sổ phân tích tab, on both platforms and for a partner account too (R19). */
+  readonly showEngine?: boolean;
 }) {
   const tab = (key: SettingsTab, label: string) => (
     <button
@@ -252,6 +273,7 @@ export function SettingsTabs({
         {showShopData ? tab("inputs", SHOP_INPUTS_TAB_LABEL) : null}
         {showShopData ? tab("exclusions", EXCLUSIONS_TAB_LABEL) : null}
         {showShopData ? tab("plan", PLANNED_CHANGES_TAB_LABEL) : null}
+        {showEngine ? tab("engine", ENGINE_WINDOW_TAB_LABEL) : null}
         {showConnector ? tab("connector", "Juli Connector") : null}
         {tab("privacy", PRIVACY_TAB_LABEL)}
       </div>
