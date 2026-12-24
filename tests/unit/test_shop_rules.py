@@ -322,13 +322,15 @@ def test_engine_window_accepts_only_7_30_90(window):
 
 @pytest.mark.parametrize("value", [14, 0, 365, "7", 7.5, True, None])
 def test_engine_window_refuses_everything_else(value):
-    with pytest.raises(shop_rules.RuleValidationError):
+    with pytest.raises(shop_rules.RuleValidationError) as excinfo:
         shop_rules.validate_rule("engine_window", "", value)
+    assert str(excinfo.value) == "engine_window: value must be one of [7, 30, 90]"
 
 
 def test_engine_window_is_shop_wide():
-    with pytest.raises(shop_rules.RuleValidationError):
+    with pytest.raises(shop_rules.RuleValidationError) as excinfo:
         shop_rules.validate_rule("engine_window", "p-1", 30)
+    assert str(excinfo.value) == "engine_window: a shop-wide rule takes no scope_ref"
 
 
 @pytest.mark.asyncio

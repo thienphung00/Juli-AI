@@ -26,7 +26,7 @@ from juli_backend.services.bottleneck_engine import (
 )
 from juli_backend.services.bottleneck_engine.conflicts import attach_strategies
 from juli_backend.services.bottleneck_engine.floors import baseline_value, floor_of
-from juli_backend.services.bottleneck_engine.inputs import CardKey, Signal
+from juli_backend.services.bottleneck_engine.inputs import CardKey, Platform, Signal
 from juli_backend.services.bottleneck_engine.strategies import all_rows, strategies_for
 
 D = Decimal
@@ -35,7 +35,10 @@ END = date(2026, 12, 20)
 
 def ps(views=None, clicks=None, orders=None, aov=None, **extra) -> PeriodSums:
     gmv = None if orders is None or aov is None else D(orders) * D(aov)
-    f = lambda v: None if v is None else D(v)  # noqa: E731
+
+    def f(v):
+        return None if v is None else D(v)
+
     return PeriodSums(
         views=f(views),
         clicks=f(clicks),
@@ -58,10 +61,12 @@ def item(item_id, window: PeriodSums, base: tuple[PeriodSums, ...]) -> ItemSerie
     return ItemSeries(item_id, window, base)
 
 
-def run(shop: ItemSeries, products=(), days=7, platform="shopee", params=None) -> be.EngineResult:
+def run(
+    shop: ItemSeries, products=(), days=7, platform: Platform = "shopee", params=None
+) -> be.EngineResult:
     return run_engine(
         EngineInput(platform, days, END, shop, tuple(products), params or EngineParams())
-    )  # type: ignore[arg-type]
+    )
 
 
 FLAT_SHOP = item(
@@ -364,7 +369,7 @@ def test_ads_roas_under_break_even_is_a_cost_signal_worth_spend_times_one_minus_
 
 def test_ads_roas_above_break_even_gives_no_roas_signal():
     res = run(ads_shop(500))
-    assert not [s for s in res.cost_signals if s.key.metric == "ads_roas"]
+    assert [s for s in res.cost_signals if s.key.metric == "ads_roas"] == []
 
 
 def test_ads_ratio_drift_over_its_ceiling_is_worth_the_gap_to_the_baseline_not_the_ceiling():
@@ -711,7 +716,7 @@ def test_f5_ctr_redirect_ignores_a_product_inside_the_shop_ctr_noise_band():
         "near", ps(5_000, 415, 20, 10_000), baseline(5_000, 415, 83, 10_000)
     )  # 8.3 % vs 8.5 %
     res = run(shop, [near])
-    assert not [s for s in res.signals if s.key.metric == "ctr"]
+    assert [s for s in res.signals if s.key.metric == "ctr"] == []
 
 
 def thin_shop_products():
@@ -733,7 +738,7 @@ def test_f5_a_small_drop_inside_the_floor_is_not_an_a_signal_below_one_percent()
     # CTOR 19.8 % vs 20 %: worth about 1 % of 40,000, far under 1 % of the shop's GMV
     p = prod("a", ps(1_000, 200, 39.6, 1_000), BASE_P)
     res = run(FLAT_SHOP, [p])
-    assert not res.signals
+    assert list(res.signals) == []
 
 
 def test_f5_shop_card_boundary_exactly_half_explained_shows_no_shop_card():
@@ -746,7 +751,7 @@ def test_f5_shop_card_boundary_exactly_half_explained_shows_no_shop_card():
 
 def test_f5_ads_materiality_a_cost_drift_under_one_percent_of_gmv_gives_no_signal():
     res = run(ads_shop(500, spend=108))  # (10.8 % - 10 %) x 1,000 = 8 < 10
-    assert not [s for s in res.signals if s.key.metric == "ads_ratio"]
+    assert [s for s in res.signals if s.key.metric == "ads_ratio"] == []
 
 
 def test_f5_break_even_uses_the_baseline_margin_not_the_window_margin():

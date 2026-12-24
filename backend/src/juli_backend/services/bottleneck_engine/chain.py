@@ -6,6 +6,7 @@ from dataclasses import replace
 
 from .floors import FUNNEL, Floor, baseline_value, floor_of, window_metric
 from .inputs import CardKey, EngineInput, ItemSeries, Level, PeriodSums, Signal, Skipped
+from .strategies import has_shop_level_strategy, strategies_for
 from .values import add, count_noise, metric
 
 _COUNT_FIELD = {"views": "views", "ctr": "views", "ctor": "clicks", "aov": "orders"}
@@ -219,8 +220,6 @@ def shop_signals(
     inp: EngineInput, product_sigs: list[Signal], period_gmv: float
 ) -> tuple[list[Signal], list[Skipped]]:
     """Rule 3: a shop card only for the part the product cards on the same metric don't explain."""
-    from .strategies import has_shop_level_strategy, strategies_for  # noqa: PLC0415
-
     params = inp.params
     shop = inp.shop
     out: list[Signal] = []
