@@ -209,3 +209,17 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | **Route label** | the text on a card in Đề xuất and Kế hoạch, and on a Chat draft, that says before approval whether Juli writes the card through the API or the Connector fills it for the seller. The route is chosen per card; a shop with no connection keeps the Connector (D523 Q2). | the card kind; the source rank |
 | **Payload allowlist** | `services/privacy/payload_allowlist.py`: one entry per endpoint, fails closed on an unknown endpoint. No buyer field (name, username, phone, email, address, note, tracking, buyer message) passes, masked or not. | the Connector's own allowlist |
 | **Masked buyer details** | buyer name, phone, email and address as Shopee returns them without the PII declaration. Juli never requests them unmasked (the Go Live PII declaration stays OFF) and drops them. | stored buyer data |
+
+## Bottleneck engine (G-1217-bottleneck-engine v3 §3, owner 2026-12-17, D496 / D499 / D507)
+| Term | Means | Not |
+|---|---|---|
+| **Engine window** | the current period the bottleneck engine judges: 7, 30 or 90 days, default 7, set per shop in Settings (`engine_window` rule). | the calendar `Window` of `core/windows.py` (start, end, days, kind), which is a date range |
+| **Level (engine)** | Shop or Product. Each has funnel metrics (Views = product impressions, CTR, CTOR, AOV) and Cost metrics (Ads, Affiliate, Discount). GMV = Views × CTR × CTOR × AOV. | Live and Video (out for now) |
+| **Baseline (engine)** | the same metric over the period before the engine window: 84 days for 7 and 30, 180 days for 90. | a period that includes the window |
+| **Floor / ceiling** | floor = baseline − z·σ with z = 1.28; σ = max(the spread of rolling windows, the count noise). Cost metrics have a ceiling (baseline + z·σ). | a fixed threshold |
+| **Critical** | a metric below its floor (above its ceiling for cost). | Chat's "critical" read |
+| **(a) / (b)** | (a): the biggest drop against the metric's own baseline. (b): the gap to the shop's value, CTR and CTOR only (shop ratio of totals over products with sales). | |
+| **Thin product** | a product with too little data; it uses the credibility blend of its own and the shop's value. | |
+| **Materiality** | a signal counts only when ΔGMV or Δprofit is at least 1 % of the period's GMV. | |
+| **Card key** | shop × level × product (or shop) × metric. | |
+| **W / W\* / R** | W: Juli writes it today; W\*: a target write built by an item; R: recommend only. | |
