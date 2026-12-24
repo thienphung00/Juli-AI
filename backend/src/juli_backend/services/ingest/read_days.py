@@ -38,7 +38,7 @@ from juli_backend.models.ingest import (
 )
 from juli_backend.models.shopee_connector import ShopeeConnectorState
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
-from juli_backend.services.ingest import min_version
+from juli_backend.services.ingest import min_version, oneshot_days
 from juli_backend.services.ingest.mapping import KPI_COLUMNS
 from juli_backend.services.ingest.schemas import DatasetFreshnessAnswer
 from juli_backend.services.ingest.writers import UNKNOWN_ITEM, UNRESOLVED_ITEM
@@ -1099,6 +1099,9 @@ async def read_days(
         pending = await completion_pending_days(session, shop_id, platform, now=now)
         if pending:
             datasets[ORDER_LINES_COMPLETION] = {"missing": [d.isoformat() for d in pending]}
+    oneshot = await oneshot_days.days_for(session, shop_id, platform, connector_version)
+    if oneshot:
+        datasets[oneshot_days.DATASET] = {"missing": [d.isoformat() for d in oneshot]}
     answer: dict[str, object] = {
         "as_of": today.isoformat(),
         "window_days": LONG_WINDOW_DAYS if v2 else WINDOW_DAYS,
