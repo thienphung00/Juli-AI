@@ -1335,18 +1335,31 @@ def _channel_components(
     return comps
 
 
-#: gap 21: the whole before-discount block is "—" (the split is not on the registry basis or R1
-#: withheld the profit)
+#: gap 21: the whole before-discount block is "—" because the D98 cost-coverage gate withheld the
+#: shop's profit (the only cause whose note, "chưa đủ giá vốn", is true)
 BEFORE_DISCOUNT_WITHHELD = discounts.REASON_PROFIT_WITHHELD
 
 
+def cost_gate_withheld(view: PeriodView) -> bool:
+    """The shop's profit is withheld by the D98 cost-coverage gate itself (the known-cost share
+    outside 70-100 %), not for missing ads data (``withheld_reason``) or anything else."""
+    shown = shop_profit_of(view)
+    return shown.withheld and shown.withheld_reason is None
+
+
 def before_discount(
-    view: PeriodView, split: dict[str, Any] | None, gmv: Decimal | None
+    view: PeriodView,
+    split: dict[str, Any] | None,
+    gmv: Decimal | None,
+    *,
+    cost_gate: bool = False,
 ) -> dict[str, Any]:
     """ETL-G1 gap 21 (Q219, D609): each channel's profit before each discount type, the registry's
     ``channel_profit_before_discount_<ch>`` with the type as a dimension (``metrics.discounts``),
     and the reason of every type whose amount is unknown. ``split`` ``None`` (not on the registry
-    basis, or withheld by R1): every cell is ``None`` ("—" on the screen, never 0). Computed from
+    basis, or withheld by R1): every cell is ``None`` ("—" on the screen, never 0); a readable
+    type's note is ``profit_withheld`` only when ``cost_gate`` (the D98 cost-coverage gate is the
+    cause), else it has no note (no approved wording names the other causes). Computed from
     components the view already holds: no read."""
     comps = None if split is None else _channel_components(view, split, gmv)
     amounts = discount_amounts(comps or {})
@@ -1367,6 +1380,7 @@ def before_discount(
         reasons = {
             k: r if r in DISCOUNT_STRUCTURAL_REASONS else BEFORE_DISCOUNT_WITHHELD
             for k, r in reasons.items()
+            if r in DISCOUNT_STRUCTURAL_REASONS or cost_gate
         }
     return {
         "rows": cells,
@@ -1454,7 +1468,10 @@ def _split_of(
         on_registry = False
     if product_id is None:
         split["before_discount"] = before_discount(
-            view, split if on_registry else None, dec(kpis.get("gmv"))
+            view,
+            split if on_registry else None,
+            dec(kpis.get("gmv")),
+            cost_gate=not on_registry and cost_gate_withheld(view),
         )
     return split
 

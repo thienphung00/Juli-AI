@@ -128,6 +128,17 @@ async def test_a_withheld_profit_withholds_every_before_discount_cell(session) -
     assert block["reasons"][discounts.SHOP_VOUCHER] == discounts.REASON_VOUCHER_TYPE_UNKNOWN
 
 
+async def test_a_profit_withheld_for_missing_ads_data_claims_no_gia_von_note(session) -> None:
+    shop_id = await _shop(session, bundle=5_000, ads=False)  # costs known, no ads data read
+    split = (await _split(session, shop_id))["profit_split"]
+    block = split["before_discount"]
+    assert all(split["rows"][ch]["profit"] is None for ch in CHANNELS)
+    assert all(v is None for ch in CHANNELS for v in block["rows"][ch].values())
+    assert discounts.COMBO not in block["reasons"]  # "—" with no note, never "chưa đủ giá vốn"
+    assert discounts.REASON_PROFIT_WITHHELD not in block["reasons"].values()
+    assert block["reasons"][discounts.SHOP_VOUCHER] == discounts.REASON_VOUCHER_TYPE_UNKNOWN
+
+
 async def test_before_discount_reads_nothing_from_the_database(session) -> None:
     shop_id = await _shop(session, bundle=5_000)
     await _split(session, shop_id)
@@ -149,8 +160,8 @@ def _capture_before_discount(monkeypatch: pytest.MonkeyPatch) -> None:
     real = channel_split.before_discount
     _captured.clear()
 
-    def spy(view: Any, split: Any, gmv: Any) -> dict[str, Any]:
+    def spy(view: Any, split: Any, gmv: Any, *, cost_gate: bool = False) -> dict[str, Any]:
         _captured["args"] = (view, split, gmv)
-        return real(view, split, gmv)
+        return real(view, split, gmv, cost_gate=cost_gate)
 
     monkeypatch.setattr(channel_split, "before_discount", spy)

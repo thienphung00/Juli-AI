@@ -27,7 +27,9 @@ from tests.support.shopee_analytics import CUR_END, CUR_START, NOW, _daily, _lin
 pytestmark = pytest.mark.timeout(180)
 
 
-async def _shop(session: Any, unknown_deal: int = 40_000, bundle: int = 0) -> Any:
+async def _shop(
+    session: Any, unknown_deal: int = 40_000, bundle: int = 0, *, ads: bool = True
+) -> Any:
     """Lines on every day of the window (no Seller Centre totals: the lines are the GMV) and ads
     read on every day; G1 has a giá vốn. Order 50 holds a known G1 line and an affiliate line
     with no commission (unknown): the whole order is out of the profit, though one line is
@@ -59,6 +61,8 @@ async def _shop(session: Any, unknown_deal: int = 40_000, bundle: int = 0) -> An
     for k in range(7):
         day = CUR_START + timedelta(days=k)
         session.add(_line(shop.id, k + 1, day, "G1", deal=90_000, bundle=bundle))
+        if not ads:  # no ads data at all: the gate withholds for the ads, not the giá vốn
+            continue
         session.add(  # the ads are read (a known 5,000 a day): the gate looks at the share only
             _daily(
                 shop.id,
