@@ -9,6 +9,11 @@ seller-facing reader exists.
   feature (D61.9). The platform's shop id is ``platform_shop_id`` so the tenant sweep
   never reads it as Juli's ``shop_id``.
 - ``market_keyword_snapshots`` -- one row per keyword x sort x collection day.
+- ``market_upload_raw`` (ETL-I1, migration 161) -- raw (L0): one row per uploaded file, the
+  market-tool CSV or the keyword collection, as parsed, with its source, collected day, keyword,
+  uploader and file hash. Nothing is computed from it here (ETL-I3 cleans it).
+- ``shop_competitor_pins`` (ETL-I2 schema, migration 161) -- CLIENT LANE: a shop's pins and
+  removals on its competitor list. t2 builds its writer.
 - ``market_keyword_metrics`` (ADR-119, migration 111) -- shopeeanalytics.com lookups the
   owner makes in their own browser: one row per (source, keyword, seed, collection day).
   A refused (``blocked``) or empty (``no_match``) lookup is one row ``keyword = seed`` with
@@ -27,13 +32,16 @@ from typing import Any
 from sqlalchemy import (
     CheckConstraint,
     Date,
+    ForeignKey,
     Index,
     Integer,
     Numeric,
     SmallInteger,
     String,
+    Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -78,6 +86,9 @@ class MarketListingSnapshot(Base):
     sold_text: Mapped[str | None] = mapped_column(String(120), nullable=True)
     sold_monthly: Mapped[Decimal | None] = mapped_column(Numeric(20, 4), nullable=True)
     sold_lifetime: Mapped[Decimal | None] = mapped_column(Numeric(20, 4), nullable=True)
+    #: ETL-I2 (migration 161, Q223): the listing's seller kind and brand, NULL until read.
+    shop_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    brand: Mapped[str | None] = mapped_column(Text, nullable=True)
     collector: Mapped[str] = mapped_column(String(64))
     extra: Mapped[dict[str, Any]] = mapped_column(JSONBType, default=dict)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
@@ -165,5 +176,98 @@ class MarketKeywordMetric(Base):
     opportunity: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
     #: The seed row carries the lookup's ``total_volume`` here.
     extra: Mapped[dict[str, Any]] = mapped_column(JSONBType, default=dict)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+RAW_SOURCE_MARKET_TOOL = "shopeeanalytics_market"
+RAW_SOURCE_KEYWORDS = "shopeeanalytics_keywords"
+#: The sources the Ops upload writes. ``source`` itself is open text in the table: the
+#: Connector's ShopeeAnalytics reader (D601, t4) lands its reads here under its own source.
+RAW_SOURCES: tuple[str, ...] = (RAW_SOURCE_MARKET_TOOL, RAW_SOURCE_KEYWORDS)
+RAW_ORIGIN_UPLOAD = "upload"
+RAW_ORIGIN_CONNECTOR = "connector"
+RAW_ORIGINS: tuple[str, ...] = (RAW_ORIGIN_UPLOAD, RAW_ORIGIN_CONNECTOR)
+
+
+class MarketUploadRaw(Base):
+    """One market input as received and parsed (public lane, Ops-only, ETL-I1, D601).
+
+    An Ops upload (``origin='upload'``) today; the Connector's ShopeeAnalytics reads later
+    (``origin='connector'``, D601). ``source`` is open text.
+
+    ``rows`` holds every parsed row; a cell the file lacks is ``null``, never 0 (ADR-119).
+    The same file again (same ``source`` and ``file_sha256``) is the same row.
+    """
+
+    __tablename__ = "market_upload_raw"
+    __table_args__ = (
+        UniqueConstraint("source", "file_sha256", name="uq_market_upload_raw_file"),
+        CheckConstraint("platform IN ('tiktok', 'shopee')", name="ck_market_upload_raw_platform"),
+        CheckConstraint(
+            "origin IS NULL OR origin IN ('upload', 'connector')",
+            name="ck_market_upload_raw_origin",
+        ),
+        CheckConstraint("row_count >= 0", name="ck_market_upload_raw_row_count"),
+        Index("ix_market_upload_raw_keyword", "keyword", "collected_on"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    platform: Mapped[str] = mapped_column(String(16))
+    source: Mapped[str] = mapped_column(String(32))
+    #: ``upload`` (Ops file upload) or ``connector`` (D601); NULL only for a writer that
+    #: predates the column's use.
+    origin: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    collected_on: Mapped[date] = mapped_column(Date)
+    keyword: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: The Ops staff member who uploaded (a plain staff uuid, as 111's ``created_by``).
+    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    file_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    file_sha256: Mapped[str] = mapped_column(String(64))
+    row_count: Mapped[int] = mapped_column(Integer)
+    rows: Mapped[list[dict[str, Any]]] = mapped_column(JSONBType, default=list)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+COMPETITOR_PIN = "pin"
+COMPETITOR_REMOVE = "remove"
+COMPETITOR_ACTIONS: tuple[str, ...] = (COMPETITOR_PIN, COMPETITOR_REMOVE)
+
+
+class ShopCompetitorPin(Base):
+    """A shop's pin or removal of one competitor shop or item (client lane, ETL-I2 schema).
+
+    INTERIM (D599): in W4 the pins are set through Ops; seller pins come later (D494).
+    Tenant-direct RLS; the privacy purge (094) removes them with every other uuid ``shop_id``
+    table, as it does ``shop_keyword_seeds``.
+
+    ``platform_item_id`` NULL means the whole competitor shop. One row per
+    (shop, platform, competitor shop, item); the unique index treats a NULL item as one value.
+    """
+
+    __tablename__ = "shop_competitor_pins"
+    __table_args__ = (
+        CheckConstraint(
+            "platform IN ('tiktok', 'shopee')", name="ck_shop_competitor_pins_platform"
+        ),
+        CheckConstraint("action IN ('pin', 'remove')", name="ck_shop_competitor_pins_action"),
+        Index(
+            "uq_shop_competitor_pins_key",
+            "shop_id",
+            "platform",
+            "platform_shop_id",
+            text("coalesce(platform_item_id, '')"),
+            unique=True,
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"))
+    platform: Mapped[str] = mapped_column(String(16))
+    platform_shop_id: Mapped[str] = mapped_column(String(32))
+    platform_item_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    action: Mapped[str] = mapped_column(String(8))
+    #: The staff member (or, later, seller user) who set it; a plain uuid, no foreign key.
+    set_by: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
