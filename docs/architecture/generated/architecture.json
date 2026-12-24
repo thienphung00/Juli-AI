@@ -3030,6 +3030,14 @@
     "imported": "backend/src/juli_backend/features/market/facade.py",
     "imported_level": "L4",
     "imported_module": "market",
+    "importer": "backend/src/juli_backend/services/ingest/shopeeanalytics_keyword.py",
+    "importer_level": "L0",
+    "importer_module": "connector"
+   },
+   {
+    "imported": "backend/src/juli_backend/features/market/facade.py",
+    "imported_level": "L4",
+    "imported_module": "market",
     "importer": "backend/src/juli_backend/services/ingest/shopeeanalytics_market.py",
     "importer_level": "L0",
     "importer_module": "connector"
@@ -5390,6 +5398,10 @@
    "connector"
   ],
   [
+   "apps/connector/src/platforms/shopee/background/sa-keyword.ts",
+   "connector"
+  ],
+  [
    "apps/connector/src/platforms/shopee/background/sa-market.ts",
    "connector"
   ],
@@ -5419,6 +5431,10 @@
   ],
   [
    "apps/connector/src/platforms/shopee/content/messages.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/src/platforms/shopee/content/sa-keyword-content.ts",
    "connector"
   ],
   [
@@ -5510,6 +5526,10 @@
    "connector"
   ],
   [
+   "apps/connector/src/platforms/shopee/page/sa-keyword-hook.ts",
+   "connector"
+  ],
+  [
    "apps/connector/src/platforms/shopee/page/sa-market-hook.ts",
    "connector"
   ],
@@ -5555,6 +5575,10 @@
   ],
   [
    "apps/connector/src/platforms/shopee/runner.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/src/platforms/shopee/sa-keyword.ts",
    "connector"
   ],
   [
@@ -6034,6 +6058,10 @@
    "connector"
   ],
   [
+   "apps/connector/test/fixtures/sa-keyword/keyword-summary.html",
+   "connector"
+  ],
+  [
    "apps/connector/test/fixtures/sa-market/market_index.json",
    "connector"
   ],
@@ -6199,6 +6227,18 @@
   ],
   [
    "apps/connector/test/returns-b4t2.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sa-keyword-manifest.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sa-keyword-scheduler.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sa-keyword.test.ts",
    "connector"
   ],
   [
@@ -17814,6 +17854,10 @@
    "connector"
   ],
   [
+   "backend/src/juli_backend/services/ingest/shopeeanalytics_keyword.py",
+   "connector"
+  ],
+  [
    "backend/src/juli_backend/services/ingest/shopeeanalytics_market.py",
    "connector"
   ],
@@ -25073,7 +25117,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 320,
+   "files": 329,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -50632,7 +50676,7 @@
   [
    "ingest",
    "consent",
-   2
+   3
   ],
   [
    "ingest",
@@ -50657,7 +50701,7 @@
   [
    "ingest",
    "privacy",
-   2
+   3
   ],
   [
    "ingest",
@@ -52217,17 +52261,17 @@
    "touched_by": []
   },
   {
-   "files": 38,
+   "files": 39,
    "imports": {
     "analytics_kpi_cache": 1,
     "businesses": 1,
     "capabilities": 1,
-    "consent": 2,
+    "consent": 3,
     "kpi_cache": 5,
     "onboarding": 2,
     "ops": 13,
     "order_costs": 1,
-    "privacy": 2,
+    "privacy": 3,
     "shop_keywords": 2,
     "shopee_analytics": 1,
     "shopee_profit": 9
@@ -52235,8 +52279,8 @@
    "module": "connector",
    "platform": "both",
    "platform_files": {
-    "tagged": 38,
-    "total": 38
+    "tagged": 39,
+    "total": 39
    },
    "service": "ingest",
    "tables": [
