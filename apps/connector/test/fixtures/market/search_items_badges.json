@@ -1,0 +1,480 @@
+{
+  "error": null,
+  "total_ads_count": 0,
+  "extra_tracking": {
+    "uid": "nobody"
+  },
+  "items": [
+    {
+      "itemid": 3000001,
+      "shopid": 777001,
+      "item_basic": null,
+      "item_card_displayed_asset": {
+        "name": "Sữa rửa mặt mẫu loại 1",
+        "display_price": {
+          "price": 11000000000
+        },
+        "unlisted_asset_field": "x",
+        "image": "vn-00000000-made-up-b1",
+        "images": [
+          "vn-00000000-made-up-b1"
+        ],
+        "sold_count": {
+          "text": "95 đã bán/tháng"
+        },
+        "brand_info": null,
+        "seller_flag": {
+          "name": "OFFICIAL_SHOP",
+          "image_flag": {
+            "hash": "made-up-hash-1",
+            "width": 30,
+            "height": 14
+          }
+        },
+        "in_title_image_flags": [
+          {
+            "name": "OFFICIAL_SHOP",
+            "image_flag": {
+              "hash": "made-up-hash-1",
+              "width": 30,
+              "height": 14
+            }
+          }
+        ]
+      },
+      "item_data": {
+        "itemid": 3000001,
+        "shopid": 777001,
+        "item_card_display_price": {
+          "price": 11000000000,
+          "strikethrough_price": null,
+          "original_price": null,
+          "discount": 0,
+          "hidden_price_display_text": null
+        },
+        "liked_count": 7,
+        "catid": 100001,
+        "is_sold_out": false,
+        "item_card_display_sold_count": {
+          "monthly_sold_count": 95,
+          "historical_sold_count": 1201,
+          "monthly_sold_count_text": "95 đã bán/tháng"
+        },
+        "item_rating": {
+          "rating_star": 4.8765,
+          "rating_count": [
+            12
+          ]
+        },
+        "shop_data": {
+          "shop_icon": "vn-00000000-icon",
+          "shop_name": "Shop mẫu B1"
+        },
+        "shopee_verified": false,
+        "is_outlet_shop": null,
+        "global_brand": {
+          "brand_id": 9000001,
+          "display_name": "Thương hiệu Mẫu A"
+        },
+        "global_cat": {
+          "catid": [
+            100001,
+            100011,
+            100111
+          ]
+        }
+      },
+      "adsid": null,
+      "campaignid": null,
+      "ads_keyword": null,
+      "deduction_info": null,
+      "display_ad_tag": null,
+      "user_secret": "x"
+    },
+    {
+      "itemid": 3000002,
+      "shopid": 777002,
+      "item_basic": null,
+      "item_card_displayed_asset": {
+        "name": "Sữa rửa mặt mẫu loại 2",
+        "display_price": {
+          "price": 12000000000
+        },
+        "unlisted_asset_field": "x",
+        "image": "vn-00000000-made-up-b2",
+        "images": [
+          "vn-00000000-made-up-b2"
+        ],
+        "sold_count": {
+          "text": "95 đã bán/tháng"
+        },
+        "brand_info": null,
+        "seller_flag": {
+          "name": "PREFERRED_PLUS",
+          "image_flag": {
+            "hash": "made-up-hash-2",
+            "width": 40,
+            "height": 14
+          }
+        },
+        "in_title_image_flags": [
+          {
+            "name": "PREFERRED_PLUS",
+            "image_flag": {
+              "hash": "made-up-hash-2",
+              "width": 40,
+              "height": 14
+            }
+          }
+        ]
+      },
+      "item_data": {
+        "itemid": 3000002,
+        "shopid": 777002,
+        "item_card_display_price": {
+          "price": 12000000000,
+          "strikethrough_price": null,
+          "original_price": null,
+          "discount": 0,
+          "hidden_price_display_text": null
+        },
+        "liked_count": 7,
+        "catid": 100001,
+        "is_sold_out": false,
+        "item_card_display_sold_count": {
+          "monthly_sold_count": 95,
+          "historical_sold_count": 1201,
+          "monthly_sold_count_text": "95 đã bán/tháng"
+        },
+        "item_rating": {
+          "rating_star": 4.8765,
+          "rating_count": [
+            12
+          ]
+        },
+        "shop_data": {
+          "shop_icon": "vn-00000000-icon",
+          "shop_name": "Shop mẫu B2"
+        },
+        "shopee_verified": true,
+        "is_outlet_shop": null,
+        "global_brand": {
+          "brand_id": 9000002,
+          "display_name": "Brand Mẫu B"
+        },
+        "global_cat": {
+          "catid": [
+            100001,
+            100011,
+            100112
+          ]
+        }
+      },
+      "adsid": null,
+      "campaignid": null,
+      "ads_keyword": null,
+      "deduction_info": null,
+      "display_ad_tag": null,
+      "user_secret": "x"
+    },
+    {
+      "itemid": 3000003,
+      "shopid": 777003,
+      "item_basic": null,
+      "item_card_displayed_asset": {
+        "name": "Sữa rửa mặt mẫu loại 3",
+        "display_price": {
+          "price": 13000000000
+        },
+        "unlisted_asset_field": "x",
+        "image": "vn-00000000-made-up-b3",
+        "images": [
+          "vn-00000000-made-up-b3"
+        ],
+        "sold_count": {
+          "text": "95 đã bán/tháng"
+        },
+        "brand_info": null,
+        "seller_flag": null,
+        "in_title_image_flags": []
+      },
+      "item_data": {
+        "itemid": 3000003,
+        "shopid": 777003,
+        "item_card_display_price": {
+          "price": 13000000000,
+          "strikethrough_price": null,
+          "original_price": null,
+          "discount": 0,
+          "hidden_price_display_text": null
+        },
+        "liked_count": 7,
+        "catid": 100001,
+        "is_sold_out": false,
+        "item_card_display_sold_count": {
+          "monthly_sold_count": 95,
+          "historical_sold_count": 1201,
+          "monthly_sold_count_text": "95 đã bán/tháng"
+        },
+        "item_rating": {
+          "rating_star": 4.8765,
+          "rating_count": [
+            12
+          ]
+        },
+        "shop_data": {
+          "shop_icon": "vn-00000000-icon",
+          "shop_name": "Shop mẫu B3"
+        },
+        "shopee_verified": false,
+        "is_outlet_shop": null,
+        "global_brand": {
+          "brand_id": 9000001,
+          "display_name": "Thương hiệu Mẫu A"
+        },
+        "global_cat": {
+          "catid": [
+            100001,
+            100012,
+            100121
+          ]
+        }
+      },
+      "adsid": null,
+      "campaignid": null,
+      "ads_keyword": null,
+      "deduction_info": null,
+      "display_ad_tag": null,
+      "user_secret": "x"
+    },
+    {
+      "itemid": 3000004,
+      "shopid": 777004,
+      "item_basic": null,
+      "item_card_displayed_asset": {
+        "name": "Sữa rửa mặt mẫu loại 4",
+        "display_price": {
+          "price": 14000000000
+        },
+        "unlisted_asset_field": "x",
+        "image": "vn-00000000-made-up-b4",
+        "images": [
+          "vn-00000000-made-up-b4"
+        ],
+        "sold_count": {
+          "text": "95 đã bán/tháng"
+        },
+        "brand_info": null,
+        "seller_flag": {
+          "name": "PREMIUM",
+          "image_flag": {
+            "hash": "made-up-hash-3",
+            "width": 40,
+            "height": 14
+          }
+        },
+        "in_title_image_flags": [
+          {
+            "name": "PREMIUM",
+            "image_flag": {
+              "hash": "made-up-hash-3",
+              "width": 40,
+              "height": 14
+            }
+          }
+        ]
+      },
+      "item_data": {
+        "itemid": 3000004,
+        "shopid": 777004,
+        "item_card_display_price": {
+          "price": 14000000000,
+          "strikethrough_price": null,
+          "original_price": null,
+          "discount": 0,
+          "hidden_price_display_text": null
+        },
+        "liked_count": 7,
+        "catid": 100001,
+        "is_sold_out": false,
+        "item_card_display_sold_count": {
+          "monthly_sold_count": 95,
+          "historical_sold_count": 1201,
+          "monthly_sold_count_text": "95 đã bán/tháng"
+        },
+        "item_rating": {
+          "rating_star": 4.8765,
+          "rating_count": [
+            12
+          ]
+        },
+        "shop_data": {
+          "shop_icon": "vn-00000000-icon",
+          "shop_name": "Shop mẫu B4"
+        },
+        "shopee_verified": false,
+        "is_outlet_shop": null,
+        "global_brand": null,
+        "global_cat": {
+          "catid": [
+            100001,
+            100011,
+            100111
+          ]
+        }
+      },
+      "adsid": null,
+      "campaignid": null,
+      "ads_keyword": null,
+      "deduction_info": null,
+      "display_ad_tag": null,
+      "user_secret": "x"
+    },
+    {
+      "itemid": 3000005,
+      "shopid": 777005,
+      "item_basic": null,
+      "item_card_displayed_asset": {
+        "name": "Sữa rửa mặt mẫu loại 5",
+        "display_price": {
+          "price": 15000000000
+        },
+        "unlisted_asset_field": "x",
+        "image": "vn-00000000-made-up-b5",
+        "images": [
+          "vn-00000000-made-up-b5"
+        ],
+        "sold_count": {
+          "text": "95 đã bán/tháng"
+        },
+        "brand_info": null
+      },
+      "item_data": {
+        "itemid": 3000005,
+        "shopid": 777005,
+        "item_card_display_price": {
+          "price": 15000000000,
+          "strikethrough_price": null,
+          "original_price": null,
+          "discount": 0,
+          "hidden_price_display_text": null
+        },
+        "liked_count": 7,
+        "catid": 100001,
+        "is_sold_out": false,
+        "item_card_display_sold_count": {
+          "monthly_sold_count": 95,
+          "historical_sold_count": 1201,
+          "monthly_sold_count_text": "95 đã bán/tháng"
+        },
+        "item_rating": {
+          "rating_star": 4.8765,
+          "rating_count": [
+            12
+          ]
+        },
+        "shop_data": {
+          "shop_icon": "vn-00000000-icon",
+          "shop_name": "Shop mẫu B5"
+        },
+        "shopee_verified": false,
+        "is_outlet_shop": null,
+        "global_brand": {
+          "brand_id": 9000003,
+          "display_name": "  "
+        }
+      },
+      "adsid": null,
+      "campaignid": null,
+      "ads_keyword": null,
+      "deduction_info": null,
+      "display_ad_tag": null,
+      "user_secret": "x"
+    },
+    {
+      "itemid": 3000006,
+      "shopid": 777006,
+      "item_basic": null,
+      "item_card_displayed_asset": {
+        "name": "Sữa rửa mặt mẫu loại 6",
+        "display_price": {
+          "price": 16000000000
+        },
+        "unlisted_asset_field": "x",
+        "image": "vn-00000000-made-up-b6",
+        "images": [
+          "vn-00000000-made-up-b6"
+        ],
+        "sold_count": {
+          "text": "95 đã bán/tháng"
+        },
+        "brand_info": null,
+        "seller_flag": {
+          "name": "PREFERRED",
+          "image_flag": {
+            "hash": "made-up-hash-4",
+            "width": 30,
+            "height": 14
+          }
+        },
+        "in_title_image_flags": [
+          {
+            "name": "PREFERRED",
+            "image_flag": {
+              "hash": "made-up-hash-4",
+              "width": 30,
+              "height": 14
+            }
+          }
+        ]
+      },
+      "item_data": {
+        "itemid": 3000006,
+        "shopid": 777006,
+        "item_card_display_price": {
+          "price": 16000000000,
+          "strikethrough_price": null,
+          "original_price": null,
+          "discount": 0,
+          "hidden_price_display_text": null
+        },
+        "liked_count": 7,
+        "catid": 100001,
+        "is_sold_out": false,
+        "item_card_display_sold_count": {
+          "monthly_sold_count": 95,
+          "historical_sold_count": 1201,
+          "monthly_sold_count_text": "95 đã bán/tháng"
+        },
+        "item_rating": {
+          "rating_star": 4.8765,
+          "rating_count": [
+            12
+          ]
+        },
+        "shop_data": {
+          "shop_icon": "vn-00000000-icon",
+          "shop_name": "Shop mẫu B6"
+        },
+        "shopee_verified": false,
+        "is_outlet_shop": null,
+        "global_brand": {
+          "brand_id": 9000004,
+          "display_name": "Brand Mẫu C"
+        },
+        "global_cat": {
+          "catid": [
+            100001,
+            100011
+          ]
+        }
+      },
+      "adsid": null,
+      "campaignid": null,
+      "ads_keyword": null,
+      "deduction_info": null,
+      "display_ad_tag": null,
+      "user_secret": "x"
+    }
+  ]
+}
