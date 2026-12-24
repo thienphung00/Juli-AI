@@ -56,7 +56,7 @@ DUE_AFTER_DAYS = 6
 #: Role of a seed that is dropped (``loai_tru``): never searched.
 EXCLUDED_ROLE = "loai_tru"
 #: ETL-I4 (Q236, Q240): at most this many ShopeeAnalytics market pages per Connector run; the
-#: Connector's ``SA_MAX_KEYWORDS_PER_RUN`` (``apps/connector/src/platforms/shopee/config.ts``).
+#: Connector's ``SA_MAX_KEYWORDS_PER_RUN`` (its Shopee platform config).
 SA_MAX_KEYWORDS_PER_RUN = 12
 
 

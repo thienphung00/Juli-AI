@@ -1855,8 +1855,8 @@ class ShopeeMarketSearchRow(PeriodRowBase):
 
 # -- shopeeanalytics_market (ETL-I4 phase 2, D601; ADR-126 "The post contract") -------------------
 #: The Connector's ShopeeAnalytics market read: ONE post per keyword, its own body (not
-#: :class:`IngestBody`), mirroring ``SaMarketPost`` in
-#: ``apps/connector/src/platforms/shopee/sa-market.ts``. camelCase on the wire; an unlisted field
+#: :class:`IngestBody`), mirroring the Connector's ``SaMarketPost`` (its Shopee SA market
+#: reader). camelCase on the wire; an unlisted field
 #: inside ``data`` is dropped here (the privacy cut), an unknown top-level field is refused.
 
 SA_MARKET_DATASET = "shopeeanalytics_market"

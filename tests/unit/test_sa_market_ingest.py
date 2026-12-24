@@ -1,6 +1,6 @@
 """ETL-I4 phase 2 (D601, Q236, Q240; ADR-126 "The post contract"): the server side of the
 Connector's ShopeeAnalytics (SA) market reader, SQLite. Every value is invented; the post's shape
-follows the 2026-12-23 capture (``apps/connector/test/fixtures/sa-market/market_index.json``).
+follows the 2026-12-23 capture (the Connector's ``sa-market/market_index.json`` fixture).
 
 - ``POST /v1/ingest/shopee/shopeeanalytics_market``: an ``ok`` post for one of the shop's own seeds
   lands ONE ``market_upload_raw`` row (source ``shopeeanalytics_market``, origin ``connector``)
@@ -428,13 +428,16 @@ def _mutations() -> dict[str, dict[str, Any]]:
 
 @pytest.mark.parametrize("case", sorted(_mutations()))
 def test_an_unknown_shape_is_refused_by_the_schema(case):
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError) as excinfo:
         SaMarketPost.model_validate(_mutations()[case])
+    assert excinfo.value.error_count() >= 1
 
 
 def test_the_post_contract_fixture_of_the_connector_validates():
     """The post as the phase-1 Connector builds it (trimmed answer) is a valid ok post."""
-    assert SaMarketPost.model_validate(_post()).data is not None
+    post = SaMarketPost.model_validate(_post())
+    assert post.outcome == "ok" and post.keyword == _post()["keyword"]
+    assert post.data is not None and len(post.data.san_pham) >= 1
 
 
 # -- A3: blocked / drift / error -------------------------------------------------------------------
@@ -467,8 +470,10 @@ async def test_a_non_ok_post_stores_nothing_and_answers_its_outcome(
 async def test_a_non_ok_post_for_a_foreign_keyword_is_still_refused(session):
     shop = await _shop(session)
     await _seed(session, shop)
-    with pytest.raises(IngestRejected):
+    with pytest.raises(IngestRejected) as excinfo:
         await _ingest(session, shop, _post(OTHER, outcome="blocked"))
+    assert excinfo.value.code == "market_keyword_unknown"
+    assert await _raw(session) == []
 
 
 # -- the route -------------------------------------------------------------------------------------
