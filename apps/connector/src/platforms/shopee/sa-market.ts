@@ -14,7 +14,6 @@
 // A field not in the lists below never leaves the page (the privacy cut, as market.ts does).
 
 import {
-  MARKET_MAX_PER_PRODUCT,
   MAX_PLAUSIBLE_PRICE_VND,
   SA_MARKET_API_PATH,
   SA_MARKET_DATASET,
@@ -24,7 +23,7 @@ import {
   SA_MIN_PLAUSIBLE_VND,
   SA_ORIGIN,
 } from "./config";
-import { type MarketPlan, pickKeywords } from "./market";
+import type { MarketPlan } from "./market";
 import { gmt7Date } from "../../core/time";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -95,7 +94,7 @@ export interface SaMarketPost {
 export interface SaPlan extends MarketPlan {
   /** The server switch: anything but `true` (a missing field included) means off. */
   sa_enabled?: boolean;
-  /** SA's own due list, when Juli sends one; else the products' keywords under the local weekly gate. */
+  /** SA's own due list (Q240): the only keywords the SA run opens; missing or empty opens nothing. */
   sa_due_keywords?: string[];
 }
 
@@ -155,20 +154,29 @@ export function saEnabled(plan: SaPlan | null | undefined): boolean {
 }
 
 /**
- * The keywords to read today: each product's first keywords (as the Shopee market reader), only
- * those in SA's own due list when Juli sends one, none read here in the last week, at most
- * SA_MAX_KEYWORDS_PER_RUN. The Shopee `due_keywords` list is NOT used: it belongs to the Shopee
- * market reader, whose reads the same day would empty it.
+ * The keywords to read today: exactly Juli's own SA due list (`sa_due_keywords`, Q240: the shop's
+ * own seeds, weekly per keyword, never-read first), deduplicated, at most SA_MAX_KEYWORDS_PER_RUN.
+ * A missing or empty list opens nothing: there is no local fallback. The Shopee `due_keywords`
+ * list is NOT used: it belongs to the Shopee market reader, whose reads the same day would empty it.
  */
-export function pickSaKeywords(plan: SaPlan, lastRead: Record<string, string>, today: string): string[] {
-  if (!saEnabled(plan)) return [];
-  const own: MarketPlan = {
-    enabled: true,
-    max_per_product: plan.max_per_product ?? MARKET_MAX_PER_PRODUCT,
-    products: plan.products,
-    due_keywords: Array.isArray(plan.sa_due_keywords) ? plan.sa_due_keywords : undefined,
-  };
-  return pickKeywords(own, lastRead, today).slice(0, SA_MAX_KEYWORDS_PER_RUN);
+/** Case, Unicode form and spacing do not make a second keyword (as Juli's `fold`). */
+function foldKeyword(keyword: string): string {
+  return keyword.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+export function pickSaKeywords(plan: SaPlan): string[] {
+  if (!saEnabled(plan) || !Array.isArray(plan.sa_due_keywords)) return [];
+  const picked: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of plan.sa_due_keywords) {
+    const keyword = typeof raw === "string" ? raw.trim() : "";
+    const key = foldKeyword(keyword);
+    if (!keyword || keyword.length > 200 || seen.has(key)) continue;
+    seen.add(key);
+    picked.push(keyword);
+    if (picked.length >= SA_MAX_KEYWORDS_PER_RUN) break;
+  }
+  return picked;
 }
 
 // -- the page -------------------------------------------------------------------------------------
