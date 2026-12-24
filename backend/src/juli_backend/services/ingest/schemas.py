@@ -35,6 +35,8 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
+    StrictInt,
     StringConstraints,
     field_validator,
     model_validator,
@@ -1940,6 +1942,75 @@ class SaMarketPost(BaseModel):
 
     @model_validator(mode="after")
     def _data_only_when_ok(self) -> SaMarketPost:
+        if (self.outcome == "ok") != (self.data is not None):
+            raise ValueError("data is required for an ok outcome and must be null otherwise")
+        return self
+
+
+# -- ETL-I4 keyword half (Q249, Q236; ADR-126 "Keyword half") ------------------------------------
+
+SA_KEYWORD_DATASET = "shopeeanalytics_keyword"
+#: ``ul.kw-related`` shows about 12; the Connector keeps at most this many.
+SA_KEYWORD_MAX_RELATED = 50
+
+_SaCount = Annotated[StrictInt, Field(ge=0)]
+_SaKeyword = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class SaKeywordRelated(BaseModel):
+    """One ``ul.kw-related`` keyword and its monthly volume; unknown fields are dropped."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    keyword: _SaKeyword
+    volume: _SaCount
+
+
+class SaKeywordData(BaseModel):
+    """The keyword page's ``#keyword-summary`` card, as the Connector read it. A part the card
+    leaves out is ``None``, never 0; numbers are whole (the Connector parsed the VN format)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    volume: _SaCount
+    difficulty: Annotated[StrictInt, Field(ge=0, le=100)] | None = None
+    difficulty_word: Annotated[str, StringConstraints(max_length=40)] | None = None
+    cpc_min: _SaCount | None = None
+    cpc_max: _SaCount | None = None
+    suggestions: _SaCount | None = None
+    shown_count: _SaCount | None = None
+    shown_total: _SaCount | None = None
+    peak_month: Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")] | None = (
+        None
+    )
+    #: The page's own "Cập nhật" date: the data's age, not the collected day.
+    updated_on: date
+    related: list[SaKeywordRelated] = Field(max_length=SA_KEYWORD_MAX_RELATED)
+    #: Q253: the browser's 5 anonymous lookups were spent (the planner wall or the "hết 5 lượt"
+    #: modal) but the server-rendered card still read; it is stored, marked.
+    walled: StrictBool = False
+
+
+class SaKeywordPost(BaseModel):
+    """``POST /v1/ingest/shopee/shopeeanalytics_keyword``: one keyword page's read.
+
+    ``data`` is present exactly when ``outcome`` is ``ok``: a wall without a readable card, a
+    changed page or an error carries no data, so it is never stored as zero demand. A card read
+    behind the lookup wall is ``ok`` with ``data.walled`` (Q253)."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    dataset: Literal["shopeeanalytics_keyword"]
+    keyword: _SaKeyword
+    collected_at: date
+    captured_at: AwareDatetime
+    source_version: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._+\-]{1,64}$")]
+    outcome: Literal["ok", "blocked", "drift", "error"]
+    reason: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.\[\]\-]{1,48}$")] | None = None
+    data: SaKeywordData | None = None
+
+    @model_validator(mode="after")
+    def _data_only_when_ok(self) -> SaKeywordPost:
         if (self.outcome == "ok") != (self.data is not None):
             raise ValueError("data is required for an ok outcome and must be null otherwise")
         return self

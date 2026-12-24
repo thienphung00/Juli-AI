@@ -182,9 +182,15 @@ class MarketKeywordMetric(Base):
 
 RAW_SOURCE_MARKET_TOOL = "shopeeanalytics_market"
 RAW_SOURCE_KEYWORDS = "shopeeanalytics_keywords"
-#: The sources the Ops upload writes. ``source`` itself is open text in the table: the
-#: Connector's ShopeeAnalytics reader (D601, t4) lands its reads here under its own source.
-RAW_SOURCES: tuple[str, ...] = (RAW_SOURCE_MARKET_TOOL, RAW_SOURCE_KEYWORDS)
+#: The Connector's read of the keyword page's summary card (ETL-I4 keyword half, Q249; its own
+#: source, Q252), apart from the Ops keyword collection upload above.
+RAW_SOURCE_KEYWORD_PAGE = "shopeeanalytics_keyword_page"
+#: The sources ``raw_intake.store_raw`` accepts. ``source`` itself is open text in the table.
+RAW_SOURCES: tuple[str, ...] = (
+    RAW_SOURCE_MARKET_TOOL,
+    RAW_SOURCE_KEYWORDS,
+    RAW_SOURCE_KEYWORD_PAGE,
+)
 RAW_ORIGIN_UPLOAD = "upload"
 RAW_ORIGIN_CONNECTOR = "connector"
 RAW_ORIGINS: tuple[str, ...] = (RAW_ORIGIN_UPLOAD, RAW_ORIGIN_CONNECTOR)
