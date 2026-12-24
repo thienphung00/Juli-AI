@@ -127,7 +127,7 @@ def test_source_is_open_text_and_origin_is_checked():
                 },
             )
             conn.execute(text("DELETE FROM public.market_upload_raw WHERE id = :i"), {"i": row_id})
-        with pytest.raises(IntegrityError), engine.begin() as conn:
+        with pytest.raises(IntegrityError) as excinfo, engine.begin() as conn:
             conn.execute(
                 insert,
                 {
@@ -137,6 +137,7 @@ def test_source_is_open_text_and_origin_is_checked():
                     "sha": uuid.uuid4().hex * 2,
                 },
             )
+    assert excinfo.type is IntegrityError
 
 
 def _store(session, sha: str, *, keyword: str):
@@ -177,9 +178,10 @@ def _drop_raw(sha: str) -> None:
 async def test_juli_app_alone_cannot_read_the_raw_table():
     async with juli_app_async_sessionmaker() as factory:
         async with factory() as session:
-            with pytest.raises(DBAPIError, match="permission denied"):
+            with pytest.raises(DBAPIError, match="permission denied") as excinfo:
                 await session.execute(text("SELECT count(*) FROM public.market_upload_raw"))
             await session.rollback()
+    assert "market_upload_raw" in str(excinfo.value)
 
 
 async def test_store_raw_lands_through_ops_role_and_the_same_file_is_one_row():
@@ -300,10 +302,11 @@ async def test_pins_are_unique_per_competitor_with_a_null_item_as_one_value(owne
         with engine.begin() as conn:
             conn.execute(insert, {"id": uuid.uuid4(), "s": shop, "item": None, "a": "pin"})
             conn.execute(insert, {"id": uuid.uuid4(), "s": shop, "item": "2000000001", "a": "pin"})
-        with pytest.raises(IntegrityError), engine.begin() as conn:
+        with pytest.raises(IntegrityError) as duplicate, engine.begin() as conn:
             conn.execute(insert, {"id": uuid.uuid4(), "s": shop, "item": None, "a": "remove"})
-        with pytest.raises(IntegrityError), engine.begin() as conn:
+        with pytest.raises(IntegrityError) as bad_action, engine.begin() as conn:
             conn.execute(insert, {"id": uuid.uuid4(), "s": shop, "item": "x", "a": "keep"})
+    assert duplicate.type is IntegrityError and bad_action.type is IntegrityError
 
 
 async def test_the_privacy_purge_removes_the_pins_with_the_account(owner_factory):

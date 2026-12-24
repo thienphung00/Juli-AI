@@ -34,14 +34,12 @@ from juli_backend.models.market import MarketListingSnapshot
 from juli_backend.models.ops import OpsAuditLog
 from juli_backend.services.ingest import market
 from juli_backend.services.ingest.gateway import IngestRejected
-from tests.domains.market_forecast.test_shopee_market_search import (
-    _body,
-    _card,
-    _seed,
-    gate_and_switch,  # noqa: F401  (autouse: rate gate + switch on)
-)
+from tests.domains.market_forecast import test_shopee_market_search as _search
+from tests.domains.market_forecast.test_shopee_market_search import _body, _card, _seed
 from tests.support.migration_tail import deferred_tail_down_revision
 from tests.unit.test_shopee_file_datasets import _ingest, _shop
+
+gate_and_switch = _search.gate_and_switch  # autouse: rate gate + switch on
 
 REPO = Path(__file__).resolve().parents[2]
 VERSIONS = REPO / "backend/src/juli_backend/database/migrations/versions"

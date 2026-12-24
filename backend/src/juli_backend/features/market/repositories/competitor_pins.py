@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.features.market.models.market import (
     COMPETITOR_PIN,
@@ -119,14 +121,14 @@ class CompetitorPinsRepo(ShopScopedRepo[ShopCompetitorPin]):
         )
 
 
-def _insert(session):  # type: ignore[no-untyped-def]
+def _insert(session: AsyncSession) -> Any:
     if session.get_bind().dialect.name == "postgresql":
-        from sqlalchemy.dialects.postgresql import insert
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-        return insert
-    from sqlalchemy.dialects.sqlite import insert
+        return pg_insert
+    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-    return insert
+    return sqlite_insert
 
 
 __all__ = ["CompetitorOverrides", "CompetitorPinsRepo"]

@@ -180,10 +180,11 @@ def test_a_number_cell_that_is_not_a_number_is_refused_with_its_row_and_column()
 
 
 def test_an_empty_file_or_one_without_rows_is_refused():
-    with pytest.raises(csv_export.MarketCsvError):
+    with pytest.raises(csv_export.MarketCsvError) as empty:
         csv_export.parse_csv("")
-    with pytest.raises(csv_export.MarketCsvError):
+    with pytest.raises(csv_export.MarketCsvError) as no_rows:
         csv_export.parse_csv(HEADER + "\n")
+    assert "empty" in str(empty.value) and "no rows" in str(no_rows.value)
 
 
 def test_the_form_wins_and_the_file_name_is_the_fallback():
@@ -199,8 +200,9 @@ def test_the_form_wins_and_the_file_name_is_the_fallback():
 
 @pytest.mark.parametrize("file_name", [None, "export.csv", "thi-truong-ly.csv"])
 def test_no_date_in_the_form_or_the_file_name_is_refused_never_today(file_name):
-    with pytest.raises(csv_export.MissingCollectedOn):
+    with pytest.raises(csv_export.MissingCollectedOn) as excinfo:
         csv_export.resolve_meta(file_name, keyword="ly", collected_on=None)
+    assert "no collected date" in str(excinfo.value)
 
 
 # =========================================================================== store (repo + service)
@@ -301,7 +303,7 @@ def test_the_hash_ignores_a_leading_bom_so_the_page_decoding_does_not_matter():
 
 
 async def test_an_unknown_source_is_refused(session):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as excinfo:
         await raw_intake.store_raw(
             session,
             source="shopeeanalytics",
@@ -313,6 +315,7 @@ async def test_an_unknown_source_is_refused(session):
             rows=[],
             now=NOW,
         )
+    assert "unknown raw market source" in str(excinfo.value)
 
 
 # =========================================================================== privacy allowlist

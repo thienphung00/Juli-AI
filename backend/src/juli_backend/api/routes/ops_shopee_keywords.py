@@ -23,7 +23,7 @@ Mounted beside ``api/routes/ops.py`` under ``/v1/ops`` with the same auth depend
   "keyword", "collected_on"}``, the date and keyword from the form with the file name as the
   fallback (no date anywhere answers 422 ``collected_on_missing``; a wrong header 422
   ``invalid_market_csv`` naming the columns). Audited ``market_csv_upload`` with counts only.
-  The path keeps its name because the Ops page (apps/demo) calls it; a rename waits for it.
+  The path keeps its name because the Ops page calls it; a rename waits for it.
 
 A shop that is not on Shopee answers 409 ``not_a_shopee_shop``. The service is
 ``services/shop_keywords``.
