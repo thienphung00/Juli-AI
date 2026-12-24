@@ -39,6 +39,8 @@ const PLAN: SaPlan = {
   max_per_product: 3,
   products: [{ item_id: "1", keywords: ["noi chien", "noi chien mau"] }, { item_id: "2", keywords: ["noi chien", "binh giu nhiet"] }],
   due_keywords: ["noi chien"],
+  // Q240: Juli's own SA list; the Connector opens these and nothing else
+  sa_due_keywords: ["noi chien", "noi chien mau", "binh giu nhiet"],
 };
 
 class MemoryStorage {
@@ -99,6 +101,32 @@ function setup(opts: { plan?: SaPlan | null | Error; granted?: boolean; otherBus
 
 const answer = (keyword: string, extra: Record<string, unknown> = {}) => ({ keyword, status: 200, body: fixture, capturedAt: T0, ...extra });
 const url = (kw: string) => `https://www.shopeeanalytics.com/vn/search/market?keywords=${encodeURIComponent(kw)}`;
+
+describe("SaMarketScheduler: Juli's SA due list (Q240)", () => {
+  it("opens only the keywords in sa_due_keywords, not the products' other keywords", async () => {
+    const s = setup({ plan: { ...PLAN, sa_due_keywords: ["binh giu nhiet"] } });
+    expect(await s.sa.tick()).toBe("opened");
+    expect(s.opened.map((o) => o.url)).toEqual([url("binh giu nhiet")]);
+  });
+
+  it("opens nothing when the list is missing or empty: no weekly fallback", async () => {
+    const { sa_due_keywords: _drop, ...without } = PLAN;
+    for (const plan of [without, { ...PLAN, sa_due_keywords: [] }]) {
+      const s = setup({ plan: plan as SaPlan });
+      expect(await s.sa.tick()).toBe("nothing_to_do");
+      expect(s.opened).toEqual([]);
+      expect(s.posts).toEqual([]);
+      expect(await s.sa.tick()).toBe("done_today");
+    }
+  });
+
+  it("reads a due keyword again even when this computer read it in the last week (Juli decides)", async () => {
+    const s = setup({ plan: { ...PLAN, sa_due_keywords: ["noi chien"] } });
+    s.storage.data.saMarket = { lastRead: { "noi chien": "2026-12-21" } };
+    expect(await s.sa.tick()).toBe("opened");
+    expect(s.opened.map((o) => o.url)).toEqual([url("noi chien")]);
+  });
+});
 
 describe("SaMarketScheduler: on / off (A4)", () => {
   it("stays off without the optional permission, and does not even ask Juli", async () => {

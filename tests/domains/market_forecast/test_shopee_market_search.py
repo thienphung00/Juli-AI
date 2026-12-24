@@ -38,6 +38,9 @@ NOTHING_TO_READ = {
     "products": [],
     "due_keywords": [],
     "last_collected": {},
+    # ETL-I4 phase 2 (Q240): the ShopeeAnalytics reader's switch and list are off too
+    "sa_enabled": False,
+    "sa_due_keywords": [],
 }
 
 

@@ -2875,6 +2875,14 @@
     "importer_module": "connector"
    },
    {
+    "imported": "backend/src/juli_backend/features/market/facade.py",
+    "imported_level": "L4",
+    "imported_module": "market",
+    "importer": "backend/src/juli_backend/services/ingest/market.py",
+    "importer_level": "L0",
+    "importer_module": "connector"
+   },
+   {
     "imported": "backend/src/juli_backend/features/market/models/market.py",
     "imported_level": "L4",
     "imported_module": "market",
@@ -3015,6 +3023,14 @@
     "imported_level": "L4",
     "imported_module": "shopee",
     "importer": "backend/src/juli_backend/services/ingest/readers.py",
+    "importer_level": "L0",
+    "importer_module": "connector"
+   },
+   {
+    "imported": "backend/src/juli_backend/features/market/facade.py",
+    "imported_level": "L4",
+    "imported_module": "market",
+    "importer": "backend/src/juli_backend/services/ingest/shopeeanalytics_market.py",
     "importer_level": "L0",
     "importer_module": "connector"
    },
@@ -17746,6 +17762,10 @@
    "connector"
   ],
   [
+   "backend/src/juli_backend/services/ingest/shopeeanalytics_market.py",
+   "connector"
+  ],
+  [
    "backend/src/juli_backend/services/ingest/shops.py",
    "connector"
   ],
@@ -25001,7 +25021,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 319,
+   "files": 320,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -50554,7 +50574,7 @@
   [
    "ingest",
    "consent",
-   1
+   2
   ],
   [
    "ingest",
@@ -50579,7 +50599,7 @@
   [
    "ingest",
    "privacy",
-   1
+   2
   ],
   [
    "ingest",
@@ -52124,17 +52144,17 @@
    "touched_by": []
   },
   {
-   "files": 37,
+   "files": 38,
    "imports": {
     "analytics_kpi_cache": 1,
     "businesses": 1,
     "capabilities": 1,
-    "consent": 1,
+    "consent": 2,
     "kpi_cache": 5,
     "onboarding": 2,
     "ops": 13,
     "order_costs": 1,
-    "privacy": 1,
+    "privacy": 2,
     "shop_keywords": 2,
     "shopee_analytics": 1,
     "shopee_profit": 9
@@ -52142,8 +52162,8 @@
    "module": "connector",
    "platform": "both",
    "platform_files": {
-    "tagged": 37,
-    "total": 37
+    "tagged": 38,
+    "total": 38
    },
    "service": "ingest",
    "tables": [
@@ -56450,10 +56470,16 @@
      "file": "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
      "function": "MarketUploadRawRepo.find_by_hash",
      "module": "market"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/market.py",
+     "function": "_sa_reads",
+     "module": "connector"
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/features/market/repositories/raw_uploads.py"
+    "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
+    "backend/src/juli_backend/services/ingest/market.py"
    ],
    "write_sites": [
     {

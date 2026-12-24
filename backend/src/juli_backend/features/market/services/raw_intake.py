@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.core.ops_access import ops_role
 from juli_backend.features.market.models.market import (
     RAW_ORIGIN_UPLOAD,
+    RAW_ORIGINS,
     RAW_SOURCES,
     MarketUploadRaw,
 )
@@ -53,12 +54,15 @@ async def store_raw(
     file_sha256: str,
     rows: Sequence[dict[str, Any]],
     now: datetime,
+    origin: str = RAW_ORIGIN_UPLOAD,
 ) -> RawStored:
-    """Store one Ops upload once (``origin='upload'``; no commit). ``rows`` arrive already
-    allowlisted. Only the upload sources are accepted here; the Connector reader (D601, t4)
-    brings its own entry point."""
+    """Store one market input once (no commit). ``rows`` arrive already allowlisted. An Ops
+    upload is ``origin='upload'``; the Connector's ShopeeAnalytics read (ETL-I4, D601) lands
+    through this same function with ``origin='connector'`` and a hash of its keyword and day."""
     if source not in RAW_SOURCES:
         raise ValueError(f"unknown raw market source {source!r}")
+    if origin not in RAW_ORIGINS:
+        raise ValueError(f"unknown raw market origin {origin!r}")
     async with ops_role(session):
         repo = MarketUploadRawRepo(session)
         earlier = await repo.find_by_hash(source, file_sha256)
@@ -67,7 +71,7 @@ async def store_raw(
         row = MarketUploadRaw(
             platform=PLATFORM,
             source=source,
-            origin=RAW_ORIGIN_UPLOAD,
+            origin=origin,
             collected_on=collected_on,
             keyword=keyword,
             uploaded_by=uploaded_by,

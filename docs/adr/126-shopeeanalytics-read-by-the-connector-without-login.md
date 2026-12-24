@@ -53,9 +53,11 @@ table.
    keyword answer (`GET /v1/ingest/market/keywords`) carries `sa_enabled: true`. A missing field
    means off, so a Connector that ships before the server side (phase 2) never posts to an
    endpoint that does not exist. **SA has its own due list** (Q240, owner answer 2026-12-23):
-   phase 2 adds `sa_due_keywords` to that answer. Until it does, the Connector falls back to the
-   products' keywords under its own weekly gate. The Shopee `due_keywords` list is not reused: the
-   Shopee market reader's reads on the same day empty it.
+   phase 2 adds `sa_due_keywords` to that answer (the shop's own keywords not read in 6 days, a CSV
+   upload counting as a read, never-read first, at most 12). The Connector opens only that list; a
+   missing or empty list opens nothing. *Phase 2 note:* the interim weekly fallback on the products'
+   keywords was deleted when the server side landed (Q240). The Shopee `due_keywords` list is not
+   reused: the Shopee market reader's reads on the same day empty it.
 7. **Version (Q235).** Ships in Connector 0.3.48 with t2's release (0.3.51 if t2 slips).
 
 ## The post contract (phase 2 builds the server side)

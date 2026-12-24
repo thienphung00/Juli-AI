@@ -62,15 +62,23 @@ describe("SA market: the server switch and the keywords", () => {
     expect(saEnabled({ ...plan, sa_enabled: true })).toBe(true);
   });
 
-  it("reads the products' keywords weekly, its own due list when Juli sends one, capped per run", () => {
-    // the Shopee due list belongs to the Shopee market reader; SA has its own weekly gate
-    expect(pickSaKeywords({ ...plan, sa_enabled: true }, {}, "2026-12-23")).toEqual(["a", "b", "c"]);
-    expect(pickSaKeywords({ ...plan, sa_enabled: true, sa_due_keywords: ["b"] }, {}, "2026-12-23")).toEqual(["b"]);
-    expect(pickSaKeywords({ ...plan, sa_enabled: true }, { a: "2026-12-20" }, "2026-12-23")).toEqual(["b", "c"]);
-    expect(pickSaKeywords({ ...plan, sa_enabled: false }, {}, "2026-12-23")).toEqual([]);
-    const many = { enabled: false, sa_enabled: true, max_per_product: 3, products: Array.from({ length: 20 }, (_, i) => ({ keywords: [`k${i}`] })) };
-    expect(pickSaKeywords(many, {}, "2026-12-23")).toHaveLength(SA_MAX_KEYWORDS_PER_RUN);
+  it("opens only Juli's sa_due_keywords, deduplicated and capped per run (Q240)", () => {
+    // the Shopee due list belongs to the Shopee market reader; SA reads its own list from Juli
+    expect(pickSaKeywords({ ...plan, sa_enabled: true, sa_due_keywords: ["b"] })).toEqual(["b"]);
+    expect(pickSaKeywords({ ...plan, sa_enabled: true, sa_due_keywords: ["c", "a"] })).toEqual(["c", "a"]);
+    // Juli is the authority: a due keyword is read even when no product lists it
+    expect(pickSaKeywords({ ...plan, sa_enabled: true, sa_due_keywords: ["z"] })).toEqual(["z"]);
+    expect(pickSaKeywords({ ...plan, sa_enabled: true, sa_due_keywords: ["A b", " a  b ", "", "x".repeat(201), 7 as unknown as string] })).toEqual(["A b"]);
+    expect(pickSaKeywords({ ...plan, sa_enabled: false, sa_due_keywords: ["b"] })).toEqual([]);
+    const many = { enabled: false, sa_enabled: true, products: [], sa_due_keywords: Array.from({ length: 20 }, (_, i) => `k${i}`) };
+    expect(pickSaKeywords(many)).toHaveLength(SA_MAX_KEYWORDS_PER_RUN);
     expect(SA_MAX_KEYWORDS_PER_RUN).toBeLessThanOrEqual(12);
+  });
+
+  it("opens nothing when the list is missing, empty or not a list: the weekly fallback is gone (Q240)", () => {
+    expect(pickSaKeywords({ ...plan, sa_enabled: true })).toEqual([]);
+    expect(pickSaKeywords({ ...plan, sa_enabled: true, sa_due_keywords: [] })).toEqual([]);
+    expect(pickSaKeywords({ ...plan, sa_enabled: true, sa_due_keywords: "a" as unknown as string[] })).toEqual([]);
   });
 });
 

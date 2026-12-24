@@ -167,7 +167,7 @@ export class SaMarketScheduler {
         await this.save({ ...sched, lastRunDay: today });
         return "disabled";
       }
-      const keywords = pickSaKeywords(plan, sched.lastRead, today);
+      const keywords = pickSaKeywords(plan);
       if (keywords.length === 0) {
         await this.save({ ...sched, lastRunDay: today });
         return "nothing_to_do";

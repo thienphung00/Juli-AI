@@ -15,11 +15,14 @@ from juli_backend.domains.market_forecast.services.forecast.noise import (
 )
 from juli_backend.domains.market_forecast.services.forecast.triggers import LeverForecast
 from juli_backend.features.market.models.market import (
+    RAW_ORIGIN_CONNECTOR,
+    RAW_SOURCE_MARKET_TOOL,
     MarketKeywordMetric,
     MarketKeywordSnapshot,
     MarketListingSnapshot,
+    MarketUploadRaw,
 )
-from juli_backend.features.market.services import market_stats
+from juli_backend.features.market.services import market_stats, raw_intake
 from juli_backend.features.market.services.keywords.dashboard import (
     DEFAULT_MIN_VOLUME,
     board,
@@ -34,15 +37,19 @@ __all__ = [
     "DEFAULT_MIN_VOLUME",
     "MIN_PCT",
     "NON_UPLIFT_KINDS",
+    "RAW_ORIGIN_CONNECTOR",
+    "RAW_SOURCE_MARKET_TOOL",
     "LeverForecast",
     "MarketKeywordMetric",
     "MarketKeywordSnapshot",
     "MarketListingSnapshot",
+    "MarketUploadRaw",
     "board",
     "build_board",
     "market_stats",
     "metrics_for",
     "period_band",
+    "raw_intake",
     "store_records",
     "trg",
     "within_noise",
