@@ -4,9 +4,12 @@ The owner registers days older than the 30-day read window that a Connector must
 more (``scripts/register_oneshot_days.py``). They live in one Redis set per shop and platform
 (``read_days:oneshot:<shop_id>:<platform>``, ISO days, 45-day TTL): no table, no migration, and
 nothing in ``ops_system_settings``. ``read_days`` hands them out as the dataset
-``order_lines_oneshot`` to a Connector at least 0.3.50; an ``order_lines`` post from such a
-Connector that covers a registered day clears it (an empty set deletes the key). Without Redis or
-on a Redis error every read answers "none" and nothing is cleared: the answer never fails on this.
+``order_lines_oneshot`` to a Connector at least 0.3.50. Each day is stored with the time it was
+registered (hash day -> UTC ISO time). A day is cleared lazily by ``read_days``, commit-safely:
+when a COMMITTED Shopee ``order_lines`` payload from a Connector >= 0.3.50 covers it and was
+received after the day was registered (one query, only when the hash is not empty). An empty hash
+deletes the key. Without Redis or on a Redis error every read answers "none" and nothing is
+cleared: the answer never fails on this.
 """
 
 from __future__ import annotations
@@ -15,11 +18,14 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Iterable
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from redis.exceptions import RedisError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.models.ingest import IngestRawPayload
 from juli_backend.services.ingest import min_version
 
 logger = logging.getLogger(__name__)
@@ -43,15 +49,22 @@ def _client() -> Any:
     return shop_chain._redis()
 
 
-def _decode(raw: Iterable[Any]) -> list[date]:
-    days: list[date] = []
-    for item in raw:
-        text = item.decode() if isinstance(item, bytes) else str(item)
+def _text(item: Any) -> str:
+    return item.decode() if isinstance(item, bytes) else str(item)
+
+
+def _naive_utc(moment: datetime) -> datetime:
+    return moment.astimezone(UTC).replace(tzinfo=None) if moment.tzinfo else moment
+
+
+def _decode(raw: dict[Any, Any]) -> dict[date, datetime]:
+    days: dict[date, datetime] = {}
+    for day, at in raw.items():
         try:
-            days.append(date.fromisoformat(text))
+            days[date.fromisoformat(_text(day))] = _naive_utc(datetime.fromisoformat(_text(at)))
         except ValueError:
             logger.warning("oneshot_day_unreadable")
-    return sorted(days)
+    return dict(sorted(days.items()))
 
 
 def check_days(days: Iterable[date], today: date) -> list[date]:
@@ -77,74 +90,101 @@ def register(
     days: Iterable[date],
     *,
     today: date,
+    now: datetime | None = None,
     client: Any = None,
 ) -> list[date]:
-    """Add ``days`` to the shop's set (all or none) and return the whole stored set."""
+    """Add ``days`` to the shop's hash (all or none; a day registered again gets a new time) and
+    return the whole stored set, oldest first."""
     kept = check_days(days, today)
     client = client if client is not None else _client()
     if client is None:
         raise RuntimeError("no Redis (REDIS_URL unset)")
+    at = _naive_utc(now or datetime.now(UTC)).isoformat()
     name = key(shop_id, platform)
-    client.sadd(name, *(d.isoformat() for d in kept))
+    client.hset(name, mapping={d.isoformat(): at for d in kept})
     client.expire(name, TTL_SECONDS)
-    return _decode(client.smembers(name))
+    return list(_decode(client.hgetall(name)))
 
 
-def registered(shop_id: uuid.UUID | str, platform: str, *, client: Any = None) -> list[date]:
-    """The shop's registered days, oldest first; ``[]`` without Redis or on a Redis error."""
+def registered(
+    shop_id: uuid.UUID | str, platform: str, *, client: Any = None
+) -> dict[date, datetime]:
+    """The shop's registered days with their registration time; ``{}`` without Redis or on a
+    Redis error."""
     try:
         client = client if client is not None else _client()
         if client is None:
-            return []
-        return _decode(client.smembers(key(shop_id, platform)))
+            return {}
+        return _decode(client.hgetall(key(shop_id, platform)))
     except RedisError:
         logger.warning("oneshot_days_redis_unavailable")
-        return []
+        return {}
 
 
-def clear_covered(
-    shop_id: uuid.UUID | str,
-    platform: str,
-    start: date,
-    end: date,
-    *,
-    client: Any = None,
-) -> list[date]:
-    """Remove the registered days with ``start <= day <= end``; returns those removed. An empty
-    set deletes the key. Redis trouble clears nothing (the next post tries again)."""
+def drop(
+    shop_id: uuid.UUID | str, platform: str, days: Iterable[date], *, client: Any = None
+) -> None:
+    """Remove ``days``; an empty hash deletes the key. Redis trouble drops nothing."""
+    gone = [d.isoformat() for d in days]
+    if not gone:
+        return
     try:
         client = client if client is not None else _client()
         if client is None:
-            return []
+            return
         name = key(shop_id, platform)
-        hit = [d for d in _decode(client.smembers(name)) if start <= d <= end]
-        if hit:
-            client.srem(name, *(d.isoformat() for d in hit))
-            if not client.scard(name):
-                client.delete(name)
-        return hit
+        client.hdel(name, *gone)
+        if not client.hlen(name):
+            client.delete(name)
     except RedisError:
         logger.warning("oneshot_days_redis_unavailable")
-        return []
+
+
+async def _covered(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, regs: dict[date, datetime]
+) -> set[date]:
+    """The registered days a committed ``order_lines`` payload from a Connector >= 0.3.50 covers
+    and that was received after the day was registered. One query."""
+    rows = (
+        await session.execute(
+            select(
+                IngestRawPayload.source_version,
+                IngestRawPayload.period_start,
+                IngestRawPayload.period_end,
+                IngestRawPayload.received_at,
+            ).where(
+                IngestRawPayload.shop_id == shop_id,
+                IngestRawPayload.platform == platform,
+                IngestRawPayload.dataset == "order_lines",
+                IngestRawPayload.period_end >= min(regs),
+                IngestRawPayload.received_at >= min(regs.values()),
+            )
+        )
+    ).all()
+    covered: set[date] = set()
+    for version, start, end, received in rows:
+        if not min_version.at_least(version, VERSION):
+            continue
+        got = _naive_utc(received)
+        covered |= {d for d, at in regs.items() if start <= d <= end and got >= at}
+    return covered
 
 
 async def days_for(
-    shop_id: uuid.UUID | str, platform: str, connector_version: str | None
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    platform: str,
+    connector_version: str | None,
 ) -> list[date]:
-    """The days to hand to the asking Connector: ``[]`` below 0.3.50 (no Redis call at all)."""
+    """The days to hand to the asking Connector, oldest first. Below 0.3.50: ``[]`` with no Redis
+    and no SQL call. Otherwise one HGETALL, and (only when it is not empty) one query whose
+    covered days are dropped and left out."""
     if not min_version.at_least(connector_version, VERSION):
         return []
-    return await asyncio.to_thread(registered, shop_id, platform)
-
-
-async def clear_after_post(
-    shop_id: uuid.UUID | str,
-    platform: str,
-    source_version: str | None,
-    start: date,
-    end: date,
-) -> list[date]:
-    """Called once per accepted ``order_lines`` post: clears the days it covered, from 0.3.50."""
-    if not min_version.at_least(source_version, VERSION):
+    regs = await asyncio.to_thread(registered, shop_id, platform)
+    if not regs:
         return []
-    return await asyncio.to_thread(clear_covered, shop_id, platform, start, end)
+    done = await _covered(session, shop_id, platform, regs)
+    if done:
+        await asyncio.to_thread(drop, shop_id, platform, done)
+    return [d for d in regs if d not in done]

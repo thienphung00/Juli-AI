@@ -1099,7 +1099,7 @@ async def read_days(
         pending = await completion_pending_days(session, shop_id, platform, now=now)
         if pending:
             datasets[ORDER_LINES_COMPLETION] = {"missing": [d.isoformat() for d in pending]}
-    oneshot = await oneshot_days.days_for(shop_id, platform, connector_version)
+    oneshot = await oneshot_days.days_for(session, shop_id, platform, connector_version)
     if oneshot:
         datasets[oneshot_days.DATASET] = {"missing": [d.isoformat() for d in oneshot]}
     answer: dict[str, object] = {

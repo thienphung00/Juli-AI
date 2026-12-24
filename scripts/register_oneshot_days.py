@@ -3,10 +3,11 @@
     python scripts/register_oneshot_days.py --shop <SHOP_ID> --days <YYYY-MM-DD>[,<YYYY-MM-DD>...]
     python scripts/register_oneshot_days.py --shop <SHOP_ID> --show
 
-Stores the days in the shop's Redis set (``services/ingest/oneshot_days.py``, 45-day TTL). A
-Connector >= 0.3.50 reads them once as ``order_lines_oneshot``; its ``order_lines`` post clears
-each. Refuses a day in the future, inside the normal 30-day window or older than 90 days (nothing
-is stored then). Uses ``REDIS_URL``. Prints the stored days only.
+Stores the days, each with its registration time, in the shop's Redis hash
+(``services/ingest/oneshot_days.py``, 45-day TTL). A Connector >= 0.3.50 reads them once as
+``order_lines_oneshot``; a committed ``order_lines`` post of its own clears each on the next
+read-days call. Refuses a day in the future, inside the normal 30-day window or older than 90
+days (nothing is stored then). Uses ``REDIS_URL``. Prints the stored days only.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ def run(args: argparse.Namespace) -> int:
         if args.show:
             if oneshot_days._client() is None:
                 raise RuntimeError("no Redis (REDIS_URL unset)")
-            stored = oneshot_days.registered(args.shop, PLATFORM)
+            stored = list(oneshot_days.registered(args.shop, PLATFORM))
         else:
             days = [date.fromisoformat(d.strip()) for d in args.days.split(",") if d.strip()]
             stored = oneshot_days.register(args.shop, PLATFORM, days, today=vietnam_today())
