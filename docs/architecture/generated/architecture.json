@@ -874,7 +874,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "160_revoke_campaigns_update"
+   "164_sapi_cmd_platform_not_null"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -4633,7 +4633,7 @@
  "counts": {
   "beat": 27,
   "connector_routes": 11,
-  "migrations": 150,
+  "migrations": 151,
   "modules": 19,
   "pages": 52,
   "routes": 370,
@@ -15255,6 +15255,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/164_sapi_cmd_platform_not_null.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -24852,7 +24856,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "160_revoke_campaigns_update",
+  "alembic_head": "164_sapi_cmd_platform_not_null",
   "levels": [
    "X",
    "L0",
@@ -24874,9 +24878,9 @@
   ]
  },
  "migrations": {
-  "count": 150,
+  "count": 151,
   "heads": [
-   "160_revoke_campaigns_update"
+   "164_sapi_cmd_platform_not_null"
   ]
  },
  "modules": [
@@ -24912,7 +24916,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 716,
+   "files": 717,
    "layer": "contract",
    "level": "X",
    "module": "core",

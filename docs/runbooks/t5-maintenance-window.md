@@ -1,8 +1,8 @@
-# T5 maintenance windows: migration 134 (canonical tables) and 136 (compat views dropped)
+# Maintenance windows: migrations 134 (canonical tables), 136 (compat views dropped) and 164 (platform NOT NULL)
 
-Two windows, one section each. **Migration 134 is applied** (historical section below, kept as
-the record of how it ran). **Migration 136** (`136_drop_t5_compat_views`) is the next one: see
-"Migration 136" at the end.
+Three windows, one section each. **Migrations 134 and 136 are applied** (sections kept as the
+record of how they ran). **Migration 164** (`164_sapi_cmd_platform_not_null`) is the next one: see
+"Migration 164" at the end.
 
 > **Historical, do not re-run.** The 134 steps 4 and 6 query the old `shopee_*` names (step 4
 > counts through them; step 6 expects them to be views, `v`). Migration 136 drops those views, so
@@ -256,3 +256,121 @@ The migration runs in one transaction, so the database stays at 140 with the vie
 `DependentObjectsStillExist` names the object that depends on a view: report it and do not
 remove it without the owner. `LockNotAvailable` means a query held a lock past 10 s: re-run step
 5. In both cases restart the workers (step 8 without the tag) and do not tag.
+
+## Migration 164: `campaign_metrics_daily.platform` NOT NULL
+
+Owner decisions D577 (2026-12-22) and D613 (2026-12-23, migration OK and window approved).
+`164_sapi_cmd_platform_not_null` sets `public.campaign_metrics_daily.platform` NOT NULL and makes
+its two CHECKs (`ck_campaign_metrics_daily_platform`, `ck_campaign_metrics_daily_source_platform`)
+`platform IN ('shopee', 'tiktok')`, with no NULL escape. It reads, moves and backfills no row: the
+table held 0 rows on prod in the read-only rechecks of 2026-12-21 and 2026-12-23. The additive gate
+refuses `SET NOT NULL` by design, so 164 runs in a window like 136: the owner applies it on the
+VPS, then tags with nothing pending. 164's parent is 160; the W4 migrations numbered 161-163
+re-chain on top of it.
+
+The only writer is the TikTok Business API ads task in the worker (`services/ingest/tiktok_ads.py`,
+it always sets `platform`); the Connector does not write this table. Forward fix only: the
+downgrade restores the 158 CHECK texts and drops NOT NULL, for tests and emergencies.
+
+### Before the window
+
+- Prod is at `160_revoke_campaigns_update`.
+- The batch that carries 164 (`fasttrack/batch-1222-w4-cleanup-2`) is merged into
+  `fasttrack/optimize-product`, and `fasttrack/gate_status.py` prints VALID for its merge sha
+  (the GitHub gate ran `tests/integration/test_shopee_api_m164_pg.py`, including the 164 down / up
+  test).
+- `state.py msg` holds are posted to the market, engine and registry sessions, so no other
+  batch is labelled or tagged between the merge and step 7 (any deploy in between is refused by
+  the gate while 164 is pending).
+- The pre-migrate dump of `safe-alembic-upgrade.sh` costs about 210 MB of Supabase egress.
+
+### Steps (VPS, as root)
+
+1. Pause the workers.
+
+   ```bash
+   systemctl stop juli-celery-beat.service juli-celery-worker.service
+   systemctl is-active juli-celery-beat.service juli-celery-worker.service
+   ```
+
+   Expect `inactive` twice.
+
+2. Put the canonical clone on the merged code.
+
+   ```bash
+   git -C /root/Juli-AI-v2 fetch origin fasttrack/optimize-product
+   git -C /root/Juli-AI-v2 checkout --detach FETCH_HEAD
+   git -C /root/Juli-AI-v2 log -1 --format='%H %s'
+   ls /root/Juli-AI-v2/backend/src/juli_backend/database/migrations/versions/164_sapi_cmd_platform_not_null.py
+   ```
+
+   The sha printed must be the one `gate_status.py` called VALID.
+
+3. Load the environment and check that the current revision is 160 and the code's head is 164.
+
+   ```bash
+   set -a; . /etc/juli/api.env; set +a
+   PYTHONPATH=/root/Juli-AI-v2/infra/scripts:/root/Juli-AI-v2/backend/src /root/releases/current/.venv/bin/python /root/Juli-AI-v2/infra/scripts/safe_alembic_helpers.py current-revision
+   PYTHONPATH=/root/Juli-AI-v2/infra/scripts:/root/Juli-AI-v2/backend/src /root/releases/current/.venv/bin/python /root/Juli-AI-v2/infra/scripts/safe_alembic_helpers.py head-revision --alembic-ini /root/Juli-AI-v2/alembic.ini
+   ```
+
+   Expect `160_revoke_campaigns_update`, then `164_sapi_cmd_platform_not_null`. Stop if either
+   differs: the chain moved and the batch needs a re-chain.
+
+4. Before: the table has no NULL platform, the column is nullable, the CHECKs are 158's.
+
+   ```bash
+   psql "$DATABASE_DIRECT_URL" -At -c "SELECT count(*), count(*) FILTER (WHERE platform IS NULL) FROM public.campaign_metrics_daily"
+   psql "$DATABASE_DIRECT_URL" -At -c "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'campaign_metrics_daily' AND column_name = 'platform'"
+   psql "$DATABASE_DIRECT_URL" -At -c "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'public.campaign_metrics_daily'::regclass AND conname IN ('ck_campaign_metrics_daily_platform', 'ck_campaign_metrics_daily_source_platform') ORDER BY conname"
+   ```
+
+   Expect `0|0` (any second number above 0 is a stop: report it, restart the workers, do not
+   run step 5), then `YES`, then the two 158 CHECK texts (`platform IS NULL OR ...` and
+   `source IS NULL OR platform IS NOT NULL`).
+
+5. Upgrade. This takes the pre-migrate dump, applies 164 in one transaction (well under a second
+   on an empty table) and compares the row counts.
+
+   ```bash
+   RELEASE_DIR=/root/Juli-AI-v2 VENV_PYTHON=/root/releases/current/.venv/bin/python ALEMBIC_BIN=/root/releases/current/.venv/bin/alembic PYTHONPATH=/root/Juli-AI-v2/backend/src API_ENV_FILE=/etc/juli/api.env /root/Juli-AI-v2/infra/scripts/safe-alembic-upgrade.sh
+   ```
+
+   It must end with `safe-alembic-upgrade complete`.
+
+6. After: the head is 164, the column is NOT NULL, both CHECKs name the two platforms only.
+
+   ```bash
+   PYTHONPATH=/root/Juli-AI-v2/infra/scripts:/root/Juli-AI-v2/backend/src /root/releases/current/.venv/bin/python /root/Juli-AI-v2/infra/scripts/safe_alembic_helpers.py current-revision
+   psql "$DATABASE_DIRECT_URL" -At -c "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'campaign_metrics_daily' AND column_name = 'platform'"
+   psql "$DATABASE_DIRECT_URL" -At -c "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'public.campaign_metrics_daily'::regclass AND conname IN ('ck_campaign_metrics_daily_platform', 'ck_campaign_metrics_daily_source_platform') ORDER BY conname"
+   psql "$DATABASE_DIRECT_URL" -At -c "SELECT count(*), count(*) FILTER (WHERE platform IS NULL) FROM public.campaign_metrics_daily"
+   ```
+
+   Expect `164_sapi_cmd_platform_not_null`, then `NO`, then both CHECKs naming `shopee` and
+   `tiktok` with no `IS NULL` left in either (Postgres prints `platform IN (...)` as an
+   `= ANY (ARRAY[...])` form), then the same count as step 4.
+
+7. Tag the sha from step 2, from the owner's Mac, with the `deploy` skill's tag step (it prints
+   the exact `fasttrack/bin/tag-deploy.sh` command for the batch worktree). Watch the run with
+   `fasttrack/bin/deploy_watch.py`. In the deploy log the additive gate must report
+   `pending revisions inspected: (none)` and ACCEPTED.
+
+8. Unpause the workers once the deploy is green, and check the app.
+
+   ```bash
+   systemctl start juli-celery-worker.service juli-celery-beat.service
+   systemctl is-active juli-celery-worker.service juli-celery-beat.service
+   curl -sS http://127.0.0.1:8000/health
+   curl -sS https://api.app-juli.com/health
+   ```
+
+   Expect `active` twice and two healthy responses. Then run the LIVE check (sample shop and one
+   real shop, the deploy's live check): the numbers must equal those from before the window (164
+   changes no data). Then lift the `state.py msg` holds.
+
+### If step 5 fails
+
+The migration runs in one transaction, so the database stays at 160 with the column nullable.
+A `NotNullViolation` means a NULL row appeared after step 4: report it, do not backfill without
+the owner. In every case restart the workers (step 8 without the tag) and do not tag.
