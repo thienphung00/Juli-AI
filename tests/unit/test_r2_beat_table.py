@@ -18,6 +18,8 @@ from juli_backend.workers.celery_app import celery_app
 KEPT = {
     # §6.3 kept
     "shop-chain-catchup",
+    # Q248: every 10 minutes, restarts a shop chain stranded behind an expired armed lock
+    "shop-chain-restart-stranded",
     "shop-poll-fanout",
     "card-change-verification",
     "ops-audit-retention",
@@ -114,6 +116,7 @@ def test_beat_fires_per_day_drop_by_the_retired_and_chained_jobs():
     alone removes 1,440. Q187 takes the TikTok card beat from 96 to 24: 542. SAPI-C1's three
     Shopee credential beats (merged from the deploy tip) add 48 + 1 + 1: 592. SAPI-R1's four
     Shopee API pulls add 96 + 24 + 24 + 1: 737. SAPI-R2's orders pull (Q204) adds 96: 833; its
-    ads pull (D560) adds 24: 857."""
+    ads pull (D560) adds 24: 857. Q248's stranded-chain restart (every 10 minutes) adds 144:
+    1001."""
     total = sum(_fires_per_day(e["schedule"]) for e in celery_app.conf.beat_schedule.values())
-    assert total == 857
+    assert total == 1001

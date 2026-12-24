@@ -14,9 +14,11 @@ record of how they ran). **Migration 164** (`164_sapi_cmd_platform_not_null`) is
 Stopping the workers (step 1 of each window) can kill a shop chain mid-run. Its Redis lock
 `shop_chain:armed:<shop>:<platform>` (`SET NX`, 1 h TTL) then stays set until it expires. A
 Connector post that arrives meanwhile is only queued in `shop_chain:pending:<shop>:<platform>`,
-and nothing rebuilds that day until the next catch-up. After the "Unpause the workers" step of a
-window, once the armed locks have expired (up to 1 h after the stop), run this once, as the owner,
-from your machine:
+and used to wait for the nightly catch-up. The beat `shop_chain_restart_stranded` (every 10
+minutes) now restarts such a shop by itself once its lock has expired, so the rebuild follows
+within about 10 minutes of the expiry (up to 1 h after the stop). To rebuild at once instead, after
+the "Unpause the workers" step of a window and when the armed locks have expired, run this, as the
+owner, from your machine:
 
 ```bash
 ssh juli-vps "set -a; . /etc/juli/api.env; set +a; /root/releases/current/.venv/bin/python -c \"from juli_backend.jobs.tasks import shop_chain as t; c=t._redis(); rows=[tuple(k.decode().split(':')[2:4]) for k in c.scan_iter('shop_chain:pending:*') if c.llen(k)]; print(*[(s, p, t.start_or_queue(s, p, [], catchup=True) if not c.exists(t.armed_key(s, p)) else 'locked, ttl %s' % c.ttl(t.armed_key(s, p))) for s, p in rows] or ['no pending lists'], sep='\\n')\""
