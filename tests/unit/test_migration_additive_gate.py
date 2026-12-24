@@ -478,7 +478,7 @@ def test_additive_gate_accepts_the_real_repo_at_the_promoted_063_revision():
 #: window has run the revision is no longer pending and the gate accepts; before it, the gate
 #: refuses and the deploy aborts. The gate itself has no exception for them.
 MAINTENANCE_WINDOW = frozenset(
-    {"134_canonical_tables", "136_drop_t5_compat_views"}
+    {"134_canonical_tables", "136_drop_t5_compat_views", "164_sapi_cmd_platform_not_null"}
 )  # docs/runbooks/t5-maintenance-window.md (one section per migration)
 
 
@@ -508,8 +508,8 @@ def test_the_deploy_gate_refuses_134_before_the_maintenance_window():
 
 def test_the_deploy_gate_no_longer_sees_134_after_the_maintenance_window():
     """Prod at 134 (the owner applied it in the window): 134 is not pending and the gate never
-    inspects it. The only non-additive revision on top is 136's own window, so the gate either
-    accepts or refuses for 136 alone."""
+    inspects it. The only non-additive revisions on top are the later windows (136, 164), so the
+    gate either accepts or refuses for those alone."""
     result = _run_gate(
         "--alembic-ini",
         str(REPO_ROOT / "alembic.ini"),
@@ -521,7 +521,9 @@ def test_the_deploy_gate_no_longer_sees_134_after_the_maintenance_window():
         ln for ln in result.stdout.splitlines() if "pending revisions inspected:" in ln
     )
     assert "134_canonical_tables" not in inspected
-    assert _refused_revisions(result.stdout) <= {"136_drop_t5_compat_views"}, result.stdout
+    assert _refused_revisions(result.stdout) <= MAINTENANCE_WINDOW - {"134_canonical_tables"}, (
+        result.stdout
+    )
 
 
 def _findings(stdout: str) -> list[str]:
@@ -530,7 +532,8 @@ def _findings(stdout: str) -> list[str]:
 
 def test_the_deploy_gate_refuses_136_before_its_window_for_the_seven_view_drops_only():
     """Prod at 138 (136's window not run yet): 136 is pending, and the gate refuses it for
-    exactly the seven ``DROP VIEW`` statements -- nothing else in 136 is non-additive."""
+    exactly the seven ``DROP VIEW`` statements -- nothing else in 136 is non-additive. (164's
+    later window is pending too; its findings are checked in its own test.)"""
     result = _run_gate(
         "--alembic-ini",
         str(REPO_ROOT / "alembic.ini"),
@@ -538,8 +541,11 @@ def test_the_deploy_gate_refuses_136_before_its_window_for_the_seven_view_drops_
         "138_juli_agent_spend",
     )
     assert result.returncode == GATE_EXIT_REFUSED, result.stdout + result.stderr
-    assert _refused_revisions(result.stdout) == {"136_drop_t5_compat_views"}, result.stdout
-    findings = _findings(result.stdout)
+    assert _refused_revisions(result.stdout) == {
+        "136_drop_t5_compat_views",
+        "164_sapi_cmd_platform_not_null",
+    }, result.stdout
+    findings = [f for f in _findings(result.stdout) if "136_drop_t5_compat_views:" in f]
     views = (
         "shopee_order_lines",
         "shopee_order_income",
@@ -554,13 +560,42 @@ def test_the_deploy_gate_refuses_136_before_its_window_for_the_seven_view_drops_
     assert sorted(f.rsplit("public.", 1)[1].split()[0] for f in findings) == sorted(views)
 
 
-def test_the_deploy_gate_accepts_after_the_136_window():
-    """Prod at 136 (the owner applied it): nothing non-additive is pending, the deploy passes."""
+def test_the_deploy_gate_no_longer_sees_136_after_its_window():
+    """Prod at 136 (the owner applied it): 136 is not pending; only 164's later window is."""
     result = _run_gate(
         "--alembic-ini",
         str(REPO_ROOT / "alembic.ini"),
         "--from-revision",
         "136_drop_t5_compat_views",
+    )
+    assert "ADDITIVE-ONLY: ERROR" not in result.stdout, result.stdout + result.stderr
+    assert _refused_revisions(result.stdout) == {"164_sapi_cmd_platform_not_null"}, result.stdout
+
+
+def test_the_deploy_gate_refuses_164_before_its_window_for_set_not_null_only():
+    """Prod at 160 (SAPI-161, D577/D613: the owner has not run 164's window): 164 is pending and
+    the gate refuses it for exactly its ``SET NOT NULL`` -- the CHECK swaps and the comment are
+    additive."""
+    result = _run_gate(
+        "--alembic-ini",
+        str(REPO_ROOT / "alembic.ini"),
+        "--from-revision",
+        "160_revoke_campaigns_update",
+    )
+    assert result.returncode == GATE_EXIT_REFUSED, result.stdout + result.stderr
+    assert _refused_revisions(result.stdout) == {"164_sapi_cmd_platform_not_null"}, result.stdout
+    findings = _findings(result.stdout)
+    assert len(findings) == 1 and "execute(SET NOT NULL)" in findings[0], findings
+
+
+def test_the_deploy_gate_accepts_after_the_164_window():
+    """Prod at 164 (the owner applied it in the window): nothing non-additive is pending, the
+    deploy passes."""
+    result = _run_gate(
+        "--alembic-ini",
+        str(REPO_ROOT / "alembic.ini"),
+        "--from-revision",
+        "164_sapi_cmd_platform_not_null",
     )
     assert result.returncode == GATE_EXIT_ACCEPTED, result.stdout + result.stderr
     assert "ADDITIVE-ONLY: ACCEPTED" in result.stdout

@@ -1,7 +1,7 @@
 """Raw market intake (ETL-I1) and the competitor schema of ETL-I2 (D493, D596, Q222, Q223)
 
 Revision ID: 161_etl_i1_market_raw
-Revises: 160_revoke_campaigns_update
+Revises: 164_sapi_cmd_platform_not_null
 Create Date: 2026-12-23
 
 Spec G-1217-etl-two-platform v7 §11.1 ETL-I1 / ETL-I2, §6 L0 row "market CSV raw (ETL-I1)".
@@ -39,7 +39,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "161_etl_i1_market_raw"
-down_revision: str | None = "160_revoke_campaigns_update"
+down_revision: str | None = "164_sapi_cmd_platform_not_null"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

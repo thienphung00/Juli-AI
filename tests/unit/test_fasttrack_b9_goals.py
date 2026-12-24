@@ -209,3 +209,16 @@ def test_speed_goal_forbids_per_row_computation_at_request_time() -> None:
     assert "no per-row computation at request time" in speed.check
     verifier = (REPO / "fasttrack" / "contracts" / "VERIFIER.md").read_text()
     assert "per-row computations per page/list request: must be 0" in verifier
+
+
+def test_verifier_template_runs_the_trains_test_quality_detector() -> None:
+    """GAP-verifier-test-quality-scan-2: the template names the detector and a real test."""
+    verifier = (REPO / "fasttrack" / "contracts" / "VERIFIER.md").read_text()
+    assert "qd.scan_file(root" in verifier
+    assert "-k merge_base" in verifier
+    assert "| TEST-QUALITY |" in verifier
+    quality = (REPO / "tests" / "unit" / "test_test_quality.py").read_text()
+    assert "def test_no_bad_pattern_count_rises_against_the_merge_base" in quality
+    import eval.quality_detectors as qd
+
+    assert callable(qd.scan_file)
