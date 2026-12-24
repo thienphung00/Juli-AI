@@ -1,0 +1,39 @@
+# backend/src/juli_backend/services/bottleneck_engine
+
+## Purpose
+
+ETL-B1 (spec G-1217-bottleneck-engine v3 §6.1): the pure bottleneck engine. A shop's window and
+baseline rolling windows go in; ranked signals come out (rules 1-5, strategies and trade-offs
+per rule 7). Shadow: nothing writes signals or cards, and no route or screen imports it.
+Pure: no database, no I/O, no clock. Level L4 (module `cards`); it imports `core` and the L3
+registry (`services.metrics`) only.
+
+## Layers
+
+| Module | Role |
+|---|---|
+| `inputs` | `PeriodSums` (additive sums, `None` = unknown, never 0), `ItemSeries`, `EngineInput`, `EngineParams` (the owner's constants), `Signal`, `EngineResult` |
+| `values` | the ONE place ratios are computed (registry ids over sums via `window_value`), count noise, spread |
+| `floors` | floor / ceiling = baseline -/+ z·σ from the item's own rolling windows (D507) |
+| `chain` | rule 1 (critical, (a), (b), thin blend), rule 2 (1 % materiality), rule 3 (shop cards) |
+| `cost` | rule 5 (ads vs break-even ROAS and drift) and the margin-drop cost signal |
+| `profit` | Δprofit formulas (the grill's approved dry run); one function each |
+| `conflicts` | rule 4 (hide a strategy that worsens another open signal on the product) and rule 7 |
+| `strategies` | `platform-matrix-v3.md` §3 as data: 26 rows, W / W* / R per platform, trade-off tags |
+| `engine` | `run_engine(EngineInput) -> EngineResult`: ONE list ranked by ΔGMV; a cost signal enters as Δprofit ÷ the shop's baseline profit per GMV (owner Q230) |
+
+## Input contract (B2 / B18 fill it)
+
+`ItemSeries.baseline_windows`: rolling windows of the window's length (7, 30 or 90 days),
+stepped by 7 days, newest last, covering 84 days for windows 7 and 30 and 180 days for 90, with no
+overlap with the current window (set `PeriodSums.end_day` on them and an overlap is skipped with
+`baseline_overlaps_window`). Fewer than 6 windows with the metric known: the item is thin for it.
+
+## Rules
+
+- Unknown is not zero: a missing sum gives a `Skipped` row, never a signal or an error.
+- Funnel signals carry ΔGMV only; Δprofit belongs to cost signals.
+- Ranking (owner Q230): one list by ΔGMV; cost items enter as Δprofit ÷ profit per GMV over the
+  baseline; with profit unknown they follow the funnel signals; two cost items within 10 % of each
+  other's Δprofit go in ΔGMV order.
+- Floors come from the item's own history; `EngineParams` holds every constant.

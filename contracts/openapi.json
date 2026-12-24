@@ -9679,6 +9679,9 @@
               }
             ]
           },
+          "engine_window": {
+            "$ref": "#/components/schemas/RuleValueItem"
+          },
           "gmv_max_daily_budget": {
             "anyOf": [
               {
@@ -9822,6 +9825,7 @@
           "protected_terms",
           "content_tone",
           "banned_terms",
+          "engine_window",
           "band_metrics",
           "listing_levers",
           "sku_cost",

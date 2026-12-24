@@ -68,6 +68,7 @@ export const RULE_ERROR_COPY: Readonly<Record<RuleKey, string>> = Object.freeze(
   protected_terms: "Tối đa 200 từ, mỗi từ không quá 100 ký tự.",
   content_tone: "Giọng văn cần có nội dung, tối đa 300 ký tự.",
   banned_terms: "Tối đa 50 từ, mỗi từ không quá 100 ký tự.",
+  engine_window: "Chỉ chọn 7, 30 hoặc 90 ngày.",
   ...OFF_API_ERROR_COPY,
 });
 

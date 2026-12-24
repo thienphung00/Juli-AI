@@ -4637,7 +4637,7 @@
   "modules": 19,
   "pages": 52,
   "routes": 370,
-  "services": 74,
+  "services": 75,
   "tables": 159,
   "tasks": 63
  },
@@ -6463,6 +6463,10 @@
    "demo"
   ],
   [
+   "apps/demo/src/__tests__/engine-window-settings.test.tsx",
+   "demo"
+  ],
+  [
    "apps/demo/src/__tests__/home-activity-tracker.test.tsx",
    "demo"
   ],
@@ -7064,6 +7068,10 @@
   ],
   [
    "apps/demo/src/components/demo-state.tsx",
+   "demo"
+  ],
+  [
+   "apps/demo/src/components/engine-window/engine-window-settings.tsx",
    "demo"
   ],
   [
@@ -16927,6 +16935,50 @@
    "data"
   ],
   [
+   "backend/src/juli_backend/services/bottleneck_engine/MODULE.md",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_engine/__init__.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_engine/chain.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_engine/conflicts.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_engine/cost.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_engine/engine.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_engine/floors.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_engine/inputs.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_engine/profit.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_engine/strategies.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_engine/values.py",
+   "cards"
+  ],
+  [
    "backend/src/juli_backend/services/businesses/__init__.py",
    "core"
   ],
@@ -24886,7 +24938,7 @@
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 330,
+   "files": 341,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -24946,7 +24998,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)",
-   "files": 886,
+   "files": 888,
    "layer": "surface",
    "level": "L6",
    "module": "demo",
@@ -28877,10 +28929,10 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/settings/page.tsx",
-   "files_reached": 212,
+   "files_reached": 213,
    "label": "Cài đặt",
    "module": "demo",
-   "own_files": 42,
+   "own_files": 43,
    "routes": [
     "DELETE /v1/demo/rules/{rule_key}",
     "DELETE /v1/demo/shopee/builder/products/{item_id}/cost",
@@ -30301,6 +30353,7 @@
      "analytics_agent",
      "analytics_backfill",
      "analytics_kpi_cache",
+     "bottleneck_engine",
      "businesses",
      "capabilities",
      "card_change_verification",
@@ -50063,6 +50116,11 @@
    2
   ],
   [
+   "bottleneck_engine",
+   "metrics",
+   1
+  ],
+  [
    "businesses",
    "ops",
    6
@@ -51556,6 +51614,21 @@
     "total": 2
    },
    "service": "analytics_kpi_cache",
+   "tables": [],
+   "touched_by": []
+  },
+  {
+   "files": 10,
+   "imports": {
+    "metrics": 1
+   },
+   "module": "cards",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 10
+   },
+   "service": "bottleneck_engine",
    "tables": [],
    "touched_by": []
   },
