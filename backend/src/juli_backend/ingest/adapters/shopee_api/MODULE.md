@@ -3,7 +3,8 @@
 ## Responsibility
 The Shopee Open API puller (spec G-1218-shopee-api v3 §6.1 row 4, §6.3, §6.5; SAPI-R1). Reads a
 shop's orders, income, products, promotions and returns (`erp`), its CPC ads (`ads`, SAPI-R2)
-and its affiliate shop totals (`ams`, SAPI-R2 Q209)
+and its affiliate reads (`ams`: shop totals, SAPI-R2 Q209; conversions, product / KOL
+performance and the targeted campaign list, SAPI-R2-affiliate-detail D639)
 with the C1 client
 (`integrations/shopee`), passes every answer through its payload allowlist before anything maps
 it, and posts the rows through the one ingest gateway (`services/ingest`) with `source="api"`,
@@ -27,6 +28,13 @@ computes no metric.
 - `affiliate.map_shop_day` (`affiliate_shop_period`, one shop row per day; a shifted
   `fetched_date_range` is counted, never posted), `affiliate.affiliate_days` (last post's day to
   Shopee's latest data date, at most 7)
+- `affiliate.map_conversions` (`affiliate_order_lines`, one row per order item: placed time ->
+  `ordered_at`, `verified_status` -> `valid`, order number -> keyed `order_ref`; no affiliate
+  name or username), `affiliate.conversion_window` (30 Vietnam days ending on the last second of
+  the latest data date), `affiliate.map_product_page` / `map_partner_page`
+  (`affiliate_product_period` / `affiliate_partner_period`, one post per day; a shifted range
+  is counted, never posted), `affiliate.map_campaigns` (`affiliate_shop_campaigns`, today's
+  snapshot; a rate range stays `extra.min_rate` / `max_rate`)
 
 ## Dependencies
 - `integrations.shopee` (`ShopeeError`; the client is passed in, bound to
@@ -43,12 +51,36 @@ computes no metric.
   Connector's and the file import's function, so API rows join Connector rows
 - A field the answer does not state is absent from the row, never 0
 - `pull` never raises for Shopee, a refused post or a missing order-ref key: it returns a state
-  and logs `shopee_api_pull` (counts, no buyer data) (G-NOBLOCK)
+  and logs `shopee_api_pull` (counts, no buyer data) (G-NOBLOCK). In the affiliate job a refused
+  detail read (`refused_reads`) or a missing order-ref key (`no_order_ref_key`, conversions
+  only) leaves the other reads posting and the outcome `partial`
 - The caller holds the shop scope and commits; nothing here commits
 
+## Affiliate edge cases (doc schema only; check on the live shop in SAPI-V1)
+- The sandbox has no AMS data and its login cannot accept the AMS terms (Q250): every detail
+  mapping is from Shopee's API reference, not a captured answer.
+- `get_conversion_report` refuses a place-order window ending after the data date ("too late");
+  the window ends on the last second of `last_report_date` (Vietnam). Whether Shopee takes that
+  exact second, or only an earlier one, is unverified.
+- Conversion times are strings `YYYY/M/D H:M:S`, assumed Seller Centre's wall clock (Vietnam).
+- `items[].price` / `purchase_value` are documented "in cents (or smallest currency unit)";
+  they are posted as stated. The Connector rows hold whole VND (29,750..459,000 in the shape
+  probe): a 100x or 100000x scale on the live answer would show at once in the comparison.
+- `cost` is `item_brand_commission`; the Connector's is Seller Centre's "Chi phí". If that is
+  commission plus `seller_service_fee`, the two differ by the fee (Q251).
+- Statuses: the API says Completed / Cancelled / Pending / Unpaid, the Connector COMPLETED /
+  CANCEL / PAID / UNPAID. The text is passed as stated; the readers classify by words. `Pending`
+  (title case) is not the lower-case `pending` the KOL profit reader treats as unpaid.
+- `verified_status`: the request lists Unverified / Valid / Invalid, the response text says
+  Unverified / Verified. Valid and Verified map to true, Invalid to false, the rest unknown.
+- No affiliate handle on API conversion lines (Q251): an API-only line has no `kol_key`; a line
+  the Connector posted first keeps its handle (a NULL never clears).
+- `get_targeted_campaign_list` answers no `has_more`: pages are read until `total_count` rows.
+- A campaign with a rate range (min != max) gets no `commission_rate`; the range is in `extra`.
+
 ## Not here
-- Affiliate product / KOL performance, conversions, campaign lists and GMV Max
-  (SAPI-R2-affiliate-detail, W5); the affiliate beat (held for the source comparison, SAPI-V1)
+- GMV Max, content performance and the open-campaign product list (SAPI-V1 / not read); the
+  affiliate beat (held for the source comparison, SAPI-V1, D639 b)
 - `item_snapshot`, combo, flash sale and follow prize (SAPI-R1-unhoused, Q205); the split of
   the order's buyer-side vouchers onto its lines (the gateway's rule B, Q204: `income` posts
   `order_shop_voucher` / `order_platform_voucher`, the gateway splits them)

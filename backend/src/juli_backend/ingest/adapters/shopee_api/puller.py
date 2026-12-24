@@ -34,8 +34,17 @@ from juli_backend.ingest.adapters.shopee_api.ads import (
     map_campaign_days,
 )
 from juli_backend.ingest.adapters.shopee_api.affiliate import (
+    CAMPAIGN_PAGE_SIZE,
+    CONVERSION_MAX_PAGES,
+    CONVERSION_PAGE_SIZE,
+    PERFORMANCE_PAGE_SIZE,
     SHOP_PERFORMANCE_PARAMS,
     affiliate_days,
+    conversion_window,
+    map_campaigns,
+    map_conversions,
+    map_partner_page,
+    map_product_page,
     map_shop_day,
     parse_report_date,
     request_date,
@@ -98,7 +107,13 @@ JOB_DATASETS: dict[str, tuple[str, ...]] = {
     "promotions": ("promotions", "voucher_settings"),
     "returns": ("order_returns",),
     "ads": ("ads_campaign_daily",),
-    "affiliate": ("affiliate_shop_period",),
+    "affiliate": (
+        "affiliate_shop_period",
+        "affiliate_order_lines",
+        "affiliate_shop_campaigns",
+        "affiliate_product_period",
+        "affiliate_partner_period",
+    ),
 }
 
 
@@ -167,6 +182,8 @@ class _Calls:
 class _Read:
     posts: list[Post] = field(default_factory=list)
     left_out: dict[str, int] = field(default_factory=dict)
+    #: False when a read the job owes was skipped or refused (the outcome is ``partial``)
+    complete: bool = True
 
 
 RefFn = Callable[[str], str]
@@ -416,12 +433,16 @@ def _last_post_day(window: Window) -> date | None:
 
 
 async def _affiliate(calls: _Calls, window: Window, ref: RefFn | None, now: datetime) -> _Read:
+    """The latest data date first; then the shop totals per day, the conversions, the campaign
+    list and the product / KOL performance per day (in that order, so the call budget cuts the
+    least used reads first). A refused detail read is counted and the others go on."""
     answer = response_of(await calls.get(ep.AMS_DATA_UPDATE_TIME, {"marker_type": "AmsMarker"}))
     latest = parse_report_date((answer or {}).get("last_report_date"))
     if latest is None:
         return _Read()
+    days = affiliate_days(_last_post_day(window), latest)
     read = _Read(left_out={"shifted_days": 0})
-    for day in affiliate_days(_last_post_day(window), latest):
+    for day in days:
         if not calls.left:
             break
         ymd = request_date(day)
@@ -436,9 +457,130 @@ async def _affiliate(calls: _Calls, window: Window, ref: RefFn | None, now: date
         read.posts.append(
             Post("affiliate_shop_period", [row], days=(day, day), granularity="period")
         )
-    if not read.left_out["shifted_days"]:
-        read.left_out = {}
+    for detail in (_conversions, _campaigns, _performances):
+        try:
+            await detail(calls, read, latest, days, ref)
+        except ShopeeError:
+            _count(read, "refused_reads")
+            read.complete = False
+    read.left_out = {key: n for key, n in read.left_out.items() if n}
     return read
+
+
+def _count(read: _Read, key: str, n: int = 1) -> None:
+    read.left_out[key] = read.left_out.get(key, 0) + n
+
+
+async def _conversions(
+    calls: _Calls, read: _Read, latest: date, days: list[date], ref: RefFn | None
+) -> None:
+    if ref is None:  # the shop's order-ref key is missing: no order row may be posted
+        _count(read, "no_order_ref_key")
+        read.complete = False
+        return
+    span = conversion_window(latest)
+    orders: list[Mapping[str, Any]] = []
+    complete = True
+    for page in range(1, CONVERSION_MAX_PAGES + 1):
+        if not calls.left:
+            complete = False
+            break
+        answer = (
+            response_of(
+                await calls.get(
+                    ep.AMS_CONVERSION_REPORT,
+                    {
+                        "page_no": page,
+                        "page_size": CONVERSION_PAGE_SIZE,
+                        "place_order_time_start": span.start,
+                        "place_order_time_end": span.end,
+                    },
+                )
+            )
+            or {}
+        )
+        orders.extend(records(answer.get("list")))
+        if not answer.get("has_more"):
+            break
+    else:
+        complete = False  # Shopee's ceiling: page_no * page_size <= 10000
+    mapped = map_conversions(orders, ref)
+    _count(read, "incomplete_conversions", mapped.incomplete)
+    read.posts.append(
+        Post(
+            "affiliate_order_lines",
+            mapped.rows,
+            complete,
+            days=(span.first, span.last),
+            granularity="period",
+        )
+    )
+
+
+async def _campaigns(
+    calls: _Calls, read: _Read, latest: date, days: list[date], ref: RefFn | None
+) -> None:
+    found: list[Mapping[str, Any]] = []
+    page, complete = 1, True
+    while True:
+        if not calls.left:
+            complete = False
+            break
+        answer = (
+            response_of(
+                await calls.get(
+                    ep.AMS_TARGETED_CAMPAIGN_LIST,
+                    {"page_no": page, "page_size": CAMPAIGN_PAGE_SIZE},
+                )
+            )
+            or {}
+        )
+        listed = records(answer.get("campaign_list"))
+        found.extend(listed)
+        total = answer.get("total_count")
+        if not listed or not isinstance(total, int) or len(found) >= total:
+            break
+        page += 1
+    read.posts.append(Post("affiliate_shop_campaigns", map_campaigns(found), complete))
+
+
+async def _performances(
+    calls: _Calls, read: _Read, latest: date, days: list[date], ref: RefFn | None
+) -> None:
+    for path, dataset, mapper in (
+        (ep.AMS_PRODUCT_PERFORMANCE, "affiliate_product_period", map_product_page),
+        (ep.AMS_AFFILIATE_PERFORMANCE, "affiliate_partner_period", map_partner_page),
+    ):
+        for day in days:
+            ymd = request_date(day)
+            rows: list[dict[str, Any]] = []
+            page, complete = 1, True
+            while True:
+                if not calls.left:
+                    complete = False
+                    break
+                answer = response_of(
+                    await calls.get(
+                        path,
+                        {
+                            **SHOP_PERFORMANCE_PARAMS,
+                            "start_date": ymd,
+                            "end_date": ymd,
+                            "page_no": page,
+                            "page_size": PERFORMANCE_PAGE_SIZE,
+                        },
+                    )
+                )
+                mapped = mapper(answer, day)
+                if mapped is None:
+                    rows = []
+                    _count(read, "shifted_detail_days")
+                    break
+                rows.extend(mapped)
+                if not (answer or {}).get("has_more"):
+                    break
+                page += 1
+            read.posts.append(Post(dataset, rows, complete, days=(day, day), granularity="period"))
 
 
 JOBS: dict[str, JobFn] = {
@@ -452,6 +594,8 @@ JOBS: dict[str, JobFn] = {
 }
 #: the jobs whose rows carry an order (they need the shop's order-ref key)
 _NEEDS_ORDER_REF = frozenset({"orders", "income", "returns"})
+#: the jobs that post order rows among others: without the key they skip those rows only
+_OPTIONAL_ORDER_REF = frozenset({"affiliate"})
 
 
 # -- the pull -----------------------------------------------------------------------------------
@@ -535,6 +679,11 @@ async def pull(
             ref = _ref_fn(shop_id)
         except OrderRefKeyUnavailable:
             return _log(PullOutcome(shop_id, job, STATE_NO_ORDER_REF_KEY))
+    elif job in _OPTIONAL_ORDER_REF:
+        try:
+            ref = _ref_fn(shop_id)
+        except OrderRefKeyUnavailable:
+            ref = None
     window = update_window(await last_api_post(session, shop_id, JOB_DATASETS[job][0]), now)
     calls = _Calls(client, budget)
     try:
@@ -542,7 +691,7 @@ async def pull(
     except ShopeeError as exc:
         return _log(PullOutcome(shop_id, job, STATE_SHOPEE_ERROR, calls.made, error=exc.error))
     posts = rows = 0
-    complete = True
+    complete = read.complete
     gateway_now = as_utc(now).replace(tzinfo=None)
     for post in read.posts:
         complete = complete and post.complete
