@@ -292,6 +292,83 @@ was added to the sandbox allowlist only: production still has no promotion write
 one needs its own amendment here. Product detail stays on 202309 (the 202509 detail answered
 `36009004` in the W0 sandbox probe); `tests/unit/test_p101_w2a_allowlists.py` pins both.
 
+### Amendment 2026-12-24 (W5, ETL-B15): TikTok promotion, coupon, price and variation writes
+
+**Status of this amendment:** Accepted by the owner on 2026-12-24 (D626), including the ETL-B15
+migration of point 3. The spec required acceptance before ETL-B15 merges (spec
+G-1217-bottleneck-engine v3 §7, D505). Owner answers on the restatement are recorded as Q247.
+The amendment opens nothing by itself: ETL-B15 builds the allowlist entries, the kinds and the
+migration.
+
+The 2026-11-16 amendment kept production free of promotion writes until "its own amendment
+here". This is that amendment. It opens the TikTok rows that engine v3 marks W\* for ETL-B15
+(evidence `platform-matrix-v3.md`, `tts-endpoint-check.md`) and nothing else.
+
+**1. What may join `PRODUCTION_WRITE_ALLOWED_REQUESTS`.** The families are named here with their
+API versions. ETL-B15 pins the exact method and path patterns in its allowlist test, and puts each
+on `SANDBOX_ALLOWED_REQUESTS` first, so production stays a strict subset.
+
+| Family | Requests | Scope | Strategy rows |
+|---|---|---|---|
+| Promotion activity | create `POST /promotion/202309/activities` with `activity_type` DIRECT_DISCOUNT, FIXED_PRICE, FLASHSALE, BUY_MORE_SAVE_MORE or SHIPPING_DISCOUNT; update `PUT …/activities/{id}` and its product list; deactivate `POST …/activities/{id}/deactivate` | Promotion Modify | product discount, flash sale, Buy More Save More, shipping discount; shrink / end a discount |
+| Coupon | create `POST /promotion/202611/coupons` (REGULAR, FOLLOWER or CHAT display, MIN_SPEND threshold); update `PUT …/coupons/{id}`; deactivate `POST …/coupons/{id}/deactivate` | Promotion Modify | vouchers (min spend / thank-you / follower), minimum-spend voucher; smaller / end a voucher |
+| Price | `POST /product/202309/products/{id}/prices/update` | Product Modify | selling price down; price up |
+| Variations | the product `PUT` already on the list, used to add a multi-pack variation set | Product Modify | multi-pack variations |
+
+The other coupon display types (REVIEW, CREATOR_EXCLUSIVE, LIVE, PROMO_CODE) are not opened.
+
+**2. Same gate, more kinds.** Each family has its own `mutation_kind` (one per request kind, the
+vocabulary still being the executing tool's name). Each passes the same four-precondition resolver
+of decision 7: the D71 flag, a matching authorization row, the RLS boot assertion and the red-team
+attestation for the deployed sha. Each is also subject to the per-call kill switch, and each attempt
+writes an audit row. The authorization row is still issued only after
+`verify_capability_binding`.
+
+**3. Shop-level writes use the same row, without a product.** A coupon or a shipping discount
+covers the whole shop, so it has no product to name. Its `production_write_authorizations` row
+leaves `tiktok_product_id` / `platform_product_id` empty. It is keyed by shop, mutation kind and
+target: the coupon or activity id, or `new` for a create. It is still single-use and expiring, so
+one row opens one mutation of one target. A product-level kind with an empty product is refused.
+No new table, but the schema needs one change. Today `tiktok_product_id` is NOT NULL on both
+`production_write_authorizations` (migration 044) and `production_write_audit` (047), and neither
+table has a target column. ETL-B15 therefore carries one migration on both tables: it drops
+NOT NULL on the product id and adds a nullable target id. A check ties an empty product to the
+shop-level kinds. The migration relaxes constraints and adds columns, and moves no data.
+
+**4. Every opening write has its closing write.** A promotion activity or coupon that Juli opens
+can be deactivated through the deactivate request on the same list. That deactivation needs its
+own authorization row. Ending a write is a mutation like any other, never a side door.
+
+**5. Price changes D13 for TikTok.** D13 said price is a recommendation only and Juli never
+reverts a price. For TikTok this amendment replaces that:
+- Update Price is a W\* write.
+- Before the write, Juli records the price it is replacing.
+- A revert restores that recorded price through the same Update Price request, under a new
+  authorization row.
+- Shopee price behaviour and every other platform are unchanged by this amendment.
+
+**6. What ETL-B15 must show before its first production call.**
+- The Juli app holds Product Modify and Promotion Modify (both active 2026-12-17).
+- One VN sandbox Create Coupon 202611 call succeeds. The docs page lists no category for the
+  coupon writes yet, so the sandbox call is the proof that they are open to the app (D513).
+- Each new request is on the sandbox allowlist and covered by a test that pins production as a
+  strict subset.
+
+**7. First write and the per-shop enable (D626).**
+- The first TikTok production write of these kinds runs on the sandbox shop.
+- The per-shop write enable is ON by default.
+- "On" still writes nothing by itself. Every call passes the four-precondition resolver of
+  decision 7, including a single-use authorization row for that mutation, and is subject to the
+  per-call kill switch.
+
+**8. Still closed.**
+- TikTok affiliate strategies stay recommend-only, because the app's category is not offered
+  Manage Seller Affiliate Collaboration (D513).
+- Gift with purchase and add-on deal stay closed: there is no promotion type for them.
+- Cover image, cover video and description stay recommend-only (D499). The listing write of
+  decision 6 and the 2026-11-16 amendment is unchanged.
+- TikTok ads writes are ETL-B16, through the Business API, and wait on D478.
+
 ## Rationale
 
 *Extracted during the W6→main reconcile to satisfy `check_adr`, which requires a
