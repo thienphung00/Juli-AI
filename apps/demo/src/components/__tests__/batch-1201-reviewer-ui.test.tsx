@@ -22,6 +22,7 @@ import {
   isReadOnlyPinReviewer,
 } from "../../lib/reviewer/mode";
 import type { ReviewerRecord } from "../../lib/reviewer/session";
+import { clearAllCaches } from "../../lib/cache/store";
 import { storeActiveShop } from "../../lib/shop-session";
 import { AUTH_SESSION_STORAGE_KEY, storeAuthSession } from "../../lib/supabase-auth";
 import { createSampleQdClients } from "../../lib/quyet-dinh/sample-clients";
@@ -364,6 +365,10 @@ describe("U8 · Đo lường follow-up", () => {
     expect(await screen.findByTestId("sd-inputs")).toHaveTextContent("Giá trị của thẻ");
     expect(screen.getByTestId("sd-inputs")).not.toHaveTextContent("Giá trị đã duyệt");
     cleanup();
+    // useResource is stale-while-revalidate and both renders use the key s|card|card-voucher|0:
+    // without this the second mount shows the first card (expired) until its refetch lands, and
+    // findByTestId resolves on that stale element (the flake that failed the train gate twice).
+    clearAllCaches();
     shown(<CardPage from={null} id="card-voucher" />, reco(detailOf(voucherCard(), { status: "approved" })));
     expect(await screen.findByTestId("sd-inputs")).toHaveTextContent("Giá trị đã duyệt");
   });

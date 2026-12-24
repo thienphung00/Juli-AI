@@ -315,11 +315,12 @@ def test_pg_the_refresh_enumerator_never_returns_a_business_grant(conn):
 @requires_postgres
 def test_pg_a_campaign_row_written_without_source_keeps_it_null_and_only_api_is_allowed(conn):
     shop = _shop(conn)
+    # platform is NOT NULL since migration 164 (SAPI-161); the row still has no source
     conn.execute(
         text(
             "INSERT INTO public.campaign_metrics_daily "
-            "(id, shop_id, day, campaign_id, ad_type, derivation_version) "
-            "VALUES (:id, :s, DATE '2026-12-01', 'c-1', 'ads_auto_bid', 'v1')"
+            "(id, shop_id, day, campaign_id, ad_type, derivation_version, platform) "
+            "VALUES (:id, :s, DATE '2026-12-01', 'c-1', 'ads_auto_bid', 'v1', 'shopee')"
         ),
         {"id": uuid.uuid4(), "s": shop},
     )
