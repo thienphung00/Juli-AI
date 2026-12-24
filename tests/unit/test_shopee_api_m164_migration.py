@@ -58,18 +58,19 @@ def _executed(fn: str) -> str:
     return " ".join(" ".join(recorder.sql).split())
 
 
-def test_164_fits_alembic_chains_on_160_and_is_the_one_head():
+def test_164_fits_alembic_chains_on_160_and_161_follows_it():
+    # D613: 164 merged first; w4-market's 161 re-chains onto it (160 -> 164 -> 161 -> 163).
     mig = _module()
     assert mig.revision == "164_sapi_cmd_platform_not_null" and len(mig.revision) <= 32
     assert mig.down_revision == "160_revoke_campaigns_update"
-    assert versions_head() == mig.revision
+    assert versions_head() != mig.revision
 
 
-def test_deferred_101_chains_on_164():
+def test_deferred_101_chains_on_the_versions_head():
     text = DEFERRED.read_text("utf-8")
     assert deferred_tail_down_revision() in text
-    assert 'down_revision: str | None = "164_sapi_cmd_platform_not_null"' in text
-    assert "Revises: 164_sapi_cmd_platform_not_null" in text
+    assert f'down_revision: str | None = "{versions_head()}"' in text
+    assert f"Revises: {versions_head()}" in text
 
 
 def test_the_sql_is_literal():

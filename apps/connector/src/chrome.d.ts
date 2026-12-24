@@ -39,6 +39,7 @@ declare namespace chrome {
       matches: string[];
       js: string[];
       runAt?: "document_start" | "document_end" | "document_idle";
+      world?: "ISOLATED" | "MAIN";
       persistAcrossSessions?: boolean;
     }
     function registerContentScripts(scripts: RegisteredContentScript[]): Promise<void>;

@@ -13,6 +13,8 @@
 
 import {
   MARKET_CARD_PRICE_DIVISOR,
+  MARKET_BRAND_MAX,
+  MARKET_CATEGORY_PATH_MAX,
   MARKET_MAX_CARDS,
   MARKET_MAX_KEYWORDS_PER_RUN,
   MARKET_MAX_PER_PRODUCT,
@@ -22,6 +24,8 @@ import {
   MARKET_PAGE_PATH,
   MARKET_PRICE_DIVISOR,
   MARKET_SEARCH_PATH,
+  MARKET_OFFICIAL_FLAG,
+  MARKET_SELLER_FLAG_PATTERN,
   MARKET_SORT,
   MAX_PLAUSIBLE_PRICE_VND,
 } from "./config";
@@ -212,6 +216,37 @@ function priceShapeVerified(card: Record<string, unknown>): boolean {
 }
 
 /**
+ * The card's seller label (capture 23/12, owner Q242). `seller_flag` absent = unknown (no field to
+ * read: the shape changed or an older answer); `seller_flag` null, or a flag whose name is null =
+ * Shopee states no label. Kept through the hook as `{ name }`, `null` or left out.
+ */
+function trimSellerFlag(asset: Record<string, unknown>): { name: unknown } | null | undefined {
+  if (!("seller_flag" in asset)) return undefined;
+  const flag = asset.seller_flag;
+  if (flag === null || flag === undefined) return null;
+  return isRecord(flag) ? { name: flag.name ?? null } : { name: flag };
+}
+
+/**
+ * Shop type from the seller label: `official` for OFFICIAL_SHOP (Mall), `other` for any other
+ * label or none; no type when the card has no seller_flag field or a name of an unknown shape
+ * (never guessed). Shopee has no distributor label (Q242). The raw name rides along.
+ */
+function sellerType(flag: { name: unknown } | null | undefined): { shop_type?: "official" | "other"; seller_flag?: string } {
+  if (flag === undefined) return {};
+  if (flag === null || flag.name === null || flag.name === undefined) return { shop_type: "other" };
+  if (typeof flag.name !== "string" || !MARKET_SELLER_FLAG_PATTERN.test(flag.name)) return {};
+  return { shop_type: flag.name === MARKET_OFFICIAL_FLAG ? "official" : "other", seller_flag: flag.name };
+}
+
+/** The card's category path (`global_cat.catid`, root first): every id a digit string, or none. */
+function categoryPath(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MARKET_CATEGORY_PATH_MAX) return undefined;
+  const ids = value.map(digits);
+  return ids.every((id): id is string => id !== undefined) ? ids : undefined;
+}
+
+/**
  * A current card cut to the verified paths (the page hook sends this; the mapper reads it). A price
  * of any other shape is left out here, so neither side can post it.
  */
@@ -220,13 +255,24 @@ function trimCurrent(card: Record<string, unknown>) {
   const data = record(card.item_data);
   const price = priceShapeVerified(card) ? record(data.item_card_display_price) : {};
   const sold = record(data.item_card_display_sold_count);
+  const flag = trimSellerFlag(asset);
+  const path = categoryPath(record(data.global_cat).catid);
   return {
     itemid: card.itemid,
     shopid: card.shopid,
-    item_card_displayed_asset: { name: asset.name, image: asset.image, sold_count: { text: record(asset.sold_count).text } },
+    item_card_displayed_asset: {
+      name: asset.name,
+      image: asset.image,
+      sold_count: { text: record(asset.sold_count).text },
+      // ETL-I2: left out when the card has none, null when Shopee states no label
+      ...(flag === undefined ? {} : { seller_flag: flag }),
+    },
     item_data: {
       // the card's category id: a digit string or left out
       catid: digits(data.catid),
+      // ETL-I2: the category path root first (Q243) and the brand's display name
+      ...(path ? { global_cat: { catid: path } } : {}),
+      global_brand: { display_name: record(data.global_brand).display_name },
       item_card_display_price: { price: price.price, strikethrough_price: price.strikethrough_price, discount: price.discount },
       item_card_display_sold_count: { monthly_sold_count: sold.monthly_sold_count, historical_sold_count: sold.historical_sold_count },
       item_rating: { rating_star: record(data.item_rating).rating_star },
@@ -242,6 +288,7 @@ function currentRow(card: Record<string, unknown>) {
   const struck = cardVnd(data.item_card_display_price.strikethrough_price);
   const discount = data.item_card_display_price.discount;
   const rating = nonNeg(data.item_rating.rating_star);
+  const seller = sellerType(asset.seller_flag);
   return {
     item_id: digits(card.itemid),
     title: text(asset.name, 500),
@@ -259,6 +306,10 @@ function currentRow(card: Record<string, unknown>) {
       sold_lifetime: nonNeg(data.item_card_display_sold_count.historical_sold_count),
       sold_text: text(asset.sold_count.text, 120),
       image_id: text(asset.image, 100),
+      shop_type: seller.shop_type,
+      seller_flag: seller.seller_flag,
+      brand: text(data.global_brand.display_name, MARKET_BRAND_MAX),
+      category_path: categoryPath(data.global_cat?.catid),
     },
   };
 }

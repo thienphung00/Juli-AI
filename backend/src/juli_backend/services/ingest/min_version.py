@@ -59,6 +59,10 @@ VERSION_0_3_46 = (0, 3, 46)
 #: (0.3.46 replayed the page's own interval and could post a whole day as ``ads_hour_00``). The
 #: ``ads_hourly`` floor; no forced minimum.
 VERSION_0_3_47 = (0, 3, 47)
+#: ETL-I4 (D601, ADR-126): the first Connector with the ShopeeAnalytics market reader. The
+#: ``shopeeanalytics_market`` floor, kept with its dataset like market_search's 0.3.38
+#: (``shopeeanalytics_market.reads_sa``); no forced minimum.
+VERSION_0_3_48 = (0, 3, 48)
 #: R0: dataset -> the first Connector version that may post it (the gateway reads this).
 DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
     "sku_performance": VERSION_0_3_43,

@@ -367,6 +367,15 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "seed.enabled = enabled",
         "the operator keeps or drops one combination",
     ),
+    # -- ETL-I2 (migration 163, Q232): a shop's competitor pins and removals --------
+    MutationSite(
+        "public",
+        "shop_competitor_pins",
+        "UPDATE",
+        "backend/src/juli_backend/features/market/repositories/competitor_pins.py",
+        "stmt = stmt.on_conflict_do_update(",
+        "Ops sets the same competitor again: pin <-> remove flips in place (granted by 163)",
+    ),
     # -- P100 (migration 128): the Juli Connector heartbeat and its command queue ----
     MutationSite(
         "public",
