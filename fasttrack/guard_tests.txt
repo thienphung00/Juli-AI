@@ -1,4 +1,5 @@
 tests/unit/test_backend_no_web_reads.py
+tests/unit/test_card_reactivation.py
 tests/unit/test_components_map.py
 tests/unit/test_dryrun_job.py
 tests/unit/test_jobs_move.py
@@ -7,3 +8,4 @@ tests/unit/test_models_split.py
 tests/unit/test_ratchets.py
 tests/unit/test_test_quality.py
 tests/unit/test_workflow_run_reaper.py
+tests/web_owned/test_phase_2_5_deployment_docs.py
