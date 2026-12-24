@@ -99,13 +99,14 @@ def strategies_for(
     for row in _ROWS:
         if row.signal != signal or (shop_only and row.level != "S"):
             continue
-        write = row.shopee if platform == "shopee" else row.tiktok
+        write: Write = getattr(row, platform)  # the row has one field per Platform value
         out.append(Strategy(row.name, row.level, write, row.trade_off))
     return tuple(out)
 
 
 def has_shop_level_strategy(metric: str) -> bool:
-    return bool(strategies_for(metric, "shopee", shop_only=True))
+    signal = SIGNAL_OF_METRIC[metric]
+    return any(row.signal == signal and row.level == "S" for row in _ROWS)
 
 
 def all_rows() -> tuple[Row, ...]:
