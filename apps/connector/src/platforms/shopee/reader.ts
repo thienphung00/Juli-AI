@@ -629,6 +629,14 @@ export function dayBounds(day: string): { start_time: number; end_time: number }
   return { start_time: start, end_time: start + 86_399 };
 }
 
+/**
+ * 0.3.47 (GAP-g2-ads-hourly-day-bucket): the ads time graph's bucket size, in 15-minute steps
+ * (capture shopee-ads-time-graph-agg-1222: 1 = 900 s, 4 = 1 h, 12 = 3 h, 96 = 1 day). Always the
+ * page's own one-day value: the template's carries whatever range the page showed (96 on a month
+ * view: the whole day in one bucket at 00:00).
+ */
+export const ADS_GRAPH_AGG_INTERVAL = 4;
+
 /** The homepage query's body when the page never made one: only keys the recon recorded. */
 const ADS_HOMEPAGE_FALLBACK: Record<string, unknown> = { filter_list: [], use_paid_gmv: false };
 
@@ -692,7 +700,8 @@ async function readAds(env: ReaderEnv, days: string[], collected: ReaderResponse
   const readDay = async (day: string | undefined, bounds: { start_time: number; end_time: number }, history: boolean): Promise<boolean> => {
     if (!(await readList(day, bounds, history))) return false;
     if (graph && day) {
-      const request = buildReaderRequest(env.origin, "ads_time_graph", graph, { body: bounds }, env.session());
+      const body = { ...bounds, agg_interval: ADS_GRAPH_AGG_INTERVAL };
+      const request = buildReaderRequest(env.origin, "ads_time_graph", graph, { body }, env.session());
       await send(env, request, collected, { day }, history);
     }
     return true;

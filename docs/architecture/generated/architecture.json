@@ -874,7 +874,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "160_revoke_campaigns_update"
+   "164_sapi_cmd_platform_not_null"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -4633,7 +4633,7 @@
  "counts": {
   "beat": 27,
   "connector_routes": 11,
-  "migrations": 150,
+  "migrations": 151,
   "modules": 19,
   "pages": 52,
   "routes": 370,
@@ -15259,6 +15259,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/164_sapi_cmd_platform_not_null.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -17860,6 +17864,10 @@
   ],
   [
    "backend/src/juli_backend/services/metrics/copy_vi.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/services/metrics/discounts.py",
    "metrics"
   ],
   [
@@ -23227,6 +23235,10 @@
    "landing"
   ],
   [
+   "fasttrack/guard_tests.txt",
+   "pipeline"
+  ],
+  [
    "fasttrack/keyword-map.md",
    "landing"
   ],
@@ -24864,7 +24876,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "160_revoke_campaigns_update",
+  "alembic_head": "164_sapi_cmd_platform_not_null",
   "levels": [
    "X",
    "L0",
@@ -24886,9 +24898,9 @@
   ]
  },
  "migrations": {
-  "count": 150,
+  "count": 151,
   "heads": [
-   "160_revoke_campaigns_update"
+   "164_sapi_cmd_platform_not_null"
   ]
  },
  "modules": [
@@ -24924,7 +24936,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 716,
+   "files": 717,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -25034,7 +25046,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 86,
+   "files": 87,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -25044,7 +25056,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 268,
+   "files": 269,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
@@ -50033,7 +50045,7 @@
   [
    "analytics_agent",
    "metrics",
-   16
+   17
   ],
   [
    "analytics_agent",
@@ -51043,7 +51055,7 @@
   [
    "shopee_analytics",
    "metrics",
-   18
+   22
   ],
   [
    "shopee_analytics",
@@ -51073,7 +51085,7 @@
   [
    "shopee_analytics",
    "shopee_profit",
-   98
+   99
   ],
   [
    "shopee_analytics",
@@ -51533,7 +51545,7 @@
     "agent": 1,
     "capabilities": 2,
     "ingest": 1,
-    "metrics": 16,
+    "metrics": 17,
     "shop_diagnosis": 2,
     "shopee_analytics": 16,
     "shopee_builder": 17,
@@ -52152,7 +52164,7 @@
    "touched_by": []
   },
   {
-   "files": 11,
+   "files": 12,
    "imports": {
     "shopee_profit": 3
    },
@@ -52160,7 +52172,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 11
+    "total": 12
    },
    "service": "metrics",
    "tables": [],
@@ -52683,13 +52695,13 @@
     "capabilities": 1,
     "ingest": 5,
     "kpi_cache": 3,
-    "metrics": 18,
+    "metrics": 22,
     "ops": 2,
     "shop_diagnosis": 3,
     "shop_inputs": 2,
     "shopee_builder": 6,
     "shopee_kpi": 1,
-    "shopee_profit": 98,
+    "shopee_profit": 99,
     "shopee_recommendations": 6,
     "stock_alert": 1
    },
