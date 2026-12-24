@@ -286,15 +286,15 @@ OV = {  # row of each metric on the "Tổng quan" sheet
     "gmv": 4, "orders": 5, "aov": 6, "profit": 7, "ads": 8, "aff": 9, "offer": 10, "cost": 11,
     "roi": 12, "margin": 13, "base": 14,
     "cost_total": 19,  # decision #44: below the notes; the ROI's denominator
-    "reconcile": 20,  # b1202-ads AD4: doanh thu thực + ưu đãi − tổng chi phí = lợi nhuận ròng
+    "reconcile": 20,  # ETL-G1 gap 1: doanh thu thực − tổng chi phí = lợi nhuận ròng
     # decision #51: the ladder's subtotals and their margins (÷ doanh thu thực), export-only
     "gross": 21, "margin_gross": 22, "contribution": 23, "margin_contribution": 24,
 }  # fmt: skip
-#: AD4 (owner 02/12): the workbook-only row that ties Tổng chi phí (Ưu đãi stays a cost) to the
-#: profit: the revenue already has the offers taken out, so they are added back first
+#: AD4 (owner 02/12): the workbook-only row that ties Tổng chi phí to the profit. ETL-G1 gap 1
+#: (Q233 (1)): Tổng chi phí holds no Ưu đãi (the revenue is already after the offers), so no
+#: add-back: doanh thu thực − Tổng chi phí = Lợi nhuận ròng
 RECONCILE_LABEL = (
-    f"Đối chiếu: {BASE_LABEL} + Ưu đãi (đã trừ trong doanh thu) = doanh thu trước Ưu đãi; "
-    f"trừ {COST_TOTAL_LABEL} = {PROFIT_LABEL} (đ)"
+    f"Đối chiếu: {BASE_LABEL} (đã trừ Ưu đãi) − {COST_TOTAL_LABEL} = {PROFIT_LABEL} (đ)"
 )
 #: rows that are costs / profit: shown as a % of the revenue (GMV)
 SHARE_ROWS = ("profit", "ads", "aff", "offer", "cost")
@@ -413,8 +413,8 @@ def _overview(wb: Workbook, data: TongQuanData) -> None:
     r = OV["reconcile"]
     put(ws, r, 1, RECONCILE_LABEL)
     for letter in ("B", "D"):
-        cb, co, ct = (f"{letter}{OV[k]}" for k in ("base", "offer", "cost_total"))
-        v = f'=IF(AND(ISNUMBER({cb}),ISNUMBER({co}),ISNUMBER({ct})),{cb}+{co}-{ct},"{DASH}")'
+        cb, ct = (f"{letter}{OV[k]}" for k in ("base", "cost_total"))
+        v = f'=IF(AND(ISNUMBER({cb}),ISNUMBER({ct})),{cb}-{ct},"{DASH}")'
         put(ws, r, 2 if letter == "B" else 4, v, MONEY)
     note = OV["base"] + 2
     put(

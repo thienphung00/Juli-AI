@@ -1,7 +1,11 @@
 {
-  "derivation_version": "2026-12-08.1",
+  "derivation_version": "2026-12-23.1",
   "metrics": {
     "add_to_cart_rate": {
+      "aliases_vi": [
+        "tỷ lệ thêm giỏ",
+        "% bỏ giỏ"
+      ],
       "basis": "platform",
       "components": [
         "add_to_cart",
@@ -13,6 +17,7 @@
         "add_to_cart",
         "clicks"
       ],
+      "formula_text": "Lượt thêm vào giỏ ÷ lượt nhấp",
       "id": "add_to_cart_rate",
       "label_vi": "Tỷ lệ thêm vào giỏ",
       "levels": [
@@ -23,6 +28,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Thêm giỏ %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -40,6 +46,10 @@
       "window": "anchor_day"
     },
     "aov": {
+      "aliases_vi": [
+        "giá trị đơn trung bình",
+        "giá trị trung bình mỗi đơn"
+      ],
       "basis": "platform",
       "components": [
         "gmv",
@@ -51,6 +61,7 @@
         "gmv",
         "orders"
       ],
+      "formula_text": "GMV ÷ số đơn",
       "id": "aov",
       "label_vi": "AOV",
       "levels": [
@@ -61,6 +72,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "AOV",
       "sources": {
         "shopee": {
           "available_on": [
@@ -70,7 +82,7 @@
           "dataset": "derived",
           "field": null,
           "note": "computed from its components",
-          "order_basis": "none"
+          "order_basis": "confirmed"
         }
       },
       "summable": false,
@@ -78,6 +90,9 @@
       "window": "anchor_day"
     },
     "break_even_added_basket": {
+      "aliases_vi": [
+        "giỏ hàng cần tăng để hoà vốn voucher"
+      ],
       "basis": "juli",
       "components": [
         "voucher_cost_per_order",
@@ -89,6 +104,7 @@
         "voucher_cost_per_order",
         "profit_rate_order_value"
       ],
+      "formula_text": "Chi phí voucher mỗi đơn ÷ tỷ lệ lợi nhuận trên giá trị đơn: giá trị giỏ cần tăng thêm để voucher không lỗ",
       "id": "break_even_added_basket",
       "label_vi": "Giỏ hàng tăng thêm để hoà vốn",
       "levels": [
@@ -97,6 +113,7 @@
       "none_rule": "coverage",
       "note": "voucher cost per order ÷ profit rate; a rate of 0 is None, a rate < 0 has no basket that pays the voucher back (the caller shows none)",
       "rounding": "dong",
+      "short_vi": "Giỏ thêm hoà vốn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -114,12 +131,18 @@
       "window": "anchor_day"
     },
     "cancelled_gmv": {
+      "aliases_vi": [
+        "đơn hủy",
+        "GMV bị hủy",
+        "tiền đơn hủy"
+      ],
       "basis": "platform",
       "components": [
         "cancelled_gmv"
       ],
       "coverage": null,
       "formula": "cancelled_gmv",
+      "formula_text": "GMV của các đơn bị hủy trong kỳ",
       "id": "cancelled_gmv",
       "label_vi": "Đơn hủy",
       "levels": [
@@ -128,6 +151,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV hủy",
       "sources": {
         "shopee": {
           "available_on": [
@@ -145,12 +169,17 @@
       "window": "anchor_day"
     },
     "cancelled_orders": {
+      "aliases_vi": [
+        "số đơn hủy",
+        "đơn bị hủy"
+      ],
       "basis": "platform",
       "components": [
         "cancelled_orders"
       ],
       "coverage": null,
       "formula": "cancelled_orders",
+      "formula_text": "Số đơn bị hủy trong kỳ",
       "id": "cancelled_orders",
       "label_vi": "Số đơn hủy",
       "levels": [
@@ -159,6 +188,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Đơn hủy",
       "sources": {
         "shopee": {
           "available_on": [
@@ -176,6 +206,9 @@
       "window": "anchor_day"
     },
     "card_return": {
+      "aliases_vi": [
+        "mỗi đồng chi phí ra bao nhiêu GMV"
+      ],
       "basis": "estimated",
       "components": [
         "card_delta_gmv",
@@ -187,6 +220,7 @@
         "card_delta_gmv",
         "card_cost"
       ],
+      "formula_text": "GMV tăng thêm của thẻ ÷ chi phí của thẻ",
       "id": "card_return",
       "label_vi": "ΔGMV / chi phí",
       "levels": [
@@ -196,6 +230,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "x_0_1",
+      "short_vi": "ΔGMV / chi phí",
       "sources": {
         "shopee": {
           "available_on": [
@@ -213,6 +248,9 @@
       "window": "anchor_day"
     },
     "channel_cost_pct_ads": {
+      "aliases_vi": [
+        "% chi phí kênh quảng cáo"
+      ],
       "basis": "estimated",
       "components": [
         "ads_spend",
@@ -224,6 +262,7 @@
         "ads_spend",
         "channel_net_revenue_ads"
       ],
+      "formula_text": "Chi phí quảng cáo ÷ doanh thu thực Quảng cáo",
       "id": "channel_cost_pct_ads",
       "label_vi": "Chi phí Quảng cáo (%)",
       "levels": [
@@ -232,6 +271,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "CP QC %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -249,6 +289,9 @@
       "window": "anchor_day"
     },
     "channel_cost_pct_affiliate": {
+      "aliases_vi": [
+        "% chi phí affiliate"
+      ],
       "basis": "estimated",
       "components": [
         "affiliate_commission",
@@ -260,6 +303,7 @@
         "affiliate_commission",
         "channel_net_revenue_affiliate"
       ],
+      "formula_text": "Hoa hồng tiếp thị liên kết ÷ doanh thu thực Tiếp thị liên kết",
       "id": "channel_cost_pct_affiliate",
       "label_vi": "Chi phí Tiếp thị liên kết (%)",
       "levels": [
@@ -268,6 +312,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "CP TTLK %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -285,6 +330,7 @@
       "window": "anchor_day"
     },
     "channel_cost_pct_organic": {
+      "aliases_vi": [],
       "basis": "estimated",
       "components": [
         "channel_net_revenue_organic"
@@ -298,6 +344,7 @@
         ],
         "channel_net_revenue_organic"
       ],
+      "formula_text": "Luôn 0: Organic không có chi phí kênh",
       "id": "channel_cost_pct_organic",
       "label_vi": "Chi phí Organic (%)",
       "levels": [
@@ -306,6 +353,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "CP Organic %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -323,6 +371,10 @@
       "window": "anchor_day"
     },
     "channel_gmv_ads": {
+      "aliases_vi": [
+        "GMV quảng cáo",
+        "doanh số từ quảng cáo"
+      ],
       "basis": "estimated",
       "components": [
         "ads_gmv_confirmed",
@@ -342,6 +394,7 @@
           ]
         ]
       ],
+      "formula_text": "GMV quảng cáo (đơn đã xác nhận), không vượt GMV còn lại sau tiếp thị liên kết",
       "id": "channel_gmv_ads",
       "label_vi": "GMV Quảng cáo",
       "levels": [
@@ -350,6 +403,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV QC",
       "sources": {
         "shopee": {
           "available_on": [
@@ -367,6 +421,11 @@
       "window": "anchor_day"
     },
     "channel_gmv_affiliate": {
+      "aliases_vi": [
+        "GMV KOL",
+        "GMV affiliate",
+        "doanh số tiếp thị liên kết"
+      ],
       "basis": "estimated",
       "components": [
         "affiliate_gmv",
@@ -378,6 +437,7 @@
         "affiliate_gmv",
         "gmv"
       ],
+      "formula_text": "GMV tiếp thị liên kết, không vượt GMV shop",
       "id": "channel_gmv_affiliate",
       "label_vi": "GMV Tiếp thị liên kết",
       "levels": [
@@ -386,6 +446,7 @@
       "none_rule": "propagate",
       "note": "a partition of the window, so not summed over days",
       "rounding": "dong",
+      "short_vi": "GMV TTLK",
       "sources": {
         "shopee": {
           "available_on": [
@@ -403,6 +464,10 @@
       "window": "anchor_day"
     },
     "channel_gmv_organic": {
+      "aliases_vi": [
+        "GMV tự nhiên",
+        "doanh số organic"
+      ],
       "basis": "estimated",
       "components": [
         "gmv",
@@ -419,6 +484,7 @@
           "channel_gmv_ads"
         ]
       ],
+      "formula_text": "GMV − GMV Tiếp thị liên kết − GMV Quảng cáo, không âm: Thẻ sản phẩm, Trang shop, Video, Live",
       "id": "channel_gmv_organic",
       "label_vi": "GMV Organic",
       "levels": [
@@ -427,6 +493,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV Organic",
       "sources": {
         "shopee": {
           "available_on": [
@@ -444,6 +511,9 @@
       "window": "anchor_day"
     },
     "channel_net_revenue_ads": {
+      "aliases_vi": [
+        "doanh thu thực quảng cáo"
+      ],
       "basis": "estimated",
       "components": [
         "net_revenue_known",
@@ -460,6 +530,7 @@
           "gmv"
         ]
       ],
+      "formula_text": "Doanh thu thực (đơn đủ chi phí) × tỷ trọng GMV Quảng cáo",
       "id": "channel_net_revenue_ads",
       "label_vi": "Doanh thu thực Quảng cáo",
       "levels": [
@@ -468,6 +539,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "DT thực QC",
       "sources": {
         "shopee": {
           "available_on": [
@@ -485,6 +557,10 @@
       "window": "anchor_day"
     },
     "channel_net_revenue_affiliate": {
+      "aliases_vi": [
+        "doanh thu thực tiếp thị liên kết",
+        "doanh thu thực affiliate"
+      ],
       "basis": "estimated",
       "components": [
         "net_revenue_known",
@@ -501,6 +577,7 @@
           "gmv"
         ]
       ],
+      "formula_text": "Doanh thu thực (đơn đủ chi phí) × tỷ trọng GMV Tiếp thị liên kết",
       "id": "channel_net_revenue_affiliate",
       "label_vi": "Doanh thu thực Tiếp thị liên kết",
       "levels": [
@@ -509,6 +586,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "DT thực TTLK",
       "sources": {
         "shopee": {
           "available_on": [
@@ -526,6 +604,9 @@
       "window": "anchor_day"
     },
     "channel_net_revenue_organic": {
+      "aliases_vi": [
+        "doanh thu thực organic"
+      ],
       "basis": "estimated",
       "components": [
         "net_revenue_known",
@@ -542,6 +623,7 @@
           "gmv"
         ]
       ],
+      "formula_text": "Doanh thu thực (đơn đủ chi phí) × tỷ trọng GMV Organic",
       "id": "channel_net_revenue_organic",
       "label_vi": "Doanh thu thực Organic",
       "levels": [
@@ -550,6 +632,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "DT thực Organic",
       "sources": {
         "shopee": {
           "available_on": [
@@ -567,6 +650,10 @@
       "window": "anchor_day"
     },
     "channel_overlap_gmv": {
+      "aliases_vi": [
+        "GMV trùng",
+        "GMV tính hai lần"
+      ],
       "basis": "estimated",
       "components": [
         "placed_ad_gmv",
@@ -586,6 +673,7 @@
           "gmv"
         ]
       ],
+      "formula_text": "GMV quảng cáo (đơn đặt) + GMV tiếp thị liên kết − GMV shop, không âm: phần cả hai kênh cùng ghi nhận",
       "id": "channel_overlap_gmv",
       "label_vi": "GMV trùng giữa các kênh",
       "levels": [
@@ -594,6 +682,7 @@
       "none_rule": "propagate",
       "note": "max(0, ads + affiliate - shop GMV) per day; a window adds the days",
       "rounding": "dong",
+      "short_vi": "GMV trùng kênh",
       "sources": {
         "shopee": {
           "available_on": [
@@ -611,6 +700,10 @@
       "window": "anchor_day"
     },
     "channel_profit_ads": {
+      "aliases_vi": [
+        "lợi nhuận quảng cáo",
+        "lãi từ quảng cáo"
+      ],
       "basis": "estimated",
       "components": [
         "channel_net_revenue_ads",
@@ -627,6 +720,7 @@
         ],
         "ads_spend"
       ],
+      "formula_text": "Doanh thu thực Quảng cáo × tỷ lệ đóng góp − chi phí quảng cáo",
       "id": "channel_profit_ads",
       "label_vi": "Lợi nhuận Quảng cáo",
       "levels": [
@@ -635,6 +729,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "LN Quảng cáo",
       "sources": {
         "shopee": {
           "available_on": [
@@ -652,6 +747,10 @@
       "window": "anchor_day"
     },
     "channel_profit_affiliate": {
+      "aliases_vi": [
+        "lợi nhuận tiếp thị liên kết",
+        "lãi affiliate"
+      ],
       "basis": "estimated",
       "components": [
         "channel_net_revenue_affiliate",
@@ -668,6 +767,7 @@
         ],
         "affiliate_commission"
       ],
+      "formula_text": "Doanh thu thực Tiếp thị liên kết × tỷ lệ đóng góp − hoa hồng tiếp thị liên kết",
       "id": "channel_profit_affiliate",
       "label_vi": "Lợi nhuận Tiếp thị liên kết",
       "levels": [
@@ -676,6 +776,166 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "LN TTLK",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_profit_before_discount_ads": {
+      "aliases_vi": [
+        "lợi nhuận quảng cáo trước ưu đãi",
+        "lãi từ quảng cáo nếu không giảm giá",
+        "lợi nhuận quảng cáo trước combo"
+      ],
+      "basis": "estimated",
+      "components": [
+        "channel_profit_ads",
+        "discount_amount",
+        "channel_gmv_ads",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "sum",
+        "channel_profit_ads",
+        [
+          "mul",
+          "discount_amount",
+          [
+            "div",
+            "channel_gmv_ads",
+            "gmv"
+          ]
+        ]
+      ],
+      "formula_text": "Lợi nhuận Quảng cáo + số tiền ưu đãi × tỷ trọng GMV Quảng cáo",
+      "id": "channel_profit_before_discount_ads",
+      "label_vi": "Lợi nhuận Quảng cáo trước ưu đãi",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "discount type = a dimension (metrics.discounts.DISCOUNT_TYPES); the after figure is channel_profit_<ch>; an unknown amount is None, never 0",
+      "rounding": "dong",
+      "short_vi": "LN trước ƯĐ",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_profit_before_discount_affiliate": {
+      "aliases_vi": [
+        "lợi nhuận tiếp thị liên kết trước ưu đãi",
+        "lãi affiliate nếu không giảm giá",
+        "lợi nhuận TTLK trước combo"
+      ],
+      "basis": "estimated",
+      "components": [
+        "channel_profit_affiliate",
+        "discount_amount",
+        "channel_gmv_affiliate",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "sum",
+        "channel_profit_affiliate",
+        [
+          "mul",
+          "discount_amount",
+          [
+            "div",
+            "channel_gmv_affiliate",
+            "gmv"
+          ]
+        ]
+      ],
+      "formula_text": "Lợi nhuận Tiếp thị liên kết + số tiền ưu đãi × tỷ trọng GMV Tiếp thị liên kết",
+      "id": "channel_profit_before_discount_affiliate",
+      "label_vi": "Lợi nhuận Tiếp thị liên kết trước ưu đãi",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "discount type = a dimension (metrics.discounts.DISCOUNT_TYPES); the after figure is channel_profit_<ch>; an unknown amount is None, never 0",
+      "rounding": "dong",
+      "short_vi": "LN trước ƯĐ",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_profit_before_discount_organic": {
+      "aliases_vi": [
+        "lợi nhuận organic trước ưu đãi",
+        "lãi tự nhiên nếu không giảm giá",
+        "lợi nhuận organic trước combo"
+      ],
+      "basis": "estimated",
+      "components": [
+        "channel_profit_organic",
+        "discount_amount",
+        "channel_gmv_organic",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "sum",
+        "channel_profit_organic",
+        [
+          "mul",
+          "discount_amount",
+          [
+            "div",
+            "channel_gmv_organic",
+            "gmv"
+          ]
+        ]
+      ],
+      "formula_text": "Lợi nhuận Organic + số tiền ưu đãi × tỷ trọng GMV Organic",
+      "id": "channel_profit_before_discount_organic",
+      "label_vi": "Lợi nhuận Organic trước ưu đãi",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "discount type = a dimension (metrics.discounts.DISCOUNT_TYPES); the after figure is channel_profit_<ch>; an unknown amount is None, never 0",
+      "rounding": "dong",
+      "short_vi": "LN trước ƯĐ",
       "sources": {
         "shopee": {
           "available_on": [
@@ -693,6 +953,10 @@
       "window": "anchor_day"
     },
     "channel_profit_organic": {
+      "aliases_vi": [
+        "lợi nhuận organic",
+        "lãi tự nhiên"
+      ],
       "basis": "estimated",
       "components": [
         "channel_net_revenue_organic",
@@ -704,6 +968,7 @@
         "channel_net_revenue_organic",
         "contribution_rate"
       ],
+      "formula_text": "Doanh thu thực Organic × tỷ lệ đóng góp",
       "id": "channel_profit_organic",
       "label_vi": "Lợi nhuận Organic",
       "levels": [
@@ -712,6 +977,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "LN Organic",
       "sources": {
         "shopee": {
           "available_on": [
@@ -729,6 +995,10 @@
       "window": "anchor_day"
     },
     "channel_share_ads": {
+      "aliases_vi": [
+        "tỷ trọng quảng cáo",
+        "% GMV quảng cáo"
+      ],
       "basis": "estimated",
       "components": [
         "channel_gmv_ads",
@@ -740,6 +1010,7 @@
         "channel_gmv_ads",
         "gmv"
       ],
+      "formula_text": "GMV Quảng cáo ÷ GMV",
       "id": "channel_share_ads",
       "label_vi": "Tỷ trọng Quảng cáo",
       "levels": [
@@ -748,6 +1019,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "% Quảng cáo",
       "sources": {
         "shopee": {
           "available_on": [
@@ -765,6 +1037,11 @@
       "window": "anchor_day"
     },
     "channel_share_affiliate": {
+      "aliases_vi": [
+        "tỷ trọng tiếp thị liên kết",
+        "% GMV KOL",
+        "% affiliate"
+      ],
       "basis": "estimated",
       "components": [
         "channel_gmv_affiliate",
@@ -776,6 +1053,7 @@
         "channel_gmv_affiliate",
         "gmv"
       ],
+      "formula_text": "GMV Tiếp thị liên kết ÷ GMV",
       "id": "channel_share_affiliate",
       "label_vi": "Tỷ trọng Tiếp thị liên kết",
       "levels": [
@@ -784,6 +1062,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "% TTLK",
       "sources": {
         "shopee": {
           "available_on": [
@@ -801,6 +1080,10 @@
       "window": "anchor_day"
     },
     "channel_share_organic": {
+      "aliases_vi": [
+        "tỷ trọng organic",
+        "% GMV tự nhiên"
+      ],
       "basis": "estimated",
       "components": [
         "channel_gmv_organic",
@@ -812,6 +1095,7 @@
         "channel_gmv_organic",
         "gmv"
       ],
+      "formula_text": "GMV Organic ÷ GMV",
       "id": "channel_share_organic",
       "label_vi": "Tỷ trọng Organic",
       "levels": [
@@ -820,6 +1104,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "% Organic",
       "sources": {
         "shopee": {
           "available_on": [
@@ -837,14 +1122,20 @@
       "window": "anchor_day"
     },
     "clicks": {
+      "aliases_vi": [
+        "lượt nhấp",
+        "lượt click",
+        "lượt bấm"
+      ],
       "basis": "platform",
       "components": [
         "clicks"
       ],
       "coverage": null,
       "formula": "clicks",
+      "formula_text": "Số lần khách bấm vào sản phẩm",
       "id": "clicks",
-      "label_vi": "Lượt click",
+      "label_vi": "Lượt nhấp",
       "levels": [
         "shop",
         "product",
@@ -853,6 +1144,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Lượt nhấp",
       "sources": {
         "shopee": {
           "available_on": [
@@ -880,6 +1172,10 @@
       "window": "anchor_day"
     },
     "contribution": {
+      "aliases_vi": [
+        "lợi nhuận đóng góp",
+        "lãi trước quảng cáo"
+      ],
       "basis": "juli",
       "components": [
         "gross_profit",
@@ -893,6 +1189,7 @@
         "fees",
         "shipping_net"
       ],
+      "formula_text": "Lợi nhuận gộp − phí sàn − vận chuyển",
       "id": "contribution",
       "label_vi": "Lợi nhuận đóng góp",
       "levels": [
@@ -903,6 +1200,7 @@
       "none_rule": "coverage",
       "note": "before ads, affiliate and other marketing: the card basis (#42 / #44)",
       "rounding": "dong",
+      "short_vi": "LN đóng góp",
       "sources": {
         "shopee": {
           "available_on": [
@@ -920,6 +1218,7 @@
       "window": "anchor_day"
     },
     "contribution_rate": {
+      "aliases_vi": [],
       "basis": "juli",
       "components": [
         "contribution",
@@ -931,6 +1230,7 @@
         "contribution",
         "net_revenue_known"
       ],
+      "formula_text": "Lợi nhuận đóng góp ÷ doanh thu thực (đơn đủ chi phí); dùng để chia lợi nhuận theo kênh",
       "id": "contribution_rate",
       "label_vi": "Tỷ lệ đóng góp",
       "levels": [
@@ -941,6 +1241,7 @@
       "none_rule": "propagate",
       "note": "margin_contribution as a fraction: the rate channel profit uses (§6)",
       "rounding": "pct_0_1",
+      "short_vi": "Tỷ lệ đóng góp (nội bộ)",
       "sources": {
         "shopee": {
           "available_on": [
@@ -958,12 +1259,18 @@
       "window": "anchor_day"
     },
     "cost_ads": {
+      "aliases_vi": [
+        "chi phí quảng cáo",
+        "tiền chạy quảng cáo",
+        "tiền ads"
+      ],
       "basis": "juli",
       "components": [
         "ads_spend"
       ],
       "coverage": null,
       "formula": "ads_spend",
+      "formula_text": "Chi phí quảng cáo của kỳ, theo báo cáo quảng cáo",
       "id": "cost_ads",
       "label_vi": "Quảng cáo",
       "levels": [
@@ -974,6 +1281,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Quảng cáo",
       "sources": {
         "shopee": {
           "available_on": [
@@ -991,12 +1299,17 @@
       "window": "anchor_day"
     },
     "cost_ads_campaign": {
+      "aliases_vi": [
+        "chi phí chiến dịch",
+        "tiền chạy chiến dịch"
+      ],
       "basis": "juli",
       "components": [
         "ads_spend"
       ],
       "coverage": null,
       "formula": "ads_spend",
+      "formula_text": "Chi phí quảng cáo của chiến dịch trong kỳ, theo báo cáo quảng cáo",
       "id": "cost_ads_campaign",
       "label_vi": "Chi phí quảng cáo của chiến dịch",
       "levels": [
@@ -1007,6 +1320,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "CP QC chiến dịch",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1024,6 +1338,10 @@
       "window": "anchor_day"
     },
     "cost_ads_pct": {
+      "aliases_vi": [
+        "% quảng cáo",
+        "tỷ lệ chi phí quảng cáo"
+      ],
       "basis": "juli",
       "components": [
         "cost_ads",
@@ -1035,6 +1353,7 @@
         "cost_ads",
         "net_revenue"
       ],
+      "formula_text": "Chi phí quảng cáo ÷ doanh thu thực (mọi đơn)",
       "id": "cost_ads_pct",
       "label_vi": "Quảng cáo (% doanh thu thực)",
       "levels": [
@@ -1045,6 +1364,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Quảng cáo %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1062,12 +1382,16 @@
       "window": "anchor_day"
     },
     "cost_ads_product": {
+      "aliases_vi": [
+        "chi phí quảng cáo sản phẩm"
+      ],
       "basis": "juli",
       "components": [
         "ads_spend_product"
       ],
       "coverage": null,
       "formula": "ads_spend_product",
+      "formula_text": "Chi phí quảng cáo chia cho sản phẩm theo báo cáo quảng cáo theo sản phẩm (decision #39)",
       "id": "cost_ads_product",
       "label_vi": "Chi phí quảng cáo của sản phẩm",
       "levels": [
@@ -1076,6 +1400,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "CP QC sản phẩm",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1093,12 +1418,18 @@
       "window": "anchor_day"
     },
     "cost_affiliate": {
+      "aliases_vi": [
+        "hoa hồng KOL",
+        "hoa hồng affiliate",
+        "hoa hồng tiếp thị liên kết"
+      ],
       "basis": "juli",
       "components": [
         "affiliate_commission"
       ],
       "coverage": null,
       "formula": "affiliate_commission",
+      "formula_text": "Hoa hồng trả cho KOL trên các đơn tiếp thị liên kết",
       "id": "cost_affiliate",
       "label_vi": "Hoa hồng tiếp thị liên kết",
       "levels": [
@@ -1109,6 +1440,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Hoa hồng TTLK",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1126,6 +1458,10 @@
       "window": "anchor_day"
     },
     "cost_affiliate_pct": {
+      "aliases_vi": [
+        "% hoa hồng",
+        "% tiếp thị liên kết"
+      ],
       "basis": "juli",
       "components": [
         "cost_affiliate",
@@ -1137,6 +1473,7 @@
         "cost_affiliate",
         "net_revenue"
       ],
+      "formula_text": "Hoa hồng tiếp thị liên kết ÷ doanh thu thực (mọi đơn)",
       "id": "cost_affiliate_pct",
       "label_vi": "Hoa hồng tiếp thị liên kết (% doanh thu thực)",
       "levels": [
@@ -1147,6 +1484,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Hoa hồng TTLK %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1164,12 +1502,18 @@
       "window": "anchor_day"
     },
     "cost_cogs": {
+      "aliases_vi": [
+        "giá vốn",
+        "tiền hàng",
+        "giá nhập"
+      ],
       "basis": "juli",
       "components": [
         "cogs"
       ],
       "coverage": null,
       "formula": "cogs",
+      "formula_text": "Giá vốn của sản phẩm đã bán",
       "id": "cost_cogs",
       "label_vi": "Giá vốn",
       "levels": [
@@ -1180,6 +1524,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Giá vốn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1207,6 +1552,10 @@
       "window": "anchor_day"
     },
     "cost_cogs_pct": {
+      "aliases_vi": [
+        "% giá vốn",
+        "tỷ lệ giá vốn"
+      ],
       "basis": "juli",
       "components": [
         "cost_cogs",
@@ -1218,6 +1567,7 @@
         "cost_cogs",
         "net_revenue"
       ],
+      "formula_text": "Giá vốn ÷ doanh thu thực (mọi đơn)",
       "id": "cost_cogs_pct",
       "label_vi": "Giá vốn (% doanh thu thực)",
       "levels": [
@@ -1228,6 +1578,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Giá vốn %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1245,6 +1596,10 @@
       "window": "anchor_day"
     },
     "cost_coverage": {
+      "aliases_vi": [
+        "độ phủ giá vốn",
+        "tỷ lệ có giá vốn"
+      ],
       "basis": "juli",
       "components": [
         "cogs_known_gmv",
@@ -1256,6 +1611,7 @@
         "cogs_known_gmv",
         "line_gmv"
       ],
+      "formula_text": "GMV của các dòng đơn đã có giá vốn ÷ GMV của mọi dòng đơn",
       "id": "cost_coverage",
       "label_vi": "Độ phủ giá vốn",
       "levels": [
@@ -1266,6 +1622,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "ratio_0_001",
+      "short_vi": "Phủ giá vốn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1293,12 +1650,19 @@
       "window": "anchor_day"
     },
     "cost_fees": {
+      "aliases_vi": [
+        "phí sàn",
+        "phí Shopee",
+        "phí cố định",
+        "phí thanh toán"
+      ],
       "basis": "juli",
       "components": [
         "fees"
       ],
       "coverage": null,
       "formula": "fees",
+      "formula_text": "Phí Shopee thu: phí cố định, phí thanh toán, phí dịch vụ, phí hạ tầng",
       "id": "cost_fees",
       "label_vi": "Phí sàn",
       "levels": [
@@ -1309,6 +1673,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Phí sàn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1336,6 +1701,10 @@
       "window": "anchor_day"
     },
     "cost_fees_pct": {
+      "aliases_vi": [
+        "% phí sàn",
+        "tỷ lệ phí sàn"
+      ],
       "basis": "juli",
       "components": [
         "cost_fees",
@@ -1347,6 +1716,7 @@
         "cost_fees",
         "net_revenue"
       ],
+      "formula_text": "Phí sàn ÷ doanh thu thực (mọi đơn)",
       "id": "cost_fees_pct",
       "label_vi": "Phí sàn (% doanh thu thực)",
       "levels": [
@@ -1357,6 +1727,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Phí sàn %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1374,6 +1745,10 @@
       "window": "anchor_day"
     },
     "cost_marketing": {
+      "aliases_vi": [
+        "chi phí marketing",
+        "tiền marketing"
+      ],
       "basis": "juli",
       "components": [
         "cost_ads",
@@ -1387,6 +1762,7 @@
         "cost_affiliate",
         "cost_offers"
       ],
+      "formula_text": "Quảng cáo + tiếp thị liên kết + ưu đãi của kỳ",
       "id": "cost_marketing",
       "label_vi": "Chi phí marketing",
       "levels": [
@@ -1397,6 +1773,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Marketing",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1414,6 +1791,9 @@
       "window": "anchor_day"
     },
     "cost_marketing_pct": {
+      "aliases_vi": [
+        "% chi phí marketing"
+      ],
       "basis": "juli",
       "components": [
         "cost_marketing",
@@ -1425,6 +1805,7 @@
         "cost_marketing",
         "net_revenue"
       ],
+      "formula_text": "Chi phí marketing ÷ doanh thu thực (mọi đơn)",
       "id": "cost_marketing_pct",
       "label_vi": "Chi phí marketing (% doanh thu thực)",
       "levels": [
@@ -1435,6 +1816,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Marketing %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1452,12 +1834,17 @@
       "window": "anchor_day"
     },
     "cost_offer_combo": {
+      "aliases_vi": [
+        "combo",
+        "giảm giá combo"
+      ],
       "basis": "juli",
       "components": [
         "offer_combo"
       ],
       "coverage": null,
       "formula": "offer_combo",
+      "formula_text": "Tiền giảm từ combo khuyến mãi",
       "id": "cost_offer_combo",
       "label_vi": "Combo",
       "levels": [
@@ -1468,6 +1855,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Combo",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1485,12 +1873,17 @@
       "window": "anchor_day"
     },
     "cost_offer_promo": {
+      "aliases_vi": [
+        "khuyến mãi",
+        "giảm giá sản phẩm"
+      ],
       "basis": "juli",
       "components": [
         "offer_promo"
       ],
       "coverage": null,
       "formula": "offer_promo",
+      "formula_text": "Tiền giảm từ chương trình khuyến mãi của shop",
       "id": "cost_offer_promo",
       "label_vi": "Khuyến mãi",
       "levels": [
@@ -1501,6 +1894,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Khuyến mãi",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1518,12 +1912,17 @@
       "window": "anchor_day"
     },
     "cost_offer_voucher": {
+      "aliases_vi": [
+        "voucher",
+        "mã giảm giá"
+      ],
       "basis": "juli",
       "components": [
         "offer_voucher"
       ],
       "coverage": null,
       "formula": "offer_voucher",
+      "formula_text": "Tiền giảm từ voucher của shop",
       "id": "cost_offer_voucher",
       "label_vi": "Voucher",
       "levels": [
@@ -1534,6 +1933,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Voucher",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1551,6 +1951,11 @@
       "window": "anchor_day"
     },
     "cost_offers": {
+      "aliases_vi": [
+        "ưu đãi",
+        "khuyến mãi",
+        "giảm giá"
+      ],
       "basis": "juli",
       "components": [
         "cost_offer_promo",
@@ -1564,6 +1969,7 @@
         "cost_offer_voucher",
         "cost_offer_combo"
       ],
+      "formula_text": "Khuyến mãi + voucher của shop + combo đã áp dụng cho đơn; đã trừ sẵn trong số tiền khách trả",
       "id": "cost_offers",
       "label_vi": "Ưu đãi",
       "levels": [
@@ -1574,6 +1980,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Ưu đãi",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1591,6 +1998,10 @@
       "window": "anchor_day"
     },
     "cost_offers_pct": {
+      "aliases_vi": [
+        "% ưu đãi",
+        "% khuyến mãi"
+      ],
       "basis": "juli",
       "components": [
         "cost_offers",
@@ -1602,6 +2013,7 @@
         "cost_offers",
         "net_revenue"
       ],
+      "formula_text": "Ưu đãi ÷ doanh thu thực (mọi đơn)",
       "id": "cost_offers_pct",
       "label_vi": "Ưu đãi (% doanh thu thực)",
       "levels": [
@@ -1612,6 +2024,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Ưu đãi %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1629,12 +2042,16 @@
       "window": "anchor_day"
     },
     "cost_other": {
+      "aliases_vi": [
+        "chi phí marketing khác"
+      ],
       "basis": "juli",
       "components": [
         "other_marketing"
       ],
       "coverage": null,
       "formula": "other_marketing",
+      "formula_text": "Các khoản marketing khác shop nhập (ngoài quảng cáo và tiếp thị liên kết)",
       "id": "cost_other",
       "label_vi": "Chi phí marketing khác",
       "levels": [
@@ -1645,6 +2062,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "MKT khác",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1662,6 +2080,9 @@
       "window": "anchor_day"
     },
     "cost_other_pct": {
+      "aliases_vi": [
+        "% marketing khác"
+      ],
       "basis": "juli",
       "components": [
         "cost_other",
@@ -1673,6 +2094,7 @@
         "cost_other",
         "net_revenue"
       ],
+      "formula_text": "Chi phí marketing khác ÷ doanh thu thực (mọi đơn)",
       "id": "cost_other_pct",
       "label_vi": "Chi phí marketing khác (% doanh thu thực)",
       "levels": [
@@ -1683,6 +2105,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "MKT khác %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1700,12 +2123,17 @@
       "window": "anchor_day"
     },
     "cost_packaging": {
+      "aliases_vi": [
+        "chi phí đóng gói",
+        "tiền hộp"
+      ],
       "basis": "juli",
       "components": [
         "packaging"
       ],
       "coverage": null,
       "formula": "packaging",
+      "formula_text": "Chi phí đóng gói của các đơn",
       "id": "cost_packaging",
       "label_vi": "Đóng gói",
       "levels": [
@@ -1716,6 +2144,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Đóng gói",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1743,6 +2172,9 @@
       "window": "anchor_day"
     },
     "cost_packaging_pct": {
+      "aliases_vi": [
+        "% đóng gói"
+      ],
       "basis": "juli",
       "components": [
         "cost_packaging",
@@ -1754,6 +2186,7 @@
         "cost_packaging",
         "net_revenue"
       ],
+      "formula_text": "Chi phí đóng gói ÷ doanh thu thực (mọi đơn)",
       "id": "cost_packaging_pct",
       "label_vi": "Đóng gói (% doanh thu thực)",
       "levels": [
@@ -1764,6 +2197,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Đóng gói %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1781,12 +2215,17 @@
       "window": "anchor_day"
     },
     "cost_shipping": {
+      "aliases_vi": [
+        "phí vận chuyển",
+        "phí ship"
+      ],
       "basis": "juli",
       "components": [
         "shipping_net"
       ],
       "coverage": null,
       "formula": "shipping_net",
+      "formula_text": "Phí vận chuyển shop chịu, sau phần khách trả và trợ giá",
       "id": "cost_shipping",
       "label_vi": "Vận chuyển",
       "levels": [
@@ -1797,6 +2236,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Vận chuyển",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1824,6 +2264,9 @@
       "window": "anchor_day"
     },
     "cost_shipping_pct": {
+      "aliases_vi": [
+        "% phí vận chuyển"
+      ],
       "basis": "juli",
       "components": [
         "cost_shipping",
@@ -1835,6 +2278,7 @@
         "cost_shipping",
         "net_revenue"
       ],
+      "formula_text": "Chi phí vận chuyển ÷ doanh thu thực (mọi đơn)",
       "id": "cost_shipping_pct",
       "label_vi": "Vận chuyển (% doanh thu thực)",
       "levels": [
@@ -1845,6 +2289,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Vận chuyển %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1862,6 +2307,10 @@
       "window": "anchor_day"
     },
     "cost_total": {
+      "aliases_vi": [
+        "tổng chi phí",
+        "tất cả chi phí"
+      ],
       "basis": "juli",
       "components": [
         "cost_cogs",
@@ -1870,7 +2319,6 @@
         "cost_shipping",
         "cost_ads",
         "cost_affiliate",
-        "cost_offers",
         "cost_other"
       ],
       "coverage": null,
@@ -1882,9 +2330,9 @@
         "cost_shipping",
         "cost_ads",
         "cost_affiliate",
-        "cost_offers",
         "cost_other"
       ],
+      "formula_text": "Giá vốn + đóng gói + phí sàn + vận chuyển + quảng cáo + hoa hồng + ưu đãi + marketing khác (t3/G1 gap 1 bỏ ưu đãi: đã trừ trong doanh thu thực)",
       "id": "cost_total",
       "label_vi": "Tổng chi phí",
       "levels": [
@@ -1893,8 +2341,9 @@
         "sku"
       ],
       "none_rule": "propagate",
-      "note": "",
+      "note": "ETL-G1 gap 1 (Q233 (1)): no Ưu đãi -- doanh thu thực is already after the offers, so adding them again counted them twice; Ưu đãi stays a display-only line and a part of cost_marketing (decision #44)",
       "rounding": "dong",
+      "short_vi": "Tổng chi phí",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1912,6 +2361,9 @@
       "window": "anchor_day"
     },
     "cost_total_pct": {
+      "aliases_vi": [
+        "% tổng chi phí"
+      ],
       "basis": "juli",
       "components": [
         "cost_total",
@@ -1923,6 +2375,7 @@
         "cost_total",
         "net_revenue"
       ],
+      "formula_text": "Tổng chi phí ÷ doanh thu thực (mọi đơn)",
       "id": "cost_total_pct",
       "label_vi": "Tổng chi phí (% doanh thu thực)",
       "levels": [
@@ -1933,6 +2386,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Tổng chi phí %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1950,6 +2404,10 @@
       "window": "anchor_day"
     },
     "cpa": {
+      "aliases_vi": [
+        "CPA",
+        "chi phí mỗi đơn quảng cáo"
+      ],
       "basis": "juli",
       "components": [
         "cost_ads",
@@ -1964,6 +2422,7 @@
           "ads_orders"
         ]
       ],
+      "formula_text": "Chi phí quảng cáo ÷ số đơn quảng cáo",
       "id": "cpa",
       "label_vi": "Chi phí quảng cáo mỗi đơn (CPA)",
       "levels": [
@@ -1974,6 +2433,7 @@
       "none_rule": "propagate",
       "note": "ads_orders = the campaign's own-product orders; none (≤ 0) is None, not a ratio",
       "rounding": "dong",
+      "short_vi": "CPA",
       "sources": {
         "shopee": {
           "available_on": [
@@ -1983,7 +2443,7 @@
           "dataset": "derived",
           "field": null,
           "note": "computed from its components",
-          "order_basis": "none"
+          "order_basis": "confirmed"
         }
       },
       "summable": false,
@@ -1991,6 +2451,11 @@
       "window": "anchor_day"
     },
     "ctor": {
+      "aliases_vi": [
+        "tỷ lệ chuyển đổi",
+        "tỷ lệ ra đơn",
+        "tỷ lệ chốt đơn"
+      ],
       "basis": "platform",
       "components": [
         "orders",
@@ -2002,6 +2467,7 @@
         "orders",
         "clicks"
       ],
+      "formula_text": "Số đơn ÷ lượt nhấp: trong 100 lượt nhấp có bao nhiêu thành đơn",
       "id": "ctor",
       "label_vi": "CTOR",
       "levels": [
@@ -2012,6 +2478,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "CTOR",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2021,7 +2488,7 @@
           "dataset": "derived",
           "field": null,
           "note": "computed from its components",
-          "order_basis": "none"
+          "order_basis": "confirmed"
         }
       },
       "summable": false,
@@ -2029,6 +2496,9 @@
       "window": "anchor_day"
     },
     "ctor_ads": {
+      "aliases_vi": [
+        "tỷ lệ chuyển đổi quảng cáo"
+      ],
       "basis": "platform",
       "components": [
         "ads_orders",
@@ -2040,6 +2510,7 @@
         "ads_orders",
         "ads_clicks"
       ],
+      "formula_text": "Đơn quảng cáo ÷ lượt nhấp quảng cáo (đơn đã đặt)",
       "id": "ctor_ads",
       "label_vi": "CTOR quảng cáo",
       "levels": [
@@ -2050,6 +2521,7 @@
       "none_rule": "propagate",
       "note": "days with both counts (#2294)",
       "rounding": "pct_0_1",
+      "short_vi": "CTOR QC",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2059,7 +2531,7 @@
           "dataset": "derived",
           "field": null,
           "note": "computed from its components",
-          "order_basis": "none"
+          "order_basis": "confirmed"
         }
       },
       "summable": false,
@@ -2067,6 +2539,10 @@
       "window": "anchor_day"
     },
     "ctr": {
+      "aliases_vi": [
+        "tỷ lệ nhấp",
+        "tỷ lệ click"
+      ],
       "basis": "platform",
       "components": [
         "clicks",
@@ -2078,6 +2554,7 @@
         "clicks",
         "views"
       ],
+      "formula_text": "Lượt nhấp ÷ lượt xem: trong 100 lượt xem có bao nhiêu lượt nhấp",
       "id": "ctr",
       "label_vi": "CTR",
       "levels": [
@@ -2088,6 +2565,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "CTR",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2105,6 +2583,9 @@
       "window": "anchor_day"
     },
     "ctr_ads": {
+      "aliases_vi": [
+        "tỷ lệ nhấp quảng cáo"
+      ],
       "basis": "platform",
       "components": [
         "ads_clicks",
@@ -2116,6 +2597,7 @@
         "ads_clicks",
         "ads_views"
       ],
+      "formula_text": "Lượt nhấp quảng cáo ÷ lượt xem quảng cáo",
       "id": "ctr_ads",
       "label_vi": "CTR quảng cáo",
       "levels": [
@@ -2126,6 +2608,7 @@
       "none_rule": "propagate",
       "note": "days with both counts (#2294)",
       "rounding": "pct_0_1",
+      "short_vi": "CTR QC",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2143,6 +2626,10 @@
       "window": "anchor_day"
     },
     "days_left": {
+      "aliases_vi": [
+        "còn bán được bao lâu",
+        "số ngày tồn"
+      ],
       "basis": "estimated",
       "components": [
         "stock_units",
@@ -2154,6 +2641,7 @@
         "stock_units",
         "units_per_day"
       ],
+      "formula_text": "Tồn kho ÷ bán mỗi ngày",
       "id": "days_left",
       "label_vi": "Còn bán được (ngày)",
       "levels": [
@@ -2163,6 +2651,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "days_floor",
+      "short_vi": "Còn (ngày)",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2180,6 +2669,10 @@
       "window": "anchor_day"
     },
     "delivered_revenue": {
+      "aliases_vi": [
+        "doanh thu đơn thành công",
+        "doanh thu đã giao"
+      ],
       "basis": "juli",
       "components": [
         "gmv",
@@ -2197,6 +2690,7 @@
         "refund_gmv",
         "unknown_status_gmv"
       ],
+      "formula_text": "GMV − đơn hủy − đơn đang giao − đơn hoàn − đơn chưa rõ trạng thái",
       "id": "delivered_revenue",
       "label_vi": "Doanh thu đơn thành công",
       "levels": [
@@ -2205,6 +2699,7 @@
       "none_rule": "propagate",
       "note": "GMV - cancelled - in transit - refunds - unknown status (the delivered orders' share of the shop GMV; an unknown-status order is never counted delivered)",
       "rounding": "dong",
+      "short_vi": "DT thành công",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2222,12 +2717,16 @@
       "window": "anchor_day"
     },
     "flash_sale_product_clicks": {
+      "aliases_vi": [
+        "lượt nhấp sản phẩm flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_product_clicks"
       ],
       "coverage": null,
       "formula": "flash_sale_product_clicks",
+      "formula_text": "Số lượt nhấp vào sản phẩm trong Flash Sale",
       "id": "flash_sale_product_clicks",
       "label_vi": "Lượt click sản phẩm Flash Sale",
       "levels": [
@@ -2237,6 +2736,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Lượt nhấp SP FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2254,6 +2754,9 @@
       "window": "anchor_day"
     },
     "flash_sale_product_ctr": {
+      "aliases_vi": [
+        "tỷ lệ nhấp sản phẩm flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_product_clicks",
@@ -2265,6 +2768,7 @@
         "flash_sale_product_clicks",
         "flash_sale_product_impressions"
       ],
+      "formula_text": "Lượt nhấp sản phẩm Flash Sale ÷ lượt xem sản phẩm Flash Sale",
       "id": "flash_sale_product_ctr",
       "label_vi": "CTR sản phẩm Flash Sale",
       "levels": [
@@ -2274,6 +2778,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "CTR SP FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2291,12 +2796,16 @@
       "window": "anchor_day"
     },
     "flash_sale_product_gmv": {
+      "aliases_vi": [
+        "GMV sản phẩm flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_product_gmv"
       ],
       "coverage": null,
       "formula": "flash_sale_product_gmv",
+      "formula_text": "GMV của sản phẩm trong Flash Sale",
       "id": "flash_sale_product_gmv",
       "label_vi": "GMV sản phẩm Flash Sale",
       "levels": [
@@ -2306,6 +2815,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV SP FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2323,12 +2833,16 @@
       "window": "anchor_day"
     },
     "flash_sale_product_impressions": {
+      "aliases_vi": [
+        "lượt xem sản phẩm flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_product_impressions"
       ],
       "coverage": null,
       "formula": "flash_sale_product_impressions",
+      "formula_text": "Số lượt xem sản phẩm trong Flash Sale",
       "id": "flash_sale_product_impressions",
       "label_vi": "Lượt xem sản phẩm Flash Sale",
       "levels": [
@@ -2338,6 +2852,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Lượt xem SP FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2355,12 +2870,16 @@
       "window": "anchor_day"
     },
     "flash_sale_product_orders": {
+      "aliases_vi": [
+        "số đơn sản phẩm flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_product_orders"
       ],
       "coverage": null,
       "formula": "flash_sale_product_orders",
+      "formula_text": "Số đơn của sản phẩm trong Flash Sale",
       "id": "flash_sale_product_orders",
       "label_vi": "Đơn hàng sản phẩm Flash Sale",
       "levels": [
@@ -2370,6 +2889,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Đơn SP FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2387,14 +2907,18 @@
       "window": "anchor_day"
     },
     "flash_sale_product_units": {
+      "aliases_vi": [
+        "số lượng bán flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_product_units"
       ],
       "coverage": null,
       "formula": "flash_sale_product_units",
+      "formula_text": "Số lượng bán của sản phẩm trong Flash Sale",
       "id": "flash_sale_product_units",
-      "label_vi": "Sản phẩm bán sản phẩm Flash Sale",
+      "label_vi": "Số lượng bán sản phẩm Flash Sale",
       "levels": [
         "shop",
         "product"
@@ -2402,6 +2926,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "SP bán FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2419,12 +2944,16 @@
       "window": "anchor_day"
     },
     "flash_sale_slot_buyers": {
+      "aliases_vi": [
+        "người mua flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_slot_buyers"
       ],
       "coverage": null,
       "formula": "flash_sale_slot_buyers",
+      "formula_text": "Số người mua trong khung giờ Flash Sale",
       "id": "flash_sale_slot_buyers",
       "label_vi": "Người mua khung Flash Sale",
       "levels": [
@@ -2433,6 +2962,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Người mua khung FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2450,12 +2980,17 @@
       "window": "anchor_day"
     },
     "flash_sale_slot_clicks": {
+      "aliases_vi": [
+        "lượt nhấp flash sale",
+        "lượt click flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_slot_clicks"
       ],
       "coverage": null,
       "formula": "flash_sale_slot_clicks",
+      "formula_text": "Số lượt nhấp vào khung giờ Flash Sale",
       "id": "flash_sale_slot_clicks",
       "label_vi": "Lượt click khung Flash Sale",
       "levels": [
@@ -2464,6 +2999,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Lượt nhấp khung FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2481,6 +3017,9 @@
       "window": "anchor_day"
     },
     "flash_sale_slot_ctr": {
+      "aliases_vi": [
+        "tỷ lệ nhấp flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_slot_clicks",
@@ -2492,6 +3031,7 @@
         "flash_sale_slot_clicks",
         "flash_sale_slot_impressions"
       ],
+      "formula_text": "Lượt nhấp khung Flash Sale ÷ lượt xem khung Flash Sale",
       "id": "flash_sale_slot_ctr",
       "label_vi": "CTR khung Flash Sale",
       "levels": [
@@ -2500,6 +3040,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "CTR khung FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2517,12 +3058,17 @@
       "window": "anchor_day"
     },
     "flash_sale_slot_gmv": {
+      "aliases_vi": [
+        "doanh số flash sale",
+        "GMV flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_slot_gmv"
       ],
       "coverage": null,
       "formula": "flash_sale_slot_gmv",
+      "formula_text": "GMV của khung giờ Flash Sale",
       "id": "flash_sale_slot_gmv",
       "label_vi": "GMV khung Flash Sale",
       "levels": [
@@ -2531,6 +3077,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV khung FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2548,6 +3095,9 @@
       "window": "anchor_day"
     },
     "flash_sale_slot_gmv_per_buyer": {
+      "aliases_vi": [
+        "chi tiêu mỗi người mua flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_slot_gmv",
@@ -2559,6 +3109,7 @@
         "flash_sale_slot_gmv",
         "flash_sale_slot_buyers"
       ],
+      "formula_text": "GMV khung Flash Sale ÷ người mua khung Flash Sale",
       "id": "flash_sale_slot_gmv_per_buyer",
       "label_vi": "GMV / người mua khung Flash Sale",
       "levels": [
@@ -2567,6 +3118,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV / người mua FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2584,12 +3136,16 @@
       "window": "anchor_day"
     },
     "flash_sale_slot_impressions": {
+      "aliases_vi": [
+        "lượt xem flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_slot_impressions"
       ],
       "coverage": null,
       "formula": "flash_sale_slot_impressions",
+      "formula_text": "Số lượt xem của khung giờ Flash Sale",
       "id": "flash_sale_slot_impressions",
       "label_vi": "Lượt xem khung Flash Sale",
       "levels": [
@@ -2598,6 +3154,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Lượt xem khung FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2615,12 +3172,16 @@
       "window": "anchor_day"
     },
     "flash_sale_slot_orders": {
+      "aliases_vi": [
+        "số đơn flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_slot_orders"
       ],
       "coverage": null,
       "formula": "flash_sale_slot_orders",
+      "formula_text": "Số đơn trong khung giờ Flash Sale",
       "id": "flash_sale_slot_orders",
       "label_vi": "Đơn hàng khung Flash Sale",
       "levels": [
@@ -2629,6 +3190,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Đơn khung FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2646,12 +3208,16 @@
       "window": "anchor_day"
     },
     "flash_sale_slot_units": {
+      "aliases_vi": [
+        "sản phẩm bán flash sale"
+      ],
       "basis": "platform",
       "components": [
         "flash_sale_slot_units"
       ],
       "coverage": null,
       "formula": "flash_sale_slot_units",
+      "formula_text": "Số sản phẩm bán trong khung giờ Flash Sale",
       "id": "flash_sale_slot_units",
       "label_vi": "Sản phẩm bán khung Flash Sale",
       "levels": [
@@ -2660,6 +3226,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "SP bán khung FS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2677,12 +3244,18 @@
       "window": "anchor_day"
     },
     "gmv": {
+      "aliases_vi": [
+        "doanh số",
+        "doanh thu",
+        "tổng tiền bán"
+      ],
       "basis": "platform",
       "components": [
         "gmv"
       ],
       "coverage": null,
       "formula": "gmv",
+      "formula_text": "Doanh số của shop theo Seller Centre",
       "id": "gmv",
       "label_vi": "GMV",
       "levels": [
@@ -2693,6 +3266,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2720,6 +3294,10 @@
       "window": "anchor_day"
     },
     "gross_profit": {
+      "aliases_vi": [
+        "lợi nhuận gộp",
+        "lãi gộp"
+      ],
       "basis": "juli",
       "components": [
         "net_revenue_known",
@@ -2733,6 +3311,7 @@
         "cogs",
         "packaging"
       ],
+      "formula_text": "Doanh thu thực (đơn đủ chi phí) − giá vốn − đóng gói",
       "id": "gross_profit",
       "label_vi": "Lợi nhuận gộp",
       "levels": [
@@ -2743,6 +3322,7 @@
       "none_rule": "coverage",
       "note": "",
       "rounding": "dong",
+      "short_vi": "LN gộp",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2760,12 +3340,17 @@
       "window": "anchor_day"
     },
     "in_transit_gmv": {
+      "aliases_vi": [
+        "đơn đang giao",
+        "hàng đang giao"
+      ],
       "basis": "juli",
       "components": [
         "in_transit_gmv"
       ],
       "coverage": null,
       "formula": "in_transit_gmv",
+      "formula_text": "GMV của các đơn chưa giao xong",
       "id": "in_transit_gmv",
       "label_vi": "Đơn đang giao",
       "levels": [
@@ -2774,6 +3359,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV đang giao",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2791,12 +3377,16 @@
       "window": "anchor_day"
     },
     "in_transit_orders": {
+      "aliases_vi": [
+        "số đơn đang giao"
+      ],
       "basis": "juli",
       "components": [
         "in_transit_orders"
       ],
       "coverage": null,
       "formula": "in_transit_orders",
+      "formula_text": "Số đơn chưa giao xong",
       "id": "in_transit_orders",
       "label_vi": "Số đơn đang giao",
       "levels": [
@@ -2805,6 +3395,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Đơn đang giao",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2822,6 +3413,10 @@
       "window": "anchor_day"
     },
     "items_per_order": {
+      "aliases_vi": [
+        "số món mỗi đơn",
+        "sản phẩm mỗi đơn"
+      ],
       "basis": "platform",
       "components": [
         "units",
@@ -2833,6 +3428,7 @@
         "units",
         "orders"
       ],
+      "formula_text": "Sản phẩm bán ÷ số đơn",
       "id": "items_per_order",
       "label_vi": "Số món trên đơn",
       "levels": [
@@ -2843,6 +3439,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "x_0_1",
+      "short_vi": "Món / đơn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2852,7 +3449,7 @@
           "dataset": "derived",
           "field": null,
           "note": "computed from its components",
-          "order_basis": "none"
+          "order_basis": "confirmed"
         }
       },
       "summable": false,
@@ -2860,12 +3457,16 @@
       "window": "anchor_day"
     },
     "kol_commission": {
+      "aliases_vi": [
+        "hoa hồng KOL"
+      ],
       "basis": "juli",
       "components": [
         "kol_commission"
       ],
       "coverage": null,
       "formula": "kol_commission",
+      "formula_text": "Hoa hồng trả cho KOL trong kỳ",
       "id": "kol_commission",
       "label_vi": "Hoa hồng KOL",
       "levels": [
@@ -2874,6 +3475,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Hoa hồng KOL",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2891,12 +3493,17 @@
       "window": "anchor_day"
     },
     "kol_gmv": {
+      "aliases_vi": [
+        "doanh số KOL",
+        "GMV của KOL"
+      ],
       "basis": "juli",
       "components": [
         "kol_gmv"
       ],
       "coverage": null,
       "formula": "kol_gmv",
+      "formula_text": "GMV từ các đơn do KOL mang về",
       "id": "kol_gmv",
       "label_vi": "GMV KOL",
       "levels": [
@@ -2905,6 +3512,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV KOL",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2922,12 +3530,17 @@
       "window": "anchor_day"
     },
     "kol_net": {
+      "aliases_vi": [
+        "lợi nhuận KOL",
+        "lãi từ KOL"
+      ],
       "basis": "juli",
       "components": [
         "kol_net"
       ],
       "coverage": null,
       "formula": "kol_net",
+      "formula_text": "Lợi nhuận từ các đơn của KOL sau hoa hồng",
       "id": "kol_net",
       "label_vi": "Lợi nhuận ròng KOL",
       "levels": [
@@ -2936,6 +3549,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "LN KOL",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2953,6 +3567,10 @@
       "window": "anchor_day"
     },
     "kol_share": {
+      "aliases_vi": [
+        "tỷ trọng KOL",
+        "% GMV KOL"
+      ],
       "basis": "juli",
       "components": [
         "kol_gmv",
@@ -2964,6 +3582,7 @@
         "kol_gmv",
         "gmv"
       ],
+      "formula_text": "GMV KOL ÷ GMV",
       "id": "kol_share",
       "label_vi": "Tỷ trọng KOL",
       "levels": [
@@ -2972,6 +3591,7 @@
       "none_rule": "propagate",
       "note": "of the shop GMV (ask 8)",
       "rounding": "pct_0_1",
+      "short_vi": "% KOL",
       "sources": {
         "shopee": {
           "available_on": [
@@ -2989,6 +3609,10 @@
       "window": "anchor_day"
     },
     "kol_status": {
+      "aliases_vi": [
+        "KOL có lời không",
+        "đánh giá KOL"
+      ],
       "basis": "juli",
       "components": [],
       "coverage": null,
@@ -2996,6 +3620,7 @@
         "helper",
         "kol_status"
       ],
+      "formula_text": "Juli xếp KOL theo lợi nhuận ròng và ROI KOL (tốt / cần xem / lỗ)",
       "id": "kol_status",
       "label_vi": "Hiệu quả KOL",
       "levels": [
@@ -3004,6 +3629,7 @@
       "none_rule": "propagate",
       "note": "90 % interval of roi_kol from order-level profits: compute.kol_status",
       "rounding": "none",
+      "short_vi": "Hiệu quả KOL",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3021,6 +3647,11 @@
       "window": "anchor_day"
     },
     "margin": {
+      "aliases_vi": [
+        "biên lợi nhuận",
+        "% lãi",
+        "tỷ suất lợi nhuận"
+      ],
       "basis": "juli",
       "components": [
         "profit",
@@ -3032,6 +3663,7 @@
         "profit",
         "net_revenue_known"
       ],
+      "formula_text": "Lợi nhuận ÷ doanh thu thực (đơn đủ chi phí)",
       "id": "margin",
       "label_vi": "Biên lợi nhuận",
       "levels": [
@@ -3042,6 +3674,7 @@
       "none_rule": "coverage",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Biên LN",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3059,6 +3692,10 @@
       "window": "anchor_day"
     },
     "margin_contribution": {
+      "aliases_vi": [
+        "biên đóng góp",
+        "% lãi trước quảng cáo"
+      ],
       "basis": "juli",
       "components": [
         "contribution",
@@ -3070,6 +3707,7 @@
         "contribution",
         "net_revenue_known"
       ],
+      "formula_text": "Lợi nhuận đóng góp ÷ doanh thu thực (đơn đủ chi phí)",
       "id": "margin_contribution",
       "label_vi": "Biên đóng góp",
       "levels": [
@@ -3080,6 +3718,7 @@
       "none_rule": "coverage",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Biên đóng góp",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3097,6 +3736,10 @@
       "window": "anchor_day"
     },
     "margin_gross": {
+      "aliases_vi": [
+        "biên lợi nhuận gộp",
+        "% lãi gộp"
+      ],
       "basis": "juli",
       "components": [
         "gross_profit",
@@ -3108,6 +3751,7 @@
         "gross_profit",
         "net_revenue_known"
       ],
+      "formula_text": "Lợi nhuận gộp ÷ doanh thu thực (đơn đủ chi phí)",
       "id": "margin_gross",
       "label_vi": "Biên gộp",
       "levels": [
@@ -3118,6 +3762,7 @@
       "none_rule": "coverage",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Biên gộp",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3135,6 +3780,10 @@
       "window": "anchor_day"
     },
     "margin_sale": {
+      "aliases_vi": [
+        "biên ở giá bán",
+        "lãi mỗi sản phẩm ở giá hiện tại"
+      ],
       "basis": "juli",
       "components": [
         "sale_revenue_after_vat",
@@ -3154,6 +3803,7 @@
         ],
         "sale_revenue_after_vat"
       ],
+      "formula_text": "(Giá bán sau VAT − phí sàn − giá vốn − đóng gói) ÷ giá bán sau VAT, cho một sản phẩm",
       "id": "margin_sale",
       "label_vi": "Biên ở giá bán",
       "levels": [
@@ -3163,6 +3813,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Biên ở giá bán",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3180,12 +3831,17 @@
       "window": "anchor_day"
     },
     "net_revenue": {
+      "aliases_vi": [
+        "doanh thu thực",
+        "tiền khách trả sau ưu đãi"
+      ],
       "basis": "juli",
       "components": [
         "net_revenue"
       ],
       "coverage": null,
       "formula": "net_revenue",
+      "formula_text": "Số tiền khách trả sau ưu đãi, trừ VAT theo thiết lập của shop, mọi đơn",
       "id": "net_revenue",
       "label_vi": "Doanh thu thực",
       "levels": [
@@ -3196,6 +3852,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "DT thực",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3223,12 +3880,17 @@
       "window": "anchor_day"
     },
     "orders": {
+      "aliases_vi": [
+        "số đơn",
+        "đơn hàng"
+      ],
       "basis": "platform",
       "components": [
         "orders"
       ],
       "coverage": null,
       "formula": "orders",
+      "formula_text": "Số đơn theo Seller Centre (không tính đơn hoàn tiền)",
       "id": "orders",
       "label_vi": "Đơn hàng",
       "levels": [
@@ -3239,6 +3901,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Đơn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3266,6 +3929,9 @@
       "window": "anchor_day"
     },
     "orders_per_add_to_cart": {
+      "aliases_vi": [
+        "tỷ lệ giỏ thành đơn"
+      ],
       "basis": "platform",
       "components": [
         "orders",
@@ -3277,6 +3943,7 @@
         "orders",
         "add_to_cart"
       ],
+      "formula_text": "Số đơn ÷ lượt thêm vào giỏ",
       "id": "orders_per_add_to_cart",
       "label_vi": "Đơn trên lượt thêm vào giỏ",
       "levels": [
@@ -3287,6 +3954,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Đơn / thêm giỏ",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3296,7 +3964,7 @@
           "dataset": "derived",
           "field": null,
           "note": "computed from its components",
-          "order_basis": "none"
+          "order_basis": "confirmed"
         }
       },
       "summable": false,
@@ -3304,12 +3972,18 @@
       "window": "anchor_day"
     },
     "payout": {
+      "aliases_vi": [
+        "tiền về",
+        "tiền Shopee trả",
+        "thực nhận"
+      ],
       "basis": "platform",
       "components": [
         "payout"
       ],
       "coverage": null,
       "formula": "payout",
+      "formula_text": "Số tiền Shopee chuyển về cho shop, theo báo cáo thu nhập",
       "id": "payout",
       "label_vi": "Thực nhận từ Shopee",
       "levels": [
@@ -3318,6 +3992,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Thực nhận",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3345,12 +4020,17 @@
       "window": "anchor_day"
     },
     "placed_ad_gmv": {
+      "aliases_vi": [
+        "GMV quảng cáo Shopee",
+        "GMV quảng cáo đơn đặt"
+      ],
       "basis": "platform",
       "components": [
         "ads_gmv_platform"
       ],
       "coverage": null,
       "formula": "ads_gmv_platform",
+      "formula_text": "GMV mà báo cáo quảng cáo ghi cho quảng cáo, tính theo đơn đã đặt (Báo cáo DVHT)",
       "id": "placed_ad_gmv",
       "label_vi": "GMV Quảng cáo (đặt hàng)",
       "levels": [
@@ -3361,6 +4041,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV QC (đặt)",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3378,6 +4059,12 @@
       "window": "anchor_day"
     },
     "profit": {
+      "aliases_vi": [
+        "lợi nhuận",
+        "lãi",
+        "lời",
+        "lợi nhuận ròng"
+      ],
       "basis": "juli",
       "components": [
         "contribution",
@@ -3393,6 +4080,7 @@
         "affiliate_commission",
         "other_marketing"
       ],
+      "formula_text": "Lợi nhuận đóng góp − quảng cáo − hoa hồng tiếp thị liên kết − marketing khác, trên đơn đủ chi phí",
       "id": "profit",
       "label_vi": "Lợi nhuận ròng",
       "levels": [
@@ -3403,6 +4091,7 @@
       "none_rule": "coverage",
       "note": "",
       "rounding": "dong",
+      "short_vi": "Lợi nhuận",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3430,6 +4119,10 @@
       "window": "anchor_day"
     },
     "profit_per_order": {
+      "aliases_vi": [
+        "lãi mỗi đơn",
+        "lợi nhuận một đơn"
+      ],
       "basis": "juli",
       "components": [
         "profit",
@@ -3441,6 +4134,7 @@
         "profit",
         "orders"
       ],
+      "formula_text": "Lợi nhuận ÷ số đơn",
       "id": "profit_per_order",
       "label_vi": "Lợi nhuận mỗi đơn",
       "levels": [
@@ -3451,6 +4145,7 @@
       "none_rule": "coverage",
       "note": "order-weighted: Chat passes given profit = Σ per-order profit × đơn, orders = Σ đơn",
       "rounding": "dong",
+      "short_vi": "LN / đơn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3468,6 +4163,10 @@
       "window": "anchor_day"
     },
     "profit_rate_order_value": {
+      "aliases_vi": [
+        "lợi nhuận trên giá trị đơn",
+        "% lãi mỗi đơn"
+      ],
       "basis": "juli",
       "components": [
         "profit_per_order",
@@ -3479,6 +4178,7 @@
         "profit_per_order",
         "aov"
       ],
+      "formula_text": "Lợi nhuận mỗi đơn ÷ AOV",
       "id": "profit_rate_order_value",
       "label_vi": "Tỷ lệ lợi nhuận trên giá trị đơn",
       "levels": [
@@ -3489,6 +4189,7 @@
       "none_rule": "coverage",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "LN / giá trị đơn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3506,12 +4207,16 @@
       "window": "anchor_day"
     },
     "promo_programme_buyers": {
+      "aliases_vi": [
+        "số người mua chương trình"
+      ],
       "basis": "platform",
       "components": [
         "promo_programme_buyers"
       ],
       "coverage": null,
       "formula": "promo_programme_buyers",
+      "formula_text": "Số người mua trong chương trình",
       "id": "promo_programme_buyers",
       "label_vi": "Người mua chương trình",
       "levels": [
@@ -3520,6 +4225,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Người mua CT",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3537,12 +4243,17 @@
       "window": "anchor_day"
     },
     "promo_programme_gmv": {
+      "aliases_vi": [
+        "GMV chương trình của shop",
+        "doanh số chương trình"
+      ],
       "basis": "platform",
       "components": [
         "promo_programme_gmv"
       ],
       "coverage": null,
       "formula": "promo_programme_gmv",
+      "formula_text": "GMV của các đơn thuộc chương trình khuyến mãi của shop",
       "id": "promo_programme_gmv",
       "label_vi": "GMV chương trình",
       "levels": [
@@ -3551,6 +4262,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV CT",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3568,6 +4280,9 @@
       "window": "anchor_day"
     },
     "promo_programme_gmv_per_buyer": {
+      "aliases_vi": [
+        "chi tiêu mỗi người mua chương trình"
+      ],
       "basis": "platform",
       "components": [
         "promo_programme_gmv",
@@ -3579,6 +4294,7 @@
         "promo_programme_gmv",
         "promo_programme_buyers"
       ],
+      "formula_text": "GMV chương trình ÷ người mua chương trình",
       "id": "promo_programme_gmv_per_buyer",
       "label_vi": "GMV / người mua chương trình",
       "levels": [
@@ -3587,6 +4303,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV / người mua CT",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3604,12 +4321,16 @@
       "window": "anchor_day"
     },
     "promo_programme_orders": {
+      "aliases_vi": [
+        "số đơn chương trình"
+      ],
       "basis": "platform",
       "components": [
         "promo_programme_orders"
       ],
       "coverage": null,
       "formula": "promo_programme_orders",
+      "formula_text": "Số đơn thuộc chương trình",
       "id": "promo_programme_orders",
       "label_vi": "Đơn hàng chương trình",
       "levels": [
@@ -3618,6 +4339,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Đơn CT",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3635,12 +4357,16 @@
       "window": "anchor_day"
     },
     "promo_programme_units": {
+      "aliases_vi": [
+        "sản phẩm bán trong chương trình"
+      ],
       "basis": "platform",
       "components": [
         "promo_programme_units"
       ],
       "coverage": null,
       "formula": "promo_programme_units",
+      "formula_text": "Số sản phẩm bán trong chương trình",
       "id": "promo_programme_units",
       "label_vi": "Sản phẩm bán chương trình",
       "levels": [
@@ -3649,6 +4375,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "SP bán CT",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3666,12 +4393,19 @@
       "window": "anchor_day"
     },
     "refund_gmv": {
+      "aliases_vi": [
+        "hoàn tiền",
+        "trả hàng",
+        "đơn hoàn",
+        "GMV hoàn trả"
+      ],
       "basis": "platform",
       "components": [
         "returned_gmv"
       ],
       "coverage": null,
       "formula": "returned_gmv",
+      "formula_text": "GMV của các đơn hoàn tiền hoặc trả hàng trong kỳ",
       "id": "refund_gmv",
       "label_vi": "Đơn hoàn tiền / trả hàng",
       "levels": [
@@ -3680,6 +4414,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV hoàn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3697,12 +4432,17 @@
       "window": "anchor_day"
     },
     "refund_orders": {
+      "aliases_vi": [
+        "số đơn hoàn",
+        "số đơn trả hàng"
+      ],
       "basis": "platform",
       "components": [
         "returned_orders"
       ],
       "coverage": null,
       "formula": "returned_orders",
+      "formula_text": "Số đơn hoàn tiền hoặc trả hàng trong kỳ",
       "id": "refund_orders",
       "label_vi": "Số đơn hoàn tiền / trả hàng",
       "levels": [
@@ -3711,6 +4451,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Đơn hoàn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3728,6 +4469,11 @@
       "window": "anchor_day"
     },
     "refund_share": {
+      "aliases_vi": [
+        "tỷ lệ hoàn tiền",
+        "tỷ lệ trả hàng",
+        "% hoàn"
+      ],
       "basis": "platform",
       "components": [
         "refund_gmv",
@@ -3739,6 +4485,7 @@
         "refund_gmv",
         "gmv"
       ],
+      "formula_text": "GMV hoàn tiền / trả hàng ÷ GMV",
       "id": "refund_share",
       "label_vi": "Tỷ lệ hoàn tiền",
       "levels": [
@@ -3749,6 +4496,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "pct_0_1",
+      "short_vi": "Tỷ lệ hoàn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3766,6 +4514,10 @@
       "window": "anchor_day"
     },
     "restock_units": {
+      "aliases_vi": [
+        "cần nhập bao nhiêu",
+        "số lượng nhập hàng"
+      ],
       "basis": "estimated",
       "components": [
         "units_per_day",
@@ -3794,6 +4546,7 @@
           "stock_units"
         ]
       ],
+      "formula_text": "Bán mỗi ngày × (thời gian chờ hàng + số ngày muốn đủ hàng) − tồn kho hiện có, không âm",
       "id": "restock_units",
       "label_vi": "Cần nhập thêm",
       "levels": [
@@ -3803,6 +4556,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "units_ceil",
+      "short_vi": "Nhập thêm",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3820,6 +4574,10 @@
       "window": "anchor_day"
     },
     "roas": {
+      "aliases_vi": [
+        "ROAS",
+        "doanh thu trên chi phí quảng cáo"
+      ],
       "basis": "platform",
       "components": [
         "ads_gmv_platform",
@@ -3831,6 +4589,7 @@
         "ads_gmv_platform",
         "cost_ads"
       ],
+      "formula_text": "GMV quảng cáo (đơn đặt) ÷ chi phí quảng cáo",
       "id": "roas",
       "label_vi": "ROAS",
       "levels": [
@@ -3841,6 +4600,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "x_0_1",
+      "short_vi": "ROAS",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3858,6 +4618,10 @@
       "window": "anchor_day"
     },
     "roas_break_even": {
+      "aliases_vi": [
+        "ROAS hoà vốn",
+        "ROAS tối thiểu"
+      ],
       "basis": "juli",
       "components": [
         "net_revenue_known",
@@ -3869,6 +4633,7 @@
         "net_revenue_known",
         "contribution"
       ],
+      "formula_text": "Doanh thu thực (đơn đủ chi phí) ÷ lợi nhuận đóng góp: mức ROAS cần đạt để quảng cáo không lỗ",
       "id": "roas_break_even",
       "label_vi": "ROAS hoà vốn",
       "levels": [
@@ -3879,6 +4644,7 @@
       "none_rule": "coverage",
       "note": "",
       "rounding": "x_0_1",
+      "short_vi": "ROAS hoà vốn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3888,7 +4654,7 @@
           "dataset": "derived",
           "field": null,
           "note": "computed from its components",
-          "order_basis": "none"
+          "order_basis": "known_cost"
         }
       },
       "summable": false,
@@ -3896,6 +4662,9 @@
       "window": "anchor_day"
     },
     "roas_direct": {
+      "aliases_vi": [
+        "ROAS trực tiếp"
+      ],
       "basis": "platform",
       "components": [
         "ads_gmv_direct",
@@ -3907,6 +4676,7 @@
         "ads_gmv_direct",
         "cost_ads"
       ],
+      "formula_text": "GMV trực tiếp của quảng cáo ÷ chi phí quảng cáo (đơn đặt)",
       "id": "roas_direct",
       "label_vi": "ROAS trực tiếp",
       "levels": [
@@ -3917,6 +4687,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "x_0_1",
+      "short_vi": "ROAS trực tiếp",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3934,6 +4705,10 @@
       "window": "anchor_day"
     },
     "roi": {
+      "aliases_vi": [
+        "ROI",
+        "lời bao nhiêu lần chi phí"
+      ],
       "basis": "juli",
       "components": [
         "profit",
@@ -3945,6 +4720,7 @@
         "profit",
         "cost_total"
       ],
+      "formula_text": "Lợi nhuận ÷ Tổng chi phí; một số lần, không phải phần trăm",
       "id": "roi",
       "label_vi": "ROI",
       "levels": [
@@ -3955,6 +4731,7 @@
       "none_rule": "coverage",
       "note": "",
       "rounding": "x_0_1",
+      "short_vi": "ROI",
       "sources": {
         "shopee": {
           "available_on": [
@@ -3972,6 +4749,9 @@
       "window": "anchor_day"
     },
     "roi_kol": {
+      "aliases_vi": [
+        "KOL lời bao nhiêu lần"
+      ],
       "basis": "juli",
       "components": [
         "kol_net",
@@ -3992,6 +4772,7 @@
           "samples_cost"
         ]
       ],
+      "formula_text": "(Lợi nhuận ròng KOL − chi phí mẫu) ÷ (hoa hồng KOL + chi phí mẫu)",
       "id": "roi_kol",
       "label_vi": "ROI KOL",
       "levels": [
@@ -4000,6 +4781,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "x_0_1",
+      "short_vi": "ROI KOL",
       "sources": {
         "shopee": {
           "available_on": [
@@ -4017,6 +4799,10 @@
       "window": "anchor_day"
     },
     "runs_out_on": {
+      "aliases_vi": [
+        "ngày hết hàng",
+        "bao giờ hết hàng"
+      ],
       "basis": "estimated",
       "components": [
         "days_left"
@@ -4026,6 +4812,7 @@
         "date_offset",
         "days_left"
       ],
+      "formula_text": "Hôm nay + số ngày còn bán được",
       "id": "runs_out_on",
       "label_vi": "Hết hàng khoảng",
       "levels": [
@@ -4035,6 +4822,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "none",
+      "short_vi": "Hết hàng",
       "sources": {
         "shopee": {
           "available_on": [
@@ -4052,12 +4840,17 @@
       "window": "anchor_day"
     },
     "units": {
+      "aliases_vi": [
+        "số lượng bán",
+        "sản phẩm bán ra"
+      ],
       "basis": "platform",
       "components": [
         "units"
       ],
       "coverage": null,
       "formula": "units",
+      "formula_text": "Tổng số sản phẩm bán trong kỳ",
       "id": "units",
       "label_vi": "Sản phẩm bán",
       "levels": [
@@ -4068,6 +4861,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "SP bán",
       "sources": {
         "shopee": {
           "available_on": [
@@ -4095,6 +4889,10 @@
       "window": "anchor_day"
     },
     "units_per_day": {
+      "aliases_vi": [
+        "bán mỗi ngày",
+        "tốc độ bán"
+      ],
       "basis": "juli",
       "components": [
         "units",
@@ -4106,6 +4904,7 @@
         "units",
         "window_days"
       ],
+      "formula_text": "Sản phẩm bán ÷ số ngày của kỳ",
       "id": "units_per_day",
       "label_vi": "Bán / ngày",
       "levels": [
@@ -4115,6 +4914,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "one_decimal",
+      "short_vi": "Bán / ngày",
       "sources": {
         "shopee": {
           "available_on": [
@@ -4132,12 +4932,16 @@
       "window": "anchor_day"
     },
     "unknown_status_gmv": {
+      "aliases_vi": [
+        "đơn chưa rõ trạng thái"
+      ],
       "basis": "juli",
       "components": [
         "unknown_status_gmv"
       ],
       "coverage": null,
       "formula": "unknown_status_gmv",
+      "formula_text": "GMV của các đơn Juli chưa đọc được trạng thái",
       "id": "unknown_status_gmv",
       "label_vi": "Đơn chưa rõ trạng thái",
       "levels": [
@@ -4146,6 +4950,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV chưa rõ",
       "sources": {
         "shopee": {
           "available_on": [
@@ -4163,12 +4968,18 @@
       "window": "anchor_day"
     },
     "views": {
+      "aliases_vi": [
+        "lượt xem",
+        "lượt hiển thị",
+        "số người thấy"
+      ],
       "basis": "platform",
       "components": [
         "views"
       ],
       "coverage": null,
       "formula": "views",
+      "formula_text": "Số lần khách thấy sản phẩm",
       "id": "views",
       "label_vi": "Lượt xem",
       "levels": [
@@ -4179,6 +4990,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Lượt xem",
       "sources": {
         "shopee": {
           "available_on": [
@@ -4206,12 +5018,17 @@
       "window": "anchor_day"
     },
     "voucher_claims": {
+      "aliases_vi": [
+        "lượt lưu voucher",
+        "lượt nhận voucher"
+      ],
       "basis": "platform",
       "components": [
         "voucher_claims"
       ],
       "coverage": null,
       "formula": "voucher_claims",
+      "formula_text": "Số lượt khách lấy (lưu) voucher",
       "id": "voucher_claims",
       "label_vi": "Lượt lấy voucher",
       "levels": [
@@ -4220,6 +5037,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Lượt lấy",
       "sources": {
         "shopee": {
           "available_on": [
@@ -4237,12 +5055,17 @@
       "window": "anchor_day"
     },
     "voucher_cost": {
+      "aliases_vi": [
+        "tiền voucher",
+        "chi phí mã giảm giá"
+      ],
       "basis": "platform",
       "components": [
         "voucher_cost"
       ],
       "coverage": null,
       "formula": "voucher_cost",
+      "formula_text": "Tổng tiền giảm của voucher do shop chịu",
       "id": "voucher_cost",
       "label_vi": "Chi phí voucher",
       "levels": [
@@ -4251,6 +5074,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "CP voucher",
       "sources": {
         "shopee": {
           "available_on": [
@@ -4268,6 +5092,9 @@
       "window": "anchor_day"
     },
     "voucher_cost_pct": {
+      "aliases_vi": [
+        "% chi phí voucher"
+      ],
       "basis": "juli",
       "components": [
         "voucher_cost",
@@ -4279,6 +5106,7 @@
         "voucher_cost",
         "voucher_gmv"
       ],
+      "formula_text": "Chi phí voucher ÷ GMV các đơn dùng voucher",
       "id": "voucher_cost_pct",
       "label_vi": "Chi phí voucher (% GMV đơn dùng voucher)",
       "levels": [
@@ -4287,6 +5115,7 @@
       "none_rule": "propagate",
       "note": "the caller passes voucher_gmv = the GMV of the orders the cost was measured on",
       "rounding": "pct_0_1",
+      "short_vi": "CP voucher %",
       "sources": {
         "shopee": {
           "available_on": [
@@ -4304,6 +5133,9 @@
       "window": "anchor_day"
     },
     "voucher_cost_per_order": {
+      "aliases_vi": [
+        "tiền voucher mỗi đơn"
+      ],
       "basis": "juli",
       "components": [
         "voucher_cost",
@@ -4315,6 +5147,7 @@
         "voucher_cost",
         "voucher_orders"
       ],
+      "formula_text": "Chi phí voucher ÷ số đơn dùng voucher",
       "id": "voucher_cost_per_order",
       "label_vi": "Chi phí voucher mỗi đơn",
       "levels": [
@@ -4323,6 +5156,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "CP voucher / đơn",
       "sources": {
         "shopee": {
           "available_on": [
@@ -4340,12 +5174,17 @@
       "window": "anchor_day"
     },
     "voucher_gmv": {
+      "aliases_vi": [
+        "doanh số voucher",
+        "GMV đơn dùng voucher"
+      ],
       "basis": "platform",
       "components": [
         "voucher_gmv"
       ],
       "coverage": null,
       "formula": "voucher_gmv",
+      "formula_text": "GMV của các đơn có dùng voucher",
       "id": "voucher_gmv",
       "label_vi": "GMV voucher",
       "levels": [
@@ -4354,6 +5193,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "dong",
+      "short_vi": "GMV voucher",
       "sources": {
         "shopee": {
           "available_on": [
@@ -4371,12 +5211,16 @@
       "window": "anchor_day"
     },
     "voucher_orders": {
+      "aliases_vi": [
+        "số đơn dùng voucher"
+      ],
       "basis": "platform",
       "components": [
         "voucher_orders"
       ],
       "coverage": null,
       "formula": "voucher_orders",
+      "formula_text": "Số đơn có dùng voucher",
       "id": "voucher_orders",
       "label_vi": "Đơn hàng voucher",
       "levels": [
@@ -4385,6 +5229,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "Đơn voucher",
       "sources": {
         "shopee": {
           "available_on": [
@@ -4402,12 +5247,16 @@
       "window": "anchor_day"
     },
     "voucher_units": {
+      "aliases_vi": [
+        "sản phẩm bán bằng voucher"
+      ],
       "basis": "platform",
       "components": [
         "voucher_units"
       ],
       "coverage": null,
       "formula": "voucher_units",
+      "formula_text": "Số sản phẩm bán trong các đơn dùng voucher",
       "id": "voucher_units",
       "label_vi": "Sản phẩm bán voucher",
       "levels": [
@@ -4416,6 +5265,7 @@
       "none_rule": "propagate",
       "note": "",
       "rounding": "whole",
+      "short_vi": "SP bán voucher",
       "sources": {
         "shopee": {
           "available_on": [

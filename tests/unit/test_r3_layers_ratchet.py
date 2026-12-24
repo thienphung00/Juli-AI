@@ -1,9 +1,10 @@
-"""R3 layers ratchet (R3-guards-meta): upward imports may only shrink.
+"""R3 layers ratchet (R3-guards-meta, D603): upward imports may only shrink.
 
 An upward import is a file at a lower level (L0 core .. L4 product) importing a file at a higher
-one; ``scripts/arch/extract.py`` lists them as ``checks.upward_imports`` (ETL-V3). The counter
-behind D469's 278 could not be found, so the baseline is this counter's count on the deploy tip
-2de870514 (2026-12-20): 416 imports across 31 module pairs (gap GAP-upward-imports-grew).
+one; ``scripts/arch/extract.py`` lists them as ``checks.upward_imports`` (ETL-V3). D603 (owner,
+2026-12-23) makes that counter the baseline, counted by the same tool that enforces it: 412
+imports across 31 module pairs on the deploy tip. The earlier hand count could not be
+reproduced and is retired (closes GAP-upward-imports-grew).
 A new upward import fails here; when a fix removes some, lower the baseline in the same change.
 """
 
@@ -16,7 +17,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-BASELINE_IMPORTS = 416
+BASELINE_IMPORTS = 412
 BASELINE_PAIRS = 31
 
 pytestmark = pytest.mark.timeout(300)

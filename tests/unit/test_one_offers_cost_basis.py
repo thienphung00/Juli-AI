@@ -60,7 +60,8 @@ def _check(k: dict[str, Any]) -> None:
     ads, aff, offers = (D(str(k[x])) for x in ("cost_ads", "cost_affiliate", "cost_offers"))
     assert D(str(k["cost_marketing"])) == ads + aff + offers
     parts = sum(D(str(k[x])) for x in ("cost_cogs", "cost_packaging", "cost_fees", "cost_shipping"))
-    assert D(str(k["cost_total"])) == parts + ads + aff + offers  # other_marketing is 0 here
+    # other_marketing is 0 here; ETL-G1 gap 1: Ưu đãi is out of Tổng chi phí (in DT thực already)
+    assert D(str(k["cost_total"])) == parts + ads + aff
 
 
 def test_shop_parts_add_up_to_the_total() -> None:

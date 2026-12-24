@@ -43,9 +43,11 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
+from juli_backend.services.metrics.compute import ratio_float, required_ratio
 from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shopee_analytics import funnel
 from juli_backend.services.shopee_analytics.shared import shop_profit_of
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 from juli_backend.services.shopee_recommendations import (
@@ -292,7 +294,9 @@ class CardResult:
             "profit_30d": f(b.profit),
             "views_30d": f(b.views),
             "clicks_30d": f(b.clicks),
-            "aov": float(b.gmv / b.orders) if b.orders > 0 else None,
+            "aov": float(required_ratio("aov", "b.orders > 0", gmv=b.gmv, orders=b.orders))
+            if b.orders > 0
+            else None,
         }
 
 
@@ -1130,14 +1134,14 @@ def after_funnel(
         and p50["dclicks"] is not None
     ):
         views, clicks = tv + p50["dviews"], tc + p50["dclicks"]
-        ctr = clicks / views if views > 0 else None
-        ctor = orders / clicks if clicks > 0 else None
+        ctr = ratio_float("ctr", clicks=clicks, views=views) if views > 0 else None
+        ctor = ratio_float("ctor", orders=orders, clicks=clicks) if clicks > 0 else None
     profit = today.get("profit_30d")
     d_profit = p50["dprofit"]
     return {
         "gmv_30d": gmv,
         "orders_30d": orders,
-        "aov": gmv / orders if orders else None,
+        "aov": ratio_float("aov", gmv=gmv, orders=orders) if orders else None,
         "views_30d": views,
         "clicks_30d": clicks,
         "ctr": ctr,
@@ -1385,7 +1389,7 @@ def _cost_block(env: RecoEnv, j: Joint, base: Mapping[str, Any] | None = None) -
 
 
 def _today(env: RecoEnv, base: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """ "Hôm nay": the plan's frozen base when it has one, else ShopMetrics of the env. The shop
+    """ "Hôm nay": the plan's frozen base when it has one, else WindowTotals of the env. The shop
     profit and margin are the one known-cost figure (P100 B.5, ``shared.shop_profit_of``): the
     same number Tổng quan and Sản phẩm show."""
     if base is not None:
@@ -1406,7 +1410,7 @@ def _today(env: RecoEnv, base: Mapping[str, Any] | None = None) -> dict[str, Any
             "profit_30d": profit,
             "shop_profit": base.get("shop_profit"),
         }
-    m = env.metrics
+    m = env.view.window_totals
     fig = shop_profit_of(env.view).json()
     gmv, orders = float(env.shop_gmv_30d), env.shop_orders_30d
     now = current.current_30d(env)  # F1: the same hiện tại as the builder's and the cards'
@@ -1418,12 +1422,12 @@ def _today(env: RecoEnv, base: Mapping[str, Any] | None = None) -> dict[str, Any
         "coverage": coverage,
         "gmv_30d": gmv,
         "orders_30d": orders,
-        "aov": gmv / orders if orders else None,
+        "aov": ratio_float("aov", gmv=gmv, orders=orders) if orders else None,
         "margin_pct": fig["margin_pct"],
         "views_30d": None if views is None else float(views),
         "clicks_30d": None if clicks is None else float(clicks),
-        "ctr": float(clicks / views) if views and clicks is not None else None,
-        "ctor": float(orders) / float(clicks) if clicks else None,
+        "ctr": _float_or_none(rr.ctr(clicks, views)) if views else None,
+        "ctor": ratio_float("ctor", orders=float(orders), clicks=float(clicks)) if clicks else None,
         "profit_30d": fig["profit"],
         "shop_profit": fig,
     }
@@ -1438,9 +1442,13 @@ def _after(today: Mapping[str, Any], deltas: Mapping[str, float | None]) -> dict
     return {
         "gmv_30d": gmv,
         "orders_30d": orders,
-        "aov": gmv / orders if orders and gmv is not None else None,
+        "aov": ratio_float("aov", gmv=gmv, orders=orders) if orders else None,
         "margin_pct": add(today["margin_pct"], deltas["bien"]),
     }
+
+
+def _float_or_none(x: Decimal | None) -> float | None:
+    return None if x is None else float(x)
 
 
 def result_deltas(env: RecoEnv, total: Mapping[str, Mapping[str, float | None]]) -> dict[str, Any]:
@@ -1453,7 +1461,10 @@ def result_deltas(env: RecoEnv, total: Mapping[str, Mapping[str, float | None]])
     d_offer = p50.get("drevoffer") or 0.0
     d_aov: float | None = None
     if d_gmv is not None and d_orders is not None and orders > 0 and orders + d_orders > 0:
-        d_aov = (gmv + d_gmv) / (orders + d_orders) - gmv / orders
+        why = "the branch runs only when the đơn before and after are both > 0"
+        d_aov = float(
+            required_ratio("aov", why, gmv=gmv + d_gmv, orders=orders + d_orders)
+        ) - float(required_ratio("aov", why, gmv=gmv, orders=orders))
     d_bien: float | None = None
     sp = env.view.profit
     m0, base_paid = sp.margin_rate, float(sp.buyer_paid_covered)
@@ -1640,7 +1651,7 @@ def _after_of(
         "profit_30d": add(before["profit_30d"], p50.get("dprofit")),
         "views_30d": add(before["views_30d"], p50.get("dviews")),
         "clicks_30d": add(before["clicks_30d"], p50.get("dclicks")),
-        "aov": None if not orders or gmv is None else gmv / orders,
+        "aov": None if not orders else ratio_float("aov", gmv=gmv, orders=orders),
     }
 
 

@@ -9,6 +9,7 @@ has not given is ``None`` and listed in ``missing_fields``.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -44,11 +45,14 @@ from juli_backend.services.shopee_profit.floor import FloorInputs, compute_floor
 from juli_backend.services.shopee_profit.ladder import affiliate_cost
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div
 from juli_backend.services.shopee_profit.order_profit import (
+    LineCosts,
     OrderLine,
     ProfitBreakdown,
     SkuCost,
     counts_in_product_sales,
     profit_lines,
+    sku_cost,
+    sku_cost_is_real,
 )
 from juli_backend.services.shopee_profit.pack import SOURCE_UNKNOWN
 
@@ -116,6 +120,17 @@ def _dec(value: Any) -> Decimal | None:
     return d if d > 0 else None
 
 
+def page_sku_cost(
+    view: PeriodView, sku: str, lines: Sequence[OrderLine]
+) -> tuple[SkuCost | None, bool]:
+    """The giá vốn of a SKU on this page and whether it is real: the recommender's rule
+    (``order_profit.sku_cost``, owner Q212): the per-line cost of the SKU's newest priced sold
+    line (a pack-unknown variation keeps its own assumed cost), else the key's cost. ``lines``:
+    the SKU's lines the floor stands on (not excluded), as ``RecoEnv.floors`` passes them."""
+    costs = LineCosts(view.costs.by_key, view.costs.unknown_cost, view.costs.real_cogs)
+    return sku_cost(sku, lines, costs), sku_cost_is_real(sku, lines, costs)
+
+
 def price_margin(
     view: PeriodView,
     product_id: str,
@@ -127,8 +142,13 @@ def price_margin(
     """ADR-122 d.12 "Biên ở giá bán": ONE order of this cost key at ``selling`` through the shop's
     fee schedule, giá vốn and đóng gói only (the builder's ``variations.unit_margin``). Only a
     real giá vốn counts; ``(None, reason)`` otherwise."""
-    cost = view.costs.by_key.get(sku)
-    if cost is None or cost.cogs is None or not view.costs.cogs_is_real(sku):
+    sold = [
+        ln
+        for ln, pb in view.pairs
+        if ln.product_id == product_id and ln.sku == sku and pb.excluded_reason is None
+    ]
+    cost, real = page_sku_cost(view, sku, sold)
+    if cost is None or cost.cogs is None or not real:
         return None, "cost_missing"
     if selling is None:
         return None, "price_missing"
@@ -215,8 +235,7 @@ def sku_waterfall(
         units = sum(ln.qty for ln, _ in carrying if counts_in_product_sales(ln))
         orders = len({ln.order_id for ln, _ in carrying if counts_in_product_sales(ln)})
         list_price = view.costs.list_price.get(sku)
-        cost = view.costs.by_key.get(sku)
-        real = view.costs.cogs_is_real(sku)
+        cost, real = page_sku_cost(view, sku, [ln for ln, _ in carrying])
         if not assumed_costs and not real:
             cost = None
         fee = view.fees.rate(product_id)
@@ -390,7 +409,7 @@ def _row(view: PeriodView, product_id: str, platform: str) -> dict[str, Any]:
     row = product_row(view, product_id, platform)
     if not view.stored_days_only:
         return row
-    split = view.metrics.split(product_id)
+    split = view.window_totals.split(product_id)
     return {
         **row,
         **dict.fromkeys(_NOT_STORED),
@@ -453,14 +472,14 @@ def kpi_block(
         "orders": {"value": orders, "previous": prev["orders"]},
         "views": views,
         "clicks": clicks,
-        "ctr": ratio(safe_div(Decimal(clicks), Decimal(views))) if views and clicks else None,
-        "ctor": ratio(safe_div(Decimal(orders or 0), Decimal(clicks))) if clicks else None,
+        "ctr": ratio(rr.ctr(clicks, views)) if views and clicks else None,
+        "ctor": ratio(rr.ctor(orders or 0, clicks)) if clicks else None,
         "ctor_note": CTOR_NOTE,
         "funnel": product_funnel_json(now, product_id),
-        "aov": num(safe_div(Decimal(str(gmv)), Decimal(orders))) if gmv and orders else None,
+        "aov": num(rr.aov(gmv, orders)) if gmv and orders else None,
         "profit": row["profit"],
         "five_numbers": _unknown_five(five) if partial else five,
-        "coverage": now.metrics.coverage(),
+        "coverage": now.window_totals.coverage(),
         "basis": {
             "gmv": row["gmv_basis"],
             "flows": now.data.product_flows.flows_basis.json(),

@@ -64,8 +64,9 @@ no clock; `Decimal` VND; frozen dataclasses.
 - Margin = profit / buyer_paid everywhere. Cost coverage < 100 % (contract 9) -> margin =
   (covered contribution - (covered products' ad spend + unattributed x covered share) - other
   x covered share) / covered buyer_paid, flagged, never extrapolated; shop `profit` in dong is
-  `None` unless coverage is 100 % (components `profit_on_covered`, `covered_ad_charge`,
-  `covered_margin_profit` stay).
+  `None` unless coverage is 100 % (components `covered_ad_charge`, `covered_margin_profit`
+  stay); below 100 % the one shop figure is `known_cost_profit` (whole known orders; ETL-G1
+  gap 2 removed the per-line `profit_on_covered`).
 - Product profit = sum(contribution) - ads-report spend by product; shop profit = sum(contribution)
   - total spend of all campaigns - other marketing costs. The line-level ad split is display only.
 - Flows come from aggregates, not order lines; they add up to shop GMV via the residual row.

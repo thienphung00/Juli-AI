@@ -100,9 +100,10 @@ def _ladder(cogs: str = "300", ads: str | None = "200") -> Ladder:
 
 def test_roi_is_net_profit_over_the_total_cost_incl_goods_and_unknown_without_a_cost():
     """Decision #44 (P8): ROI = Lợi nhuận ròng ÷ Tổng chi phí (giá vốn + đóng gói + phí + vận
-    chuyển + QC + AFF + Ưu đãi + khác); Chi phí marketing (QC + AFF + Ưu đãi) is its own line."""
+    chuyển + QC + AFF + khác; ETL-G1 gap 1: no Ưu đãi, already out of doanh thu thực); Chi phí
+    marketing (QC + AFF + Ưu đãi) is its own line."""
     k = kpis_of(D(1), D(1), D(350), D(200), D(50), D(50), _ladder())
-    assert k["cost_total"] == 700 and k["roi"] == 0.5
+    assert k["cost_total"] == 650 and k["roi"] == round(350 / 650, 4)
     assert k["cost_marketing"] == 300
     assert k["gross_profit"] == 700 and k["contribution"] == 600
     assert (k["margin_gross_pct"], k["margin_contribution_pct"]) == (70.0, 60.0)
@@ -217,9 +218,9 @@ async def test_the_seller_route_answers_both_levels_and_the_picker(session):
     assert [r["key"] for r in body["rows"]][:2] == ["organic", "organic_card"]
     assert set(body["kpis"]) == {
         "gmv", "orders", "profit", "cost_total", "cost_marketing", "cost_ads", "cost_affiliate",
-        "cost_offers", "cost_cogs", "cost_packaging", "cost_fees", "cost_shipping", "cost_other",
-        "gross_profit", "contribution", "margin_gross_pct", "margin_contribution_pct",
-        "margin_pct", "roi",
+        "cost_offers", "cost_offers_label", "cost_cogs", "cost_packaging", "cost_fees",
+        "cost_shipping", "cost_other", "gross_profit", "contribution", "margin_gross_pct",
+        "margin_contribution_pct", "margin_pct", "roi",
     }  # fmt: skip
     k = body["kpis"]
     if k["roi"] is not None:  # ROI = Lợi nhuận ròng ÷ Tổng chi phí (decision #44)

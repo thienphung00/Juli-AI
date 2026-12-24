@@ -243,7 +243,7 @@ async def test_a_product_name_containing_shopee_survives_unchanged(session):
 #: the profit / margin / contribution / ROI / ad-cost family the sweep looks for (W3-Q5)
 SWEEP_FIELDS = frozenset(
     {
-        "profit", "profit_vnd", "profit_on_covered_vnd", "profit_before", "profit_after",
+        "profit", "profit_vnd", "profit_before", "profit_after",
         "profit_per_order", "profit_after_samples", "profit_after_cost", "net_profit",
         "product_profit", "contribution", "contribution_before_ads", "margin", "margin_pct",
         "price_margin_pct", "final_margin_pct", "known_cost_gmv_share_pct", "break_even_roas",
