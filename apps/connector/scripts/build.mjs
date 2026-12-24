@@ -21,6 +21,8 @@ const entries = {
   popup: "src/platforms/shopee/popup/popup.ts",
   markethook: "src/platforms/shopee/page/market-hook.ts",
   marketcontent: "src/platforms/shopee/content/market-content.ts",
+  samarkethook: "src/platforms/shopee/page/sa-market-hook.ts",
+  samarketcontent: "src/platforms/shopee/content/sa-market-content.ts",
   tiktokcontent: "src/platforms/tiktok/content/content.ts",
 };
 

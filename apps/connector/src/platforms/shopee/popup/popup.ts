@@ -2,7 +2,7 @@
 // each Seller Centre page and where each page stands (0.3.17). Labels follow the seller's
 // on-screen vocabulary (D31.8); the wording lives in guide.ts / labels.ts (unit-tested).
 
-import { READER_IDS, readerActive } from "../config";
+import { READER_IDS, readerActive, SA_ORIGIN_PATTERN } from "../config";
 import type { Backfill, ReaderSchedule } from "../background/state";
 import { adsHistoryLine, DATASET_LABELS, type Guidance, pageRows, problemLines, runLine, stockLine, syncGuidance, tickLine } from "./guide";
 import { backfillLabel, CONSENT_REQUIRED_MESSAGE, upgradeRequiredLine } from "./labels";
@@ -89,12 +89,23 @@ async function renderHosts(): Promise<void> {
   wireHostButton(el<HTMLButtonElement>("hosts-allow"), missing, () => void render().catch(() => undefined));
 }
 
+/**
+ * ETL-I4 (Q234, ADR-126): the ShopeeAnalytics market reader stays off until the seller grants its
+ * optional host once, from this button (the request is the click's first statement). Paired only.
+ */
+async function renderSaHost(paired: boolean): Promise<void> {
+  const saMissing = paired ? await ungrantedHosts([SA_ORIGIN_PATTERN]) : [];
+  el("sa-hosts").hidden = saMissing.length === 0;
+  wireHostButton(el<HTMLButtonElement>("sa-allow"), saMissing, () => void render().catch(() => undefined));
+}
+
 async function render(): Promise<void> {
   await renderHosts();
   const state = await send<PopupState>({ type: "state" });
   const paired = !!state.token;
   el("pair-form").hidden = paired;
   el("paired").hidden = !paired;
+  await renderSaHost(paired);
   if (!paired) return;
   el("token-expiry").textContent = fmt(state.token?.expires_at ?? null);
 

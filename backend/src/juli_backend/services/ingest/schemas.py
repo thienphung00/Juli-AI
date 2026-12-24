@@ -1824,6 +1824,16 @@ class ShopeeMarketSearchRow(PeriodRowBase):
     sold_lifetime: Count | None = None
     sold_text: Annotated[str, StringConstraints(max_length=120)] | None = None
     image_id: Annotated[str, StringConstraints(max_length=100)] | None = None
+    #: ETL-I2 (Connector 0.3.48, owner Q242): ``official`` for the Mall label (``OFFICIAL_SHOP``),
+    #: ``other`` for any other label or none; absent when the card had no ``seller_flag`` field.
+    #: Shopee has no distributor label, so there is no third value in W4.
+    shop_type: Literal["official", "other"] | None = None
+    #: The raw label name the type came from (``OFFICIAL_SHOP`` / ``PREFERRED_PLUS`` / ...).
+    seller_flag: Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9_]{0,31}$")] | None = None
+    #: The card's brand (``global_brand.display_name``); absent when the card states none.
+    brand: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+    #: The card's category path (``global_cat.catid``), root first, digit strings (Q243).
+    category_path: Annotated[list[ItemId], Field(min_length=1, max_length=8)] | None = None
 
     @model_validator(mode="after")
     def _range_ordered(self) -> ShopeeMarketSearchRow:
@@ -1833,7 +1843,103 @@ class ShopeeMarketSearchRow(PeriodRowBase):
             and self.price_min > self.price_max
         ):
             raise ValueError("price_min is above price_max")
+        if self.seller_flag is not None:
+            expected = "official" if self.seller_flag == "OFFICIAL_SHOP" else "other"
+            if self.shop_type != expected:
+                raise ValueError("shop_type does not match seller_flag")
         return self
 
     def key(self) -> tuple[Any, ...]:
         return (self.keyword, self.sort, self.page, self.pos)
+
+
+# -- shopeeanalytics_market (ETL-I4 phase 2, D601; ADR-126 "The post contract") -------------------
+#: The Connector's ShopeeAnalytics market read: ONE post per keyword, its own body (not
+#: :class:`IngestBody`), mirroring the Connector's ``SaMarketPost`` (its Shopee SA market
+#: reader). camelCase on the wire; an unlisted field
+#: inside ``data`` is dropped here (the privacy cut), an unknown top-level field is refused.
+
+SA_MARKET_DATASET = "shopeeanalytics_market"
+#: Page 1 of the market tool (Q236).
+SA_MARKET_MAX_ROWS = 20
+SA_MARKET_MAX_TOP_SHOPS = 10
+
+_SaId = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,32}$")]
+_SaNumber = int | float
+_SaScalar = int | float | str | bool | None
+_SaText20 = Annotated[str, StringConstraints(max_length=20)]
+_SaText120 = Annotated[str, StringConstraints(max_length=120)]
+_SaText200 = Annotated[str, StringConstraints(max_length=200)]
+_SaText300 = Annotated[str, StringConstraints(max_length=300)]
+_SaText500 = Annotated[str, StringConstraints(max_length=500)]
+
+
+class SaMarketRow(BaseModel):
+    """One ``sanPham`` row. A missing value is ``None``, never 0; unknown fields are dropped."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
+
+    item_id: _SaId | None = Field(default=None, alias="itemId")
+    shop_id: _SaId | None = Field(default=None, alias="shopId")
+    shop_name: _SaText200 | None = Field(default=None, alias="shopName")
+    product_name: _SaText500 | None = Field(default=None, alias="productName")
+    product_link: _SaText300 | None = Field(default=None, alias="productLink")
+    cat_id: _SaId | None = Field(default=None, alias="catId")
+    cat_l1: _SaText120 | int | float | None = Field(default=None, alias="catL1")
+    image_url: _SaText300 | None = Field(default=None, alias="imageUrl")
+    price: _SaNumber | None = None
+    price_min: _SaNumber | None = Field(default=None, alias="priceMin")
+    price_max: _SaNumber | None = Field(default=None, alias="priceMax")
+    price_cv: _SaNumber | None = Field(default=None, alias="priceCv")
+    sold_30d: _SaNumber | None = Field(default=None, alias="sold30d")
+    sold_7d: _SaNumber | None = Field(default=None, alias="sold7d")
+    historical_sold: _SaNumber | None = Field(default=None, alias="historicalSold")
+    revenue_30d: _SaNumber | None = Field(default=None, alias="revenue30d")
+    revenue_all: _SaNumber | None = Field(default=None, alias="revenueAll")
+    sales: _SaNumber | None = None
+    sales_window: _SaText20 | None = Field(default=None, alias="salesWindow")
+    rating: _SaNumber | None = None
+    commission_rate: _SaNumber | None = Field(default=None, alias="commissionRate")
+    days_tracked: _SaNumber | None = Field(default=None, alias="daysTracked")
+    growth: _SaNumber | None = None
+
+
+class SaMarketData(BaseModel):
+    """The trimmed page answer. The page-level blocks are checked for shape; only ``sanPham``
+    becomes stored rows (``market_upload_raw.rows`` holds listing rows)."""
+
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
+
+    san_pham: list[SaMarketRow] = Field(
+        alias="sanPham", min_length=1, max_length=SA_MARKET_MAX_ROWS
+    )
+    toan_canh: dict[str, _SaScalar] | None = Field(default=None, alias="toanCanh")
+    top_shop: list[dict[str, _SaScalar]] = Field(
+        default_factory=list, alias="topShop", max_length=SA_MARKET_MAX_TOP_SHOPS
+    )
+    tu_khoa: dict[str, _SaScalar] | None = Field(default=None, alias="tuKhoa")
+    phan_trang: dict[str, _SaScalar] | None = Field(default=None, alias="phanTrang")
+
+
+class SaMarketPost(BaseModel):
+    """``POST /v1/ingest/shopee/shopeeanalytics_market``: one keyword's page-1 read.
+
+    ``data`` is present exactly when ``outcome`` is ``ok``: a wall, a changed answer or an error
+    carries no data, so it can never be stored as zero demand."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    dataset: Literal["shopeeanalytics_market"]
+    keyword: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    collected_at: date
+    captured_at: AwareDatetime
+    source_version: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._+\-]{1,64}$")]
+    outcome: Literal["ok", "blocked", "drift", "error"]
+    reason: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.\[\]\-]{1,48}$")] | None = None
+    data: SaMarketData | None = None
+
+    @model_validator(mode="after")
+    def _data_only_when_ok(self) -> SaMarketPost:
+        if (self.outcome == "ok") != (self.data is not None):
+            raise ValueError("data is required for an ok outcome and must be null otherwise")
+        return self
