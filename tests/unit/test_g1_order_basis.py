@@ -27,8 +27,9 @@ CONFIRMED = {
     "items_per_order",
     "roas_break_even",
     "ctor_ads",
+    "cpa",  # ads_orders: the traffic overlay's confirmed đơn (components.py)
 }
-PLACED = {"roas", "roas_direct", "placed_ad_gmv", "cpa"}
+PLACED = {"roas", "roas_direct", "placed_ad_gmv"}
 NO_ORDERS = {"ctr", "add_to_cart_rate", "views", "clicks"}
 
 

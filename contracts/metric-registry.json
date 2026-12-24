@@ -2443,7 +2443,7 @@
           "dataset": "derived",
           "field": null,
           "note": "computed from its components",
-          "order_basis": "placed"
+          "order_basis": "confirmed"
         }
       },
       "summable": false,

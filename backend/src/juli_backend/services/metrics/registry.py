@@ -1382,7 +1382,8 @@ def _build() -> dict[str, MetricDef]:
         D,
         div("cost_ads", ("clamp0", "ads_orders")),
         summable=False,
-        shopee=_derived(OrderBasis.placed),
+        # ads_orders is the traffic overlay's confirmed đơn (components.py): the basis it counts
+        shopee=_derived(_SC),
         note="ads_orders = the campaign's own-product orders; none (≤ 0) is None, not a ratio",
     )
     b.add(
