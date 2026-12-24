@@ -532,13 +532,13 @@ def test_there_is_one_market_upload_route():
 # =========================================================================== migration 161
 
 
-def test_161_fits_alembic_chains_on_160_and_the_deferred_tail_follows_it():
+def test_161_fits_alembic_chains_on_164_and_the_deferred_tail_follows_it():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
     mig = _module(MIGRATION, "m161")
     assert mig.revision == "161_etl_i1_market_raw" and len(mig.revision) <= 32
-    assert mig.down_revision == "160_revoke_campaigns_update"
+    assert mig.down_revision == "164_sapi_cmd_platform_not_null"  # D613
     script = ScriptDirectory.from_config(Config(str(REPO / "alembic.ini")))
     assert len(script.get_heads()) == 1
     assert mig.revision in {r.revision for r in script.walk_revisions()}

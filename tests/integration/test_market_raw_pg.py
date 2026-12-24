@@ -48,7 +48,7 @@ from tests.support.postgres import (
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 pytestmark = [pytest.mark.asyncio, requires_postgres]
-BEFORE_161 = "160_revoke_campaigns_update"
+BEFORE_161 = "164_sapi_cmd_platform_not_null"  # D613: 160 -> 164 -> 161
 
 
 def _cfg() -> Config:

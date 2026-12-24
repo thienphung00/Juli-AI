@@ -14702,14 +14702,6 @@
    "core"
   ],
   [
-   "backend/src/juli_backend/database/migrations/deferred/101_write_mode_backfill.py",
-   "core"
-  ],
-  [
-   "backend/src/juli_backend/database/migrations/deferred/101_write_mode_backfill.py",
-   "core"
-  ],
-  [
    "backend/src/juli_backend/database/migrations/deferred/102_shop_members_backfill.py",
    "core"
   ],
@@ -25019,7 +25011,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 722,
+   "files": 720,
    "layer": "contract",
    "level": "X",
    "module": "core",
