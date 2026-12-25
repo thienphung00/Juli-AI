@@ -887,7 +887,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "163_etl_i2_pins_update"
+   "162_b18_metric_windows"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1327,6 +1327,8 @@
    "ads_keyword_settings",
    "analytics_kpi_envelopes",
    "llm_call_log",
+   "metric_baselines",
+   "metric_windows",
    "pooled_contributor_sets",
    "shop_health_daily",
    "shop_proposal_code_counters",
@@ -4681,12 +4683,12 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 153,
+  "migrations": 154,
   "modules": 19,
   "pages": 52,
   "routes": 372,
   "services": 75,
-  "tables": 161,
+  "tables": 163,
   "tasks": 64
  },
  "file_modules": [
@@ -15407,6 +15409,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/162_b18_metric_windows.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/migrations/versions/163_etl_i2_pins_update.py",
    "core"
   ],
@@ -16091,6 +16097,10 @@
    "jobs"
   ],
   [
+   "backend/src/juli_backend/jobs/metric_windows.py",
+   "jobs"
+  ],
+  [
    "backend/src/juli_backend/jobs/reviewer_mark.py",
    "jobs"
   ],
@@ -16205,6 +16215,10 @@
   [
    "backend/src/juli_backend/models/market.pyi",
    "market"
+  ],
+  [
+   "backend/src/juli_backend/models/metric_windows.py",
+   "metrics"
   ],
   [
    "backend/src/juli_backend/models/models.py",
@@ -16381,6 +16395,10 @@
   [
    "backend/src/juli_backend/repositories/ingestion_state.py",
    "data"
+  ],
+  [
+   "backend/src/juli_backend/repositories/metric_windows.py",
+   "metrics"
   ],
   [
    "backend/src/juli_backend/repositories/production_write.py",
@@ -17112,6 +17130,10 @@
   ],
   [
    "backend/src/juli_backend/services/bottleneck_engine/__init__.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_engine/adapters.py",
    "cards"
   ],
   [
@@ -24947,6 +24969,10 @@
    "shopee"
   ],
   [
+   "scripts/rebuild_metric_windows.py",
+   "data"
+  ],
+  [
    "scripts/recompute_card_results.py",
    "data"
   ],
@@ -25116,7 +25142,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "163_etl_i2_pins_update",
+  "alembic_head": "162_b18_metric_windows",
   "levels": [
    "X",
    "L0",
@@ -25138,15 +25164,15 @@
   ]
  },
  "migrations": {
-  "count": 153,
+  "count": 154,
   "heads": [
-   "163_etl_i2_pins_update"
+   "162_b18_metric_windows"
   ]
  },
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 341,
+   "files": 342,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -25176,7 +25202,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 720,
+   "files": 721,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -25196,7 +25222,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 140,
+   "files": 141,
    "layer": "contract",
    "level": "L2",
    "module": "data",
@@ -25256,7 +25282,7 @@
   },
   {
    "description": "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)",
-   "files": 44,
+   "files": 45,
    "layer": "feature",
    "level": "L6",
    "module": "jobs",
@@ -25286,7 +25312,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 87,
+   "files": 89,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -30697,6 +30723,8 @@
      "llm_call_log",
      "market_keyword_metrics",
      "market_upload_raw",
+     "metric_baselines",
+     "metric_windows",
      "ops.analytics_backfill_partitions",
      "ops_audit_log",
      "ops_shop_daily_summary",
@@ -50435,7 +50463,7 @@
   [
    "bottleneck_engine",
    "metrics",
-   1
+   2
   ],
   [
    "businesses",
@@ -51946,15 +51974,15 @@
    "touched_by": []
   },
   {
-   "files": 10,
+   "files": 11,
    "imports": {
-    "metrics": 1
+    "metrics": 2
    },
    "module": "cards",
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 10
+    "total": 11
    },
    "service": "bottleneck_engine",
    "tables": [],
@@ -56702,6 +56730,78 @@
    ],
    "writer_files": [
     "backend/src/juli_backend/features/market/services/raw_intake.py"
+   ]
+  },
+  "metric_baselines": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/metric_windows.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.replace_baselines",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/metric_windows.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.replace_baselines",
+     "module": "metrics",
+     "op": "insert",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/metric_windows.py"
+     ]
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ]
+  },
+  "metric_windows": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/metric_windows.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.replace_windows",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/metric_windows.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.replace_windows",
+     "module": "metrics",
+     "op": "insert",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/metric_windows.py"
+     ]
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
    ]
   },
   "ops.analytics_backfill_partitions": {
@@ -64435,6 +64535,32 @@
    "touched_by": []
   },
   {
+   "file": "backend/src/juli_backend/models/metric_windows.py",
+   "model": "MetricBaseline",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 3
+   },
+   "schema": "public",
+   "table": "metric_baselines",
+   "touched_by": []
+  },
+  {
+   "file": "backend/src/juli_backend/models/metric_windows.py",
+   "model": "MetricWindow",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 3
+   },
+   "schema": "public",
+   "table": "metric_windows",
+   "touched_by": []
+  },
+  {
    "file": "backend/src/juli_backend/models/ops.py",
    "model": "OpsAuditLog",
    "module": "core",
@@ -65885,7 +66011,7 @@
   "counts": {
    "extra": 144,
    "extra_writers": 9,
-   "missing": 5,
+   "missing": 3,
    "pending": 15,
    "wrong_level": 0
   },
@@ -66213,10 +66339,7 @@
     "inputs",
     "measurement"
    ],
-   "tables": [
-    "metric_baselines",
-    "metric_windows"
-   ]
+   "tables": []
   },
   "pending": [
    {

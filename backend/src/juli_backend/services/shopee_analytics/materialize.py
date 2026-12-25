@@ -1042,9 +1042,12 @@ async def after_ingest(
     start: date,
     end: date,
     order_refs: Iterable[str] = (),
-) -> None:
+) -> list[date]:
     """The hook the ingest gateway calls after a (non-duplicate) write: rebuild the affected
     days. Never raises into the ingest: a failed rebuild is logged and the backfill repairs it.
+    Returns the days rebuilt inline (ETL-B18: the chain's windows step recomputes the windows
+    holding them); ``[]`` when nothing was rebuilt or the rebuild failed (marked days are not
+    returned: the daily rebuild takes them).
 
     Tag 4 (owner #134): the affected days are the payload period AND, for a post of orders
     (``order_refs``: settlements, order lines, affiliate lines, their status changes), the days
@@ -1058,7 +1061,7 @@ async def after_ingest(
         or dataset in IGNORED_DATASETS
         or (dataset.endswith("_period") and dataset not in PRODUCT_AD_DATASETS)
     ):
-        return
+        return []
     refs = sorted(set(order_refs))
     span = days_between(start, end)
     days = span[-HOOK_MAX_DAYS:]
@@ -1088,8 +1091,9 @@ async def after_ingest(
             "shopee_metrics_rebuild_failed", exc, shop_id, dataset=dataset, days=len(days)
         )
         await mark_failed(session, shop_id, days)
-        return
+        return []
     await funnel_check.check_days(session, shop_id, days)  # logs only, never raises
+    return list(days)
 
 
 async def data_days(session: AsyncSession, shop_id: uuid.UUID) -> list[date]:

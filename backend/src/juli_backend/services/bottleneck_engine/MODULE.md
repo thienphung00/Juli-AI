@@ -20,6 +20,7 @@ registry (`services.metrics`) only.
 | `profit` | Δprofit formulas (the grill's approved dry run); one function each |
 | `conflicts` | rule 4 (hide a strategy that worsens another open signal on the product) and rule 7 |
 | `strategies` | `platform-matrix-v3.md` §3 as data: 26 rows, W / W* / R per platform, trade-off tags |
+| `adapters` | ETL-B2: stored windows (`metric_windows` rows, plain mappings) -> `EngineInput`; `baseline_end_days` (the contract below), `baseline_rows` (the `metric_baselines` rows through `floor_of`). Unknown stays None; `net_revenue_known` NULL or 0 = cost parts unknown (D662 1); pseudo items and gift products (orders, GMV 0) dropped (D662 3); TikTok ads unknown (D393). Pure: the caller (`jobs/metric_windows`) reads the rows |
 | `engine` | `run_engine(EngineInput) -> EngineResult`: ONE list ranked by ΔGMV; a cost signal enters as Δprofit ÷ the shop's baseline profit per GMV (owner Q230) |
 
 ## Input contract (B2 / B18 fill it)

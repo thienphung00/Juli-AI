@@ -108,7 +108,9 @@ description = "metric registry, capabilities, measurement/scoring, KPI contracts
 paths = [
   "backend/src/juli_backend/services/metrics/**",
   "backend/src/juli_backend/services/change_strength.py",
-  "backend/src/juli_backend/models/{kpi_contracts,shopee_metrics}.py",
+  "backend/src/juli_backend/models/{kpi_contracts,shopee_metrics,metric_windows}.py",
+  # ETL-B18: the one writer of metric_windows / metric_baselines
+  "backend/src/juli_backend/repositories/metric_windows.py",
   "scripts/{gen_metric_contract,load_kpi_contract,load_shopee_exports,sanitize_contract_collection}.py",
   "packages/contracts/**",
   "docs/chi-so/**",
@@ -136,7 +138,7 @@ paths = [
   "backend/src/juli_backend/workers/tasks/{shop_ingestion,processed_events_retention,product_history,businesses_backfill,card_events_backfill,material_analytics_precompute,impact_reader}.py",
   "backend/src/juli_backend/services/{product_history,order_costs,webhook}/**",
   "backend/src/juli_backend/services/product_name.py",
-  "scripts/{backfill_shopee_metrics,recompute_card_results}.py",
+  "scripts/{backfill_shopee_metrics,recompute_card_results,rebuild_metric_windows}.py",
   "docs/product/data-platform/**",
   "docs/integrations/tiktok_corpora/**",
   "scripts/{extract_tiktok_fixtures}.py",
