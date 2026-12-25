@@ -57850,6 +57850,11 @@
      "module": "exports"
     },
     {
+     "file": "backend/src/juli_backend/jobs/shop_chain.py",
+     "function": "record_title_edits",
+     "module": "jobs"
+    },
+    {
      "file": "backend/src/juli_backend/services/card_events/verification.py",
      "function": "_variation_observations",
      "module": "cards"
@@ -57887,6 +57892,7 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/domains/exports/services/sku.py",
+    "backend/src/juli_backend/jobs/shop_chain.py",
     "backend/src/juli_backend/services/card_events/verification.py",
     "backend/src/juli_backend/services/ingest/writers.py",
     "backend/src/juli_backend/services/sample_shop/seed.py",
@@ -57905,13 +57911,6 @@
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
      "function": "write_item_snapshots",
-     "module": "connector",
-     "op": "upsert",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/ingest/writers.py",
-     "function": "write_name_snapshots",
      "module": "connector",
      "op": "upsert",
      "via_callers": []
@@ -64726,8 +64725,8 @@
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 4,
-    "total": 4
+    "tagged": 3,
+    "total": 3
    },
    "schema": "public",
    "table": "platform_item_snapshots",

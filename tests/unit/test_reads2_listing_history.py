@@ -169,34 +169,60 @@ async def test_a_post_without_names_writes_as_before_and_never_clears_a_title(se
     assert (last.stock, last.title) == (29, "Tên A")
 
 
-async def test_a_name_only_read_carries_the_latest_tracked_fields_forward(session):
+async def test_a_name_read_alone_writes_no_snapshot_the_next_list_read_records_it(session):
     shop = await _shop(session)
     await _read(session, shop, T1, None, _snapshot(stock=12))
-    # a later name read with no item_snapshot of its own (a fill read-back page)
+    # a name read with no item_snapshot of its own (a fill read-back page): no snapshot, so no
+    # price is ever stamped with a time it was not read at
     await _read(session, shop, T2, _catalog("Tên mới"), None)
-    items = await _snaps(session, shop)
-    assert [s.title for s in items] == [None, "Tên mới"]
-    assert items[1].stock == 12 and items[1].list_price == items[0].list_price
-    assert items[1].last_confirmed_at is None
-
-
-async def test_an_older_name_read_changes_nothing(session):
-    shop = await _shop(session)
-    await _read(session, shop, T2, None, _snapshot())
-    await _read(session, shop, T1, _catalog("Tên cũ"), None)
     assert [s.title for s in await _snaps(session, shop)] == [None]
+    # the next product-list read records the name with the prices it really read
+    await _read(session, shop, T3, None, _snapshot(stock=12))
+    items = await _snaps(session, shop)
+    assert [(s.title, s.stock) for s in items] == [(None, 12), ("Tên mới", 12)]
+    assert items[1].captured_at == datetime(2026, 11, 1, 2, 30)
 
 
-async def test_the_same_reads_snapshot_post_completes_the_name_row_in_place(session):
+async def test_a_rename_and_a_price_change_in_one_read_give_one_row(session):
     shop = await _shop(session)
     await _read(session, shop, T1, _catalog(), _snapshot(price=90000))
-    # rename AND a price change in one read: one row at T2 with both
     await _read(session, shop, T2, _catalog("Tên B"), _snapshot(price=85000))
     items = await _snaps(session, shop)
     assert [(s.title, s.current_price) for s in items] == [
         ("Tên A", Decimal("90000")),
         ("Tên B", Decimal("85000")),
     ]
+
+
+async def test_a_title_only_rename_leaves_the_as_of_price_answer_unchanged(session):
+    """The as-of list price (``as_of_store.load_history`` + the strict rule) for an order after
+    a name-only read is the answer it was before that read: same snapshot, same stale limit."""
+    from types import SimpleNamespace
+
+    from juli_backend.services.shopee_profit.as_of_list_price import (
+        pick_snapshot,
+        resolve_list_price,
+    )
+    from juli_backend.services.shopee_profit.as_of_store import load_history
+
+    shop = await _shop(session)
+    await _read(session, shop, T1, _catalog(), _snapshot(price=90000))
+    # an order past the 3-day stale limit from T1 (the only price read) but inside it from the
+    # rename read at T2: a row stamping T1's prices with T2 would answer it
+    ordered = datetime(2026, 11, 2, 3, 0, tzinfo=UTC)
+    line = SimpleNamespace(platform="shopee", item_id="1001", ordered_at=ordered)
+
+    async def answer():
+        history = await load_history(session, shop.id, [line])
+        found = pick_snapshot(history.get(("shopee", "1001", ""), []), ordered)
+        return found, resolve_list_price(found, ordered, Decimal("90000"))
+
+    before = await answer()
+    await _read(session, shop, T2, _catalog("Tên B"), None)  # title-only read, no prices
+    after = await answer()
+    assert after == before
+    # still unknown: the title-only read did not make the T1 price fresh again
+    assert not after[1].known
 
 
 async def test_the_connector_contract_posts_produce_the_title_snapshot(session):
@@ -219,9 +245,14 @@ async def test_the_connector_contract_posts_produce_the_title_snapshot(session):
     # the seller renames item 1002 on Shopee: the next read adds its second title
     renamed = json.loads(json.dumps(catalog))
     renamed["rows"][3]["item_name"] = "Sản phẩm mẫu B (mới)"
+    # (the next day's read: an item_snapshot body identical to one already stored for the same
+    # day is a duplicate post, so a rename lands with the day's first new list read)
     latest = "2026-11-05T03:00:00.000Z"
-    await _ingest(session, shop, "item_catalog", {**renamed, "captured_at": latest})
-    await _ingest(session, shop, "item_snapshot", {**snapshot, "captured_at": latest})
+    day = {"start": "2026-11-05", "end": "2026-11-05", "granularity": "period"}
+    await _ingest(session, shop, "item_catalog", {**renamed, "captured_at": latest, "period": day})
+    await _ingest(
+        session, shop, "item_snapshot", {**snapshot, "captured_at": latest, "period": day}
+    )
     rows = sorted(await _snaps_all(session, shop), key=lambda r: r.captured_at)
     assert [r.title for r in rows if (r.item_id, r.variation_id) == ("1002", "")] == [
         "Sản phẩm mẫu B",
@@ -314,6 +345,79 @@ async def test_a_title_juli_wrote_is_juli_not_external(session):
     # not external: the overlap reader leaves Juli's own write out
     seen = await external_changes_overlapping(
         session, shop.id, "1001", NOW - timedelta(hours=1), NOW + timedelta(hours=1)
+    )
+    assert seen == []
+
+
+# -- the chain step: committed item_snapshot posts -> external_changes (Q261) -----------------
+
+
+async def _chain_read(session, shop, captured_at: str, name: str) -> list[Any]:
+    """One product-list read through the gateway, then its held events (what the chain gets)."""
+    from juli_backend.services.ingest import events
+
+    events.take_pending(session)
+    await _read(session, shop, captured_at, _catalog(name), _snapshot())
+    return events.take_pending(session)
+
+
+async def _changes(session, shop) -> list[ExternalChange]:
+    found = await session.execute(select(ExternalChange).where(ExternalChange.shop_id == shop.id))
+    return list(found.scalars())
+
+
+async def test_the_chain_records_a_shopee_title_edit_juli_did_not_make_once(session):
+    from juli_backend.jobs import shop_chain
+
+    shop = await _shop(session)
+    first = await _chain_read(session, shop, T1, "Tên A")
+    await shop_chain.apply_facts(session, shop.id, first)
+    assert await _changes(session, shop) == []  # a first title is not an edit
+    renamed = await _chain_read(session, shop, T2, "Tên B")
+    await shop_chain.apply_facts(session, shop.id, renamed)
+    await shop_chain.apply_facts(session, shop.id, renamed)  # the chain re-run: no second row
+    (row,) = await _changes(session, shop)
+    assert (row.tiktok_product_id, row.kind, row.fields) == ("1001", KIND_CONTENT, ["title"])
+    assert (row.juli_write, row.attribution) == (False, ATTRIBUTION_SELLER_CHANGE)
+    assert row.source == shop_chain.TITLE_EDIT_SOURCE
+    assert row.details["title"] == {"before": "Tên A", "after": "Tên B"}
+    assert row.occurred_at == datetime(2026, 10, 31, 2, 30)
+    seen = await external_changes_overlapping(
+        session, shop.id, "1001", datetime(2026, 10, 31), datetime(2026, 11, 1)
+    )
+    assert [(c.kind, c.fields) for c in seen] == [(KIND_CONTENT, ["title"])]
+
+
+async def test_the_chain_records_no_external_change_for_a_title_juli_wrote(session):
+    from juli_backend.jobs import shop_chain
+
+    shop = await _shop(session)
+    product = await make_product(session, shop, tiktok_product_id="1001")
+    run = await make_workflow_run(session, shop, product=product)
+    await shop_chain.apply_facts(session, shop.id, await _chain_read(session, shop, T1, "Tên A"))
+    session.add(
+        RunWriteValue(
+            shop_id=shop.id,
+            workflow_run_id=run.id,
+            tool_call_id="call-1",
+            tool_name="update_product_listing",
+            tiktok_product_id="1001",
+            field="title",
+            before_value="Tên A",
+            after_value="Tên Juli",
+            after_source="read_back",
+            recorded_at=datetime(2026, 10, 31, 1, 0),
+        )
+    )
+    await session.flush()
+    await shop_chain.apply_facts(session, shop.id, await _chain_read(session, shop, T2, "Tên Juli"))
+    # recorded the TikTok way: Juli's own write, labelled juli, never an external change
+    changes = await _changes(session, shop)
+    assert [(c.juli_write, c.attribution, c.fields) for c in changes] == [
+        (True, ATTRIBUTION_JULI, ["title"])
+    ]
+    seen = await external_changes_overlapping(
+        session, shop.id, "1001", datetime(2026, 10, 30), datetime(2026, 11, 2)
     )
     assert seen == []
 

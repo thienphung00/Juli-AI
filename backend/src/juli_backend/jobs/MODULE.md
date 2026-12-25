@@ -13,7 +13,10 @@ every step of a live chain; later events queue and re-arm the chain when it ends
 `shop_chain.STEPS` as one Celery chain: facts -> gold -> windows -> data_check -> signals ->
 cards -> measurement -> record. A failed step stops that shop's chain only (logged
 `shop_chain_step_failed`, type only); a KPI refusal in `windows` is an answer, not a failure.
-Every step lands its read-cache bumps. `record` writes one `system_shop_chain` Ops audit row per
+The `facts` step also turns a Shopee title edit (an item-level `platform_item_snapshots` row a
+committed `item_snapshot` post wrote with a new title) into an `external_changes` row through
+`product_history.store.record_title_change` (`record_title_edits`, D665 / Q261; idempotent on the
+snapshot id; a failure is logged and stops nothing). Every step lands its read-cache bumps. `record` writes one `system_shop_chain` Ops audit row per
 run. Beat `shop-chain-catchup` (19:00 UTC = 02:00 GMT+7) runs the full chain, with the whole
 14-day / 90-day gold window, for EVERY active shop, through the same shop lock (a shop with a
 running chain gets its catch-up right after it), and its first step takes the events a lost

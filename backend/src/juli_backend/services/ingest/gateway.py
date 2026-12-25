@@ -138,7 +138,6 @@ from juli_backend.services.ingest.writers import (
     write_item_snapshots,
     write_keyword_daily,
     write_keyword_settings,
-    write_name_snapshots,
     write_order_lines,
     write_order_returns,
     write_shop_health,
@@ -848,17 +847,6 @@ def _item_values(
     return list(items.values())
 
 
-def _snapshot_names(items: list[dict[str, Any]]) -> dict[tuple[str, str], str]:
-    """D665: the real name of each ``platform_items`` row a product-list post describes, as its
-    snapshot title: the item's name on the item row, the variation name on a model row."""
-    names: dict[tuple[str, str], str] = {}
-    for item in items:
-        name = item["variation_name"] if item["variation_id"] else item["name"]
-        if name is not None:
-            names[(item["item_id"], item["variation_id"])] = name
-    return names
-
-
 async def _merge_current_values(
     session: AsyncSession, rows: list[DatasetRow], body: IngestBody, provenance: dict[str, Any]
 ) -> None:
@@ -1057,11 +1045,11 @@ async def _write(
         )
         await _upsert_items(session, _item_values(rows, body, provenance))
     elif spec.writes == WRITE_ITEMS:
-        items = _item_values(rows, body, provenance)
-        await _upsert_items(session, items, names_win=spec.name == "item_catalog")
+        await _upsert_items(
+            session, _item_values(rows, body, provenance), names_win=spec.name == "item_catalog"
+        )
         if spec.name == "item_catalog":
             await _merge_current_values(session, rows, body, provenance)
-            await write_name_snapshots(session, _snapshot_names(items), provenance)
     elif spec.writes == WRITE_FLAGS:
         flags = [
             {
