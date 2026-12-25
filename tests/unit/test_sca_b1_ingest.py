@@ -302,6 +302,32 @@ async def test_a_same_week_re_read_with_other_keywords_replaces_the_category_set
     assert moi == 30
 
 
+async def test_a_same_week_re_read_with_another_top_category_replaces_the_whole_week(session):
+    """Verify-r2 nit 3: a read carries the shop's whole category set. A week read with A, B, C,
+    then a later read with A, B, D holds 90 rows and nothing of C."""
+    _user, shop = await _shopee_tenant(session)
+    answer = _fixture("top_keywords_3x30.json")
+    await _post(session, shop, "sc_top_keywords", _body(keyword_rows(answer)))
+    dropped = str(answer["result"][2]["l1_cat_id"])
+    other = copy.deepcopy(answer)
+    other["result"][2]["l1_cat_id"] = 990199
+    other["result"][2]["l1_cat_name"] = "Danh mục mẫu D"
+    for item in other["result"][2]["items"]:
+        item["keyword"] = item["keyword"] + " d"
+    later = _body(keyword_rows(other), day=DAY + timedelta(days=2))
+    await _post(session, shop, "sc_top_keywords", later, now=NOW + timedelta(days=2))
+    cats = (
+        await session.execute(
+            select(ScKeywordSnapshot.l1_cat_id, func.count())
+            .where(ScKeywordSnapshot.shop_id == shop.id)
+            .group_by(ScKeywordSnapshot.l1_cat_id)
+        )
+    ).all()
+    want = {str(answer["result"][0]["l1_cat_id"]), str(answer["result"][1]["l1_cat_id"]), "990199"}
+    assert dict(cats) == {c: 30 for c in want}
+    assert dropped not in dict(cats)
+
+
 # -- C2 / C20: Cạnh Tranh 5 / 1 / empty and refused ---------------------------------------------
 
 
@@ -779,6 +805,23 @@ async def test_the_category_comes_from_the_newest_snapshot_that_names_one(sessio
     ]
     fields = await sc_due.due_fields(session, shop.id, NOW)
     assert fields["sc_due_items"] == [{"itemid": "30001", "l2catid": "100200", "l3catid": "100300"}]
+
+
+async def test_a_newer_two_level_path_does_not_hide_an_older_three_level_one(session):
+    """Verify-r2 nit 1: the advisor needs L2 and L3, so the category comes from the newest path
+    that names both. A newer 2-level path loses to an older 3-level one (the SQL filter is "two
+    commas", i.e. 3+ elements; one comma would pick the 2-level row and lose the category)."""
+    _user, shop = await _shopee_tenant(session)
+    await _snapshot(session, shop, "31001", path=("100100", "100200", "100300"),
+                    at=NOW - timedelta(days=9))  # fmt: skip
+    await _snapshot(session, shop, "31001", path=("100100", "100200"), at=NOW - timedelta(days=4))
+    await _snapshot(session, shop, "31001", path=())
+    found = await PlatformItemSnapshotsRepo(session).advisor_candidates(
+        shop.id, NOW - timedelta(days=sc_due.ACTIVE_SEEN_DAYS)
+    )
+    assert found == [("31001", None, ["100100", "100200", "100300"])]
+    fields = await sc_due.due_fields(session, shop.id, NOW)
+    assert fields["sc_due_items"] == [{"itemid": "31001", "l2catid": "100200", "l3catid": "100300"}]
 
 
 async def test_keywords_are_due_until_an_ok_read_this_vn_week(session):

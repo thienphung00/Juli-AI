@@ -64,35 +64,24 @@ class ScKeywordSnapshotsRepo(ShopScopedRepo[ScKeywordSnapshot]):
         read_at: datetime,
         values: Sequence[dict[str, Any]],
     ) -> int:
-        """One Top Từ Khóa read becomes ``read_week``'s keyword set of each category it carries
-        (restate (c)): the week's older rows of those categories are deleted, so a same-week
-        re-read with other keywords never leaves more than 30 a category (C18). A category that
-        already holds a NEWER read of this week is left alone (a late, stale post). Returns the
-        rows written."""
+        """One Top Từ Khóa read becomes the shop's keyword set of ``read_week`` (restate (c)). A
+        read carries the shop's whole category set (its top 3), so the week's older rows are all
+        deleted, categories absent from this read included: a week never holds more than one
+        read's 90 rows (C18), even when the top categories change mid-week. A week that already
+        holds a NEWER read is left alone (a late, stale post). Returns the rows written."""
         if not values:
             return 0
-        newer = {
-            cat
-            for (cat,) in (
-                await self._session.execute(
-                    self._scoped(
-                        shop_id,
-                        ScKeywordSnapshot.read_week == read_week,
-                        ScKeywordSnapshot.collected_at > read_at,
-                    )
-                    .with_only_columns(ScKeywordSnapshot.l1_cat_id)
-                    .distinct()
-                )
-            ).all()
-        }
-        kept = [v for v in values if v["l1_cat_id"] not in newer]
-        if not kept:
-            return 0
-        week = self._scoped(
+        newer = self._scoped(
             shop_id,
             ScKeywordSnapshot.read_week == read_week,
-            ScKeywordSnapshot.l1_cat_id.in_(sorted({v["l1_cat_id"] for v in kept})),
-        ).with_only_columns(ScKeywordSnapshot.id)
+            ScKeywordSnapshot.collected_at > read_at,
+        )
+        if await self._exists(newer):
+            return 0
+        kept = list(values)
+        week = self._scoped(shop_id, ScKeywordSnapshot.read_week == read_week).with_only_columns(
+            ScKeywordSnapshot.id
+        )
         await self._session.execute(
             delete(ScKeywordSnapshot).where(ScKeywordSnapshot.id.in_(week.scalar_subquery()))
         )
