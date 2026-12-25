@@ -43,6 +43,10 @@ import { registerSaContentScripts, SA_RUN_ALARM, SA_WATCHDOG_ALARM, SaMarketSche
 import type { SaPlan } from "../platforms/shopee/sa-market";
 import { registerSaKeywordContentScripts, SA_KEYWORD_RUN_ALARM, SA_KEYWORD_WATCHDOG_ALARM, SaKeywordScheduler } from "../platforms/shopee/background/sa-keyword";
 import type { SaKeywordPlan } from "../platforms/shopee/sa-keyword";
+import { type ScAdvisorReply, ScAdvisorRelay, ScAdvisorScheduler } from "../platforms/shopee/background/advisor";
+import type { ScAdvisorPlan } from "../platforms/shopee/advisor";
+import { addRequests } from "../platforms/shopee/background/state";
+import { gmt7Date } from "../core/time";
 import { Connector } from "../platforms/shopee/background/connector";
 import { fillRequest, senderMatches } from "../platforms/shopee/background/fill";
 import { FillJobs, readbackPages } from "../platforms/shopee/background/fill-jobs";
@@ -229,6 +233,36 @@ const saKeyword: SaKeywordScheduler = new SaKeywordScheduler({
   otherBusy: async () =>
     (await scheduler.isBusy()) || (await connector.backfillInFlight()) || (await market.isBusy()) || (await saMarket.isBusy()),
   later: (ms, fn) => void setTimeout(fn, ms),
+});
+
+// SCA-C1 (0.3.53): the Quân Sư Bán Hàng reads (Top Từ Khóa weekly, Cạnh Tranh for the server's due own products, at most
+// 10 a day). On the market run's daily alarm (no beat of its own) and when a Phân tích bán hàng tab proves its session;
+// each GET goes out from that tab's page hook like a backfill day. No such tab: a quiet skip until the next one.
+const advisorRelay = new ScAdvisorRelay({
+  async sellerCentreTabs() {
+    const tabs = await chrome.tabs.query({ url: `${SELLER_CENTRE_ORIGIN}/datacenter/*` });
+    const held = new Set([...(await scheduler.activeTabIds()), ...(await market.activeTabIds())]);
+    return tabs.map((t) => t.id).filter((id): id is number => typeof id === "number" && !held.has(id));
+  },
+  send: (tabId, message) => chrome.tabs.sendMessage(tabId, message),
+  charge: () => addRequests(chrome.storage.local, gmt7Date(Math.floor(Date.now() / 1000)), 1),
+  later: (ms, fn) => void setTimeout(fn, ms),
+  newId: () => crypto.randomUUID(),
+});
+const advisor: ScAdvisorScheduler = new ScAdvisorScheduler({
+  storage: chrome.storage.local,
+  version: MANIFEST_VERSION,
+  now: () => Date.now(),
+  plan: async (token) => (await gateway.marketKeywords(token)) as ScAdvisorPlan | null,
+  call: (endpoint, params) => advisorRelay.call(endpoint, params),
+  // The post is the SCA-B1 contract (flat rows, period = the VN read day); the client sends it to /v1/ingest/shopee/<dataset>.
+  sink: {
+    post: async (token, dataset, body) => void (await gateway.post(token, dataset, body)),
+    reportTick: (report) => connector.reportTick(report),
+  },
+  // the Seller Centre readers and the backfill hold the Seller Centre pace budget
+  otherBusy: async () => (await scheduler.isBusy()) || (await connector.backfillInFlight()),
+  pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 });
 
 function registerSaScripts(): Promise<unknown> {
@@ -545,6 +579,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   }
   if (alarm.name === MARKET_RUN_ALARM || alarm.name === MARKET_WATCHDOG_ALARM) {
     void market.tick();
+    if (alarm.name === MARKET_RUN_ALARM) void advisor.tick();
     return;
   }
   if (alarm.name === SA_RUN_ALARM || alarm.name === SA_WATCHDOG_ALARM) {
@@ -707,7 +742,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         thenBackfill(connector.pageCapture(msg as unknown as Captured)).then(async (outcome) => {
           // The tab's Seller Centre section ("datacenter" = Phân tích bán hàng): a call that answered
           // there means its password dialog is confirmed, so the pages it blocked are read again.
-          if (isDataAnswer(200, (msg as unknown as Captured).body)) await scheduler.sessionSeen(sectionOfTabUrl(sender.tab?.url));
+          if (isDataAnswer(200, (msg as unknown as Captured).body)) {
+            await scheduler.sessionSeen(sectionOfTabUrl(sender.tab?.url));
+            // SCA-C1: a Phân tích bán hàng tab with a live session can send today's advisor reads (once a day)
+            if (sectionOfTabUrl(sender.tab?.url) === "datacenter") void advisor.tick();
+          }
           return outcome;
         }),
       );
@@ -743,6 +782,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return respond(connector.postCurrent(msg.rows));
     }
     if (msg.type === "sync-result") return respond(connector.syncResult(String(msg.status), Number(msg.sent) || 0));
+    if (msg.type === "advisor-result") return respond(Promise.resolve(advisorRelay.onResult(msg as ScAdvisorReply)));
     if (msg.type === "backfill-result") {
       const results = Array.isArray(msg.results) ? (msg.results as RequestResult[]) : [];
       return respond(thenBackfill(connector.backfillResult(String(msg.day), String(msg.status), results)));

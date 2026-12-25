@@ -210,3 +210,71 @@ function trim(lastRead: Record<string, string>): Record<string, string> {
 }
 
 export type { ScDueItem };
+
+// -- the page call: the service worker asks an open Seller Centre tab's hook for one GET -----------------------
+
+/** How long a page gets to answer one advisor read before the run treats the session as unusable. */
+export const SC_ADVISOR_REPLY_TIMEOUT_MS = 45_000;
+
+/** The page hook's reply, relayed by the content script as `{type: "advisor-result", ...}`. */
+export interface ScAdvisorReply {
+  id?: unknown;
+  status?: unknown;
+  http?: unknown;
+  body?: unknown;
+}
+
+export interface ScAdvisorRelayDeps {
+  /** Ids of the open Seller Centre tabs (the hook answers only from Phân tích bán hàng with a learned session). */
+  sellerCentreTabs: () => Promise<number[]>;
+  send: (tabId: number, message: unknown) => Promise<unknown>;
+  /** Counts one request against the shop's daily Seller Centre budget. */
+  charge: () => Promise<void>;
+  later: (ms: number, fn: () => void) => void;
+  newId: () => string;
+}
+
+/**
+ * The advisor run's page call, like the backfill's day: sent to an open Seller Centre tab (`{type: "advisor"}`), answered
+ * by the hook through the content script (`advisor-result`, matched by id). No tab, a tab that is not on a data page
+ * with a session (`needs_data_page`), a send that fails or no answer in time: "not_logged_in" (the run skips quietly).
+ */
+export class ScAdvisorRelay {
+  private readonly waiting = new Map<string, (reply: ScAdvisorReply | null) => void>();
+
+  constructor(private readonly deps: ScAdvisorRelayDeps) {}
+
+  async call(endpoint: ScAdvisorEndpoint, params: Record<string, string>): Promise<ScCallResult> {
+    const tabs = await this.deps.sellerCentreTabs().catch(() => [] as number[]);
+    for (const tabId of tabs) {
+      const id = this.deps.newId();
+      const answer = new Promise<ScAdvisorReply | null>((resolve) => {
+        this.waiting.set(id, resolve);
+        this.deps.later(SC_ADVISOR_REPLY_TIMEOUT_MS, () => this.settle(id, null));
+      });
+      try {
+        await this.deps.send(tabId, { type: "advisor", request: { id, endpoint, params } });
+      } catch {
+        this.settle(id, null);
+      }
+      const reply = await answer;
+      if (!reply || reply.status !== "done") continue; // this tab cannot read (not a data page, no session): try the next
+      await this.deps.charge().catch(() => undefined);
+      return { status: typeof reply.http === "number" ? reply.http : 0, body: reply.body ?? null };
+    }
+    return "not_logged_in";
+  }
+
+  /** The content script relayed the hook's reply. True when it answered a waiting call. */
+  onResult(reply: ScAdvisorReply): boolean {
+    return typeof reply.id === "string" && this.settle(reply.id, reply);
+  }
+
+  private settle(id: string, reply: ScAdvisorReply | null): boolean {
+    const resolve = this.waiting.get(id);
+    if (!resolve) return false;
+    this.waiting.delete(id);
+    resolve(reply);
+    return true;
+  }
+}

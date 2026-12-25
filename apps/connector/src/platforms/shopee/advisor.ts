@@ -21,6 +21,7 @@ import {
   SC_MAX_MATCHES,
   SC_NOT_LOGIN_CODE,
 } from "./config";
+import { SC_ADVISOR_ENDPOINTS, type ScAdvisorEndpoint } from "./endpoints";
 import type { IngestBody } from "../../core/ingest/client";
 import { gmt7Date } from "../../core/time";
 
@@ -223,4 +224,31 @@ export function scPostBody(rows: Row[], capturedAt: number, version: string): In
     order_type: null,
     rows,
   };
+}
+
+// -- the page request (the hook sends it from Phân tích bán hàng with the session params it learned) ---------
+
+/** One advisor GET as the service worker asks the page hook for it (relayed by the content script). */
+export interface ScAdvisorRequest {
+  id: string;
+  endpoint: ScAdvisorEndpoint;
+  params: Record<string, string>;
+}
+
+/** The only query keys each read may carry (besides the session params): Top Từ Khóa none, Cạnh Tranh the own item's ids. */
+const ADVISOR_PARAMS: Record<ScAdvisorEndpoint, readonly string[]> = { top_keywords: [], competing: ["itemid", "l2catid", "l3catid"] };
+
+/** A well-formed advisor request: a known read, exactly its query keys, digit ids, a short request id. Anything else is dropped. */
+export function isScAdvisorRequest(value: unknown): value is ScAdvisorRequest {
+  if (!isRecord(value) || typeof value.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(value.id)) return false;
+  if (typeof value.endpoint !== "string" || !Object.hasOwn(SC_ADVISOR_ENDPOINTS, value.endpoint) || !isRecord(value.params)) return false;
+  const wanted = ADVISOR_PARAMS[value.endpoint as ScAdvisorEndpoint];
+  const keys = Object.keys(value.params);
+  return keys.length === wanted.length && wanted.every((key) => typeof (value.params as Record<string, unknown>)[key] === "string" && DIGITS.test((value.params as Record<string, string>)[key] as string));
+}
+
+/** The URL the hook sends: the read's path, its query and the session params the page itself used (never invented). */
+export function scAdvisorRequestUrl(origin: string, request: ScAdvisorRequest, session: Record<string, string>): string {
+  const query = new URLSearchParams({ ...request.params, ...session });
+  return `${origin}${SC_ADVISOR_ENDPOINTS[request.endpoint]}?${query.toString()}`;
 }

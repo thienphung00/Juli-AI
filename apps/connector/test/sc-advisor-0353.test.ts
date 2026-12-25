@@ -2,7 +2,6 @@
 // reads, Top Từ Khóa and Sản Phẩm Cạnh Tranh. The real reader runs against the shared SCA-P0 answers
 // (test/fixtures/readers/sc_advisor, synthetic values) and its post bodies are checked against the fields the server
 // declares (services/ingest/schemas.py ShopeeScTopKeywordRow / ShopeeScCompetingProductRow).
-import schemasSource from "../../../backend/src/juli_backend/services/ingest/schemas.py?raw";
 import { describe, expect, it } from "vitest";
 import {
   SC_ADVISOR_GAP_JITTER_MS,
@@ -24,7 +23,6 @@ import refused from "./fixtures/readers/sc_advisor/refused.handbuilt.json";
 import requests from "./fixtures/readers/sc_advisor/competing_requests.json";
 import pkg from "../package.json";
 import manifest from "../public/manifest.json";
-import minVersionParity from "../../../contracts/parity/connector_min_version.json";
 
 const VERSION = "0.3.53";
 const MONDAY = Date.UTC(2026, 11, 21, 2, 0, 0); // Mon 21-12-2026 09:00 GMT+7
@@ -39,27 +37,22 @@ const ANSWERS: Record<string, unknown> = {
 const OWN: ScDueItem[] = requests.requests.map((r) => ({ itemid: String(r.itemid), l2catid: String(r.l2catid), l3catid: String(r.l3catid) }));
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-/** The field names a server row model declares (the class body's `name: type` lines). */
-function declaredFields(model: string): Set<string> {
-  const source = schemasSource;
-  const start = source.indexOf(`class ${model}(`);
-  if (start < 0) throw new Error(`${model} not found`);
-  const end = source.indexOf("\nclass ", start + 1);
-  const body = source.slice(start, end < 0 ? undefined : end);
-  return new Set([...body.matchAll(/^ {4}([a-z_][a-z0-9_]*): /gm)].map((m) => m[1] as string));
-}
+/**
+ * The field names the server's row models declare (services/ingest/schemas.py ShopeeScTopKeywordRow /
+ * ShopeeScCompetingProductRow at a048597e4; the producer-side bodies in tests/unit/test_sca_b1_ingest.py). Written out
+ * here: the Connector reads nothing of the backend tree (repo split, D684 rule 6).
+ */
+const SERVER_FIELDS: Record<string, readonly string[]> = {
+  ShopeeScTopKeywordRow: ["code", "keyword", "l1_cat_id", "l1_cat_title", "rank", "score", "search_cnt"],
+  ShopeeScCompetingProductRow: ["code", "image", "itemid", "l2catid", "l3catid", "own_itemid", "price", "price_max", "price_min", "shopid", "title", "units_sold"],
+};
+const declaredFields = (model: string): Set<string> => new Set(SERVER_FIELDS[model]);
 
 // -- WIRE: the post bodies against the server's declared fields ---------------------------------------------
 
 describe("WIRE: fixture -> post body -> the server's dataset fields", () => {
   const keywordFields = declaredFields("ShopeeScTopKeywordRow");
   const competingFields = declaredFields("ShopeeScCompetingProductRow");
-
-  it("the server declares the names the restate fixed (l1_cat_title, code, own_itemid)", () => {
-    expect([...keywordFields].sort()).toEqual(["code", "keyword", "l1_cat_id", "l1_cat_title", "rank", "score", "search_cnt"]);
-    expect(competingFields.has("own_itemid")).toBe(true);
-    expect(competingFields.has("code")).toBe(true);
-  });
 
   it("Top Từ Khóa rows carry exactly the declared fields, l1_cat_name posted as l1_cat_title, ids as digit strings", () => {
     const verdict = topKeywordsVerdict(200, topKeywords);
@@ -349,11 +342,9 @@ describe("C20: a non-zero code", () => {
   });
 });
 
-describe("VERSION: one release, 0.3.53, at the server's advisor floor", () => {
-  it("package.json and manifest.json are 0.3.53, the backend's floor for both advisor datasets", () => {
+describe("VERSION: one release, 0.3.53", () => {
+  it("package.json and manifest.json are 0.3.53 (the server's floor check is in parity-backend.test.ts)", () => {
     expect(pkg.version).toBe("0.3.53");
     expect(manifest.version).toBe("0.3.53");
-    expect(minVersionParity.dataset_floors.sc_top_keywords.join(".")).toBe(pkg.version);
-    expect(minVersionParity.dataset_floors.sc_competing_products.join(".")).toBe(pkg.version);
   });
 });
