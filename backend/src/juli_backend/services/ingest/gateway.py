@@ -1216,7 +1216,8 @@ async def ingest(
         if body.source == SOURCE_EXTENSION and not market_search.reads_market(body.source_version):
             raise IngestRejected("market_search_version", status=403)
         # fix1 (F7): the seeds' automatic roles are stored here, on a path that commits; the read
-        # paths only compute them
+        # paths only compute them. D582: this upward import stays (one baseline entry in
+        # .importlinter.layers.ini); ETL-R5 moves it.
         from juli_backend.services.shop_keywords import roles
 
         await roles.assign_missing(session, shop_id, platform, now=now)

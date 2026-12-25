@@ -37,6 +37,7 @@ ORDER = (
     "cards",
     "alerts",
     "measurement",
+    "market",
     "record",
 )
 
