@@ -24,9 +24,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.repositories import PlatformItemSnapshotsRepo
 from juli_backend.repositories.sc_advisor import ScReadLogRepo
-from juli_backend.services.ingest import min_version
+from juli_backend.services.ingest import min_version, read_days
 from juli_backend.services.ingest.sc_advisor import COMPETING, TOP_KEYWORDS, read_day, week_of
 
 #: A product read (ok / empty) this many VN days ago or longer is due again (weekly cadence).
@@ -54,8 +53,8 @@ async def due_fields(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -
     """The three answer fields for an enabled shop (the caller set the tenant scope). ``now`` is
     naive UTC."""
     today = read_day(now)
-    found = await PlatformItemSnapshotsRepo(session).advisor_candidates(
-        shop_id, now - timedelta(days=ACTIVE_SEEN_DAYS)
+    found = await read_days.advisor_candidates(
+        session, shop_id, now - timedelta(days=ACTIVE_SEEN_DAYS)
     )
     last = await ScReadLogRepo(session).last_good_reads(shop_id)
     candidates: list[dict[str, str]] = []

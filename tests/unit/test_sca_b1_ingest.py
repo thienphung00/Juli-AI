@@ -31,9 +31,8 @@ from juli_backend.models.sc_advisor import (
     ScReadLog,
 )
 from juli_backend.models.shopee_profit import PlatformItemSnapshot
-from juli_backend.repositories import PlatformItemSnapshotsRepo
 from juli_backend.services import ingest as svc
-from juli_backend.services.ingest import market, min_version, sc_advisor, sc_due
+from juli_backend.services.ingest import market, min_version, read_days, sc_advisor, sc_due
 from juli_backend.services.ingest.gateway import IngestRejected
 from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
 from juli_backend.services.ingest.schemas import DriftReport
@@ -796,8 +795,8 @@ async def test_the_category_comes_from_the_newest_snapshot_that_names_one(sessio
     await _snapshot(session, shop, "30003", path=("100100", "100200"))
     # seen only 60 days ago: not active
     await _snapshot(session, shop, "30004", at=older)
-    found = await PlatformItemSnapshotsRepo(session).advisor_candidates(
-        shop.id, NOW - timedelta(days=sc_due.ACTIVE_SEEN_DAYS)
+    found = await read_days.advisor_candidates(
+        session, shop.id, NOW - timedelta(days=sc_due.ACTIVE_SEEN_DAYS)
     )
     assert found == [
         ("30001", "normal", ["100100", "100200", "100300"]),
@@ -817,8 +816,8 @@ async def test_a_newer_two_level_path_does_not_hide_an_older_three_level_one(ses
                     at=NOW - timedelta(days=9))  # fmt: skip
     await _snapshot(session, shop, "31001", path=("100100", "100200"), at=NOW - timedelta(days=4))
     await _snapshot(session, shop, "31001", path=())
-    found = await PlatformItemSnapshotsRepo(session).advisor_candidates(
-        shop.id, NOW - timedelta(days=sc_due.ACTIVE_SEEN_DAYS)
+    found = await read_days.advisor_candidates(
+        session, shop.id, NOW - timedelta(days=sc_due.ACTIVE_SEEN_DAYS)
     )
     assert found == [("31001", None, ["100100", "100200", "100300"])]
     fields = await sc_due.due_fields(session, shop.id, NOW)
