@@ -210,6 +210,10 @@ class MarketUploadRaw(Base):
         ),
         CheckConstraint("row_count >= 0", name="ck_market_upload_raw_row_count"),
         Index("ix_market_upload_raw_keyword", "keyword", "collected_on"),
+        {
+            "comment": "grain: one uploaded market file (source x file hash); raw L0, public "
+            "lane, Ops-only; blank cells are null, never 0"
+        },
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -259,6 +263,10 @@ class ShopCompetitorPin(Base):
             text("coalesce(platform_item_id, '')"),
             unique=True,
         ),
+        {
+            "comment": "grain: one shop x platform x competitor shop x item (NULL = whole shop); "
+            "action pin or remove"
+        },
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
