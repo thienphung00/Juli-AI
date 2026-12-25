@@ -285,3 +285,113 @@ class ShopCompetitorPin(Base):
     set_by: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+# -- ETL-I3 market gold (migration 166, D495, D597, D602) ---------------------------------------
+# Three shared public-lane tables, Ops-only like the listings they are built from (no ``shop_id``,
+# D568). ONE writer: ``features/market/services/market_gold.py`` (the chain's ``market`` step),
+# idempotent upserts on the keys below. ``input_created_max`` is the newest
+# ``market_listing_snapshots.created_at`` of the day the row was built from: the step's "new
+# input" marker. Nothing reads them yet (no consumer switch in W4); the registry declares them
+# (``services/metrics/registry.py`` ``MARKET_GOLD_SOURCES``).
+
+
+class MarketProductGroup(Base):
+    """One product (brand + normalised model + pack count + net size) seen on one day."""
+
+    __tablename__ = "market_product_groups"
+    __table_args__ = (
+        UniqueConstraint("platform", "group_key", "day", name="uq_market_product_groups_key"),
+        CheckConstraint(
+            "platform IN ('tiktok', 'shopee')", name="ck_market_product_groups_platform"
+        ),
+        {
+            "comment": "grain: one product group (brand x model x pack count x net size) x day; "
+            "gold L3, public lane, Ops-only; sellers keep their shop type"
+        },
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    platform: Mapped[str] = mapped_column(String(16))
+    day: Mapped[date] = mapped_column(Date)
+    #: a sha256 prefix of (platform, brand key, model, pack count, net size); a listing without a
+    #: brand is keyed on its own item id
+    group_key: Mapped[str] = mapped_column(String(32))
+    brand: Mapped[str | None] = mapped_column(Text, nullable=True)
+    brand_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    model: Mapped[str] = mapped_column(Text)
+    pack_count: Mapped[int] = mapped_column(SmallInteger)
+    net_size: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    category_leaf: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    listing_count: Mapped[int] = mapped_column(Integer)
+    seller_count: Mapped[int] = mapped_column(Integer)
+    #: ``[{shop_id, shop_type, items, price, sold_monthly}]`` (the platform's shop ids)
+    sellers: Mapped[list[dict[str, Any]]] = mapped_column(JSONBType, default=list)
+    #: the median of the sellers' prices: the group's ONE price point in a band
+    price: Mapped[Decimal | None] = mapped_column(Numeric(20, 4), nullable=True)
+    #: the sellers' monthly sold, summed over the sellers that state one (none: NULL, never 0)
+    sold_monthly: Mapped[Decimal | None] = mapped_column(Numeric(20, 4), nullable=True)
+    keywords: Mapped[list[str]] = mapped_column(JSONBType, default=list)
+    input_created_max: Mapped[datetime] = mapped_column()
+    built_at: Mapped[datetime] = mapped_column()
+
+
+class MarketKeywordDemand(Base):
+    """One keyword's page counted in product groups on one day (rank by group)."""
+
+    __tablename__ = "market_keyword_demand"
+    __table_args__ = (
+        UniqueConstraint("platform", "keyword", "day", name="uq_market_keyword_demand_key"),
+        CheckConstraint(
+            "platform IN ('tiktok', 'shopee')", name="ck_market_keyword_demand_platform"
+        ),
+        {
+            "comment": "grain: one keyword x day; groups, sellers and rank by product group; "
+            "gold L3, public lane, Ops-only"
+        },
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    platform: Mapped[str] = mapped_column(String(16))
+    keyword: Mapped[str] = mapped_column(String(200))
+    day: Mapped[date] = mapped_column(Date)
+    listing_count: Mapped[int] = mapped_column(Integer)
+    group_count: Mapped[int] = mapped_column(Integer)
+    seller_count: Mapped[int] = mapped_column(Integer)
+    sold_monthly_total: Mapped[Decimal | None] = mapped_column(Numeric(20, 4), nullable=True)
+    #: ``[{group_key, rank, page, pos}]``, ranked by the group's best card
+    group_ranks: Mapped[list[dict[str, Any]]] = mapped_column(JSONBType, default=list)
+    input_created_max: Mapped[datetime] = mapped_column()
+    built_at: Mapped[datetime] = mapped_column()
+
+
+class MarketCategoryBand(Base):
+    """One category leaf's price band over product groups on one day (Q3: path leaf)."""
+
+    __tablename__ = "market_category_bands"
+    __table_args__ = (
+        UniqueConstraint("platform", "category_leaf", "day", name="uq_market_category_bands_key"),
+        CheckConstraint(
+            "platform IN ('tiktok', 'shopee')", name="ck_market_category_bands_platform"
+        ),
+        {
+            "comment": "grain: one category leaf x day; price band over product group prices; "
+            "gold L3, public lane, Ops-only"
+        },
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    platform: Mapped[str] = mapped_column(String(16))
+    category_leaf: Mapped[str] = mapped_column(String(32))
+    day: Mapped[date] = mapped_column(Date)
+    #: the groups with a price (each one price point)
+    group_count: Mapped[int] = mapped_column(Integer)
+    #: the groups of this leaf with no price (left out of the band)
+    left_out_count: Mapped[int] = mapped_column(Integer)
+    price_min: Mapped[Decimal | None] = mapped_column(Numeric(20, 4), nullable=True)
+    price_p25: Mapped[Decimal | None] = mapped_column(Numeric(20, 4), nullable=True)
+    price_median: Mapped[Decimal | None] = mapped_column(Numeric(20, 4), nullable=True)
+    price_p75: Mapped[Decimal | None] = mapped_column(Numeric(20, 4), nullable=True)
+    price_max: Mapped[Decimal | None] = mapped_column(Numeric(20, 4), nullable=True)
+    input_created_max: Mapped[datetime] = mapped_column()
+    built_at: Mapped[datetime] = mapped_column()

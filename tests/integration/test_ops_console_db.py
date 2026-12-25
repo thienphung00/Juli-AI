@@ -98,6 +98,10 @@ def test_every_ops_table_is_classified_and_rls_enabled(owner_engine):
             "market_keyword_metrics",
             # ETL-I1 (migration 161): the raw market uploads, public lane
             "market_upload_raw",
+            # ETL-I3 (migration 166): the market gold, public lane
+            "market_product_groups",
+            "market_keyword_demand",
+            "market_category_bands",
             # P101 W1 (migration 130): a business owner's invites by e-mail (juli_ops only)
             "business_invites",
         ]

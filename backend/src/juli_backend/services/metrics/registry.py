@@ -1464,6 +1464,40 @@ def _with_copy(defs: Mapping[str, MetricDef]) -> dict[str, MetricDef]:
 METRICS: Mapping[str, MetricDef] = MappingProxyType(_with_copy(_with_tiktok(_build())))
 
 
+#: ETL-I3 (D602, D456): the market gold read rows -- where each Market Search number comes from,
+#: one ``SourceSpec`` per column of the three gold tables (migration 166). Shopee only. Declared,
+#: not shown: nothing reads them yet (no consumer switch in W4; SCA-M1/U1 switch the pricing and
+#: card readers in W5), so they are not in ``METRICS`` and not in the generated contract. A reader
+#: of the market gold goes through these rows, never a formula of its own (G-ONE-CALC).
+_MARKET_GROUPS = "market_product_groups"
+_MARKET_DEMAND = "market_keyword_demand"
+_MARKET_BANDS = "market_category_bands"
+MARKET_GOLD_SOURCES: Mapping[str, SourceSpec] = MappingProxyType(
+    {
+        metric_id: SourceSpec(table, OrderBasis.none, column, note, _SHOPEE_ONLY)
+        for metric_id, table, column, note in (
+            ("market_keyword_listings", _MARKET_DEMAND, "listing_count", "distinct cards, no ads"),
+            ("market_keyword_groups", _MARKET_DEMAND, "group_count", "product groups (D495)"),
+            ("market_keyword_sellers", _MARKET_DEMAND, "seller_count", "distinct shops"),
+            ("market_keyword_sold_monthly", _MARKET_DEMAND, "sold_monthly_total", "known only"),
+            ("market_keyword_group_ranks", _MARKET_DEMAND, "group_ranks", "rank by group"),
+            ("market_band_groups", _MARKET_BANDS, "group_count", "priced groups"),
+            ("market_band_left_out", _MARKET_BANDS, "left_out_count", "groups with no price"),
+            ("market_band_price_min", _MARKET_BANDS, "price_min", "over group prices"),
+            ("market_band_price_p25", _MARKET_BANDS, "price_p25", "over group prices"),
+            ("market_band_price_median", _MARKET_BANDS, "price_median", "over group prices"),
+            ("market_band_price_p75", _MARKET_BANDS, "price_p75", "over group prices"),
+            ("market_band_price_max", _MARKET_BANDS, "price_max", "over group prices"),
+            ("market_group_price", _MARKET_GROUPS, "price", "median of the sellers' prices"),
+            ("market_group_sold_monthly", _MARKET_GROUPS, "sold_monthly", "sellers, known only"),
+            ("market_group_sellers", _MARKET_GROUPS, "sellers", "each seller's shop type"),
+            ("market_group_seller_count", _MARKET_GROUPS, "seller_count", "distinct shops"),
+            ("market_group_listing_count", _MARKET_GROUPS, "listing_count", "distinct cards"),
+        )
+    }
+)
+
+
 #: How a source reads on a screen / in the export ("Nguồn số liệu"): one place, by dataset.
 SOURCE_LABELS_VI: Mapping[str, str] = MappingProxyType(
     {
