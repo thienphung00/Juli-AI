@@ -133,7 +133,8 @@ def day_channels(
 ) -> dict[str, float | None]:
     """A day's channel GMV made to add up to the day's own GMV by the period's rule
     (``partition`` / ``report_calc.partition_channels``): TTLK kept, Quảng cáo gives way,
-    Organic the rest, never negative (b1202 B3)."""
+    Organic the rest, never negative (b1202 B3). What the clamp moves is the Theo ngày
+    "Chênh lệch phân bổ kênh" row (D675), so the days plus it are the period split."""
     got = calc.partition_channels(
         total, gmv_by.get("ads"), gmv_by.get("affiliate"), gmv_by.get("organic"), no_ads=no_ads
     )
