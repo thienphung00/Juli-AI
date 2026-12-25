@@ -108,6 +108,19 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   they are marked outdated for `rebuild_outdated`); `nightly.py` (`shopee-layer4-rebuild` beat)
   rebuilds every active Shopee shop's last 14 data days;
   `scripts/backfill_shopee_metrics.py` backfills a shop.
+- `stored.load_gold_days` / `stored.window_gmv` (w4-r4, ETL-R4, D667) -- the two gold readers
+  decision code outside this package reads money through (it may not select the L1/L2 money
+  columns itself). `load_gold_days(session, shop_id, first, last, *, item_id=None,
+  products=True)` gives `GoldDays`: per day the shop row with order data (`GoldShopDay`: GMV,
+  orders, `known_profit`, buyer-paid, line GMV, no-costed-order flag) and per item and day the
+  item row (`GoldProductDay`: scaled `gmv` / `orders` / `units`, unscaled kept-paid
+  `line_gmv` / `line_orders`, profit), variation rows and `RESIDUAL_ITEM` out, product rows only
+  on data days; `data_days` = the days whose shop row has `orders` not NULL (a day without one
+  is no day, not 0). Readers: `shopee_recommendations.measure` / `running`,
+  `shop_diagnosis_daily.gold_source`. `window_gmv(session, shop_id, days)` is the registry's
+  `days`-day GMV ending on `facts.anchor.last_complete_day`, summed by
+  `metrics.window_sum.sum_days` (`(None, None)` without a complete day); the Ops summary
+  (`ops.overview`) reads it.
 - `juli_backend.facts.anchor` (R1.F5) -- the one window end: `load_anchor` (the last day with
   `shop_overview`, replaced by the last complete materialized day when that differs), `anchor_day`
   (+ the layer-4 fallback), `default_as_of`, `anchor_for` (the payload's anchor). `windows.choose_anchor`
