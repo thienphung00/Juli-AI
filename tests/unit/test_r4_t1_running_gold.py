@@ -61,4 +61,4 @@ async def test_pin_the_running_thuc_te(session):
 
 def test_running_has_no_latest_day_query_of_its_own():
     """The inline ``max(day)`` had no caller: the window end is ``facts.anchor``'s (R1.F5)."""
-    assert not hasattr(running, "data_through")
+    assert [name for name in vars(running) if name == "data_through"] == []
