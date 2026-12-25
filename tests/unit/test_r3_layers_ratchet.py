@@ -10,6 +10,8 @@ D646 (owner, 2026-12-25) raised it 412 -> 415 for the three imports w4-market (#
 before this ratchet did: ``api/app.py -> api/routes/ops_competitor_pins.py`` (route
 registration, stays) and ``services/ingest/{market,shopeeanalytics_market}.py ->
 features/market/facade`` (w4-r4 GAP-market-upward-imports moves them; then 413).
+D655 (owner, 2026-12-25) adds one of the same kind, 415 -> 416:
+``services/ingest/shopeeanalytics_keyword.py -> features/market/facade`` (same item, same target).
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-BASELINE_IMPORTS = 415  # D646: 412 + 3 from w4-market
+BASELINE_IMPORTS = 416  # D646 + D655: 412 + 4 market-facade imports
 BASELINE_PAIRS = 31
 
 pytestmark = pytest.mark.timeout(300)

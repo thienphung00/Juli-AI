@@ -12,7 +12,8 @@ pairs): import-linter ignores one edge per chain (a package import such as
 ``repositories -> repositories.x`` stands for every file that goes through it), it cannot see
 ``juli_backend/workers`` (no ``__init__.py``), and it resolves no shim aliases. Both numbers
 only shrink. D646 (owner, 2026-12-25) raised this one 303 -> 306 for the same three w4-market
-imports as the ratchet (w4-r4 GAP-market-upward-imports brings it to 304).
+imports as the ratchet (w4-r4 GAP-market-upward-imports brings it to 304); D655 adds
+``services.ingest.shopeeanalytics_keyword -> features.market.facade`` (306 -> 307).
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 CONFIG = REPO / ".importlinter.layers.ini"
-BASELINE_IGNORES = 306  # D646: 303 + 3 from w4-market
+BASELINE_IGNORES = 307  # D646 + D655: 303 + 4 market-facade imports
 
 pytestmark = pytest.mark.timeout(300)
 
