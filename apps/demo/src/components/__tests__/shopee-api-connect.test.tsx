@@ -16,6 +16,7 @@ import { SettingsPageClient } from "../quyet-dinh/settings-rules";
 import {
   AMS_TERMS_LINK_LABEL,
   SHOPEE_API_CONNECT_LABEL,
+  SHOPEE_API_EXPIRED_BADGE,
   SHOPEE_API_EXPIRES_SOON_BADGE,
   SHOPEE_API_FAILED_COPY,
   SHOPEE_API_RECONNECT_LABEL,
@@ -33,6 +34,7 @@ const row = (over: Partial<ShopeeApiAppStatus>): ShopeeApiAppStatus => ({
   state: "not_connected",
   grant_expires_at: null,
   expires_soon: false,
+  expired: false,
   terms_pending: false,
   ...over,
 });
@@ -123,6 +125,19 @@ describe("ShopeeApiConnect", () => {
     expect(screen.getByTestId("shopee-api-state-ads")).toHaveTextContent("22/12/2026");
     expect(screen.getByTestId("shopee-api-soon-ads")).toHaveTextContent(SHOPEE_API_EXPIRES_SOON_BADGE);
     expect(screen.queryByTestId("shopee-api-cta-erp")).toBeNull();
+  });
+
+  it("A4: an expired grant shows Đã hết hạn instead of Sắp hết hạn", async () => {
+    mount(async () =>
+      all({
+        erp: { state: "connected", grant_expires_at: "2026-12-20T00:00:00", expired: true },
+        ads: { state: "connected", grant_expires_at: "2026-12-26T00:00:00", expires_soon: true },
+      }),
+    );
+    expect(await screen.findByTestId("shopee-api-expired-erp")).toHaveTextContent(SHOPEE_API_EXPIRED_BADGE);
+    expect(screen.queryByTestId("shopee-api-soon-erp")).toBeNull();
+    expect(screen.getByTestId("shopee-api-soon-ads")).toHaveTextContent(SHOPEE_API_EXPIRES_SOON_BADGE);
+    expect(screen.queryByTestId("shopee-api-expired-ads")).toBeNull();
   });
 
   it.each(["needs_reauth", "revoked"] as const)("U3: %s shows Kết nối lại", async (state) => {

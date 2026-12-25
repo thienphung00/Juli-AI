@@ -8043,6 +8043,10 @@
    "demo"
   ],
   [
+   "apps/demo/src/components/shopee-decisions/__tests__/grant-expiry-notice.test.tsx",
+   "demo"
+  ],
+  [
    "apps/demo/src/components/shopee-decisions/__tests__/harness.tsx",
    "demo"
   ],
@@ -8236,6 +8240,10 @@
   ],
   [
    "apps/demo/src/components/shopee-decisions/forecast-lines.tsx",
+   "demo"
+  ],
+  [
+   "apps/demo/src/components/shopee-decisions/grant-expiry-notice.tsx",
    "demo"
   ],
   [
@@ -25178,7 +25186,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)",
-   "files": 888,
+   "files": 890,
    "layer": "surface",
    "level": "L6",
    "module": "demo",
@@ -25735,14 +25743,16 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/decisions/page.tsx",
-   "files_reached": 295,
+   "files_reached": 297,
    "label": "Quyết định",
    "module": "demo",
-   "own_files": 133,
+   "own_files": 135,
    "routes": [
     "DELETE /v1/demo/rules/{rule_key}",
     "DELETE /v1/demo/shopee/builder/products/{item_id}/cost",
     "DELETE /v1/demo/shopee/exclusions/{item_id}",
+    "GET /v1/auth/shopee/start",
+    "GET /v1/auth/shopee/status",
     "GET /v1/demo/connector-fill",
     "GET /v1/demo/content-analysis",
     "GET /v1/demo/content-analysis/{analysis_id}",
@@ -25854,6 +25864,8 @@
     "DELETE /v1/demo/rules/{rule_key}",
     "DELETE /v1/demo/shopee/builder/products/{item_id}/cost",
     "DELETE /v1/demo/shopee/exclusions/{item_id}",
+    "GET /v1/auth/shopee/start",
+    "GET /v1/auth/shopee/status",
     "GET /v1/demo/connector-fill",
     "GET /v1/demo/content-analysis",
     "GET /v1/demo/content-analysis/{analysis_id}",
@@ -27248,12 +27260,14 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/de-xuat/page.tsx",
-   "files_reached": 271,
+   "files_reached": 273,
    "label": "Ops",
    "module": "demo",
-   "own_files": 101,
+   "own_files": 103,
    "routes": [
     "DELETE /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
+    "GET /v1/auth/shopee/start",
+    "GET /v1/auth/shopee/status",
     "GET /v1/demo/connector-fill",
     "GET /v1/demo/juli/enabled",
     "GET /v1/demo/shopee/fill-jobs",
@@ -27333,6 +27347,8 @@
    ],
    "routes_direct": [
     "DELETE /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
+    "GET /v1/auth/shopee/start",
+    "GET /v1/auth/shopee/status",
     "GET /v1/demo/connector-fill",
     "GET /v1/demo/shopee/fill-jobs",
     "GET /v1/demo/shopee/stock",
@@ -28052,13 +28068,15 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/xem/page.tsx",
-   "files_reached": 332,
+   "files_reached": 334,
    "label": "Ops",
    "module": "demo",
-   "own_files": 162,
+   "own_files": 164,
    "routes": [
     "DELETE /v1/ops/shops/{shop_id}/rules/{rule_key}",
     "DELETE /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
+    "GET /v1/auth/shopee/start",
+    "GET /v1/auth/shopee/status",
     "GET /v1/demo/analysis",
     "GET /v1/demo/analysis/rankings",
     "GET /v1/demo/connector-fill",
@@ -28176,6 +28194,8 @@
    "routes_direct": [
     "DELETE /v1/ops/shops/{shop_id}/rules/{rule_key}",
     "DELETE /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
+    "GET /v1/auth/shopee/start",
+    "GET /v1/auth/shopee/status",
     "GET /v1/demo/analysis/rankings",
     "GET /v1/demo/connector-fill",
     "GET /v1/demo/content-analysis",
@@ -31054,6 +31074,9 @@
   },
   {
    "callers": [
+    "demo:/decisions",
+    "demo:/ops/shops/:shopId/shopee/de-xuat",
+    "demo:/ops/shops/:shopId/xem",
     "demo:/settings"
    ],
    "file": "auth_shopee",
@@ -31073,6 +31096,9 @@
   },
   {
    "callers": [
+    "demo:/decisions",
+    "demo:/ops/shops/:shopId/shopee/de-xuat",
+    "demo:/ops/shops/:shopId/xem",
     "demo:/settings"
    ],
    "file": "auth_shopee",

@@ -55,6 +55,11 @@ R2_FIXTURES = {
         "ams.get_performance_data_update_time_docschema.json"
     ),
     "/api/v2/ams/get_shop_performance": "ams.get_shop_performance_docschema.json",
+    # SAPI-R2-affiliate-detail (D639): API reference fields (the sandbox has no AMS data, Q250)
+    "/api/v2/ams/get_conversion_report": "ams.get_conversion_report_docschema.json",
+    "/api/v2/ams/get_product_performance": "ams.get_product_performance_docschema.json",
+    "/api/v2/ams/get_affiliate_performance": "ams.get_affiliate_performance_docschema.json",
+    "/api/v2/ams/get_targeted_campaign_list": "ams.get_targeted_campaign_list_docschema.json",
 }
 ALL_FIXTURES = {**R1_FIXTURES, **R2_FIXTURES}
 
@@ -207,16 +212,93 @@ def test_the_affiliate_reads_keep_the_shop_totals_only():
     }
 
 
-def test_no_affiliate_detail_endpoint_is_allowlisted():
-    """Product / KOL performance, conversions, campaign lists and GMV Max are
-    SAPI-R2-affiliate-detail (W5): no allowlist, so no call of them can be stored."""
+AMS_DETAIL = (
+    "/api/v2/ams/get_conversion_report",
+    "/api/v2/ams/get_product_performance",
+    "/api/v2/ams/get_affiliate_performance",
+    "/api/v2/ams/get_targeted_campaign_list",
+)
+
+
+@pytest.mark.parametrize("path", AMS_DETAIL)
+def test_the_affiliate_detail_fixture_carries_the_names_to_drop(path):
+    """The proof is only as good as its input: each answer holds an affiliate name, a buyer
+    status, an item name or an editor's email before the allowlist."""
+    assert PII_MARKER in json.dumps(_load(R2_FIXTURES[path]))
+
+
+def test_the_affiliate_detail_reads_keep_ids_and_numbers_never_a_name():
+    """D639, spec §6.5: affiliate ids kept, affiliate names dropped; no buyer field."""
+    conversion = allowlist_payload(
+        SHOPEE,
+        "api.ams.get_conversion_report",
+        _load(R2_FIXTURES["/api/v2/ams/get_conversion_report"]),
+    )["response"]
+    [order] = conversion["list"]
+    assert set(order) == {
+        "order_sn",
+        "order_status",
+        "verified_status",
+        "place_order_time",
+        "order_completed_time",
+        "conversion_completed_time",
+        "linked_mcn",
+        "channel",
+        "order_type",
+        "campaign_partner",
+        "items",
+    }
+    assert set(order["items"][0]) == {
+        "item_id",
+        "model_id",
+        "price",
+        "qty",
+        "seller_campaign_type",
+        "purchase_value",
+        "refund_amount",
+        "item_brand_commission",
+    }
+    metrics = {
+        "sales",
+        "items_sold",
+        "orders",
+        "clicks",
+        "est_commission",
+        "roi",
+        "total_buyers",
+        "new_buyers",
+    }
+    for path, key in (
+        ("/api/v2/ams/get_product_performance", "item_id"),
+        ("/api/v2/ams/get_affiliate_performance", "affiliate_id"),
+    ):
+        kept = allowlist_payload(SHOPEE, shopee_api_endpoint(path), _load(R2_FIXTURES[path]))
+        assert set(kept["response"]) == {"list", "has_more", "fetched_date_range"}
+        assert set(kept["response"]["list"][0]) == {key} | metrics
+    campaigns = allowlist_payload(
+        SHOPEE,
+        "api.ams.get_targeted_campaign_list",
+        _load(R2_FIXTURES["/api/v2/ams/get_targeted_campaign_list"]),
+    )["response"]
+    assert set(campaigns["campaign_list"][0]) == {
+        "campaign_id",
+        "campaign_name",
+        "campaign_status",
+        "period_start_time",
+        "period_end_time",
+        "min_rate",
+        "max_rate",
+    }
+
+
+def test_gmv_max_content_and_open_campaign_reads_stay_unlisted():
+    """GMV Max is SAPI-V1 (D639 c); content performance and the open-campaign products are not
+    read: no allowlist, so no call of them can be stored."""
     for call in (
-        "get_product_performance",
-        "get_affiliate_performance",
         "get_content_performance",
-        "get_conversion_report",
         "get_open_campaign_added_product",
-        "get_targeted_campaign_list",
     ):
         with pytest.raises(UnknownPayloadEndpoint):
             spec_for(SHOPEE, shopee_api_endpoint(f"/api/v2/ams/{call}"))
+    with pytest.raises(UnknownPayloadEndpoint):
+        spec_for(SHOPEE, shopee_api_endpoint("/api/v2/ads/get_gms_campaign_performance"))
