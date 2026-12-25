@@ -5206,6 +5206,10 @@
    "core"
   ],
   [
+   ".importlinter.layers.ini",
+   null
+  ],
+  [
    ".importlinter.toml",
    "core"
   ],
@@ -18134,6 +18138,18 @@
    "metrics"
   ],
   [
+   "backend/src/juli_backend/services/metrics/copy_vi.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/services/metrics/discounts.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/services/metrics/entities.py",
+   "metrics"
+  ],
+  [
    "backend/src/juli_backend/services/metrics/gmv_window.py",
    "metrics"
   ],
@@ -24814,6 +24830,10 @@
    null
   ],
   [
+   "scripts/arch/layers_contract.py",
+   null
+  ],
+  [
    "scripts/arch/render.py",
    null
   ],
@@ -25317,7 +25337,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 84,
+   "files": 87,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -50263,6 +50283,11 @@
   ],
   [
    "action_cards",
+   "metrics",
+   1
+  ],
+  [
+   "action_cards",
    "ops",
    3
   ],
@@ -50419,7 +50444,7 @@
   [
    "analytics_agent",
    "metrics",
-   16
+   17
   ],
   [
    "analytics_agent",
@@ -50648,6 +50673,11 @@
   ],
   [
    "content_cards",
+   "metrics",
+   2
+  ],
+  [
+   "content_cards",
    "ops",
    3
   ],
@@ -50745,6 +50775,11 @@
    "exports",
    "shopee_recommendations",
    3
+  ],
+  [
+   "forecast",
+   "metrics",
+   1
   ],
   [
    "gold_kpi_cache",
@@ -51424,7 +51459,7 @@
   [
    "shopee_analytics",
    "metrics",
-   18
+   22
   ],
   [
    "shopee_analytics",
@@ -51454,7 +51489,7 @@
   [
    "shopee_analytics",
    "shopee_profit",
-   94
+   99
   ],
   [
    "shopee_analytics",
@@ -51484,7 +51519,7 @@
   [
    "shopee_builder",
    "metrics",
-   2
+   6
   ],
   [
    "shopee_builder",
@@ -51504,7 +51539,7 @@
   [
    "shopee_builder",
    "shopee_profit",
-   20
+   23
   ],
   [
    "shopee_builder",
@@ -51629,7 +51664,7 @@
   [
    "shopee_recommendations",
    "metrics",
-   3
+   8
   ],
   [
    "shopee_recommendations",
@@ -51654,7 +51689,7 @@
   [
    "shopee_recommendations",
    "shopee_analytics",
-   50
+   49
   ],
   [
    "shopee_recommendations",
@@ -51669,7 +51704,7 @@
   [
    "shopee_recommendations",
    "shopee_profit",
-   44
+   49
   ],
   [
    "shopee_recommendations",
@@ -51820,6 +51855,7 @@
     "etl": 1,
     "ingest_dispatch": 1,
     "lever_flows": 8,
+    "metrics": 1,
     "ops": 3,
     "optimize_product": 14,
     "reviewer": 1,
@@ -51913,7 +51949,7 @@
     "agent": 1,
     "capabilities": 2,
     "ingest": 1,
-    "metrics": 16,
+    "metrics": 17,
     "shop_diagnosis": 2,
     "shopee_analytics": 16,
     "shopee_builder": 17,
@@ -52179,6 +52215,7 @@
     "decision_reasons": 1,
     "lever_flows": 4,
     "llm_gate": 2,
+    "metrics": 2,
     "ops": 3,
     "optimize_product": 1,
     "shop_diagnosis": 2,
@@ -52295,7 +52332,9 @@
   },
   {
    "files": 3,
-   "imports": {},
+   "imports": {
+    "metrics": 1
+   },
    "module": "forecast",
    "platform": "shared",
    "platform_files": {
@@ -52544,7 +52583,7 @@
    "touched_by": []
   },
   {
-   "files": 9,
+   "files": 12,
    "imports": {
     "shopee_profit": 3
    },
@@ -52552,7 +52591,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 9
+    "total": 12
    },
    "service": "metrics",
    "tables": [],
@@ -53075,13 +53114,13 @@
     "capabilities": 1,
     "ingest": 5,
     "kpi_cache": 3,
-    "metrics": 18,
+    "metrics": 22,
     "ops": 2,
     "shop_diagnosis": 3,
     "shop_inputs": 2,
     "shopee_builder": 6,
     "shopee_kpi": 1,
-    "shopee_profit": 94,
+    "shopee_profit": 99,
     "shopee_recommendations": 6,
     "stock_alert": 1
    },
@@ -53113,11 +53152,11 @@
     "agent": 4,
     "ingest": 2,
     "llm_gate": 1,
-    "metrics": 2,
+    "metrics": 6,
     "ops": 2,
     "shop_rules": 1,
     "shopee_analytics": 34,
-    "shopee_profit": 20,
+    "shopee_profit": 23,
     "shopee_recommendations": 63,
     "stock_alert": 1
    },
@@ -53279,15 +53318,15 @@
     "forecast": 3,
     "ingest": 12,
     "kpi_cache": 5,
-    "metrics": 3,
+    "metrics": 8,
     "ops": 3,
     "shop_inputs": 3,
     "shop_proposals": 29,
     "shop_rules": 1,
-    "shopee_analytics": 50,
+    "shopee_analytics": 49,
     "shopee_builder": 41,
     "shopee_kpi": 1,
-    "shopee_profit": 44,
+    "shopee_profit": 49,
     "stock_alert": 2
    },
    "module": "shopee",

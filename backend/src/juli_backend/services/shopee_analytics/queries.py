@@ -281,7 +281,7 @@ async def product_price_margin(
 async def window_metrics(
     session: AsyncSession, shop_id: uuid.UUID, *, start: date, end: date
 ) -> tuple[dict[str, Any], dict[str, str]] | None:
-    """ShopMetrics for one exact window and the excluded listings (item id -> reason): what the
+    """WindowTotals for one exact window and the excluded listings (item id -> reason): what the
     Ops / Demo Sản phẩm + luồng tables put beside their per-flow SQL so their headline is the
     same number as every other screen (D85.2). None when the shop has no Shopee order data."""
     ctx = await loaders.load_context(session, shop_id)
@@ -294,7 +294,7 @@ async def window_metrics(
         return None
     view = await service.load_view(session, shop_id, ctx, window, funnel=True)
     # P100 B.5: the shop profit is the one known-cost figure, never the scaled stored sum
-    return {**view.metrics.json(), **shop_profit_fields(view)}, dict(view.excluded)
+    return {**view.window_totals.json(), **shop_profit_fields(view)}, dict(view.excluded)
 
 
 async def orders(

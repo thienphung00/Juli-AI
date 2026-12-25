@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from juli_backend.core.money import ONE, ZERO
+from juli_backend.services.metrics.compute import required_ratio
 from juli_backend.services.shopee_builder import specs as sp
 from juli_backend.services.shopee_builder.engine.contract import (
     CARD_SOURCES,
@@ -581,7 +582,12 @@ def _traffic(d: _Flow, ppo: Decimal | None, keep: Decimal) -> AddedTraffic:
     return AddedTraffic(
         point(d.impressions),
         d.clicks / d.impressions,
-        d.orders / d.clicks,
+        required_ratio(
+            "ctor",
+            "the zero-click / zero-order change returned above",
+            orders=d.orders,
+            clicks=d.clicks,
+        ),
         d.direct_gmv * keep / d.orders,  # placed direct GMV per placed order
         point(ONE),
         ppo,

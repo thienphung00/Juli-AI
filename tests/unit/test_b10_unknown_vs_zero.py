@@ -37,7 +37,7 @@ def test_a_placeholder_item_is_never_priced_by_a_rule() -> None:
 
 
 def test_shop_aov_unknown_stays_none() -> None:
-    env = SimpleNamespace(metrics=SimpleNamespace(aov=None))
+    env = SimpleNamespace(view=SimpleNamespace(window_totals=SimpleNamespace(aov=None)))
     assert generators._shop_aov(cast(Any, env)) is None
     assert generators.gen_review_voucher(cast(Any, env), None, "1") == []
 

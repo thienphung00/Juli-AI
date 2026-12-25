@@ -155,7 +155,6 @@ export interface ProfitBlock {
   readonly known_cost_orders?: number;
   readonly unknown_orders?: number;
   readonly known_cost_gmv_share_pct?: N;
-  readonly profit_on_covered_vnd: N;
   readonly margin_pct: N;
   readonly margin_basis: string;
   readonly contribution_before_ads: N;

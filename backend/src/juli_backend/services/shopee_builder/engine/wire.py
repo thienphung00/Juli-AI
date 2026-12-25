@@ -67,11 +67,11 @@ def _ratio(delta: Decimal | None, before: Decimal | None) -> float | None:
 def _column(s: Scenario) -> dict[str, Any]:
     ctr = ctor = aov = None
     if s.views and s.clicks is not None:
-        ctr = s.clicks / s.views
+        ctr = rr.ctr(s.clicks, s.views)
     if s.clicks and s.clicks > 0:
-        ctor = s.orders / s.clicks
+        ctor = rr.ctor(s.orders, s.clicks)
     if s.orders > 0:
-        aov = s.gmv / s.orders
+        aov = rr.aov(s.gmv, s.orders)
     by_source: dict[str, dict[str, float | None]] = {}
     for key, row in s.by_source.items():
         by_source[key] = {k: (_pct(v) if k in ("ctr", "ctor") else _f(v)) for k, v in row.items()}

@@ -275,7 +275,7 @@ def test_do_luong_cancel_rate_reads_shopee_cancelled_orders_first():
 
 def _bridge_view(pairs, gmv, cancelled, returned=None):
     sp = shop_profit(pairs, campaigns=[AdCampaign("c", ZERO)], product_ad_spend={})
-    return SimpleNamespace(
+    view = SimpleNamespace(
         profit=sp,
         pairs=pairs,
         metrics=SimpleNamespace(
@@ -290,6 +290,9 @@ def _bridge_view(pairs, gmv, cancelled, returned=None):
         coverage=None,
         gmv_from_totals=True,
     )
+    # a PeriodView's ``metrics`` (the exports' shim) IS its ``window_totals``: one object
+    view.window_totals = view.metrics
+    return view
 
 
 def test_the_export_bridge_takes_the_registry_cancelled_and_the_returned_total():

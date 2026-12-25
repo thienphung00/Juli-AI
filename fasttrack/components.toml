@@ -55,6 +55,7 @@ paths = [
   ".gitleaks.toml",
   ".gitleaksignore",
   ".importlinter.toml",
+  ".importlinter.layers.ini",
   ".mcp.json",
   "apps/README.md",
   "backend/src/juli_backend/api/capability_gate.py",
