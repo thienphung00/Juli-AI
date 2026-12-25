@@ -14,6 +14,10 @@
   whole gold window for EVERY active shop, through the same lock (a shop with a running chain
   gets its catch-up right after it), taking the shop's stranded events; then the history
   extensions (``shop_history_extend``, ``product_history_fanout``).
+* ``juli_backend.shop_chain_restart_stranded`` (beat, every 10 minutes): a chain killed mid-run
+  (workers stopped for a window) leaves its armed lock until the TTL, and a post meanwhile only
+  queues. For each ``shop_chain:pending:*`` list that is non-empty with no armed lock, it starts
+  the shop's catch-up through ``start_or_queue``; a live lock or an empty list is left alone.
 
 Importing this module registers the dispatcher of ``services/ingest/events.py``: the worker
 imports it through the task package, the API at startup (``api/main.py``).
@@ -42,11 +46,16 @@ logger = logging.getLogger(__name__)
 SHOP_INGESTED_TASK = "juli_backend.shop_ingested"
 SHOP_CHAIN_STEP_TASK = "juli_backend.shop_chain_step"
 CATCHUP_TASK = "juli_backend.shop_chain_catchup"
+RESTART_STRANDED_TASK = "juli_backend.shop_chain_restart_stranded"
 #: the shop's lock; every step of a live chain renews it, so only a dead chain's lock expires
 ARMED_TTL_SECONDS = 3600
 #: a catch-up asked while the shop was locked waits this long for the running chain's release
 CATCHUP_TTL_SECONDS = 20 * 3600
 STEP_TIMEOUT_SECONDS = 3300.0
+
+
+_PENDING_PREFIX = "shop_chain:pending:"
+_PENDING_PATTERN = f"{_PENDING_PREFIX}*"
 
 
 def pending_key(shop_id: str, platform: str) -> str:
@@ -296,8 +305,37 @@ def shop_chain_catchup() -> dict[str, int]:
     return dict(counts)
 
 
+@celery_app.task(name=RESTART_STRANDED_TASK)
+def shop_chain_restart_stranded() -> dict[str, int]:
+    """Beat every 10 minutes: restart the chain of a shop whose pending events wait behind an
+    expired armed lock (Q248). SCAN, never KEYS; a Redis failure is logged and ends the scan."""
+    client = _redis()
+    if client is None:
+        return {}
+    counts: dict[str, int] = defaultdict(int)
+    scanned = 0
+    try:
+        for raw in client.scan_iter(match=_PENDING_PATTERN, count=200):
+            key = raw.decode() if isinstance(raw, bytes) else str(raw)
+            shop_id, _, platform = key.removeprefix(_PENDING_PREFIX).partition(":")
+            scanned += 1
+            if not (client.llen(key) and not client.exists(armed_key(shop_id, platform))):
+                continue
+            outcome = start_or_queue(shop_id, platform, [], client=client, catchup=True)
+            counts[outcome] += 1
+            logger.info(
+                "shop_chain_stranded_restarted",
+                extra={"shop_id": shop_id, "platform": platform, "outcome": outcome},
+            )
+    except RedisError as exc:
+        logger.warning("shop_chain_stranded_scan_failed", extra={"error_type": type(exc).__name__})
+    logger.info("shop_chain_stranded_scan", extra={"scanned": scanned, **counts})
+    return dict(counts)
+
+
 __all__ = [
     "CATCHUP_TASK",
+    "RESTART_STRANDED_TASK",
     "SHOP_CHAIN_STEP_TASK",
     "SHOP_INGESTED_TASK",
     "armed_key",
@@ -310,6 +348,7 @@ __all__ = [
     "renew",
     "run_step_sync",
     "shop_chain_catchup",
+    "shop_chain_restart_stranded",
     "shop_chain_step",
     "shop_ingested",
     "start_chain",

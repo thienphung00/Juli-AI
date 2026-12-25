@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.database.tenant_context import with_shop_scope, with_tenant_scope
 from juli_backend.models.models import Shop
 from juli_backend.repositories.repos import ShopsRepo, WorkflowWebhookSignalsRepo
+from juli_backend.repositories.tiktok_credentials import DEAUTHORISED_ERROR, TikTokCredentialRepo
 from juli_backend.services.etl.event_id import extract_event_id
 from juli_backend.services.privacy.payload_allowlist import TIKTOK
 from juli_backend.services.privacy.raw_payload import sanitize_raw_payload
@@ -159,6 +160,12 @@ class DatabaseWebhookSideEffects:
             raise LookupError(f"shop {shop_id} unreadable under its own scope")
         async with with_tenant_scope(self.session, shop_id, shop.user_id):
             await shops.pause_automation(shop_id)
+            # GAP-tiktok-deauth-needs-reauth-w2: the poll skips ``needs_reauth`` credentials and
+            # Ops reads the marker, so the shop shows "de-authorised", not a stale poll date.
+            # Tokens are kept (unlike Ops disconnect); reconnecting clears the status.
+            await TikTokCredentialRepo(self.session).mark_shop_needs_reauth(
+                shop_id, DEAUTHORISED_ERROR
+            )
         logger.info(
             "webhook_deauthorization_paused",
             extra={"shop_id": str(shop_id), "tiktok_shop_id": event.shop_id},

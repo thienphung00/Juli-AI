@@ -31,6 +31,21 @@ NAMED_BY_2467 = {
 }
 
 
+#: GAP-guard-list-gaps-w2: three files the gate failed on after the fast check passed.
+#: Listed: they read the whole tree (or fixed paths anywhere in it), so any change can break them.
+TREE_GUARDS_ADDED_2026_12_24 = {
+    "tests/unit/test_card_reactivation.py",  # AST-scans every backend module for approved_at = None
+    "tests/web_owned/test_phase_2_5_deployment_docs.py",  # fixed README/doc paths across the tree
+}
+#: Left out on purpose: reads two named files (api/main.py, jobs/celery_app.py) for a boot call
+#: and tests the env report's behaviour; no tree scan, so the full gate owns it.
+LEFT_OUT_2026_12_24 = {"tests/unit/test_runtime_env_report.py"}
+
+#: The guard step tolerates exactly this skip reason (test_dryrun_job's DB cases), via grep -v.
+SKIP_TOLERANCE = "DATABASE_URL is not set"
+DRYRUN_SKIP_REASON = "DATABASE_URL is not set to a Postgres instance"
+
+
 def _listed() -> list[str]:
     return [ln.strip() for ln in LIST.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
@@ -76,3 +91,18 @@ def test_pr_python_job_runs_the_list_in_shard_one_and_fails_on_a_skip() -> None:
 def test_guard_step_also_fires_for_fasttrack_and_workflow_only_changes() -> None:
     assert "^fasttrack/" in PR_TEXT
     assert r"^\.github/" in PR_TEXT
+
+
+def test_the_three_gate_failure_files_each_have_a_decision() -> None:
+    listed = set(_listed())
+    assert TREE_GUARDS_ADDED_2026_12_24 <= listed
+    assert not LEFT_OUT_2026_12_24 & listed
+
+
+def test_the_database_url_skip_tolerance_matches_the_skip_message() -> None:
+    steps = PR["jobs"]["python"]["steps"]
+    run = next(s for s in steps if "guard_tests.txt" in s.get("run", ""))["run"]
+    assert f"grep -v '{SKIP_TOLERANCE}'" in run
+    dryrun = (REPO / "tests" / "unit" / "test_dryrun_job.py").read_text(encoding="utf-8")
+    assert f'reason="{DRYRUN_SKIP_REASON}"' in dryrun
+    assert DRYRUN_SKIP_REASON.startswith(SKIP_TOLERANCE)

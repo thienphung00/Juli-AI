@@ -67,11 +67,14 @@ VERSION_0_3_48 = (0, 3, 48)
 #: reader. The ``shopeeanalytics_keyword`` floor, kept with its dataset like 0.3.48
 #: (``shopeeanalytics_keyword.reads_keyword_page``); no forced minimum.
 VERSION_0_3_51 = (0, 3, 51)
-#: SCA-C1 (D640, D654; spec G-1221-sc-advisor): the advisor release, the first Connector with the
-#: Seller Centre advisor reader (Top Từ Khóa, Sản Phẩm Cạnh Tranh). The advisor floor: both advisor
-#: datasets and the advisor due list (``sc_due``). The same release carries the one-shot re-read
-#: days (D654), so a later merge with that comment keeps one constant. 0.3.51 (above) has no
-#: advisor code, so it never sees the advisor fields or datasets. No forced minimum.
+#: D654 (amends D640's version number): the Connector release that carries both
+#: - SCA-C1 (spec G-1221-sc-advisor): the first Connector with the Seller Centre advisor reader
+#:   (Top Từ Khóa, Sản Phẩm Cạnh Tranh). The advisor floor: both advisor datasets and the advisor
+#:   due list (``sc_due``);
+#: - GAP-g2-nov-unconfirmed-cancels-w2 (D617, D640 c): the first Connector that reads the one-shot
+#:   re-read days (``read_days`` dataset ``order_lines_oneshot``, ``oneshot_days``) and whose
+#:   ``order_lines`` post clears them.
+#: 0.3.51 (above) carries neither, so it never sees these fields or datasets. No forced minimum.
 VERSION_0_3_52 = (0, 3, 52)
 #: R0: dataset -> the first Connector version that may post it (the gateway reads this).
 DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
