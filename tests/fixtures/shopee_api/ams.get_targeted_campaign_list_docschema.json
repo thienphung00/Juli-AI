@@ -1,0 +1,28 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.ams.get_targeted_campaign_list (the sandbox has no AMS data, Q250)",
+  "values": "synthetic; PII-MARKER marks every person field the allowlist must drop"
+ },
+ "error": "",
+ "message": "PII-MARKER",
+ "request_id": "fixture",
+ "response": {
+  "total_count": 1,
+  "campaign_list": [
+   {
+    "campaign_id": 5000000001,
+    "campaign_name": "Fixture campaign",
+    "campaign_status": "Ongoing",
+    "campaign_source": "Seller",
+    "period_start_time": 1797008400,
+    "period_end_time": 32503651199,
+    "last_editor": "PII-MARKER",
+    "last_edit_time": 1797008400,
+    "affiliate_count": 3,
+    "item_count": 2,
+    "min_rate": 10.0,
+    "max_rate": 10.0
+   }
+  ]
+ }
+}
