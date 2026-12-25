@@ -3,10 +3,10 @@ source funnel with Shopee's raw numbers and log every gap. Never corrects anythi
 
 For one shop and day (``shopee_source_metrics_daily`` against):
 
-- ``missing_rows`` -- the day has a ShopMetrics row but no source rows;
+- ``missing_rows`` -- the day has a gold day row but no source rows;
 - ``sources_sum`` -- the six sources of the shop (or of a product) do not add up to its
-  ShopMetrics row (đơn exactly; GMV within 1đ): the identity d.3 promises is broken;
-- ``shop_totals`` -- the ShopMetrics row is more than 1 % away from Shopee's own daily shop
+  gold day row (đơn exactly; GMV within 1đ): the identity d.3 promises is broken;
+- ``shop_totals`` -- the gold day row is more than 1 % away from Shopee's own daily shop
   totals (``shop_overview``) for the day;
 - ``traffic`` -- a source's stored lượt xem / lượt nhấp are more than 1 % away from the traffic
   tables (``traffic_overview``, Thẻ sản phẩm minus Trang shop as :mod:`shopee_profit.flows`).

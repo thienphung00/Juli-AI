@@ -31,6 +31,7 @@ from datetime import date, timedelta
 from typing import Any, Protocol
 
 from juli_backend.domains.market_forecast.services.forecast.noise import MIN_PCT, period_band
+from juli_backend.services.metrics.compute import ratio_float
 
 PROBLEM = "problem"
 OPPORTUNITY = "opportunity"
@@ -166,11 +167,17 @@ class _Window:
         if metric == "views":
             return self.views / self.present
         if metric == "ctr":
-            return self.clicks / self.views if self.views > 0 else None
+            return (
+                ratio_float("ctr", clicks=self.clicks, views=self.views) if self.views > 0 else None
+            )
         if metric == "ctor":
-            return self.orders / self.clicks if self.clicks > 0 else None
+            return (
+                ratio_float("ctor", orders=self.orders, clicks=self.clicks)
+                if self.clicks > 0
+                else None
+            )
         if metric == "aov":
-            return self.gmv / self.orders if self.orders > 0 else None
+            return ratio_float("aov", gmv=self.gmv, orders=self.orders) if self.orders > 0 else None
         raise KeyError(metric)
 
     def events(self, metric: str) -> float | None:

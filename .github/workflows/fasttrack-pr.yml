@@ -147,14 +147,21 @@ jobs:
       # the full gate. fasttrack/guard_tests.txt names them; a new tree-wide guard goes in that list.
       # GITHUB_BASE_REF is set on pull_request runs and the checkout is fetch-depth 0, so the
       # test-quality ratchet finds origin/<base> (in Actions a missing base fails, never skips).
+      # GP1: the alembic autogenerate guard builds a private database on the job's Postgres service
+      # (it needs DATABASE_URL and JULI_TEST_DATABASE_DISPOSABLE=1; without either it skips).
       - name: Tree-wide guard tests (fasttrack/guard_tests.txt)
         if: matrix.shard == 1
+        env:
+          DATABASE_URL: ${{ env.CHECK_DATABASE_URL }}
+          JULI_TEST_DATABASE_DISPOSABLE: "1"
         run: |
           set -euo pipefail
           python -m pytest $(grep -v '^#' fasttrack/guard_tests.txt) -q -p no:cacheprovider \
             -rs --tb=short | tee /tmp/guards.txt
-          # test_dryrun_job's DB cases skip without DATABASE_URL (they are the full gate's); any other skip
-          # (e.g. the test-quality ratchet with no base) means a guard did not run.
+          # With DATABASE_URL set no DB guard may skip. Only a "DATABASE_URL is not set" skip is tolerated
+          # (dry-run cases that need no DB); any other skip (e.g. the alembic guard's
+          # "JULI_TEST_DATABASE_DISPOSABLE=1 is required", or the test-quality ratchet with no base)
+          # means a guard did not run.
           if grep '^SKIPPED' /tmp/guards.txt | grep -v 'DATABASE_URL is not set'; then
             echo "FAIL: a guard test skipped (a skip is not a pass)"; exit 1
           fi

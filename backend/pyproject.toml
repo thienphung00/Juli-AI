@@ -53,6 +53,7 @@ dev = [
     "ruff>=0.16.2,<0.17",
     "mypy>=1.13.0",
     "bandit>=1.8.0",
+    "import-linter>=2.13,<3.0",
 ]
 
 [tool.hatch.build.targets.wheel]

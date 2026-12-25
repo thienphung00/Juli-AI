@@ -43,6 +43,7 @@ from juli_backend.services.shopee_analytics.matrix import margin_basis, price_bl
 from juli_backend.services.shopee_analytics.product import sku_waterfall
 from juli_backend.services.shopee_analytics.rankings import build_ranking
 from juli_backend.services.shopee_kpi import flow_glm
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.flows import FLOW_LABELS
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
 from juli_backend.services.shopee_profit.shop_profit import (
@@ -353,13 +354,11 @@ def _median_items(view: PeriodView) -> tuple[list[dict[str, Any]], list[dict[str
             clicks=Decimal(clicks),
             orders=Decimal(orders),
             rates={
-                "ctr": safe_div(Decimal(clicks), Decimal(views))
-                if clicks >= MIN_PRODUCT_CLICKS
-                else None,
-                "ctor": safe_div(Decimal(orders), Decimal(clicks))
+                "ctr": rr.ctr(clicks, views) if clicks >= MIN_PRODUCT_CLICKS else None,
+                "ctor": rr.ctor(orders, clicks)
                 if orders >= MIN_PRODUCT_ORDERS and clicks
                 else None,
-                "aov": safe_div(gmv, Decimal(orders)) if orders >= MIN_PRODUCT_ORDERS else None,
+                "aov": rr.aov(gmv, orders) if orders >= MIN_PRODUCT_ORDERS else None,
             },
         )
     for metric in ("ctr", "ctor", "aov"):
@@ -373,9 +372,7 @@ def _median_items(view: PeriodView) -> tuple[list[dict[str, Any]], list[dict[str
                 continue
             aov = s.rates["aov"] or ZERO
             if metric == "ctr":
-                lost = (
-                    s.views / days * (median - now) * (safe_div(s.orders, s.clicks) or ZERO) * aov
-                )
+                lost = s.views / days * (median - now) * (rr.ctor(s.orders, s.clicks) or ZERO) * aov
             elif metric == "ctor":
                 lost = s.clicks / days * (median - now) * aov
             else:
@@ -412,9 +409,9 @@ def _funnel(view: PeriodView, pid: str) -> dict[str, Decimal | None]:
     gmv = sum((r.gmv for r in rows), ZERO)
     return {
         "views": Decimal(views) if views else None,
-        "ctr": safe_div(Decimal(clicks), Decimal(views)) if views else None,
-        "ctor": safe_div(Decimal(orders), Decimal(clicks)) if clicks else None,
-        "aov": safe_div(gmv, Decimal(orders)) if orders else None,
+        "ctr": rr.ctr(clicks, views) if views else None,
+        "ctor": rr.ctor(orders, clicks) if clicks else None,
+        "aov": rr.aov(gmv, orders) if orders else None,
     }
 
 
@@ -494,7 +491,7 @@ def _search_views_items(view: PeriodView) -> tuple[list[dict[str, Any]], list[di
     clicks = sum((a.clicks or ZERO for a in stats.values()), ZERO)
     orders = sum((a.orders for a in stats.values()), ZERO)
     gmv = sum((a.gmv for a in stats.values()), ZERO)
-    ctr, ctor, aov = safe_div(clicks, views), safe_div(orders, clicks), safe_div(gmv, orders)
+    ctr, ctor, aov = rr.ctr(clicks, views), rr.ctor(orders, clicks), rr.aov(gmv, orders)
     if not (ctr and ctor and aov):
         return crit, ok
     per_day = {pid: (a.views or ZERO) / days for pid, a in stats.items()}

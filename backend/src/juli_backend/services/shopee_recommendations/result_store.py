@@ -57,6 +57,7 @@ from juli_backend.models.shop_proposals import (
     STATUS_SENT,
     ShopProposal,
 )
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_recommendations import config, forecast, freshness, versions
 from juli_backend.services.shopee_recommendations.env import RecoEnv
 
@@ -591,11 +592,11 @@ def _metric_of(col: Mapping[str, Any] | None, metric: str) -> Decimal | None:
     if metric == "views":
         return views
     if metric == "ctr":
-        return None if not views or clicks is None else clicks / views
+        return None if not views else rr.ctr(clicks, views)
     if metric == "ctor":
-        return None if not clicks or orders is None else orders / clicks
+        return None if not clicks else rr.ctor(orders, clicks)
     if metric == "aov":
-        return None if not orders or gmv is None else gmv / orders
+        return None if not orders else rr.aov(gmv, orders)
     return None
 
 
