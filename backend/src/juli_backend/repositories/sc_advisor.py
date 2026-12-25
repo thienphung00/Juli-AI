@@ -10,6 +10,11 @@ The tenant tables (``shop_id``) are written as the caller's role in the shop's s
 ``shop_id = app_current_shop_id()``). The two shared tables (no ``shop_id``: public
 marketplace data, D568) are Ops-only like ``market_listing_snapshots``: their statements run in
 a short :func:`ops_role` block. Nothing here commits.
+
+Readers of the shared tables (SCA-M1, D671): :meth:`ScCompetitorsRepo.fact_read_days` and
+:meth:`ScCompetitorsRepo.newest_facts` serve the market gold writer. They read only the two
+shared tables, never ``sc_competitor_matches`` (per shop): gold has no shop (D568), so what it
+reads must not depend on which shop's chain runs.
 """
 
 from __future__ import annotations
@@ -18,6 +23,7 @@ import hashlib
 import json
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
@@ -46,6 +52,22 @@ def _insert(session: AsyncSession) -> Any:
     from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
     return sqlite_insert
+
+
+@dataclass(frozen=True)
+class CompetitorFact:
+    """One competitor listing's newest read fact in a window, with its stored title. Prices in
+    micro-units as read (``core.money.micro_to_vnd`` converts at the reader)."""
+
+    shop_id: str
+    item_id: str
+    collected_on: date
+    title: str | None
+    price: int | None
+    price_min: int | None
+    price_max: int | None
+    units_sold: int | None
+    created_at: datetime
 
 
 def detail_hash(title: str | None, image: str | None) -> str:
@@ -264,9 +286,60 @@ class ScCompetitorsRepo(SessionRepo):
         async with ops_role(self._session):
             await self._session.execute(stmt)
 
+    async def fact_read_days(self, since: date, until: date) -> dict[date, datetime]:
+        """``{read day: newest created_at}`` of the facts read in [since, until] (one query)."""
+        stmt = (
+            select(ScCompetitorFact.collected_on, func.max(ScCompetitorFact.created_at))
+            .where(
+                ScCompetitorFact.collected_on >= since,
+                ScCompetitorFact.collected_on <= until,
+            )
+            .group_by(ScCompetitorFact.collected_on)
+        )
+        async with ops_role(self._session):
+            rows = (await self._session.execute(stmt)).all()
+        return {day: created for day, created in rows if created is not None}
+
+    async def newest_facts(self, start: date, end: date) -> list[CompetitorFact]:
+        """The newest fact per competitor listing read in [start, end], with the listing's
+        title (none stored = ``None``), sorted by (shop id, item id)."""
+        fact, product = ScCompetitorFact, ScCompetitorProduct
+        stmt = (
+            select(fact, product.title)
+            .outerjoin(
+                product,
+                (product.competitor_shop_id == fact.competitor_shop_id)
+                & (product.competitor_item_id == fact.competitor_item_id),
+            )
+            .where(fact.collected_on >= start, fact.collected_on <= end)
+        )
+        async with ops_role(self._session):
+            rows = (await self._session.execute(stmt)).all()
+        newest: dict[tuple[str, str], CompetitorFact] = {}
+        for row, title in rows:
+            key = (row.competitor_shop_id, row.competitor_item_id)
+            held = newest.get(key)
+            if held is None or (row.collected_on, row.created_at) > (
+                held.collected_on,
+                held.created_at,
+            ):
+                newest[key] = CompetitorFact(
+                    shop_id=key[0],
+                    item_id=key[1],
+                    collected_on=row.collected_on,
+                    title=title,
+                    price=row.price,
+                    price_min=row.price_min,
+                    price_max=row.price_max,
+                    units_sold=row.units_sold,
+                    created_at=row.created_at,
+                )
+        return [newest[k] for k in sorted(newest)]
+
 
 __all__ = [
     "GOOD_OUTCOMES",
+    "CompetitorFact",
     "ScCompetitorMatchesRepo",
     "ScCompetitorsRepo",
     "ScKeywordSnapshotsRepo",

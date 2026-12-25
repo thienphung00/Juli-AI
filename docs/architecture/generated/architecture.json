@@ -1331,7 +1331,6 @@
    "market_keyword_demand",
    "market_product_groups",
    "pooled_contributor_sets",
-   "sc_competitor_facts",
    "sc_competitor_matches",
    "sc_keyword_snapshots",
    "sc_read_log",
@@ -56801,6 +56800,11 @@
    "read_sites": [
     {
      "file": "backend/src/juli_backend/features/market/services/market_gold.py",
+     "function": "_latest_listings",
+     "module": "market"
+    },
+    {
+     "file": "backend/src/juli_backend/features/market/services/market_gold.py",
      "function": "rebuild_day",
      "module": "market"
     },
@@ -59588,8 +59592,16 @@
    ]
   },
   "sc_competitor_facts": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScCompetitorsRepo.fact_read_days",
+     "module": "connector"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/sc_advisor.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/repositories/sc_advisor.py",

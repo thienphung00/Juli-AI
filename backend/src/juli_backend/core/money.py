@@ -10,6 +10,9 @@
   over a negative base is no rate). Swapping one for the other changes a number (D453).
 - Two coercions of stored / JSON values: ``opt_decimal`` keeps None, ``dec_or_zero`` reads None
   as 0. Both go through ``str`` so a float 0.1 is ``Decimal("0.1")``.
+- Seller Centre prices are stored as read, in micro-units (x100000, SCA-P0 page check);
+  ``micro_to_vnd`` is the one conversion to VND, applied at the read boundary (D671 Q3). Exact,
+  never rounded: the value is shown as Shopee gave it.
 
 Pure: no database, no business meaning. ``services.shopee_profit.money`` re-exports these.
 """
@@ -22,11 +25,18 @@ from typing import Any
 ZERO = Decimal(0)
 ONE = Decimal(1)
 DISCOUNT_STEP = Decimal(1000)
+#: Seller Centre micro-units per đồng (SCA-P0: x100000).
+MICRO_PER_VND = Decimal(100_000)
 _SIX_PLACES = Decimal("0.000001")
 
 
 def to_dong(value: Decimal) -> Decimal:
     return value.quantize(ONE, rounding=ROUND_HALF_UP)
+
+
+def micro_to_vnd(value: int | None) -> Decimal | None:
+    """A Seller Centre micro-unit price in VND (D671 Q3); None stays None."""
+    return None if value is None else Decimal(value) / MICRO_PER_VND
 
 
 def round_down_to(value: Decimal, step: Decimal = DISCOUNT_STEP) -> Decimal:
