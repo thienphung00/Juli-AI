@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from juli_backend.services.metrics.compute import ratio_float
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_profit import shop_profit
 
@@ -28,8 +29,9 @@ def _ctor_by_item(view: PeriodView | None) -> dict[str, float]:
     for item, table in view.flows.products.items():
         orders = sum(int(r.orders) for r in table.rows if not r.is_residual)
         clicks = sum(int(r.clicks or 0) for r in table.rows if not r.is_residual)
-        if clicks > 0:
-            out[item] = orders / clicks
+        rate = ratio_float("ctor", orders=orders, clicks=clicks) if clicks > 0 else None
+        if rate is not None:
+            out[item] = rate
     return out
 
 

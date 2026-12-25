@@ -42,6 +42,7 @@ from juli_backend.services.content_cards.tools import (
     session_product,
     shop_today,
 )
+from juli_backend.services.metrics.compute import ratio_float
 
 logger = logging.getLogger(__name__)
 
@@ -160,7 +161,7 @@ def prior_live_ctor(resources: Any, product_id: str, day0: date) -> float | None
         clicks += c
         orders += o
         used += 1
-    return orders / clicks if clicks else None
+    return ratio_float("ctor", orders=orders, clicks=clicks) if clicks else None
 
 
 def live_readings(

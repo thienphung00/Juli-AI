@@ -31,8 +31,11 @@ MOVED: dict[str, str] = {f"{OLD}.{m}": f"{NEW}.services.{m}" for m in MODULES}
 
 #: cell values of the two reports built from the shared fixtures, taken at the base commit
 #: (before the move): sheets, non-empty cell count and the digest of every (coordinate, value)
+# tong_quan re-pinned by w4-r3 gap 1 (Ưu đãi out of Tổng chi phí): exactly four cells moved,
+# the cost note (Ghi chú B11) and the Đối chiếu row (Tổng quan A20, B20, D20:
+# "DT thực − Tổng chi phí").
 GOLDEN = {
-    "tong_quan": (9, 661, "60121f8ad03bcd73738e6b06d7cbefdbffefefe3bce5c691b6513dab34bc3c02"),
+    "tong_quan": (9, 661, "29210f52c4811224be37e7ed0a1b972758c3ac4a5861260c8d6baf3325dd3d15"),
     "ke_hoach": (6, 319, "a0ac6e622f54bdfaa8bbc57d9ecba211936cccd39fb50d42bd1b13d73a1cdb8a"),
 }
 

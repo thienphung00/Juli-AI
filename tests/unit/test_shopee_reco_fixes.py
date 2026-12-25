@@ -512,7 +512,7 @@ def test_bug9_unmatched_order_lines_are_not_a_product():
             (_line(product_id="100", order_id="o1"), None),
         ],
         data=SimpleNamespace(product_flows=None, lines=None),
-        metrics=SimpleNamespace(split=lambda i: None),
+        window_totals=SimpleNamespace(split=lambda i: None),
         lines=[], excluded={}, names={}, window=SimpleNamespace(json=lambda: {}),
     )  # fmt: skip
     info = SimpleNamespace(
@@ -649,7 +649,7 @@ def test_t3_6_the_picker_shows_a_category_path_of_names_but_never_raw_ids():
         view = SimpleNamespace(
             pairs=[(_line(product_id="100", order_id="o1"), None)],
             data=SimpleNamespace(product_flows=None, lines=None),
-            metrics=SimpleNamespace(split=lambda i: None),
+            window_totals=SimpleNamespace(split=lambda i: None),
             lines=[], excluded={}, names={}, window=SimpleNamespace(json=lambda: {}),
         )  # fmt: skip
         ctx = SimpleNamespace(

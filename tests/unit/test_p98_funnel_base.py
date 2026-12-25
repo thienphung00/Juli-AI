@@ -389,7 +389,12 @@ def test_plan_base_funnel_reads_the_stored_rows_with_ctor_on_shop_orders():
 
     from juli_backend.services.shopee_recommendations import plan_base
 
-    env = cast(Any, SimpleNamespace(metrics=SimpleNamespace(views=1, clicks=1, orders=4)))
+    env = cast(
+        Any,
+        SimpleNamespace(
+            view=SimpleNamespace(window_totals=SimpleNamespace(views=1, clicks=1, orders=4))
+        ),
+    )
     # F1: đơn are the shop day row's (4), of the SAME base as the clicks; the sources hold only 2
     rows = FunnelRows(
         W,

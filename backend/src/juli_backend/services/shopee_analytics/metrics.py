@@ -1,4 +1,11 @@
-"""ShopMetrics: the one read model every Shopee screen takes its core numbers from (P97 D85.2).
+"""WindowTotals: a window's totals from its gold days, which every Shopee screen reads (D85.2).
+
+R3 (D456): the metrics registry (``services/metrics``) is the only read model for business
+numbers. This module no longer holds a formula: its AOV / CTR / CTOR are registry reads over the
+totals below; what stays here is the window's totals (GMV, đơn, lượt xem, lượt nhấp), the product
+splits and the coverage. ``ShopMetrics`` is the old name, kept as a shim for the exports
+(``profit_bridge``, ``collect``) until ``w4-r4`` removes it;
+``tests/unit/test_r3_shopmetrics_ratchet.py`` names every file that still reads it.
 
 Before this module Tổng quan, Phân tích, Sản phẩm, Luồng, the builder's catalogue, the cards and
 Kế hoạch each picked their own GMV, window and AOV. Now:
@@ -32,7 +39,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Any
 
 from juli_backend.services.metrics.components import resolve_cancelled
-from juli_backend.services.shopee_analytics.compute import PeriodView
+from juli_backend.services.metrics.compute import order_basis_label_vi
+from juli_backend.services.shopee_analytics.compute import SCREEN_POLICIES, PeriodView
 from juli_backend.services.shopee_analytics.fmt import num, pct, platform_name, ratio
 from juli_backend.services.shopee_analytics.funnel import (
     BASIS_SOURCES,
@@ -43,11 +51,13 @@ from juli_backend.services.shopee_analytics.funnel import (
 from juli_backend.services.shopee_analytics.loaders import product_totals_for
 from juli_backend.services.shopee_analytics.stored import StoredWindow
 from juli_backend.services.shopee_analytics.windows import Anchor, Window
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div
 from juli_backend.services.shopee_profit.order_profit import (
     counts_in_product_sales,
     counts_in_sales,
 )
+from juli_backend.services.shopee_profit.shop_profit import gate_profit, known_cost_profit
 
 if TYPE_CHECKING:
     from juli_backend.services.shopee_analytics.period_spread import SpreadDay
@@ -180,7 +190,7 @@ class ProductSplit:
 
 
 @dataclass(frozen=True)
-class ShopMetrics:
+class WindowTotals:
     window: Window
     gmv: Decimal | None
     orders: int | None
@@ -241,19 +251,19 @@ class ShopMetrics:
         """The one AOV: shop GMV ÷ shop đơn."""
         if self.gmv is None or not self.orders:
             return None
-        return self.gmv / Decimal(self.orders)
+        return rr.aov(self.gmv, self.orders)
 
     @property
     def ctr(self) -> Decimal | None:
         if self.views is None or self.clicks is None:
             return None
-        return safe_div(Decimal(self.clicks), Decimal(self.views))
+        return rr.ctr(self.clicks, self.views)
 
     @property
     def ctor(self) -> Decimal | None:
         if self.clicks is None or self.orders is None:
             return None
-        return safe_div(Decimal(self.orders), Decimal(self.clicks))
+        return rr.ctor(self.orders, self.clicks)
 
     @property
     def units(self) -> int:
@@ -287,9 +297,12 @@ class ShopMetrics:
             "ctr": ratio(self.ctr),
             "ctor": ratio(self.ctor),
             "ctor_note": CTOR_NOTE,
+            # ETL-G1 gap 6 (Q6): the đơn basis as a qualifier beside the value, never in a label
+            "ctor_basis": order_basis_label_vi("ctor"),
             "funnel_basis": self.funnel_basis,
             "ad_spend": num(self.ad_spend),
             "ads_roas_placed": ratio(self.ads_roas_placed, 2),
+            "roas_basis": order_basis_label_vi("roas"),
             "profit": num(self.profit),
             "profit_is_partial": self.profit_is_partial,
             "margin_pct": pct(self.margin_pct),
@@ -457,7 +470,7 @@ def shop_metrics(
     anchor: Anchor | None = None,
     *,
     spread: Mapping[str, SpreadDay] | None = None,
-) -> ShopMetrics:
+) -> WindowTotals:
     """The window's core numbers, once. Every screen's headline comes from here. ``spread``: the
     rebuild's per-day share of longer Shopee periods (P99, :mod:`.period_spread`)."""
     gmv, orders = view.shop_gmv, view.shop_orders
@@ -470,14 +483,26 @@ def shop_metrics(
     views, clicks = _funnel(view)
     daily = view.data.ads_daily
     p = view.profit
-    profit: Decimal | None = p.profit if p.profit is not None else p.profit_on_covered
-    if p.profit is None and p.buyer_paid_covered <= 0 and (orders or p.buyer_paid > 0):
-        profit = None  # P100-A (A.2): orders whose cost is unknown have no profit, never 0
+    profit: Decimal | None = p.profit
     if profit is not None and scale is not None and view.line_gmv > 0:
         profit = profit * scale
+    elif profit is None:
+        # ETL-G1 gap 2 (Q218, D97, D322 (1)): ONE known-order rule. Below 100 % coverage the
+        # window's profit is the whole-order figure (an order with any unknown line is out),
+        # behind the 70-100 % gate (D98): never the covered lines of a partly costed order, never
+        # scaled to the shop GMV, ``None`` without a known-cost order (P100-A A.2)
+        profit = gate_profit(
+            known_cost_profit(
+                p,
+                view.pairs,
+                gmv,
+                daily.spend_by_day,
+                ads_known=view.ads.known_spend is not None,
+            )
+        ).profit
     totals_ok = view.data.totals.gmv is not None and gmv == view.data.totals.gmv
     gmv_tag = "shop_totals" if totals_ok else "order_lines"
-    return ShopMetrics(
+    return WindowTotals(
         window=view.window,
         gmv=gmv,
         orders=orders,
@@ -557,7 +582,7 @@ def stored_gmv_scale(
     return max(gmv - (cancelled_gmv or ZERO), ZERO) / line_gmv
 
 
-def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
+def from_stored(view: PeriodView, stored: StoredWindow) -> WindowTotals:
     """The same read model summed from the materialized daily rows (D85.2)."""
     gmv = stored.gmv
     line_gmv = stored.line_gmv or ZERO
@@ -579,7 +604,7 @@ def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
         else None
     )
     line_orders = stored.line_orders or 0
-    return ShopMetrics(
+    return WindowTotals(
         window=stored.window,
         gmv=gmv,
         orders=stored.orders,
@@ -621,9 +646,9 @@ def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
     )
 
 
-def _nothing_stored(view: PeriodView) -> ShopMetrics:
+def _nothing_stored(view: PeriodView) -> WindowTotals:
     """S6: a partial window with data days and not one stored row: every number is unknown."""
-    return ShopMetrics(
+    return WindowTotals(
         window=view.window,
         gmv=None,
         orders=None,
@@ -644,8 +669,8 @@ def _nothing_stored(view: PeriodView) -> ShopMetrics:
     )
 
 
-def metrics_of(view: PeriodView) -> ShopMetrics:
-    """What ``view.metrics`` returns: the stored daily rows when every day of the window is
+def metrics_of(view: PeriodView) -> WindowTotals:
+    """What ``view.window_totals`` returns: the stored daily rows when every day of the window is
     complete, or (P99b, a screen's window) when every data day of it has a stored row. A screen's
     window with a data day missing its row raises :class:`stored.RowsNotMaterialized` (the state
     the screen shows instead of numbers); the raw tables only for the rebuild / direct callers.
@@ -674,6 +699,10 @@ def metrics_of(view: PeriodView) -> ShopMetrics:
         )
     else:
         base = shop_metrics(view)
+    if data.rows_policy in SCREEN_POLICIES and view.window_gmv_unknown:
+        # D610, GAP-live-sparse-shop: a lines-only window the one-GMV rule calls unknown shows
+        # GMV / đơn (and AOV over them) as missing, never the stored days' part sum
+        base = replace(base, gmv=None, orders=None)
     rows = getattr(view.data, "funnel", None)
     if rows is None or not rows.available:
         return base
@@ -689,6 +718,10 @@ def metrics_of(view: PeriodView) -> ShopMetrics:
     )
 
 
+#: shim (R3, D456): the old name of :class:`WindowTotals`; ``w4-r4`` removes it with
+#: ``PeriodView.metrics`` once the exports read the window totals
+ShopMetrics = WindowTotals
+
 __all__ = [
     "from_stored",
     "metrics_of",
@@ -697,6 +730,7 @@ __all__ = [
     "SPLIT_SPREAD_PERIOD",
     "ProductSplit",
     "ShopMetrics",
+    "WindowTotals",
     "allocate",
     "shop_metrics",
 ]

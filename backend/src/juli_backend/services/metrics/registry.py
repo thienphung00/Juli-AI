@@ -34,7 +34,9 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
-DERIVATION_VERSION = "2026-12-08.1"
+from juli_backend.services.metrics.copy_vi import COPY_VI
+
+DERIVATION_VERSION = "2026-12-23.1"
 
 #: an expression: a bare id, or ``(operator, *operands)``
 Expr = str | tuple[Any, ...]
@@ -160,6 +162,13 @@ class MetricDef:
     #: the metric whose value is this metric's ``coverage`` (cost-dependent metrics)
     coverage: str | None = None
     note: str = ""
+    # -- Vietnamese copy (D580): filled from ``copy_vi.COPY_VI`` when METRICS is built --------
+    #: the short chip / column label
+    short_vi: str = ""
+    #: words a seller or Chat uses for the metric
+    aliases_vi: tuple[str, ...] = ()
+    #: the formula in plain Vietnamese
+    formula_text: str = ""
 
 
 # -- fee constants (owner #310/#312: no fee, rate or learning rule outside this file) --------
@@ -288,6 +297,12 @@ DERIVED = SourceSpec("derived", OrderBasis.none, None, "computed from its compon
 
 def _src(dataset: str, basis: OrderBasis, fld: str | None = None, note: str = "") -> SourceSpec:
     return SourceSpec(dataset, basis, fld, note)
+
+
+def _derived(basis: OrderBasis) -> SourceSpec:
+    """ETL-G1 gap 6 (Q217): a derived metric that declares the order basis of the đơn it counts
+    (the source line stays "derived", so no screen source label moves)."""
+    return replace(DERIVED, order_basis=basis)
 
 
 #: B3 slice B: the per-campaign-day source of ``ads_spend`` / ``ads_spend_product``: the campaigns'
@@ -463,7 +478,16 @@ def _build() -> dict[str, MetricDef]:
         basis=Basis.platform,
         shopee=_src("shop_overview", _SC, "units"),
     )
-    b.add("aov", "AOV", V, D, div("gmv", "orders"), summable=False, basis=Basis.platform)
+    b.add(
+        "aov",
+        "AOV",
+        V,
+        D,
+        div("gmv", "orders"),
+        summable=False,
+        basis=Basis.platform,
+        shopee=_derived(_SC),
+    )
     b.add(
         "net_revenue",
         "Doanh thu thực",
@@ -796,10 +820,12 @@ def _build() -> dict[str, MetricDef]:
             "cost_shipping",
             "cost_ads",
             "cost_affiliate",
-            "cost_offers",
             "cost_other",
         ),
         summable=True,
+        note="ETL-G1 gap 1 (Q233 (1)): no Ưu đãi -- doanh thu thực is already after the offers, "
+        "so adding them again counted them twice; Ưu đãi stays a display-only line and a part of "
+        "cost_marketing (decision #44)",
     )
     for cid in (
         "cost_cogs",
@@ -885,6 +911,7 @@ def _build() -> dict[str, MetricDef]:
         div("net_revenue_known", "contribution"),
         summable=False,
         known=True,
+        shopee=_derived(OrderBasis.known_cost),
     )
     b.add(
         "roi_kol",
@@ -920,7 +947,7 @@ def _build() -> dict[str, MetricDef]:
     )
     b.add(
         "clicks",
-        "Lượt click",
+        "Lượt nhấp",
         C,
         Rounding.whole,
         "clicks",
@@ -929,7 +956,16 @@ def _build() -> dict[str, MetricDef]:
         shopee=_src("traffic_overview", OrderBasis.none, "product_clicks", "per source"),
     )
     b.add("ctr", "CTR", PP, P1, div("clicks", "views"), summable=False, basis=Basis.platform)
-    b.add("ctor", "CTOR", PP, P1, div("orders", "clicks"), summable=False, basis=Basis.platform)
+    b.add(
+        "ctor",
+        "CTOR",
+        PP,
+        P1,
+        div("orders", "clicks"),
+        summable=False,
+        basis=Basis.platform,
+        shopee=_derived(_SC),
+    )
     # Diagnosis ratios (batch 7 C4, owner D368): shop_diagnosis reads these, never divides
     b.add(
         "add_to_cart_rate",
@@ -948,6 +984,7 @@ def _build() -> dict[str, MetricDef]:
         div("orders", "add_to_cart"),
         summable=False,
         basis=Basis.platform,
+        shopee=_derived(_SC),
     )
     b.add(
         "items_per_order",
@@ -957,6 +994,7 @@ def _build() -> dict[str, MetricDef]:
         div("units", "orders"),
         summable=False,
         basis=Basis.platform,
+        shopee=_derived(_SC),
     )
     b.add(
         "refund_share",
@@ -985,6 +1023,7 @@ def _build() -> dict[str, MetricDef]:
         div("ads_orders", "ads_clicks"),
         summable=False,
         basis=Basis.platform,
+        shopee=_derived(_SC),
         note="days with both counts (#2294)",
     )
 
@@ -1057,6 +1096,20 @@ def _build() -> dict[str, MetricDef]:
             summable=False,
             levels=CHANNEL,
             basis=Basis.estimated,
+        )
+        # ETL-G1 gap 21 (Q219, D609): the channel's profit before one discount type (the
+        # dimension, ``metrics.discounts``): + that discount's amount x the channel's GMV share
+        b.add(
+            f"channel_profit_before_discount_{ch}",
+            f"Lợi nhuận {label_of[ch]} trước ưu đãi",
+            V,
+            D,
+            s(f"channel_profit_{ch}", mul("discount_amount", div(gmv_id, "gmv"))),
+            summable=False,
+            levels=CHANNEL,
+            basis=Basis.estimated,
+            note="discount type = a dimension (metrics.discounts.DISCOUNT_TYPES); the after "
+            "figure is channel_profit_<ch>; an unknown amount is None, never 0",
         )
         b.add(
             f"channel_cost_pct_{ch}",
@@ -1236,7 +1289,7 @@ def _build() -> dict[str, MetricDef]:
     for key, word, fld, unit, rounding in (
         ("gmv", "GMV", "sales", V, D),
         ("orders", "Đơn hàng", "orders", C, Rounding.whole),
-        ("units", "Sản phẩm bán", "units", C, Rounding.whole),
+        ("units", "Số lượng bán", "units", C, Rounding.whole),
         ("impressions", "Lượt xem", "product_impression", C, Rounding.whole),
         ("clicks", "Lượt click", "product_clicks", C, Rounding.whole),
     ):
@@ -1329,6 +1382,8 @@ def _build() -> dict[str, MetricDef]:
         D,
         div("cost_ads", ("clamp0", "ads_orders")),
         summable=False,
+        # ads_orders is the traffic overlay's confirmed đơn (components.py): the basis it counts
+        shopee=_derived(_SC),
         note="ads_orders = the campaign's own-product orders; none (≤ 0) is None, not a ratio",
     )
     b.add(
@@ -1387,7 +1442,26 @@ def _with_tiktok(defs: Mapping[str, MetricDef]) -> dict[str, MetricDef]:
     return out
 
 
-METRICS: Mapping[str, MetricDef] = MappingProxyType(_with_tiktok(_build()))
+def _with_copy(defs: Mapping[str, MetricDef]) -> dict[str, MetricDef]:
+    """Apply the Vietnamese copy; a metric without copy, or copy without a metric, raises."""
+    missing = sorted(set(defs) - set(COPY_VI))
+    unknown = sorted(set(COPY_VI) - set(defs))
+    if missing or unknown:
+        raise ValueError(
+            f"copy_vi.py out of step with METRICS: missing {missing}, unknown {unknown}"
+        )
+    return {
+        metric_id: replace(
+            found,
+            short_vi=COPY_VI[metric_id].short_vi,
+            aliases_vi=COPY_VI[metric_id].aliases_vi,
+            formula_text=COPY_VI[metric_id].formula_text,
+        )
+        for metric_id, found in defs.items()
+    }
+
+
+METRICS: Mapping[str, MetricDef] = MappingProxyType(_with_copy(_with_tiktok(_build())))
 
 
 #: How a source reads on a screen / in the export ("Nguồn số liệu"): one place, by dataset.

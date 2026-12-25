@@ -222,8 +222,7 @@ async def test_unread_ads_leave_the_total_cost_profit_and_ratios_as_they_were(
     assert prev["cost_total"] == pytest.approx(
         sum(
             prev[k] or 0
-            for k in ("cost_cogs", "cost_packaging", "cost_fees", "cost_shipping", "cost_offers",
-                      "cost_other")
+            for k in ("cost_cogs", "cost_packaging", "cost_fees", "cost_shipping", "cost_other")
         ),
         abs=2,
     )  # fmt: skip

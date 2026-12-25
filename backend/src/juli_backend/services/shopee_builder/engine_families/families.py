@@ -50,6 +50,7 @@ from juli_backend.services.shopee_builder.engine_families.facts import (
     SimpleFacts,
     VoucherFacts,
 )
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_recommendations import kinds as reco_kinds
 
 DEFAULT_HORIZON_DAYS = 30
@@ -632,9 +633,9 @@ def affiliate_option(plan: AffiliatePlan, facts: KolFacts) -> OptionInput:
             )
             cost += Decimal(kol.sample_qty) * unit + kol.sample_ship_fee
     label = plan.label or "Gửi mẫu / hoa hồng KOL"
-    ctr = None if not views_known or views <= 0 else clicks / views
-    ctor = None if clicks <= 0 else orders / clicks
-    aov = None if orders <= 0 else gmv / orders
+    ctr = None if not views_known or views <= 0 else rr.ctr(clicks, views)
+    ctor = None if clicks <= 0 else rr.ctor(orders, clicks)
+    aov = None if orders <= 0 else rr.aov(gmv, orders)
     if unmeasured or ctr is None or ctor is None or aov is None:
         added = None
         if ctr and ctor and aov:

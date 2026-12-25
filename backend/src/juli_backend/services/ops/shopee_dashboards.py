@@ -362,7 +362,7 @@ async def flows(
         "range": range_json(window),
         "order_type": order_type,
         **body,
-        # D85.2: the headline GMV / đơn / AOV is the shared ShopMetrics, not this table's sum
+        # D85.2: the headline GMV / đơn / AOV is the shared WindowTotals, not this table's sum
         "metrics": None if shared is None else shared[0],
         "monthly": monthly,
         "shop_monthly": await shop_monthly(session, shop_id, order_type, h0, window.end),
