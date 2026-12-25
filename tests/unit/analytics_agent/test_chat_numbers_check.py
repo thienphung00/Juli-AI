@@ -101,3 +101,61 @@ def test_no_sql_query_tool() -> None:
     names = [t["name"] for t in tool_loop.tools()]
     assert names == ["read_metric", "read_stock", "read_market_price"]
     assert not any("sql" in n.lower() for n in names)
+
+
+# ------------------------------------------------------------------ phrasings (verify F1, F4)
+
+
+def wider() -> facts.Facts:
+    f = given()
+    f.add("orders", 1_234, window=CUR, scope=facts.SHOP_SCOPE)
+    f.add("profit", 2_100_000, window=CUR, scope=facts.SHOP_SCOPE)
+    f.add("gmv", 512_000, window=CUR, scope="Áo B")
+    return f
+
+
+def check_wide(text: str) -> list[str]:
+    names = ["Găng tay A", "Áo B"]
+    return facts.numbers_check(HEAD + text, wider(), card_figures=[], scope_names=names)
+
+
+def test_a_unit_word_after_the_number_names_its_metric() -> None:
+    """ "1,234 đơn" is the order count, "1,250,000 đ quảng cáo" the ads spend: the name right
+    after a number binds it, not the last metric named before it."""
+    assert check_wide("GMV 8,728,160 đ từ 1,234 đơn.") == []
+    assert check_wide("GMV đạt 8,728,160 đ nhờ 1,234 đơn hàng.") == []
+    assert check_wide("Lợi nhuận 2,100,000 đ sau khi trừ 1,250,000 đ quảng cáo.") == []
+    assert check_wide("8,728,160 đ GMV và 1,250,000 đ chi phí quảng cáo.") == []
+    # the name after still refuses a real mismatch
+    assert check_wide("GMV 8,728,160 đ từ 1,250,000 đơn.") == ["metric:1,250,000"]
+    ads_as_orders = "Lợi nhuận 2,100,000 đ sau khi trừ 1,234 đ quảng cáo."
+    assert check_wide(ads_as_orders) == ["metric:1,234 đ"]
+
+
+def test_respectively_binds_each_value_to_its_own_metric_in_order() -> None:
+    text = "GMV và chi phí quảng cáo lần lượt là {} và {}."
+    assert check_wide(text.format("8,728,160 đ", "1,250,000 đ")) == []
+    assert check_wide(text.format("1,250,000 đ", "8,728,160 đ")) == [
+        "metric:1,250,000 đ",
+        "metric:8,728,160 đ",
+    ]
+
+
+def test_two_products_in_one_clause_match_either_scope() -> None:
+    assert check_wide("Găng tay A và Áo B có GMV lần lượt 748,312 đ và 512,000 đ.") == []
+    # a figure of neither product (the shop's) is still refused
+    assert check_wide("Găng tay A và Áo B có GMV lần lượt 748,312 đ và 8,728,160 đ.") == [
+        "scope:8,728,160 đ"
+    ]
+
+
+def test_pct_points_results_are_tagged_in_points() -> None:
+    """A `pct_points` metric's tool value is already in points ("1.4 điểm %"): its fact is
+    1.4, never 140; a ratio metric's value is a share (0.031 -> 3.1 %)."""
+    pts = {"metric": "cost_affiliate_pct", "value": "1.4", "value_vi": "1.4 điểm %"}
+    ratio = {"metric": "cost_coverage", "value": "0.031", "value_vi": "3.1 %"}
+    got = facts.facts_of_results([{**pts, "window": CUR, "scope_key": facts.SHOP_SCOPE}, ratio])
+    tagged = {(t.metric, t.value) for t in got.tagged}
+    assert ("cost_affiliate_pct", 1.4) in tagged and ("cost_affiliate_pct", 140.0) not in tagged
+    assert any(m == "cost_coverage" and abs(v - 3.1) < 1e-9 for m, v in tagged)
+    assert 1.4 in got.pct

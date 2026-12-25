@@ -163,21 +163,45 @@ async def test_last_complete_day_as_of_bound(session):
     assert await last(session, seeded.shop_id, as_of=CUR_END - timedelta(days=6)) is None
 
 
+def _filters_complete(comp: ast.comprehension) -> bool:
+    return any(
+        isinstance(n, ast.Constant) and n.value == "complete"
+        for cond in comp.ifs
+        for n in ast.walk(cond)
+    )
+
+
 def _inline_latest_day(tree: ast.AST) -> list[int]:
-    """Lines of ``max(... for r in rows if r["complete"] ...)``: an inline latest-day copy."""
+    """Lines of an inline latest-day copy: ``max(... for r in rows if r["complete"] ...)``, or
+    the two-step shape ``done = [r for r in rows if r["complete"]]`` then ``max(... for r in
+    done)`` (the old chains.py copy)."""
+    filtered = set()  # names bound to a comprehension that keeps the complete rows
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and isinstance(
+            node.value, ast.ListComp | ast.GeneratorExp | ast.SetComp
+        ):
+            if any(_filters_complete(c) for c in node.value.generators):
+                filtered |= {t.id for t in node.targets if isinstance(t, ast.Name)}
     out = []
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Call) and getattr(node.func, "id", None) == "max"):
             continue
         for gen in (a for a in node.args if isinstance(a, ast.GeneratorExp | ast.ListComp)):
             for comp in gen.generators:
-                for cond in comp.ifs:
-                    if any(
-                        isinstance(n, ast.Constant) and n.value == "complete"
-                        for n in ast.walk(cond)
-                    ):
-                        out.append(node.lineno)
+                from_filtered = isinstance(comp.iter, ast.Name) and comp.iter.id in filtered
+                if _filters_complete(comp) or from_filtered:
+                    out.append(node.lineno)
     return out
+
+
+def test_the_scan_sees_both_copy_shapes() -> None:
+    """The scanner flags the one-step and the two-step copy, and not a plain max."""
+    one = 'x = max((r["day"] for r in rows if r["complete"]), default=None)'
+    two = 'done = [r for r in rows if r["complete"]]\nx = max(r["day"] for r in done)'
+    plain = 'x = max((r["day"] for r in rows), default=None)'
+    assert _inline_latest_day(ast.parse(one)) == [1]
+    assert _inline_latest_day(ast.parse(two)) == [2]
+    assert _inline_latest_day(ast.parse(plain)) == []
 
 
 def _chat_latest_day_copies() -> dict[str, list[int]]:

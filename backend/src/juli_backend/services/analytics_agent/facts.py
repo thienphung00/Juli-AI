@@ -233,7 +233,8 @@ def writer_input(chain_json: dict[str, Any], labels: LabelTable) -> tuple[dict[s
 
 _DATE = re.compile(r"\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b|\b20\d{2}\b")
 _NUM = re.compile(
-    r"(?<![\w,.])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(%|nghìn|ngàn|triệu|tỷ|tr\b|k\b|đ|₫)?"
+    r"(?<![\w,.])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*"
+    r"(%|điểm\s*%|nghìn|ngàn|triệu|tỷ|tr\b|k\b|đ(?!\w)|₫)?"
 )
 _CARD_WORDS = re.compile(r"\bP50\b|Δ", re.I)
 
@@ -244,7 +245,7 @@ def _tokens(text: str) -> list[tuple[str, float, float, bool]]:
     for m in _NUM.finditer(_DATE.sub(" ", text)):
         ip, frac, unit = m.group(1), m.group(2) or "", m.group(3) or ""
         digits = ip.replace(",", "")
-        is_pct = unit == "%"
+        is_pct = unit.endswith("%")
         if len(digits) < 3 and not is_pct:
             continue
         scale = SCALE.get(unit, 1.0)
@@ -278,21 +279,70 @@ def _metric_aliases() -> list[tuple[str, re.Pattern[str]]]:
 _ALIASES: list[tuple[str, re.Pattern[str]]] | None = None
 
 
-def _named_metric(clause: str) -> set[str] | None:
-    """The registry ids the clause's last-named metric name may mean (a name two metrics share
-    means either); None when the clause names none."""
+#: a count word right after a number that no registry name covers: "150 sản phẩm" are units
+_UNIT_WORDS: list[tuple[re.Pattern[str], set[str]]] = [
+    (re.compile(r"(?:sản phẩm|món)(?!\w)", re.I), {"units"}),
+]
+_RESPECTIVELY = re.compile(r"lần lượt", re.I)
+
+
+def _names(clause: str) -> list[tuple[int, int, set[str]]]:
+    """Every metric name of the clause as (start, end, registry ids), in order, the longest name
+    winning where names overlap (a name two metrics share means either)."""
     global _ALIASES
     if _ALIASES is None:
         _ALIASES = _metric_aliases()
-    best: tuple[int, int] | None = None
-    found: dict[tuple[int, int], set[str]] = {}
+    spans: dict[tuple[int, int], set[str]] = {}
     for mid, rx in _ALIASES:
         for m in rx.finditer(clause):
-            key = (m.end(), m.end() - m.start())
-            found.setdefault(key, set()).add(mid)
-            if best is None or key > best:
-                best = key
-    return None if best is None else found[best]
+            spans.setdefault((m.start(), m.end()), set()).add(mid)
+    out: list[tuple[int, int, set[str]]] = []
+    for (a, b), ids in sorted(spans.items(), key=lambda x: (x[0][0], -(x[0][1] - x[0][0]))):
+        if out and a < out[-1][1]:
+            continue
+        out.append((a, b, ids))
+    return out
+
+
+def _named_metric(clause: str) -> set[str] | None:
+    """The registry ids the clause's last-named metric name may mean (a name two metrics share
+    means either); None when the clause names none."""
+    names = _names(clause)
+    return names[-1][2] if names else None
+
+
+def _named_after(clause: str, end: int) -> set[str] | None:
+    """The metric a name (or a count word) right after a number gives it: "1,234 đơn",
+    "1,250,000 đ quảng cáo". None when the number is not followed by one."""
+    pos = end + len(clause[end:]) - len(clause[end:].lstrip())
+    for rx, ids in _UNIT_WORDS:
+        if rx.match(clause, pos):
+            return ids
+    for a, _b, ids in _names(clause):
+        if a == pos:
+            return ids
+    return None
+
+
+def _token_metrics(
+    clause: str, toks: list[tuple[int, int, tuple[str, float, float, bool]]]
+) -> list[set[str] | None]:
+    """The metric each number of the clause is claimed as. "X và Y lần lượt là a và b": a is X's,
+    b is Y's (one name for several numbers, or counts that differ: any of the names); else the
+    name right after the number, else the last name before it."""
+    out: list[set[str] | None] = []
+    marker = _RESPECTIVELY.search(clause)
+    seq = [ids for _a, _b, ids in _names(clause[: marker.start()])] if marker else []
+    after = [i for i, (s, _e, _t) in enumerate(toks) if marker and s > marker.start()]
+    for i, (s, e, _t) in enumerate(toks):
+        if seq and i in after:
+            if len(seq) == len(after):
+                out.append(seq[after.index(i)])
+            else:
+                out.append(set().union(*seq))
+            continue
+        out.append(_named_after(clause, e) or _named_metric(clause[:s]))
+    return out
 
 
 def _named_windows(clause: str) -> set[str]:
@@ -314,22 +364,23 @@ def _mask_scopes(text: str, names: Iterable[str]) -> tuple[str, list[str]]:
     return text, order
 
 
-def _named_scope(clause: str, order: list[str]) -> str | None:
-    for i, name in enumerate(order):
-        if f"{_SCOPE_MARK}{chr(0xE100 + i)}" in clause:
-            return name
-    return SHOP_SCOPE if _SHOP_WORDS.search(clause) else None
+def _named_scopes(clause: str, order: list[str]) -> set[str]:
+    """Every scope the clause names: each product name in it (two products in one clause: the
+    value may be either's), else the shop when it says "cả shop"; empty when it names none."""
+    named = {name for i, name in enumerate(order) if f"{_SCOPE_MARK}{chr(0xE100 + i)}" in clause}
+    if named:
+        return named
+    return {SHOP_SCOPE} if _SHOP_WORDS.search(clause) else set()
 
 
 def _tag_failure(
-    value: float, tol: float, is_pct: bool, clause: str, prefix: str, tagged: list[Fact],
-    order: list[str],
+    value: float, tol: float, is_pct: bool, clause: str, metric: set[str] | None,
+    tagged: list[Fact], order: list[str],
 ) -> str | None:  # fmt: skip
     """Which of metric / window / scope no value-matching given fact agrees with (Q133)."""
     cands = [f for f in tagged if f.pct == is_pct and abs(value - f.value) <= tol]
     if not cands:
         return None  # traced by an untagged value only: value alone, as before
-    metric = _named_metric(prefix)
     if metric is not None and all(f.metric is not None for f in cands):
         cands = [f for f in cands if f.metric in metric]
         if not cands:
@@ -339,9 +390,9 @@ def _tag_failure(
         cands = [f for f in cands if f.window in windows]
         if not cands:
             return "window"
-    scope = _named_scope(clause, order)
-    if scope is not None and all(f.scope is not None for f in cands):
-        if not any(f.scope == scope for f in cands):
+    scopes = _named_scopes(clause, order)
+    if scopes and all(f.scope is not None for f in cands):
+        if not any(f.scope in scopes for f in cands):
             return "scope"
     return None
 
@@ -367,12 +418,15 @@ def numbers_check(
     if _CARD_WORDS.search(body):
         fails.append("card_words")
     for clause in _clauses(body):
-        for m, (raw, value, tol, is_pct) in _tokens_at(clause):
+        toks = _tokens_at(clause)
+        for (_s, _e, (raw, value, tol, is_pct)), metric in zip(
+            toks, _token_metrics(clause, toks), strict=True
+        ):
             if any(abs(value - c) <= max(tol, 0.5) for c in card_figures) and not is_pct:
                 fails.append(f"card_figure:{raw}")
             elif not any(abs(value - v) <= tol for v in (pct if is_pct else plain)):
                 fails.append(f"untraced:{raw}")
-            elif bad := _tag_failure(value, tol, is_pct, clause, clause[:m], tagged, order):
+            elif bad := _tag_failure(value, tol, is_pct, clause, metric, tagged, order):
                 fails.append(f"{bad}:{raw}")
     return fails
 
@@ -382,14 +436,15 @@ def _clauses(body: str) -> list[str]:
     return _CLAUSE.split(body)
 
 
-def _tokens_at(clause: str) -> list[tuple[int, tuple[str, float, float, bool]]]:
-    """`_tokens` of one clause with each token's start offset (dates blanked, offsets kept)."""
+def _tokens_at(clause: str) -> list[tuple[int, int, tuple[str, float, float, bool]]]:
+    """`_tokens` of one clause with each token's start and end offsets (dates blanked, offsets
+    kept)."""
     blank = _DATE.sub(lambda m: " " * len(m.group(0)), clause)
     out = []
     for m in _NUM.finditer(blank):
         got = _tokens(m.group(0))
         if got:
-            out.append((m.start(), got[0]))
+            out.append((m.start(), m.end(), got[0]))
     return out
 
 
@@ -397,6 +452,8 @@ def facts_of_results(results: Iterable[Mapping[str, Any]]) -> Facts:
     """The tool loop's results as tagged facts: a `read_metric` value with its registry metric,
     period and scope; any other number in a result (stock, market price) by value only."""
     import json
+
+    from juli_backend.services.metrics.registry import METRICS, Unit
 
     f = Facts()
     for r in results:
@@ -410,9 +467,10 @@ def facts_of_results(results: Iterable[Mapping[str, Any]]) -> Facts:
             except (TypeError, ValueError):
                 v = None
             if v is not None:
-                unit_pct = str(r.get("value_vi") or "").endswith("%")
-                if unit_pct:
-                    f.add_pct(100 * v, metric=str(r["metric"]), window=win, scope=scope)
+                unit = METRICS[r["metric"]].unit if r["metric"] in METRICS else None
+                if unit in (Unit.ratio, Unit.pct_points):  # a share, or already in points
+                    v = 100 * v if unit is Unit.ratio else v
+                    f.add_pct(v, metric=str(r["metric"]), window=win, scope=scope)
                 else:
                     f.plain += [v, abs(v)]
                     for x in {v, abs(v)}:

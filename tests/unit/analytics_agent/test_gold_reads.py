@@ -158,3 +158,44 @@ async def test_every_read_carries_business_and_platform(session: Any, shop: Any)
     # ServiceData rolls its session back after the read: the seeded rows go, so it runs last
     scope = await ServiceData(factory, shop.id)._scope()
     assert (scope.business_id, scope.platform) == (business, Platform.shopee)
+
+
+async def test_only_confirmed_rows_are_read(session: Any, shop: Any) -> None:
+    """Gold also has room for `placed` / `paid` rows of the same day (verify F2): every shop
+    and product read takes the `confirmed` ones only, never a sum of both."""
+    sid = shop.id
+    session.add_all(
+        [
+            _shop_day(sid, DAYS[0], order_type="placed", gmv=Decimal(1000), orders=20,
+                      affiliate_commission=Decimal(400)),
+            _product(sid, DAYS[0], "p1", order_type="paid", gmv=Decimal(600), orders=10,
+                     units=10),
+        ]
+    )  # fmt: skip
+    await session.flush()
+    window = ReadWindow(None, DAYS[-1])
+    shop_rows = await gold_reads.read_days(session, ("gmv",), window, _scope(shop))
+    assert [r.values["gmv"] for r in shop_rows if r.day == DAYS[0]] == [Decimal(100)]
+    p1 = await gold_reads.read_days(session, ("gmv",), window, _scope(shop, Level.product, "p1"))
+    assert [r.values["gmv"] for r in p1] == [Decimal(60)]
+    summed = await gold_reads.read_window(
+        session, ("cost_affiliate",), ReadWindow(DAYS[0], DAYS[0]), _scope(shop)
+    )
+    assert summed["cost_affiliate"].value == Decimal(4)
+
+
+async def test_product_rows_of_one_day_are_summed(session: Any, shop: Any) -> None:
+    """Several product rows of one day add up (verify F5): the shop-wide product read sums the
+    day's items, a product read sums its own rows. Variation rows of ONE item and day cannot be
+    stored beside the item's row today (`uq_product_metrics_daily` has no variation_id), so the
+    same-item case is the per-day sum over items."""
+    session.add(_product(shop.id, DAYS[0], "p3", gmv=Decimal(15), orders=2, units=3,
+                         ads_spend=Decimal(1)))  # fmt: skip
+    await session.flush()
+    window = ReadWindow(None, DAYS[-1])
+    rows = await gold_reads.read_days(
+        session, ("gmv", "orders", "units", "cost_ads"), window, _scope(shop, Level.product)
+    )
+    day0 = [r.values for r in rows if r.day == DAYS[0]]
+    want = {"gmv": Decimal(75), "orders": 2 + 1, "units": 1 + 3, "cost_ads": Decimal(3)}
+    assert day0 == [want]
