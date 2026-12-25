@@ -5407,7 +5407,15 @@
    "connector"
   ],
   [
+   "apps/connector/src/platforms/shopee/advisor.ts",
+   "connector"
+  ],
+  [
    "apps/connector/src/platforms/shopee/affiliate-map.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/src/platforms/shopee/background/advisor.ts",
    "connector"
   ],
   [
@@ -5800,6 +5808,10 @@
   ],
   [
    "apps/connector/test/envelopes-0320.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/evening-missed-0353.test.ts",
    "connector"
   ],
   [
@@ -6231,6 +6243,10 @@
    "connector"
   ],
   [
+   "apps/connector/test/orders-handout-0353.test.ts",
+   "connector"
+  ],
+  [
    "apps/connector/test/orders-paging-f410.test.ts",
    "connector"
   ],
@@ -6324,6 +6340,14 @@
   ],
   [
    "apps/connector/test/save-capture-a2.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sc-advisor-0353.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sc-advisor-wiring-0353.test.ts",
    "connector"
   ],
   [
@@ -25290,7 +25314,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 342,
+   "files": 348,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
