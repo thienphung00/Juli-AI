@@ -74,6 +74,13 @@ from juli_backend.models.run_changes import (
     ShopRuleVersion,
 )
 from juli_backend.models.sale_calendar import SaleCalendarEntry
+from juli_backend.models.sc_advisor import (
+    ScCompetitorFact,
+    ScCompetitorMatch,
+    ScCompetitorProduct,
+    ScKeywordSnapshot,
+    ScReadLog,
+)
 from juli_backend.models.shop_diagnosis import (
     ShopDailyProduct,
     ShopDailyStream,
@@ -149,6 +156,11 @@ from juli_backend.models.trial_signups import TrialSignup
 #: `shop_diagnosis_reports`, `shop_metric_rankings`, the P8-C tables, P10-A's
 #: `decision_reasons` and the P10-B tables on `Base.metadata`.
 _REGISTERED_OUTSIDE_MODELS_PY = (
+    ScCompetitorFact,
+    ScCompetitorMatch,
+    ScCompetitorProduct,
+    ScKeywordSnapshot,
+    ScReadLog,
     AdsKeywordMetricsDaily,
     AdsKeywordSetting,
     SkuMetricsDaily,

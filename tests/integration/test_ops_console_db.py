@@ -102,6 +102,9 @@ def test_every_ops_table_is_classified_and_rls_enabled(owner_engine):
             "market_product_groups",
             "market_keyword_demand",
             "market_category_bands",
+            # SCA-B1 (migration 165): competitor listings and their daily facts, public lane
+            "sc_competitor_products",
+            "sc_competitor_facts",
             # P101 W1 (migration 130): a business owner's invites by e-mail (juli_ops only)
             "business_invites",
         ]

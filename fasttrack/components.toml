@@ -152,6 +152,8 @@ paths = [
   "backend/src/juli_backend/api/routes/{ingest,ingest_connector_ticks,ingest_fill,ingest_market,ingest_order_ref,connector_fill_flag,connector_read_days}.py",
   "backend/src/juli_backend/services/ingest/**",
   "backend/src/juli_backend/models/shopee_{connector,fill}.py",
+  # SCA-B1 (migration 165): the Seller Centre advisor tables and their one writer
+  "backend/src/juli_backend/{models,repositories}/sc_advisor.py",
   "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
   "backend/src/juli_backend/workers/tasks/ingest_rederive.py",
   "docs/runbooks/ingest-gateway-runbook.md",

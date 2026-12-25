@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import DRIFT_DRIFT, DRIFT_OK, IngestDatasetStatus
+from juli_backend.services.ingest import sc_advisor
 from juli_backend.services.ingest.mapping import API_DATASETS, DATASETS
 from juli_backend.services.ingest.schemas import ConnectorEvent, DriftReport
 from juli_backend.services.ops import audit
@@ -176,6 +177,15 @@ async def report_drift(
         }
         row.drift_source_version = report.source_version
         row.drift_at = now
+        if source == DRIFT_SOURCE_CONNECTOR and sc_advisor.is_sc_dataset(report.dataset):
+            # SCA-B1 (C6, G-NOBLOCK): a drifted advisor read is one ``drift`` log row, no error
+            await sc_advisor.log_drift(
+                session,
+                shop_id,
+                report.dataset,
+                now=now,
+                source_version=report.source_version,
+            )
     elif not clean_api_read:
         # An API sync reads every cycle: a clean read only clears a flag, it is not news.
         row.drift_state = DRIFT_OK

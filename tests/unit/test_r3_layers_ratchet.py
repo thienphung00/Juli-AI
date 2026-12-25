@@ -25,7 +25,12 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-BASELINE_IMPORTS = 413  # D646 + D655 (412 + 4), less the 3 ingest moves (w4-r4)
+#: D646 + D655: 412 + 4 market-facade imports = 416; then 416 -> 417 (Q254, owner 2026-12-25, as
+#: D646 did): SCA-B1's one new upward import, ``models/__init__.py`` (core) ->
+#: ``models/sc_advisor.py`` (connector), the side-effect import that registers the five advisor
+#: tables on ``Base.metadata``; then 417 -> 414: w4-r4 moves the 3 ingest -> features.market.facade
+#: imports down (D646, D655).
+BASELINE_IMPORTS = 414
 BASELINE_PAIRS = 31
 
 pytestmark = pytest.mark.timeout(300)

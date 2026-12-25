@@ -15,7 +15,12 @@ ETL-I4 keyword half (Q249, Q236): ``sa_keyword_enabled`` and ``sa_keyword_due``,
 reader's own switch and due list (``services/ingest/shopeeanalytics_keyword.py``): on only for
 Connector 0.3.51 or newer with the market switch on and ``CONNECTOR_SA_KEYWORD`` not off; due = the
 shop's own keywords with no keyword-page raw row in the last ``DUE_AFTER_DAYS`` days, never-read
-first, at most ``SA_KEYWORD_MAX_PER_DAY`` (4). Every other answer carries ``false`` / ``[]``."""
+first, at most ``SA_KEYWORD_MAX_PER_DAY`` (4). Every other answer carries ``false`` / ``[]``.
+
+SCA-B1 (restate (a), D652): ``sc_enabled``, ``sc_due_items`` and ``sc_keywords_due``, the Seller
+Centre advisor reader's due list (``services/ingest/sc_due.py``): on for every connected Shopee
+shop on Connector 0.3.53 or newer, independent of ``market.enabled`` (D567). Every other answer
+carries ``false`` / ``[]`` / ``false``."""
 
 from __future__ import annotations
 
@@ -29,7 +34,7 @@ from juli_backend.database import get_session
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.repositories import utc_now_naive
 from juli_backend.services import ingest as ingest_service
-from juli_backend.services.ingest import gateway, market
+from juli_backend.services.ingest import gateway, market, sc_due
 from juli_backend.services.ingest import shopeeanalytics_keyword as sa_keyword
 from juli_backend.services.ingest import shopeeanalytics_market as sa_market
 
@@ -44,7 +49,15 @@ async def get_market_keywords(
 ) -> dict[str, Any]:
     if principal.platform != "shopee":
         raise HTTPException(status_code=403, detail={"code": "platform_not_allowed"})
-    if not (market.reads_market(x_connector_version) and market.enabled(principal.shop_id)):
+    market_on = market.reads_market(x_connector_version) and market.enabled(principal.shop_id)
+    sc_on = sc_due.enabled(x_connector_version)
+    now = utc_now_naive()
+    if not market_on:
+        sc = sc_due.off()
+        if sc_on:
+            async with with_shop_scope(session, principal.shop_id):
+                sc = await sc_due.due_fields(session, principal.shop_id, now)
+            await session.commit()
         return {
             "enabled": False,
             "max_per_product": market.MAX_KEYWORDS_PER_PRODUCT,
@@ -55,6 +68,7 @@ async def get_market_keywords(
             "sa_due_keywords": [],
             "sa_keyword_enabled": False,
             "sa_keyword_due": [],
+            **sc,
         }
     sa_on = sa_market.enabled(principal.shop_id, x_connector_version)
     keyword_on = sa_keyword.enabled(principal.shop_id, x_connector_version)
@@ -64,8 +78,9 @@ async def get_market_keywords(
         last = await market.last_collected(session, every)
         sa_last = await market.sa_last_collected(session, every) if sa_on else {}
         kw_last = await market.sa_keyword_last_collected(session, every) if keyword_on else {}
+        sc = await sc_due.due_fields(session, principal.shop_id, now) if sc_on else sc_due.off()
     await session.commit()
-    today = gateway.platform_today(utc_now_naive())
+    today = gateway.platform_today(now)
     return {
         "enabled": True,
         "max_per_product": market.MAX_KEYWORDS_PER_PRODUCT,
@@ -78,4 +93,5 @@ async def get_market_keywords(
         "sa_due_keywords": market.sa_due(every, sa_last, today) if sa_on else [],
         "sa_keyword_enabled": keyword_on,
         "sa_keyword_due": market.sa_keyword_due(every, kw_last, today) if keyword_on else [],
+        **sc,
     }

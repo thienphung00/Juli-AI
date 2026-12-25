@@ -1,0 +1,474 @@
+{
+  "code": 0,
+  "msg": "ok",
+  "result": [
+    {
+      "l1_cat_id": 100101,
+      "l1_cat_name": "Ngành hàng mẫu 1",
+      "items": [
+        {
+          "keyword": "từ khóa mẫu 1-01",
+          "search_cnt": 940000,
+          "score": 100
+        },
+        {
+          "keyword": "từ khóa mẫu 1-02",
+          "search_cnt": 912000,
+          "score": 96.8
+        },
+        {
+          "keyword": "từ khóa mẫu 1-03",
+          "search_cnt": 884000,
+          "score": 93.73
+        },
+        {
+          "keyword": "từ khóa mẫu 1-04",
+          "search_cnt": 856000,
+          "score": 90.66
+        },
+        {
+          "keyword": "từ khóa mẫu 1-05",
+          "search_cnt": 828000,
+          "score": 87.59
+        },
+        {
+          "keyword": "từ khóa mẫu 1-06",
+          "search_cnt": 800000,
+          "score": 84.52
+        },
+        {
+          "keyword": "từ khóa mẫu 1-07",
+          "search_cnt": 772000,
+          "score": 81.45
+        },
+        {
+          "keyword": "từ khóa mẫu 1-08",
+          "search_cnt": 744000,
+          "score": 78.38
+        },
+        {
+          "keyword": "từ khóa mẫu 1-09",
+          "search_cnt": 716000,
+          "score": 75.31
+        },
+        {
+          "keyword": "từ khóa mẫu 1-10",
+          "search_cnt": 688000,
+          "score": 72.24
+        },
+        {
+          "keyword": "từ khóa mẫu 1-11",
+          "search_cnt": 660000,
+          "score": 69.17
+        },
+        {
+          "keyword": "từ khóa mẫu 1-12",
+          "search_cnt": 632000,
+          "score": 66.1
+        },
+        {
+          "keyword": "từ khóa mẫu 1-13",
+          "search_cnt": 604000,
+          "score": 63.03
+        },
+        {
+          "keyword": "từ khóa mẫu 1-14",
+          "search_cnt": 576000,
+          "score": 59.96
+        },
+        {
+          "keyword": "từ khóa mẫu 1-15",
+          "search_cnt": 548000,
+          "score": 56.89
+        },
+        {
+          "keyword": "từ khóa mẫu 1-16",
+          "search_cnt": 520000,
+          "score": 53.82
+        },
+        {
+          "keyword": "từ khóa mẫu 1-17",
+          "search_cnt": 492000,
+          "score": 50.75
+        },
+        {
+          "keyword": "từ khóa mẫu 1-18",
+          "search_cnt": 464000,
+          "score": 47.68
+        },
+        {
+          "keyword": "từ khóa mẫu 1-19",
+          "search_cnt": 436000,
+          "score": 44.61
+        },
+        {
+          "keyword": "từ khóa mẫu 1-20",
+          "search_cnt": 408000,
+          "score": 41.54
+        },
+        {
+          "keyword": "từ khóa mẫu 1-21",
+          "search_cnt": 380000,
+          "score": 38.47
+        },
+        {
+          "keyword": "từ khóa mẫu 1-22",
+          "search_cnt": 352000,
+          "score": 35.4
+        },
+        {
+          "keyword": "từ khóa mẫu 1-23",
+          "search_cnt": 324000,
+          "score": 32.33
+        },
+        {
+          "keyword": "từ khóa mẫu 1-24",
+          "search_cnt": 296000,
+          "score": 29.26
+        },
+        {
+          "keyword": "từ khóa mẫu 1-25",
+          "search_cnt": 268000,
+          "score": 26.19
+        },
+        {
+          "keyword": "từ khóa mẫu 1-26",
+          "search_cnt": 240000,
+          "score": 23.12
+        },
+        {
+          "keyword": "từ khóa mẫu 1-27",
+          "search_cnt": 212000,
+          "score": 20.05
+        },
+        {
+          "keyword": "từ khóa mẫu 1-28",
+          "search_cnt": 184000,
+          "score": 16.98
+        },
+        {
+          "keyword": "từ khóa mẫu 1-29",
+          "search_cnt": 156000,
+          "score": 13.91
+        },
+        {
+          "keyword": "từ khóa mẫu 1-30",
+          "search_cnt": 128000,
+          "score": 10.84
+        }
+      ]
+    },
+    {
+      "l1_cat_id": 100102,
+      "l1_cat_name": "Ngành hàng mẫu 2",
+      "items": [
+        {
+          "keyword": "từ khóa mẫu 2-01",
+          "search_cnt": 930000,
+          "score": 100
+        },
+        {
+          "keyword": "từ khóa mẫu 2-02",
+          "search_cnt": 902000,
+          "score": 96.67
+        },
+        {
+          "keyword": "từ khóa mẫu 2-03",
+          "search_cnt": 874000,
+          "score": 93.6
+        },
+        {
+          "keyword": "từ khóa mẫu 2-04",
+          "search_cnt": 846000,
+          "score": 90.53
+        },
+        {
+          "keyword": "từ khóa mẫu 2-05",
+          "search_cnt": 818000,
+          "score": 87.46
+        },
+        {
+          "keyword": "từ khóa mẫu 2-06",
+          "search_cnt": 790000,
+          "score": 84.39
+        },
+        {
+          "keyword": "từ khóa mẫu 2-07",
+          "search_cnt": 762000,
+          "score": 81.32
+        },
+        {
+          "keyword": "từ khóa mẫu 2-08",
+          "search_cnt": 734000,
+          "score": 78.25
+        },
+        {
+          "keyword": "từ khóa mẫu 2-09",
+          "search_cnt": 706000,
+          "score": 75.18
+        },
+        {
+          "keyword": "từ khóa mẫu 2-10",
+          "search_cnt": 678000,
+          "score": 72.11
+        },
+        {
+          "keyword": "từ khóa mẫu 2-11",
+          "search_cnt": 650000,
+          "score": 69.04
+        },
+        {
+          "keyword": "từ khóa mẫu 2-12",
+          "search_cnt": 622000,
+          "score": 65.97
+        },
+        {
+          "keyword": "từ khóa mẫu 2-13",
+          "search_cnt": 594000,
+          "score": 62.9
+        },
+        {
+          "keyword": "từ khóa mẫu 2-14",
+          "search_cnt": 566000,
+          "score": 59.83
+        },
+        {
+          "keyword": "từ khóa mẫu 2-15",
+          "search_cnt": 538000,
+          "score": 56.76
+        },
+        {
+          "keyword": "từ khóa mẫu 2-16",
+          "search_cnt": 510000,
+          "score": 53.69
+        },
+        {
+          "keyword": "từ khóa mẫu 2-17",
+          "search_cnt": 482000,
+          "score": 50.62
+        },
+        {
+          "keyword": "từ khóa mẫu 2-18",
+          "search_cnt": 454000,
+          "score": 47.55
+        },
+        {
+          "keyword": "từ khóa mẫu 2-19",
+          "search_cnt": 426000,
+          "score": 44.48
+        },
+        {
+          "keyword": "từ khóa mẫu 2-20",
+          "search_cnt": 398000,
+          "score": 41.41
+        },
+        {
+          "keyword": "từ khóa mẫu 2-21",
+          "search_cnt": 370000,
+          "score": 38.34
+        },
+        {
+          "keyword": "từ khóa mẫu 2-22",
+          "search_cnt": 342000,
+          "score": 35.27
+        },
+        {
+          "keyword": "từ khóa mẫu 2-23",
+          "search_cnt": 314000,
+          "score": 32.2
+        },
+        {
+          "keyword": "từ khóa mẫu 2-24",
+          "search_cnt": 286000,
+          "score": 29.13
+        },
+        {
+          "keyword": "từ khóa mẫu 2-25",
+          "search_cnt": 258000,
+          "score": 26.06
+        },
+        {
+          "keyword": "từ khóa mẫu 2-26",
+          "search_cnt": 230000,
+          "score": 22.99
+        },
+        {
+          "keyword": "từ khóa mẫu 2-27",
+          "search_cnt": 202000,
+          "score": 19.92
+        },
+        {
+          "keyword": "từ khóa mẫu 2-28",
+          "search_cnt": 174000,
+          "score": 16.85
+        },
+        {
+          "keyword": "từ khóa mẫu 2-29",
+          "search_cnt": 146000,
+          "score": 13.78
+        },
+        {
+          "keyword": "từ khóa mẫu 2-30",
+          "search_cnt": 118000,
+          "score": 10.71
+        }
+      ]
+    },
+    {
+      "l1_cat_id": 100103,
+      "l1_cat_name": "Ngành hàng mẫu 3",
+      "items": [
+        {
+          "keyword": "từ khóa mẫu 3-01",
+          "search_cnt": 920000,
+          "score": 100
+        },
+        {
+          "keyword": "từ khóa mẫu 3-02",
+          "search_cnt": 892000,
+          "score": 96.54
+        },
+        {
+          "keyword": "từ khóa mẫu 3-03",
+          "search_cnt": 864000,
+          "score": 93.47
+        },
+        {
+          "keyword": "từ khóa mẫu 3-04",
+          "search_cnt": 836000,
+          "score": 90.4
+        },
+        {
+          "keyword": "từ khóa mẫu 3-05",
+          "search_cnt": 808000,
+          "score": 87.33
+        },
+        {
+          "keyword": "từ khóa mẫu 3-06",
+          "search_cnt": 780000,
+          "score": 84.26
+        },
+        {
+          "keyword": "từ khóa mẫu 3-07",
+          "search_cnt": 752000,
+          "score": 81.19
+        },
+        {
+          "keyword": "từ khóa mẫu 3-08",
+          "search_cnt": 724000,
+          "score": 78.12
+        },
+        {
+          "keyword": "từ khóa mẫu 3-09",
+          "search_cnt": 696000,
+          "score": 75.05
+        },
+        {
+          "keyword": "từ khóa mẫu 3-10",
+          "search_cnt": 668000,
+          "score": 71.98
+        },
+        {
+          "keyword": "từ khóa mẫu 3-11",
+          "search_cnt": 640000,
+          "score": 68.91
+        },
+        {
+          "keyword": "từ khóa mẫu 3-12",
+          "search_cnt": 612000,
+          "score": 65.84
+        },
+        {
+          "keyword": "từ khóa mẫu 3-13",
+          "search_cnt": 584000,
+          "score": 62.77
+        },
+        {
+          "keyword": "từ khóa mẫu 3-14",
+          "search_cnt": 556000,
+          "score": 59.7
+        },
+        {
+          "keyword": "từ khóa mẫu 3-15",
+          "search_cnt": 528000,
+          "score": 56.63
+        },
+        {
+          "keyword": "từ khóa mẫu 3-16",
+          "search_cnt": 500000,
+          "score": 53.56
+        },
+        {
+          "keyword": "từ khóa mẫu 3-17",
+          "search_cnt": 472000,
+          "score": 50.49
+        },
+        {
+          "keyword": "từ khóa mẫu 3-18",
+          "search_cnt": 444000,
+          "score": 47.42
+        },
+        {
+          "keyword": "từ khóa mẫu 3-19",
+          "search_cnt": 416000,
+          "score": 44.35
+        },
+        {
+          "keyword": "từ khóa mẫu 3-20",
+          "search_cnt": 388000,
+          "score": 41.28
+        },
+        {
+          "keyword": "từ khóa mẫu 3-21",
+          "search_cnt": 360000,
+          "score": 38.21
+        },
+        {
+          "keyword": "từ khóa mẫu 3-22",
+          "search_cnt": 332000,
+          "score": 35.14
+        },
+        {
+          "keyword": "từ khóa mẫu 3-23",
+          "search_cnt": 304000,
+          "score": 32.07
+        },
+        {
+          "keyword": "từ khóa mẫu 3-24",
+          "search_cnt": 276000,
+          "score": 29.0
+        },
+        {
+          "keyword": "từ khóa mẫu 3-25",
+          "search_cnt": 248000,
+          "score": 25.93
+        },
+        {
+          "keyword": "từ khóa mẫu 3-26",
+          "search_cnt": 220000,
+          "score": 22.86
+        },
+        {
+          "keyword": "từ khóa mẫu 3-27",
+          "search_cnt": 192000,
+          "score": 19.79
+        },
+        {
+          "keyword": "từ khóa mẫu 3-28",
+          "search_cnt": 164000,
+          "score": 16.72
+        },
+        {
+          "keyword": "từ khóa mẫu 3-29",
+          "search_cnt": 136000,
+          "score": 13.65
+        },
+        {
+          "keyword": "từ khóa mẫu 3-30",
+          "search_cnt": 108000,
+          "score": 10.58
+        }
+      ]
+    }
+  ]
+}
