@@ -27,7 +27,8 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable, Iterable, Mapping
+from collections import defaultdict
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -113,9 +114,10 @@ logger = logging.getLogger(__name__)
 #: rows exceed its total stores ``detail.typed_over_total``; 20 (D490): a TikTok day's headline
 #: GMV / đơn / AOV are the order-line figures on every day (analytics no longer override); 21
 #: (G3, owner 2026-12-20): a pack-unknown line keeps an assumed cost until the seller sets its
-#: pack, per line. Bump it to rebuild every shop's stored days automatically
+#: pack, per line; 22 (ETL-B8/B11, D663): product rows store the nine ladder components (the shop
+#: row's rule, D662). Bump it to rebuild every shop's stored days automatically
 #: (:func:`rebuild_outdated`).
-ROWS_VERSION = 21
+ROWS_VERSION = 22
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
@@ -466,6 +468,9 @@ def day_rows(
     )
     product_profit: dict[str, Decimal | None] = {}
     spent = ZERO
+    # ETL-B8: the product rows' ladder components, from the same components_of as the shop row
+    ad_only = {i for i in view.ads.product_spend if i not in m.splits and i != RESIDUAL_ITEM}
+    per_item, residual_components = product_components(view.pairs, set(m.splits) | ad_only)
     for item_id, s in sorted(m.splits.items()):
         flow = view.flows.products.get(item_id) if view.flows else None
         views, clicks = _funnel(flow.rows) if flow else (None, None)
@@ -495,6 +500,7 @@ def day_rows(
                 "profit": _money(profit),
                 "line_gmv": _money(s.line_gmv),
                 "line_orders": s.line_orders,
+                **_money_components(per_item[item_id]),
                 "source": _row_source(s.basis),
                 "scaled_to_totals": s.basis
                 in ("scaled_order_lines", SPLIT_PRODUCT_PERIOD, SPLIT_SPREAD_PERIOD),
@@ -521,6 +527,7 @@ def day_rows(
                 "profit": _money(-ad_cost),
                 "line_gmv": ZERO,
                 "line_orders": 0,
+                **_money_components(per_item[item_id]),
                 "source": "order_lines",
                 "scaled_to_totals": False,
             }
@@ -542,6 +549,7 @@ def day_rows(
             "profit": None,
             "line_gmv": ZERO,
             "line_orders": 0,
+            **_money_components(residual_components),
             "source": "shop_totals",
             "scaled_to_totals": False,
         }
@@ -562,6 +570,27 @@ def day_rows(
                 ads=_product_ads(view, item_id),
             )
     return DayRows(shop, products, funnel)
+
+
+def product_components(
+    pairs: Sequence[tuple[Any, Any]], item_ids: Collection[str]
+) -> tuple[dict[str, dict[str, Decimal]], dict[str, Decimal]]:
+    """ETL-B8 / B11: the ladder components of each product row and of the residual row, all from
+    the one :func:`components_of` the shop row uses. A product's pairs are the lines whose
+    ``product_id`` is its split key; ``basis=pairs`` so an order is known or unknown by all its
+    lines. The residual takes the pairs of no product row. A product or day with no known order
+    stores 0 everywhere (``net_revenue_known = 0`` is the marker), as the shop row does."""
+    by_item: dict[str, list[tuple[Any, Any]]] = defaultdict(list)
+    leftover: list[tuple[Any, Any]] = []
+    wanted = set(item_ids)
+    for pair in pairs:
+        (by_item[pair[0].product_id] if pair[0].product_id in wanted else leftover).append(pair)
+    per_item = {i: components_of(by_item.get(i, ()), basis=pairs) for i in wanted}
+    return per_item, components_of(leftover, basis=pairs)
+
+
+def _money_components(values: Mapping[str, Decimal]) -> dict[str, Decimal | None]:
+    return {k: _money(v) for k, v in values.items()}
 
 
 def _row_source(basis: str) -> str:
@@ -772,6 +801,7 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
                     "variation_id": None, "gmv": ZERO, "orders": 0, "units": 0, "views": None,
                     "clicks": None, "ads_spend": None, "profit": None, "line_gmv": ZERO,
                     "line_orders": 0, "source": "order_lines", "scaled_to_totals": False,
+                    **tiktok_days.ZERO_COMPONENTS,
                 }
             )  # fmt: skip
         await _upsert(
@@ -1042,9 +1072,12 @@ async def after_ingest(
     start: date,
     end: date,
     order_refs: Iterable[str] = (),
-) -> None:
+) -> list[date]:
     """The hook the ingest gateway calls after a (non-duplicate) write: rebuild the affected
     days. Never raises into the ingest: a failed rebuild is logged and the backfill repairs it.
+    Returns the days rebuilt inline (ETL-B18: the chain's windows step recomputes the windows
+    holding them); ``[]`` when nothing was rebuilt or the rebuild failed (marked days are not
+    returned: the daily rebuild takes them).
 
     Tag 4 (owner #134): the affected days are the payload period AND, for a post of orders
     (``order_refs``: settlements, order lines, affiliate lines, their status changes), the days
@@ -1058,7 +1091,7 @@ async def after_ingest(
         or dataset in IGNORED_DATASETS
         or (dataset.endswith("_period") and dataset not in PRODUCT_AD_DATASETS)
     ):
-        return
+        return []
     refs = sorted(set(order_refs))
     span = days_between(start, end)
     days = span[-HOOK_MAX_DAYS:]
@@ -1088,8 +1121,9 @@ async def after_ingest(
             "shopee_metrics_rebuild_failed", exc, shop_id, dataset=dataset, days=len(days)
         )
         await mark_failed(session, shop_id, days)
-        return
+        return []
     await funnel_check.check_days(session, shop_id, days)  # logs only, never raises
+    return list(days)
 
 
 async def data_days(session: AsyncSession, shop_id: uuid.UUID) -> list[date]:

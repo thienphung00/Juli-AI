@@ -1,0 +1,229 @@
+"""ETL-B18: the one writer of ``metric_windows`` and ``metric_baselines`` (module metrics, L3).
+
+Thin, per ``_base.py``: it borrows the caller's session, never commits, and every read and
+write is scoped to one shop. What a window or a baseline holds is decided by the caller
+(``jobs/metric_windows``: the sums by ``services.metrics.window_sum``, the baselines by the
+engine's ``floors.floor_of``); this module reads the gold day rows the windows are built from
+and replaces the rows of a set of end days.
+
+Gold basis ``order_type = 'confirmed'`` (:data:`GOLD_ORDER_TYPE`), the only order type the gold
+day tables hold and what the screens read.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import delete, func, insert, select, union
+
+from juli_backend.models.metric_windows import MetricBaseline, MetricWindow
+from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, ShopeeShopMetricsDaily
+from juli_backend.repositories._base import ShopScopedRepo
+
+#: = ``shopee_analytics.stored.ORDER_TYPE`` (checked by a test; L3 imports no L4 module)
+GOLD_ORDER_TYPE = "confirmed"
+#: rows per INSERT and end days per ``IN (...)``: well under the driver's bind-parameter cap
+CHUNK = 500
+
+
+def _chunks(values: Sequence[Any]) -> Iterable[Sequence[Any]]:
+    for i in range(0, len(values), CHUNK):
+        yield values[i : i + CHUNK]
+
+
+class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
+    _model = MetricWindow
+
+    # Statements that are not ``select(self._model)`` (the gold day reads, the baselines, the
+    # bulk DELETEs) carry a literal ``Model.shop_id == shop_id`` filter; each method is listed in
+    # ``tests/unit/test_code_standard_exemplars.py`` (SANCTIONED_HAND_WRITTEN_FILTERS).
+
+    # -- gold day rows ------------------------------------------------------------------------
+
+    async def gold_bounds(self, shop_id: uuid.UUID) -> tuple[date, date] | None:
+        """The shop's first and newest gold day (shop or product row), ``None`` without any."""
+        shop_stmt = select(
+            func.min(ShopeeShopMetricsDaily.day), func.max(ShopeeShopMetricsDaily.day)
+        ).where(
+            ShopeeShopMetricsDaily.shop_id == shop_id,
+            ShopeeShopMetricsDaily.order_type == GOLD_ORDER_TYPE,
+        )
+        prod_stmt = select(
+            func.min(ShopeeProductMetricsDaily.day), func.max(ShopeeProductMetricsDaily.day)
+        ).where(
+            ShopeeProductMetricsDaily.shop_id == shop_id,
+            ShopeeProductMetricsDaily.order_type == GOLD_ORDER_TYPE,
+        )
+        bounds = [(await self._session.execute(stmt)).one() for stmt in (shop_stmt, prod_stmt)]
+        firsts = [first for first, _ in bounds if first is not None]
+        lasts = [last for _, last in bounds if last is not None]
+        return (min(firsts), max(lasts)) if firsts and lasts else None
+
+    async def first_order_days(self, shop_id: uuid.UUID) -> dict[str | None, date]:
+        """The first gold day with order data of the shop row (key ``None``) and of each item:
+        a window starting before it is partial (``bottleneck_engine.adapters.is_partial``)."""
+        out: dict[str | None, date] = {}
+        first_shop = (
+            await self._session.execute(
+                select(func.min(ShopeeShopMetricsDaily.day)).where(
+                    ShopeeShopMetricsDaily.shop_id == shop_id,
+                    ShopeeShopMetricsDaily.order_type == GOLD_ORDER_TYPE,
+                    ShopeeShopMetricsDaily.orders.is_not(None),
+                )
+            )
+        ).scalar_one()
+        if first_shop is not None:
+            out[None] = first_shop
+        stmt = (
+            select(ShopeeProductMetricsDaily.item_id, func.min(ShopeeProductMetricsDaily.day))
+            .where(
+                ShopeeProductMetricsDaily.shop_id == shop_id,
+                ShopeeProductMetricsDaily.order_type == GOLD_ORDER_TYPE,
+                ShopeeProductMetricsDaily.orders.is_not(None),
+            )
+            .group_by(ShopeeProductMetricsDaily.item_id)
+        )
+        for item_id, first in (await self._session.execute(stmt)).all():
+            out[item_id] = first
+        return out
+
+    async def gold_rows(
+        self, shop_id: uuid.UUID, start: date, end: date
+    ) -> tuple[list[ShopeeShopMetricsDaily], list[ShopeeProductMetricsDaily]]:
+        """The shop's gold day rows (shop, then product) from ``start`` to ``end``."""
+        shop_stmt = select(ShopeeShopMetricsDaily).where(
+            ShopeeShopMetricsDaily.shop_id == shop_id,
+            ShopeeShopMetricsDaily.order_type == GOLD_ORDER_TYPE,
+            ShopeeShopMetricsDaily.day >= start,
+            ShopeeShopMetricsDaily.day <= end,
+        )
+        prod_stmt = select(ShopeeProductMetricsDaily).where(
+            ShopeeProductMetricsDaily.shop_id == shop_id,
+            ShopeeProductMetricsDaily.order_type == GOLD_ORDER_TYPE,
+            ShopeeProductMetricsDaily.day >= start,
+            ShopeeProductMetricsDaily.day <= end,
+        )
+        shop_rows = list((await self._session.execute(shop_stmt)).scalars().all())
+        prod_rows = list((await self._session.execute(prod_stmt)).scalars().all())
+        return shop_rows, prod_rows
+
+    async def rebuilt_days_since(self, shop_id: uuid.UUID, since: datetime) -> list[date]:
+        """The gold days (re)built at or after ``since`` (the catch-up's changed days)."""
+        stmt = union(
+            select(ShopeeShopMetricsDaily.day).where(
+                ShopeeShopMetricsDaily.shop_id == shop_id,
+                ShopeeShopMetricsDaily.order_type == GOLD_ORDER_TYPE,
+                ShopeeShopMetricsDaily.built_at >= since,
+            ),
+            select(ShopeeProductMetricsDaily.day).where(
+                ShopeeProductMetricsDaily.shop_id == shop_id,
+                ShopeeProductMetricsDaily.order_type == GOLD_ORDER_TYPE,
+                ShopeeProductMetricsDaily.built_at >= since,
+            ),
+        )
+        return sorted((await self._session.execute(stmt)).scalars().all())
+
+    # -- windows --------------------------------------------------------------------------------
+
+    async def windows(
+        self, shop_id: uuid.UUID, window_days: int, end_days: Sequence[date]
+    ) -> list[MetricWindow]:
+        """The stored windows of these end days, every item: the key read (one index range per
+        chunk of end days)."""
+        out: list[MetricWindow] = []
+        for chunk in _chunks(sorted(set(end_days))):
+            out += await self._all(
+                self._scoped(
+                    shop_id,
+                    MetricWindow.window_days == window_days,
+                    MetricWindow.end_day.in_(chunk),
+                )
+            )
+        return out
+
+    async def windows_between(
+        self, shop_id: uuid.UUID, window_days: int, start: date, end: date
+    ) -> list[MetricWindow]:
+        return await self._all(
+            self._scoped(
+                shop_id,
+                MetricWindow.window_days == window_days,
+                MetricWindow.end_day >= start,
+                MetricWindow.end_day <= end,
+            )
+        )
+
+    async def replace_windows(
+        self,
+        shop_id: uuid.UUID,
+        window_days: int,
+        end_days: Sequence[date],
+        rows: Sequence[Mapping[str, Any]],
+    ) -> int:
+        """Delete the stored windows of these end days and insert ``rows`` (each carries
+        ``item_id``, ``end_day`` and the sums). Returns the rows written."""
+        for chunk in _chunks(sorted(set(end_days))):
+            await self._session.execute(
+                delete(MetricWindow).where(
+                    MetricWindow.shop_id == shop_id,
+                    MetricWindow.window_days == window_days,
+                    MetricWindow.end_day.in_(chunk),
+                )
+            )
+        return await self._insert(MetricWindow, shop_id, window_days, rows)
+
+    # -- baselines ------------------------------------------------------------------------------
+
+    async def baselines(
+        self, shop_id: uuid.UUID, window_days: int, end_day: date
+    ) -> list[MetricBaseline]:
+        stmt = select(MetricBaseline).where(
+            MetricBaseline.shop_id == shop_id,
+            MetricBaseline.window_days == window_days,
+            MetricBaseline.end_day == end_day,
+        )
+        return list((await self._session.execute(stmt)).scalars().all())
+
+    async def replace_baselines(
+        self,
+        shop_id: uuid.UUID,
+        window_days: int,
+        end_days: Sequence[date],
+        rows: Sequence[Mapping[str, Any]],
+    ) -> int:
+        for chunk in _chunks(sorted(set(end_days))):
+            await self._session.execute(
+                delete(MetricBaseline).where(
+                    MetricBaseline.shop_id == shop_id,
+                    MetricBaseline.window_days == window_days,
+                    MetricBaseline.end_day.in_(chunk),
+                )
+            )
+        return await self._insert(MetricBaseline, shop_id, window_days, rows)
+
+    async def clear_shop(self, shop_id: uuid.UUID) -> None:
+        """Every window and baseline of the shop (the full rebuild starts here)."""
+        await self._session.execute(delete(MetricBaseline).where(MetricBaseline.shop_id == shop_id))
+        await self._session.execute(delete(MetricWindow).where(MetricWindow.shop_id == shop_id))
+
+    # -- helpers --------------------------------------------------------------------------------
+
+    async def _insert(
+        self,
+        model: type[Any],
+        shop_id: uuid.UUID,
+        window_days: int,
+        rows: Sequence[Mapping[str, Any]],
+    ) -> int:
+        values = [
+            {**r, "id": uuid.uuid4(), "shop_id": shop_id, "window_days": window_days} for r in rows
+        ]
+        for chunk in _chunks(values):
+            await self._session.execute(insert(model), list(chunk))
+        return len(values)
+
+
+__all__ = ["CHUNK", "GOLD_ORDER_TYPE", "MetricWindowsRepo"]

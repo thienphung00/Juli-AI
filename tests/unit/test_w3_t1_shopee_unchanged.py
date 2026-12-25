@@ -77,8 +77,13 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: Re-pinned on batch-1217-w1-etl-w2 (G3, owner 2026-12-20): ROWS_VERSION 20 -> 21. With the
 #: version forced back to 20 the digest is the D490 pin (13c0059b...): only every shop row's
 #: ``detail.rows_v`` moved; the fixture has no pack-unknown line, so no cost moved.
-PREVIOUS_DIGEST = "13c0059b9c55792afaea1c8c2790a706e2941e628c2b269f1a9e617395e05efa"  # at 20
-BASE_DIGEST = "d5cbe5eaf293349429840e2af6bc6b429a74a2f3c1d0a02f269bbc7ad512a688"  # G3
+#: Re-pinned on batch-1222-w4-engine-2 (ETL-B8 / B11, D662, D663): ROWS_VERSION 21 -> 22. Product
+#: rows now store the nine ladder components (the shop row's rule: a product-day with no known
+#: order stores 0). With the version forced back to 21 and those nine product columns left out the
+#: digest is the previous pin (d5cbe5ea...): only the product rows' nine columns and every shop
+#: row's ``detail.rows_v`` moved; no shop row column moved.
+PREVIOUS_DIGEST = "d5cbe5eaf293349429840e2af6bc6b429a74a2f3c1d0a02f269bbc7ad512a688"  # at 21
+BASE_DIGEST = "68038f9cf7018123cb4e846f015843265c0c923b62ed109e33942f7569596011"  # ETL-B8
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it
@@ -108,20 +113,11 @@ _UNWRITTEN_140 = {
             "ads_orders",
             "ads_spend_known",
             "ads_views",
-            "affiliate_commission",
             "affiliate_commission_known",
             "affiliate_gmv",
-            "cogs",
             "cogs_known_gmv",
             "derivation_version",
-            "fees",
             "net_revenue",
-            "net_revenue_known",
-            "offer_combo",
-            "offer_promo",
-            "offer_voucher",
-            "packaging",
-            "shipping_net",
         }
     ),
     "ShopeeSourceMetricsDaily": frozenset({"derivation_version"}),
@@ -150,7 +146,7 @@ def _plain(row, ignore: frozenset[str] = frozenset()) -> dict:
     for col in type(row).__table__.columns:
         if col.name in _SKIP:
             continue
-        if type(row).__name__ == "ShopeeShopMetricsDaily" and col.name in ignore:
+        if type(row).__name__ == "ShopeeProductMetricsDaily" and col.name in ignore:
             continue
         if col.name in _UNWRITTEN_140[type(row).__name__]:
             assert getattr(row, col.name) is None, col.name
@@ -194,7 +190,9 @@ async def test_the_shopee_fixture_rows_are_byte_identical_to_the_base(session):
 async def test_with_the_rows_version_forced_back_the_digest_is_the_previous_pin(
     session, monkeypatch
 ):
-    monkeypatch.setattr(materialize, "ROWS_VERSION", 20)
+    monkeypatch.setattr(materialize, "ROWS_VERSION", 21)
     seeded = await seed_shopee_shop(session, materialized=False)
     await materialize.backfill_shop(session, seeded.shop_id)
-    assert await rows_digest(session, seeded.shop_id) == PREVIOUS_DIGEST
+    # ETL-B8: the product rows' nine components did not exist at 21; leave them out
+    digest = await rows_digest(session, seeded.shop_id, _WRITTEN_BY_C1)
+    assert digest == PREVIOUS_DIGEST

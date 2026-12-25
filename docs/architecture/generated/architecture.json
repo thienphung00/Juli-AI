@@ -887,7 +887,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "165_sca_b1_ingest"
+   "162_b18_metric_windows"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1330,6 +1330,7 @@
    "market_category_bands",
    "market_keyword_demand",
    "market_product_groups",
+   "metric_windows",
    "pooled_contributor_sets",
    "sc_competitor_facts",
    "sc_competitor_matches",
@@ -4672,12 +4673,12 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 155,
+  "migrations": 156,
   "modules": 19,
   "pages": 52,
   "routes": 372,
   "services": 75,
-  "tables": 169,
+  "tables": 171,
   "tasks": 64
  },
  "file_modules": [
@@ -15434,6 +15435,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/162_b18_metric_windows.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/migrations/versions/163_etl_i2_pins_update.py",
    "core"
   ],
@@ -16142,6 +16147,10 @@
    "jobs"
   ],
   [
+   "backend/src/juli_backend/jobs/metric_windows.py",
+   "jobs"
+  ],
+  [
    "backend/src/juli_backend/jobs/reviewer_mark.py",
    "jobs"
   ],
@@ -16256,6 +16265,10 @@
   [
    "backend/src/juli_backend/models/market.pyi",
    "market"
+  ],
+  [
+   "backend/src/juli_backend/models/metric_windows.py",
+   "metrics"
   ],
   [
    "backend/src/juli_backend/models/models.py",
@@ -16436,6 +16449,10 @@
   [
    "backend/src/juli_backend/repositories/ingestion_state.py",
    "data"
+  ],
+  [
+   "backend/src/juli_backend/repositories/metric_windows.py",
+   "metrics"
   ],
   [
    "backend/src/juli_backend/repositories/production_write.py",
@@ -17179,6 +17196,10 @@
   ],
   [
    "backend/src/juli_backend/services/bottleneck_engine/__init__.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_engine/adapters.py",
    "cards"
   ],
   [
@@ -25046,6 +25067,10 @@
    "shopee"
   ],
   [
+   "scripts/rebuild_metric_windows.py",
+   "data"
+  ],
+  [
    "scripts/recompute_card_results.py",
    "data"
   ],
@@ -25215,7 +25240,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "165_sca_b1_ingest",
+  "alembic_head": "162_b18_metric_windows",
   "levels": [
    "X",
    "L0",
@@ -25237,15 +25262,15 @@
   ]
  },
  "migrations": {
-  "count": 155,
+  "count": 156,
   "heads": [
-   "165_sca_b1_ingest"
+   "162_b18_metric_windows"
   ]
  },
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 342,
+   "files": 343,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -25275,7 +25300,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 723,
+   "files": 724,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -25295,7 +25320,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 141,
+   "files": 142,
    "layer": "contract",
    "level": "L2",
    "module": "data",
@@ -25355,7 +25380,7 @@
   },
   {
    "description": "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)",
-   "files": 44,
+   "files": 45,
    "layer": "feature",
    "level": "L6",
    "module": "jobs",
@@ -25385,7 +25410,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 87,
+   "files": 89,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -30798,6 +30823,8 @@
      "market_keyword_demand",
      "market_keyword_metrics",
      "market_product_groups",
+     "metric_baselines",
+     "metric_windows",
      "ops.analytics_backfill_partitions",
      "ops_audit_log",
      "ops_shop_daily_summary",
@@ -50250,7 +50277,7 @@
   [
    "bottleneck_engine",
    "metrics",
-   1
+   2
   ],
   [
    "businesses",
@@ -51255,7 +51282,7 @@
   [
    "shopee_analytics",
    "shopee_profit",
-   101
+   102
   ],
   [
    "shopee_analytics",
@@ -51770,15 +51797,15 @@
    "touched_by": []
   },
   {
-   "files": 10,
+   "files": 11,
    "imports": {
-    "metrics": 1
+    "metrics": 2
    },
    "module": "cards",
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 10
+    "total": 11
    },
    "service": "bottleneck_engine",
    "tables": [],
@@ -52891,7 +52918,7 @@
     "shop_inputs": 2,
     "shopee_builder": 6,
     "shopee_kpi": 1,
-    "shopee_profit": 101,
+    "shopee_profit": 102,
     "shopee_recommendations": 6,
     "stock_alert": 1
    },
@@ -56607,6 +56634,100 @@
     "backend/src/juli_backend/services/ingest/market_raw.py"
    ]
   },
+  "metric_baselines": {
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.baselines",
+     "module": "metrics"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/metric_windows.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.replace_baselines",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/metric_windows.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.replace_baselines",
+     "module": "metrics",
+     "op": "insert",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/metric_windows.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ]
+  },
+  "metric_windows": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/metric_windows.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.replace_windows",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/metric_windows.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.replace_windows",
+     "module": "metrics",
+     "op": "insert",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/metric_windows.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ]
+  },
   "ops.analytics_backfill_partitions": {
    "read_sites": [
     {
@@ -58163,6 +58284,21 @@
   "product_metrics_daily": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.first_order_days",
+     "module": "metrics"
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.gold_rows",
+     "module": "metrics"
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.rebuilt_days_since",
+     "module": "metrics"
+    },
+    {
      "file": "backend/src/juli_backend/services/shopee_analytics/funnel.py",
      "function": "load_rows",
      "module": "shopee"
@@ -58194,6 +58330,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py",
     "backend/src/juli_backend/services/shopee_analytics/funnel.py",
     "backend/src/juli_backend/services/shopee_analytics/funnel_check.py",
     "backend/src/juli_backend/services/shopee_analytics/materialize.py",
@@ -59793,6 +59930,16 @@
   "shop_metrics_daily": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.gold_rows",
+     "module": "metrics"
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.rebuilt_days_since",
+     "module": "metrics"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/freshness.py",
      "function": "stale_outdated_days",
      "module": "connector"
@@ -59849,6 +59996,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py",
     "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/sale_calendar_check.py",
     "backend/src/juli_backend/services/shopee_analytics/default_period.py",
@@ -64493,6 +64641,32 @@
    ]
   },
   {
+   "file": "backend/src/juli_backend/models/metric_windows.py",
+   "model": "MetricBaseline",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 3
+   },
+   "schema": "public",
+   "table": "metric_baselines",
+   "touched_by": []
+  },
+  {
+   "file": "backend/src/juli_backend/models/metric_windows.py",
+   "model": "MetricWindow",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 3
+   },
+   "schema": "public",
+   "table": "metric_windows",
+   "touched_by": []
+  },
+  {
    "file": "backend/src/juli_backend/models/ops.py",
    "model": "OpsAuditLog",
    "module": "core",
@@ -66018,7 +66192,7 @@
   "counts": {
    "extra": 152,
    "extra_writers": 9,
-   "missing": 5,
+   "missing": 3,
    "pending": 15,
    "wrong_level": 0
   },
@@ -66354,10 +66528,7 @@
     "inputs",
     "measurement"
    ],
-   "tables": [
-    "metric_baselines",
-    "metric_windows"
-   ]
+   "tables": []
   },
   "pending": [
    {

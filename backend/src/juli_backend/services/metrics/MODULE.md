@@ -31,7 +31,19 @@ package; its allowlist is empty (`ALLOWED_RATIOS = ()`). Read a metric through t
 | `copy_vi` | D580/D604: `COPY_VI` -- the owner-approved Vietnamese copy per metric id (`short_vi`, `aliases_vi`, `formula_text`); `registry._with_copy` applies it when `METRICS` is built and raises on a missing or unknown id |
 | `entities` | ETL-R3: `ENTITIES` -- one row per (business, platform, level, id field) a metric can be read at; `entity(platform, level)`. `tests/unit/test_r3_metric_guards.py` fails when a metric's `levels` or `sources` do not resolve to a row |
 | `discounts` | ETL-G1 gap 21 (D609): `DISCOUNT_TYPES`, the dimension of `channel_profit_before_discount_<ch>`; `discount_amounts` gives each type's amount from components a view already holds (combo = `offer_combo`; shop / product / smart voucher `None` with a reason code: the stored data cannot tell them apart, never 0) |
-| `window_sum` | R3 (D468b): `sum_days` -- a window's components are the sum of its gold day rows (missing is not zero; days without order data are out; profit unknown without a known-cost order), `window_value` -- a rate of the window from the summed components, `METRIC_WINDOW_DAYS` (7/30/90, named apart from the Connector read windows), `days_with_data` |
+| `window_sum` | R3 (D468b): `sum_days` -- a window's components are the sum of its gold day rows (missing is not zero; days without order data are out; profit unknown without a known-cost order), `window_value` -- a rate of the window from the summed components, `METRIC_WINDOW_DAYS` (7/30/90, named apart from the Connector read windows), `days_with_data`; ETL-B18: `WINDOW_FIELDS` (what a stored window holds) and `windows_for_end_days` -- the windows of many end days as differences of cumulative sums, equal to `sum_days` on every end day (`tests/unit/test_b18_window_cumsum.py`) |
+
+## Stored windows (ETL-B18, migration 162)
+
+`models/metric_windows.py` (`MetricWindow`, `MetricBaseline`) and `repositories/metric_windows.py`
+(`MetricWindowsRepo`, the one writer) belong to this module (L3). `metric_windows` holds the
+7 / 30 / 90-day sums of the gold day rows per (shop, item or NULL = the shop, window, end day);
+`metric_baselines` the engine's `floor_of` baseline / σ / floor or ceiling per engine metric.
+A window starting before the item's (or the shop row's) first gold day with order data is stored
+`partial` and is never a baseline window (`bottleneck_engine/MODULE.md`, input contract).
+Gold basis `confirmed` only. The writer is the per-shop chain's `windows` step
+(`jobs/metric_windows`) and `scripts/rebuild_metric_windows.py`; nothing reads them yet
+(shadow, D453 2; B4 in W5). Ratios are never stored.
 
 Generated TS contract: the web app's generated metrics registry, written by
 `scripts/gen_metric_contract.py`; `tests/unit/test_metric_contract.py` fails when it is stale.

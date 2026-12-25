@@ -150,6 +150,12 @@ SEED_TABLES = frozenset(
         # ETL-I2 schema (migration 161, D599): the shop's competitor pins and removals, kept
         # like shop_keyword_seeds (set through Ops in W4, an interim step; seller pins later)
         "shop_competitor_pins",
+        # ETL-B18 (migration 162): built from the gold days by the per-shop chain's windows step
+        # (shadow, nothing reads them yet). Not GENERATED: migration 150's reload function lists
+        # exactly GENERATED_TABLES (as for the R0 silver tables above), and the loader rebuilds
+        # gold through materialize.backfill_shop, not the chain, so a reload keeps them as they
+        # were until the next windows run or scripts/rebuild_metric_windows.py
+        "metric_windows", "metric_baselines",
         # SCA-S1 (migration 165): the Seller Centre advisor reads, dated snapshots; the loader
         # writes the week's fixed read once (a same-week reload writes nothing), so a reload has
         # nothing to replace and migration 150's function stays as is

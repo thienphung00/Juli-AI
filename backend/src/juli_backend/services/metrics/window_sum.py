@@ -24,7 +24,8 @@ Pure: no database, no clock.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import date, timedelta
 from decimal import Decimal
 
 from juli_backend.core.money import ZERO
@@ -73,6 +74,55 @@ def sum_days(days: Iterable[Day]) -> dict[str, Decimal | None]:
     return out
 
 
+#: ETL-B18: the fields a stored window (``metric_windows``) holds: the day components plus the
+#: funnel and ads counts the bottleneck engine reads. Same rule as :func:`sum_days` for each.
+WINDOW_FIELDS = (*DAY_COMPONENTS, "views", "clicks", "ads_gmv", "ads_gmv_direct", "net_revenue")
+
+
+def windows_for_end_days(
+    days: Mapping[date, Day], window_days: int, end_days: Sequence[date]
+) -> dict[date, dict[str, Decimal | int | None]]:
+    """ETL-B18 (design note §11c): the window of ``window_days`` days ending on each end day, as
+    a difference of cumulative sums, window(end, n) = cum(end) - cum(end - n).
+
+    The result equals :func:`sum_days` (and :func:`days_with_data` under ``days_with_data``) over
+    the same days, field by field (``tests/unit/test_b18_window_cumsum.py``): a count of the days
+    stating each field runs beside its sum, so a field no day of the window states stays
+    ``None``; a day without order data is no day of the window; ``profit`` is ``None`` when no
+    day has a known-cost order. Decimal sums, so the differences are exact."""
+    if not end_days:
+        return {}
+    first = min(end_days) - timedelta(days=window_days)
+    span = (max(end_days) - first).days
+    sums: dict[str, list[Decimal]] = {f: [ZERO] * (span + 1) for f in WINDOW_FIELDS}
+    counts: dict[str, list[int]] = {f: [0] * (span + 1) for f in WINDOW_FIELDS}
+    data_days = [0] * (span + 1)
+    known_cost = [0] * (span + 1)
+    for i in range(1, span + 1):
+        day = days.get(first + timedelta(days=i))
+        has_data = day is not None and day.get("orders") is not None
+        data_days[i] = data_days[i - 1] + int(has_data)
+        nrk = day.get("net_revenue_known") if has_data and day is not None else None
+        known_cost[i] = known_cost[i - 1] + int(nrk is not None and nrk > 0)
+        for f in WINDOW_FIELDS:
+            value = day.get(f) if has_data and day is not None else None
+            sums[f][i] = sums[f][i - 1] + (ZERO if value is None else Decimal(value))
+            counts[f][i] = counts[f][i - 1] + int(value is not None)
+    out: dict[date, dict[str, Decimal | int | None]] = {}
+    for end in end_days:
+        hi = (end - first).days
+        lo = hi - window_days
+        row: dict[str, Decimal | int | None] = {
+            f: (sums[f][hi] - sums[f][lo]) if counts[f][hi] > counts[f][lo] else None
+            for f in WINDOW_FIELDS
+        }
+        if known_cost[hi] == known_cost[lo]:
+            row["profit"] = None
+        row["days_with_data"] = data_days[hi] - data_days[lo]
+        out[end] = row
+    return out
+
+
 def days_with_data(days: Iterable[Day]) -> int:
     """The count of days in the window with order data (``N/30 ngày có dữ liệu``)."""
     return sum(1 for d in days if d.get("orders") is not None)
@@ -90,7 +140,9 @@ def window_value(
 __all__ = [
     "DAY_COMPONENTS",
     "METRIC_WINDOW_DAYS",
+    "WINDOW_FIELDS",
     "days_with_data",
     "sum_days",
     "window_value",
+    "windows_for_end_days",
 ]
