@@ -369,10 +369,48 @@ def git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return out
 
 
+#: Files every PR regenerates (scripts/arch). Two PRs that both touch the architecture map conflict
+#: here and nowhere else; the train settles that by regenerating from the merged tree (D641).
+GENERATED_PREFIX = "docs/architecture/generated/"
+
+
+def regenerate_architecture() -> bool:
+    """Run the stdlib-only generator the architecture check runs; True when both steps passed."""
+    for script in ("scripts/arch/extract.py", "scripts/arch/render.py"):
+        out = subprocess.run([sys.executable, script], capture_output=True, text=True)
+        if out.returncode != 0:
+            print(f"::warning::{script} failed: {out.stderr.strip()[-300:]}")
+            return False
+    return True
+
+
+def resolve_generated_conflict(regenerate: Callable[[], bool] = regenerate_architecture) -> bool:
+    """In a merge that stopped on conflicts: when every conflicted path is under GENERATED_PREFIX,
+    take our side, regenerate from the merged tree, and commit the merge. False (merge left for
+    the caller to abort) when any other path conflicts or the generator fails."""
+    unmerged = git("diff", "--name-only", "--diff-filter=U").stdout.split()
+    if not unmerged or any(not path.startswith(GENERATED_PREFIX) for path in unmerged):
+        return False
+    git("checkout", "--ours", "--", *unmerged)
+    git("add", "--", *unmerged)
+    if not regenerate():
+        return False
+    git("add", "-A", "--", GENERATED_PREFIX)
+    git("commit", "-q", "--no-edit")
+    print(f"regenerated {', '.join(unmerged)} after a generated-only conflict")
+    return True
+
+
 def build_train(
-    base: str, prs: list[dict[str, Any]], branch: str, repo: str, push: bool = True
+    base: str,
+    prs: list[dict[str, Any]],
+    branch: str,
+    repo: str,
+    push: bool = True,
+    regenerate: Callable[[], bool] = regenerate_architecture,
 ) -> tuple[str, list[int], list[int]]:
     """Merge `prs` (in order) onto `base` with --no-ff, skip any that conflicts, push `branch`.
+    A conflict only in the generated architecture files is regenerated, not skipped.
     (sha, merged, skipped)."""
     git("config", "user.name", BOT_NAME)
     git("config", "user.email", BOT_EMAIL)
@@ -388,7 +426,7 @@ def build_train(
         r = git(
             "merge", "--no-ff", "--no-edit", "-m", msg, f"refs/remotes/train-pr/{n}", check=False
         )
-        if r.returncode == 0:
+        if r.returncode == 0 or resolve_generated_conflict(regenerate):
             merged.append(n)
         else:
             git("merge", "--abort", check=False)
@@ -422,8 +460,39 @@ def failed_jobs(jobs: list[dict[str, Any]], prefix: str) -> list[str]:
     )
 
 
-def comment(api: Api, repo: str, pr: int, text: str) -> None:
-    api("POST", f"/repos/{repo}/issues/{pr}/comments", {"body": text})
+def comment(api: Api, repo: str, pr: int, text: str) -> bool:
+    """Best effort (D641): a refused comment (a token without issues write answers 403) is a
+    warning, never the end of the run. True when posted."""
+    try:
+        api("POST", f"/repos/{repo}/issues/{pr}/comments", {"body": text})
+    except RuntimeError as exc:
+        print(f"::warning::could not comment on #{pr}: {str(exc)[:200]}")
+        return False
+    return True
+
+
+def notify_pr(api: Api, repo: str, pr: int, text: str, *, unlabel: bool) -> bool:
+    """Comment, then take the label off when `unlabel`; both best effort. True when all of it
+    went through; a PR it could not reach keeps its label and is picked again next train."""
+    ok = comment(api, repo, pr, text)
+    if unlabel:
+        try:
+            remove_label(api, repo, pr)
+        except RuntimeError as exc:
+            print(f"::warning::could not remove {LABEL} from #{pr}: {str(exc)[:200]}")
+            ok = False
+    return ok
+
+
+def report_unnotified(prs: list[int]) -> None:
+    """Name the PRs whose notice did not go through, in the log and the step summary."""
+    if not prs:
+        return
+    line = "PRs the train could not notify (token scope?): " + " ".join(f"#{n}" for n in prs)
+    print(f"::warning::{line}")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
 
 
 # --------------------------------------------------------------------------------------
@@ -493,16 +562,20 @@ def cmd_plan(a: argparse.Namespace) -> int:
     branch = f"{TRAIN_BRANCH_PREFIX}{stamp}"
     sha, merged, skipped = build_train(base, cands, branch, repo)
     write = _env_api("TRAIN_TOKEN")
-    for n in skipped:
-        comment(
+    unnotified = [
+        n
+        for n in skipped
+        if not notify_pr(
             write,
             repo,
             n,
             f"Deploy train {stamp}: not merged, it conflicts with the tip or an "
             f"earlier PR in this train. Merge the tip into the branch, push, and run `state.py ready` "
             f"again. {run_url()}",
+            unlabel=True,
         )
-        remove_label(write, repo, n)
+    ]
+    report_unnotified(unnotified)
     print(
         f"train {branch} @ {sha[:12]} on tip {base[:12]}: merged "
         + (" ".join(f"#{n}" for n in merged) or "none")
@@ -583,24 +656,32 @@ def cmd_ship(a: argparse.Namespace) -> int:
         or {}
     ).get("jobs") or []
     failing = failed_jobs(jobs, "gate")
-    for n in st["culprits"]:
-        comment(
+    unnotified = [
+        n
+        for n in st["culprits"]
+        if not notify_pr(
             write,
             repo,
             n,
             f"Deploy train {stamp}: the full gate failed when this PR was added to a "
             f"green set, so it is not shipped and `{LABEL}` is removed. Failed jobs in this train: "
             f"{', '.join(failing) or 'see the run'}. {run_url()}",
+            unlabel=True,
         )
-        remove_label(write, repo, n)
-    for n in st["deferred"]:
-        comment(
+    ]
+    unnotified += [
+        n
+        for n in st["deferred"]
+        if not notify_pr(
             write,
             repo,
             n,
             f"Deploy train {stamp}: not shipped; it sat in a failing half the bisect "
             f"could not split further. It stays labeled and is gated again in the next train. {run_url()}",
+            unlabel=False,
         )
+    ]
+    report_unnotified(unnotified)
     if not st["good"]:
         print("nothing green to ship")
         return 1
