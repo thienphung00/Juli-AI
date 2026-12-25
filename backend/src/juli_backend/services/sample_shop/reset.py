@@ -147,6 +147,9 @@ SEED_TABLES = frozenset(
         # sku_performance / ads_keyword_*, so a reload has nothing to replace (and migration
         # 150's reload function lists exactly GENERATED_TABLES)
         "sku_metrics_daily", "ads_keyword_metrics_daily", "ads_keyword_settings",
+        # ETL-I2 schema (migration 161, D599): the shop's competitor pins and removals, kept
+        # like shop_keyword_seeds (set through Ops in W4, an interim step; seller pins later)
+        "shop_competitor_pins",
     )
 )  # fmt: skip
 

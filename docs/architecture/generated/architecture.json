@@ -874,7 +874,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "164_sapi_cmd_platform_not_null"
+   "163_etl_i2_pins_update"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1025,6 +1025,7 @@
    "GET /v1/executions/{execution_id}",
    "GET /v1/ingest/fill",
    "GET /v1/ingest/fill-jobs",
+   "GET /v1/ops/shops/{shop_id}/competitor-pins",
    "GET /v1/ops/shops/{shop_id}/connector-problems",
    "GET /v1/ops/shops/{shop_id}/consent",
    "GET /v1/ops/shops/{shop_id}/groups",
@@ -1088,6 +1089,7 @@
    "POST /v1/ops/shops/{shop_id}/view-session",
    "POST {?}",
    "PUT /v1/demo/content-analysis/{analysis_id}/file",
+   "PUT /v1/ops/shops/{shop_id}/competitor-pins",
    "PUT /v1/ops/shops/{shop_id}/openai-cap",
    "PUT /v1/ops/shops/{shop_id}/shopee/keywords/seeds/{seed_id}"
   ],
@@ -1295,6 +1297,7 @@
    "production_write_shops",
    "settlements",
    "shop_channel_metrics_daily",
+   "shop_competitor_pins",
    "shop_diagnosis_reports",
    "shop_facts_status",
    "shop_metric_rankings",
@@ -1587,6 +1590,14 @@
     "imported": "backend/src/juli_backend/api/routes/juli_agent.py",
     "imported_level": "L4",
     "imported_module": "chat",
+    "importer": "backend/src/juli_backend/api/app.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/api/routes/ops_competitor_pins.py",
+    "imported_level": "L4",
+    "imported_module": "market",
     "importer": "backend/src/juli_backend/api/app.py",
     "importer_level": "X",
     "importer_module": "core"
@@ -2864,6 +2875,14 @@
     "importer_module": "connector"
    },
    {
+    "imported": "backend/src/juli_backend/features/market/facade.py",
+    "imported_level": "L4",
+    "imported_module": "market",
+    "importer": "backend/src/juli_backend/services/ingest/market.py",
+    "importer_level": "L0",
+    "importer_module": "connector"
+   },
+   {
     "imported": "backend/src/juli_backend/features/market/models/market.py",
     "imported_level": "L4",
     "imported_module": "market",
@@ -3004,6 +3023,14 @@
     "imported_level": "L4",
     "imported_module": "shopee",
     "importer": "backend/src/juli_backend/services/ingest/readers.py",
+    "importer_level": "L0",
+    "importer_module": "connector"
+   },
+   {
+    "imported": "backend/src/juli_backend/features/market/facade.py",
+    "imported_level": "L4",
+    "imported_module": "market",
+    "importer": "backend/src/juli_backend/services/ingest/shopeeanalytics_market.py",
     "importer_level": "L0",
     "importer_module": "connector"
    },
@@ -4633,12 +4660,12 @@
  "counts": {
   "beat": 27,
   "connector_routes": 11,
-  "migrations": 151,
+  "migrations": 153,
   "modules": 19,
   "pages": 52,
-  "routes": 370,
+  "routes": 372,
   "services": 75,
-  "tables": 159,
+  "tables": 161,
   "tasks": 63
  },
  "file_modules": [
@@ -5367,6 +5394,10 @@
    "connector"
   ],
   [
+   "apps/connector/src/platforms/shopee/background/sa-market.ts",
+   "connector"
+  ],
+  [
    "apps/connector/src/platforms/shopee/background/scheduler.ts",
    "connector"
   ],
@@ -5392,6 +5423,10 @@
   ],
   [
    "apps/connector/src/platforms/shopee/content/messages.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/src/platforms/shopee/content/sa-market-content.ts",
    "connector"
   ],
   [
@@ -5479,6 +5514,10 @@
    "connector"
   ],
   [
+   "apps/connector/src/platforms/shopee/page/sa-market-hook.ts",
+   "connector"
+  ],
+  [
    "apps/connector/src/platforms/shopee/popup/guide.ts",
    "connector"
   ],
@@ -5520,6 +5559,10 @@
   ],
   [
    "apps/connector/src/platforms/shopee/runner.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/src/platforms/shopee/sa-market.ts",
    "connector"
   ],
   [
@@ -5923,6 +5966,10 @@
    "connector"
   ],
   [
+   "apps/connector/test/fixtures/market/search_items_badges.json",
+   "connector"
+  ],
+  [
    "apps/connector/test/fixtures/market/search_items_current.json",
    "connector"
   ],
@@ -5991,6 +6038,10 @@
    "connector"
   ],
   [
+   "apps/connector/test/fixtures/sa-market/market_index.json",
+   "connector"
+  ],
+  [
    "apps/connector/test/fixtures/shop_traffic.json",
    "connector"
   ],
@@ -6048,6 +6099,10 @@
   ],
   [
    "apps/connector/test/map.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/market-competitor.test.ts",
    "connector"
   ],
   [
@@ -6148,6 +6203,22 @@
   ],
   [
    "apps/connector/test/returns-b4t2.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sa-market-hook.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sa-market-manifest.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sa-market-scheduler.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sa-market.test.ts",
    "connector"
   ],
   [
@@ -14343,6 +14414,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/api/routes/ops_competitor_pins.py",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/api/routes/ops_contract_shops.py",
    "core"
   ],
@@ -15267,6 +15342,14 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/161_etl_i1_market_raw.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/database/migrations/versions/163_etl_i2_pins_update.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/migrations/versions/164_sapi_cmd_platform_not_null.py",
    "core"
   ],
@@ -15623,6 +15706,18 @@
    "market"
   ],
   [
+   "backend/src/juli_backend/features/market/repositories/__init__.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/repositories/competitor_pins.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/features/market/services/__init__.py",
    "market"
   ],
@@ -15644,6 +15739,18 @@
   ],
   [
    "backend/src/juli_backend/features/market/services/market_stats.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/market_tool/__init__.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/market_tool/csv_export.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/raw_intake.py",
    "market"
   ],
   [
@@ -17708,6 +17815,10 @@
   ],
   [
    "backend/src/juli_backend/services/ingest/schemas.py",
+   "connector"
+  ],
+  [
+   "backend/src/juli_backend/services/ingest/shopeeanalytics_market.py",
    "connector"
   ],
   [
@@ -20728,6 +20839,10 @@
   ],
   [
    "docs/adr/125-tiktok-ads-business-api-daily.md",
+   "core"
+  ],
+  [
+   "docs/adr/126-shopeeanalytics-read-by-the-connector-without-login.md",
    "core"
   ],
   [
@@ -24928,7 +25043,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "164_sapi_cmd_platform_not_null",
+  "alembic_head": "163_etl_i2_pins_update",
   "levels": [
    "X",
    "L0",
@@ -24950,9 +25065,9 @@
   ]
  },
  "migrations": {
-  "count": 151,
+  "count": 153,
   "heads": [
-   "164_sapi_cmd_platform_not_null"
+   "163_etl_i2_pins_update"
   ]
  },
  "modules": [
@@ -24978,7 +25093,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 308,
+   "files": 320,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -24988,7 +25103,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 717,
+   "files": 720,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -25088,7 +25203,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 52,
+   "files": 59,
    "layer": "feature",
    "level": "L4",
    "module": "market",
@@ -30028,6 +30143,7 @@
      "GET /v1/ops/costs/system",
      "GET /v1/ops/me",
      "GET /v1/ops/overview",
+     "GET /v1/ops/shops/{shop_id}/competitor-pins",
      "GET /v1/ops/shops/{shop_id}/connector-problems",
      "GET /v1/ops/shops/{shop_id}/consent",
      "GET /v1/ops/shops/{shop_id}/groups",
@@ -30113,6 +30229,7 @@
      "PUT /v1/demo/content-analysis/{analysis_id}/file",
      "PUT /v1/demo/rules/{rule_key}",
      "PUT /v1/ops/costs/system-cap",
+     "PUT /v1/ops/shops/{shop_id}/competitor-pins",
      "PUT /v1/ops/shops/{shop_id}/openai-cap",
      "PUT /v1/ops/shops/{shop_id}/rules/{rule_key}",
      "PUT /v1/ops/shops/{shop_id}/settings",
@@ -30493,6 +30610,7 @@
      "livestreams",
      "llm_call_log",
      "market_keyword_metrics",
+     "market_upload_raw",
      "ops.analytics_backfill_partitions",
      "ops_audit_log",
      "ops_shop_daily_summary",
@@ -30525,6 +30643,7 @@
      "sale_calendar",
      "settlements",
      "shop_channel_metrics_daily",
+     "shop_competitor_pins",
      "shop_daily_products",
      "shop_daily_streams",
      "shop_diagnosis_reports",
@@ -39770,6 +39889,7 @@
    "platform": "shopee",
    "services": [
     "ops",
+    "privacy",
     "shop_keywords",
     "shopee_builder"
    ],
@@ -39779,6 +39899,7 @@
     "card_content_specs",
     "content_analyses",
     "decision_reasons",
+    "ingest_raw_payloads",
     "ingest_tokens",
     "market_keyword_metrics",
     "ops_audit_log",
@@ -39793,6 +39914,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_ingestion_state",
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_proposals",
@@ -40017,6 +40139,74 @@
     "shop_metrics_daily",
     "shop_proposals",
     "shop_rule_versions",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shopee_reco_calibrations"
+   ]
+  },
+  {
+   "callers": [],
+   "file": "ops_competitor_pins",
+   "fn": "ops_competitor_pins",
+   "method": "GET",
+   "module": "market",
+   "path": "/v1/ops/shops/{shop_id}/competitor-pins",
+   "platform": "shared",
+   "services": [
+    "ops"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "agent_messages",
+    "content_analyses",
+    "decision_reasons",
+    "ingest_tokens",
+    "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
+    "shop_metrics_daily",
+    "shop_rules",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shopee_reco_calibrations"
+   ]
+  },
+  {
+   "callers": [],
+   "file": "ops_competitor_pins",
+   "fn": "ops_set_competitor_pin",
+   "method": "PUT",
+   "module": "market",
+   "path": "/v1/ops/shops/{shop_id}/competitor-pins",
+   "platform": "shared",
+   "services": [
+    "ops"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "agent_messages",
+    "content_analyses",
+    "decision_reasons",
+    "ingest_tokens",
+    "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
+    "shop_metrics_daily",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -44491,6 +44681,7 @@
    "platform": "shopee",
    "services": [
     "ops",
+    "privacy",
     "shop_keywords",
     "shopee_builder"
    ],
@@ -44500,6 +44691,7 @@
     "card_content_specs",
     "content_analyses",
     "decision_reasons",
+    "ingest_raw_payloads",
     "ingest_tokens",
     "market_keyword_metrics",
     "ops_audit_log",
@@ -44514,6 +44706,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_ingestion_state",
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_proposals",
@@ -44533,6 +44726,7 @@
    "platform": "shopee",
    "services": [
     "ops",
+    "privacy",
     "shop_keywords",
     "shopee_builder"
    ],
@@ -44542,6 +44736,7 @@
     "card_content_specs",
     "content_analyses",
     "decision_reasons",
+    "ingest_raw_payloads",
     "ingest_tokens",
     "market_keyword_metrics",
     "ops_audit_log",
@@ -44556,6 +44751,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_ingestion_state",
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_proposals",
@@ -44575,6 +44771,7 @@
    "platform": "shopee",
    "services": [
     "ops",
+    "privacy",
     "shop_keywords",
     "shopee_builder"
    ],
@@ -44584,6 +44781,7 @@
     "card_content_specs",
     "content_analyses",
     "decision_reasons",
+    "ingest_raw_payloads",
     "ingest_tokens",
     "market_keyword_metrics",
     "ops_audit_log",
@@ -44598,6 +44796,7 @@
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
+    "shop_ingestion_state",
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_proposals",
@@ -50468,7 +50667,7 @@
   [
    "ingest",
    "consent",
-   1
+   2
   ],
   [
    "ingest",
@@ -50493,7 +50692,7 @@
   [
    "ingest",
    "privacy",
-   1
+   2
   ],
   [
    "ingest",
@@ -52057,17 +52256,17 @@
    "touched_by": []
   },
   {
-   "files": 37,
+   "files": 38,
    "imports": {
     "analytics_kpi_cache": 1,
     "businesses": 1,
     "capabilities": 1,
-    "consent": 1,
+    "consent": 2,
     "kpi_cache": 5,
     "onboarding": 2,
     "ops": 13,
     "order_costs": 1,
-    "privacy": 1,
+    "privacy": 2,
     "shop_keywords": 2,
     "shopee_analytics": 1,
     "shopee_profit": 9
@@ -52075,8 +52274,8 @@
    "module": "connector",
    "platform": "both",
    "platform_files": {
-    "tagged": 37,
-    "total": 37
+    "tagged": 38,
+    "total": 38
    },
    "service": "ingest",
    "tables": [
@@ -56377,6 +56576,36 @@
     "backend/src/juli_backend/services/ingest/market.py"
    ]
   },
+  "market_upload_raw": {
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
+     "function": "MarketUploadRawRepo.find_by_hash",
+     "module": "market"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/market.py",
+     "function": "_sa_reads",
+     "module": "connector"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
+    "backend/src/juli_backend/services/ingest/market.py"
+   ],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/features/market/services/raw_intake.py",
+     "function": "store_raw",
+     "module": "market",
+     "op": "add",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/features/market/services/raw_intake.py"
+   ]
+  },
   "ops.analytics_backfill_partitions": {
    "read_sites": [
     {
@@ -59085,6 +59314,20 @@
    "writer_files": []
   },
   "shop_channel_metrics_daily": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": []
+  },
+  "shop_competitor_pins": {
    "read_sites": [],
    "reader_files": [],
    "write_sites": [
@@ -64076,6 +64319,19 @@
    ]
   },
   {
+   "file": "backend/src/juli_backend/features/market/models/market.py",
+   "model": "MarketUploadRaw",
+   "module": "market",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 1
+   },
+   "schema": "public",
+   "table": "market_upload_raw",
+   "touched_by": []
+  },
+  {
    "file": "backend/src/juli_backend/models/ops.py",
    "model": "OpsAuditLog",
    "module": "core",
@@ -64707,6 +64963,19 @@
    },
    "schema": "public",
    "table": "shop_channel_metrics_daily",
+   "touched_by": []
+  },
+  {
+   "file": "backend/src/juli_backend/features/market/models/market.py",
+   "model": "ShopCompetitorPin",
+   "module": "market",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 0
+   },
+   "schema": "public",
+   "table": "shop_competitor_pins",
    "touched_by": []
   },
   {
@@ -65511,7 +65780,7 @@
  ],
  "target_diff": {
   "counts": {
-   "extra": 142,
+   "extra": 144,
    "extra_writers": 9,
    "missing": 5,
    "pending": 15,
@@ -65585,6 +65854,7 @@
     "market_keyword_metrics",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops.analytics_backfill_partitions",
     "ops_audit_log",
     "ops_reviewer_accounts",
@@ -65621,6 +65891,7 @@
     "run_lever_photos",
     "run_revert_questions",
     "settlements",
+    "shop_competitor_pins",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -65907,7 +66178,7 @@
    }
   ],
   "present": true,
-  "unclassified_tables": 120,
+  "unclassified_tables": 122,
   "wrong_level": []
  },
  "tasks": [

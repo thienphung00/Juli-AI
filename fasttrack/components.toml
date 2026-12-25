@@ -284,6 +284,7 @@ paths = [
   "backend/src/juli_backend/services/market_stats*",
   "backend/src/juli_backend/models/market.py{,i}",
   "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py{,i}",
+  "backend/src/juli_backend/api/routes/ops_competitor_pins.py{,i}",
   "backend/src/juli_backend/api/routes/shopee_market_common.py{,i}",
   "backend/src/juli_backend/features/__init__.py",
   "backend/src/juli_backend/features/market/**",

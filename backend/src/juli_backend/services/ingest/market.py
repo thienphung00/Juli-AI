@@ -39,6 +39,7 @@ from typing import Any
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.features.market.facade import RAW_SOURCE_MARKET_TOOL, MarketUploadRaw
 from juli_backend.models.ingest import SOURCE_RANK
 from juli_backend.models.market import MarketKeywordSnapshot, MarketListingSnapshot
 from juli_backend.models.shop_keywords import ShopKeywordSeed
@@ -54,6 +55,9 @@ MAX_KEYWORDS_PER_PRODUCT = 3
 DUE_AFTER_DAYS = 6
 #: Role of a seed that is dropped (``loai_tru``): never searched.
 EXCLUDED_ROLE = "loai_tru"
+#: ETL-I4 (Q236, Q240): at most this many ShopeeAnalytics market pages per Connector run; the
+#: Connector's ``SA_MAX_KEYWORDS_PER_RUN`` (its Shopee platform config).
+SA_MAX_KEYWORDS_PER_RUN = 12
 
 
 _OFF = frozenset({"0", "false", "no", "off"})
@@ -152,6 +156,51 @@ def due(keywords: list[str], last: dict[str, date], today: date) -> list[str]:
     return [k for k in keywords if k not in last or last[k] <= cutoff]
 
 
+async def _sa_reads(session: AsyncSession, keywords: list[str]) -> list[tuple[str, date]]:
+    """(keyword, newest day) of every ShopeeAnalytics market raw row of these keywords, any origin
+    (the Connector's read or the Ops CSV upload). The raw table is Ops-only: the same savepoint +
+    ``ops_role`` path as :func:`last_collected`, so ``juli_app`` needs no grant on it."""
+    async with session.begin_nested(), ops_role(session):
+        rows = (
+            await session.execute(
+                select(MarketUploadRaw.keyword, func.max(MarketUploadRaw.collected_on))
+                .where(
+                    MarketUploadRaw.platform == PLATFORM,
+                    MarketUploadRaw.source == RAW_SOURCE_MARKET_TOOL,
+                    func.lower(MarketUploadRaw.keyword).in_(sorted({k.lower() for k in keywords})),
+                )
+                .group_by(MarketUploadRaw.keyword)
+            )
+        ).all()
+    return [(keyword, day) for keyword, day in rows if keyword is not None]
+
+
+async def sa_last_collected(session: AsyncSession, keywords: list[str]) -> dict[str, date]:
+    """The newest ShopeeAnalytics market read of each of ``keywords`` (folded match; ``{}`` if
+    unreadable, so every keyword is due rather than the answer failing)."""
+    if not keywords:
+        return {}
+    try:
+        rows = await _sa_reads(session, keywords)
+    except Exception:
+        return {}
+    own = {fold(k): k for k in keywords}
+    out: dict[str, date] = {}
+    for stored, day in rows:
+        keyword = own.get(fold(stored))
+        if keyword is not None and (keyword not in out or day > out[keyword]):
+            out[keyword] = day
+    return out
+
+
+def sa_due(keywords: list[str], last: dict[str, date], today: date) -> list[str]:
+    """SA's own due list (Q240): the same weekly rule as :func:`due`, never-read keywords first,
+    then the oldest read, at most :data:`SA_MAX_KEYWORDS_PER_RUN`."""
+    pending = due(keywords, last, today)
+    pending.sort(key=lambda k: (k in last, last.get(k, date.min), k))
+    return pending[:SA_MAX_KEYWORDS_PER_RUN]
+
+
 def _naive(value: datetime) -> datetime:
     return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo else value
 
@@ -163,7 +212,11 @@ def _num(value: Any) -> float | None:
 def _discounted(row: Any) -> bool:
     if row.discount_pct is not None and row.discount_pct > 0:
         return True
-    return row.price_before_discount is not None and row.price_before_discount > row.price
+    return (
+        row.price is not None
+        and row.price_before_discount is not None
+        and row.price_before_discount > row.price
+    )
 
 
 def card_values(row: Any, *, collected_at: datetime, source: str, source_version: str) -> dict:
@@ -179,6 +232,11 @@ def card_values(row: Any, *, collected_at: datetime, source: str, source_version
         extra["shop_title"] = row.shop_title
     if row.image_id:
         extra["image_id"] = row.image_id
+    # ETL-I2: the raw seller label beside ``shop_type``, and the card's category path (Q243)
+    if row.seller_flag:
+        extra["seller_flag"] = row.seller_flag
+    if row.category_path:
+        extra["category_path"] = list(row.category_path)
     return {
         "id": uuid.uuid4(),
         "platform": PLATFORM,
@@ -197,6 +255,8 @@ def card_values(row: Any, *, collected_at: datetime, source: str, source_version
         "sold_text": row.sold_text,
         "sold_monthly": row.sold_monthly,
         "sold_lifetime": row.sold_lifetime,
+        "shop_type": row.shop_type,
+        "brand": row.brand,
         "collector": source,
         "extra": extra,
     }
@@ -228,10 +288,12 @@ def keyword_summaries(rows: list[Any], collected_on: date) -> list[dict[str, Any
             groups[(row.keyword, row.sort)].append(row)
     out: list[dict[str, Any]] = []
     for (keyword, sort), cards in sorted(groups.items()):
-        prices = [float(c.price) for c in cards]
+        prices = [float(c.price) for c in cards if c.price is not None]
         sold = [float(c.sold_monthly) for c in cards if c.sold_monthly is not None]
         shops = {c.shop_id for c in cards if c.shop_id}
         med, p75 = median(sold), percentile(sold, 0.75)
+        # Q224: no price on the page is NULL, never a 0 median
+        med_price = median(prices)
         out.append(
             {
                 "id": uuid.uuid4(),
@@ -243,7 +305,9 @@ def keyword_summaries(rows: list[Any], collected_on: date) -> list[dict[str, Any
                 "pages": max(c.page for c in cards),
                 "n_cards": len(cards),
                 "n_shops": len(shops),
-                "median_price_page1": Decimal(str(round(median(prices) or 0, 4))),
+                "median_price_page1": (
+                    None if med_price is None else Decimal(str(round(med_price, 4)))
+                ),
                 "share_discounted": Decimal(
                     str(round(sum(1 for c in cards if _discounted(c)) / len(cards), 4))
                 ),
@@ -298,6 +362,11 @@ async def write_market_search(
                     "category": func.coalesce(
                         stmt.excluded.category, MarketListingSnapshot.category
                     ),
+                    # ETL-I2: nor a shop type or brand (a Connector below 0.3.48 sends neither)
+                    "shop_type": func.coalesce(
+                        stmt.excluded.shop_type, MarketListingSnapshot.shop_type
+                    ),
+                    "brand": func.coalesce(stmt.excluded.brand, MarketListingSnapshot.brand),
                     **{
                         c: stmt.excluded[c]
                         for c in (
@@ -354,6 +423,7 @@ async def write_market_search(
 
 __all__ = [
     "ENV_FLAG",
+    "SA_MAX_KEYWORDS_PER_RUN",
     "allowed_keywords",
     "category_of_item",
     "due",
@@ -361,6 +431,8 @@ __all__ = [
     "keyword_summaries",
     "last_collected",
     "reads_market",
+    "sa_due",
+    "sa_last_collected",
     "shop_keywords",
     "write_market_search",
 ]
