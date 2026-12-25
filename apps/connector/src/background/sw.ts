@@ -45,7 +45,7 @@ import { registerSaKeywordContentScripts, SA_KEYWORD_RUN_ALARM, SA_KEYWORD_WATCH
 import type { SaKeywordPlan } from "../platforms/shopee/sa-keyword";
 import { type ScAdvisorReply, ScAdvisorRelay, ScAdvisorScheduler } from "../platforms/shopee/background/advisor";
 import type { ScAdvisorPlan } from "../platforms/shopee/advisor";
-import { addRequests } from "../platforms/shopee/background/state";
+import { addRequests, loadState as loadShopeeState, readerRequestsLeft } from "../platforms/shopee/background/state";
 import { gmt7Date } from "../core/time";
 import { Connector } from "../platforms/shopee/background/connector";
 import { fillRequest, senderMatches } from "../platforms/shopee/background/fill";
@@ -258,10 +258,14 @@ const advisor: ScAdvisorScheduler = new ScAdvisorScheduler({
   // The post is the SCA-B1 contract (flat rows, period = the VN read day); the client sends it to /v1/ingest/shopee/<dataset>.
   sink: {
     post: async (token, dataset, body) => void (await gateway.post(token, dataset, body)),
+    // C6 (verify F1): POST /v1/ingest/status, the server's report_drift (sc_read_log drift row, the dataset's drift flag)
+    reportDrift: async (token, dataset, endpoint, drift) => void (await gateway.reportDrift(token, dataset, MANIFEST_VERSION, endpoint, drift)),
     reportTick: (report) => connector.reportTick(report),
   },
-  // the Seller Centre readers and the backfill hold the Seller Centre pace budget
-  otherBusy: async () => (await scheduler.isBusy()) || (await connector.backfillInFlight()),
+  // verify F5: no Seller Centre call without room in the shop's daily budget for reads
+  budgetLeft: async () => readerRequestsLeft(await loadShopeeState(chrome.storage.local), gmt7Date(Math.floor(Date.now() / 1000))),
+  // one Shopee automation at a time: the Seller Centre readers, the backfill and the market run (verify F7)
+  otherBusy: async () => (await scheduler.isBusy()) || (await connector.backfillInFlight()) || (await market.isBusy()),
   pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 });
 

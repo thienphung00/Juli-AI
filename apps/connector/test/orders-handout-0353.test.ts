@@ -6,10 +6,16 @@
 //    than 30 days, capped at 90; parseReadDays must not drop them by the window floor.
 // Every value is synthetic.
 import { describe, expect, it } from "vitest";
-import { FRESH_LANE_CAPS, ORDER_BACKFILL_DAY_COST, ORDER_LINES_ONESHOT, ORDER_ONESHOT_MAX_DAYS } from "../src/platforms/shopee/config";
+import {
+  FRESH_LANE_CAPS,
+  ORDER_BACKFILL_DAY_COST,
+  ORDER_LINES_ONESHOT,
+  ORDER_ONESHOT_MAX_DAYS,
+  type ReaderId,
+} from "../src/platforms/shopee/config";
 import { parseReadDays } from "../src/platforms/shopee/background/catchup";
-import { jobBudgetOf, orderBackfillSinceDay, ordersSinceDay, planJobs } from "../src/platforms/shopee/background/scheduler";
-import { backfillRequestsLeft } from "../src/platforms/shopee/background/state";
+import { jobBudgetOf, orderBackfillSinceDay, ordersSinceDay, planJobs, widenedOrdersCap, widenedOrdersGrant } from "../src/platforms/shopee/background/scheduler";
+import { backfillRequestsLeft, readerRequestsLeft } from "../src/platforms/shopee/background/state";
 
 const TODAY = "2026-12-24";
 const NOW = Date.UTC(2026, 11, 24, 0, 40, 0); // 07:40 GMT+7, the main pass
@@ -134,5 +140,85 @@ describe("D617: order_lines_oneshot days are read once past 30 days, capped at 9
 
   it("no room at all: the one-shot day waits (never read on a spent budget)", () => {
     expect(ordersJob(answer, 0)).toBeUndefined();
+  });
+});
+
+// -- verify round 3 (F3, F4) ---------------------------------------------------------------------------------
+describe("F3: the widened orders job leaves today's other fresh readers their caps", () => {
+  const fullRoom = backfillRequestsLeft({ budget: { day: TODAY, used: 0 } }, TODAY); // 800 - 250 = 550
+
+  it("the widened job's spend is capped at the room it was planned with (a cost a day back to its sinceDay)", () => {
+    const job = ordersJob(realAnswer(), fullRoom);
+    expect(job).toMatchObject({ orderBackfill: true, lane: "catchup", sinceDay: "2026-11-24" });
+    // 30 days back from 12-24, ORDER_BACKFILL_DAY_COST a day, within the backfill's 550
+    expect(widenedOrdersCap(job!, TODAY, fullRoom)).toBe(30 * ORDER_BACKFILL_DAY_COST);
+    expect(widenedOrdersCap(job!, TODAY, 100)).toBe(100); // never more than the backfill's room left now
+    expect(widenedOrdersCap({ id: "orders", sinceDay: "2026-12-20" }, TODAY, fullRoom)).toBeUndefined(); // the usual job
+  });
+
+  it("a main pass: the widened job spends its whole grant first, every fresh reader after it still gets its cap", () => {
+    const job = ordersJob(realAnswer(), fullRoom)!;
+    const state = { budget: { day: TODAY, used: 0 } };
+    const later = Object.entries(FRESH_LANE_CAPS).filter(([id]) => id !== "orders") as [ReaderId, number][];
+    const dayLeft = readerRequestsLeft(state, TODAY);
+    const granted = widenedOrdersGrant({
+      room: grantedBudget(job, dayLeft),
+      cap: widenedOrdersCap(job, TODAY, backfillRequestsLeft(state, TODAY))!,
+      dayLeft,
+      laterFresh: later.reduce((sum, [, cap]) => sum + cap, 0),
+      freshGrant: grantedBudget({ lane: "fresh" }, dayLeft),
+    });
+    expect(granted).toBeGreaterThanOrEqual(FRESH_LANE_CAPS.orders!); // yesterday's orders are still read
+    expect(granted).toBeLessThanOrEqual(backfillRequestsLeft(state, TODAY)); // the 250 kept for today's readers is not touched
+    state.budget.used += granted; // the worst case: it spends all of it
+    for (const [id, cap] of later) {
+      expect(jobBudgetOf({ dayLeft: readerRequestsLeft(state, TODAY), lane: "fresh", id, spent: () => 0, secondHold: false })).toBe(cap);
+      state.budget.used += cap;
+    }
+  });
+
+  it("the grant never drops below the usual orders job's, and never above its lane", () => {
+    expect(widenedOrdersGrant({ room: 700, cap: 450, dayLeft: 700, laterFresh: 690, freshGrant: 40 })).toBe(40);
+    expect(widenedOrdersGrant({ room: 700, cap: 450, dayLeft: 700, laterFresh: 100, freshGrant: 40 })).toBe(450);
+    expect(widenedOrdersGrant({ room: 30, cap: 450, dayLeft: 700, laterFresh: 0, freshGrant: 40 })).toBe(30);
+  });
+});
+
+describe("F4: a handout day is planned at most once a VN day", () => {
+  const fullRoom = backfillRequestsLeft({ budget: { day: TODAY, used: 0 } }, TODAY);
+
+  function sameDay(answer: Record<string, unknown>, ordersAgain: boolean) {
+    const parsed = parseReadDays(answer, TODAY)!;
+    return planJobs({
+      shopId: "s1",
+      nowMs: NOW,
+      stopped: new Set(),
+      adsDone: [],
+      readers: ["orders"],
+      ordersCoveredDay: "2026-12-23",
+      ordersDay: TODAY, // the orders page was already read today (widened)
+      ordersAgain,
+      holes: parsed.datasets,
+      holeRoom: fullRoom,
+      v2: true,
+      alreadyFresh: new Set(parsed.alreadyFresh ?? []),
+      readToday: {},
+      haveItemIds: true,
+    }).find((job) => job.id === "orders");
+  }
+
+  it("the same day, the server not having cleared the handout: no second widened read, even on a manual Đồng bộ", () => {
+    const oneshot = realAnswer({
+      datasets: { order_lines_backfill: { missing: daysFrom("2026-11-24", "2026-12-12") }, [ORDER_LINES_ONESHOT]: { missing: ["2026-11-08"] } },
+    });
+    expect(sameDay(oneshot, false)).toBeUndefined();
+    // a manual Đồng bộ: yesterday's orders already held skip the page, and nothing widens
+    const manual = sameDay(oneshot, true);
+    expect(manual?.orderBackfill).toBeUndefined();
+    expect(manual === undefined || manual.sinceDay === ordersSinceDay(TODAY, "2026-12-23")).toBe(true);
+    // the same with the handout not yet read by order_lines (not already fresh): the usual window only
+    const notFresh = sameDay({ ...oneshot, already_fresh: [] }, true);
+    expect(notFresh?.orderBackfill).toBeUndefined();
+    expect(notFresh?.sinceDay).toBe(ordersSinceDay(TODAY, "2026-12-23"));
   });
 });

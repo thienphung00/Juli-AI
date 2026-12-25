@@ -111,17 +111,26 @@ export type ScVerdict =
   | { kind: "empty"; rows: Row[] }
   | { kind: "refused"; code: number; rows: Row[] }
   | { kind: "not_logged_in" }
-  | { kind: "drift"; reason: string };
+  /** A passing failure (no answer, 429, 5xx, another 4xx, a body that is not a JSON object): retried at the next run, never drift. */
+  | { kind: "transient"; reason: string }
+  /** A well-formed JSON answer of another shape. `missing` names a field that is absent, `unexpected` one of another type. */
+  | { kind: "drift"; reason: string; missing: boolean };
 
-const drift = (reason: string): ScVerdict => ({ kind: "drift", reason });
+const drift = (reason: string, missing = false): ScVerdict => ({ kind: "drift", reason, missing });
+const absent = (value: unknown): boolean => value === undefined || value === null;
 
-/** The envelope: not logged in, refused (marker), empty (marker), or the `result` to map; else drift. */
+/**
+ * The envelope (F2): 401 / 403 or mydata's "not login" is not logged in (C5); no answer, 429, 5xx, another 4xx or a body
+ * that is not a JSON object is transient; then refused (marker), empty (marker) or the `result` to map. Only a JSON object
+ * of another shape is drift.
+ */
 function envelope(status: number, body: unknown, marker: (code: number) => Row): ScVerdict | { result: unknown[] } {
   if (status === 401 || status === 403) return { kind: "not_logged_in" };
-  if (status < 200 || status >= 300) return drift(`http_${status}`);
-  if (!isRecord(body)) return drift("envelope");
+  if (status === 0) return { kind: "transient", reason: "no_answer" };
+  if (status < 200 || status >= 300) return { kind: "transient", reason: `http_${status}` };
+  if (!isRecord(body)) return { kind: "transient", reason: "not_json" };
   const code = body.code;
-  if (typeof code !== "number" || !Number.isInteger(code)) return drift("code");
+  if (typeof code !== "number" || !Number.isInteger(code)) return drift("code", absent(code));
   if (code === SC_NOT_LOGIN_CODE) return { kind: "not_logged_in" };
   // a refused read is keyed on the code only, never on the shape of `result`
   if (code !== 0) return { kind: "refused", code, rows: [marker(code)] };
@@ -133,10 +142,17 @@ function envelope(status: number, body: unknown, marker: (code: number) => Row):
   return { result: body.result };
 }
 
-/** An optional count: absent stays absent; a non-negative integer is kept; anything else is drift. */
+/** The server's ceiling on SC_COUNT and SC_MICRO_PRICE (schemas.py `le=10**15`). */
+const SC_VALUE_MAX = 10 ** 15;
+
+/**
+ * An optional count: absent stays absent; a non-negative integer is kept; one above the server's ceiling is left out
+ * (stored NULL, F6: the server would refuse the whole post); anything else is drift (null).
+ */
 function count(value: unknown): number | undefined | null {
   if (value === undefined || value === null) return undefined;
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return null;
+  return value <= SC_VALUE_MAX ? value : undefined;
 }
 
 /** Top Từ Khóa's answer: one row per keyword (rank within its category), or a marker; drift on another shape. */
@@ -147,14 +163,14 @@ export function topKeywordsVerdict(status: number, body: unknown): ScVerdict {
   for (const cat of head.result.slice(0, SC_MAX_CATEGORIES)) {
     if (!isRecord(cat)) return drift("category");
     const l1 = idOf(cat.l1_cat_id);
-    if (!l1) return drift("l1_cat_id");
+    if (!l1) return drift("l1_cat_id", absent(cat.l1_cat_id));
     if (cat.l1_cat_name !== undefined && cat.l1_cat_name !== null && typeof cat.l1_cat_name !== "string") return drift("l1_cat_name");
-    if (!Array.isArray(cat.items)) return drift("items");
+    if (!Array.isArray(cat.items)) return drift("items", absent(cat.items));
     const title = typeof cat.l1_cat_name === "string" ? cat.l1_cat_name.slice(0, 200) : undefined;
     let rank = 0;
     for (const item of cat.items.slice(0, SC_MAX_KEYWORDS_PER_CATEGORY)) {
       if (!isRecord(item)) return drift("item");
-      if (typeof item.keyword !== "string" || item.keyword.trim() === "") return drift("keyword");
+      if (typeof item.keyword !== "string" || item.keyword.trim() === "") return drift("keyword", absent(item.keyword));
       const searchCnt = count(item.search_cnt);
       if (searchCnt === null) return drift("search_cnt");
       let score: number | undefined;
@@ -189,8 +205,8 @@ export function competingVerdict(item: ScDueItem, status: number, body: unknown)
     if (!isRecord(match)) return drift("match");
     const shopid = idOf(match.shopid);
     const itemid = idOf(match.itemid);
-    if (!shopid) return drift("shopid");
-    if (!itemid) return drift("itemid");
+    if (!shopid) return drift("shopid", absent(match.shopid));
+    if (!itemid) return drift("itemid", absent(match.itemid));
     const row: Row = { ...request, code: 0, shopid, itemid };
     if (match.title !== undefined && match.title !== null) {
       if (typeof match.title !== "string") return drift("title");
@@ -205,6 +221,11 @@ export function competingVerdict(item: ScDueItem, status: number, body: unknown)
       const value = count(match[field]);
       if (value === null) return drift(field);
       if (value !== undefined) row[field] = value;
+    }
+    // F6: the server refuses a range with price_min above price_max: both are left out (NULL), the match is kept
+    if (typeof row.price_min === "number" && typeof row.price_max === "number" && row.price_min > row.price_max) {
+      delete row.price_min;
+      delete row.price_max;
     }
     rows.push(row);
   }
@@ -227,6 +248,11 @@ export function scPostBody(rows: Row[], capturedAt: number, version: string): In
 }
 
 // -- the page request (the hook sends it from Phân tích bán hàng with the session params it learned) ---------
+
+/** The drift report's body parts (POST /v1/ingest/status, the server's DriftReport): the drifted field by name. */
+export function scDriftDetail(verdict: { reason: string; missing: boolean }): { unexpected: string[]; missing: string[] } {
+  return verdict.missing ? { unexpected: [], missing: [verdict.reason] } : { unexpected: [verdict.reason], missing: [] };
+}
 
 /** One advisor GET as the service worker asks the page hook for it (relayed by the content script). */
 export interface ScAdvisorRequest {

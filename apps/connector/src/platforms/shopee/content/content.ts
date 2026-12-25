@@ -43,7 +43,7 @@ window.addEventListener("message", (event: MessageEvent) => {
   } else if (data.kind === "advisor-result") {
     // SCA-C1 (0.3.53): one Quân Sư Bán Hàng read's answer, matched by id in the service worker
     void chrome.runtime
-      .sendMessage({ type: "advisor-result", id: data.id, status: data.status, http: data.http, body: data.body })
+      .sendMessage({ type: "advisor-result", id: data.id, status: data.status, http: data.http, body: data.body, login: data.login === true })
       .catch(() => undefined);
   } else if (data.kind === "reader-waiting") {
     void chrome.runtime.sendMessage({ type: "reader-waiting", reason: data.reason }).catch(() => undefined);

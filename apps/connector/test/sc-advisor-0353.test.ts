@@ -11,10 +11,10 @@ import {
   SC_TOP_KEYWORDS_DATASET,
 } from "../src/platforms/shopee/config";
 import { SC_ADVISOR_ENDPOINTS, type ScAdvisorEndpoint } from "../src/platforms/shopee/endpoints";
-import { competingVerdict, pickDueItems, scPostBody, topKeywordsVerdict, vnWeekOf, type ScDueItem } from "../src/platforms/shopee/advisor";
+import { competingVerdict, pickDueItems, scDriftDetail, scPostBody, topKeywordsVerdict, vnWeekOf, type ScDueItem } from "../src/platforms/shopee/advisor";
 import { ScAdvisorScheduler, type ScCallResult } from "../src/platforms/shopee/background/advisor";
 import type { TickReport } from "../src/platforms/shopee/background/scheduler";
-import type { IngestBody } from "../src/core/ingest/client";
+import { type Drift, type IngestBody, IngestClient } from "../src/core/ingest/client";
 import topKeywords from "./fixtures/readers/sc_advisor/top_keywords_3x30.json";
 import competing5 from "./fixtures/readers/sc_advisor/competing_products_5.json";
 import competing1 from "./fixtures/readers/sc_advisor/competing_products_1.json";
@@ -129,6 +129,8 @@ interface Setup {
   answer?: (endpoint: ScAdvisorEndpoint, params: Record<string, string>) => ScCallResult;
   random?: number;
   now?: number;
+  /** Requests left of the daily read budget, asked before every call (default: plenty). */
+  budget?: () => number;
 }
 
 function setup(options: Setup = {}) {
@@ -137,6 +139,7 @@ function setup(options: Setup = {}) {
   const calls: { endpoint: ScAdvisorEndpoint; params: Record<string, string> }[] = [];
   const posts: { dataset: string; body: IngestBody }[] = [];
   const ticks: TickReport[] = [];
+  const drifts: { dataset: string; endpoint: string; drift: Drift }[] = [];
   const pauses: number[] = [];
   const clock = { now: options.now ?? MONDAY };
   const plan = options.plan === undefined ? { enabled: false, sc_enabled: true, sc_keywords_due: true, sc_due_items: requests.requests.map(({ answer: _a, ...r }) => r) } : options.plan;
@@ -158,10 +161,14 @@ function setup(options: Setup = {}) {
       async post(_token, dataset, body) {
         posts.push({ dataset, body });
       },
+      async reportDrift(_token, dataset, endpoint, drift) {
+        drifts.push({ dataset, endpoint, drift });
+      },
       async reportTick(report) {
         ticks.push(report);
       },
     },
+    budgetLeft: async () => (options.budget ? options.budget() : 500),
     otherBusy: async () => false,
     version: VERSION,
     now: () => clock.now,
@@ -170,7 +177,7 @@ function setup(options: Setup = {}) {
       pauses.push(ms);
     },
   });
-  return { scheduler, storage, calls, posts, ticks, pauses, clock };
+  return { scheduler, storage, calls, posts, ticks, drifts, pauses, clock };
 }
 
 describe("C1: Top Từ Khóa read", () => {
@@ -283,7 +290,7 @@ describe("C5: Seller Centre not logged in", () => {
 });
 
 describe("C6: drift", () => {
-  it("a changed Top Từ Khóa shape posts nothing, reports once, stops that dataset; Cạnh Tranh is still read", async () => {
+  it("a changed Top Từ Khóa shape posts nothing, reports once, halts that dataset for the day; Cạnh Tranh is still read", async () => {
     const drifted = clone(topKeywords);
     (drifted.result[1]?.items[4] as Record<string, unknown>).search_cnt = "912k";
     const ctx = setup({
@@ -295,23 +302,50 @@ describe("C6: drift", () => {
     expect(ctx.posts).toHaveLength(3);
     expect(ctx.ticks).toHaveLength(1);
     expect(ctx.ticks[0]?.outcomes?.sc_advisor).toMatch(/^error:sc_advisor:drift:search_cnt\|/);
-    // the next week: Top Từ Khóa is not read again by this version, and no second report
-    ctx.clock.now += 7 * 86_400_000;
+    // F1: Juli hears it once, through the drift report (POST /v1/ingest/status), the field named
+    expect(ctx.drifts).toEqual([{ dataset: SC_TOP_KEYWORDS_DATASET, endpoint: SC_ADVISOR_ENDPOINTS.top_keywords, drift: { unexpected: ["search_cnt"], missing: [] } }]);
+    // F2: the stop is the day's (spec C6 names no stop for the release): the next VN day reads it again
+    ctx.clock.now += 86_400_000;
     ctx.calls.length = 0;
     await ctx.scheduler.tick();
-    expect(ctx.calls.some((c) => c.endpoint === "top_keywords")).toBe(false);
-    expect(ctx.ticks.filter((t) => t.result === "drift")).toHaveLength(1);
+    expect(ctx.calls.some((c) => c.endpoint === "top_keywords")).toBe(true);
   });
 
   it("a changed Cạnh Tranh shape (an image URL, a result object) posts nothing for it and stops the Cạnh Tranh calls", async () => {
     const url = clone(competing5);
     (url.result[0] as Record<string, unknown>).image = "https://cf.shopee.vn/file/abc";
-    expect(competingVerdict(OWN[0] as ScDueItem, 200, url)).toEqual({ kind: "drift", reason: "image" });
-    expect(competingVerdict(OWN[0] as ScDueItem, 200, { code: 0, msg: "ok", result: { items: [] } })).toEqual({ kind: "drift", reason: "result" });
+    expect(competingVerdict(OWN[0] as ScDueItem, 200, url)).toEqual({ kind: "drift", reason: "image", missing: false });
+    expect(competingVerdict(OWN[0] as ScDueItem, 200, { code: 0, msg: "ok", result: { items: [] } })).toEqual({ kind: "drift", reason: "result", missing: false });
     const ctx = setup({ plan: { sc_enabled: true, sc_keywords_due: true, sc_due_items: requests.requests }, answer: (e) => (e === "top_keywords" ? { status: 200, body: topKeywords } : { status: 200, body: url }) });
     expect(await ctx.scheduler.tick()).toBe("drift");
     expect(ctx.calls.filter((c) => c.endpoint === "competing")).toHaveLength(1);
     expect(ctx.posts.map((p) => p.dataset)).toEqual([SC_TOP_KEYWORDS_DATASET]);
+    // once per dataset per drift: one report for the one drifted Cạnh Tranh answer
+    expect(ctx.drifts).toEqual([{ dataset: SC_COMPETING_DATASET, endpoint: SC_ADVISOR_ENDPOINTS.competing, drift: { unexpected: ["image"], missing: [] } }]);
+  });
+
+  it("F1: the drift report body is the server's DriftReport (POST /v1/ingest/status, state drift, the field)", async () => {
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    const client = new IngestClient("shopee", async (url: string, init?: RequestInit) => {
+      sent.push({ url, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+      return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+    });
+    const gone = clone(topKeywords) as unknown as { result: Record<string, unknown>[] };
+    delete gone.result[0]?.items;
+    const verdict = topKeywordsVerdict(200, gone);
+    expect(verdict).toEqual({ kind: "drift", reason: "items", missing: true });
+    await client.reportDrift("jci_x", SC_TOP_KEYWORDS_DATASET, VERSION, SC_ADVISOR_ENDPOINTS.top_keywords, scDriftDetail(verdict as { reason: string; missing: boolean }));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.url).toMatch(/\/v1\/ingest\/status$/);
+    expect(sent[0]?.body).toEqual({
+      platform: "shopee",
+      dataset: "sc_top_keywords",
+      state: "drift",
+      source_version: VERSION,
+      endpoint: "/api/mydata/v3/seller-coach/top-keyword/overview/",
+      unexpected: [],
+      missing: ["items"],
+    });
   });
 
   it("empty answers are read explicitly: [], null and a missing result are each one empty marker", () => {
@@ -346,5 +380,109 @@ describe("VERSION: one release, 0.3.53", () => {
   it("package.json and manifest.json are 0.3.53 (the server's floor check is in parity-backend.test.ts)", () => {
     expect(pkg.version).toBe("0.3.53");
     expect(manifest.version).toBe("0.3.53");
+  });
+});
+
+// -- verify round 3 (F2, F5, F6) -----------------------------------------------------------------------------
+describe("F2: a passing failure is not drift and stops nothing", () => {
+  const transient: [string, ScCallResult][] = [
+    ["no answer (failed fetch)", { status: 0, body: null }],
+    ["429", { status: 429, body: { code: 0, msg: "too many" } }],
+    ["500", { status: 500, body: null }],
+    ["503 with an HTML page", { status: 503, body: null }],
+    ["200 with a body that is not JSON (HTML, read as null by the hook)", { status: 200, body: null }],
+    ["200 with a JSON string", { status: 200, body: "<html>" }],
+  ];
+  for (const [name, result] of transient) {
+    it(`${name}: transient, nothing posted, no drift report, the run ends; the next day reads again`, async () => {
+      let failing = true;
+      const ctx = setup({
+        answer: (endpoint, params) =>
+          failing ? result : endpoint === "top_keywords" ? { status: 200, body: topKeywords } : { status: 200, body: params.itemid === "20000000001" ? competing5 : competing1 },
+      });
+      expect(topKeywordsVerdict(result === "not_logged_in" ? 0 : result.status, result === "not_logged_in" ? null : result.body).kind).toBe("transient");
+      expect(await ctx.scheduler.tick()).toBe("transient");
+      expect(ctx.calls).toHaveLength(1); // the rest of the run is skipped
+      expect(ctx.posts).toEqual([]);
+      expect(ctx.drifts).toEqual([]);
+      expect(ctx.ticks[0]?.outcomes?.sc_advisor).toMatch(/^error:sc_advisor:transient\|/);
+      failing = false;
+      ctx.clock.now += 86_400_000;
+      ctx.calls.length = 0;
+      expect(await ctx.scheduler.tick()).toBe("finished");
+      expect(ctx.calls.map((c) => c.endpoint)).toEqual(["top_keywords", "competing", "competing", "competing"]);
+    });
+  }
+
+  it("a login redirect (the hook's login flag) is a quiet not-logged-in skip (C5), not drift", async () => {
+    const ctx = setup({ answer: () => ({ status: 200, body: null, login: true }) });
+    expect(await ctx.scheduler.tick()).toBe("not_logged_in");
+    expect(ctx.posts).toEqual([]);
+    expect(ctx.drifts).toEqual([]);
+    expect(ctx.ticks).toEqual([]);
+    expect(await ctx.scheduler.tick()).toBe("not_logged_in"); // tried again at the next trigger
+  });
+
+  it("only a JSON object of another shape is drift", () => {
+    expect(topKeywordsVerdict(200, { code: "0", result: [] }).kind).toBe("drift");
+    expect(topKeywordsVerdict(200, { msg: "ok", result: [] })).toEqual({ kind: "drift", reason: "code", missing: true });
+    expect(topKeywordsVerdict(200, { code: 0, result: { a: 1 } }).kind).toBe("drift");
+  });
+});
+
+describe("F5: the daily budget and the per-day item cap", () => {
+  const many = Array.from({ length: 15 }, (_, i) => ({ itemid: String(30000000000 + i), l2catid: "100201", l3catid: "100301" }));
+
+  it("the budget is checked before every call: no call once it is spent, and the run is tried again later", async () => {
+    // the fake page call spends one request each: 3 left means 3 calls, then the run stops without lastRunDay
+    const ctx = setup({ plan: { sc_enabled: true, sc_keywords_due: true, sc_due_items: many }, budget: () => 3 - ctx.calls.length });
+    expect(await ctx.scheduler.tick()).toBe("budget_spent");
+    expect(ctx.calls).toHaveLength(3);
+    expect(await ctx.scheduler.tick()).toBe("budget_spent"); // not "done_today", and no call (and no plan) without budget
+    expect(ctx.calls).toHaveLength(3);
+  });
+
+  it("at most 10 Cạnh Tranh calls a VN day across the day's runs", async () => {
+    let left = 4;
+    const ctx = setup({ plan: { sc_enabled: true, sc_keywords_due: false, sc_due_items: many }, budget: () => left - ctx.calls.length });
+    expect(await ctx.scheduler.tick()).toBe("budget_spent"); // 4 calls, then the budget is gone
+    expect(ctx.calls).toHaveLength(4);
+    left = 1000; // the budget comes back the same day (another computer's share freed, a reset)
+    await ctx.scheduler.tick();
+    expect(ctx.calls).toHaveLength(SC_ADVISOR_MAX_PER_RUN);
+    ctx.clock.now += 86_400_000; // the next VN day: a fresh cap
+    await ctx.scheduler.tick();
+    expect(ctx.calls.length).toBeGreaterThan(SC_ADVISOR_MAX_PER_RUN);
+  });
+});
+
+describe("F6: rows the server would refuse are cleaned, not posted to be refused", () => {
+  it("price_min above price_max leaves both out; a count over 10**15 is left out; the match is kept", () => {
+    const bad = clone(competing5);
+    const row = bad.result[0] as Record<string, unknown>;
+    row.price_min = 900000000;
+    row.price_max = 100000000;
+    (bad.result[1] as Record<string, unknown>).units_sold = 10 ** 15 + 1;
+    const verdict = competingVerdict(OWN[0] as ScDueItem, 200, bad) as { kind: string; rows: Record<string, unknown>[] };
+    expect(verdict.kind).toBe("ok");
+    expect(verdict.rows).toHaveLength(5);
+    expect(verdict.rows[0]).not.toHaveProperty("price_min");
+    expect(verdict.rows[0]).not.toHaveProperty("price_max");
+    expect(verdict.rows[1]).not.toHaveProperty("units_sold");
+    for (const r of verdict.rows) {
+      for (const field of ["price", "price_min", "price_max", "units_sold"]) {
+        if (typeof r[field] === "number") expect(r[field] as number).toBeLessThanOrEqual(10 ** 15);
+      }
+      if (typeof r.price_min === "number" && typeof r.price_max === "number") expect(r.price_min).toBeLessThanOrEqual(r.price_max);
+    }
+  });
+
+  it("a Top Từ Khóa search count over 10**15 is left out, the keyword row is kept", () => {
+    const big = clone(topKeywords);
+    (big.result[0]?.items[0] as Record<string, unknown>).search_cnt = 10 ** 16;
+    const verdict = topKeywordsVerdict(200, big) as { kind: string; rows: Record<string, unknown>[] };
+    expect(verdict.kind).toBe("ok");
+    expect(verdict.rows).toHaveLength(90);
+    expect(verdict.rows[0]).not.toHaveProperty("search_cnt");
   });
 });

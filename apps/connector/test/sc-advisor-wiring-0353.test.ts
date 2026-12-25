@@ -153,6 +153,31 @@ describe("the server's switch", () => {
   });
 });
 
+describe("verify round 3: the drift report, the budget, the busy check and the login redirect are wired", () => {
+  it("F1: a drift goes to the gateway's reportDrift (POST /v1/ingest/status) with the running version", () => {
+    expect(swSource).toContain("reportDrift: async (token, dataset, endpoint, drift) => void (await gateway.reportDrift(token, dataset, MANIFEST_VERSION, endpoint, drift))");
+  });
+
+  it("F5: the advisor asks the shop's daily read budget (readerRequestsLeft) before a call", () => {
+    expect(swSource).toMatch(/budgetLeft: async \(\) => readerRequestsLeft\(await loadShopeeState\(chrome\.storage\.local\), gmt7Date\(/);
+  });
+
+  it("F7: a market run in flight holds the advisor too", () => {
+    // the advisor's own block (another scheduler's line holds the same words)
+    const block = swSource.slice(swSource.indexOf("new ScAdvisorScheduler("), swSource.indexOf("function registerSaScripts"));
+    expect(block).toMatch(/otherBusy: async \(\) => \(await scheduler\.isBusy\(\)\) \|\| \(await connector\.backfillInFlight\(\)\) \|\| \(await market\.isBusy\(\)\)/);
+  });
+
+  it("F2: the hook flags an answer redirected off /api/ (the login page) and the content script relays the flag", async () => {
+    expect(hookSource).toMatch(/response\.redirected && !new URL\(response\.url, SELLER_CENTRE_ORIGIN\)\.pathname\.startsWith\("\/api\/"\)/);
+    expect(hookSource).toContain('return replyAdvisor(request.id, "done", response.status, null, true);');
+    expect(contentSource).toContain("login: data.login === true");
+    // the relay passes it through to the run, which reads it as not logged in
+    const ctx = relayWith({ tabs: [7], answer: () => ({ status: "done", http: 200, body: null, login: true }) });
+    expect(await ctx.relay.call("top_keywords", {})).toEqual({ status: 200, body: null, login: true });
+  });
+});
+
 describe("repo split (D684 rule 6): the advisor talks to Juli only through the gateway client", () => {
   it("no URL literal, no fetch of its own in the advisor run; the sink is the /v1/ingest client", () => {
     expect(advisorSource).not.toMatch(/https?:\/\//);
@@ -185,8 +210,10 @@ function runWith(options: { tabs: number[]; plan: Record<string, unknown> }) {
     call: (endpoint, params) => relay.relay.call(endpoint, params),
     sink: {
       post: async (_t, dataset, body) => void posts.push({ dataset, body }),
+      reportDrift: async () => undefined,
       reportTick: async (report) => void reports.push(report),
     },
+    budgetLeft: async () => 500,
     otherBusy: async () => false,
     version: "0.3.53",
     now: () => Date.UTC(2026, 11, 21, 2, 0, 0),

@@ -254,6 +254,29 @@ export function jobBudgetOf(args: {
   return Math.max(0, dayLeft - hold);
 }
 
+/**
+ * Verify F3 (0.3.53): what the widened orders job (D624, the catch-up lane) may spend. It was planned on the
+ * backfill's room (`holeRoom`: the day's budget minus the 250 kept for today's readers), ORDER_BACKFILL_DAY_COST a day
+ * back to its `sinceDay`: it never spends more than that, nor more than the backfill's room left now, so today's
+ * other fresh readers keep their caps out of the reserve. Undefined for any other job.
+ */
+export function widenedOrdersCap(job: Pick<PlannedJob, "id" | "orderBackfill" | "sinceDay" | "lane">, today: string, backfillLeft: number): number | undefined {
+  if (job.id !== "orders" || !job.orderBackfill || !job.sinceDay || job.lane !== "catchup") return undefined;
+  const days = Math.max(1, Math.round((gmt7DateStart(today) - gmt7DateStart(job.sinceDay)) / 86_400));
+  return Math.max(0, Math.min(days * ORDER_BACKFILL_DAY_COST, backfillLeft));
+}
+
+/**
+ * Verify F3: the grant of the widened orders job in a run. Never more than its lane grants (`room`) or its planned cap;
+ * the fresh readers still to come in this run keep their caps (`laterFresh`, what their caps have left today) out of
+ * what the day has left; and never less than the usual orders job would have been granted (`freshGrant`: yesterday's
+ * orders are read first, newest first).
+ */
+export function widenedOrdersGrant(args: { room: number; cap: number; dayLeft: number; laterFresh: number; freshGrant: number }): number {
+  const widened = Math.min(args.cap, Math.max(0, args.dayLeft - args.laterFresh));
+  return Math.min(args.room, Math.max(args.freshGrant, widened));
+}
+
 /** The day the orders job reads back to: the first run 14 days; later the last complete read minus 3, at most 30. */
 export function ordersSinceDay(today: string, coveredDay: string | undefined): string {
   if (!coveredDay) return dayMinus(today, ORDER_CATCHUP_FIRST_DAYS);
@@ -296,7 +319,8 @@ function ordersHandoutDue(
   today: string,
   args: { ordersDay?: string; ordersAgain?: boolean; ordersCoveredDay?: string; holes?: Record<string, string[]>; holeRoom?: number; v2?: boolean },
 ): boolean {
-  if (args.ordersDay === today && !args.ordersAgain) return false;
+  // verify F4: a handout day is planned at most once a VN day (a same-day "Đồng bộ" reads the usual window only)
+  if (args.ordersDay === today) return false;
   const day = orderBackfillSinceDay(today, ordersSinceDay(today, args.ordersCoveredDay), args.holes, args.holeRoom ?? 0);
   return widensOrders(day, args.holes, args.v2);
 }
@@ -507,7 +531,9 @@ export function planJobs(args: {
     } else if (id === "orders") {
       if (args.ordersDay !== todayDay || args.ordersAgain) {
         const sinceDay = ordersSinceDay(todayDay, args.ordersCoveredDay);
-        const backfill = orderBackfillSinceDay(todayDay, sinceDay, args.holes, room);
+        // verify F4: the handout widens the first orders read of the VN day only; a same-day re-read ("Đồng bộ", the
+        // seller's manual run) reads the usual window, so a day the server has not cleared is not planned twice a day
+        const backfill = args.ordersDay === todayDay ? undefined : orderBackfillSinceDay(todayDay, sinceDay, args.holes, room);
         // 0.3.38 (contract 5.2): the unsettled day list only reads the order list back far enough to find the named
         // refs; only an order_lines_backfill day may widen the "completed since" filter.
         const widens = widensOrders(backfill, args.holes, args.v2);
@@ -1685,7 +1711,8 @@ export class ReaderScheduler {
     const lanes = sched.lanes?.day === run.day ? sched.lanes : undefined;
     const spent = (id: string): number =>
       id === "stock" ? (lanes?.byLane.stock ?? 0) + (run.laneSpent?.stock ?? 0) : (lanes?.freshByReader?.[id] ?? 0) + (run.freshReqs?.[id] ?? 0);
-    return jobBudgetOf({
+    const cap = run.kind === "stock" ? undefined : widenedOrdersCap(job, run.day, backfillRequestsLeft(state, run.day));
+    const room = jobBudgetOf({
       dayLeft: this.requestsLeftFor(state, run),
       // a page read again (F4.3 retry, a re-read after a block cleared, the seller's own "Đồng bộ") is not charged to the reader's fresh cap twice
       lane: run.kind === "stock" ? "stock" : job.retry || run.pass === "reread" || run.pass === "manual" || run.trigger === "readback" ? "second" : (job.lane ?? "fresh"),
@@ -1696,6 +1723,15 @@ export class ReaderScheduler {
         run.kind !== "stock" && run.v2 === true && run.pass !== "second" && !(sched.second?.day === run.day && sched.second.done),
       ...(sched.dayCost?.products ? { stockCost: sched.dayCost.products } : {}),
     });
+    if (cap === undefined) return room;
+    const dayLeft = this.requestsLeftFor(state, run);
+    // the fresh readers after it in this run keep what their caps have left today
+    const laterFresh = run.jobs
+      .slice(run.index + 1)
+      .filter((later) => (later.lane ?? "fresh") === "fresh" && !later.historyDays && !later.history)
+      .reduce((sum, later) => sum + Math.max(0, (freshCap(later.id) ?? 0) - spent(later.id)), 0);
+    const freshGrant = jobBudgetOf({ dayLeft, lane: "fresh", id: job.id, spent, secondHold: false });
+    return widenedOrdersGrant({ room, cap, dayLeft, laterFresh, freshGrant });
   }
 
   /**

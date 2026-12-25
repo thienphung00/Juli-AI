@@ -450,8 +450,8 @@ async function runBackfillDay(day: string, plan: PlannedRequest[]): Promise<void
 
 // -- Quân Sư Bán Hàng reads (SCA-C1, 0.3.53), one GET per request from the service worker ----------------
 
-function replyAdvisor(id: string, status: string, http = 0, body: unknown = null): void {
-  window.postMessage({ channel: CHANNEL, kind: "advisor-result", id, status, http, body }, SELLER_CENTRE_ORIGIN);
+function replyAdvisor(id: string, status: string, http = 0, body: unknown = null, login = false): void {
+  window.postMessage({ channel: CHANNEL, kind: "advisor-result", id, status, http, body, ...(login ? { login: true } : {}) }, SELLER_CENTRE_ORIGIN);
 }
 
 /** One advisor read, like a backfill day: only from Phân tích bán hàng with the session params the page used. */
@@ -461,6 +461,10 @@ async function runAdvisor(request: ScAdvisorRequest): Promise<void> {
   // The unwrapped fetch: the service worker posts the answer itself (it is never captured passively).
   const response = await originalFetch(scAdvisorRequestUrl(SELLER_CENTRE_ORIGIN, request, session), { method: "GET", credentials: "include" }).catch(() => undefined);
   if (!response) return replyAdvisor(request.id, "done", 0, null);
+  // verify F2: an answer redirected off /api/ (the login page) is not logged in, never drift
+  if (response.redirected && !new URL(response.url, SELLER_CENTRE_ORIGIN).pathname.startsWith("/api/")) {
+    return replyAdvisor(request.id, "done", response.status, null, true);
+  }
   let body: unknown = null;
   try {
     body = JSON.parse(await response.text());
