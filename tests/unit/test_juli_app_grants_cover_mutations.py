@@ -951,6 +951,30 @@ OWNER_CONNECTION_ONLY: tuple[MutationSite, ...] = (
 OPS_ROLE_REQUIRED: tuple[MutationSite, ...] = (
     MutationSite(
         "public",
+        "market_product_groups",
+        "DELETE",
+        "backend/src/juli_backend/features/market/services/market_gold.py",
+        "delete(MarketProductGroup).where(",
+        "ETL-I3 (migration 166): a rebuilt day drops its stale group_keys inside ops_role",
+    ),
+    MutationSite(
+        "public",
+        "market_keyword_demand",
+        "DELETE",
+        "backend/src/juli_backend/features/market/services/market_gold.py",
+        "delete(MarketKeywordDemand).where(",
+        "ETL-I3 (migration 166): a rebuilt day drops its stale keywords inside ops_role",
+    ),
+    MutationSite(
+        "public",
+        "market_category_bands",
+        "DELETE",
+        "backend/src/juli_backend/features/market/services/market_gold.py",
+        "delete(MarketCategoryBand).where(",
+        "ETL-I3 (migration 166): a rebuilt day drops its stale category_leafs inside ops_role",
+    ),
+    MutationSite(
+        "public",
         "business_invites",
         "UPDATE",
         "backend/src/juli_backend/services/businesses/service.py",

@@ -1191,8 +1191,10 @@ export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], captur
     case "ads": {
       const settings = mapAdsSettings(responses, capturedAt);
       // batch 7 (7-B): the automatic shop-level campaign per product (B1) and DVHT Shop+ keywords (B3)
+      // 0.3.52 (D651, ETL-B9): a GMV Max post holds only the GMV Max campaigns, never the day's whole per-product
+      // ads: it is partial (`complete: false`), so the day stays a hole until the group campaigns' 1-day read lands
       const gms = responses.some((r) => r.endpoint === "ads_gms_products")
-        ? mapAdsProducts(responses, capturedAt, undefined, "ads_gms_products")
+        ? mapAdsProducts(responses, capturedAt, undefined, "ads_gms_products").map((post) => (post.drift ? post : { ...post, complete: false }))
         : [];
       const keywords = mapShopKeywords(responses);
       const daily = mapAdsDaily(responses);

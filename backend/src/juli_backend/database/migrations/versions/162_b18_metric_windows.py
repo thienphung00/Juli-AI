@@ -1,7 +1,7 @@
 """L3 gold windows and baselines: metric_windows and metric_baselines (ETL-B18, D500, D662)
 
 Revision ID: 162_b18_metric_windows
-Revises: 163_etl_i2_pins_update
+Revises: 166_etl_i3_market_job
 Create Date: 2026-12-25
 
 Design note §11c (G-1217-bottleneck-engine v3): the per-shop chain's windows step writes the
@@ -35,7 +35,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "162_b18_metric_windows"
-down_revision: str | None = "163_etl_i2_pins_update"
+down_revision: str | None = "166_etl_i3_market_job"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

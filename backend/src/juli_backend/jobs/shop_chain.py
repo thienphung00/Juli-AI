@@ -15,7 +15,10 @@ catch-up (02:00 VN). A step never runs before the step it reads:
 7. ``alerts``: the Shopee stock alert's day, computed through the stock_alert facade and marked
    ready (never sent: the 07:00 GMT+7 beat ``stock-alert-daily`` is the only sender);
 8. ``measurement``: proposal results, the pilot learning, the impact readings;
-9. ``record``: one ``ops_audit_log`` row (``system_shop_chain``) with every step's time, and the
+9. ``market`` (ETL-I3, D602): the market gold (product groups, keyword demand, category price
+   bands) of the days the shop's own keywords have new listing rows (Shopee; no new rows: skipped,
+   nothing written; the gold is shared, so a day another shop's chain built is skipped too);
+10. ``record``: one ``ops_audit_log`` row (``system_shop_chain``) with every step's time, and the
    Shopee Ops summary.
 
 Each step is its own Celery task (``workers/tasks/shop_chain.py``) and receives the run context
@@ -62,6 +65,7 @@ STEPS: tuple[str, ...] = (
     "cards",
     "alerts",
     "measurement",
+    "market",
     "record",
 )
 MODE_EVENT = "event"
@@ -466,7 +470,47 @@ async def _learning(factory: SessionFactory, shop_id: uuid.UUID, moment: datetim
             await session.commit()
 
 
-# -- 8. record -------------------------------------------------------------------------------
+# -- 9. market -------------------------------------------------------------------------------
+
+
+async def _market(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    """ETL-I3: rebuild the market gold of the days the shop's kept seed keywords (Q1) have new
+    listing rows. The seeds are read in the shop's scope; the shared gold is written as
+    ``juli_ops`` by its one writer (``features/market`` ``market_gold``). Skipped: one log line."""
+    if ctx["platform"] != SHOPEE:
+        return
+    from juli_backend.features.market.facade import market_gold
+    from juli_backend.services.ingest import market as market_search
+
+    shop_id = _shop(ctx)
+    async with factory() as session:
+        async with with_shop_scope(session, shop_id):
+            keywords = await market_search.allowed_keywords(session, shop_id)
+        run = await market_gold.run_for_keywords(
+            session, keywords, platform=ctx["platform"], now=_naive(now)
+        )
+        if not run.skipped:
+            await session.commit()
+    ctx["market"] = run.as_json()
+    if run.skipped:
+        logger.info(
+            "shop_chain_market_skipped",
+            extra={"shop_id": str(shop_id), "reason": "no_new_input", "keywords": len(keywords)},
+        )
+        return
+    logger.info(
+        "shop_chain_market_built",
+        extra={
+            "shop_id": str(shop_id),
+            "days": len(run.days),
+            "groups": run.groups,
+            "no_category": run.no_category,
+            "seconds": round(run.seconds, 3),
+        },
+    )
+
+
+# -- 10. record ------------------------------------------------------------------------------
 
 
 async def _record(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
@@ -537,6 +581,7 @@ STEP_FNS: dict[str, StepFn] = {
     "cards": _cards,
     "alerts": _alerts,
     "measurement": _measurement,
+    "market": _market,
     "record": _record,
 }
 
