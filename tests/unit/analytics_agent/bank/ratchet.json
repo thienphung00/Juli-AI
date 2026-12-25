@@ -1,7 +1,7 @@
 {
  "bank": {
   "count": 276,
-  "passing": 268,
+  "passing": 269,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -73,7 +73,7 @@
    "combo-noaccent": "bc3d4af4452f148b",
    "aff-orders-7d": "a5e5d328b2ec44c3",
    "aff-gmv-last-week": "d9087d62fd412e82",
-   "aff-commission-7d-unknown": "e13022c0ec8ce032",
+   "aff-commission-7d-unknown": "70ebc3854627f912",
    "aff-orders-route": "977d31957a27253d",
    "kol-orders-last-week": "e7bdd5dfacb6df92",
    "aff-english": "da9825081ce1b0e4",
@@ -129,7 +129,7 @@
    "multi-three-asks-no-more": "6402f05f7f0af80f",
    "multi-two-asks": "de0a8784eb644a96",
    "multi-what-and-why": "b842e82c2c4045f2",
-   "sa08-affiliate-orders-and-commission": "ddc97641ca3f08b1",
+   "sa08-affiliate-orders-and-commission": "5a44c5199bb24b81",
    "vague-how-is-shop": "027fde0c0ab43fc9",
    "vague-why-down": "24e4f3f6e3beaa20",
    "vague-noaccent": "05b9c12186c53213",
