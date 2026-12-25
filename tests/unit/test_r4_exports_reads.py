@@ -72,7 +72,7 @@ def test_the_sku_module_reads_no_order_lines_itself() -> None:
     imported = {
         n.module for n in ast.walk(_tree("sku.py")) if isinstance(n, ast.ImportFrom) and n.module
     }
-    assert not any(m.startswith("juli_backend.repositories") for m in imported), imported
+    assert {m for m in imported if m.startswith("juli_backend.repositories")} == set()
 
 
 #: the revenue block's line maths: order statuses, line values, payouts, the allocation
@@ -85,8 +85,8 @@ def test_the_profit_bridge_keeps_no_revenue_line_maths() -> None:
     attrs = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
     imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names}
-    assert not (attrs & LINE_MATHS), sorted(attrs & LINE_MATHS)
-    assert not ((names | imported) & STATUS_SETS), sorted((names | imported) & STATUS_SETS)
+    assert attrs & LINE_MATHS == set()
+    assert (names | imported) & STATUS_SETS == set()
 
 
 async def test_the_bridge_revenue_block_is_the_engine_function(session):
