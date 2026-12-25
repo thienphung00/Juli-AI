@@ -59,6 +59,10 @@ VERSION_0_3_46 = (0, 3, 46)
 #: (0.3.46 replayed the page's own interval and could post a whole day as ``ads_hour_00``). The
 #: ``ads_hourly`` floor; no forced minimum.
 VERSION_0_3_47 = (0, 3, 47)
+#: ETL-I4 (D601, ADR-126): the first Connector with the ShopeeAnalytics market reader. The
+#: ``shopeeanalytics_market`` floor, kept with its dataset like market_search's 0.3.38
+#: (``shopeeanalytics_market.reads_sa``); no forced minimum.
+VERSION_0_3_48 = (0, 3, 48)
 #: GAP-g2-nov-unconfirmed-cancels-w2 (D617, D640 c): the first Connector that reads the one-shot
 #: re-read days (``read_days`` dataset ``order_lines_oneshot``, ``oneshot_days``) and whose
 #: ``order_lines`` post clears them. An older Connector never sees the dataset. No forced minimum.

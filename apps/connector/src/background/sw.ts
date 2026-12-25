@@ -8,6 +8,11 @@ import {
   MARKET_ORIGIN,
   MARKET_RUN_START_JITTER_MINUTES,
   MARKET_RUN_START_MIN_MINUTES,
+  SA_MARKET_DATASET,
+  SA_ORIGIN,
+  SA_ORIGIN_PATTERN,
+  SA_RUN_START_JITTER_MINUTES,
+  SA_RUN_START_MIN_MINUTES,
   MAIN_PASS_JITTER_MINUTES,
   MAIN_PASS_MINUTE_GMT7,
   READER_RUN_PERIOD_MINUTES,
@@ -26,11 +31,13 @@ import { FillJobs as CoreFillJobs, reportDetailOf } from "../core/jobs/fill-jobs
 import { type Pairing, Pairings, pairAcross, rotateIfDue, scopedStorage } from "../core/pairings";
 import type { PlatformPack } from "../platform";
 import { registry } from "../platforms";
-import { GatewayClient } from "../platforms/shopee/ingest/client";
+import { GatewayClient, type IngestBody } from "../platforms/shopee/ingest/client";
 import type { Captured } from "../platforms/shopee/map";
 import { isDataAnswer, type RequestResult } from "../platforms/shopee/runner";
 import type { MarketPlan } from "../platforms/shopee/market";
 import { MARKET_RUN_ALARM, MARKET_WATCHDOG_ALARM, MarketScheduler } from "../platforms/shopee/background/market";
+import { registerSaContentScripts, SA_RUN_ALARM, SA_WATCHDOG_ALARM, SaMarketScheduler } from "../platforms/shopee/background/sa-market";
+import type { SaPlan } from "../platforms/shopee/sa-market";
 import { Connector } from "../platforms/shopee/background/connector";
 import { fillRequest, senderMatches } from "../platforms/shopee/background/fill";
 import { FillJobs, readbackPages } from "../platforms/shopee/background/fill-jobs";
@@ -149,6 +156,47 @@ const market: MarketScheduler = new MarketScheduler({
   otherBusy: async () => (await scheduler.isBusy()) || (await connector.backfillInFlight()),
   later: (ms, fn) => void setTimeout(fn, ms),
 });
+
+// ETL-I4 (D601, ADR-126): the ShopeeAnalytics market run. Its own alarm and storage key; off unless
+// the optional host is granted and Juli's keyword answer says `sa_enabled: true`.
+const saMarket: SaMarketScheduler = new SaMarketScheduler({
+  storage: chrome.storage.local,
+  version: MANIFEST_VERSION,
+  now: () => Date.now(),
+  tabs: {
+    async open(url) {
+      const tab = await chrome.tabs.create({ url, active: false }).catch(() => undefined);
+      return tab?.id;
+    },
+    close: (tabId) => chrome.tabs.remove(tabId),
+    async inspect(tabId) {
+      try {
+        const tab = await chrome.tabs.get(tabId);
+        return { open: true, url: tab.url };
+      } catch {
+        return { open: false };
+      }
+    },
+  },
+  alarms: {
+    create: (name, info) => chrome.alarms.create(name, info),
+    clear: (name) => chrome.alarms.clear(name),
+  },
+  plan: async (token) => (await gateway.marketKeywords(token)) as SaPlan | null,
+  granted: () => chrome.permissions.contains({ origins: [SA_ORIGIN_PATTERN] }),
+  // The post is the ADR-126 contract, not an IngestBody; the client only serialises it to /v1/ingest/shopee/<dataset>.
+  sink: { postSa: async (token, post) => void (await gateway.post(token, SA_MARKET_DATASET, post as unknown as IngestBody)) },
+  otherBusy: async () => (await scheduler.isBusy()) || (await connector.backfillInFlight()) || (await market.isBusy()),
+  later: (ms, fn) => void setTimeout(fn, ms),
+});
+
+function registerSaScripts(): Promise<unknown> {
+  return registerSaContentScripts({
+    contains: (origins) => chrome.permissions.contains({ origins }),
+    registeredIds: async (ids) => (await chrome.scripting.getRegisteredContentScripts({ ids })).map((s) => s.id),
+    register: (scripts) => chrome.scripting.registerContentScripts(scripts),
+  }).catch(() => undefined); // not granted yet / already registered: the next start or grant tries again
+}
 
 const connector: Connector = new Connector({
   storage: chrome.storage.local,
@@ -323,7 +371,10 @@ async function registerOptionalContentScripts(): Promise<void> {
     }
   }
 }
-chrome.permissions.onAdded.addListener(() => void registerOptionalContentScripts());
+chrome.permissions.onAdded.addListener(() => {
+  void registerOptionalContentScripts();
+  void registerSaScripts();
+});
 
 async function ensureFillAlarm(): Promise<void> {
   if (await chrome.alarms.get(FILL_JOBS_ALARM)) return;
@@ -351,6 +402,14 @@ async function ensureReaderAlarm(): Promise<void> {
   });
 }
 
+async function ensureSaAlarm(): Promise<void> {
+  if (await chrome.alarms.get(SA_RUN_ALARM)) return;
+  await chrome.alarms.create(SA_RUN_ALARM, {
+    delayInMinutes: SA_RUN_START_MIN_MINUTES + Math.floor(Math.random() * SA_RUN_START_JITTER_MINUTES),
+    periodInMinutes: READER_RUN_PERIOD_MINUTES,
+  });
+}
+
 async function ensureMarketAlarm(): Promise<void> {
   if (await chrome.alarms.get(MARKET_RUN_ALARM)) return;
   await chrome.alarms.create(MARKET_RUN_ALARM, {
@@ -370,6 +429,7 @@ async function ensureAlarms(): Promise<void> {
   await ensureAlarm();
   await ensureReaderAlarm();
   await ensureMarketAlarm();
+  await ensureSaAlarm();
   await ensureFillAlarm();
   await ensureStockAlarm();
 }
@@ -387,6 +447,7 @@ async function ensureAlarmsIfPaired(): Promise<void> {
 async function boot(reason: string): Promise<void> {
   await ensureAlarmsIfPaired().catch(() => undefined);
   await registerOptionalContentScripts();
+  await registerSaScripts();
   // batch 8 (0.3.40, A5): a run that lost its watchdog (alarms are cleared on a browser restart or an
   // update), an expired run, or a stall past READER_STALL_MS is healed before anything else
   await scheduler.heal().catch(() => undefined);
@@ -434,6 +495,10 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     void market.tick();
     return;
   }
+  if (alarm.name === SA_RUN_ALARM || alarm.name === SA_WATCHDOG_ALARM) {
+    void saMarket.tick();
+    return;
+  }
   if (alarm.name === READER_RUN_ALARM || alarm.name === READER_WATCHDOG_ALARM) {
     void (async () => {
       if (alarm.name === READER_RUN_ALARM) await connector.flushQueue();
@@ -468,6 +533,7 @@ chrome.tabs.onUpdated?.addListener((tabId, changeInfo) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   void scheduler.onTabRemoved(tabId);
   void market.onTabRemoved(tabId);
+  void saMarket.onTabRemoved(tabId);
 });
 
 function progressOf(raw: unknown): { filled: number; total: number } | undefined {
@@ -484,6 +550,10 @@ function fromSellerCentreTab(sender: chrome.runtime.MessageSender): boolean {
 
 function fromMarketTab(sender: chrome.runtime.MessageSender): boolean {
   return sender.id === chrome.runtime.id && !!sender.tab?.url?.startsWith(`${MARKET_ORIGIN}/`);
+}
+
+function fromSaTab(sender: chrome.runtime.MessageSender): boolean {
+  return sender.id === chrome.runtime.id && !!sender.tab?.url?.startsWith(`${SA_ORIGIN}/`);
 }
 
 function fromExtensionPage(sender: chrome.runtime.MessageSender): boolean {
@@ -517,6 +587,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     if (msg.type === "market-tab-ready") return respond(market.onTabReady(tabId, sender.tab?.url));
     if (msg.type === "market-blocked") return respond(market.onBlocked(tabId, String(msg.reason ?? "")).then(() => market.tick()));
+    return undefined;
+  }
+  if (fromSaTab(sender)) {
+    // Only the market tool tab the SA run opened is listened to; any other tab is ignored.
+    const tabId = sender.tab?.id;
+    if (tabId === undefined) return undefined;
+    if (msg.type === "sa-market-result") {
+      return respond(saMarket.onResult(tabId, msg as { keyword?: unknown; status?: unknown; body?: unknown; capturedAt?: unknown }).then(() => saMarket.tick()));
+    }
+    if (msg.type === "sa-market-tab-ready") return respond(saMarket.onTabReady(tabId, sender.tab?.url));
+    if (msg.type === "sa-market-blocked") return respond(saMarket.onBlocked(tabId, String(msg.reason ?? "")).then(() => saMarket.tick()));
     return undefined;
   }
   if (sender.id === chrome.runtime.id && sender.tab && !fromSellerCentreTab(sender) && !fromMarketTab(sender)) {
@@ -632,10 +713,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (msg.type === "server-status") return respond(connector.serverStatus());
     if (msg.type === "sync-now") {
       return respond(
-        Promise.all([scheduler.clearBlock(), market.clearBlock()]).then(async () => {
+        Promise.all([scheduler.clearBlock(), market.clearBlock(), saMarket.clearBlock()]).then(async () => {
           const result = await thenBackfill(connector.syncNow());
           void scheduler.tick({ manual: true });
           void market.tick();
+          void saMarket.tick();
           return result;
         }),
       );
