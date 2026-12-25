@@ -4,7 +4,7 @@ Revision ID: 165_sca_b1_ingest
 Revises: 163_etl_i2_pins_update
 Create Date: 2026-12-25
 
-The Connector (0.3.52+, D654) reads Quân Sư Bán Hàng's Top Từ Khóa and Sản Phẩm Cạnh Tranh and posts
+The Connector (0.3.53+, D654, D661) reads Quân Sư Bán Hàng's Top Từ Khóa and Sản Phẩm Cạnh Tranh and posts
 ``sc_top_keywords`` / ``sc_competing_products``; the one writer of all five tables is
 ``repositories/sc_advisor.py``. Names are the spec's (restate (b)).
 

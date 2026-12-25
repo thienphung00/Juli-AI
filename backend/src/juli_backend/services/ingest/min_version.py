@@ -67,23 +67,24 @@ VERSION_0_3_48 = (0, 3, 48)
 #: reader. The ``shopeeanalytics_keyword`` floor, kept with its dataset like 0.3.48
 #: (``shopeeanalytics_keyword.reads_keyword_page``); no forced minimum.
 VERSION_0_3_51 = (0, 3, 51)
-#: D654 (amends D640's version number): the Connector release that carries both
+#: D654, D661 (amend D640's version number; 0.3.52 is w4-reads' ETL-B9 release): the Connector
+#: release that carries both
 #: - SCA-C1 (spec G-1221-sc-advisor): the first Connector with the Seller Centre advisor reader
 #:   (Top Từ Khóa, Sản Phẩm Cạnh Tranh). The advisor floor: both advisor datasets and the advisor
 #:   due list (``sc_due``);
 #: - GAP-g2-nov-unconfirmed-cancels-w2 (D617, D640 c): the first Connector that reads the one-shot
 #:   re-read days (``read_days`` dataset ``order_lines_oneshot``, ``oneshot_days``) and whose
 #:   ``order_lines`` post clears them.
-#: 0.3.51 (above) carries neither, so it never sees these fields or datasets. No forced minimum.
-VERSION_0_3_52 = (0, 3, 52)
+#: 0.3.51 and 0.3.52 carry neither, so they never see these fields or datasets. No forced minimum.
+VERSION_0_3_53 = (0, 3, 53)
 #: R0: dataset -> the first Connector version that may post it (the gateway reads this).
 DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
     "sku_performance": VERSION_0_3_43,
     "ads_keyword_daily": VERSION_0_3_43,
     "ads_keyword_settings": VERSION_0_3_43,
     "ads_hourly": VERSION_0_3_47,
-    "sc_top_keywords": VERSION_0_3_52,
-    "sc_competing_products": VERSION_0_3_52,
+    "sc_top_keywords": VERSION_0_3_53,
+    "sc_competing_products": VERSION_0_3_53,
 }
 #: D378: the oldest Connector Juli still supports in full. A shop posting from an older one is
 #: "Connector outdated" in the Ops freshness alert (``freshness.alert_shop``). Raised by hand, on

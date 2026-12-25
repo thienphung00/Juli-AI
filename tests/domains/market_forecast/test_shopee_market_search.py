@@ -44,7 +44,7 @@ NOTHING_TO_READ = {
     # ETL-I4 keyword half (Q249): the keyword-page reader's switch and list are off too
     "sa_keyword_enabled": False,
     "sa_keyword_due": [],
-    # SCA-B1 (D654): the Seller Centre advisor reads are off below Connector 0.3.52, whatever the
+    # SCA-B1 (D654): the Seller Centre advisor reads are off below Connector 0.3.53, whatever the
     # market switch says (D567), so every computer these tests name gets them off
     "sc_enabled": False,
     "sc_due_items": [],

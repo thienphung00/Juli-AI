@@ -1,7 +1,7 @@
 """``sc_due_list`` (SCA-B1, spec G-1221-sc-advisor v1 §6.3): what the Connector's advisor reader
 reads on its next run, served on ``GET /v1/ingest/market/keywords`` (restate (a), D652).
 
-- ``sc_enabled``: true for every connected Shopee shop whose Connector is 0.3.52 or newer
+- ``sc_enabled``: true for every connected Shopee shop whose Connector is 0.3.53 or newer
   (D640), independent of ``market.enabled`` (D567, C10). Every other caller gets the off answer.
 - ``sc_due_items``: the own active products with no ``ok`` / ``empty`` Cạnh Tranh read in the last
   :data:`DUE_AFTER_DAYS` VN days, never-read first, then the oldest read, at most
@@ -41,8 +41,8 @@ OFF: dict[str, Any] = {"sc_enabled": False, "sc_due_items": [], "sc_keywords_due
 
 
 def enabled(connector_version: str | None) -> bool:
-    """True for a Connector with the advisor reader (0.3.52+, D654); a missing version is older."""
-    return min_version.at_least(connector_version, min_version.VERSION_0_3_52)
+    """True for a Connector with the advisor reader (0.3.53+, D661); a missing version is older."""
+    return min_version.at_least(connector_version, min_version.VERSION_0_3_53)
 
 
 def off() -> dict[str, Any]:

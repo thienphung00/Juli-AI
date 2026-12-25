@@ -1,6 +1,6 @@
 """Seller Centre advisor ingest (SCA-B1, spec G-1221-sc-advisor v1 §6.1 "Advisor ingest").
 
-The Connector (0.3.52+, D640/D654; ``min_version.DATASET_FLOORS``: an older one gets the gateway's
+The Connector (0.3.53+, D640/D661; ``min_version.DATASET_FLOORS``: an older one gets the gateway's
 plain 403) posts two datasets read from the seller's own Seller Centre session:
 
 - ``sc_top_keywords`` (Top Từ Khóa): one row per keyword, at most 3 L1 categories x 30;

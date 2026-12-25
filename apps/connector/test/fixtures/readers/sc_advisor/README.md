@@ -46,7 +46,7 @@ The server side is `services/ingest/schemas.py` (`ShopeeScTopKeywordRow`,
 bodies are built in `tests/unit/test_sca_b1_ingest.py` (`keyword_rows`, `competing_rows`).
 
 - Endpoints: `POST /v1/ingest/shopee/sc_top_keywords` and `POST /v1/ingest/shopee/sc_competing_products`,
-  Connector **0.3.52+** (D654). An older version gets the plain 403 (`ads_types_version`).
+  Connector **0.3.53+** (D654). An older version gets the plain 403 (`ads_types_version`).
 - Flat rows, one scalar row per data item: one row per keyword (`l1_cat_id`, `l1_cat_title`,
   `rank` 1..30 within its category, `keyword`, `search_cnt`, `score`), one row per match
   (`own_itemid`, `l2catid`, `l3catid` from the request, then `shopid`, `itemid`, `title`,

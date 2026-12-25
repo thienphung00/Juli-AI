@@ -51,7 +51,7 @@ MIGRATION = ROOT / "backend/src/juli_backend/database/migrations/versions/165_sc
 DEFERRED = ROOT / "backend/src/juli_backend/database/migrations/deferred/101_write_mode_backfill.py"
 DAY = date(2026, 12, 22)  # a Tuesday; ISO week Monday 2026-12-21
 NOW = datetime(2026, 12, 22, 5, 0)  # naive UTC, 12:00 VN
-FIRST = "0.3.52"
+FIRST = "0.3.53"
 KEYWORDS_URL = "/v1/ingest/market/keywords"
 
 
@@ -196,15 +196,16 @@ def test_migration_165_chains_on_163_is_literal_sql_and_pins_the_model_constants
     assert 'down_revision: str | None = "165_sca_b1_ingest"' in DEFERRED.read_text("utf-8")
 
 
-def test_both_datasets_are_floored_at_0_3_52_and_the_contract_file_says_so():
-    assert min_version.VERSION_0_3_52 == (0, 3, 52)
+def test_both_datasets_are_floored_at_0_3_53_and_the_contract_file_says_so():
+    assert min_version.VERSION_0_3_53 == (0, 3, 53)
     for dataset in SC_DATASETS:
-        assert min_version.DATASET_FLOORS[dataset] == (0, 3, 52)
+        assert min_version.DATASET_FLOORS[dataset] == (0, 3, 53)
         assert not min_version.dataset_allowed(dataset, "0.3.51")
+        assert not min_version.dataset_allowed(dataset, "0.3.52")  # D661: w4-reads' build
         assert min_version.dataset_allowed(dataset, FIRST)
     contract = json.loads((ROOT / "contracts/parity/connector_min_version.json").read_text())
-    assert contract["dataset_floors"]["sc_top_keywords"] == [0, 3, 52]
-    assert contract["dataset_floors"]["sc_competing_products"] == [0, 3, 52]
+    assert contract["dataset_floors"]["sc_top_keywords"] == [0, 3, 53]
+    assert contract["dataset_floors"]["sc_competing_products"] == [0, 3, 53]
 
 
 # -- producer side: Top Từ Khóa through the real gateway (G-LINKED) ------------------------------
@@ -513,7 +514,7 @@ async def test_a_read_missing_a_title_keeps_the_stored_one_and_its_hash(session)
 # -- C7: an older Connector ----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("version", ["0.3.51", "0.3.49", "0.3.38", "sample-1.0"])
+@pytest.mark.parametrize("version", ["0.3.52", "0.3.51", "0.3.49", "0.3.38", "sample-1.0"])
 @pytest.mark.parametrize("dataset", SC_DATASETS)
 async def test_c7_an_older_connector_gets_the_plain_403_and_nothing_is_stored(
     session, version, dataset
@@ -691,7 +692,7 @@ async def _answer(app, code: str, version: str | None) -> dict[str, Any]:
     return res.json()
 
 
-@pytest.mark.parametrize("version", ["0.3.51", "0.3.49", "0.3.48", None])
+@pytest.mark.parametrize("version", ["0.3.52", "0.3.51", "0.3.49", "0.3.48", None])
 async def test_an_older_connector_gets_the_sc_off_answer(session, version):
     user, shop = await _shopee_tenant(session)
     await session.commit()
@@ -900,7 +901,7 @@ async def test_g_speed_the_sc_fields_add_exactly_two_named_queries(session):
     # the token lookup (and its throttled ``last_used_at`` stamp) is auth, not the answer
     off, on = (
         [s for s in run if "ingest_tokens" not in s]
-        for run in (await _run("0.3.51"), await _run(FIRST))
+        for run in (await _run("0.3.52"), await _run(FIRST))
     )
     added = [s for s in on if s not in off]
     assert len(on) - len(off) == 2

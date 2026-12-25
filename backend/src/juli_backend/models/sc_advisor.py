@@ -1,6 +1,6 @@
 """Seller Centre advisor tables (SCA-B1, spec G-1221-sc-advisor v1 §6.4, migration 165).
 
-Shopee Seller Centre's Quân Sư Bán Hàng, read by the Connector (0.3.52+, D654) and posted as the
+Shopee Seller Centre's Quân Sư Bán Hàng, read by the Connector (0.3.53+, D661) and posted as the
 ``sc_top_keywords`` / ``sc_competing_products`` datasets. One writer for all five tables:
 ``repositories/sc_advisor.py`` (called by ``services/ingest/sc_advisor.py`` and the sample shop).
 

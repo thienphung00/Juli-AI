@@ -19,7 +19,7 @@ first, at most ``SA_KEYWORD_MAX_PER_DAY`` (4). Every other answer carries ``fals
 
 SCA-B1 (restate (a), D652): ``sc_enabled``, ``sc_due_items`` and ``sc_keywords_due``, the Seller
 Centre advisor reader's due list (``services/ingest/sc_due.py``): on for every connected Shopee
-shop on Connector 0.3.52 or newer, independent of ``market.enabled`` (D567). Every other answer
+shop on Connector 0.3.53 or newer, independent of ``market.enabled`` (D567). Every other answer
 carries ``false`` / ``[]`` / ``false``."""
 
 from __future__ import annotations
