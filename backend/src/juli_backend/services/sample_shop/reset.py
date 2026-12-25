@@ -150,6 +150,10 @@ SEED_TABLES = frozenset(
         # ETL-I2 schema (migration 161, D599): the shop's competitor pins and removals, kept
         # like shop_keyword_seeds (set through Ops in W4, an interim step; seller pins later)
         "shop_competitor_pins",
+        # SCA-S1 (migration 165): the Seller Centre advisor reads, dated snapshots; the loader
+        # writes the week's fixed read once (a same-week reload writes nothing), so a reload has
+        # nothing to replace and migration 150's function stays as is
+        "sc_keyword_snapshots", "sc_competitor_matches", "sc_read_log",
     )
 )  # fmt: skip
 

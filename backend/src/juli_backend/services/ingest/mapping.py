@@ -115,6 +115,8 @@ from juli_backend.services.ingest.schemas import (
     ShopeePromotionPeriodRow,
     ShopeePromotionProgrammeDailyRow,
     ShopeePromotionRow,
+    ShopeeScCompetingProductRow,
+    ShopeeScTopKeywordRow,
     ShopeeShopHealthDailyRow,
     ShopeeShopOverviewPeriodRow,
     ShopeeShopOverviewRow,
@@ -884,6 +886,10 @@ WRITE_MARKET_SEARCH = "market_search"  # market_listing_snapshots + market_keywo
 WRITE_SKU_DAILY = "sku_daily"  # sku_metrics_daily (upsert, later capture wins)
 WRITE_KEYWORD_DAILY = "keyword_daily"  # ads_keyword_metrics_daily (upsert, later capture wins)
 WRITE_KEYWORD_SETTINGS = "keyword_settings"  # ads_keyword_settings (newest snapshot)
+#: SCA-B1 (migration 165): the Seller Centre advisor tables (``services/ingest/sc_advisor.py``)
+WRITE_SC_TOP_KEYWORDS = "sc_top_keywords"  # sc_keyword_snapshots + sc_read_log
+#: sc_competitor_products / _matches / _facts + sc_read_log
+WRITE_SC_COMPETING = "sc_competing_products"
 
 
 @dataclass(frozen=True)
@@ -1366,6 +1372,33 @@ DATASETS: dict[tuple[str, str], DatasetSpec] = {
         "market lane, no buyer data.",
         GRANULARITY_PERIOD,
         WRITE_MARKET_SEARCH,
+    ),
+    ("shopee", "sc_top_keywords"): DatasetSpec(
+        "shopee",
+        "sc_top_keywords",
+        ShopeeScTopKeywordRow,
+        _not_metrics,
+        False,
+        "Seller Centre Top Từ Khóa (Quân Sư Bán Hàng): the shop's top 3 L1 categories x 30 "
+        "keywords, search count and 0-100 score as read, dated by the VN read day. Weekly. "
+        "Connector 0.3.50+ (SCA-B1).",
+        GRANULARITY_PERIOD,
+        WRITE_SC_TOP_KEYWORDS,
+        # one read day per post: the period is the read day (``sc_advisor.check_post``)
+        max_period_days=1,
+    ),
+    ("shopee", "sc_competing_products"): DatasetSpec(
+        "shopee",
+        "sc_competing_products",
+        ShopeeScCompetingProductRow,
+        _not_metrics,
+        False,
+        "Seller Centre Sản Phẩm Cạnh Tranh (Quân Sư Bán Hàng): at most 5 other shops' products "
+        "Shopee matched to each own product read, public listing data only. Connector 0.3.50+ "
+        "(SCA-B1).",
+        GRANULARITY_PERIOD,
+        WRITE_SC_COMPETING,
+        max_period_days=1,
     ),
 }
 

@@ -63,12 +63,18 @@ VERSION_0_3_47 = (0, 3, 47)
 #: ``shopeeanalytics_market`` floor, kept with its dataset like market_search's 0.3.38
 #: (``shopeeanalytics_market.reads_sa``); no forced minimum.
 VERSION_0_3_48 = (0, 3, 48)
+#: SCA-C1 (D640, spec G-1221-sc-advisor): the first Connector with the Seller Centre advisor reader
+#: (Top Từ Khóa, Sản Phẩm Cạnh Tranh). The floor of both advisor datasets and of the advisor due
+#: list (``sc_due``); no forced minimum.
+VERSION_0_3_50 = (0, 3, 50)
 #: R0: dataset -> the first Connector version that may post it (the gateway reads this).
 DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
     "sku_performance": VERSION_0_3_43,
     "ads_keyword_daily": VERSION_0_3_43,
     "ads_keyword_settings": VERSION_0_3_43,
     "ads_hourly": VERSION_0_3_47,
+    "sc_top_keywords": VERSION_0_3_50,
+    "sc_competing_products": VERSION_0_3_50,
 }
 #: D378: the oldest Connector Juli still supports in full. A shop posting from an older one is
 #: "Connector outdated" in the Ops freshness alert (``freshness.alert_shop``). Raised by hand, on

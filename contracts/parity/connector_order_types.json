@@ -38,6 +38,8 @@
   "promotion_period": true,
   "promotion_programme_daily": true,
   "promotions": true,
+  "sc_competing_products": false,
+  "sc_top_keywords": false,
   "shop_health_daily": false,
   "shop_overview": true,
   "shop_overview_period": true,
