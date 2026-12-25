@@ -116,7 +116,14 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     needs: [build, app-release-artifact]
-    if: github.ref == 'refs/heads/main'
+    # TURNED OFF (owner decision D678, 2026-12-25). Production deploys from the
+    # fast-track branch by tag (fasttrack-deploy.yml), not from main. main is far
+    # behind that branch, so this job would check the VPS clone out to an old tree
+    # and run deploy.sh on it. It was a no-op on 2026-12-23 only because no lane
+    # file had changed. The steps stay so the job can be turned back on with the
+    # old condition: github.ref == 'refs/heads/main'.
+    # A skipped deploy still lets generate-release-artifact run (metadata only).
+    if: false
     environment: production
     steps:
       - name: Deploy to VPS
