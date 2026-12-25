@@ -38,9 +38,10 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.features.market.facade import RAW_ORIGIN_CONNECTOR, raw_intake
+from juli_backend.ingest.market_raw_model import RAW_ORIGIN_CONNECTOR
 from juli_backend.services.consent import ConsentRequired, require_consent
 from juli_backend.services.ingest import market, min_version
+from juli_backend.services.ingest import market_raw as raw_intake
 from juli_backend.services.ingest.gateway import IngestRejected, platform_today
 from juli_backend.services.ingest.schemas import SA_KEYWORD_DATASET, SaKeywordPost
 from juli_backend.services.ingest.shopeeanalytics_market import SaIngestResult
