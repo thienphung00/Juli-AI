@@ -4,7 +4,7 @@
     python scripts/register_oneshot_days.py --shop <SHOP_ID> --show
 
 Stores the days, each with its registration time, in the shop's Redis hash
-(``services/ingest/oneshot_days.py``, 45-day TTL). A Connector >= 0.3.52 reads them once as
+(``services/ingest/oneshot_days.py``, 45-day TTL). A Connector >= 0.3.53 reads them once as
 ``order_lines_oneshot``; a committed ``order_lines`` post of its own clears each on the next
 read-days call. Refuses a day in the future, inside the normal 30-day window or older than 90
 days (nothing is stored then). Uses ``REDIS_URL``. Prints the stored days only.

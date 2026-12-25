@@ -1,0 +1,22 @@
+{
+  "requests": [
+    {
+      "itemid": 20000000001,
+      "l2catid": 100201,
+      "l3catid": 100301,
+      "answer": "competing_products_5.json"
+    },
+    {
+      "itemid": 20000000002,
+      "l2catid": 100202,
+      "l3catid": 100302,
+      "answer": "competing_products_1.json"
+    },
+    {
+      "itemid": 20000000003,
+      "l2catid": 100203,
+      "l3catid": 100303,
+      "answer": "competing_products_empty.json"
+    }
+  ]
+}

@@ -232,6 +232,12 @@ TABLE_CLASSIFICATION_MAP = {
     # NDA work (D76, ADR-116 §5, migration 105): one row per OpenAI call attempt,
     # metadata only; append-only (SELECT / INSERT for juli_app).
     ("public", "llm_call_log"): "tenant_direct",
+    # SCA-B1 (migration 165): the seller's own Seller Centre advisor reads -- RLS
+    # ``shop_id = app_current_shop_id()``; juli_app SELECT / INSERT (+ DELETE on the two
+    # tables a same-week re-read replaces).
+    ("public", "sc_keyword_snapshots"): "tenant_direct",
+    ("public", "sc_competitor_matches"): "tenant_direct",
+    ("public", "sc_read_log"): "tenant_direct",
     # Via-parent tenant-scoped tables
     ("public", "workflow_run_events"): "tenant_via_parent",
     ("public", "run_confirmations"): "tenant_via_parent",
@@ -297,6 +303,10 @@ TABLE_CLASSIFICATION_MAP = {
     ("public", "market_product_groups"): "ops_only",
     ("public", "market_keyword_demand"): "ops_only",
     ("public", "market_category_bands"): "ops_only",
+    # SCA-B1 (migration 165): competitor listings shared across shops -- public lane, no
+    # ``shop_id``; Ops-only like the market tables.
+    ("public", "sc_competitor_products"): "ops_only",
+    ("public", "sc_competitor_facts"): "ops_only",
 }
 
 #: Metadata about via-parent relationships (child_table -> (parent_table, fk_col, pk_col))

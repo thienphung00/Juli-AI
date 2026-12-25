@@ -216,9 +216,12 @@ def test_parity_min_version_file_carries_the_floors():
     assert data["min_version"] == [0, 3, 39]
     # ETL-G2 (Q198) adds ads_hourly; its floor is 0.3.47 (GAP-g2-ads-hourly-day-bucket: one-hour
     # buckets only); the R0 floors stay 0.3.43
-    assert set(data["dataset_floors"]) == {*_NEW, "ads_hourly"}
+    # SCA-B1 (D640, D654) adds the two Seller Centre advisor reads at 0.3.53
+    sc = {"sc_top_keywords", "sc_competing_products"}
+    assert set(data["dataset_floors"]) == {*_NEW, "ads_hourly", *sc}
     assert all(data["dataset_floors"][dataset] == [0, 3, 43] for dataset in _NEW)
     assert data["dataset_floors"]["ads_hourly"] == [0, 3, 47]
+    assert all(data["dataset_floors"][dataset] == [0, 3, 53] for dataset in sc)
 
 
 def test_new_readers_are_in_the_reader_map():

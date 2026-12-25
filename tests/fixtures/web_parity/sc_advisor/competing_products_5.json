@@ -1,0 +1,56 @@
+{
+  "code": 0,
+  "msg": "ok",
+  "result": [
+    {
+      "shopid": 300000001,
+      "itemid": 5000000001,
+      "title": "Sản phẩm tương tự mẫu 01",
+      "image": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a0001",
+      "price": 12900000000,
+      "price_min": 12900000000,
+      "price_max": 12900000000,
+      "units_sold": 312
+    },
+    {
+      "shopid": 300000002,
+      "itemid": 5000000002,
+      "title": "Sản phẩm tương tự mẫu 02",
+      "image": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a0002",
+      "price": 13500000000,
+      "price_min": 13500000000,
+      "price_max": 16900000000,
+      "units_sold": 87
+    },
+    {
+      "shopid": 300000003,
+      "itemid": 5000000003,
+      "title": "Sản phẩm tương tự mẫu 03",
+      "image": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a0003",
+      "price": 11900000000,
+      "price_min": 11900000000,
+      "price_max": 11900000000,
+      "units_sold": 45
+    },
+    {
+      "shopid": 300000004,
+      "itemid": 5000000004,
+      "title": "Sản phẩm tương tự mẫu 04",
+      "image": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a0004",
+      "price": 14900000000,
+      "price_min": 14900000000,
+      "price_max": 14900000000,
+      "units_sold": 9
+    },
+    {
+      "shopid": 300000005,
+      "itemid": 5000000005,
+      "title": "Sản phẩm tương tự mẫu 05",
+      "image": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a0005",
+      "price": 12500000000,
+      "price_min": 12500000000,
+      "price_max": 12500000000,
+      "units_sold": 1
+    }
+  ]
+}
