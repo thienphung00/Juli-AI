@@ -57,6 +57,7 @@ from juli_backend.services.shopee_builder.engine.contract import (
     SourceFunnel,
     StaleMarker,
 )
+from juli_backend.services.shopee_profit import registry_ratios as rr
 
 #: Same numbers as ``optimize_product.tunables.DiagTunables`` (windows, min_events).
 WINDOWS: tuple[int, ...] = (14, 30, 60)
@@ -300,10 +301,10 @@ def adaptive_base(
         if tl is not None and key != RESIDUAL:
             sc = b_ctr.get(key)
             if sc is not None and sc.views and sc.clicks is not None:
-                ctr = sc.clicks / sc.views
+                ctr = rr.ctr(sc.clicks, sc.views)
             st = b_ctor.get(key)
             if st is not None and st.clicks and st.clicks > 0:
-                ctor = st.orders / st.clicks
+                ctor = rr.ctor(st.orders, st.clicks)
         blank = tl is None and key != RESIDUAL
         out.append(
             replace(

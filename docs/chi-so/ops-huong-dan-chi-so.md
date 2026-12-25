@@ -45,7 +45,7 @@ Nguồn đã đối chiếu khi viết (cập nhật 2026-11-20): `services/metr
 | **Lợi nhuận** | Tiền còn lại sau giá vốn, phí sàn, đóng gói, vận chuyển, quảng cáo, tiếp thị liên kết, theo thiết lập VAT của shop. | `known_cost_profit`: Σ (doanh thu thực − giá vốn − đóng gói − phí sàn − vận chuyển − hoa hồng AFF) trên đơn có chi phí − quảng cáo tính vào − chi phí marketing khác; mục 3.1. |
 | **Chi phí marketing** | Quảng cáo + Tiếp thị liên kết + Ưu đãi của kỳ. | `kpis_of`: `cost_ads + cost_affiliate + cost_offers`; `None` nếu không khoản nào biết. (Excel Tổng quan cộng cùng ba khoản, nhãn "Chi phí marketing": mục 3.2.) |
 | **Ưu đãi** | Khuyến mãi, voucher của shop và combo đã áp dụng cho đơn; đã được trừ sẵn vào số tiền khách trả. | `promo_discount + voucher + bundle` của các dòng đơn (`_offers_cost`); không trừ lần hai trong lợi nhuận; là một phần của `cost_marketing`. |
-| **ROI** | Lợi nhuận chia cho Chi phí marketing; một số lần, không phải phần trăm. | `profit ÷ cost_total` (màn hình, `kpis_of`); `None` khi chi phí = 0. Hiện một chữ số thập phân. |
+| **ROI** | Lợi nhuận chia cho Tổng chi phí (không gồm Ưu đãi, vì Ưu đãi đã trừ trong doanh thu thực); một số lần, không phải phần trăm. | `profit ÷ cost_total` (màn hình, `kpis_of`); `None` khi chi phí = 0. Hiện một chữ số thập phân. |
 | **Biên lợi nhuận** | Phần lợi nhuận trong doanh thu thực của kỳ. | `margin = profit ÷ net_revenue_known` (đơn có chi phí). Excel Tổng quan cùng công thức (dòng "Doanh thu thực của đơn đủ chi phí" = `Figures.net_revenue_known`). |
 | **Biên ở giá bán** | Biên của một đơn vị ở giá bán hiện tại, chỉ cần giá bán và giá vốn. | `(price_after_vat − fees − cogs − packaging) ÷ price_after_vat` (`variations.margin_pct`); thiếu giá vốn → "chưa tính". |
 | **Biên cuối** | Biên ở giá bán trừ phần voucher, hoa hồng và quảng cáo thật của 30 ngày gần nhất. | `margins.final_margin = Biên ở giá bán − 100 × (voucher + hoa hồng + quảng cáo)` theo tỷ lệ đo 30 ngày; `final_margin_basis` = variation \| product. |
@@ -168,19 +168,19 @@ net_revenue (buyer_paid) = giá bán × SL − voucher shop − combo − VAT đ
 - Đơn huỷ / đang giao: ngoài lợi nhuận (vẫn nằm trong GMV theo Seller Centre). Hoàn tiền (`returned`, `refunded_accepted`,
   `refunded_not_received`): doanh thu 0, không tính vào số đơn / GMV / AOV; chi phí hoàn = `max(0, −payout)` của dòng đối soát
   (chưa có dòng đối soát = chưa có chi phí) — quy tắc D2 của GLOSSARY.
-- Ưu đãi (`promo + voucher + combo`): đã nằm trong số tiền khách trả; hiện ở Tổng quan, là một phần của chi phí marketing / ROI, nhưng không trừ lần hai khi tính lợi nhuận (doanh thu thực đã trừ ưu đãi).
+- Ưu đãi (`promo + voucher + combo`): đã nằm trong số tiền khách trả; hiện ở Tổng quan, là một phần của chi phí marketing, nhưng không nằm trong Tổng chi phí (mẫu số của ROI) và không trừ lần hai khi tính lợi nhuận (doanh thu thực đã trừ ưu đãi).
 
 Bảng **Lợi nhuận** của tệp Excel (`profit_bridge`) cộng được đúng bằng số này (tới từng đồng, cộng sai số làm tròn theo dòng) và ghi từng
 khoản là "Thật" hay "Giả định" theo `real_pct`.
 
-### 3.2 Chi phí marketing và ROI (màn hình, Excel và registry cùng một công thức)
+### 3.2 Chi phí marketing, Tổng chi phí và ROI (màn hình, Excel và registry cùng một công thức)
 
 | Nơi | Chi phí | ROI |
 |---|---|---|
-| Màn hình Tổng quan (`kpis_of`) | Quảng cáo + Tiếp thị liên kết + Ưu đãi (cộng các khoản biết được; `None` nếu không khoản nào biết) | Lợi nhuận ÷ Chi phí marketing; `None` khi chi phí = 0 hoặc thiếu |
-| Tệp Excel Tổng quan (`cost_of`, nhãn lấy từ registry: "Chi phí marketing", "ROI") | Quảng cáo + Tiếp thị liên kết + Ưu đãi | Lợi nhuận ÷ Chi phí marketing; Tổng (nhiều shop) tính lại từ tổng các phần |
-| Registry `roi` | `cost_marketing` = `cost_ads + cost_affiliate + cost_offers` | `profit ÷ cost_marketing` |
-| Registry `cost_total` (chưa nối vào màn hình) | tám khoản gồm giá vốn, đóng gói, phí sàn, vận chuyển, quảng cáo, liên kết, ưu đãi, chi phí khác | — |
+| Màn hình Tổng quan (`kpis_of`) | Chi phí marketing = Quảng cáo + Tiếp thị liên kết + Ưu đãi (cộng các khoản biết được; `None` nếu không khoản nào biết); Tổng chi phí như registry `cost_total` | Lợi nhuận ÷ Tổng chi phí; `None` khi chi phí = 0 hoặc thiếu |
+| Tệp Excel Tổng quan (`cost_of`, nhãn lấy từ registry: "Chi phí marketing", "Tổng chi phí", "ROI") | Chi phí marketing = Quảng cáo + Tiếp thị liên kết + Ưu đãi; Tổng chi phí như registry `cost_total` | Lợi nhuận ÷ Tổng chi phí; Tổng (nhiều shop) tính lại từ tổng các phần; dòng đối chiếu = Doanh thu thực − Tổng chi phí = Lợi nhuận |
+| Registry `cost_marketing` | `cost_ads + cost_affiliate + cost_offers` | — |
+| Registry `roi`, `cost_total` | `cost_total` = bảy khoản: giá vốn, đóng gói, phí sàn, vận chuyển, quảng cáo, liên kết, chi phí khác (không gồm ưu đãi, đã trừ trong doanh thu thực; ETL-G1 gap 1) | `profit ÷ cost_total` |
 
 Màn hình, Excel và registry cùng một công thức (chủ 2026-11-20: backend là nguồn chuẩn, Excel theo sau). Phí sàn mới là thứ không bao giờ tính là chi phí marketing.
 Màn hình và Excel cùng dùng nhãn registry "Chi phí marketing" (chủ shop, 20/11). "Tổng chi phí" của registry (`cost_total`, tám khoản) chưa hiện trên màn hình nào.

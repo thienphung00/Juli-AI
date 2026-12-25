@@ -44,12 +44,12 @@ def shop_profit_raw(view: PeriodView) -> KnownCostProfit:
     kp = known_cost_profit(
         view.profit,
         view.pairs,
-        view.metrics.gmv,
+        view.window_totals.gmv,
         view.data.ads_daily.spend_by_day,
         ads_known=view.ads.known_spend is not None,
     )
     gold = gold_window(view)
-    return kp if gold is None else on_gold_days(kp, gold, view.metrics.gmv)
+    return kp if gold is None else on_gold_days(kp, gold, view.window_totals.gmv)
 
 
 def order_data_days(view: PeriodView) -> set[date] | None:
@@ -71,7 +71,7 @@ def order_data_days(view: PeriodView) -> set[date] | None:
 
 
 def shop_profit_fields(view: PeriodView) -> dict[str, Any]:
-    """The ShopMetrics JSON keys that carry shop profit, overridden with the one figure (the
+    """The WindowTotals JSON keys that carry shop profit, overridden with the one figure (the
     stored ``profit`` is the per-day sum scaled to the shop GMV, which no screen shows)."""
     fig = shop_profit_of(view)
     return {
@@ -246,7 +246,7 @@ def excluded_summary(view: PeriodView) -> dict[str, Any]:
     items: list[dict[str, Any]] = []
     gmv_sum, orders_sum = ZERO, 0
     for item_id, reason in sorted(view.excluded.items()):
-        split = view.metrics.split(item_id)  # the same splits as the product rows (D85.2)
+        split = view.window_totals.split(item_id)  # the same splits as the product rows (D85.2)
         gmv, orders = (split.gmv, split.orders) if split else (ZERO, 0)
         gmv_sum += Decimal(str(gmv))
         orders_sum += int(orders or 0)

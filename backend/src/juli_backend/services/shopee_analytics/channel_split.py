@@ -10,7 +10,7 @@ Rules (the owner's, client shop B 11/10-09/11 as the sanity shape):
   Video, Tiếp thị liên kết (``lien_ket``) and the residual ``chenh_lech_nguon``.
 - **Quảng cáo, traffic-overview base** = the "trong đó Quảng cáo" overlay of Thẻ sản phẩm
   (``AdShare``: views, clicks, orders, GMV). It sits inside the sources, never beside them.
-  P100 B.4b -- **one order basis, confirmed**: the sources' đơn / GMV are ShopMetrics
+  P100 B.4b -- **one order basis, confirmed**: the sources' đơn / GMV are WindowTotals
   (confirmed), so the stored overlay is too (``materialize.ads_overlay``: Shopee's confirmed ads
   row, else the placed row times the card's own confirmed ÷ placed ratio).
 - P100 B.4a -- **which report each cell comes from** (shop level; one basis per CTR):
@@ -70,8 +70,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import ZERO, rate_div
 from juli_backend.models.ingest import IngestDatasetStatus
-from juli_backend.services.metrics import allocation
+from juli_backend.services.metrics import allocation, discounts
 from juli_backend.services.metrics.compute import ratio_value, raw_value
+from juli_backend.services.metrics.discounts import (
+    STRUCTURAL_REASONS as DISCOUNT_STRUCTURAL_REASONS,
+)
+from juli_backend.services.metrics.discounts import discount_amounts
 from juli_backend.services.metrics.registry import (
     METRICS,
     REASON_SOURCE_BREAKDOWN_MISSING,
@@ -1043,6 +1047,11 @@ def profit_split(
     }
 
 
+#: ETL-G1 gap 1 (Q233 (1)): Ưu đãi is shown as its own line, never inside Tổng chi phí: the
+#: revenue (doanh thu thực) is already after the offers
+OFFERS_DISPLAY_LABEL = "Ưu đãi (đã trừ trong DT thực)"
+
+
 def kpis_of(
     gmv: Decimal | None,
     orders: Decimal | None,
@@ -1055,9 +1064,10 @@ def kpis_of(
     """Tổng quan's KPIs (decision #44). ``cost_marketing`` = Quảng cáo (ads report) + Tiếp thị
     liên kết + Ưu đãi (``None`` when any of the three is unknown). With the scope's ``ladder``
     (the registry's ladder on its covered lines): Lợi nhuận gộp / đóng góp, the three margins,
-    ``cost_total`` = Tổng chi phí (giá vốn + đóng gói + phí + vận chuyển + QC + AFF + Ưu đãi +
-    khác) and ROI = Lợi nhuận ròng ÷ Tổng chi phí. No ladder: ``cost_total`` / ROI are ``None``
-    (never ÷ the marketing costs)."""
+    ``cost_total`` = Tổng chi phí (giá vốn + đóng gói + phí + vận chuyển + QC + AFF + khác; no
+    Ưu đãi, already out of doanh thu thực: ETL-G1 gap 1, shown apart under
+    :data:`OFFERS_DISPLAY_LABEL`) and ROI = Lợi nhuận ròng ÷ Tổng chi phí. No ladder:
+    ``cost_total`` / ROI are ``None`` (never ÷ the marketing costs)."""
     marketing = cost_rules.marketing_cost(cost_ads, cost_affiliate, cost_offers)
 
     def lv(mid: str) -> Decimal | None:
@@ -1074,6 +1084,7 @@ def kpis_of(
         "cost_ads": num(cost_ads),
         "cost_affiliate": num(cost_affiliate),
         "cost_offers": num(cost_offers),
+        "cost_offers_label": OFFERS_DISPLAY_LABEL,
         "roi": frac(roi, 4),
     }
     for mid in ("cost_cogs", "cost_packaging", "cost_fees", "cost_shipping", "cost_other"):
@@ -1303,17 +1314,12 @@ def _on_registry_basis(view: PeriodView, split: dict[str, Any], gmv: Decimal | N
     return True
 
 
-def registry_channel_rows(
+def _channel_components(
     view: PeriodView, split: dict[str, Any], gmv: Decimal | None
-) -> dict[str, dict[str, Decimal | None]]:
-    """The shop's Organic / Quảng cáo / TTLK money columns from the registry's ``channel_profit_*``
-    (the one basis Chat, the screen and the workbook share): ``net_revenue`` =
-    ``channel_net_revenue_<ch>``, ``profit`` = ``channel_profit_<ch>``, ``contribution`` = profit +
-    the channel's own QC / AFF (the registry's net revenue x ``contribution_rate``), ``cost_ads``
-    = the shop's whole ads spend on Quảng cáo (the registry gives the whole spend to that
-    channel, there is no unassigned ads component). ``split`` = a :func:`profit_split` answer
-    whose GMV cells are already the channel cards' (the registry reads Quảng cáo and TTLK GMV
-    from them). A figure the registry cannot give is ``None``."""
+) -> dict[str, Decimal | None]:
+    """The registry components of the shop's channel figures, from what the view and the split
+    already hold (no read): the known-order lines' components, the shop GMV, the channel cards'
+    Quảng cáo / TTLK GMV, the placed ad GMV and the whole ads spend."""
 
     def dec(v: Any) -> Decimal | None:
         return None if v is None else Decimal(str(v))
@@ -1326,6 +1332,77 @@ def registry_channel_rows(
     )
     comps["affiliate_gmv"] = dec(split["rows"]["affiliate"]["gmv"])
     comps["ads_spend"] = view.profit.total_ad_spend
+    return comps
+
+
+#: gap 21: the whole before-discount block is "—" because the D98 cost-coverage gate withheld the
+#: shop's profit (the only cause whose note, "chưa đủ giá vốn", is true)
+BEFORE_DISCOUNT_WITHHELD = discounts.REASON_PROFIT_WITHHELD
+
+
+def cost_gate_withheld(view: PeriodView) -> bool:
+    """The shop's profit is withheld by the D98 cost-coverage gate itself (the known-cost share
+    outside 70-100 %), not for missing ads data (``withheld_reason``) or anything else."""
+    shown = shop_profit_of(view)
+    return shown.withheld and shown.withheld_reason is None
+
+
+def before_discount(
+    view: PeriodView,
+    split: dict[str, Any] | None,
+    gmv: Decimal | None,
+    *,
+    cost_gate: bool = False,
+) -> dict[str, Any]:
+    """ETL-G1 gap 21 (Q219, D609): each channel's profit before each discount type, the registry's
+    ``channel_profit_before_discount_<ch>`` with the type as a dimension (``metrics.discounts``),
+    and the reason of every type whose amount is unknown. ``split`` ``None`` (not on the registry
+    basis, or withheld by R1): every cell is ``None`` ("—" on the screen, never 0); a readable
+    type's note is ``profit_withheld`` only when ``cost_gate`` (the D98 cost-coverage gate is the
+    cause), else it has no note (no approved wording names the other causes). Computed from
+    components the view already holds: no read."""
+    comps = None if split is None else _channel_components(view, split, gmv)
+    amounts = discount_amounts(comps or {})
+    cells: dict[str, dict[str, Any]] = {}
+    for ch in SPLIT_CHANNELS:
+        cells[ch] = {}
+        for kind, amount in amounts.items():
+            value = None
+            if comps is not None and amount.value is not None:
+                got = raw_value(
+                    f"channel_profit_before_discount_{ch}",
+                    {**comps, "discount_amount": amount.value},
+                )
+                value = got if isinstance(got, Decimal) else None
+            cells[ch][kind] = num(value)
+    reasons = {k: a.reason for k, a in amounts.items() if a.reason is not None}
+    if split is None:  # a readable type is "—" because the profit is, not for its amount
+        reasons = {
+            k: r if r in DISCOUNT_STRUCTURAL_REASONS else BEFORE_DISCOUNT_WITHHELD
+            for k, r in reasons.items()
+            if r in DISCOUNT_STRUCTURAL_REASONS or cost_gate
+        }
+    return {
+        "rows": cells,
+        "reasons": reasons,
+        "labels": dict(discounts.DISCOUNT_TYPE_LABELS_VI),
+        "reason_text": {k: discounts.REASON_TEXT_VI[r] for k, r in reasons.items()},
+    }
+
+
+def registry_channel_rows(
+    view: PeriodView, split: dict[str, Any], gmv: Decimal | None
+) -> dict[str, dict[str, Decimal | None]]:
+    """The shop's Organic / Quảng cáo / TTLK money columns from the registry's ``channel_profit_*``
+    (the one basis Chat, the screen and the workbook share): ``net_revenue`` =
+    ``channel_net_revenue_<ch>``, ``profit`` = ``channel_profit_<ch>``, ``contribution`` = profit +
+    the channel's own QC / AFF (the registry's net revenue x ``contribution_rate``), ``cost_ads``
+    = the shop's whole ads spend on Quảng cáo (the registry gives the whole spend to that
+    channel, there is no unassigned ads component). ``split`` = a :func:`profit_split` answer
+    whose GMV cells are already the channel cards' (the registry reads Quảng cáo and TTLK GMV
+    from them). A figure the registry cannot give is ``None``."""
+
+    comps = _channel_components(view, split, gmv)
     out: dict[str, dict[str, Decimal | None]] = {}
     for ch in SPLIT_CHANNELS:
         net = raw_value(f"channel_net_revenue_{ch}", comps)
@@ -1372,8 +1449,9 @@ def _split_of(
         ch: (dec(by[ch].get("gmv")), dec(by[ch].get("orders"))) for ch in SPLIT_CHANNELS if ch in by
     }
     split = _plain_split(view, product_id, kpis, streams)
+    on_registry = False
     if product_id is None:
-        _on_registry_basis(view, split, dec(kpis.get("gmv")))
+        on_registry = _on_registry_basis(view, split, dec(kpis.get("gmv")))
     elif shop is not None and not shop_profit_of(view).withheld:
         base = _shop_registry_split(view, shop[1], shop[0])
         if base is not None:
@@ -1387,6 +1465,14 @@ def _split_of(
             if row is not None:
                 row["profit"] = None
         split.pop(KHAC, None)
+        on_registry = False
+    if product_id is None:
+        split["before_discount"] = before_discount(
+            view,
+            split if on_registry else None,
+            dec(kpis.get("gmv")),
+            cost_gate=not on_registry and cost_gate_withheld(view),
+        )
     return split
 
 

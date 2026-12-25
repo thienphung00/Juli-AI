@@ -65,7 +65,7 @@ def _view(known_gmv, shop_gmv, in_transit=False):
     if in_transit:
         pairs.append(_pair("o2", 50_000, 5, status=OrderStatus.IN_TRANSIT))
     sp = shop_profit(pairs, campaigns=[AdCampaign("c", ZERO)], product_ad_spend={})
-    return SimpleNamespace(
+    view = SimpleNamespace(
         profit=sp,
         pairs=pairs,
         metrics=SimpleNamespace(gmv=Decimal(shop_gmv), orders=1),
@@ -79,6 +79,9 @@ def _view(known_gmv, shop_gmv, in_transit=False):
         coverage=None,
         gmv_from_totals=False,
     )
+    # a PeriodView's ``metrics`` (the exports' shim) IS its ``window_totals``: one object
+    view.window_totals = view.metrics
+    return view
 
 
 def test_one_figure_across_readers_below_70():

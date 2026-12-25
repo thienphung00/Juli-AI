@@ -76,5 +76,14 @@ def test_no_registry_row_when_the_file_is_not_allowlisted(tmp_path, capsys):
 
 
 def test_the_real_guard_parses():
+    """The parser reads the real guard and agrees with the guard's own rows: w4-r3 emptied the
+    allowlist (ALLOWED_RATIOS == ()), so the parse is {} and no brief gets a REGISTRY row."""
+    from tests.unit.test_registry_single_source import ALLOWED_RATIOS
+
+    assert br.REGISTRY_GUARD.is_file()
     counts = br.allowlisted_ratios(br.REGISTRY_GUARD)
-    assert counts and all(isinstance(n, int) and n > 0 for n in counts.values())
+    expected: dict[str, int] = {}
+    for row in ALLOWED_RATIOS:
+        expected[row.file] = expected.get(row.file, 0) + row.count
+    assert counts == expected
+    assert all(isinstance(n, int) and n > 0 for n in counts.values())

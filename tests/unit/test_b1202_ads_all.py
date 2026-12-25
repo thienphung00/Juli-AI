@@ -167,7 +167,7 @@ def test_the_rows_version_is_bumped_so_stored_profit_rebuilds():
 def _book(profit=61_000.0, skus=None):
     fig = tq.Figures(
         gmv=400_000.0, orders=6, profit=profit, ads_cost=29_000.0, aff_cost=0.0,
-        offer_cost=10_000.0, net_revenue_known=300_000.0, cost_total=249_000.0,
+        offer_cost=10_000.0, net_revenue_known=300_000.0, cost_total=239_000.0,
     )  # fmt: skip
     data = tq.TongQuanData(
         shop_name="s", start=date(2026, 11, 4), end=date(2026, 11, 10),
@@ -183,11 +183,12 @@ def test_the_overview_reconciles_revenue_offers_and_total_cost_to_the_profit():
     r = tq.OV["reconcile"]
     assert r == tq.OV["cost_total"] + 1
     assert ws.cell(r, 1).value == tq.RECONCILE_LABEL
-    # 300,000 + 10,000 - 249,000 = 61,000 = the profit; Tổng chi phí and ROI unchanged
+    # ETL-G1 gap 1: Tổng chi phí holds no Ưu đãi (already out of doanh thu thực), so
+    # 300,000 - 239,000 = 61,000 = the profit; Ưu đãi is not added back
     assert ws.cell(r, 2).value == ws.cell(tq.OV["profit"], 2).value == 61_000
     assert ws.cell(r, 4).value == 61_000
-    assert ws.cell(tq.OV["cost_total"], 2).value == 249_000
-    assert abs(ws.cell(tq.OV["roi"], 2).value - 61_000 / 249_000) < 1e-9
+    assert ws.cell(tq.OV["cost_total"], 2).value == 239_000
+    assert abs(ws.cell(tq.OV["roi"], 2).value - 61_000 / 239_000) < 1e-9
 
 
 def test_theo_sku_total_profit_is_the_shop_profit_through_one_rest_row():

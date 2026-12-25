@@ -144,7 +144,7 @@ async def test_min_spend_voucher_matches_the_voucher_what_if_exactly(env):
     c = card["certain"]
     assert c["extra_cost"] == pytest.approx(float(direct.extra_cost))
     # F1: the shown "q / t đơn" is the lines' share of hiện tại's đơn (the picker's figure)
-    now = int(env.metrics.split("1001").orders)
+    now = int(env.view.window_totals.split("1001").orders)
     assert c["total_orders"] == now
     assert c["qualifying_orders"] == round(direct.qualifying_orders / direct.total_orders * now)
     assert c["break_even_extra_orders"] == direct.break_even_extra_orders

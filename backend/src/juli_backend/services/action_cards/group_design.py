@@ -35,6 +35,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from juli_backend.services.metrics.compute import required_ratio
+
 #: z of a two-sided 90 % interval.
 Z90 = 1.6448536269514722
 #: D41 / D45.4: Client shop A's week-to-week drift of a product's log CTR with nothing changed.
@@ -92,7 +94,9 @@ def _per_unit_variance(metric: str, totals: Mapping[str, float]) -> tuple[str, f
     if metric == "ctor":
         if impressions <= 0 or clicks <= 0 or orders <= 0 or orders >= clicks:
             return None
-        c = orders / clicks
+        c = float(
+            required_ratio("ctor", "returned above unless clicks > 0", orders=orders, clicks=clicks)
+        )
         return UNIT_IMPRESSIONS, (1 - c) / c / (clicks / impressions)
     if metric == "aov":
         return UNIT_ORDERS, ORDER_VALUE_CV**2

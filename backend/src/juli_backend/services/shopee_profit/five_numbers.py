@@ -25,6 +25,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.money import ONE, ZERO, pct_points, safe_div
 from juli_backend.services.shopee_profit.order_profit import (
     OrderLine,
@@ -208,7 +209,7 @@ def five_numbers(
     d0, d1 = before.discount, after.discount
     extra_revenue = after.gmv - before.gmv
     extra_spend = after.chi - before.chi
-    a0, a1 = safe_div(before.gmv, before.orders), safe_div(after.gmv, after.orders)
+    a0, a1 = rr.aov(before.gmv, before.orders), rr.aov(after.gmv, after.orders)
     ratio: Decimal | None = None
     status = "undefined"
     if extra_spend > 0:
