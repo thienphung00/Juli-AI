@@ -21,6 +21,7 @@ Every value is synthetic.
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -426,10 +427,13 @@ async def test_the_chain_records_a_shopee_title_edit_juli_did_not_make_once(sess
     assert [(c.kind, c.fields) for c in seen] == [(KIND_CONTENT, ["title"])]
 
 
-async def _juli_title_job(session, seeded, title: str, saved_at: datetime) -> None:
+async def _juli_title_job(
+    session, seeded, title: str, saved_at: datetime, *, before: str | None = None
+):
     """Juli's Shopee title write, made by the real producers: an approved ``title`` card (the
     planned-changes import), its fill job queued by ``fill_queue.enqueue_for_approval``, and the
-    Connector's reports up to ``saved`` (the person pressed Shopee's save)."""
+    Connector's reports up to ``saved`` (the person pressed Shopee's save). Returns the card id
+    and the job."""
     from juli_backend.models.shop_proposals import ShopProposal
     from juli_backend.services.shopee_recommendations import fill_queue
     from tests.unit.test_connector_fill import _approved, _import
@@ -439,16 +443,17 @@ async def _juli_title_job(session, seeded, title: str, saved_at: datetime) -> No
     (job,) = await fill_queue.enqueue_for_approval(
         session, shop_id=seeded.shop_id, proposal_id=card, version=1, now=saved_at
     )
-    for status in ("opened", "filled", "saved"):
+    seen = {"title": before} if before is not None else None
+    await fill_queue.report(
+        session, seeded.shop_id, job.id, status="opened", before_values=seen, now=saved_at
+    )
+    for status in ("filled", "saved"):
         await fill_queue.report(session, seeded.shop_id, job.id, status=status, now=saved_at)
     assert (job.kind, job.status, job.target) == ("title", "saved", {"item_id": "1001"})
+    return card, job
 
 
-async def test_a_title_juli_filled_on_shopee_is_never_an_external_change(session, monkeypatch):
-    """Verifier F1: the Juli write comes from the real Shopee card execution record (the saved
-    fill job), not a hand-made ``run_write_values`` row. A later seller edit with no matching
-    card is still external."""
-    from juli_backend.jobs import shop_chain
+async def _fill_shop(session, monkeypatch):
     from tests.support.consent import grant_service_consent
     from tests.support.shopee_reco import seed_reco_shop
 
@@ -456,6 +461,16 @@ async def test_a_title_juli_filled_on_shopee_is_never_an_external_change(session
     seeded = await seed_reco_shop(session)
     await grant_service_consent(session, seeded.shop_id)
     await session.commit()
+    return seeded
+
+
+async def test_a_title_juli_filled_on_shopee_is_never_an_external_change(session, monkeypatch):
+    """Verifier F1: the Juli write comes from the real Shopee card execution record (the saved
+    fill job), not a hand-made ``run_write_values`` row. A later seller edit with no matching
+    card is still external."""
+    from juli_backend.jobs import shop_chain
+
+    seeded = await _fill_shop(session, monkeypatch)
     shop = seeded.shop
     await shop_chain.apply_facts(session, shop.id, await _chain_read(session, shop, T1, "Tên A"))
     # the seeded shop already held a title for 1001: T1's rename of it is not this test's subject
@@ -479,6 +494,74 @@ async def test_a_title_juli_filled_on_shopee_is_never_an_external_change(session
     assert [(c.attribution, c.details["title"]["after"]) for c in seller] == [
         (ATTRIBUTION_SELLER_CHANGE, "Seller tự sửa")
     ]
+
+
+async def test_a_title_juli_reverted_on_shopee_is_a_juli_write_not_external(session, monkeypatch):
+    """Verifier R2-1: Juli fills title B (saved), then the person presses Hoàn tác and the
+    Connector types back A (``revert_fill``'s real job, saved). The list read that shows A is
+    Juli's write, never a seller revert."""
+    from juli_backend.jobs import shop_chain
+    from juli_backend.models.shop_proposals import ShopProposal
+    from juli_backend.models.shopee_fill import ShopeeFillJob
+    from juli_backend.services.shopee_recommendations import fill_queue, revert_fill
+
+    seeded = await _fill_shop(session, monkeypatch)
+    shop = seeded.shop
+    await shop_chain.apply_facts(session, shop.id, await _chain_read(session, shop, T1, "Tên A"))
+    seen_before = {c.id for c in await _changes(session, shop)}
+    juli_title = "Găng tay tự hủy loại mới"
+    card, _ = await _juli_title_job(
+        session, seeded, juli_title, datetime(2026, 10, 31, 1, 0, tzinfo=UTC), before="Tên A"
+    )
+    await shop_chain.apply_facts(session, shop.id, await _chain_read(session, shop, T2, juli_title))
+    assert (await session.get(ShopProposal, card)).status == "executed"
+    reverted_at = datetime(2026, 11, 1, 1, 0, tzinfo=UTC)
+    out = await revert_fill.revert_fill(session, seeded.shop_id, card, now=reverted_at)
+    (served,) = out["jobs"]
+    undo = await session.get(ShopeeFillJob, uuid.UUID(served["id"]))
+    assert (undo.kind, undo.target_key) == ("title", "revert:title:1001")
+    assert undo.payload["fields"][0]["value"] == "Tên A"
+    for status in ("opened", "filled", "saved"):
+        await fill_queue.report(session, seeded.shop_id, undo.id, status=status, now=reverted_at)
+    await shop_chain.apply_facts(session, shop.id, await _chain_read(session, shop, T3, "Tên A"))
+    changes = [c for c in await _changes(session, shop) if c.id not in seen_before]
+    assert [(c.juli_write, c.attribution, c.details["title"]["after"]) for c in changes] == [
+        (True, ATTRIBUTION_JULI, juli_title),
+        (True, ATTRIBUTION_JULI, "Tên A"),
+    ]
+    window = (datetime(2026, 10, 31), datetime(2026, 11, 2))
+    assert await external_changes_overlapping(session, shop.id, "1001", *window) == []
+
+
+async def test_a_captured_report_after_the_read_still_dates_the_juli_title_before_it(
+    session, monkeypatch
+):
+    """Verifier R2-3: ``fill_queue.report`` re-stamps ``updated_at``; a ``captured`` report a
+    minute after the list read (the save was before it) must not turn the title external."""
+    from juli_backend.jobs import shop_chain
+    from juli_backend.services.shopee_recommendations import fill_queue
+
+    seeded = await _fill_shop(session, monkeypatch)
+    shop = seeded.shop
+    await shop_chain.apply_facts(session, shop.id, await _chain_read(session, shop, T1, "Tên A"))
+    seen_before = {c.id for c in await _changes(session, shop)}
+    juli_title = "Găng tay tự hủy loại mới"
+    read_at = datetime(2026, 10, 31, 2, 30, tzinfo=UTC)  # T2
+    _, job = await _juli_title_job(session, seeded, juli_title, read_at - timedelta(minutes=1))
+    await fill_queue.report(
+        session, seeded.shop_id, job.id, status="captured", now=read_at + timedelta(minutes=1)
+    )
+    assert job.status == "captured" and job.updated_at > read_at.replace(tzinfo=None)
+    await shop_chain.apply_facts(session, shop.id, await _chain_read(session, shop, T2, juli_title))
+    changes = [c for c in await _changes(session, shop) if c.id not in seen_before]
+    assert [(c.juli_write, c.attribution) for c in changes] == [(True, ATTRIBUTION_JULI)]
+
+
+def test_the_revert_prefix_matches_the_fill_queue():
+    from juli_backend.services.product_history import store
+    from juli_backend.services.shopee_recommendations import fill_queue
+
+    assert store.FILL_REVERT_PREFIX == fill_queue.REVERT_PREFIX
 
 
 # -- TikTok attribute values + stock -------------------------------------------------------

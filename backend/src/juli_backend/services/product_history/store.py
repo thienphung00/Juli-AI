@@ -251,26 +251,41 @@ async def juli_writes(
 
 #: a Shopee fill job whose save the person pressed on Shopee (the Connector saw the answer)
 _FILL_SAVED = (STATUS_SAVED, STATUS_CAPTURED)
+#: the undo of an executed card (``revert_fill._revert_spec``); equal to
+#: ``shopee_recommendations.fill_queue.REVERT_PREFIX`` (a higher layer: pinned by a test)
+FILL_REVERT_PREFIX = "revert:"
 
 
 async def shopee_fill_title_writes(
     session: AsyncSession, *, shop_id: uuid.UUID, product_id: str, until: datetime
 ) -> list[WriteRecord]:
-    """D665 (t2, verifier F1): Juli's Shopee title writes. Shopee writes no ``run_write_values``;
-    an approved ``title`` card is typed in by the Connector from its ``shopee_fill_jobs`` row
-    (``fill_queue.build_jobs``: ``target_key`` ``title:<item id>``, the title in
-    ``payload.fields[key=title].value``, the value before in ``payload.before_values.title``)
-    and saved by the person. One write per saved / captured job, dated when it was saved
-    (``updated_at``), recorded by ``until``."""
+    """D665 (t2, verifier F1 / R2-1 / R2-3): Juli's Shopee title writes. Shopee writes no
+    ``run_write_values``; the Connector types a title from a ``shopee_fill_jobs`` row and the
+    person saves it:
+
+    - an approved ``title`` card (``fill_queue.build_jobs``: ``target_key`` ``title:<item id>``);
+    - its Hoàn tác (``revert_fill._revert_spec``: ``target_key`` ``revert:title:<item id>``,
+      the restored title as the value).
+
+    Both carry the typed title in ``payload.fields[key=title].value`` (the value before in
+    ``payload.before_values.title``). One write per saved / captured job.
+
+    Its time: ``fill_queue.report`` re-stamps ``updated_at`` on every report, so a ``captured``
+    (or repeated ``saved``) report seconds after the save can land after the read that already
+    shows the title. A job is therefore taken when ``updated_at`` is at most
+    ``JULI_WRITE_LOOKAHEAD`` past ``until``, dated ``min(updated_at, until)``: the save itself
+    happened before the read showed its title."""
+    keys = (f"title:{product_id}", f"{FILL_REVERT_PREFIX}title:{product_id}")
+    cap = until.replace(tzinfo=None)  # ``updated_at`` is naive UTC
     rows = (
         await session.execute(
             select(ShopeeFillJob)
             .where(
                 ShopeeFillJob.shop_id == shop_id,
                 ShopeeFillJob.kind == "title",
-                ShopeeFillJob.target_key == f"title:{product_id}",
+                ShopeeFillJob.target_key.in_(keys),
                 ShopeeFillJob.status.in_(_FILL_SAVED),
-                ShopeeFillJob.updated_at <= until,
+                ShopeeFillJob.updated_at <= cap + JULI_WRITE_LOOKAHEAD,
             )
             .order_by(ShopeeFillJob.updated_at, ShopeeFillJob.id)
         )
@@ -291,7 +306,7 @@ async def shopee_fill_title_writes(
         out.append(
             WriteRecord(
                 field="title",
-                recorded_at=job.updated_at,
+                recorded_at=min(job.updated_at.replace(tzinfo=None), cap),
                 before_value=(payload.get("before_values") or {}).get("title"),
                 after_value=value,
             )
@@ -725,4 +740,5 @@ __all__ = [
     "record_read",
     "record_title_change",
     "shopee_fill_title_writes",
+    "FILL_REVERT_PREFIX",
 ]

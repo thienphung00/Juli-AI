@@ -25,8 +25,10 @@ annotation of a measurement window. Since P60-1b (ADR-107 "Amendment
 
 Juli's writes are its `run_write_values` (TikTok) plus, for `title`, the Shopee title fill jobs the
 person saved (`store.shopee_fill_title_writes`: `shopee_fill_jobs` kind `title`, status `saved` /
-`captured`, `target_key` `title:<item id>`, the typed title in `payload.fields`, dated by
-`updated_at`; D665 t2, verifier F1). Shopee writes no `run_write_values`; this is the record its
+`captured`, `target_key` `title:<item id>` or its Hoàn tác `revert:title:<item id>`, the typed
+title in `payload.fields`; D665 t2, verifier F1 / R2-1). `fill_queue.report` re-stamps
+`updated_at` on every report, so a job counts when `updated_at` is at most `JULI_WRITE_LOOKAHEAD`
+past the read, dated `min(updated_at, read)` (R2-3). Shopee writes no `run_write_values`; this is the record its
 fill flow leaves.
 
 Per field: the value now on TikTok hashes to the `after_hash` of a Juli write
