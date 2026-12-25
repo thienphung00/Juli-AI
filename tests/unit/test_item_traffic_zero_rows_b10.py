@@ -58,7 +58,7 @@ def test_a_count_the_answer_did_not_carry_stays_unknown() -> None:
 def test_the_sentinel_is_never_stored_as_a_number(sentinel: int) -> None:
     spec = mapping.dataset_spec("shopee", "item_traffic_sources")
     assert spec is not None
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as excinfo:
         spec.row_model.model_validate(
             {
                 "date": DAY.isoformat(),
@@ -68,3 +68,4 @@ def test_the_sentinel_is_never_stored_as_a_number(sentinel: int) -> None:
                 "product_clicks": sentinel,
             }
         )
+    assert "product_clicks" in str(excinfo.value)

@@ -234,7 +234,12 @@ describe("B10 (D650): traffic for every active product each day", () => {
   });
 
   it("50 active products fit the fresh cap: page load + 50 requests", () => {
-    const ids = trafficItemIds(Array.from({ length: 50 }, (_, i) => String(i + 1)), []);
+    const active = Array.from({ length: 50 }, (_, i) => String(i + 1));
+    const ids = trafficItemIds(active, ["7", "3"]);
+    expect(ids).toHaveLength(50);
+    expect(new Set(ids)).toEqual(new Set(active));
+    expect(ids.slice(0, 2)).toEqual(["7", "3"]);
+    // one traffic request per item per day, plus the page load
     expect(READER_PAGE_LOAD_COST_CATCHUP_TAB + ids.length).toBeLessThanOrEqual(FRESH_LANE_CAPS.item_traffic as number);
   });
 });
