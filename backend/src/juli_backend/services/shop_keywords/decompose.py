@@ -46,6 +46,9 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
+from juli_backend.core import net_size
+from juli_backend.core.net_size import fold
+
 MIN_TITLES = 2
 MAX_KEYWORD_LENGTH = 200
 MAX_FUNCTION_OBJECT = 1
@@ -127,49 +130,14 @@ CONNECTORS = frozenset(
     {"và", "cho", "của", "với", "dùng", "loại", "có", "các", "những", "để", "từ", "tại", "x"}
 )
 
-#: Metric units are written against the number ("500ml"), count units after a space.
-_METRIC_UNITS = {
-    "ml": "ml",
-    "l": "l",
-    "lit": "l",
-    "g": "g",
-    "gr": "g",
-    "gram": "g",
-    "kg": "kg",
-    "mg": "mg",
-    "cm": "cm",
-    "mm": "mm",
-    "m": "m",
-    "oz": "oz",
-}
-_COUNT_UNITS = {
-    "vien": "viên",
-    "goi": "gói",
-    "hop": "hộp",
-    "chai": "chai",
-    "tui": "túi",
-    "mieng": "miếng",
-    "cai": "cái",
-    "ong": "ống",
-    "tuyp": "tuýp",
-    "cuon": "cuộn",
-    "doi": "đôi",
-    "set": "set",
-    "chiec": "chiếc",
-}
-_NUMBER = re.compile(r"^\d+(?:[.,]\d+)?$")
-_NUMBER_UNIT = re.compile(r"^(\d+(?:[.,]\d+)?)([a-z]+)$")
+#: The size reader is the kernel's (D600, ``core.net_size``): one parser for decompose and Market
+#: Search grouping. A bare number with no unit is still recognised here (``_NUMBER``).
+_NUMBER = net_size.NUMBER
 _MULTIPLIER = re.compile(r"^x\d+$")
 _AFTER_COUNT = frozenset({"lan", "cai", "chiec", "mieng"})
 _YEAR = re.compile(r"^20\d\d$")
 #: A word, or a number that keeps its decimal part and a unit written against it ("1,5l").
-_WORD = re.compile(r"\d+(?:[.,]\d+)*[^\W\d_]*|[^\W_]+", re.UNICODE)
-
-
-def fold(text: str) -> str:
-    """Matching key: lower case, diacritics stripped, ``đ`` → ``d``."""
-    decomposed = unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
-    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+_WORD = net_size.WORD
 
 
 @dataclass(frozen=True)
@@ -249,22 +217,12 @@ def _match(tokens: Sequence[_Token], at: int, lexicon: list[tuple[_Token, ...]])
 
 
 def _size_at(tokens: Sequence[_Token], at: int) -> tuple[int, str] | None:
-    """A size token ("500ml", or "500" "ml") at ``at``: (length, display)."""
-    key = tokens[at].key
-    joined = _NUMBER_UNIT.match(key)
-    if joined and (joined.group(2) in _METRIC_UNITS or joined.group(2) in _COUNT_UNITS):
-        return 1, _size_display(joined.group(1), joined.group(2))
-    if _NUMBER.match(key) and at + 1 < len(tokens):
-        unit = tokens[at + 1].key
-        if unit in _METRIC_UNITS or unit in _COUNT_UNITS:
-            return 2, _size_display(key, unit)
-    return None
-
-
-def _size_display(number: str, unit: str) -> str:
-    if unit in _METRIC_UNITS:
-        return f"{number}{_METRIC_UNITS[unit]}"
-    return f"{number} {_COUNT_UNITS[unit]}"
+    """A size token ("500ml", or "500" "ml") at ``at``: (length, display). The kernel reads it."""
+    found = net_size.size_at([t.key for t in tokens[at : at + 2]], 0)
+    if found is None:
+        return None
+    length, number, unit = found
+    return length, net_size.size_display(number, unit)
 
 
 @dataclass
@@ -333,10 +291,7 @@ def _segments(tokens: list[_Token | None]) -> list[list[_Token]]:
 
 
 def _is_size(token: _Token) -> bool:
-    joined = _NUMBER_UNIT.match(token.key.replace(" ", ""))
-    if joined is None:
-        return False
-    return joined.group(2) in _METRIC_UNITS or joined.group(2) in _COUNT_UNITS
+    return net_size.is_size_key(token.key)
 
 
 def _facets(segment: list[_Token], index: int, brand: tuple[_Token, ...] | None) -> list[_Facet]:
