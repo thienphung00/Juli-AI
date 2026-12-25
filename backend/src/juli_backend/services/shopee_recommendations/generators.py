@@ -46,7 +46,7 @@ def _gap(crit: dict[str, Any] | None) -> float | None:
 def _shop_aov(env: RecoEnv) -> Decimal | None:
     """The one AOV (D85.2): shop GMV ÷ shop đơn, the number every screen shows; ``None`` when
     the shop has no AOV (unknown, never a 0 that reads as a figure)."""
-    return env.metrics.aov
+    return env.view.window_totals.aov
 
 
 def _mk(
@@ -325,7 +325,7 @@ def gen_gift(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Candi
         if other == item:
             continue
         for sku in env.skus_of(other):
-            c = env.costs.get(sku)
+            c = env.proposed_item_cost(sku)
             if c and c.cogs is not None and (cheapest is None or c.cogs < cheapest[0]):
                 cheapest = (c.cogs, other)
     if cheapest is None:

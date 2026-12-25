@@ -289,7 +289,7 @@ async def test_voucher_qualifying_orders_are_of_the_pickers_orders(session, shop
         session, seeded.shop_id, [VOUCHER_NO_DATES], as_of=AS_OF, now=NOW
     )
     d = out["versions"][0]["details"]
-    assert d["total_orders"] == env.metrics.split(ITEM).orders
+    assert d["total_orders"] == env.view.window_totals.split(ITEM).orders
     assert 0 <= d["qualifying_orders"] <= d["total_orders"]
 
 
@@ -297,7 +297,7 @@ async def test_the_voucher_aovs_are_the_shops_and_the_products_whatever_the_scop
     """Owner #87 (E132): shop voucher = shop AOV, product voucher = product AOV, F1's 30 days."""
     seeded, env = shop
     whole = VoucherSpec(kind="voucher", discount_type="amount", value=10_000, min_spend=100_000)
-    item = env.metrics.split(ITEM)
+    item = env.view.window_totals.split(ITEM)
     shop_aov = pytest.approx(float(env.shop_gmv_30d / env.shop_orders_30d))
     product_aov = pytest.approx(float(item.gmv / item.orders))
     for specs, want in (

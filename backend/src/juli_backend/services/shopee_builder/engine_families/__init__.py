@@ -208,7 +208,7 @@ def option_for(
             and facts.profit_per_order_after is not None
         ):
             # the evaluator's per-order change on the funnel's own profit per order: the engine
-            # applies ``profit_per_order_after`` against the base's (ShopMetrics) profit per order
+            # applies ``profit_per_order_after`` against the base's (WindowTotals) profit per order
             facts = replace(
                 facts,
                 profit_per_order=ex.profit_per_order,

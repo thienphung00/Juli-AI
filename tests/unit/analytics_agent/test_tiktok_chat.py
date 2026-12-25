@@ -619,8 +619,12 @@ async def _shopee_digest() -> str:
 # Re-pinned on batch-10 (owner D435, chat thread memory): each answered why / lookup intent adds one
 # private `kept` carry event (its product and period); nothing else moved. Re-pinned after the
 # b10-a2-metrics merge: the parser prompt's registry lists its 17 Flash Sale product / voucher /
-# D10 ratio ids; no event, stop, cost or Jev call moved.
-SHOPEE_GOLDEN = "3ff39e5768d70c2a5f1c07f84af3f0d793dfab756b64a2c3de7e5afe3ca99733"
+# D10 ratio ids; no event, stop, cost or Jev call moved. Re-pinned on ETL-G1 gap 21: the parser
+# prompt's registry lists the 3 channel_profit_before_discount_* ids; nothing else moved. Re-pinned
+# after the rebase on t2 (batch-1222-w4-r3): the prompt's two t2 (Q233) labels (clicks "Lượt nhấp",
+# flash_sale_product_units "Số lượng bán ...") and the 3 ids above; no event, stop, cost or Jev
+# call moved.
+SHOPEE_GOLDEN = "0935ea95539cd74ff73028804ef0130055e71aca82dc88fb2491c294914b450e"
 
 
 async def test_shopee_chat_is_byte_identical_events_and_prompts(

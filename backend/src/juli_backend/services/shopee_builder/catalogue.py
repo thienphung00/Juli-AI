@@ -122,7 +122,7 @@ def picker(
     current: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The picker payload for a 90-day ``view`` ending on ``anchor``. Both GMV columns are the
-    ShopMetrics splits (order lines scaled to the shop totals of their own window, D85.2); pass
+    WindowTotals splits (order lines scaled to the shop totals of their own window, D85.2); pass
     the 30-day ``view30`` so the 30-day column is scaled to the 30-day totals, not the 90-day."""
     if sort not in SORTS:
         raise ValueError(f"sort must be one of {list(SORTS)}")
@@ -139,8 +139,8 @@ def picker(
         if ln.order_date >= recent_from:
             orders30[ln.product_id].add(ln.order_id)
             gmv30[ln.product_id] += ln.order_value
-    m90 = view.metrics
-    m30 = view30.metrics if view30 is not None else None
+    m90 = view.window_totals
+    m30 = view30.window_totals if view30 is not None else None
     seen_skus = observed_skus(view.lines)
     item_lines: dict[str, list[OrderLine]] = defaultdict(list)
     for ln, _ in view.pairs:

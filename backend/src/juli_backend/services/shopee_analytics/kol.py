@@ -533,7 +533,7 @@ def compute(view: PeriodView, ctx: ShopContext, data: KolData) -> KolModel:
             r.roi_shopee = partner.roi
             r.kol_clicks = partner.clicks
             r.kol_buyers = partner.buyers
-            r.kol_conversion = (partner.orders / partner.clicks) if partner.clicks else None
+            r.kol_conversion = rr.ctor(partner.orders, partner.clicks) if partner.clicks else None
     choice = view.data.affiliate.choice
     return KolModel(
         window=view.window.json(),
