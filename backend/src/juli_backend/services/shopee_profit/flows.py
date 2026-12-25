@@ -34,7 +34,7 @@ from enum import StrEnum
 from fractions import Fraction
 
 from juli_backend.services.shopee_profit import registry_ratios as rr
-from juli_backend.services.shopee_profit.money import ZERO, safe_div
+from juli_backend.services.shopee_profit.money import ZERO
 
 
 class FlowError(ValueError):
@@ -125,13 +125,13 @@ class FlowMetrics:
     def ctr(self) -> Decimal | None:
         if self.views is None or self.clicks is None:
             return None
-        return safe_div(Decimal(self.clicks), Decimal(self.views))
+        return rr.ctr(self.clicks, self.views)
 
     @property
     def ctor(self) -> Decimal | None:
         if self.clicks is None:
             return None
-        return safe_div(Decimal(self.orders), Decimal(self.clicks))
+        return rr.ctor(self.orders, self.clicks)
 
     @property
     def aov(self) -> Decimal | None:

@@ -84,7 +84,7 @@ from juli_backend.services.shopee_profit.vat import vat_label
 from juli_backend.services.shopee_profit.vouchers import VoucherJoin
 
 if TYPE_CHECKING:
-    from juli_backend.services.shopee_analytics.metrics import ShopMetrics
+    from juli_backend.services.shopee_analytics.metrics import WindowTotals
 
 SHOP_KEY = "__shop__"
 #: S6 (owner #72): a screen's window that shows the stored days it has, missing days and all
@@ -120,6 +120,11 @@ class PeriodData:
     rows_policy: str = "raw"
     #: the window's data days (``stored.data_days_in``); None = not loaded
     data_days: frozenset[Any] | None = None
+
+
+#: the screens' windows (``service.load_view``): a lines-only window the one-GMV rule calls
+#: unknown shows GMV / đơn as missing (D610). The rebuild ("raw") writes the gold days as before.
+SCREEN_POLICIES = frozenset({"require", "soft"})
 
 
 SOURCE_DAILY = "daily"  # every figure is the Connector's own days
@@ -498,13 +503,28 @@ class PeriodView:
     _metrics: Any = field(default=None, repr=False, compare=False)
 
     @property
-    def metrics(self) -> ShopMetrics:
-        """The window's core numbers (D85.2), computed once per view: every screen reads this."""
+    def window_totals(self) -> WindowTotals:
+        """The window's totals from its gold days (D85.2), computed once per view: every screen
+        reads them, and reads AOV / CTR / CTOR over them from the metrics registry."""
         if self._metrics is None:
             from juli_backend.services.shopee_analytics.metrics import metrics_of
 
             self._metrics = metrics_of(self)
-        return cast("ShopMetrics", self._metrics)
+        return cast("WindowTotals", self._metrics)
+
+    @property
+    def window_gmv_unknown(self) -> bool:
+        """D610 (amends D606), GAP-live-sparse-shop-missing-as-zero: the window has no Seller
+        Centre day at all, so its GMV could only come from the order lines, and the one-GMV rule
+        (M185, ``metrics.gmv_window``) says the lines do not speak for every day of it (a sparse
+        shop). Its GMV / đơn / AOV and a "runs no ads" 0 are then unknown too. A window with at
+        least one Seller Centre day keeps D469 D6 (the days with data, "n/m ngày có dữ liệu")."""
+        return not self.gmv_from_totals and not self.data.totals.by_day and self.shop_gmv is None
+
+    @property
+    def metrics(self) -> WindowTotals:
+        """Shim (R3, D456): the old name of :attr:`window_totals`, for the exports until w4-r4."""
+        return self.window_totals
 
     @property
     def window(self) -> Window:
@@ -644,7 +664,6 @@ def compute_view(ctx: ShopContext, data: PeriodData) -> PeriodView:
             profit=None,
             covered_margin_profit=None,
             contribution=None,
-            profit_on_covered=None,
             products={
                 i: replace(pp, profit=None, contribution=None) if i in unsettled else pp
                 for i, pp in profit.products.items()

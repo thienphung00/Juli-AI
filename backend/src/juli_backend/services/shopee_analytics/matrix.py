@@ -184,7 +184,7 @@ def product_row(view: PeriodView, product_id: str, platform: str = "shopee") -> 
     total = view.matrix.totals.get(product_id)
     flows = view.flows.products.get(product_id) if view.flows else None
     pf = view.data.product_flows
-    split = view.metrics.split(product_id)  # order lines scaled to the shop totals (D85.2)
+    split = view.window_totals.split(product_id)  # order lines scaled to the shop totals (D85.2)
     gmv = split.gmv if split else (total.gmv if total else None)
     return {
         "product_id": product_id,
@@ -239,6 +239,22 @@ def _sort_key(sort: str, row: dict[str, Any]) -> float:
     return -(row["gmv"] or 0)
 
 
+#: ETL-G1 gap 5: the shop GMV in no shown product (excluded listings, cancelled orders, rounding)
+UNASSIGNED_KEY = "unassigned"
+UNASSIGNED_NAME = "Chưa gán sản phẩm"
+
+
+def unassigned_row(shop_gmv: Decimal | None, products_gmv: Decimal) -> dict[str, Any] | None:
+    """The "Chưa gán sản phẩm" row: shop GMV − Σ the shown products' GMV, so products + this row
+    = the shop. ``None`` when it is 0 or the shop GMV is unknown (never a made-up remainder)."""
+    if shop_gmv is None:
+        return None
+    rest = shop_gmv - products_gmv
+    if rest == 0:
+        return None
+    return {"key": UNASSIGNED_KEY, "name": UNASSIGNED_NAME, "gmv": num(rest)}
+
+
 def build_matrix(
     view: PeriodView,
     *,
@@ -275,9 +291,11 @@ def build_matrix(
         "platform": "shopee",
         "order_basis": {"key": "confirmed", "label": "Đơn đã xác nhận"},
         "window": view.window.json(),
-        "coverage": view.metrics.coverage(),
+        "coverage": view.window_totals.coverage(),
         "sort": sort,
         "products": rows,
+        # ETL-G1 gap 5: a row of its own, never inside ``products`` (sort, limit, links)
+        "unassigned": unassigned_row(view.shop_gmv, sum_gmv),
         "product_count": total,
         "idle_products": idle,
         "ads_basis": ADS_BASIS,
@@ -287,10 +305,19 @@ def build_matrix(
         "sums": {
             "gmv_shopee_products": num(sum_gmv),
             "gmv_shop": num(view.shop_gmv),
-            "note": "Σ GMV sản phẩm = GMV shop: dòng đơn hàng nhân với (GMV shop ÷ GMV dòng đơn). "
-            "Sản phẩm đã loại khỏi danh sách vẫn nằm trong GMV shop.",
+            "note": "Σ GMV sản phẩm + Chưa gán sản phẩm = GMV shop: dòng đơn hàng nhân với "
+            "(GMV shop ÷ GMV dòng đơn). Sản phẩm đã loại khỏi danh sách nằm trong Chưa gán sản "
+            "phẩm.",
         },
     }
 
 
-__all__ = ["SORTS", "ads_overlay", "build_matrix", "product_row"]
+__all__ = [
+    "SORTS",
+    "UNASSIGNED_KEY",
+    "UNASSIGNED_NAME",
+    "ads_overlay",
+    "build_matrix",
+    "product_row",
+    "unassigned_row",
+]

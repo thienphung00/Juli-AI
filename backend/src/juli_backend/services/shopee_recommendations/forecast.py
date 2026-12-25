@@ -31,8 +31,10 @@ from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+from juli_backend.services.metrics.compute import required_ratio
 from juli_backend.services.shopee_builder.engine.wire import _margin_pct
 from juli_backend.services.shopee_builder.reasons import reason_of, text_for
+from juli_backend.services.shopee_profit import registry_ratios as rr
 
 #: stored block reasons that carry detail after the code ("code:item:today:after:min_pct")
 REFUSAL_CODES = frozenset({"discount_not_below_current"})
@@ -57,7 +59,7 @@ def _f(x: Decimal | float | None) -> float | None:
 
 
 def _aov(s: Scenario) -> Decimal | None:
-    return s.gmv / s.orders if s.orders > 0 else None
+    return rr.aov(s.gmv, s.orders) if s.orders > 0 else None
 
 
 def _margin(r: OptionResult, s: Scenario) -> float | None:
@@ -71,7 +73,12 @@ def _margin(r: OptionResult, s: Scenario) -> float | None:
     if s.profit is None or r.before.profit is None:
         return None
     ratio = mb.net_revenue / mb.gmv
-    m0 = mb.profit / mb.net_revenue
+    m0 = required_ratio(
+        "margin",
+        "_margin returns before a net revenue <= 0",
+        profit=mb.profit,
+        net_revenue_known=mb.net_revenue,
+    )
     return _margin_pct(m0 * (r.before.gmv * ratio) + (s.profit - r.before.profit), s.gmv * ratio)
 
 
@@ -128,7 +135,7 @@ def metrics_of_result(r: OptionResult) -> dict[str, dict[str, Any]]:
 
 
 def coverage(days_with_data: int, window_days: int) -> dict[str, Any] | None:
-    """``ShopMetrics.coverage``'s shape; ``None`` when the base does not say."""
+    """``WindowTotals.coverage``'s shape; ``None`` when the base does not say."""
     if days_with_data <= 0 or window_days <= 0:
         return None
     return {

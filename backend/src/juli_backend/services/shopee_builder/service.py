@@ -64,6 +64,7 @@ from juli_backend.services.shopee_builder.variations import (
     variation_rows,
     with_orders,
 )
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_recommendations import current, loader, manual
 from juli_backend.services.shopee_recommendations import targets as multi_targets
 from juli_backend.services.shopee_recommendations.env import RecoEnv
@@ -747,7 +748,8 @@ def voucher_aovs(env: RecoEnv, specs: Sequence[sp.VersionSpec]) -> dict[str, flo
     def aov(items: Sequence[str]) -> float | None:
         base = current.current_30d(env, items)
         gmv, orders = (None, None) if base is None else (base.total("gmv"), base.total("orders"))
-        return float(gmv / orders) if gmv is not None and orders else None
+        value = rr.aov(gmv, orders) if orders else None
+        return None if value is None else float(value)
 
     items = list(dict.fromkeys(i for spec in specs for i in integrate.scope_items(spec)))
     shop = aov(()) if current.current_30d(env) is not None else manual.today_of(env)["aov"]

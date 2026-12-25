@@ -13,6 +13,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from juli_backend.services.metrics.compute import required_ratio
 from juli_backend.services.shopee_analytics import forecast_base
 from juli_backend.services.shopee_analytics.compute import campaign_of
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
@@ -68,6 +69,10 @@ def _label(env: RecoEnv, cand: Candidate) -> str:
     return head
 
 
+#: the guard of the Δ AOV: it divides only when the shop's đơn before and after are both > 0
+GUARD_AOV = "the orders before and after are both > 0"
+
+
 def shop_deltas(env: RecoEnv, money: dict[str, Any], quantile: str = "p25") -> dict[str, float]:
     """Shop-level dKPI at a quantile (default P25; month): GMV, orders, AOV (VND), margin (points).
     ``money`` is a ``prediction.convert`` dict (a card's, or a plan's combined one)."""
@@ -77,7 +82,12 @@ def shop_deltas(env: RecoEnv, money: dict[str, Any], quantile: str = "p25") -> d
     d_orders = p25["dorders"] or 0.0
     d_aov = 0.0
     if orders > 0:
-        d_aov = (gmv + d_gmv) / (orders + d_orders) - gmv / orders if orders + d_orders > 0 else 0.0
+        d_aov = (
+            float(required_ratio("aov", GUARD_AOV, gmv=gmv + d_gmv, orders=orders + d_orders))
+            - float(required_ratio("aov", GUARD_AOV, gmv=gmv, orders=orders))
+            if orders + d_orders > 0
+            else 0.0
+        )
     d_bien = 0.0
     sp = env.view.profit
     m0 = sp.margin_rate

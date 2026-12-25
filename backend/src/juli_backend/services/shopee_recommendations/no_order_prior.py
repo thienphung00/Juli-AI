@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from statistics import median
 
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
 from juli_backend.services.shopee_recommendations import config
 from juli_backend.services.shopee_recommendations.env import RecoEnv
@@ -51,7 +52,7 @@ def order_prior(env: RecoEnv, item: str) -> OrderPrior | None:
     pairs = [(ln, pb) for ln, pb in env.sales_pairs if pb.excluded_reason is None]
     orders = len({ln.order_id for ln, _ in pairs})
     gmv = sum((ln.order_value for ln, _ in pairs), ZERO)
-    aov = safe_div(gmv, Decimal(orders)) if orders else None
+    aov = rr.aov(gmv, orders) if orders else None
     if not aov:
         return None
     revenue = sum((pb.revenue for _, pb in pairs if pb.contribution is not None), ZERO)

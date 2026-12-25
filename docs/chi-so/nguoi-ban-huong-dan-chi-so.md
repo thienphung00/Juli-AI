@@ -37,7 +37,7 @@ Có câu hỏi, bạn cứ nhắn đội ngũ Juli ({Kênh liên hệ}) hoặc e
 | **Lợi nhuận** | Tiền còn lại sau giá vốn, phí sàn, đóng gói, vận chuyển, quảng cáo, tiếp thị liên kết, theo thiết lập VAT của shop. |
 | **Chi phí marketing** | Quảng cáo + Tiếp thị liên kết + Ưu đãi của kỳ. |
 | **Ưu đãi** | Khuyến mãi, voucher của shop và combo đã áp dụng cho đơn; đã được trừ sẵn vào số tiền khách trả. |
-| **ROI** | Lợi nhuận chia cho Chi phí marketing; một số lần, không phải phần trăm. |
+| **ROI** | Lợi nhuận chia cho Tổng chi phí (không gồm Ưu đãi, vì Ưu đãi đã trừ trong doanh thu thực); một số lần, không phải phần trăm. |
 | **Biên lợi nhuận** | Phần lợi nhuận trong doanh thu thực của kỳ. |
 | **Biên ở giá bán** | Biên của một đơn vị ở giá bán hiện tại, chỉ cần giá bán và giá vốn. |
 | **Biên cuối** | Biên ở giá bán trừ phần voucher, hoa hồng và quảng cáo thật của 30 ngày gần nhất. |
@@ -140,7 +140,7 @@ tiêu.
 | **GMV** | Doanh số của shop theo Seller Centre |
 | **Lợi nhuận** | Tiền còn lại sau mọi chi phí, mục 6.2 |
 | **Chi phí marketing** | **Quảng cáo** + **Tiếp thị liên kết** + **Ưu đãi** (ba dòng nhỏ bên dưới) |
-| **ROI** | **Lợi nhuận** ÷ **Chi phí marketing**, đọc là một số như "2,3", không có dấu % |
+| **ROI** | **Lợi nhuận** ÷ **Tổng chi phí** (không gồm **Ưu đãi**), đọc là một số như "0,4", không có dấu % |
 
 **Thanh GMV theo luồng** chia GMV thành **Organic**, **Quảng cáo**, **Tiếp thị liên kết** (phần trăm và số tiền, kèm mũi tên).
 
@@ -303,7 +303,8 @@ Từng khoản trừ:
 - **Quảng cáo**: chi phí quảng cáo của mọi ngày trong kỳ, kể cả ngày không có đơn.
 - **Tiếp thị liên kết**: hoa hồng cho KOL.
 - **Ưu đãi** (khuyến mãi, voucher của shop, combo): đã được trừ sẵn vào số tiền khách trả (doanh thu thực), nên lợi nhuận không
-  trừ thêm lần nữa; ưu đãi vẫn là một phần của **Chi phí marketing** và của ROI.
+  trừ thêm lần nữa, và cũng không nằm trong **Tổng chi phí** (mẫu số của ROI); ưu đãi vẫn là một phần của
+  **Chi phí marketing**.
 - **Thuế VAT**: theo thiết lập của shop. Nếu giá bán đã gồm VAT (thiết lập "Giá bán đã gồm VAT") thì
   Doanh thu thực = tiền khách trả ÷ (1 + thuế suất), thuế suất là 0 %, 5 %, 8 % hoặc 10 %. Thuế suất đặt theo từng sản phẩm, hoặc một mức mặc định cho cả shop; đội ngũ Juli đặt cùng bạn.
   Sản phẩm chưa có thuế suất riêng thì dùng mức mặc định của shop; chưa có cả hai thì lợi nhuận của dòng đó chưa tính được, Juli không
@@ -330,12 +331,14 @@ trong ngày đó.
 | **Ưu đãi** | Khuyến mãi + voucher của shop + combo | 2.000.000 đ |
 | **Chi phí marketing** | Quảng cáo + Tiếp thị liên kết + Ưu đãi | 7.000.000 đ |
 | **Lợi nhuận** | mục 6.2 | 16.000.000 đ |
-| **ROI** | Lợi nhuận ÷ Chi phí marketing | 16.000.000 ÷ 7.000.000 ≈ 2,3 |
+| **Tổng chi phí** | Giá vốn + đóng gói + phí sàn + vận chuyển + Quảng cáo + Tiếp thị liên kết + marketing khác (không gồm Ưu đãi) | 40.000.000 đ |
+| **ROI** | Lợi nhuận ÷ Tổng chi phí | 16.000.000 ÷ 40.000.000 = 0,4 |
 
 ROI là số lần, không phải phần trăm. Không có chi phí (hoặc chưa biết) thì ROI hiện "—".
 
 Tệp Excel Tổng quan tính giống màn hình: dòng chi phí (nhãn "Chi phí marketing") cộng Quảng cáo + Tiếp thị liên kết + Ưu đãi,
-và **ROI** = Lợi nhuận ÷ khoản đó.
+còn **ROI** = Lợi nhuận ÷ **Tổng chi phí**; dòng đối chiếu là Doanh thu thực − Tổng chi phí = Lợi nhuận.
+Màn hình ghi Ưu đãi thành một dòng riêng, "Ưu đãi (đã trừ trong DT thực)".
 
 ### 6.4 Hai mức biên lợi nhuận
 

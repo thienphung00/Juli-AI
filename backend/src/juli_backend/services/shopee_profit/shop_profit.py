@@ -20,7 +20,9 @@
   shown as "tren X % doanh thu co gia von"; a product's report spend counts in proportion to its
   covered share (so a fully covered product counts whole, an uncovered one not at all).
   Shop ``profit`` in dong is ``None`` unless coverage is 100 %; the components
-  (``profit_on_covered``, ``covered_ad_charge``, ``covered_margin_profit``) stay available.
+  (``covered_ad_charge``, ``covered_margin_profit``) stay available. Below 100 % the one shop
+  figure is :func:`known_cost_profit` (whole known orders, ETL-G1 gap 2): the per-line
+  ``profit_on_covered`` field is gone.
   Nothing is extrapolated. With no covered revenue the margin is ``None``.
 - Break-even ROAS = buyer_paid / contribution before ads (covered lines); ``None`` when the
   contribution is <= 0. Product checks compare it with ROAS TRUC TIEP (direct GMV / cost);
@@ -202,9 +204,6 @@ class ShopProfit:
     ad_spend_consistent: bool  # False when products claim more than the campaigns cost
     other_marketing_costs: Decimal
     profit: Decimal | None  # dong, ONLY at 100 % cost coverage (contract 9); else None
-    profit_on_covered: (
-        Decimal | None
-    )  # component: contribution - total ads - other (partial if < 100 %)
     covered_ad_charge: Decimal  # ads charged to covered lines (see module doc)
     covered_margin_profit: Decimal | None  # margin numerator (contract 9); None if no coverage
     reconciliation: GmvReconciliation
@@ -486,7 +485,6 @@ def shop_profit(
         ad_spend_consistent=unattributed >= 0,
         other_marketing_costs=other_marketing_costs,
         profit=on_covered if complete else None,
-        profit_on_covered=on_covered,
         covered_ad_charge=covered_ads,
         covered_margin_profit=margin_num,
         reconciliation=reconcile_gmv(pairs, export_gmv),

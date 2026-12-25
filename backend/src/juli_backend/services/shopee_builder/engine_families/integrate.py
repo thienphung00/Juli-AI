@@ -30,7 +30,7 @@ from decimal import Decimal
 from typing import Any, Literal, cast
 
 from juli_backend.core.money import ZERO
-from juli_backend.services.metrics.compute import ratio_value
+from juli_backend.services.metrics.compute import ratio_value, required_ratio
 from juli_backend.services.shopee_analytics import forecast_base, funnel, loaders
 from juli_backend.services.shopee_analytics.compute import campaign_of
 from juli_backend.services.shopee_analytics.product_ads import (
@@ -249,13 +249,13 @@ def scope_today(env: RecoEnv, base: FunnelBase) -> dict[str, Any]:
         },
         "gmv_30d": None if gmv is None else float(gmv),
         "orders_30d": None if orders is None else float(orders),
-        "aov": float(gmv / orders) if gmv is not None and orders else None,
+        "aov": _float(ratios.aov(gmv, orders)) if orders else None,
         "margin_pct": None if margin is None else float(margin),
         "profit_30d": _float(base.total("profit")),
         "views_30d": _float(views),
         "clicks_30d": _float(clicks),
-        "ctr": float(clicks / views) if views and clicks is not None else None,
-        "ctor": float(orders / clicks) if clicks and orders is not None else None,
+        "ctr": _float(ratios.ctr(clicks, views)) if views else None,
+        "ctor": _float(ratios.ctor(orders, clicks)) if clicks else None,
         "coverage": coverage(base.days, base.window_days),
     }
 
@@ -327,7 +327,8 @@ def base_aov(base: FunnelBase) -> Decimal | None:
     """The base's GMV ÷ orders (what an AOV lift multiplies); without an order in the 30 days the
     adaptive window's AOV (a rate, F1); None without any."""
     orders, gmv = base.total("orders"), base.total("gmv")
-    return gmv / orders if orders and gmv is not None else base.aov_rate
+    aov = ratios.aov(gmv, orders) if orders else None
+    return base.aov_rate if aov is None else aov
 
 
 def extras_for(base: FunnelBase) -> FamilyExtras:
@@ -639,8 +640,12 @@ def pack_evidence(
     return PackEvidence(
         views=views * share,
         window_days=base.window_days,
-        ctr=clicks / views,
-        ctor=orders / clicks,
+        ctr=required_ratio(
+            "ctr", "pack_evidence returns None without views", clicks=clicks, views=views
+        ),
+        ctor=required_ratio(
+            "ctor", "pack_evidence returns None without clicks", orders=orders, clicks=clicks
+        ),
         aov=price,
         profit_per_order=profit_per_order,
     )

@@ -103,6 +103,10 @@ CHAT_SUBSTITUTED: dict[str, str] = {
         "channel_profit_ads",
         "channel_share_affiliate",
         "channel_net_revenue_affiliate",
+        # ETL-G1 gap 21: no Chat reader yet (w4-r4 words it), the safety net answers the
+        # channel's Lợi nhuận like for its siblings above
+        "channel_profit_before_discount_organic",
+        "channel_profit_before_discount_ads",
         "kol_gmv",
         "kol_share",
         "kol_net",

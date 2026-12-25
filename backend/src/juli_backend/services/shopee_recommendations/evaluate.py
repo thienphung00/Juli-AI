@@ -1566,7 +1566,7 @@ def eval_gift(
         label = str(gift_in.get("label") or "Quà không bán")
     else:
         gift_sku = env.skus_of(str(gift))[0] if env.skus_of(str(gift)) else None
-        cost = env.costs.get(gift_sku) if gift_sku else None
+        cost = env.proposed_item_cost(gift_sku) if gift_sku else None  # Q213 A: the key cost
         typed_packaging = _opt(gift_in.get("packaging"))  # P96: the packaging typed for this gift
         if cost is not None and cost.cogs is not None:
             gift_cost = cost.cogs + (

@@ -44,7 +44,7 @@ def _bridge_view(pairs, gmv, *, cancelled_scale=None, cancelled=None):
     # batch-1204 T2: the registry's ONE cancelled figure; a test may hand in Shopee's own day total
     cancelled = cancelled_share(pairs, scale) if cancelled is None else cancelled
     sp = shop_profit(pairs, campaigns=[AdCampaign("c", ZERO)], product_ad_spend={})
-    return SimpleNamespace(
+    view = SimpleNamespace(
         profit=sp,
         pairs=pairs,
         metrics=SimpleNamespace(
@@ -59,6 +59,9 @@ def _bridge_view(pairs, gmv, *, cancelled_scale=None, cancelled=None):
         coverage=None,
         gmv_from_totals=True,
     )
+    # a PeriodView's ``metrics`` (the exports' shim) IS its ``window_totals``: one object
+    view.window_totals = view.metrics
+    return view
 
 
 def _sheet_rows(b):

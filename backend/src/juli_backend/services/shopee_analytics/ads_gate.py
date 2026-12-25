@@ -82,7 +82,6 @@ SPECS: dict[str, Spec] = {
             "profit",
             (
                 "profit_vnd",
-                "profit_on_covered_vnd",
                 "contribution_before_ads",
                 "contribution",
                 "margin_pct",

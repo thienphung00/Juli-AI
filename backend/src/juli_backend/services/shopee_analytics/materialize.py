@@ -11,7 +11,7 @@ walks every day a shop has data (``scripts/backfill_shopee_metrics.py``).
 
 Source rows (``shopee_source_metrics_daily``): six per scope and day (the shop, and each product
 the daily item-traffic reader covered). Lượt xem / lượt nhấp are the traffic tables'; đơn and GMV
-are the ShopMetrics row's, allocated over the sources with :func:`metrics.allocate` (each
+are the gold day row's, allocated over the sources with :func:`metrics.allocate` (each
 source's own traffic-table count is its weight, the shortfall to the totals is the
 ``chenh_lech_nguon`` weight), so the sources add up to the shop / product row exactly. After a
 rebuild the hook runs the daily check (:mod:`funnel_check`), which only logs.
@@ -617,7 +617,7 @@ def ads_overlay(rows: list[Any], card_rows: list[Any]) -> AdsDay | None:
     nothing on it beside the type rows, and that row must not hide them. A type stored twice
     counts once (:func:`loaders.unique_ad_rows`). A metric no row states is None, never 0.
 
-    P100 B.4b -- **one order basis, confirmed** (the sources' ShopMetrics basis): the confirmed
+    P100 B.4b -- **one order basis, confirmed** (the sources' WindowTotals basis): the confirmed
     đơn / GMV when Shopee states them; else the placed figure put on the confirmed basis by the
     card's own confirmed ÷ placed ratio (orders by orders, GMV by GMV); else the placed figure
     as read. Views / clicks are the overlay's own (traffic-overview base), never borrowed from

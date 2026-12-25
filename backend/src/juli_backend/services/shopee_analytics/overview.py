@@ -33,7 +33,7 @@ from juli_backend.services.shopee_analytics.loaders import CARD_CHILDREN, ShopCo
 from juli_backend.services.shopee_analytics.metrics import (
     AOV_LABEL,
     AOV_SC_LABEL,
-    ShopMetrics,
+    WindowTotals,
 )
 from juli_backend.services.shopee_analytics.shared import (
     cell_json,
@@ -160,13 +160,13 @@ def _kpi(
     return {"value": num(a), "previous": num(b), "change_pct": delta_pct(a, b)}
 
 
-def _shop_chain(view: PeriodView, metrics: ShopMetrics | None = None) -> dict[str, Any]:
+def _shop_chain(view: PeriodView, metrics: WindowTotals | None = None) -> dict[str, Any]:
     table = view.flows.shop if view.flows else None
     if table is None:
         return {}
-    m = metrics or view.metrics
-    # P98 / ADR-122 d.2: lượt xem / lượt nhấp of the stored funnel (ShopMetrics carries them) and
-    # CTOR = ShopMetrics đơn ÷ lượt nhấp, so Lượt xem × CTR × CTOR = Đơn of the KPI strip
+    m = metrics or view.window_totals
+    # P98 / ADR-122 d.2: lượt xem / lượt nhấp of the stored funnel (WindowTotals carries them) and
+    # CTOR = WindowTotals đơn ÷ lượt nhấp, so Lượt xem × CTR × CTOR = Đơn of the KPI strip
     total = FlowMetrics(
         "shop",
         "Cả shop",
@@ -300,7 +300,6 @@ def _profit_block(view: PeriodView) -> dict[str, Any]:
         "known_cost_orders": fig.orders,
         "unknown_orders": fig.unknown_orders,
         "known_cost_gmv_share_pct": fig.json()["gmv_share_pct"],
-        "profit_on_covered_vnd": None if fig.withheld else num(p.profit_on_covered),
         "margin_pct": fig.json()["margin_pct"],
         "margin_basis": "profit ÷ doanh thu thực (sau voucher và combo)",
         "contribution_before_ads": None if fig.withheld else num(p.contribution),
@@ -462,7 +461,7 @@ def build_overview(
     cap = ctx.rules.target("daily_marketing_cap")
     five = five_for(now, before, cap)
     comparable = before.comparable_as_previous
-    metrics, prev_metrics = replace(now.metrics, anchor=anchor), before.metrics
+    metrics, prev_metrics = replace(now.window_totals, anchor=anchor), before.window_totals
     chain = _shop_chain(now, metrics)
     prev_chain = _shop_chain(before, prev_metrics)
     # A previous window whose order lines are too thin must not feed any delta: its line-derived
@@ -471,7 +470,7 @@ def build_overview(
     prev_totals_ok = comparable or before.data.totals.complete
     prev_traffic_ok = before.data.traffic.basis not in ("partial_daily", "none")
     prev_chain = prev_chain if prev_traffic_ok else {}
-    # owner #99 (6): one GMV / đơn -- the headline ShopMetrics (stored daily rows), never the raw
+    # owner #99 (6): one GMV / đơn -- the headline WindowTotals (stored daily rows), never the raw
     # window total ``shop_gmv`` (a period file's whole total can stand in for the window there)
     prev_gmv = prev_metrics.gmv if prev_totals_ok else None
     prev_orders = prev_metrics.orders if prev_totals_ok else None
