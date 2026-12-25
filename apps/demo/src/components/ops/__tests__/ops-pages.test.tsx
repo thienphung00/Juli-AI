@@ -31,6 +31,14 @@ describe("Tổng quan (OpsOverview.dc.html)", () => {
     expect(within(row).getByRole("link", { name: "Xem như shop" })).toHaveAttribute("href", `/ops/shops/33333333-2222-4333-8444-555555555555/xem`);
     expect(screen.getByText("Không có dữ liệu người mua trên trang nội bộ.")).toBeInTheDocument();
   });
+  it("shows a de-authorised shop as such, never its last poll date", async () => {
+    const shop = { ...OVERVIEW.shops[0], connection: "deauthorised" as const };
+    render(<OpsOverview api={{ overview: async () => ({ ...OVERVIEW, shops: [shop] }), disconnect: vi.fn() }} me={ME} />);
+    const row = await screen.findByTestId("ops-shop-row");
+    expect(within(row).getByText("Shop đã hủy ủy quyền")).toBeInTheDocument();
+    expect(within(row).getByText("cần kết nối lại")).toBeInTheDocument();
+    expect(within(row).queryByText("Chưa kết nối")).toBeNull();
+  });
 });
 
 describe("Cài đặt shop (OpsShopSettings.dc.html)", () => {

@@ -92,6 +92,34 @@ def _intents(engine, shop_id: uuid.UUID) -> list[str]:
         )
 
 
+def _credential(engine, shop_id: uuid.UUID) -> uuid.UUID:
+    now = datetime.now(UTC).replace(tzinfo=None)
+    cred_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO public.tiktok_credentials (id, shop_id, capability, access_token, "
+                " refresh_token, token_expires_at, status, refresh_count, created_at, updated_at) "
+                "VALUES (:id, :s, 'seller_connect', 'enc-access', 'enc-refresh', :exp, "
+                " 'active', 0, :now, :now)"
+            ),
+            {"id": str(cred_id), "s": str(shop_id), "exp": now, "now": now},
+        )
+    return cred_id
+
+
+def _credential_row(engine, cred_id: uuid.UUID) -> tuple[str, str, str]:
+    with engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT status, access_token, refresh_token FROM public.tiktok_credentials "
+                "WHERE id = :c"
+            ),
+            {"c": str(cred_id)},
+        ).one()
+    return (row[0], row[1], row[2])
+
+
 def _two_shops() -> tuple[uuid.UUID, uuid.UUID, dict[str, str]]:
     t, numeric = _tag(), _numeric()
     with owner_sync_engine() as engine:
@@ -118,6 +146,18 @@ async def test_deauthorization_webhook_pauses_the_right_shop_as_juli_app(key):
         assert _is_active(engine, other) is True
         assert _intents(engine, mine) == ["pause_automation"]
         assert _intents(engine, other) == []
+
+
+async def test_deauthorization_marks_only_that_shops_credential_as_juli_app():
+    mine, other, keys = _two_shops()
+    with owner_sync_engine() as engine:
+        my_cred, other_cred = _credential(engine, mine), _credential(engine, other)
+
+    await _deliver(TikTokWebhookPayload(type="SELLER_DEAUTHORIZATION", shop_id=keys["numeric"]))
+
+    with owner_sync_engine() as engine:
+        assert _credential_row(engine, my_cred) == ("needs_reauth", "enc-access", "enc-refresh")
+        assert _credential_row(engine, other_cred) == ("active", "enc-access", "enc-refresh")
 
 
 async def test_deauthorization_webhook_for_an_unknown_shop_does_nothing():

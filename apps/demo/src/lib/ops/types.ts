@@ -4,7 +4,7 @@ import type { ChangeStrength } from "../change-strength";
 
 export type StageId = "trial" | "self" | "pilot";
 export type RoleId = "viewer" | "operator" | "admin";
-export type Connection = "ok" | "expired" | "none";
+export type Connection = "ok" | "expired" | "deauthorised" | "none";
 
 export interface OpsMe {
   readonly email: string;

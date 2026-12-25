@@ -78,6 +78,12 @@
    "schedule": "<crontab: 0 19 * * * (m/h/dM/MY/d)>",
    "task": "juli_backend.shop_chain_catchup"
   },
+  "shop-chain-restart-stranded": {
+   "args": "None",
+   "options": "None",
+   "schedule": "<crontab: */10 * * * * (m/h/dM/MY/d)>",
+   "task": "juli_backend.shop_chain_restart_stranded"
+  },
   "shop-poll-fanout": {
    "args": "None",
    "options": "None",
@@ -220,6 +226,7 @@
   "juli_backend.sale_calendar_check",
   "juli_backend.sample_shop_reload",
   "juli_backend.shop_chain_catchup",
+  "juli_backend.shop_chain_restart_stranded",
   "juli_backend.shop_chain_step",
   "juli_backend.shop_history_backfill",
   "juli_backend.shop_history_extend",

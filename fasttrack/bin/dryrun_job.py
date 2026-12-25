@@ -451,6 +451,8 @@ NOT_DRY_RUNNABLE: dict[str, str] = {
     "juli_backend.processed_events_retention": "ETL dedup ledger retention; no shop rows",
     "juli_backend.privacy_account_purge": "juli_ops function over due accounts; no shop list",
     "juli_backend.ops_openai_system_alert": "system-wide spend alert; no shop rows",
+    "juli_backend.shop_chain_restart_stranded": "reads Redis pending lists and armed locks, not "
+    "database rows; its start path is shop_chain_catchup's (dry-run that task)",
     "juli_backend.card_events_backfill": "per-shop task: dry-run card_events_backfill_fanout",
     "juli_backend.shop_history_backfill": "per-shop task: dry-run shop_poll_fanout",
     "juli_backend.tiktok_ads_backfill": "per-shop task queued by the advertiser OAuth callback: "
