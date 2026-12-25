@@ -19146,6 +19146,10 @@
    "shopee"
   ],
   [
+   "backend/src/juli_backend/services/shopee_analytics/revenue_lines.py",
+   "shopee"
+  ],
+  [
    "backend/src/juli_backend/services/shopee_analytics/rules_view.py",
    "shopee"
   ],
@@ -25333,7 +25337,7 @@
   },
   {
    "description": "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)",
-   "files": 464,
+   "files": 465,
    "layer": "platform",
    "level": "L4",
    "module": "shopee",
@@ -50740,12 +50744,12 @@
   [
    "exports",
    "shopee_analytics",
-   9
+   8
   ],
   [
    "exports",
    "shopee_profit",
-   6
+   5
   ],
   [
    "exports",
@@ -51465,7 +51469,7 @@
   [
    "shopee_analytics",
    "shopee_profit",
-   99
+   101
   ],
   [
    "shopee_analytics",
@@ -52290,8 +52294,8 @@
    "files": 11,
    "imports": {
     "metrics": 7,
-    "shopee_analytics": 9,
-    "shopee_profit": 6,
+    "shopee_analytics": 8,
+    "shopee_profit": 5,
     "shopee_recommendations": 3
    },
    "module": "exports",
@@ -53085,7 +53089,7 @@
    "touched_by": []
   },
   {
-   "files": 45,
+   "files": 46,
    "imports": {
     "capabilities": 1,
     "ingest": 5,
@@ -53096,15 +53100,15 @@
     "shop_inputs": 2,
     "shopee_builder": 6,
     "shopee_kpi": 1,
-    "shopee_profit": 99,
+    "shopee_profit": 101,
     "shopee_recommendations": 6,
     "stock_alert": 1
    },
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 45,
-    "total": 45
+    "tagged": 46,
+    "total": 46
    },
    "service": "shopee_analytics",
    "tables": [
