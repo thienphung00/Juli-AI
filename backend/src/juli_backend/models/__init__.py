@@ -43,6 +43,7 @@ from juli_backend.models.market import (
     MarketKeywordSnapshot,
     MarketListingSnapshot,
 )
+from juli_backend.models.metric_windows import MetricBaseline, MetricWindow
 from juli_backend.models.models import *  # noqa: F403
 from juli_backend.models.ops import (
     OpsAuditLog,
@@ -211,6 +212,8 @@ _REGISTERED_OUTSIDE_MODELS_PY = (
     LeverPlan,
     KpiForecast,
     MarketListingSnapshot,
+    MetricWindow,  # ETL-B18 (162)
+    MetricBaseline,
     MarketKeywordSnapshot,
     ShopProposal,
     ShopProposalApproval,

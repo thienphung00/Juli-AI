@@ -120,7 +120,7 @@ paths = [
   "backend/src/juli_backend/facts/**",
   "backend/src/juli_backend/models/sale_calendar.py",
 ]
-level_paths = { "backend/src/juli_backend/facts/**" = "L1" }
+level_paths = { "backend/src/juli_backend/facts/**" = "L1", "backend/src/juli_backend/models/metric_windows.py" = "X" }
 
 [module.data]
 repo = "juli-backend"

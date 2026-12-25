@@ -191,8 +191,9 @@ def test_b18_1_the_partial_index_keeps_one_shop_row_per_key(owner_engine):
     )
     with owner_engine.begin() as conn:
         conn.execute(insert, {"id": uuid.uuid4(), "s": shop_id, "d": START})
-    with pytest.raises(IntegrityError), owner_engine.begin() as conn:
+    with pytest.raises(IntegrityError) as excinfo, owner_engine.begin() as conn:
         conn.execute(insert, {"id": uuid.uuid4(), "s": shop_id, "d": START})
+    assert "duplicate key" in str(excinfo.value)
 
 
 # ---- B18-6 ----------------------------------------------------------------------------------

@@ -280,4 +280,5 @@ def test_a_partial_current_window_is_marked_and_its_partial_baselines_left_out()
 def test_baseline_rows_without_marks_say_nothing_was_partial():
     p = prod("a", ps(1_000, 200, 20, 1_000), BASE_P)
     rows = ad.baseline_rows(ad.engine_input("shopee", 7, END, _rows_of(p)))
-    assert all(r["partial_windows"] == 0 and r["current_partial"] is False for r in rows)
+    assert len(rows) > 0
+    assert [(r["partial_windows"], r["current_partial"]) for r in rows] == [(0, False)] * len(rows)

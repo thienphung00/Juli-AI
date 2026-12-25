@@ -113,7 +113,7 @@ async def test_b8_products_plus_residual_equal_the_shop_row_every_day(session):
         shop, products = await _rows(session, s.shop_id, date.fromordinal(DAY.toordinal() + i))
         _assert_sums(shop, products)
         seen += shop.net_revenue_known > 0
-    assert seen  # the identity was checked on days with known orders, not only on zeros
+    assert seen >= 1  # the identity was checked on days with known orders, not only on zeros
 
 
 async def test_b8_unknown_order_split_across_two_products_and_a_gift_line(session):
