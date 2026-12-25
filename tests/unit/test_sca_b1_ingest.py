@@ -43,6 +43,7 @@ from juli_backend.services.privacy.payload_allowlist import (
     allowlist_payload,
 )
 from tests.support.api import client_for
+from tests.support.migration_tail import deferred_tail_down_revision
 from tests.unit.test_ingest_gateway import _paired_client, _shopee_tenant
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -192,8 +193,8 @@ def test_migration_165_chains_on_166_is_literal_sql_and_pins_the_model_constants
         assert f"CREATE TABLE public.{table}" in source
         assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY" in source
         assert f"DROP TABLE IF EXISTS public.{table}" in source
-    # the deferred write-mode backfill stays the tail
-    assert 'down_revision: str | None = "165_sca_b1_ingest"' in DEFERRED.read_text("utf-8")
+    # the deferred write-mode backfill stays the tail (whatever the current head is)
+    assert deferred_tail_down_revision() in DEFERRED.read_text("utf-8")
 
 
 def test_both_datasets_are_floored_at_0_3_53_and_the_contract_file_says_so():
