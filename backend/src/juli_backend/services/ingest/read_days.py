@@ -468,9 +468,9 @@ async def _row_days(
     }
 
 
-#: ETL-B9 (D651): ``ads_campaign_daily`` ``extra.ad_type`` values of Shopee's automatic shop-level
-#: (GMV Max) campaign, as the Connector posts them.
-GMS_AD_TYPES = ("product_gms", "gmv_max")
+#: ETL-B9 (D651): the ``ads_campaign_daily`` ``extra.ad_type`` of Shopee's automatic shop-level
+#: (GMV Max) campaign, as the Connector posts it (Shopee's own list entry ``type``).
+GMS_AD_TYPES = ("product_gms",)
 _GMS_DATASET = "ads_campaign_period"
 
 
