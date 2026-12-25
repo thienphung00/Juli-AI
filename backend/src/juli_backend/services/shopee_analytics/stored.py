@@ -20,7 +20,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import ZERO
-from juli_backend.facts.anchor import ORDER_TYPE_CONFIRMED, last_complete_day
+from juli_backend.facts import anchor as facts_anchor
+from juli_backend.facts.anchor import ORDER_TYPE_CONFIRMED
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.shopee_metrics import (
     RESIDUAL_ITEM,
@@ -487,7 +488,7 @@ async def window_gmv(
     (``facts.anchor.last_complete_day``): ``metrics.window_sum.sum_days`` over the stored days
     of the window (a day without order data is no day of it). ``(None, None)`` when no day is
     complete; the GMV is None when no day of the window states one."""
-    anchor = await last_complete_day(session, shop_id)
+    anchor = await facts_anchor.last_complete_day(session, shop_id)
     if anchor is None:
         return None, None
     s = ShopeeShopMetricsDaily
