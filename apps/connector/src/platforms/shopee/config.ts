@@ -772,10 +772,49 @@ export const MARKET_RUN_START_JITTER_MINUTES = 120;
 /** A search tab with no answer after this long is closed and counted as a timeout. */
 export const MARKET_JOB_TIMEOUT_MS = 90_000;
 export const MARKET_SORT = "relevancy";
+/** ETL-I2 (capture 23/12, owner Q242): the seller label Shopee shows as "Mall" -> shop type official. */
+export const MARKET_OFFICIAL_FLAG = "OFFICIAL_SHOP";
+/** The label names seen: OFFICIAL_SHOP, PREFERRED_PLUS, PREFERRED, PREMIUM. Another shape is not read. */
+export const MARKET_SELLER_FLAG_PATTERN = /^[A-Z][A-Z0-9_]{0,31}$/;
+/** The brand's display name is cut to this many characters (the ingest row's limit). */
+export const MARKET_BRAND_MAX = 200;
+/** A card's category path (global_cat.catid, root first) longer than this is not read. */
+export const MARKET_CATEGORY_PATH_MAX = 8;
 
 export function marketActive(shopId: string | undefined): boolean {
   return !!shopId;
 }
+
+// -- ShopeeAnalytics market reader (ETL-I4, D601; ADR-126) ----------------------------------
+//
+// shopeeanalytics.com is a third-party site, not Shopee. The Connector opens its PUBLIC market tool
+// page for a keyword in a background tab, logged out, and keeps the page's OWN
+// /api/market/index.php answer (page 1, 20 rows). Juli's servers never fetch the site. Off unless
+// the seller granted the optional host AND Juli's keyword answer says `sa_enabled: true`.
+// Shape: work/batch-1222-w4-market/evidence/sa-platform-capture-20261223.md (2026-12-23).
+
+export const SA_ORIGIN = "https://www.shopeeanalytics.com";
+/** The optional host permission (manifest optional_host_permissions; never host_permissions, Q234). */
+export const SA_ORIGIN_PATTERN = `${SA_ORIGIN}/*`;
+/** The market tool page the tab is opened on: `${SA_ORIGIN}${SA_MARKET_PAGE_PATH}?keywords=...`. */
+export const SA_MARKET_PAGE_PATH = "/vn/search/market";
+/** The page's own data call (one GET: q, limit=20, offset=0, sort=revenue_all). */
+export const SA_MARKET_API_PATH = "/api/market/index.php";
+/** The window.postMessage channel between the SA hook and its relay. */
+export const SA_MARKET_CHANNEL = "juli-connector/sa-market/v1";
+/** The ingest dataset of the post (phase 2 builds its server side; ADR-126 holds the contract). */
+export const SA_MARKET_DATASET = "shopeeanalytics_market";
+/** Rows kept from page 1 (the page asks for 20). */
+export const SA_MAX_ROWS = 20;
+/** Keywords per run (<= the Shopee market reader's 12); one tab each, weekly per keyword. */
+export const SA_MAX_KEYWORDS_PER_RUN = 12;
+/** Prices are whole VND (no x 100 000 scale): a page whose median is below this is a wrong scale. */
+export const SA_MIN_PLAUSIBLE_VND = 1_000;
+/** The SA run's own daily alarm starts after the Shopee market run's window (minutes, plus jitter). */
+export const SA_RUN_START_MIN_MINUTES = 300;
+export const SA_RUN_START_JITTER_MINUTES = 120;
+/** A market tool tab with no answer after this long is closed and counted as a timeout. */
+export const SA_JOB_TIMEOUT_MS = 90_000;
 
 
 /**
