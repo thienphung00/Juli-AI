@@ -44,10 +44,9 @@ from juli_backend.models.shop_diagnosis import RANKING_60D
 from juli_backend.repositories import ShopDiagnosisReportsRepo
 from juli_backend.services.shop_diagnosis_daily.fetch import DAYS
 from juli_backend.services.shop_diagnosis_daily.gold_source import METRICS_SOURCE_ORDERS
+from juli_backend.services.shop_diagnosis_daily.orders_source import SHOP_UTC_OFFSET
 
 logger = logging.getLogger(__name__)
-#: TikTok VN shop time (UTC+7): the local day of an order's create time
-SHOP_UTC_OFFSET = timedelta(hours=7)
 
 #: Seconds a change waits before the rebuild runs; also the debounce window.
 REFRESH_DEBOUNCE_SECONDS = 120
