@@ -1,7 +1,7 @@
 """product_snapshots: TikTok attribute values and per-SKU stock (D665, batch-1222-w4-reads-2 t2)
 
 Revision ID: 167_reads2_listing_history
-Revises: 163_etl_i2_pins_update
+Revises: 165_sca_b1_ingest
 Create Date: 2026-12-25
 
 ``product_snapshots`` stored a product's attributes only as ``attributes_hash`` and no stock.
@@ -28,7 +28,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "167_reads2_listing_history"
-down_revision: str | None = "163_etl_i2_pins_update"
+down_revision: str | None = "165_sca_b1_ingest"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

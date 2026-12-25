@@ -1,0 +1,16 @@
+{
+  "code": 0,
+  "msg": "ok",
+  "result": [
+    {
+      "shopid": 300000011,
+      "itemid": 5000000011,
+      "title": "Sản phẩm tương tự mẫu 11",
+      "image": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a000b",
+      "price": 9900000000,
+      "price_min": 9900000000,
+      "price_max": 9900000000,
+      "units_sold": 23
+    }
+  ]
+}

@@ -887,7 +887,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "167_reads2_listing_history"
+   "165_sca_b1_ingest"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1327,7 +1327,14 @@
    "ads_keyword_settings",
    "analytics_kpi_envelopes",
    "llm_call_log",
+   "market_category_bands",
+   "market_keyword_demand",
+   "market_product_groups",
    "pooled_contributor_sets",
+   "sc_competitor_facts",
+   "sc_competitor_matches",
+   "sc_keyword_snapshots",
+   "sc_read_log",
    "shop_health_daily",
    "shop_proposal_code_counters",
    "shop_proposal_results",
@@ -2443,6 +2450,14 @@
     "imported": "backend/src/juli_backend/models/sale_calendar.py",
     "imported_level": "L3",
     "imported_module": "metrics",
+    "importer": "backend/src/juli_backend/models/__init__.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/models/sc_advisor.py",
+    "imported_level": "L0",
+    "imported_module": "connector",
     "importer": "backend/src/juli_backend/models/__init__.py",
     "importer_level": "X",
     "importer_module": "core"
@@ -4681,12 +4696,12 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 154,
+  "migrations": 155,
   "modules": 19,
   "pages": 52,
   "routes": 372,
   "services": 75,
-  "tables": 161,
+  "tables": 169,
   "tasks": 64
  },
  "file_modules": [
@@ -6068,6 +6083,34 @@
   ],
   [
    "apps/connector/test/fixtures/readers/product_list_page2.json",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/README.md",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/competing_products_1.json",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/competing_products_5.json",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/competing_products_empty.json",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/competing_requests.json",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/refused.handbuilt.json",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/top_keywords_3x30.json",
    "connector"
   ],
   [
@@ -14663,6 +14706,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/core/net_size.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/core/observability/__init__.py",
    "core"
   ],
@@ -15419,7 +15466,11 @@
    "core"
   ],
   [
-   "backend/src/juli_backend/database/migrations/versions/167_reads2_listing_history.py",
+   "backend/src/juli_backend/database/migrations/versions/165_sca_b1_ingest.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/database/migrations/versions/166_etl_i3_market_job.py",
    "core"
   ],
   [
@@ -15804,6 +15855,14 @@
   ],
   [
    "backend/src/juli_backend/features/market/services/keywords/metrics.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/market_gold.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/market_groups.py",
    "market"
   ],
   [
@@ -16263,6 +16322,10 @@
    "metrics"
   ],
   [
+   "backend/src/juli_backend/models/sc_advisor.py",
+   "connector"
+  ],
+  [
    "backend/src/juli_backend/models/shop_diagnosis.py",
    "cards"
   ],
@@ -16401,6 +16464,10 @@
   [
    "backend/src/juli_backend/repositories/repos.py",
    "core"
+  ],
+  [
+   "backend/src/juli_backend/repositories/sc_advisor.py",
+   "connector"
   ],
   [
    "backend/src/juli_backend/repositories/shop_diagnosis.py",
@@ -17891,6 +17958,14 @@
    "connector"
   ],
   [
+   "backend/src/juli_backend/services/ingest/sc_advisor.py",
+   "connector"
+  ],
+  [
+   "backend/src/juli_backend/services/ingest/sc_due.py",
+   "connector"
+  ],
+  [
    "backend/src/juli_backend/services/ingest/schemas.py",
    "connector"
   ],
@@ -18672,6 +18747,10 @@
   ],
   [
    "backend/src/juli_backend/services/sample_shop/reset.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/services/sample_shop/sc_advisor.py",
    "shopee"
   ],
   [
@@ -20428,6 +20507,10 @@
   ],
   [
    "contracts/parity/connector_reader_datasets.json",
+   null
+  ],
+  [
+   "contracts/parity/connector_sc_advisor.json",
    null
   ],
   [
@@ -24879,6 +24962,10 @@
    null
   ],
   [
+   "scripts/contracts/producers/parity_connector_sc_advisor.py",
+   null
+  ],
+  [
    "scripts/contracts/producers/parity_fillable_kinds.py",
    null
   ],
@@ -25128,7 +25215,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "167_reads2_listing_history",
+  "alembic_head": "165_sca_b1_ingest",
   "levels": [
    "X",
    "L0",
@@ -25150,9 +25237,9 @@
   ]
  },
  "migrations": {
-  "count": 154,
+  "count": 155,
   "heads": [
-   "167_reads2_listing_history"
+   "165_sca_b1_ingest"
   ]
  },
  "modules": [
@@ -25178,7 +25265,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 331,
+   "files": 342,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -25188,7 +25275,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 721,
+   "files": 723,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -25288,7 +25375,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 59,
+   "files": 61,
    "layer": "feature",
    "level": "L4",
    "module": "market",
@@ -25318,7 +25405,7 @@
   },
   {
    "description": "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)",
-   "files": 464,
+   "files": 465,
    "layer": "platform",
    "level": "L4",
    "module": "shopee",
@@ -30707,7 +30794,10 @@
      "lever_plans",
      "livestreams",
      "llm_call_log",
+     "market_category_bands",
+     "market_keyword_demand",
      "market_keyword_metrics",
+     "market_product_groups",
      "market_upload_raw",
      "ops.analytics_backfill_partitions",
      "ops_audit_log",
@@ -30797,6 +30887,11 @@
      "run_lever_flows",
      "run_lever_photos",
      "run_revert_questions",
+     "sc_competitor_facts",
+     "sc_competitor_matches",
+     "sc_competitor_products",
+     "sc_keyword_snapshots",
+     "sc_read_log",
      "shop_health_daily",
      "shop_keyword_seeds",
      "shop_metrics_daily",
@@ -51222,7 +51317,7 @@
   [
    "sample_shop",
    "ingest",
-   4
+   6
   ],
   [
    "sample_shop",
@@ -52361,7 +52456,7 @@
    "touched_by": []
   },
   {
-   "files": 40,
+   "files": 42,
    "imports": {
     "analytics_kpi_cache": 1,
     "businesses": 1,
@@ -52379,8 +52474,8 @@
    "module": "connector",
    "platform": "both",
    "platform_files": {
-    "tagged": 40,
-    "total": 40
+    "tagged": 42,
+    "total": 42
    },
    "service": "ingest",
    "tables": [
@@ -52756,8 +52851,7 @@
     "promotion_activity_products",
     "run_baselines",
     "run_lever_flows",
-    "run_write_values",
-    "shopee_fill_jobs"
+    "run_write_values"
    ],
    "touched_by": []
   },
@@ -52844,11 +52938,11 @@
    "touched_by": []
   },
   {
-   "files": 10,
+   "files": 11,
    "imports": {
     "card_events": 2,
     "consent": 2,
-    "ingest": 4,
+    "ingest": 6,
     "kpi_cache": 1,
     "metrics": 3,
     "shop_inputs": 1,
@@ -52860,8 +52954,8 @@
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 10,
-    "total": 10
+    "tagged": 11,
+    "total": 11
    },
    "service": "sample_shop",
    "tables": [
@@ -56017,11 +56111,6 @@
      "module": "connector"
     },
     {
-     "file": "backend/src/juli_backend/services/ingest/writers.py",
-     "function": "_read_names",
-     "module": "connector"
-    },
-    {
      "file": "backend/src/juli_backend/services/sample_shop/loader.py",
      "function": "_has_connector_data",
      "module": "shopee"
@@ -56037,7 +56126,6 @@
     "backend/src/juli_backend/services/ingest/read_days.py",
     "backend/src/juli_backend/services/ingest/tiktok_canonical.py",
     "backend/src/juli_backend/services/ingest/unpaid_retry.py",
-    "backend/src/juli_backend/services/ingest/writers.py",
     "backend/src/juli_backend/services/sample_shop/loader.py"
    ],
    "write_sites": [
@@ -56592,6 +56680,52 @@
     "backend/src/juli_backend/services/llm_gate/call_log.py"
    ]
   },
+  "market_category_bands": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/features/market/services/market_gold.py",
+     "function": "rebuild_day",
+     "module": "market",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/features/market/services/market_gold.py",
+     "function": "rebuild_day",
+     "module": "market",
+     "op": "upsert",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/features/market/services/market_gold.py"
+   ]
+  },
+  "market_keyword_demand": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/features/market/services/market_gold.py",
+     "function": "rebuild_day",
+     "module": "market",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/features/market/services/market_gold.py",
+     "function": "rebuild_day",
+     "module": "market",
+     "op": "upsert",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/features/market/services/market_gold.py"
+   ]
+  },
   "market_keyword_metrics": {
    "read_sites": [
     {
@@ -56666,6 +56800,11 @@
   "market_listing_snapshots": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/features/market/services/market_gold.py",
+     "function": "rebuild_day",
+     "module": "market"
+    },
+    {
      "file": "backend/src/juli_backend/repositories/shopee_analytics.py",
      "function": "MarketListingsReadRepo.latest_page1",
      "module": "shopee"
@@ -56682,6 +56821,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/features/market/services/market_gold.py",
     "backend/src/juli_backend/repositories/shopee_analytics.py",
     "backend/src/juli_backend/services/ingest/market.py"
    ],
@@ -56696,6 +56836,29 @@
    ],
    "writer_files": [
     "backend/src/juli_backend/services/ingest/market.py"
+   ]
+  },
+  "market_product_groups": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/features/market/services/market_gold.py",
+     "function": "rebuild_day",
+     "module": "market",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/features/market/services/market_gold.py",
+     "function": "rebuild_day",
+     "module": "market",
+     "op": "upsert",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/features/market/services/market_gold.py"
    ]
   },
   "market_upload_raw": {
@@ -57857,11 +58020,6 @@
      "module": "exports"
     },
     {
-     "file": "backend/src/juli_backend/jobs/shop_chain.py",
-     "function": "record_title_edits",
-     "module": "jobs"
-    },
-    {
      "file": "backend/src/juli_backend/services/card_events/verification.py",
      "function": "_variation_observations",
      "module": "cards"
@@ -57873,7 +58031,7 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
-     "function": "_latest_snapshots",
+     "function": "write_item_snapshots",
      "module": "connector"
     },
     {
@@ -57899,7 +58057,6 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/domains/exports/services/sku.py",
-    "backend/src/juli_backend/jobs/shop_chain.py",
     "backend/src/juli_backend/services/card_events/verification.py",
     "backend/src/juli_backend/services/ingest/writers.py",
     "backend/src/juli_backend/services/sample_shop/seed.py",
@@ -59428,6 +59585,143 @@
    ],
    "writer_files": [
     "backend/src/juli_backend/facts/calendar.py"
+   ]
+  },
+  "sc_competitor_facts": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScCompetitorsRepo.add_facts",
+     "module": "connector",
+     "op": "upsert",
+     "via_callers": [
+      "backend/src/juli_backend/services/ingest/sc_advisor.py"
+     ]
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/repositories/sc_advisor.py"
+   ]
+  },
+  "sc_competitor_matches": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScCompetitorMatchesRepo.replace_week",
+     "module": "connector",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/services/ingest/sc_advisor.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScCompetitorMatchesRepo.replace_week",
+     "module": "connector",
+     "op": "insert",
+     "via_callers": [
+      "backend/src/juli_backend/services/ingest/sc_advisor.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/repositories/sc_advisor.py"
+   ]
+  },
+  "sc_competitor_products": {
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScCompetitorsRepo.upsert_products",
+     "module": "connector"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/sc_advisor.py"
+   ],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScCompetitorsRepo.upsert_products",
+     "module": "connector",
+     "op": "upsert",
+     "via_callers": [
+      "backend/src/juli_backend/services/ingest/sc_advisor.py"
+     ]
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/repositories/sc_advisor.py"
+   ]
+  },
+  "sc_keyword_snapshots": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScKeywordSnapshotsRepo.replace_week",
+     "module": "connector",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/services/ingest/sc_advisor.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScKeywordSnapshotsRepo.replace_week",
+     "module": "connector",
+     "op": "upsert",
+     "via_callers": [
+      "backend/src/juli_backend/services/ingest/sc_advisor.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/repositories/sc_advisor.py"
+   ]
+  },
+  "sc_read_log": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScReadLogRepo.add_many",
+     "module": "connector",
+     "op": "insert",
+     "via_callers": [
+      "backend/src/juli_backend/services/ingest/sc_advisor.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/repositories/sc_advisor.py"
    ]
   },
   "settlements": {
@@ -61388,11 +61682,6 @@
   "shopee_fill_jobs": {
    "read_sites": [
     {
-     "file": "backend/src/juli_backend/services/product_history/store.py",
-     "function": "shopee_fill_title_writes",
-     "module": "data"
-    },
-    {
      "file": "backend/src/juli_backend/services/shop_proposals/lifecycle_sweep.py",
      "function": "_cards_with_open_fill",
      "module": "shopee"
@@ -61494,7 +61783,6 @@
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/services/product_history/store.py",
     "backend/src/juli_backend/services/shop_proposals/lifecycle_sweep.py",
     "backend/src/juli_backend/services/shopee_recommendations/execution_state.py",
     "backend/src/juli_backend/services/shopee_recommendations/fill_queue.py",
@@ -64427,6 +64715,32 @@
   },
   {
    "file": "backend/src/juli_backend/features/market/models/market.py",
+   "model": "MarketCategoryBand",
+   "module": "market",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "market_category_bands",
+   "touched_by": []
+  },
+  {
+   "file": "backend/src/juli_backend/features/market/models/market.py",
+   "model": "MarketKeywordDemand",
+   "module": "market",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "market_keyword_demand",
+   "touched_by": []
+  },
+  {
+   "file": "backend/src/juli_backend/features/market/models/market.py",
    "model": "MarketKeywordMetric",
    "module": "market",
    "platform": "shared",
@@ -64467,6 +64781,19 @@
    "touched_by": [
     "shopee"
    ]
+  },
+  {
+   "file": "backend/src/juli_backend/features/market/models/market.py",
+   "model": "MarketProductGroup",
+   "module": "market",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "market_product_groups",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/features/market/models/market.py",
@@ -65088,6 +65415,81 @@
    "schema": "public",
    "table": "sale_calendar",
    "touched_by": []
+  },
+  {
+   "file": "backend/src/juli_backend/models/sc_advisor.py",
+   "model": "ScCompetitorFact",
+   "module": "connector",
+   "platform": "shopee",
+   "platform_files": {
+    "tagged": 1,
+    "total": 1
+   },
+   "schema": "public",
+   "table": "sc_competitor_facts",
+   "touched_by": [
+    "shopee"
+   ]
+  },
+  {
+   "file": "backend/src/juli_backend/models/sc_advisor.py",
+   "model": "ScCompetitorMatch",
+   "module": "connector",
+   "platform": "shopee",
+   "platform_files": {
+    "tagged": 2,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "sc_competitor_matches",
+   "touched_by": [
+    "shopee"
+   ]
+  },
+  {
+   "file": "backend/src/juli_backend/models/sc_advisor.py",
+   "model": "ScCompetitorProduct",
+   "module": "connector",
+   "platform": "shopee",
+   "platform_files": {
+    "tagged": 1,
+    "total": 1
+   },
+   "schema": "public",
+   "table": "sc_competitor_products",
+   "touched_by": [
+    "shopee"
+   ]
+  },
+  {
+   "file": "backend/src/juli_backend/models/sc_advisor.py",
+   "model": "ScKeywordSnapshot",
+   "module": "connector",
+   "platform": "shopee",
+   "platform_files": {
+    "tagged": 2,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "sc_keyword_snapshots",
+   "touched_by": [
+    "shopee"
+   ]
+  },
+  {
+   "file": "backend/src/juli_backend/models/sc_advisor.py",
+   "model": "ScReadLog",
+   "module": "connector",
+   "platform": "shopee",
+   "platform_files": {
+    "tagged": 1,
+    "total": 1
+   },
+   "schema": "public",
+   "table": "sc_read_log",
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/tiktok.py",
@@ -65930,7 +66332,7 @@
  ],
  "target_diff": {
   "counts": {
-   "extra": 144,
+   "extra": 152,
    "extra_writers": 9,
    "missing": 5,
    "pending": 15,
@@ -66001,9 +66403,12 @@
     "lever_calibrations",
     "livestreams",
     "llm_call_log",
+    "market_category_bands",
+    "market_keyword_demand",
     "market_keyword_metrics",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_product_groups",
     "market_upload_raw",
     "ops.analytics_backfill_partitions",
     "ops_audit_log",
@@ -66040,6 +66445,11 @@
     "run_confirmations",
     "run_lever_photos",
     "run_revert_questions",
+    "sc_competitor_facts",
+    "sc_competitor_matches",
+    "sc_competitor_products",
+    "sc_keyword_snapshots",
+    "sc_read_log",
     "settlements",
     "shop_competitor_pins",
     "shop_daily_products",
@@ -66328,7 +66738,7 @@
    }
   ],
   "present": true,
-  "unclassified_tables": 122,
+  "unclassified_tables": 130,
   "wrong_level": []
  },
  "tasks": [

@@ -67,7 +67,7 @@ from juli_backend.models.platform_data import (
 )
 from juli_backend.services.capabilities.registry import Route, can
 from juli_backend.services.consent import ConsentRequired, require_consent
-from juli_backend.services.ingest import events, min_version
+from juli_backend.services.ingest import events, min_version, sc_advisor
 from juli_backend.services.ingest import market as market_search
 from juli_backend.services.ingest.income import write_order_income
 from juli_backend.services.ingest.mapping import (
@@ -89,6 +89,8 @@ from juli_backend.services.ingest.mapping import (
     WRITE_ORDER_RETURNS,
     WRITE_PERIOD,
     WRITE_PROMOTIONS,
+    WRITE_SC_COMPETING,
+    WRITE_SC_TOP_KEYWORDS,
     WRITE_SHOP_HEALTH,
     WRITE_SKU_DAILY,
     DatasetSpec,
@@ -1126,6 +1128,9 @@ async def _write(
         await market_search.write_market_search(
             session, _typed(rows, ShopeeMarketSearchRow), body, provenance
         )
+    elif spec.writes in (WRITE_SC_TOP_KEYWORDS, WRITE_SC_COMPETING):
+        # SCA-B1: the Seller Centre advisor tables and their read log (one writer file)
+        await sc_advisor.write_post(session, spec.name, rows, body, provenance)
     elif spec.writes == WRITE_SKU_DAILY:
         await write_sku_daily(session, _typed(rows, ShopeeSkuPerformanceRow), provenance)
     elif spec.writes == WRITE_KEYWORD_DAILY:
@@ -1207,6 +1212,12 @@ async def ingest(
         # A plain 403, like the market gate: the Connector drops this post and goes on.
         raise IngestRejected(ADS_TYPES_VERSION_CODE, status=403)
     order_type = effective_order_type(spec, body.order_type)
+    if spec.writes in (WRITE_SC_TOP_KEYWORDS, WRITE_SC_COMPETING):
+        # SCA-B1: the whole-post rules (read day, marker rows, 3 x 30 / 5 per product). No
+        # ``market.enabled`` gate: every connected Shopee shop (D567).
+        problem = sc_advisor.check_post(spec.name, rows, body)
+        if problem is not None:
+            raise IngestRejected(problem.code, problem.errors)
     if spec.writes == WRITE_MARKET_SEARCH:
         if not market_search.enabled(shop_id):
             raise IngestRejected("market_search_disabled", status=403)
@@ -1215,7 +1226,8 @@ async def ingest(
         if body.source == SOURCE_EXTENSION and not market_search.reads_market(body.source_version):
             raise IngestRejected("market_search_version", status=403)
         # fix1 (F7): the seeds' automatic roles are stored here, on a path that commits; the read
-        # paths only compute them
+        # paths only compute them. D582: this upward import stays (one baseline entry in
+        # .importlinter.layers.ini); ETL-R5 moves it.
         from juli_backend.services.shop_keywords import roles
 
         await roles.assign_missing(session, shop_id, platform, now=now)

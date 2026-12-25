@@ -24,6 +24,13 @@ import shop_health_daily from "./fixtures/contract/shop_health_daily.body.json";
 import shop_traffic from "./fixtures/contract/shop_traffic.body.json";
 import traffic_overview from "./fixtures/contract/traffic_overview.body.json";
 import voucher_settings from "./fixtures/contract/voucher_settings.body.json";
+import scAdvisor from "../../../contracts/parity/connector_sc_advisor.json";
+import sca_competing_products_1 from "./fixtures/readers/sc_advisor/competing_products_1.json";
+import sca_competing_products_5 from "./fixtures/readers/sc_advisor/competing_products_5.json";
+import sca_competing_products_empty from "./fixtures/readers/sc_advisor/competing_products_empty.json";
+import sca_competing_requests from "./fixtures/readers/sc_advisor/competing_requests.json";
+import sca_refused_handbuilt from "./fixtures/readers/sc_advisor/refused.handbuilt.json";
+import sca_top_keywords_3x30 from "./fixtures/readers/sc_advisor/top_keywords_3x30.json";
 
 // `contracts/parity/*.json` is emitted by the backend producers in scripts/contracts/producers
 // (split Phase 2): the backend owns these values, the Connector must match them.
@@ -66,6 +73,19 @@ describe("Connector parity with the backend (contracts/parity)", () => {
     "voucher_settings.body.json": voucher_settings,
     };
     expect(here).toEqual(bodies);
+  });
+
+  it("the SCA-P0 Seller Centre advisor reader fixtures equal the backend's copies", () => {
+    const here = {
+      "competing_products_1.json": sca_competing_products_1,
+      "competing_products_5.json": sca_competing_products_5,
+      "competing_products_empty.json": sca_competing_products_empty,
+      "competing_requests.json": sca_competing_requests,
+      "refused.handbuilt.json": sca_refused_handbuilt,
+      "top_keywords_3x30.json": sca_top_keywords_3x30,
+    };
+    expect(Object.keys(scAdvisor).length).toBe(6);
+    expect(here).toEqual(scAdvisor);
   });
 
   it("a dataset the backend gives no order type is posted with order_type null (D485)", () => {

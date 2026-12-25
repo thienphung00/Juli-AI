@@ -45,7 +45,7 @@ async def test_a_failing_stock_compute_still_lets_measurement_and_record_run(
             step_fns=fns,
         )
     names = [n for _, n in ran]
-    assert names[-2:] == ["measurement", "record"]
+    assert names[-3:] == ["measurement", "market", "record"]
     text = " ".join(r.getMessage() + str(r.__dict__) for r in caplog.records)
     assert "ValueError" in text and str(shop.id) in text
     assert "client value" not in text
