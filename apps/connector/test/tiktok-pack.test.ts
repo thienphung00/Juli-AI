@@ -139,7 +139,8 @@ describe("the TikTok pack", () => {
   });
 
   it("holds exactly the manifest's optional host, no host permission, no readers", () => {
-    expect([...tiktokPack.optionalHosts]).toEqual(manifest.optional_host_permissions);
+    // the manifest's other optional host is ShopeeAnalytics (ETL-I4), the Shopee pack's SA reader
+    expect([...tiktokPack.optionalHosts]).toEqual(manifest.optional_host_permissions.filter((h: string) => !h.includes("shopeeanalytics")));
     expect(tiktokPack.hosts).toEqual([]);
     expect(tiktokPack.readers).toEqual([]);
     expect(shopeePack.optionalHosts).toEqual([]);

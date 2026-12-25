@@ -126,7 +126,7 @@ describe("S3B-2 · Cài đặt on the sample shop", () => {
   it("has the seller's shop-data tabs and no Juli Connector tab", async () => {
     SETTINGS(SAMPLE);
     await screen.findByRole("tab", { name: "Quy tắc" });
-    expect(tabNames()).toEqual(["Quy tắc", "Thông số shop", "Loại trừ sản phẩm", "Đề xuất kế hoạch", "Quyền riêng tư"]);
+    expect(tabNames()).toEqual(["Quy tắc", "Thông số shop", "Loại trừ sản phẩm", "Đề xuất kế hoạch", "Cửa sổ phân tích", "Quyền riêng tư"]);
   });
 
   it.each([
@@ -155,13 +155,21 @@ describe("S3B-2 · Cài đặt on the sample shop", () => {
     expect(calls.some((c) => c.path.startsWith("/v1/ingest"))).toBe(false);
   });
 
+  it("Cửa sổ phân tích opens for the partner account as for a seller (R19)", async () => {
+    window.history.replaceState(null, "", "/settings?tab=cua-so-phan-tich");
+    SETTINGS(SAMPLE);
+    expect(await screen.findByRole("tab", { name: "Cửa sổ phân tích" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("heading", { name: /Cửa sổ phân tích/ })).toBeInTheDocument();
+    await waitFor(() => expect(calls.some((c) => c.path === "/v1/demo/rules")).toBe(true));
+  });
+
   it("the sandbox pin keeps Quy tắc and Quyền riêng tư, even from the exclusions link", async () => {
     platform = "tiktok";
     storeActiveShop({ id: "sbx-1", name: "SANDBOX_VN" });
     window.history.replaceState(null, "", sellerLinks.exclusions());
     SETTINGS(SANDBOX);
     expect(await screen.findByRole("tab", { name: "Quy tắc" })).toHaveAttribute("aria-selected", "true");
-    expect(tabNames()).toEqual(["Quy tắc", "Quyền riêng tư"]);
+    expect(tabNames()).toEqual(["Quy tắc", "Cửa sổ phân tích", "Quyền riêng tư"]);
     expect(calls.some((c) => c.path === "/v1/demo/shopee/exclusions")).toBe(false);
   });
 
@@ -173,9 +181,9 @@ describe("S3B-2 · Cài đặt on the sample shop", () => {
     expect(calls.some((c) => c.path === "/v1/demo/shopee/exclusions")).toBe(false);
   });
 
-  it("a Shopee seller keeps all six tabs", async () => {
+  it("a Shopee seller keeps all seven tabs", async () => {
     SETTINGS(null);
     await screen.findByRole("tab", { name: "Juli Connector" });
-    expect(tabNames()).toEqual(["Quy tắc", "Thông số shop", "Loại trừ sản phẩm", "Đề xuất kế hoạch", "Juli Connector", "Quyền riêng tư"]);
+    expect(tabNames()).toEqual(["Quy tắc", "Thông số shop", "Loại trừ sản phẩm", "Đề xuất kế hoạch", "Cửa sổ phân tích", "Juli Connector", "Quyền riêng tư"]);
   });
 });

@@ -209,3 +209,32 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | **Route label** | the text on a card in Đề xuất and Kế hoạch, and on a Chat draft, that says before approval whether Juli writes the card through the API or the Connector fills it for the seller. The route is chosen per card; a shop with no connection keeps the Connector (D523 Q2). | the card kind; the source rank |
 | **Payload allowlist** | `services/privacy/payload_allowlist.py`: one entry per endpoint, fails closed on an unknown endpoint. No buyer field (name, username, phone, email, address, note, tracking, buyer message) passes, masked or not. | the Connector's own allowlist |
 | **Masked buyer details** | buyer name, phone, email and address as Shopee returns them without the PII declaration. Juli never requests them unmasked (the Go Live PII declaration stays OFF) and drops them. | stored buyer data |
+
+## Market Search (spec G-1217-etl-two-platform v7 §3 and §11.1 ETL-I2; D494, D495, D600)
+The first four rows are v7 §3 verbatim (owner 2026-12-17). Shop type, competitor and pin / removal come from the v7 ETL-I2 row with D494 / D495. The two rows marked "(proposed, owner to check)" have no grilled definition yet (D600).
+
+| Term | Means | Not |
+|---|---|---|
+| **Duplicate product (Market Search)** | the same branded product sold by several shops, namely the brand's own store and its licensed distributors, on Shopee or TikTok. Market Search counts it once, as one product group with several sellers. | |
+| **Market Search** | a background job in Juli that reads keywords, categories and prices from ShopeeAnalytics and from competitors. | |
+| **Traffic** | Organic / TTLK / Ads. | |
+| **Funnel** | Shop tab, Product tab, Live and Video. | |
+| **Shop type** | a competitor listing's seller kind: official brand store / Mall, licensed distributor, or other, read from the listing's badges (ETL-I2). Market Search keeps every seller of a product group with its shop type (D495). | |
+| **Competitor** | the top N per main keyword and category from Shopee search page 1, read by the Connector in the seller's browser, counted as distinct products (a duplicate product once), plus the seller's pins and minus the seller's removals (ETL-I2, D494, D495). | |
+| **Pin / removal** | the seller's own edit of the competitor list: a pin adds a competitor and always stays; a removal takes one out (D494). Set through Ops in W4 as an interim step; seller pins come later (D599). | |
+| **Market-tool CSV** (proposed, owner to check) | the CSV the ShopeeAnalytics market tool exports ("Nghiên cứu thị trường" → "Xuất CSV"), the only ShopeeAnalytics tool with an export. The owner exports it in their own browser and uploads it through Ops; it lands raw with its source and collected date, and a blank cell is stored as missing, never 0 (ETL-I1). | the keyword lookups (no export) |
+| **Main keyword** (proposed, owner to check) | one of the few keywords that best describe what a seller's products are searched by; the Connector reads Shopee search page 1 for each of them and each main category to find competitors (ETL-I2, D494). | every keyword in a product title |
+
+## Bottleneck engine (G-1217-bottleneck-engine v3 §3, owner 2026-12-17, D496 / D499 / D507)
+| Term | Means | Not |
+|---|---|---|
+| **Engine window** | the current period the bottleneck engine judges: 7, 30 or 90 days, default 7, set per shop in Settings (`engine_window` rule). | the calendar `Window` of `core/windows.py` (start, end, days, kind), which is a date range |
+| **Level (engine)** | Shop or Product. Each has funnel metrics (Views = product impressions, CTR, CTOR, AOV) and Cost metrics (Ads, Affiliate, Discount). GMV = Views × CTR × CTOR × AOV. | Live and Video (out for now) |
+| **Baseline (engine)** | the same metric over the period before the engine window: 84 days for 7 and 30, 180 days for 90. | a period that includes the window |
+| **Floor / ceiling** | floor = baseline − z·σ with z = 1.28; σ = max(the spread of rolling windows, the count noise). Cost metrics have a ceiling (baseline + z·σ). | a fixed threshold |
+| **Critical** | a metric below its floor (above its ceiling for cost). | Chat's "critical" read |
+| **(a) / (b)** | (a): the biggest drop against the metric's own baseline. (b): the gap to the shop's value, CTR and CTOR only (shop ratio of totals over products with sales). | |
+| **Thin product** | a product with too little data; it uses the credibility blend of its own and the shop's value. | |
+| **Materiality** | a signal counts only when ΔGMV or Δprofit is at least 1 % of the period's GMV. | |
+| **Card key** | shop × level × product (or shop) × metric. | |
+| **W / W\* / R** | W: Juli writes it today; W\*: a target write built by an item; R: recommend only. | |

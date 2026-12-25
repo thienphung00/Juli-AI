@@ -14,6 +14,7 @@ import datetime as dt
 from typing import Any
 
 import pytest
+from freezegun import freeze_time
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -147,38 +148,45 @@ async def test_a_rejected_token_still_marks_needs_reauth(factory):
     assert await _grant_status(factory, shop.id) == NEEDS_REAUTH
 
 
-async def test_the_daily_quota_stops_the_walk_and_the_task_resumes_there(factory):
+# The task path (run_backfill) reads the real clock for "today"; the walk's windows are laid out
+# from it, so every date here is relative to one frozen today, and the test runs under several
+# (TODAY, the day this was found, a month end and a leap day) so the machine date can't matter.
+@pytest.mark.parametrize(
+    "today", [TODAY, dt.date(2026, 12, 24), dt.date(2027, 1, 31), dt.date(2028, 2, 29)]
+)
+async def test_the_daily_quota_stops_the_walk_and_the_task_resumes_there(factory, today):
     from juli_backend.workers.tasks import tiktok_ads_daily as tasks
 
-    shop = await _linked_shop(factory, store_id=None)
-    stop = TODAY - dt.timedelta(days=100)
-    client = WalkClient(first_day=dt.date(2024, 1, 1), throttle_before=stop)
-    result = await tiktok_ads.backfill_shop(
-        factory, shop.id, client_factory=lambda token: client, today=TODAY
-    )
-    assert result.reason == "throttled" and result.resume_before is not None
-    assert result.resume_before > stop
+    with freeze_time(f"{today.isoformat()} 12:00:00", real_asyncio=True):
+        shop = await _linked_shop(factory, store_id=None)
+        stop = today - dt.timedelta(days=100)
+        client = WalkClient(first_day=dt.date(2024, 1, 1), throttle_before=stop)
+        result = await tiktok_ads.backfill_shop(
+            factory, shop.id, client_factory=lambda token: client, today=today
+        )
+        assert result.reason == "throttled" and result.resume_before is not None
+        assert result.resume_before > stop
 
-    queued: list[dict[str, Any]] = []
-    client = WalkClient(first_day=dt.date(2024, 1, 1), throttle_before=stop)
+        queued: list[dict[str, Any]] = []
+        client = WalkClient(first_day=dt.date(2024, 1, 1), throttle_before=stop)
 
-    def requeue(**kwargs: Any) -> None:
-        queued.append(kwargs)
+        def requeue(**kwargs: Any) -> None:
+            queued.append(kwargs)
 
-    out = await tasks.run_backfill(
-        factory,
-        str(shop.id),
-        [ADV],
-        before=None,
-        client_factory=lambda token: client,
-        requeue=requeue,
-        now=dt.datetime(2026, 3, 10, 23, 0, tzinfo=dt.UTC),
-    )
-    assert out["reason"] == "throttled"
-    assert len(queued) == 1
-    assert queued[0]["args"] == [str(shop.id), [ADV]]
-    assert dt.date.fromisoformat(queued[0]["kwargs"]["before"]) > stop
-    assert queued[0]["countdown"] >= 60
+        out = await tasks.run_backfill(
+            factory,
+            str(shop.id),
+            [ADV],
+            before=None,
+            client_factory=lambda token: client,
+            requeue=requeue,
+            now=dt.datetime.combine(today, dt.time(12, 0), tzinfo=dt.UTC),
+        )
+        assert out["reason"] == "throttled"
+        assert len(queued) == 1
+        assert queued[0]["args"] == [str(shop.id), [ADV]]
+        assert dt.date.fromisoformat(queued[0]["kwargs"]["before"]) > stop
+        assert queued[0]["countdown"] >= 60
 
 
 # -- N3: only a refusal of the range ends the walk -----------------------------------------

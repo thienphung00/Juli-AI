@@ -22,6 +22,7 @@ import {
   isReadOnlyPinReviewer,
 } from "../../lib/reviewer/mode";
 import type { ReviewerRecord } from "../../lib/reviewer/session";
+import { clearAllCaches } from "../../lib/cache/store";
 import { storeActiveShop } from "../../lib/shop-session";
 import { AUTH_SESSION_STORAGE_KEY, storeAuthSession } from "../../lib/supabase-auth";
 import { createSampleQdClients } from "../../lib/quyet-dinh/sample-clients";
@@ -112,8 +113,8 @@ describe("U2 · Cài đặt → Quyền riêng tư for a partner account", () =>
   });
 
   it.each([
-    ["sample", SAMPLE, ["Quy tắc", "Thông số shop", "Loại trừ sản phẩm", "Đề xuất kế hoạch", "Quyền riêng tư"]],
-    ["sandbox", SANDBOX, ["Quy tắc", "Quyền riêng tư"]],
+    ["sample", SAMPLE, ["Quy tắc", "Thông số shop", "Loại trừ sản phẩm", "Đề xuất kế hoạch", "Cửa sổ phân tích", "Quyền riêng tư"]],
+    ["sandbox", SANDBOX, ["Quy tắc", "Cửa sổ phân tích", "Quyền riêng tư"]],
   ])("%s pin: the download block only, sent with the selected shop", async (_name, reviewer, tabs) => {
     mount(reviewer, <SettingsPageClient />);
     await userEvent.click(await screen.findByRole("tab", { name: "Quyền riêng tư" }));
@@ -364,6 +365,10 @@ describe("U8 · Đo lường follow-up", () => {
     expect(await screen.findByTestId("sd-inputs")).toHaveTextContent("Giá trị của thẻ");
     expect(screen.getByTestId("sd-inputs")).not.toHaveTextContent("Giá trị đã duyệt");
     cleanup();
+    // useResource is stale-while-revalidate and both renders use the key s|card|card-voucher|0:
+    // without this the second mount shows the first card (expired) until its refetch lands, and
+    // findByTestId resolves on that stale element (the flake that failed the train gate twice).
+    clearAllCaches();
     shown(<CardPage from={null} id="card-voucher" />, reco(detailOf(voucherCard(), { status: "approved" })));
     expect(await screen.findByTestId("sd-inputs")).toHaveTextContent("Giá trị đã duyệt");
   });
