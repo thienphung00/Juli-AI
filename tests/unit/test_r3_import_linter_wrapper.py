@@ -11,7 +11,8 @@ Why the ignore count is not the ratchet's 412 (tests/unit/test_r3_layers_ratchet
 pairs): import-linter ignores one edge per chain (a package import such as
 ``repositories -> repositories.x`` stands for every file that goes through it), it cannot see
 ``juli_backend/workers`` (no ``__init__.py``), and it resolves no shim aliases. Both numbers
-only shrink.
+only shrink. D646 (owner, 2026-12-25) raised this one 303 -> 306 for the same three w4-market
+imports as the ratchet (w4-r4 GAP-market-upward-imports brings it to 304).
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 CONFIG = REPO / ".importlinter.layers.ini"
-BASELINE_IGNORES = 303
+BASELINE_IGNORES = 306  # D646: 303 + 3 from w4-market
 
 pytestmark = pytest.mark.timeout(300)
 

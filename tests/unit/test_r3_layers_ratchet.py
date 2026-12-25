@@ -6,6 +6,10 @@ one; ``scripts/arch/extract.py`` lists them as ``checks.upward_imports`` (ETL-V3
 imports across 31 module pairs on the deploy tip. The earlier hand count could not be
 reproduced and is retired (closes GAP-upward-imports-grew).
 A new upward import fails here; when a fix removes some, lower the baseline in the same change.
+D646 (owner, 2026-12-25) raised it 412 -> 415 for the three imports w4-market (#2472) shipped
+before this ratchet did: ``api/app.py -> api/routes/ops_competitor_pins.py`` (route
+registration, stays) and ``services/ingest/{market,shopeeanalytics_market}.py ->
+features/market/facade`` (w4-r4 GAP-market-upward-imports moves them; then 413).
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-BASELINE_IMPORTS = 412
+BASELINE_IMPORTS = 415  # D646: 412 + 3 from w4-market
 BASELINE_PAIRS = 31
 
 pytestmark = pytest.mark.timeout(300)
