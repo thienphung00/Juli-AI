@@ -38,7 +38,7 @@ from typing import Any
 from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.models.ingest import SOURCE_RANK
+from juli_backend.models.ingest import SOURCE_RANK, IngestRawPayload
 from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION, PlatformItem
 from juli_backend.models.shopee_profit import (
     ORDER_LINE_STATUSES,
@@ -727,8 +727,8 @@ TRACKED = (
     "created_on",
     "image_urls",
     "category_path",
-    # D665 (t2): the item's name (item row) / the model's variation name (model row), as
-    # ``platform_items`` holds it after the same read's ``item_catalog`` post (``_stored_names``)
+    # D665 (t2): the item's name (item row) / the model's variation name (model row), from the
+    # same read's own ``item_catalog`` post (``_read_names``)
     "title",
 )
 
@@ -773,7 +773,7 @@ def snapshot_fields(row: ShopeeItemSnapshotRow) -> dict[str, Any]:
         # None = this Connector did not send it: no change, the stored path stays (T3-4)
         "category_path": None if row.category_path is None else list(row.category_path),
         # the product list's names come in its item_catalog post: ``write_item_snapshots`` reads
-        # them from ``platform_items`` (``_stored_names``)
+        # them from that post (``_read_names``)
         "title": None,
     }
 
@@ -818,31 +818,45 @@ async def _latest_snapshots(
     return latest
 
 
-async def _stored_names(
-    session: AsyncSession, shop_id: uuid.UUID, platform: str, items: list[str]
+#: P100 B.1: the name Shopee exports for a deleted product; never stored as a name.
+DELETED_PRODUCT_NAME = "Không thể lấy thông tin sản phẩm do bị xóa"
+#: the product list's own post: the names a list read saw
+ITEM_CATALOG = "item_catalog"
+
+
+def real_name(name: str | None) -> str | None:
+    """``name`` unless it is empty or the deleted-product placeholder (then ``None``: no name)."""
+    if name is None or not name.strip() or name.strip() == DELETED_PRODUCT_NAME:
+        return None
+    return name
+
+
+async def _read_names(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, captured: datetime
 ) -> dict[tuple[str, str], str]:
-    """D665 (t2): each item's current name from ``platform_items`` (the item's name / the variation
-    name), one query per chunk. The product list posts its names (``item_catalog``) just before
-    the ``item_snapshot`` post of the same read, so this is the name that read saw; a name the
-    store does not hold yet is absent (no change, never a cleared title)."""
-    names: dict[tuple[str, str], str] = {}
-    for part in _chunks(items):
-        found = await session.execute(
-            select(
-                PlatformItem.item_id,
-                PlatformItem.variation_id,
-                PlatformItem.name,
-                PlatformItem.variation_name,
-            ).where(
-                PlatformItem.shop_id == shop_id,
-                PlatformItem.platform == platform,
-                PlatformItem.item_id.in_(part),
-            )
+    """D665 (t2, verifier F2): the names THIS product-list read saw: the rows of its own
+    ``item_catalog`` post (the Connector posts it just before the ``item_snapshot`` post, with the
+    same capture time), from that post's stored raw copy; the item's name on the item row, the
+    variation name on a model row. Never ``platform_items``, which product-period posts rewrite.
+    No catalog post of this capture (its body was a duplicate of an earlier one, so the names did
+    not change, or it was not sent) -> no names: the stored titles stay. One query."""
+    found = await session.execute(
+        select(IngestRawPayload.payload).where(
+            IngestRawPayload.shop_id == shop_id,
+            IngestRawPayload.platform == platform,
+            IngestRawPayload.dataset == ITEM_CATALOG,
+            IngestRawPayload.captured_at == captured,
         )
-        for item_id, variation_id, name, variation_name in found.all():
-            title = variation_name if variation_id else name
+    )
+    names: dict[tuple[str, str], str] = {}
+    for (payload,) in found.all():
+        for row in (payload or {}).get("rows") or ():
+            if not isinstance(row, dict) or not row.get("item_id"):
+                continue
+            variation = str(row.get("variation_id") or ITEM_LEVEL_VARIATION)
+            title = real_name(row.get("variation_name") if variation else row.get("item_name"))
             if title is not None:
-                names[(item_id, variation_id)] = title
+                names[(str(row["item_id"]), variation)] = title
     return names
 
 
@@ -858,7 +872,7 @@ async def write_item_snapshots(
     captured = provenance["captured_at"]
     items = sorted({row.item_id for row in rows})
     latest = await _latest_snapshots(session, shop_id, platform, items)
-    names = await _stored_names(session, shop_id, platform, items)
+    names = await _read_names(session, shop_id, platform, captured)
     values = []
     confirm: dict[uuid.UUID, str] = {}  # snapshot id -> its item id
     for row in rows:

@@ -133,6 +133,10 @@ from juli_backend.services.ingest.schemas import (
 )
 from juli_backend.services.ingest.status import clear_superseded_drift
 from juli_backend.services.ingest.writers import (
+    DELETED_PRODUCT_NAME as DELETED_PRODUCT_NAME,  # re-exported (P100 B.1 callers)
+)
+from juli_backend.services.ingest.writers import (
+    real_name,
     write_ads_log,
     write_affiliate_lines,
     write_item_snapshots,
@@ -179,8 +183,6 @@ _PERIOD_KEY_COLUMNS = (
     "order_type",
 )
 _ITEM_KEY_COLUMNS = ("shop_id", "platform", "item_id", "variation_id")
-#: P100 B.1: the name Shopee exports for a deleted product; never stored as a name.
-DELETED_PRODUCT_NAME = "Không thể lấy thông tin sản phẩm do bị xóa"
 #: P100 B.1: the product list's raw status codes -> the label the Seller Centre files use.
 #: Only the codes known for sure; any other value is stored as read.
 _ITEM_STATUS_LABELS = {"1": "Đang hoạt động"}
@@ -193,12 +195,9 @@ def item_status_label(status: str | None) -> str | None:
     return _ITEM_STATUS_LABELS.get(status.strip(), status)
 
 
-def _real_name(name: str | None) -> str | None:
-    """``name`` unless it is empty or the deleted-product placeholder (then ``None``, so the
-    upsert's ``coalesce`` keeps the name already stored)."""
-    if name is None or not name.strip() or name.strip() == DELETED_PRODUCT_NAME:
-        return None
-    return name
+#: ``name`` unless it is empty or the deleted-product placeholder (then ``None``, so the upsert's
+#: ``coalesce`` keeps the name already stored); one rule with the snapshot titles (writers).
+_real_name = real_name
 
 
 _FLAG_KEY_COLUMNS = ("shop_id", "platform", "item_id", "period_start", "period_end", "flag")

@@ -52756,7 +52756,8 @@
     "promotion_activity_products",
     "run_baselines",
     "run_lever_flows",
-    "run_write_values"
+    "run_write_values",
+    "shopee_fill_jobs"
    ],
    "touched_by": []
   },
@@ -56016,6 +56017,11 @@
      "module": "connector"
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "_read_names",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/sample_shop/loader.py",
      "function": "_has_connector_data",
      "module": "shopee"
@@ -56031,6 +56037,7 @@
     "backend/src/juli_backend/services/ingest/read_days.py",
     "backend/src/juli_backend/services/ingest/tiktok_canonical.py",
     "backend/src/juli_backend/services/ingest/unpaid_retry.py",
+    "backend/src/juli_backend/services/ingest/writers.py",
     "backend/src/juli_backend/services/sample_shop/loader.py"
    ],
    "write_sites": [
@@ -57955,11 +57962,6 @@
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
      "function": "_resolve_skus",
-     "module": "connector"
-    },
-    {
-     "file": "backend/src/juli_backend/services/ingest/writers.py",
-     "function": "_stored_names",
      "module": "connector"
     },
     {
@@ -61386,6 +61388,11 @@
   "shopee_fill_jobs": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/services/product_history/store.py",
+     "function": "shopee_fill_title_writes",
+     "module": "data"
+    },
+    {
      "file": "backend/src/juli_backend/services/shop_proposals/lifecycle_sweep.py",
      "function": "_cards_with_open_fill",
      "module": "shopee"
@@ -61487,6 +61494,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/services/product_history/store.py",
     "backend/src/juli_backend/services/shop_proposals/lifecycle_sweep.py",
     "backend/src/juli_backend/services/shopee_recommendations/execution_state.py",
     "backend/src/juli_backend/services/shopee_recommendations/fill_queue.py",

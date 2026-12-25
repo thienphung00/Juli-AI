@@ -39,6 +39,7 @@ from juli_backend.models.history import (
     ProductSnapshot,
 )
 from juli_backend.models.run_changes import RunWriteValue
+from juli_backend.models.shopee_fill import STATUS_CAPTURED, STATUS_SAVED, ShopeeFillJob
 from juli_backend.services.product_history.attribution import (
     JULI_FIELDS,
     JULI_WRITE_LOOKAHEAD,
@@ -221,7 +222,9 @@ async def juli_writes(
     fields: Iterable[str],
     until: datetime,
 ) -> list[WriteRecord]:
-    """Juli's ``run_write_values`` of one product and the given fields, recorded by ``until``."""
+    """Juli's writes of one product and the given fields, recorded by ``until``: its
+    ``run_write_values`` (TikTok) and, for ``title``, the Shopee title fill jobs the person saved
+    (``shopee_fill_title_writes``)."""
     wanted = sorted(set(fields) & JULI_FIELDS)
     if not wanted:
         return []
@@ -237,7 +240,63 @@ async def juli_writes(
             .order_by(RunWriteValue.recorded_at, RunWriteValue.id)
         )
     ).scalars()
-    return [WriteRecord.of(row) for row in rows]
+    writes = [WriteRecord.of(row) for row in rows]
+    if "title" in wanted:
+        writes += await shopee_fill_title_writes(
+            session, shop_id=shop_id, product_id=tiktok_product_id, until=until
+        )
+        writes.sort(key=lambda w: w.recorded_at.replace(tzinfo=None))
+    return writes
+
+
+#: a Shopee fill job whose save the person pressed on Shopee (the Connector saw the answer)
+_FILL_SAVED = (STATUS_SAVED, STATUS_CAPTURED)
+
+
+async def shopee_fill_title_writes(
+    session: AsyncSession, *, shop_id: uuid.UUID, product_id: str, until: datetime
+) -> list[WriteRecord]:
+    """D665 (t2, verifier F1): Juli's Shopee title writes. Shopee writes no ``run_write_values``;
+    an approved ``title`` card is typed in by the Connector from its ``shopee_fill_jobs`` row
+    (``fill_queue.build_jobs``: ``target_key`` ``title:<item id>``, the title in
+    ``payload.fields[key=title].value``, the value before in ``payload.before_values.title``)
+    and saved by the person. One write per saved / captured job, dated when it was saved
+    (``updated_at``), recorded by ``until``."""
+    rows = (
+        await session.execute(
+            select(ShopeeFillJob)
+            .where(
+                ShopeeFillJob.shop_id == shop_id,
+                ShopeeFillJob.kind == "title",
+                ShopeeFillJob.target_key == f"title:{product_id}",
+                ShopeeFillJob.status.in_(_FILL_SAVED),
+                ShopeeFillJob.updated_at <= until,
+            )
+            .order_by(ShopeeFillJob.updated_at, ShopeeFillJob.id)
+        )
+    ).scalars()
+    out: list[WriteRecord] = []
+    for job in rows:
+        payload = job.payload or {}
+        value = next(
+            (
+                f.get("value")
+                for f in payload.get("fields") or []
+                if isinstance(f, Mapping) and f.get("key") == "title"
+            ),
+            None,
+        )
+        if not value:
+            continue
+        out.append(
+            WriteRecord(
+                field="title",
+                recorded_at=job.updated_at,
+                before_value=(payload.get("before_values") or {}).get("title"),
+                after_value=value,
+            )
+        )
+    return out
 
 
 async def attribute_fields(
@@ -665,4 +724,5 @@ __all__ = [
     "record_change",
     "record_read",
     "record_title_change",
+    "shopee_fill_title_writes",
 ]

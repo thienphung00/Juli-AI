@@ -23,6 +23,12 @@ annotation of a measurement window. Since P60-1b (ADR-107 "Amendment
 
 ## Attribution (§8)
 
+Juli's writes are its `run_write_values` (TikTok) plus, for `title`, the Shopee title fill jobs the
+person saved (`store.shopee_fill_title_writes`: `shopee_fill_jobs` kind `title`, status `saved` /
+`captured`, `target_key` `title:<item id>`, the typed title in `payload.fields`, dated by
+`updated_at`; D665 t2, verifier F1). Shopee writes no `run_write_values`; this is the record its
+fill flow leaves.
+
 Per field: the value now on TikTok hashes to the `after_hash` of a Juli write
 of that product and field recorded in `[occurred_at - JULI_WRITE_LOOKBACK (72 h),
 occurred_at + JULI_WRITE_LOOKAHEAD (1 h)]` -> `juli`; else it hashes to the

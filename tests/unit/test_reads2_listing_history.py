@@ -1,13 +1,17 @@
 """batch-1222-w4-reads-2 t2 (D665): listing text history, SQLite.
 
-- Shopee title and variation (model) name history in ``platform_item_snapshots``: the names
-  arrive in the ``item_catalog`` post (the same product-list read as ``item_snapshot``, posted
-  first with the same capture time). A name change is a new snapshot that carries the latest
-  snapshot's other tracked fields forward; the ``item_snapshot`` post of the same read completes
-  that row in place. A NULL / absent name never clears a stored title.
-- ``product_history.store.record_title_change``: a title change read outside a TikTok product
-  read, attributed by the TikTok functions (``juli_writes`` + ``label_fields`` +
-  ``record_change``).
+- Shopee title and variation (model) name history in ``platform_item_snapshots``. A product-list
+  read posts ``item_catalog`` (the names) and then ``item_snapshot`` (prices, stock), with the same
+  capture time. ``write_item_snapshots`` takes each title from THAT read's own catalog post (its
+  stored raw copy), never from ``platform_items``, and ``title`` is a tracked field: a rename is one
+  new snapshot of a real read (its prices, its capture time). No row is ever updated in place
+  (``juli_app`` may update ``last_confirmed_at`` only) and no price is carried forward. An absent
+  name never clears a stored title; a name read with no list read writes no snapshot.
+- The shop chain's facts step (``jobs/shop_chain.record_title_edits``, Q261) turns an item title
+  that changed between two snapshots into an ``external_changes`` row through
+  ``product_history.store.record_title_change`` (``juli_writes`` + ``label_fields`` +
+  ``record_change``). A title Juli wrote on Shopee is a saved ``shopee_fill_jobs`` title job (the
+  Connector filled an approved card): labelled ``juli``, never external.
 - TikTok ``product_snapshots``: attribute values and per-SKU stock stored as read; they add no
   snapshot on an unchanged read.
 
@@ -177,7 +181,7 @@ async def test_a_name_read_alone_writes_no_snapshot_the_next_list_read_records_i
     await _read(session, shop, T2, _catalog("Tên mới"), None)
     assert [s.title for s in await _snaps(session, shop)] == [None]
     # the next product-list read records the name with the prices it really read
-    await _read(session, shop, T3, None, _snapshot(stock=12))
+    await _read(session, shop, T3, _catalog("Tên mới"), _snapshot(stock=12))
     items = await _snaps(session, shop)
     assert [(s.title, s.stock) for s in items] == [(None, 12), ("Tên mới", 12)]
     assert items[1].captured_at == datetime(2026, 11, 1, 2, 30)
@@ -194,9 +198,10 @@ async def test_a_rename_and_a_price_change_in_one_read_give_one_row(session):
     ]
 
 
-async def test_a_title_only_rename_leaves_the_as_of_price_answer_unchanged(session):
-    """The as-of list price (``as_of_store.load_history`` + the strict rule) for an order after
-    a name-only read is the answer it was before that read: same snapshot, same stale limit."""
+async def test_a_rename_snapshot_holds_that_reads_prices_and_time_only(session):
+    """A rename row is a real read: its prices, stock and capture time are the read's, nothing
+    is confirmed by it, and the as-of answer for an order BEFORE it is still the earlier read's
+    (``as_of_store.load_history`` + the strict rule, as ``as_of_store`` composes them)."""
     from types import SimpleNamespace
 
     from juli_backend.services.shopee_profit.as_of_list_price import (
@@ -206,23 +211,56 @@ async def test_a_title_only_rename_leaves_the_as_of_price_answer_unchanged(sessi
     from juli_backend.services.shopee_profit.as_of_store import load_history
 
     shop = await _shop(session)
-    await _read(session, shop, T1, _catalog(), _snapshot(price=90000))
-    # an order past the 3-day stale limit from T1 (the only price read) but inside it from the
-    # rename read at T2: a row stamping T1's prices with T2 would answer it
-    ordered = datetime(2026, 11, 2, 3, 0, tzinfo=UTC)
-    line = SimpleNamespace(platform="shopee", item_id="1001", ordered_at=ordered)
+    await _read(session, shop, T1, _catalog(), _snapshot(stock=30, price=90000))
+    await _read(session, shop, T2, _catalog("Tên B"), _snapshot(stock=7, price=85000))
+    first, renamed = await _snaps(session, shop)
+    assert (renamed.title, renamed.current_price, renamed.stock) == ("Tên B", Decimal("85000"), 7)
+    assert renamed.captured_at == datetime(2026, 10, 31, 2, 30)
+    assert renamed.last_confirmed_at is None and first.last_confirmed_at is None
 
-    async def answer():
+    async def answer(ordered: datetime, paid: int):
+        line = SimpleNamespace(platform="shopee", item_id="1001", ordered_at=ordered)
         history = await load_history(session, shop.id, [line])
         found = pick_snapshot(history.get(("shopee", "1001", ""), []), ordered)
-        return found, resolve_list_price(found, ordered, Decimal("90000"))
+        return found, resolve_list_price(found, ordered, Decimal(paid))
 
-    before = await answer()
-    await _read(session, shop, T2, _catalog("Tên B"), None)  # title-only read, no prices
-    after = await answer()
-    assert after == before
-    # still unknown: the title-only read did not make the T1 price fresh again
-    assert not after[1].known
+    # an order between the two reads: answered by the T1 read (90 000), not by the rename row
+    between, verdict = await answer(datetime(2026, 10, 30, 20, 0, tzinfo=UTC), 90000)
+    assert between is not None and between.captured_at == datetime(2026, 10, 30, 2, 30, tzinfo=UTC)
+    assert verdict.known and verdict.list_price == Decimal("150000")
+    # an order after the rename read: answered by that read's own price
+    after, verdict = await answer(datetime(2026, 10, 31, 20, 0, tzinfo=UTC), 85000)
+    assert after is not None and after.current_price == Decimal("85000") and verdict.known
+
+
+async def test_a_product_period_rename_never_fakes_a_title_change(session):
+    """Verifier F2: list read; a product-period post renames the item in ``platform_items``; a
+    later list read whose catalog body is a duplicate (so no catalog post of that capture) but
+    whose snapshot differs. No fake rename, no external change."""
+    from juli_backend.jobs import shop_chain
+    from juli_backend.models.platform_data import PlatformItem
+    from juli_backend.services.ingest import events
+
+    shop = await _shop(session)
+    events.take_pending(session)
+    await _read(session, shop, T1, _catalog("Tên A"), _snapshot(stock=30))
+    await shop_chain.apply_facts(session, shop.id, events.take_pending(session))
+    period = _post(
+        [{"item_id": "1001", "item_name": "Tên từ báo cáo", "sales": 100000}],
+        "2026-10-30T11:00:00+07:00",
+    )
+    await _ingest(session, shop, "product_period", {**period, "order_type": "confirmed"})
+    names = {(i.item_id, i.variation_id): i.name for i in await _rows(session, PlatformItem, shop)}
+    assert names[("1001", "")] == "Tên từ báo cáo"  # platform_items took the file's name
+    # the same day's later list read: the catalog body is identical -> a duplicate post
+    later = "2026-10-30T14:00:00+07:00"
+    out = await _ingest(session, shop, "item_catalog", {**_post(_catalog("Tên A"), later)})
+    assert out.duplicate
+    await _ingest(session, shop, "item_snapshot", _post(_snapshot(stock=29), later))
+    await shop_chain.apply_facts(session, shop.id, events.take_pending(session))
+    items = await _snaps(session, shop)
+    assert [(s.title, s.stock) for s in items] == [("Tên A", 30), ("Tên A", 29)]
+    assert await _changes(session, shop) == []
 
 
 async def test_the_connector_contract_posts_produce_the_title_snapshot(session):
@@ -388,38 +426,59 @@ async def test_the_chain_records_a_shopee_title_edit_juli_did_not_make_once(sess
     assert [(c.kind, c.fields) for c in seen] == [(KIND_CONTENT, ["title"])]
 
 
-async def test_the_chain_records_no_external_change_for_a_title_juli_wrote(session):
-    from juli_backend.jobs import shop_chain
+async def _juli_title_job(session, seeded, title: str, saved_at: datetime) -> None:
+    """Juli's Shopee title write, made by the real producers: an approved ``title`` card (the
+    planned-changes import), its fill job queued by ``fill_queue.enqueue_for_approval``, and the
+    Connector's reports up to ``saved`` (the person pressed Shopee's save)."""
+    from juli_backend.models.shop_proposals import ShopProposal
+    from juli_backend.services.shopee_recommendations import fill_queue
+    from tests.unit.test_connector_fill import _approved, _import
 
-    shop = await _shop(session)
-    product = await make_product(session, shop, tiktok_product_id="1001")
-    run = await make_workflow_run(session, shop, product=product)
-    await shop_chain.apply_facts(session, shop.id, await _chain_read(session, shop, T1, "Tên A"))
-    session.add(
-        RunWriteValue(
-            shop_id=shop.id,
-            workflow_run_id=run.id,
-            tool_call_id="call-1",
-            tool_name="update_product_listing",
-            tiktok_product_id="1001",
-            field="title",
-            before_value="Tên A",
-            after_value="Tên Juli",
-            after_source="read_back",
-            recorded_at=datetime(2026, 10, 31, 1, 0),
-        )
+    codes = await _import(session, seeded, _approved("TD1", after=title))
+    card = await session.scalar(select(ShopProposal.id).where(ShopProposal.code == codes["TD1"]))
+    (job,) = await fill_queue.enqueue_for_approval(
+        session, shop_id=seeded.shop_id, proposal_id=card, version=1, now=saved_at
     )
-    await session.flush()
-    await shop_chain.apply_facts(session, shop.id, await _chain_read(session, shop, T2, "Tên Juli"))
-    # recorded the TikTok way: Juli's own write, labelled juli, never an external change
-    changes = await _changes(session, shop)
+    for status in ("opened", "filled", "saved"):
+        await fill_queue.report(session, seeded.shop_id, job.id, status=status, now=saved_at)
+    assert (job.kind, job.status, job.target) == ("title", "saved", {"item_id": "1001"})
+
+
+async def test_a_title_juli_filled_on_shopee_is_never_an_external_change(session, monkeypatch):
+    """Verifier F1: the Juli write comes from the real Shopee card execution record (the saved
+    fill job), not a hand-made ``run_write_values`` row. A later seller edit with no matching
+    card is still external."""
+    from juli_backend.jobs import shop_chain
+    from tests.support.consent import grant_service_consent
+    from tests.support.shopee_reco import seed_reco_shop
+
+    monkeypatch.setenv("CONNECTOR_FILL_LISTING", "1")
+    seeded = await seed_reco_shop(session)
+    await grant_service_consent(session, seeded.shop_id)
+    await session.commit()
+    shop = seeded.shop
+    await shop_chain.apply_facts(session, shop.id, await _chain_read(session, shop, T1, "Tên A"))
+    # the seeded shop already held a title for 1001: T1's rename of it is not this test's subject
+    seen_before = {c.id for c in await _changes(session, shop)}
+    juli_title = "Găng tay tự hủy loại mới"
+    await _juli_title_job(session, seeded, juli_title, datetime(2026, 10, 31, 1, 0, tzinfo=UTC))
+    await shop_chain.apply_facts(session, shop.id, await _chain_read(session, shop, T2, juli_title))
+    changes = [c for c in await _changes(session, shop) if c.id not in seen_before]
     assert [(c.juli_write, c.attribution, c.fields) for c in changes] == [
         (True, ATTRIBUTION_JULI, ["title"])
     ]
-    seen = await external_changes_overlapping(
-        session, shop.id, "1001", datetime(2026, 10, 30), datetime(2026, 11, 2)
+    window = (datetime(2026, 10, 31), datetime(2026, 11, 1))  # the Juli-written read's day
+    assert await external_changes_overlapping(session, shop.id, "1001", *window) == []
+    # the seller edits the title by hand afterwards: no card matches -> external
+    await shop_chain.apply_facts(
+        session, shop.id, await _chain_read(session, shop, T3, "Seller tự sửa")
     )
-    assert seen == []
+    seller = [
+        c for c in await _changes(session, shop) if not c.juli_write and c.id not in seen_before
+    ]
+    assert [(c.attribution, c.details["title"]["after"]) for c in seller] == [
+        (ATTRIBUTION_SELLER_CHANGE, "Seller tự sửa")
+    ]
 
 
 # -- TikTok attribute values + stock -------------------------------------------------------
