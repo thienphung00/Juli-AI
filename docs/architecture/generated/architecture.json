@@ -57857,7 +57857,7 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
-     "function": "write_item_snapshots",
+     "function": "_latest_snapshots",
      "module": "connector"
     },
     {
@@ -57906,6 +57906,13 @@
      "via_callers": []
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "write_name_snapshots",
+     "module": "connector",
+     "op": "upsert",
+     "via_callers": []
+    },
+    {
      "file": "backend/src/juli_backend/services/sample_shop/reset.py",
      "function": "_delete",
      "module": "shopee",
@@ -57945,6 +57952,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
      "function": "_resolve_skus",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "_stored_names",
      "module": "connector"
     },
     {
@@ -64710,8 +64722,8 @@
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 3,
-    "total": 3
+    "tagged": 4,
+    "total": 4
    },
    "schema": "public",
    "table": "platform_item_snapshots",

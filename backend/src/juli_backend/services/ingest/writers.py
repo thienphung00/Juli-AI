@@ -727,7 +727,13 @@ TRACKED = (
     "created_on",
     "image_urls",
     "category_path",
+    # D665 (t2): the item's name (item row) / the model's variation name (model row); set by the
+    # ``item_catalog`` post of the same product-list read (``write_name_snapshots``)
+    "title",
 )
+
+#: Tracked fields a post may not carry: ``None`` = not sent, no change, the stored value stays.
+_KEEP_WHEN_ABSENT = ("category_path", "title")
 
 
 def snapshot_fields(row: ShopeeItemSnapshotRow) -> dict[str, Any]:
@@ -766,6 +772,8 @@ def snapshot_fields(row: ShopeeItemSnapshotRow) -> dict[str, Any]:
         "image_urls": [row.image] if row.image else [],
         # None = this Connector did not send it: no change, the stored path stays (T3-4)
         "category_path": None if row.category_path is None else list(row.category_path),
+        # the product list's names come in its item_catalog post: never from this one
+        "title": None,
     }
 
 
@@ -776,8 +784,8 @@ def _same(old: Any, new: Any) -> bool:
 
 
 def _unchanged(previous: PlatformItemSnapshot, fields: dict[str, Any], name: str) -> bool:
-    if name == "category_path" and fields[name] is None:
-        return True  # not sent by this Connector: not a change
+    if name in _KEEP_WHEN_ABSENT and fields[name] is None:
+        return True  # not sent by this post: not a change
     return _same(getattr(previous, name), fields[name])
 
 
@@ -789,18 +797,27 @@ def _category_path(fields: dict[str, Any], previous: PlatformItemSnapshot | None
     return list(previous.category_path) if previous is not None else []
 
 
-async def write_item_snapshots(
-    session: AsyncSession,
-    rows: list[ShopeeItemSnapshotRow],
-    body: IngestBody,
-    provenance: dict[str, Any],
-) -> int:
-    """Insert a snapshot per item / model that changed since its latest one; returns the
-    number inserted."""
-    shop_id, platform = provenance["shop_id"], provenance["platform"]
-    captured = provenance["captured_at"]
+def _complete(snapshot: PlatformItemSnapshot, fields: dict[str, Any]) -> None:
+    """Set a same-read snapshot's tracked fields to this post's (a field the post did not send
+    keeps its stored value)."""
+    for name in TRACKED:
+        if name in _KEEP_WHEN_ABSENT and fields[name] is None:
+            continue
+        setattr(snapshot, name, fields[name])
+
+
+#: Columns a name row copies from the latest snapshot (its own identity, capture, confirm,
+#: title and provenance excluded).
+_NOT_CARRIED = frozenset(
+    {"id", "captured_at", "last_confirmed_at", "title", "source", "source_rank", "raw_payload_id"}
+)
+
+
+async def _latest_snapshots(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, items: list[str]
+) -> dict[tuple[str, str], PlatformItemSnapshot]:
+    """``{(item, variation): newest snapshot}`` of these items, one query per chunk."""
     latest: dict[tuple[str, str], PlatformItemSnapshot] = {}
-    items = sorted({row.item_id for row in rows})
     for part in _chunks(items):
         found = await session.execute(
             select(PlatformItemSnapshot)
@@ -813,13 +830,135 @@ async def write_item_snapshots(
         )
         for snapshot in found.scalars():
             latest.setdefault((snapshot.item_id, snapshot.variation_id), snapshot)
+    return latest
+
+
+async def _stored_names(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, items: list[str]
+) -> dict[tuple[str, str], str]:
+    """The ``platform_items`` names of items that have no titled snapshot yet (their first read,
+    or the first read after migration 167): the item's name / the variation name. No query when
+    every item already has a title. An identical product list re-read is a duplicate post, so
+    ``write_name_snapshots`` sees a name only when it changed; this gives the first one."""
+    names: dict[tuple[str, str], str] = {}
+    for part in _chunks(items):
+        found = await session.execute(
+            select(
+                PlatformItem.item_id,
+                PlatformItem.variation_id,
+                PlatformItem.name,
+                PlatformItem.variation_name,
+            ).where(
+                PlatformItem.shop_id == shop_id,
+                PlatformItem.platform == platform,
+                PlatformItem.item_id.in_(part),
+            )
+        )
+        for item_id, variation_id, name, variation_name in found.all():
+            title = variation_name if variation_id else name
+            if title is not None:
+                names[(item_id, variation_id)] = title
+    return names
+
+
+async def write_name_snapshots(
+    session: AsyncSession, names: dict[tuple[str, str], str], provenance: dict[str, Any]
+) -> int:
+    """D665 (t2): the product list's names (``item_catalog``: the item's name on the item row,
+    the model's variation name on a model row) as ``platform_item_snapshots.title`` history;
+    returns the rows inserted.
+
+    ``names`` holds only real names (``None`` / blank never reaches here, so a missing name never
+    clears a stored title). Per (item, variation), against its latest snapshot:
+
+    - none yet -> nothing (no state to carry; the title starts with the next read);
+    - an older capture -> nothing;
+    - the same capture (the ``item_snapshot`` post of this read came first) -> the title is set
+      on that row in place;
+    - a newer capture with the same title -> nothing (the read's ``item_snapshot`` post
+      confirms it); a different title -> a new snapshot carrying the latest one's other fields
+      forward (never NULLed), completed in place by this read's ``item_snapshot`` post.
+
+    No as-of recompute here: the prices did not move (the ``item_snapshot`` post recomputes)."""
+    if not names:
+        return 0
+    shop_id, platform = provenance["shop_id"], provenance["platform"]
+    captured = provenance["captured_at"]
+    latest = await _latest_snapshots(
+        session, shop_id, platform, sorted({item for item, _ in names})
+    )
+    values = []
+    renamed = False
+    for key, title in names.items():
+        previous = latest.get(key)
+        if previous is None or captured < previous.captured_at or previous.title == title:
+            continue
+        if captured == previous.captured_at:
+            previous.title = title
+            renamed = True
+            continue
+        carried = {
+            column.key: getattr(previous, column.key)
+            for column in PlatformItemSnapshot.__table__.columns
+            if column.key not in _NOT_CARRIED
+        }
+        values.append(
+            {
+                **carried,
+                "id": uuid.uuid4(),
+                "captured_at": captured,
+                "title": title,
+                "source": provenance["source"],
+                "source_rank": provenance["source_rank"],
+                "raw_payload_id": provenance["raw_payload_id"],
+            }
+        )
+    if renamed:
+        await session.flush()
+    insert = _insert(session)
+    for part in _chunks(values):
+        await session.execute(insert(PlatformItemSnapshot).values(part).on_conflict_do_nothing())
+    return len(values)
+
+
+async def write_item_snapshots(
+    session: AsyncSession,
+    rows: list[ShopeeItemSnapshotRow],
+    body: IngestBody,
+    provenance: dict[str, Any],
+) -> int:
+    """Insert a snapshot per item / model that changed since its latest one; returns the
+    number inserted."""
+    shop_id, platform = provenance["shop_id"], provenance["platform"]
+    captured = provenance["captured_at"]
+    latest = await _latest_snapshots(
+        session, shop_id, platform, sorted({row.item_id for row in rows})
+    )
+    untitled = sorted(
+        {
+            row.item_id
+            for row in rows
+            if (found := latest.get((row.item_id, row.model_id))) is None or found.title is None
+        }
+    )
+    names = await _stored_names(session, shop_id, platform, untitled)
     values = []
     confirm: dict[uuid.UUID, str] = {}  # snapshot id -> its item id
+    completed: set[str] = set()  # items whose same-read name row this post completed
     for row in rows:
         fields = snapshot_fields(row)
         previous = latest.get((row.item_id, row.model_id))
+        if previous is None or previous.title is None:
+            fields["title"] = names.get((row.item_id, row.model_id))
         if previous is not None:
-            if captured <= previous.captured_at:
+            if captured < previous.captured_at:
+                continue
+            if captured == previous.captured_at:
+                # the same product-list read: its item_catalog post (posted first) wrote the
+                # name row; this post completes it in place, never a second row (D665)
+                if previous.raw_payload_id != provenance["raw_payload_id"]:
+                    _complete(previous, fields)
+                    completed.add(row.item_id)
                 continue
             if all(_unchanged(previous, fields, name) for name in TRACKED):
                 # migration 142: an unchanged read confirms the state instead of inserting, so
@@ -838,6 +977,7 @@ async def write_item_snapshots(
                 "image_hashes": [],
                 **fields,
                 "category_path": _category_path(fields, previous),
+                "title": fields["title"] if previous is None else previous.title,
                 "source": provenance["source"],
                 "source_rank": provenance["source_rank"],
                 "raw_payload_id": provenance["raw_payload_id"],
@@ -852,7 +992,9 @@ async def write_item_snapshots(
             .where(PlatformItemSnapshot.id.in_(part))
             .values(last_confirmed_at=captured)
         )
-    touched = {str(v["item_id"]) for v in values} | set(confirm.values())
+    if completed:
+        await session.flush()
+    touched = {str(v["item_id"]) for v in values} | set(confirm.values()) | completed
     if touched:
         # batch-1204 T1-6: a new snapshot, or a confirm that makes an old one fresh again, may
         # answer the earlier unknown Connector lines of these items (same transaction;
