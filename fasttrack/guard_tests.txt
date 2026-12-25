@@ -3,11 +3,11 @@ tests/unit/test_components_map.py
 tests/unit/test_dryrun_job.py
 tests/unit/test_jobs_move.py
 tests/unit/test_migration_additive_gate.py
-tests/unit/test_models_split.py
-tests/unit/test_ratchets.py
-tests/unit/test_test_quality.py
-tests/unit/test_workflow_run_reaper.py
 tests/unit/test_threat_model_inventory.py
 tests/unit/test_alembic_autogenerate_guard.py
 tests/unit/test_shopee_ops_data_schema.py
 tests/unit/test_brief_rules_w50.py
+tests/unit/test_models_split.py
+tests/unit/test_ratchets.py
+tests/unit/test_test_quality.py
+tests/unit/test_workflow_run_reaper.py
