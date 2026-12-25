@@ -141,3 +141,48 @@ async def test_the_bridge_ladder_is_the_windows_gold_components(session):
     after = profit_bridge((await collect._view(session, seeded.shop_id, window))[0])
     assert (after.cogs, after.fees) == (before.cogs + 1_000, before.fees + 500)
     assert (after.revenue, after.packaging) == (before.revenue, before.packaging)
+
+
+async def test_a_component_no_gold_day_states_falls_back_to_its_line_figure(session):
+    """Per component: gold exists for the window, but no stored day states ``packaging``. That
+    line is today's line figure; the other ladder lines stay the gold days' (F2, verify w4-r4)."""
+    from sqlalchemy import select
+
+    from juli_backend.domains.exports.services import collect
+    from juli_backend.domains.exports.services.profit_bridge import profit_bridge
+    from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
+    from juli_backend.services.shopee_analytics.gold_window import gold_window
+    from juli_backend.services.shopee_analytics.revenue_lines import ladder_lines
+
+    seeded = await seed_reco_shop(session)
+    window = Window(CUR_START, CUR_START)
+    day = (
+        await session.scalars(
+            select(ShopeeShopMetricsDaily).where(
+                ShopeeShopMetricsDaily.shop_id == seeded.shop_id,
+                ShopeeShopMetricsDaily.day == CUR_START,
+            )
+        )
+    ).one()
+    day.packaging = None
+    day.cogs = (day.cogs or Decimal(0)) + 1_000
+    await session.flush()
+    view = (await collect._view(session, seeded.shop_id, window))[0]
+    gold = gold_window(view)
+    assert gold is not None
+    assert gold.get("packaging") is None
+    assert gold.get("cogs") is not None
+    line_figures = ladder_lines(_without_gold(view))
+    bridge = profit_bridge(view)
+    assert bridge.packaging == line_figures.packaging
+    assert bridge.packaging != 0
+    assert bridge.cogs == float(gold["cogs"])
+    assert bridge.cogs != line_figures.cogs
+
+
+def _without_gold(view):
+    """The same view under the raw policy: ``gold_window`` answers ``None``, every line is the
+    line figure."""
+    from dataclasses import replace
+
+    return replace(view, data=replace(view.data, rows_policy="raw"))
