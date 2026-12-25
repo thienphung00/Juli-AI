@@ -39,7 +39,7 @@ from juli_backend.models.ingest import (
 from juli_backend.models.shopee_connector import ShopeeConnectorState
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.services.ingest import min_version
-from juli_backend.services.ingest.mapping import KPI_COLUMNS
+from juli_backend.services.ingest.mapping import KPI_COLUMNS, campaign_segment
 from juli_backend.services.ingest.schemas import DatasetFreshnessAnswer
 from juli_backend.services.ingest.writers import UNKNOWN_ITEM, UNRESOLVED_ITEM
 
@@ -468,6 +468,65 @@ async def _row_days(
     }
 
 
+#: ETL-B9 (D651): the ``ads_campaign_daily`` ``extra.ad_type`` of Shopee's automatic shop-level
+#: (GMV Max) campaign, as the Connector posts it (Shopee's own list entry ``type``).
+GMS_AD_TYPES = ("product_gms",)
+_GMS_DATASET = "ads_campaign_period"
+
+
+async def gms_only_posts(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, posts: Sequence[Any]
+) -> set[uuid.UUID]:
+    """D651: the 1-day ``ads_campaign_period`` Connector posts older than 0.3.52 that hold only GMV
+    Max campaign rows. Such a post (the ``ads`` reader's GMV Max table) was posted complete and so
+    marked the day read, hiding the group campaigns' hole; it reads no day, like a partial post.
+
+    Fields used: the post's ``source_version`` (< 0.3.52; a 0.3.52 GMV Max post says
+    ``complete: false`` itself), its own ``rows[].campaign_id``, and the shop's
+    ``ads_campaign_daily`` rows (segment = ``campaign_segment(id)``) whose ``extra.ad_type`` is GMV
+    Max. A post with no row, or with one campaign not known as GMV Max, reads its day as before.
+    At most two queries, and none when no such post is in the window."""
+    candidates = [
+        p.id
+        for p in posts
+        if p.dataset == _GMS_DATASET
+        and p.source == SOURCE_EXTENSION
+        and p.period_start == p.period_end
+        and p.row_count
+        and not min_version.at_least(p.source_version, min_version.VERSION_0_3_52)
+    ]
+    if not candidates:
+        return set()
+    gms_segments = set(
+        (
+            await session.execute(
+                select(PlatformDailyMetric.segment)
+                .where(
+                    PlatformDailyMetric.shop_id == shop_id,
+                    PlatformDailyMetric.platform == platform,
+                    PlatformDailyMetric.dataset == "ads_campaign_daily",
+                    PlatformDailyMetric.extra["ad_type"].as_string().in_(GMS_AD_TYPES),
+                )
+                .distinct()
+            )
+        ).scalars()
+    )
+    if not gms_segments:
+        return set()
+    payloads = await session.execute(
+        select(IngestRawPayload.id, IngestRawPayload.payload["rows"]).where(
+            IngestRawPayload.id.in_(candidates)
+        )
+    )
+    out: set[uuid.UUID] = set()
+    for post_id, rows in payloads:
+        ids = [row.get("campaign_id") if isinstance(row, dict) else None for row in rows or []]
+        if ids and all(c not in (None, "") for c in ids):
+            if all(campaign_segment(str(c)) in gms_segments for c in ids):
+                out.add(post_id)
+    return out
+
+
 async def covered_days(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -502,6 +561,8 @@ async def covered_days(
             IngestRawPayload.payload["complete"],
             IngestRawPayload.captured_at,
             IngestRawPayload.row_count,
+            IngestRawPayload.id,
+            IngestRawPayload.source_version,
         ).where(
             IngestRawPayload.shop_id == shop_id,
             IngestRawPayload.platform == platform,
@@ -518,7 +579,19 @@ async def covered_days(
     reads: dict[str, DayReads] = {}
     #: R0.B6: the newest day that has settled by now (a day after it can't be read settled yet)
     ready = min(settled_through(now or datetime.now(UTC)), today - timedelta(days=2))
-    for dataset, start, posted_end, source, complete, captured_at, row_count in posts:
+    post_rows = posts.all()
+    partial_gms = await gms_only_posts(session, shop_id, platform, post_rows)
+    for (
+        dataset,
+        start,
+        posted_end,
+        source,
+        complete,
+        captured_at,
+        row_count,
+        post_id,
+        _version,
+    ) in post_rows:
         early: set[date] = set()
         if (
             settle
@@ -528,8 +601,8 @@ async def covered_days(
             and captured_at is not None
         ):
             _add_reads(reads, dataset, _span(start, posted_end, first, last), captured_at, complete)
-        if not _read(complete):
-            continue  # C14a: a partial read marks no day
+        if not _read(complete) or post_id in partial_gms:
+            continue  # C14a: a partial read marks no day (D651: nor an old GMV-Max-only post)
         end = posted_end
         if source == SOURCE_EXTENSION and captured_at is not None:
             # D379: a Connector read of a day before that day ended (GMT+7) does not read the day
