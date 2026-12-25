@@ -1,7 +1,8 @@
 """SAPI-R2 affiliate, Q209 owner A: the shop's affiliate totals per day through the gateway's
 ``affiliate_shop_period`` dataset (``platform_period_metrics``, stream ``affiliate``),
-``source="api"``, app ``ams``. Product / KOL performance, conversions, campaign lists and GMV Max
-are SAPI-R2-affiliate-detail (W5): never called here.
+``source="api"``, app ``ams``. The detail reads of the same pull (conversions, product / KOL
+performance, campaign list; D639) are ``test_shopee_api_affiliate_detail.py``: here they answer
+empty lists, so only the shop rows are posted.
 
 Answers come from Shopee's API reference schema (``*_docschema.json``: the sandbox grant had not
 accepted the AMS terms) with test values on top; the client double is bound to
@@ -31,6 +32,7 @@ from juli_backend.ingest.adapters.shopee_api.affiliate import (
 from juli_backend.integrations.shopee.client import ShopeeResponse
 from juli_backend.models.ingest import IngestRawPayload
 from juli_backend.models.platform_data import PlatformPeriodMetric
+from juli_backend.services.ingest import order_ref
 from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
 from juli_backend.services.ingest.schemas import ShopeeAffiliateShopPeriodRow
 from juli_backend.services.privacy.payload_allowlist import SHOPEE, allowlist_payload
@@ -47,6 +49,18 @@ def generous_gate():
     set_ingest_rate_gate(InMemoryRateGate())
     yield
     set_ingest_rate_gate(None)
+
+
+@pytest.fixture(autouse=True)
+def master(monkeypatch):
+    monkeypatch.setenv(order_ref.ENV_MASTER, "test-order-ref-master-key-0123456789")
+
+
+#: the detail reads answer empty lists (D639; their mapping is the detail module's subject)
+EMPTY_DETAIL: dict[str, dict[str, Any]] = {
+    ep.AMS_CONVERSION_REPORT: {"list": [], "has_more": False, "total_count": 0},
+    ep.AMS_TARGETED_CAMPAIGN_LIST: {"campaign_list": [], "total_count": 0},
+}
 
 
 def fixture(name: str) -> dict[str, Any]:
@@ -96,6 +110,14 @@ class FakeShopee:
         self.calls.append((path, params))
         if path == ep.AMS_DATA_UPDATE_TIME:
             return ShopeeResponse(body=marker(self.last), request_id="req")
+        if path in EMPTY_DETAIL:
+            return ShopeeResponse(
+                body={"error": "", "response": EMPTY_DETAIL[path]}, request_id="r"
+            )
+        if path in (ep.AMS_PRODUCT_PERFORMANCE, ep.AMS_AFFILIATE_PERFORMANCE):
+            ymd = params["start_date"]
+            empty = {"list": [], "has_more": False, "fetched_date_range": f"{ymd}-{ymd}"}
+            return ShopeeResponse(body={"error": "", "response": empty}, request_id="r")
         assert path == ep.AMS_SHOP_PERFORMANCE, path
         day = datetime.strptime(params["start_date"], "%Y%m%d").date()
         answer = self.days.get(params["start_date"]) or shop_day(day)
@@ -235,8 +257,24 @@ async def test_no_latest_data_date_reads_nothing_more(session):
     assert not [r for r in raw if r.shop_id == shop.id]
 
 
-def test_the_affiliate_pull_uses_the_ams_app_and_reads_shop_totals_only():
+def test_the_affiliate_pull_uses_the_ams_app_and_reads_no_gmv_max():
+    """D639: the shop totals plus the detail reads; GMV Max stays out (SAPI-V1). The cursor
+    is still the shop rows' dataset (the first)."""
     app, paths = shopee_api.JOB_ENDPOINTS["affiliate"]
     assert app == "ams"
-    assert paths == (ep.AMS_DATA_UPDATE_TIME, ep.AMS_SHOP_PERFORMANCE)
-    assert shopee_api.JOB_DATASETS["affiliate"] == ("affiliate_shop_period",)
+    assert paths == (
+        ep.AMS_DATA_UPDATE_TIME,
+        ep.AMS_SHOP_PERFORMANCE,
+        ep.AMS_CONVERSION_REPORT,
+        ep.AMS_TARGETED_CAMPAIGN_LIST,
+        ep.AMS_PRODUCT_PERFORMANCE,
+        ep.AMS_AFFILIATE_PERFORMANCE,
+    )
+    assert not [p for p in paths if "gms" in p]
+    assert shopee_api.JOB_DATASETS["affiliate"] == (
+        "affiliate_shop_period",
+        "affiliate_order_lines",
+        "affiliate_shop_campaigns",
+        "affiliate_product_period",
+        "affiliate_partner_period",
+    )

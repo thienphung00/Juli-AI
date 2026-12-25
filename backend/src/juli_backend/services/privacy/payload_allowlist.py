@@ -388,6 +388,17 @@ _SHOPEE_ORDER_INCOME: Spec = {
     "order_selling_price": True,
     "order_discounted_price": True,
 }
+#: the AMS performance metrics of a product or an affiliate row (SAPI-R2-affiliate-detail)
+_AMS_METRICS: Spec = {
+    "sales": True,
+    "items_sold": True,
+    "orders": True,
+    "clicks": True,
+    "est_commission": True,
+    "roi": True,
+    "total_buyers": True,
+    "new_buyers": True,
+}
 SHOPEE_API_SPECS: dict[str, Spec] = {
     "api.order.get_order_list": _shopee_answer(
         {"more": True, "next_cursor": True, "order_list": {"order_sn": True}}
@@ -532,6 +543,60 @@ SHOPEE_API_SPECS: dict[str, Spec] = {
             "total_buyers": True,
             "new_buyers": True,
             "fetched_date_range": True,
+        }
+    ),
+    # SAPI-R2-affiliate-detail (D639): what the adapter maps, nothing more. Never kept: the
+    # affiliate's ``affiliate_name`` / ``affiliate_username`` (spec §6.5: ids kept, names dropped,
+    # Q251), ``buyer_status``, ``item_name``, the campaign's ``last_editor`` (an email)
+    "api.ams.get_conversion_report": _shopee_answer(
+        {
+            "has_more": True,
+            "list": {
+                "order_sn": True,
+                "order_status": True,
+                "verified_status": True,
+                "place_order_time": True,
+                "order_completed_time": True,
+                "conversion_completed_time": True,
+                "linked_mcn": True,
+                "channel": True,
+                "order_type": True,
+                "campaign_partner": True,
+                "items": {
+                    "item_id": True,
+                    "model_id": True,
+                    "price": True,
+                    "qty": True,
+                    "seller_campaign_type": True,
+                    "purchase_value": True,
+                    "refund_amount": True,
+                    "item_brand_commission": True,
+                },
+            },
+        }
+    ),
+    "api.ams.get_product_performance": _shopee_answer(
+        {"has_more": True, "fetched_date_range": True, "list": {"item_id": True, **_AMS_METRICS}}
+    ),
+    "api.ams.get_affiliate_performance": _shopee_answer(
+        {
+            "has_more": True,
+            "fetched_date_range": True,
+            "list": {"affiliate_id": True, **_AMS_METRICS},
+        }
+    ),
+    "api.ams.get_targeted_campaign_list": _shopee_answer(
+        {
+            "total_count": True,
+            "campaign_list": {
+                "campaign_id": True,
+                "campaign_name": True,
+                "campaign_status": True,
+                "period_start_time": True,
+                "period_end_time": True,
+                "min_rate": True,
+                "max_rate": True,
+            },
         }
     ),
 }
