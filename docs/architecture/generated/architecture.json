@@ -5642,6 +5642,10 @@
    "connector"
   ],
   [
+   "apps/connector/test/b9-b10-0349.test.ts",
+   "connector"
+  ],
+  [
    "apps/connector/test/b9-t2-round2.test.ts",
    "connector"
   ],
@@ -15654,6 +15658,10 @@
    "metrics"
   ],
   [
+   "backend/src/juli_backend/facts/shopee_product_ads.py",
+   "metrics"
+  ],
+  [
    "backend/src/juli_backend/facts/stock_history.py",
    "metrics"
   ],
@@ -25073,7 +25081,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 320,
+   "files": 321,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -25193,7 +25201,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 84,
+   "files": 85,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -55838,6 +55846,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "gms_only_posts",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "order_lines_backfill_days",
      "module": "connector"
     },
@@ -57589,6 +57602,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "affiliate_data_days",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "gms_only_posts",
      "module": "connector"
     },
     {
