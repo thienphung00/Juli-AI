@@ -816,6 +816,33 @@ export const SA_RUN_START_JITTER_MINUTES = 120;
 /** A market tool tab with no answer after this long is closed and counted as a timeout. */
 export const SA_JOB_TIMEOUT_MS = 90_000;
 
+// -- ShopeeAnalytics keyword page (ETL-I4 keyword half, Q249, Q236; ADR-126 keyword note) ---------
+//
+// The keyword page's server-rendered `#keyword-summary` card is read from the DOM, logged out. Its
+// own POST /api/keyword_planner/ is only watched for the wall: logged out it answers an empty
+// `keywordtool`, which is "no data", never volume 0. Each page load spends one of the browser's 5
+// anonymous daily lookups. Shape: work/batch-1222-w4-market-2/evidence/sa-keyword-capture-20261224.md.
+
+/** The keyword page the tab is opened on: `${SA_ORIGIN}${SA_KEYWORD_PAGE_PATH}?keyword=...`. */
+export const SA_KEYWORD_PAGE_PATH = "/vn/search/keyword";
+/** The page's own planner call (POST), watched only to tell the wall from "no data". */
+export const SA_KEYWORD_PLANNER_PATH = "/api/keyword_planner/";
+/** The window.postMessage channel between the keyword hook and its relay. */
+export const SA_KEYWORD_CHANNEL = "juli-connector/sa-keyword/v1";
+/** The ingest dataset of the keyword post. */
+export const SA_KEYWORD_DATASET = "shopeeanalytics_keyword";
+/** Keyword pages per GMT+7 day per browser: one below the 5 anonymous lookups (Q236). */
+export const SA_KEYWORD_MAX_PER_DAY = 4;
+/** Related keywords kept from `ul.kw-related` (the page shows about 12). */
+export const SA_KEYWORD_MAX_RELATED = 50;
+/** The relay waits this long after the planner answer for the limit modal to show. */
+export const SA_KEYWORD_SETTLE_MS = 2_500;
+/** ...and decides from the HTML alone when no planner answer came in this long. */
+export const SA_KEYWORD_WAIT_MS = 20_000;
+/** The keyword run's own daily alarm starts after the SA market run's window (minutes, plus jitter). */
+export const SA_KEYWORD_RUN_START_MIN_MINUTES = 420;
+export const SA_KEYWORD_RUN_START_JITTER_MINUTES = 120;
+
 
 /**
  * 0.3.32 (batch-1123-a C3): Phân tích Nội dung (KOL content) has day D from about 13:30 GMT+7 on

@@ -15,6 +15,8 @@ import { jobDiffLines, jobHref, jobWord, markDoneBody } from "../../lib/shopee-d
 import { TextChip } from "../shopee-analytics/ui";
 import { errorText, NavLink, RecoState } from "./ui";
 import { BoardActions } from "./board-actions";
+import { GrantExpiryNotice } from "./grant-expiry-notice";
+import type { ShopeeApiStatus } from "../../lib/shopee-api-connect-client";
 
 /**
  * Quyết định › Thực hiện: Juli Connector fills Seller Centre, the seller saves, the Connector reads
@@ -279,7 +281,7 @@ export function Row({
   );
 }
 
-export function ThucHienView({ onCount }: { readonly onCount?: (n: number) => void }) {
+export function ThucHienView({ onCount, loadGrants }: { readonly onCount?: (n: number) => void; readonly loadGrants?: (accessToken: string, shopId: string) => Promise<ShopeeApiStatus> }) {
   const host = useReco();
   const sample = useSampleShopReviewer();
   const reviewer = useReviewer() !== null;
@@ -315,7 +317,11 @@ export function ThucHienView({ onCount }: { readonly onCount?: (n: number) => vo
     if (count !== null) onCount?.(count);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count]);
+  // SAPI-U1 (D639): the seller's own Shopee shop only (not Ops, not the reviewer's sample shop)
+  const grantShop = host.staff || readOnly || sample || host.shopKey.startsWith("ops") ? null : host.shopKey;
   return (
+    <>
+    {grantShop ? <GrantExpiryNotice load={loadGrants} shopId={grantShop} /> : null}
     <RecoState resource={shown}>
       {(data) => {
         const k = data.connector;
@@ -359,5 +365,6 @@ export function ThucHienView({ onCount }: { readonly onCount?: (n: number) => vo
         );
       }}
     </RecoState>
+    </>
   );
 }

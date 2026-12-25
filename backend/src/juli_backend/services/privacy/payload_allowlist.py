@@ -388,6 +388,17 @@ _SHOPEE_ORDER_INCOME: Spec = {
     "order_selling_price": True,
     "order_discounted_price": True,
 }
+#: the AMS performance metrics of a product or an affiliate row (SAPI-R2-affiliate-detail)
+_AMS_METRICS: Spec = {
+    "sales": True,
+    "items_sold": True,
+    "orders": True,
+    "clicks": True,
+    "est_commission": True,
+    "roi": True,
+    "total_buyers": True,
+    "new_buyers": True,
+}
 SHOPEE_API_SPECS: dict[str, Spec] = {
     "api.order.get_order_list": _shopee_answer(
         {"more": True, "next_cursor": True, "order_list": {"order_sn": True}}
@@ -534,6 +545,60 @@ SHOPEE_API_SPECS: dict[str, Spec] = {
             "fetched_date_range": True,
         }
     ),
+    # SAPI-R2-affiliate-detail (D639): what the adapter maps, nothing more. Never kept: the
+    # affiliate's ``affiliate_name`` / ``affiliate_username`` (spec §6.5: ids kept, names dropped,
+    # Q251), ``buyer_status``, ``item_name``, the campaign's ``last_editor`` (an email)
+    "api.ams.get_conversion_report": _shopee_answer(
+        {
+            "has_more": True,
+            "list": {
+                "order_sn": True,
+                "order_status": True,
+                "verified_status": True,
+                "place_order_time": True,
+                "order_completed_time": True,
+                "conversion_completed_time": True,
+                "linked_mcn": True,
+                "channel": True,
+                "order_type": True,
+                "campaign_partner": True,
+                "items": {
+                    "item_id": True,
+                    "model_id": True,
+                    "price": True,
+                    "qty": True,
+                    "seller_campaign_type": True,
+                    "purchase_value": True,
+                    "refund_amount": True,
+                    "item_brand_commission": True,
+                },
+            },
+        }
+    ),
+    "api.ams.get_product_performance": _shopee_answer(
+        {"has_more": True, "fetched_date_range": True, "list": {"item_id": True, **_AMS_METRICS}}
+    ),
+    "api.ams.get_affiliate_performance": _shopee_answer(
+        {
+            "has_more": True,
+            "fetched_date_range": True,
+            "list": {"affiliate_id": True, **_AMS_METRICS},
+        }
+    ),
+    "api.ams.get_targeted_campaign_list": _shopee_answer(
+        {
+            "total_count": True,
+            "campaign_list": {
+                "campaign_id": True,
+                "campaign_name": True,
+                "campaign_status": True,
+                "period_start_time": True,
+                "period_end_time": True,
+                "min_rate": True,
+                "max_rate": True,
+            },
+        }
+    ),
 }
 
 # -- Raw market uploads (ETL-I1, D493, D600, migration 161) -----------------------------------
@@ -611,8 +676,25 @@ _SA_CONNECTOR_ROW: Spec = {
     "growth": True,
 }
 
+#: The Connector's ShopeeAnalytics keyword-page read (ETL-I4 keyword half, Q249, ADR-126), stored in
+#: ``market_upload_raw.rows`` with ``origin='connector'`` as ONE keyword-collection record (one
+#: reader for both routes, t3), plus the card's own fields the collection format lacks.
+MARKET_SA_KEYWORD_CONNECTOR = "market.shopeeanalytics_keyword_connector"
+
+_SA_KEYWORD_RECORD: Spec = {
+    **_KEYWORD_RECORD,
+    "read_from": True,
+    "difficulty_word": True,
+    "suggestions": True,
+    "shown_count": True,
+    "peak_month": True,
+    "updated_on": True,
+    "walled": True,
+}
+
 _STATIC_SPECS: dict[tuple[str, str], Spec] = {
     (SHOPEE, MARKET_TOOL_CSV): {"rows": _MARKET_TOOL_ROW},
+    (SHOPEE, MARKET_SA_KEYWORD_CONNECTOR): {"rows": _SA_KEYWORD_RECORD},
     (SHOPEE, MARKET_SA_CONNECTOR): {"rows": _SA_CONNECTOR_ROW},
     (SHOPEE, MARKET_KEYWORD_COLLECTION): {"rows": _KEYWORD_RECORD},
     **{(SHOPEE, endpoint): spec for endpoint, spec in SHOPEE_API_SPECS.items()},

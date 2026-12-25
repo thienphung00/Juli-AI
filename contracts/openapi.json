@@ -661,6 +661,10 @@
             "title": "Configured",
             "type": "boolean"
           },
+          "expired": {
+            "title": "Expired",
+            "type": "boolean"
+          },
           "expires_soon": {
             "title": "Expires Soon",
             "type": "boolean"
@@ -702,6 +706,7 @@
           "state",
           "grant_expires_at",
           "expires_soon",
+          "expired",
           "terms_pending"
         ],
         "title": "AppStatus",
