@@ -36,7 +36,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.features.market.facade import (
@@ -48,6 +48,7 @@ from juli_backend.models.ingest import SOURCE_RANK
 from juli_backend.models.market import MarketKeywordSnapshot, MarketListingSnapshot
 from juli_backend.models.shop_keywords import ShopKeywordSeed
 from juli_backend.services.ingest import min_version
+from juli_backend.services.ingest.rank_guard import merged_json_set
 from juli_backend.services.market_stats import median, percentile
 from juli_backend.services.ops.access import ops_role
 
@@ -377,6 +378,7 @@ async def write_market_search(
     ]
     summaries = keyword_summaries(rows, body.period.end)
     insert = _insert(session)
+    dialect = session.get_bind().dialect.name
     key = ["platform", "keyword", "sort", "page", "pos", "collected_at"]
     rank = case(
         *[(MarketListingSnapshot.collector == s, r) for s, r in SOURCE_RANK.items()], else_=0
@@ -409,9 +411,18 @@ async def write_market_search(
                             "sold_monthly",
                             "sold_lifetime",
                             "collector",
-                            "extra",
                         )
                     },
+                    # t2 verify F1 (D560 pattern): ``extra`` merges key by key, the post's keys
+                    # win and a key it does not carry stays, so a repost without ``seller_flag`` /
+                    # ``category_path`` keeps the stored ones; a repost with new values updates them
+                    "extra": merged_json_set(
+                        MarketListingSnapshot.__table__,
+                        stmt.excluded,
+                        "extra",
+                        dialect,
+                        wins=true(),
+                    ),
                 },
                 where=rank <= SOURCE_RANK[source],
             )
