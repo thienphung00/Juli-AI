@@ -298,6 +298,11 @@ TABLE_CLASSIFICATION_MAP = {
     # ETL-I1 (migration 161): the raw market uploads (CSV and keyword file) -- public lane,
     # no ``shop_id``; Ops-only.
     ("public", "market_upload_raw"): "ops_only",
+    # ETL-I3 (migration 166): the market gold (product groups, keyword demand, category price
+    # bands) -- public lane, no ``shop_id`` (D568); Ops-only like the listings.
+    ("public", "market_product_groups"): "ops_only",
+    ("public", "market_keyword_demand"): "ops_only",
+    ("public", "market_category_bands"): "ops_only",
     # SCA-B1 (migration 165): competitor listings shared across shops -- public lane, no
     # ``shop_id``; Ops-only like the market tables.
     ("public", "sc_competitor_products"): "ops_only",

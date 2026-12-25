@@ -11,7 +11,7 @@ The gateway runs as the route runs it: a ``juli_app`` login, the shop's scope
 - shop B's scope sees none of shop A's keyword, match or log rows;
 - ``juli_app`` has no direct grant on the shared tables; ``juli_ops`` has exactly its verbs;
   the read log is append-only for ``juli_app``;
-- 165 downgrades to exactly 163's state (no ``sc_*`` table) and upgrades again (S2 DATAJOB:
+- 165 downgrades to exactly 166's state (no ``sc_*`` table) and upgrades again (S2 DATAJOB:
   the migration writes nothing outside the five tables; a rerun of ``upgrade head`` is a no-op).
 """
 
@@ -51,7 +51,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 #: asyncio_mode = auto (pytest.ini) runs the async tests; the sync ones carry no asyncio mark
 pytestmark = [requires_postgres]
 REV_165 = "165_sca_b1_ingest"
-BEFORE_165 = "163_etl_i2_pins_update"
+BEFORE_165 = "166_etl_i3_market_job"
 TENANT = ("sc_keyword_snapshots", "sc_competitor_matches", "sc_read_log")
 SHARED = ("sc_competitor_products", "sc_competitor_facts")
 NOW = datetime(2026, 12, 22, 5, 0)
@@ -218,9 +218,9 @@ def test_grants_follow_the_lanes():
     assert rls == {t: True for t in (*TENANT, *SHARED)}
 
 
-def test_zz_165_downgrades_to_163_exactly_and_upgrades_again():
+def test_zz_165_downgrades_to_166_exactly_and_upgrades_again():
     """Relative to 165: first down to 165 itself (a later migration's tables are not 165's), then
-    165 -> 163 must remove exactly the five tables."""
+    165 -> 166 must remove exactly the five tables."""
 
     def tables(conn) -> set[str]:
         return {

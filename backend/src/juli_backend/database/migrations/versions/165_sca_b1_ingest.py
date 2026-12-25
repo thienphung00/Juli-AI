@@ -1,7 +1,7 @@
 """Seller Centre advisor tables (SCA-B1, spec G-1221-sc-advisor v1 §6.4; D565, D568, D652)
 
 Revision ID: 165_sca_b1_ingest
-Revises: 163_etl_i2_pins_update
+Revises: 166_etl_i3_market_job
 Create Date: 2026-12-25
 
 The Connector (0.3.53+, D654, D661) reads Quân Sư Bán Hàng's Top Từ Khóa and Sản Phẩm Cạnh Tranh and posts
@@ -43,7 +43,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "165_sca_b1_ingest"
-down_revision: str | None = "163_etl_i2_pins_update"
+down_revision: str | None = "166_etl_i3_market_job"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

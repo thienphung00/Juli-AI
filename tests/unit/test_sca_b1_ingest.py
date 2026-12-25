@@ -179,10 +179,10 @@ def _migration_module():
     return mod
 
 
-def test_migration_165_chains_on_163_is_literal_sql_and_pins_the_model_constants():
+def test_migration_165_chains_on_166_is_literal_sql_and_pins_the_model_constants():
     mig = _migration_module()
     assert mig.revision == "165_sca_b1_ingest" and len(mig.revision) <= 32
-    assert mig.down_revision == "163_etl_i2_pins_update"
+    assert mig.down_revision == "166_etl_i3_market_job"
     assert mig.SC_DATASETS == SC_DATASETS
     assert mig.SC_OUTCOMES == SC_OUTCOMES
     tree = ast.parse(MIGRATION.read_text("utf-8"))
