@@ -5683,6 +5683,10 @@
    "connector"
   ],
   [
+   "apps/connector/test/b9-b10-0349.test.ts",
+   "connector"
+  ],
+  [
    "apps/connector/test/b9-t2-round2.test.ts",
    "connector"
   ],
@@ -16407,6 +16411,10 @@
    "shopee"
   ],
   [
+   "backend/src/juli_backend/repositories/shopee_product_ads.py",
+   "data"
+  ],
+  [
    "backend/src/juli_backend/repositories/tiktok_business.py",
    "tiktok"
   ],
@@ -25166,7 +25174,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 330,
+   "files": 331,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -25196,7 +25204,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 140,
+   "files": 141,
    "layer": "contract",
    "level": "L2",
    "module": "data",
@@ -55970,6 +55978,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "gms_only_posts",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "order_lines_backfill_days",
      "module": "connector"
     },
@@ -57730,6 +57743,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "gms_only_posts",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "refused_captures",
      "module": "connector"
     },
@@ -58022,6 +58040,11 @@
   "platform_period_metrics": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/repositories/shopee_product_ads.py",
+     "function": "product_ads_days",
+     "module": "data"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/readers.py",
      "function": "load_ad_spend",
      "module": "connector"
@@ -58038,6 +58061,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/repositories/shopee_product_ads.py",
     "backend/src/juli_backend/services/ingest/readers.py",
     "backend/src/juli_backend/services/ops/shopee_dashboards.py",
     "backend/src/juli_backend/services/shopee_builder/ads_campaigns.py"

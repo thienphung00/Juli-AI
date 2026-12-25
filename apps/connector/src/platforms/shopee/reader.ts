@@ -755,12 +755,15 @@ function referenceId(): string {
   return `${hex()}${hex()}-${hex()}-4${hex().slice(1)}-a${hex().slice(1)}-${hex()}${hex()}${hex()}`;
 }
 
-/** The next-page token of a product table answer, when it names one. */
+/**
+ * The next-page token of a product table answer, when it names one. 0.3.52 (D651): the GMV Max table names it
+ * `data.next_page_token` ("" on the last page; capture_cache shopee-ads-gms-products-1225).
+ */
 function nextToken(body: unknown): string | undefined {
   const payload = payloadOf(body);
   if (!isRecord(payload)) return undefined;
   const holder = isRecord(payload.pagination) ? payload.pagination : payload;
-  for (const key of ["last_token", "next_token"]) {
+  for (const key of ["next_page_token", "last_token", "next_token"]) {
     const value = holder[key];
     if (typeof value === "string" && value !== "") return value;
   }
@@ -1125,8 +1128,9 @@ async function readFlashSales(env: ReaderEnv, template: Template, collected: Rea
 /**
  * 0.3.38 (contract 3.3, P2): the two item lists (item_performance, item_by_source: 5 sources) of each day,
  * in the scheduler's own /datacenter tab (no seller tab). Same GET shapes the backfill sends: yesterday as
- * `period=yesterday`, an older day as `period=day` with end = the next midnight. Each list is paged until a
- * short page or its `total`; a day is whole only when all of them were (reader-map `mapItemLists` decides).
+ * `period=yesterday`, an older day as `period=day` with end = the next midnight. item_performance is paged until
+ * an empty page or its `total` (D469 D16), each source list until a short page or its `total`; a day is whole only
+ * when all of them were (reader-map `mapItemLists` decides).
  * No days = yesterday.
  */
 /** How many item rows a list answer holds (0 when none was found). */
@@ -1146,6 +1150,7 @@ async function readItemLists(env: ReaderEnv, days: string[], collected: ReaderRe
   const wanted = days.length > 0 ? days : lastFinishedDays(env.now(), 1);
   for (const day of wanted) {
     const finished = new Set<string>();
+    const seenRows = new Map<string, number>();
     for (const planned of buildBackfillDayPlan(day, env.now(), new Set(), true)) {
       if (planned.dataset !== "item_performance" && planned.dataset !== "item_by_source") continue;
       const group = planned.dataset === "item_by_source" ? `item_by_source:${planned.params.l1_source}` : "item_performance";
@@ -1160,7 +1165,12 @@ async function readItemLists(env: ReaderEnv, days: string[], collected: ReaderRe
       }
       const rows = itemRowsInAnswer(response.body);
       const total = totalOf(response.body);
-      if (rows < size || (total !== undefined && page * size >= total)) finished.add(group);
+      const seen = (seenRows.get(group) ?? 0) + rows;
+      seenRows.set(group, seen);
+      // 0.3.52 (D469 D16, ETL-B10): item_performance ends at an empty page or the rows its own total names (a short
+      // page in the middle does not end it); each source list still ends at a short page or its total
+      const ended = planned.dataset === "item_performance" ? rows === 0 : rows < size;
+      if (ended || (total !== undefined && seen >= total)) finished.add(group);
     }
   }
 }

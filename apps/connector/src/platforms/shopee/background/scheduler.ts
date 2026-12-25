@@ -455,7 +455,15 @@ export function planJobs(args: {
         const holeDays = splitHoleDays(id, [], holesIn, room, 0).backfill;
         if (holeDays.length > 0) backfillJobs.push({ id, days: holeDays });
       }
-    } else if (id === "ads_products" || id === "ads_keywords") {
+    } else if (id === "ads_products") {
+      // 0.3.52 (D651, ETL-B9): the fresh job reads yesterday, one 1-day request per group campaign (the page's
+      // own window is multi-day: never a per-day fact); hole days go to a backfill job, yesterday never twice
+      const fresh = readTodayFor(id) ? [] : [yday];
+      const split = splitHoleDays(id, [], holesIn, room, 0);
+      todayJobs.push({ id, ...(fresh.length > 0 ? { days: fresh } : {}) });
+      const backfill = split.backfill.filter((day) => !fresh.includes(day));
+      if (backfill.length > 0) backfillJobs.push({ id, days: backfill });
+    } else if (id === "ads_keywords") {
       // R0.N4: ads_keywords reads yesterday (no days = the reader's default) plus the backend's hole days
       const split = splitHoleDays(id, [], holesIn, room, 0);
       todayJobs.push({ id });
@@ -520,6 +528,29 @@ export function adsDayRead(outcome: CaptureOutcome | undefined, responses: Reade
 /** The hook's detail as an outcome note: a short endpoint / http-status reason, nothing else. */
 function outcomeNote(detail: unknown): string {
   return typeof detail === "string" ? detail.replace(/\s+/g, " ").trim().slice(0, 80) : "";
+}
+
+/**
+ * 0.3.52 (D650, ETL-B10): the items of a traffic read: every active product of the last product list (status
+ * normal, not unlisted: `activeItemIds`), the ones with views in the last product table first; a viewed product
+ * that is not active is skipped. With no product list known yet, the viewed products. At most TRAFFIC_MAX_ITEMS.
+ * (Until 0.3.48 only the viewed products were read, so an active product with no views in 30 days had no row.)
+ */
+export function trafficItemIds(active: readonly string[], viewed: readonly string[]): string[] {
+  if (active.length === 0) return viewed.slice(0, TRAFFIC_MAX_ITEMS);
+  const listed = new Set(active);
+  const first = viewed.filter((id) => listed.has(id));
+  const seen = new Set(first);
+  return [...first, ...active.filter((id) => !seen.has(id))].slice(0, TRAFFIC_MAX_ITEMS);
+}
+
+/**
+ * The group campaigns an ads_products job reads: the list's mpd campaigns, in list order, at most
+ * ADS_PRODUCTS_MAX_CAMPAIGNS (D651 keeps 10, well above the group campaigns a shop runs; GMV Max per product is
+ * read by the ads job).
+ */
+export function adsProductsCampaigns<T extends { kind?: string }>(campaigns: readonly T[]): T[] {
+  return campaigns.filter((c) => c.kind === "mpd").slice(0, ADS_PRODUCTS_MAX_CAMPAIGNS);
 }
 
 function ids(responses: ReaderResponse[], previous: string[] | undefined): string[] | undefined {
@@ -1084,7 +1115,7 @@ export class ReaderScheduler {
     const { readers } = this.catchupReaders(state, shopId);
     const readToday = sched.readToday?.day === today ? sched.readToday.datasets : {};
     const hold = pass !== "second" && pass !== "evening" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
-    const itemViewed = (sched.viewedItems?.ids.length ?? 0) > 0 ? (sched.viewedItems?.ids.length as number) : (sched.itemIds?.length ?? 0);
+    const itemViewed = trafficItemIds(sched.itemIds ?? [], sched.viewedItems?.ids ?? []).length;
     const jobs = planCatchupTurns({
       holes: holes.datasets,
       ...(answer.windows ? { windows: answer.windows } : {}),
@@ -1462,8 +1493,7 @@ export class ReaderScheduler {
     if (job.id === "item_traffic") {
       // The ids come from the last product-list read; with none there is nothing to open.
       // 0.3.29 (F4.4): the items with views in the last product table (most viewed first), else the product list
-      const viewed = sched.viewedItems?.ids ?? [];
-      const itemIds = (viewed.length > 0 ? viewed : (sched.itemIds ?? [])).slice(0, TRAFFIC_MAX_ITEMS);
+      const itemIds = trafficItemIds(sched.itemIds ?? [], sched.viewedItems?.ids ?? []);
       if (itemIds.length === 0) {
         const skipped: ReaderRun = { ...run, outcomes: withOutcome(run.outcomes, job.id, "no_items"), index: run.index + 1 };
         return skipped.index >= skipped.jobs.length ? this.finishRun(sched, skipped) : this.startNext(sched, skipped);
@@ -1502,7 +1532,7 @@ export class ReaderScheduler {
     }
     if (job.id === "ads_products") {
       // The group campaigns (manual-mpd pages) the last list read named; the first one's page is opened.
-      const groups = (sched.adsCampaigns ?? []).filter((c) => c.kind === "mpd").slice(0, ADS_PRODUCTS_MAX_CAMPAIGNS);
+      const groups = adsProductsCampaigns(sched.adsCampaigns ?? []);
       if (groups.length === 0) {
         const skipped: ReaderRun = { ...run, outcomes: withOutcome(run.outcomes, job.id, "no_group_campaigns"), index: run.index + 1 };
         return skipped.index >= skipped.jobs.length ? this.finishRun(sched, skipped) : this.startNext(sched, skipped);

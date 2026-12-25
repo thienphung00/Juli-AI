@@ -1,4 +1,4 @@
-"""One-shot re-read days: register, hand out (>= 0.3.52), clear (GAP-g2-nov-unconfirmed)."""
+"""One-shot re-read days: register, hand out (>= 0.3.53), clear (GAP-g2-nov-unconfirmed)."""
 
 from __future__ import annotations
 
@@ -151,7 +151,7 @@ def _missing(answer):
     return entry["missing"] if entry else None
 
 
-async def test_a2_read_days_adds_the_dataset_for_0_3_52_and_leaves_0_3_47_unchanged(
+async def test_a2_read_days_adds_the_dataset_for_0_3_53_and_leaves_0_3_47_unchanged(
     session, redis, monkeypatch
 ):
     monkeypatch.setattr(read_days, "vietnam_today", lambda now=None: TODAY)
@@ -159,10 +159,10 @@ async def test_a2_read_days_adds_the_dataset_for_0_3_52_and_leaves_0_3_47_unchan
     before = await _answer(session, shop.id, "0.3.47")
     oneshot_days.register(shop.id, "shopee", [OLD_A, OLD_B], today=TODAY, now=REG_AT)
     assert await _answer(session, shop.id, "0.3.47") == before
-    assert _missing(await _answer(session, shop.id, "0.3.52")) == ["2026-09-20", "2026-09-25"]
+    assert _missing(await _answer(session, shop.id, "0.3.53")) == ["2026-09-20", "2026-09-25"]
 
 
-async def test_a2_below_0_3_52_no_redis_and_no_sql_call(session, redis, monkeypatch):
+async def test_a2_below_0_3_53_no_redis_and_no_sql_call(session, redis, monkeypatch):
     shop = await _setup(session, redis, monkeypatch)
     redis.calls = 0
     statements: list[str] = []
@@ -174,28 +174,30 @@ async def test_a2_below_0_3_52_no_redis_and_no_sql_call(session, redis, monkeypa
     assert await oneshot_days.days_for(session, shop.id, "shopee", "0.3.47") == []
     # D654: 0.3.51 (the ShopeeAnalytics keyword-page release) has no one-shot reader
     assert await oneshot_days.days_for(session, shop.id, "shopee", "0.3.51") == []
+    # ETL-B9's 0.3.52 shipped first and has no one-shot reader either
+    assert await oneshot_days.days_for(session, shop.id, "shopee", "0.3.52") == []
     assert await oneshot_days.days_for(session, shop.id, "shopee", None) == []
     assert redis.calls == 0
     assert statements == []
 
 
-async def test_a3_a_covering_post_from_0_3_52_drops_the_day_on_the_next_read(
+async def test_a3_a_covering_post_from_0_3_53_drops_the_day_on_the_next_read(
     session, redis, monkeypatch
 ):
     shop = await _setup(session, redis, monkeypatch)
     got = datetime(2026, 11, 19, 3, 0)  # after the registration
-    session.add(_payload(shop.id, "0.3.52", date(2026, 9, 18), date(2026, 9, 22), got))
+    session.add(_payload(shop.id, "0.3.53", date(2026, 9, 18), date(2026, 9, 22), got))
     await session.flush()
-    assert _missing(await _answer(session, shop.id, "0.3.52")) == ["2026-09-25"]
+    assert _missing(await _answer(session, shop.id, "0.3.53")) == ["2026-09-25"]
     assert list(redis.hashes[oneshot_days.key(shop.id, "shopee")]) == [
         "2026-09-25"
     ]  # dropped from Redis too
     session.add(_payload(shop.id, "0.3.51", OLD_B, OLD_B, got))  # D654: below the gate
     await session.flush()
-    assert _missing(await _answer(session, shop.id, "0.3.52")) == ["2026-09-25"]
+    assert _missing(await _answer(session, shop.id, "0.3.53")) == ["2026-09-25"]
     session.add(_payload(shop.id, "0.3.53", OLD_B, OLD_B, got))
     await session.flush()
-    assert _missing(await _answer(session, shop.id, "0.3.52")) is None
+    assert _missing(await _answer(session, shop.id, "0.3.53")) is None
     assert oneshot_days.key(shop.id, "shopee") not in redis.hashes  # empty hash: key deleted
 
 
@@ -205,7 +207,7 @@ async def test_a3_a_0_3_47_post_does_not_drop_the_day(session, redis, monkeypatc
     session.add(_payload(shop.id, "0.3.47", date(2026, 9, 1), date(2026, 9, 30), got))
     session.add(_payload(shop.id, "0.3.9", date(2026, 9, 1), date(2026, 9, 30), got))
     await session.flush()
-    assert _missing(await _answer(session, shop.id, "0.3.52")) == ["2026-09-20", "2026-09-25"]
+    assert _missing(await _answer(session, shop.id, "0.3.53")) == ["2026-09-20", "2026-09-25"]
     assert len(redis.hashes[oneshot_days.key(shop.id, "shopee")]) == 2
 
 
@@ -214,20 +216,20 @@ async def test_a3_a_post_received_before_the_registration_does_not_drop_the_day(
 ):
     shop = await _setup(session, redis, monkeypatch)
     early = datetime(2026, 11, 19, 1, 0)  # before REG_AT
-    session.add(_payload(shop.id, "0.3.52", date(2026, 9, 1), date(2026, 9, 30), early))
+    session.add(_payload(shop.id, "0.3.53", date(2026, 9, 1), date(2026, 9, 30), early))
     await session.flush()
-    assert _missing(await _answer(session, shop.id, "0.3.52")) == ["2026-09-20", "2026-09-25"]
+    assert _missing(await _answer(session, shop.id, "0.3.53")) == ["2026-09-20", "2026-09-25"]
 
 
 async def test_a3_other_datasets_and_other_shops_do_not_drop_the_day(session, redis, monkeypatch):
     shop = await _setup(session, redis, monkeypatch)
     got = datetime(2026, 11, 19, 3, 0)
-    wrong = _payload(shop.id, "0.3.52", date(2026, 9, 1), date(2026, 9, 30), got)
+    wrong = _payload(shop.id, "0.3.53", date(2026, 9, 1), date(2026, 9, 30), got)
     wrong.dataset = "order_income"
     session.add(wrong)
-    session.add(_payload(uuid.uuid4(), "0.3.52", date(2026, 9, 1), date(2026, 9, 30), got))
+    session.add(_payload(uuid.uuid4(), "0.3.53", date(2026, 9, 1), date(2026, 9, 30), got))
     await session.flush()
-    assert _missing(await _answer(session, shop.id, "0.3.52")) == ["2026-09-20", "2026-09-25"]
+    assert _missing(await _answer(session, shop.id, "0.3.53")) == ["2026-09-20", "2026-09-25"]
 
 
 def test_redis_errors_never_break_the_answer(monkeypatch):
