@@ -103,6 +103,10 @@ class DataPort(Protocol):
     """Read-only data the chains need. The shop is bound by the implementation, never by a model."""
 
     async def shop_daily(self, end: date, item: str | None = None) -> list[dict[str, Any]]: ...
+    async def scope_ids(self) -> dict[str, str | None]:
+        """Whose figures: {"platform", "business_id"} (D467: carried in every tool result)."""
+        ...
+
     async def last_complete_day(self, end: date) -> date | None:
         """The newest complete shop day on or before `end` (`facts.anchor`, R1)."""
         ...

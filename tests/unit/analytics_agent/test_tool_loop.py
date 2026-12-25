@@ -79,6 +79,9 @@ class RichData(FakeData):
         rows = self.item_rows if item else self.shop
         return [r for r in rows if r["day"] <= end]
 
+    async def scope_ids(self) -> dict[str, str | None]:
+        return {"platform": "shopee", "business_id": "b-1"}
+
     async def last_complete_day(self, end: date) -> date | None:
         return max((r["day"] for r in self.shop if r["day"] <= end and r["complete"]), default=None)
 

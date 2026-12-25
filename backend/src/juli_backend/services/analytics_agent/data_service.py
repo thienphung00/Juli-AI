@@ -531,6 +531,12 @@ class ServiceData:
                     await s.rollback()
         return ReadScope(self.shop, Platform(self.platform), self._business[0], level, item)
 
+    async def scope_ids(self) -> dict[str, str | None]:
+        """Whose figures (D467): the platform and business every tool result carries."""
+        scope = await self._scope()
+        business = None if scope.business_id is None else str(scope.business_id)
+        return {"platform": scope.platform.value, "business_id": business}
+
     async def _gold(
         self,
         ids: tuple[str, ...],

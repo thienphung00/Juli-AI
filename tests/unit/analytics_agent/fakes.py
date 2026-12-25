@@ -117,6 +117,9 @@ class FakeData:
         self.calls.append(f"shop_daily:{item}")
         return [r for r in self.shop if r["day"] <= end]
 
+    async def scope_ids(self) -> dict[str, str | None]:
+        return {"platform": "shopee", "business_id": None}
+
     async def last_complete_day(self, end: date) -> date | None:
         self.calls.append("last_complete_day")
         return max((r["day"] for r in self.shop if r["day"] <= end and r["complete"]), default=None)

@@ -22,7 +22,7 @@ from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Any
 
-from juli_backend.services.analytics_agent import metric_tools, now_answers
+from juli_backend.services.analytics_agent import facts, metric_tools, now_answers
 from juli_backend.services.analytics_agent.types import AnswerResult, DataPort
 
 ENV = "JULI_CHAT_TOOL_LOOP"
@@ -37,6 +37,8 @@ SYSTEM = (
     "{latest}. Công cụ báo no_data thì không nói gì thêm về số đó."
 )
 _NUM = re.compile(r"\d[\d.,]*")
+#: the result keys that say whose figure it is (D467), not figures the answer may use
+SCOPE_KEYS = ("business_id", "platform", "scope_key")
 
 
 def enabled() -> bool:
@@ -113,7 +115,10 @@ async def _call(
     emit: Callable[[dict[str, Any]], Awaitable[None]],
 ) -> dict[str, Any]:
     if name == metric_tools.TOOL_NAME:
-        return await metric_tools.run_tool(reader, args, latest)
+        out = await metric_tools.run_tool(reader, args, latest)
+        if "value" in out:  # D467: every figure says whose it is
+            out.update(await data.scope_ids())
+        return out
     if latest is None:
         return {"no_data": True, "refusal_vi": now_answers.NO_STOCK_VI}
     item = str(args["item_id"]) if args.get("item_id") else None
@@ -204,10 +209,16 @@ async def _finish(
     else:
         allowed: set[str] = set()
         for r in answered:
-            allowed |= numbers(json.dumps(r, ensure_ascii=False))
-        if not final or not numbers(final) <= allowed:
+            shown = {k: v for k, v in r.items() if k not in SCOPE_KEYS}
+            allowed |= numbers(json.dumps(shown, ensure_ascii=False))
+        # every number a tool gave, and on its own metric / period / scope (Q133, D467 p9)
+        mismatched = facts.numbers_check("-\n" + final, facts.facts_of_results(answered),
+                                         card_figures=[]) if final else []  # fmt: skip
+        if not final or not numbers(final) <= allowed or mismatched:
             if final:
-                result.routing.append({"step": "figure_check", "outcome": "blocked"})
+                result.routing.append(
+                    {"step": "figure_check", "outcome": "blocked", "issues": mismatched}
+                )
             final = _code_answer(answered)
         text = "\n".join([final, *refusals]) if refusals else final
         result.stop_reasons.append("data_answer" if answered else "unsupported")
