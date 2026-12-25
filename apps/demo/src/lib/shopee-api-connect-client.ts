@@ -21,7 +21,10 @@ export interface ShopeeApiAppStatus {
   state: ShopeeApiState;
   /** Naive UTC ISO datetime, or null (known for `erp` only). */
   grant_expires_at: string | null;
+  /** `now < end <= now + 7 days`. */
   expires_soon: boolean;
+  /** an active grant whose end has passed. */
+  expired: boolean;
   terms_pending: boolean;
 }
 

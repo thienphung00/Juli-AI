@@ -90,7 +90,10 @@ class AppStatus(BaseModel):
     #: connected | needs_reauth | revoked | not_connected
     state: str
     grant_expires_at: datetime | None
+    #: ``now < end <= now + 7 days`` (the notice job's window)
     expires_soon: bool
+    #: an active grant whose end has already passed
+    expired: bool
     terms_pending: bool
 
 
@@ -258,7 +261,8 @@ async def shopee_connection_status(
         for g in await ShopeeCredentialRepo(session).list_for_shop(shop.id)
         if g.environment == DEFAULT_ENVIRONMENT
     }
-    soon = utc_now_naive() + EXPIRES_SOON
+    now = utc_now_naive()
+    soon = now + EXPIRES_SOON
     apps = []
     for app in APPS:
         grant = grants.get(app)
@@ -272,7 +276,8 @@ async def shopee_connection_status(
                 configured=credentials_from_env(app, DEFAULT_ENVIRONMENT) is not None,
                 state=_state_of(grant.status if grant is not None else None),
                 grant_expires_at=expires,
-                expires_soon=bool(active and expires is not None and expires <= soon),
+                expires_soon=bool(active and expires is not None and now < expires <= soon),
+                expired=bool(active and expires is not None and expires <= now),
                 terms_pending=bool(grant is not None and active and grant.terms_pending),
             )
         )
