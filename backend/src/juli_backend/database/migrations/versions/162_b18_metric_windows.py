@@ -20,8 +20,8 @@ up through one index.
   ``source_metrics_daily`` (126).
 - Gold basis ``confirmed`` only: no order_type column.
 - RLS and grants as the gold day tables (123 / 126 + 156): tenant-direct policies for SELECT,
-  INSERT, UPDATE and DELETE on ``shop_id = app_current_shop_id()``; ``juli_app`` gets SELECT,
-  INSERT, UPDATE, DELETE when the role exists.
+  INSERT and DELETE on ``shop_id = app_current_shop_id()``; ``juli_app`` gets SELECT,
+  INSERT, DELETE when the role exists (no UPDATE: the one writer replaces rows).
 
 Literal SQL only. 162 was claimed for this batch; 163 landed first, so 162 chains on it (the
 coordinator re-parents on merge if 165 / 166 land first). The deferred 101 tail follows it.
@@ -124,11 +124,6 @@ def upgrade() -> None:
         "FOR INSERT WITH CHECK (shop_id = app_current_shop_id())"
     )
     op.execute(
-        "CREATE POLICY metric_windows_update_public ON public.metric_windows "
-        "FOR UPDATE USING (shop_id = app_current_shop_id()) "
-        "WITH CHECK (shop_id = app_current_shop_id())"
-    )
-    op.execute(
         "CREATE POLICY metric_windows_delete_public ON public.metric_windows "
         "FOR DELETE USING (shop_id = app_current_shop_id())"
     )
@@ -142,20 +137,16 @@ def upgrade() -> None:
         "FOR INSERT WITH CHECK (shop_id = app_current_shop_id())"
     )
     op.execute(
-        "CREATE POLICY metric_baselines_update_public ON public.metric_baselines "
-        "FOR UPDATE USING (shop_id = app_current_shop_id()) "
-        "WITH CHECK (shop_id = app_current_shop_id())"
-    )
-    op.execute(
         "CREATE POLICY metric_baselines_delete_public ON public.metric_baselines "
         "FOR DELETE USING (shop_id = app_current_shop_id())"
     )
+    # no UPDATE: the one writer replaces rows (DELETE + INSERT), never updates them
     op.execute("""
     DO $$
     BEGIN
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'juli_app') THEN
-            EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON public.metric_windows TO juli_app';
-            EXECUTE 'GRANT SELECT, INSERT, UPDATE, DELETE ON public.metric_baselines TO juli_app';
+            EXECUTE 'GRANT SELECT, INSERT, DELETE ON public.metric_windows TO juli_app';
+            EXECUTE 'GRANT SELECT, INSERT, DELETE ON public.metric_baselines TO juli_app';
         END IF;
     END
     $$;

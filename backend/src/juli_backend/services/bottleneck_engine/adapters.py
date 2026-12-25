@@ -45,8 +45,6 @@ PLACEHOLDER_PREFIX = "sku:"
 #: the days the baseline windows cover before the current window (design note §11b)
 BASELINE_DEPTH: Mapping[int, int] = {7: 84, 30: 84, 90: 180}
 STEP_DAYS = 7
-#: the platforms whose ads are not read (D393)
-NO_ADS_PLATFORMS = frozenset({"tiktok"})
 
 WindowRow = Mapping[str, Any]
 
@@ -106,11 +104,15 @@ def _registry(metric_id: str, comps: dict[str, Decimal | None]) -> Decimal | Non
     return value if isinstance(value, Decimal) else None
 
 
-def period_sums(row: WindowRow, platform: str, *, end_day: date | None = None) -> PeriodSums:
+def period_sums(
+    row: WindowRow, platform: str, *, ads_read: bool, end_day: date | None = None
+) -> PeriodSums:
     """One stored window as the engine's sums (the rules in the module docstring)."""
     nrk = _num(row, "net_revenue_known")
     costs_known = nrk is not None and nrk > 0
-    ads = platform not in NO_ADS_PLATFORMS
+    # ``ads_read`` comes from the caller (``capabilities.reads_seller_centre``): the engine imports
+    # nothing below L3. False (TikTok until the Business API grant, D393 / ETL-B12): ads unknown
+    ads = ads_read
     comps = {
         f: _num(row, f)
         for f in (
@@ -147,6 +149,8 @@ def engine_input(
     end_day: date,
     rows: Iterable[WindowRow],
     params: EngineParams | None = None,
+    *,
+    ads_read: bool,
 ) -> EngineInput:
     """The engine input of one (shop, window, end day) from its stored rows: the current window
     (``end_day``) and the baseline end days, shop row ``item_id`` None."""
@@ -157,9 +161,11 @@ def engine_input(
 
     def series(item_id: str | None, current: WindowRow | None) -> ItemSeries:
         stored = by_item.get(item_id, {})
-        window = PeriodSums() if current is None else period_sums(current, platform)
+        window = (
+            PeriodSums() if current is None else period_sums(current, platform, ads_read=ads_read)
+        )
         baseline = tuple(
-            period_sums(stored[d], platform, end_day=d)
+            period_sums(stored[d], platform, ads_read=ads_read, end_day=d)
             for d in base_days
             if d in stored and not is_partial(stored[d])
         )

@@ -37,6 +37,7 @@ from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, Shopee
 from juli_backend.repositories.metric_windows import MetricWindowsRepo
 from juli_backend.services.bottleneck_engine import EngineInput, adapters
 from juli_backend.services.bottleneck_engine.inputs import Platform, WindowDays
+from juli_backend.services.capabilities import reads_seller_centre
 from juli_backend.services.metrics.registry import DERIVATION_VERSION
 from juli_backend.services.metrics.window_sum import (
     DAY_COMPONENTS,
@@ -199,7 +200,13 @@ def _baseline_rows(
     for end in end_days:
         keys = (end, *adapters.baseline_end_days(end, n))
         held = [r for k in keys for r in by_end.get(k, ())]
-        inp = adapters.engine_input(cast(Platform, platform), cast(WindowDays, n), end, held)
+        inp = adapters.engine_input(
+            cast(Platform, platform),
+            cast(WindowDays, n),
+            end,
+            held,
+            ads_read=reads_seller_centre(platform),
+        )
         marks = adapters.partial_marks(cast(WindowDays, n), end, held)
         rows += [{**r, "end_day": end} for r in adapters.baseline_rows(inp, marks)]
     return rows
@@ -292,7 +299,13 @@ async def load_engine_input(
     its baseline end days, read in one key query."""
     keys = (end_day, *adapters.baseline_end_days(end_day, window_days))
     rows = await MetricWindowsRepo(session).windows(shop_id, window_days, keys)
-    return adapters.engine_input(platform, window_days, end_day, [_stored(r) for r in rows])
+    return adapters.engine_input(
+        platform,
+        window_days,
+        end_day,
+        [_stored(r) for r in rows],
+        ads_read=reads_seller_centre(platform),
+    )
 
 
 __all__ = [

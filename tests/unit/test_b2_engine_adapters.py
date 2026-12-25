@@ -88,7 +88,7 @@ def test_baseline_end_days_follow_the_engine_input_contract(n, depth, count):
 
 def test_the_adapter_sets_end_day_on_baseline_windows_and_keeps_them_off_the_window():
     shop = ItemSeries(None, FLAT_SHOP.window, FLAT_SHOP.baseline_windows[:8])
-    inp = ad.engine_input("shopee", 30, END, _rows_of(shop, 30))
+    inp = ad.engine_input("shopee", 30, END, _rows_of(shop, 30), ads_read=True)
     assert [w.end_day for w in inp.shop.baseline_windows] == list(ad.baseline_end_days(END, 30))
     assert all(w.end_day <= END - timedelta(days=30) for w in inp.shop.baseline_windows)
 
@@ -98,14 +98,14 @@ def test_unknown_stays_none_and_a_missing_window_is_left_out_never_zero():
     rows = _rows_of(FLAT_SHOP)
     rows = [r for r in rows if r["end_day"] != ad.baseline_end_days(END, 7)[3]]  # one gap
     rows[0]["views"] = None
-    inp = ad.engine_input("shopee", 7, END, rows)
+    inp = ad.engine_input("shopee", 7, END, rows, ads_read=True)
     assert inp.shop.window.views is None and inp.shop.window.orders == D(2_000)
     assert len(inp.shop.baseline_windows) == 11
     assert inp.shop.window.profit is None and inp.shop.window.contribution is None
 
 
 def test_no_shop_row_gives_an_all_unknown_shop_window():
-    inp = ad.engine_input("shopee", 7, END, [])
+    inp = ad.engine_input("shopee", 7, END, [], ads_read=True)
     assert inp.shop.item_id is None and inp.shop.window == PeriodSums()
     assert inp.products == ()
 
@@ -118,7 +118,7 @@ def test_zero_or_missing_known_revenue_means_the_cost_parts_are_not_known(nrk):
         shipping_net=D(0), offer_promo=D(0), offer_voucher=D(0), offer_combo=D(0),
         affiliate_commission=D(0), profit=D(-500),
     )  # fmt: skip
-    w = ad.engine_input("shopee", 7, END, [row]).shop.window
+    w = ad.engine_input("shopee", 7, END, [row], ads_read=True).shop.window
     assert w.net_revenue_known is None and w.net_revenue is None
     assert w.contribution is None and w.profit is None
     assert w.offers_cost is None and w.affiliate_commission is None
@@ -132,7 +132,7 @@ def test_known_cost_parts_build_contribution_and_offers_through_the_registry():
         fees=D(900), shipping_net=D(0), offer_promo=D(300), offer_voucher=D(200),
         offer_combo=D(0), affiliate_commission=D(50), profit=D(3_000),
     )  # fmt: skip
-    w = ad.engine_input("shopee", 7, END, [row]).shop.window
+    w = ad.engine_input("shopee", 7, END, [row], ads_read=True).shop.window
     assert w.contribution == D(4_000)  # 9,000 - 4,000 - 100 - 900 - 0
     assert w.offers_cost == D(500) and w.affiliate_commission == D(50)
     assert w.profit == D(3_000) and w.net_revenue == D(9_500)
@@ -140,8 +140,8 @@ def test_known_cost_parts_build_contribution_and_offers_through_the_registry():
 
 def test_tiktok_ads_stay_unknown_even_when_a_row_states_them():
     row = _row(None, END, ps(1_000, 100, 10, 1_000), ads_spend=D(700), ads_gmv_direct=D(2_000))
-    shopee = ad.engine_input("shopee", 7, END, [row]).shop.window
-    tiktok = ad.engine_input("tiktok", 7, END, [row]).shop.window
+    shopee = ad.engine_input("shopee", 7, END, [row], ads_read=True).shop.window
+    tiktok = ad.engine_input("tiktok", 7, END, [row], ads_read=False).shop.window
     assert shopee.ads_spend == D(700) and shopee.ads_gmv_direct == D(2_000)
     assert tiktok.ads_spend is None and tiktok.ads_gmv_direct is None
 
@@ -155,7 +155,7 @@ def test_pseudo_items_are_dropped_and_the_constants_match_their_writers():
         _row("sku:ABC-1", END, ps(0, 0, 1, 1_000)),
         _row("1001", END, ps(500, 50, 5, 1_000)),
     ]
-    inp = ad.engine_input("shopee", 7, END, rows)
+    inp = ad.engine_input("shopee", 7, END, rows, ads_read=True)
     assert [p.item_id for p in inp.products] == ["1001"]
 
 
@@ -163,7 +163,7 @@ def test_a_gift_product_is_dropped_but_a_selling_product_with_a_gift_line_stays(
     gift = _row("2001", END, ps(300, 30, 4, None), gmv=D(0))  # orders, GMV 0 over the window
     seller = _row("2002", END, ps(500, 50, 5, 1_000))  # its gift lines are inside its sums
     no_sale = _row("2003", END, ps(500, 50, 0, None), gmv=D(0))  # no orders: not a gift
-    inp = ad.engine_input("shopee", 7, END, [gift, seller, no_sale])
+    inp = ad.engine_input("shopee", 7, END, [gift, seller, no_sale], ads_read=True)
     assert [p.item_id for p in inp.products] == ["2002", "2003"]
 
 
@@ -171,7 +171,7 @@ def test_a_gift_product_is_dropped_but_a_selling_product_with_a_gift_line_stays(
 def test_critical_ctor_through_the_adapter_matches_the_hand_built_input():
     p = prod("a", ps(1_000, 200, 20, 1_000), BASE_P)
     hand = run(FLAT_SHOP, [p])
-    inp = ad.engine_input("shopee", 7, END, _rows_of(FLAT_SHOP) + _rows_of(p))
+    inp = ad.engine_input("shopee", 7, END, _rows_of(FLAT_SHOP) + _rows_of(p), ads_read=True)
     got = run_engine(inp)
     assert _signals(got) == _signals(hand) and _signals(hand)
     assert [s.key.metric for s in got.funnel_signals] == ["ctor"]
@@ -187,14 +187,16 @@ def test_b_fallback_through_the_adapter_matches_the_hand_built_input():
     ]
     hand = run(FLAT_SHOP, products)
     rows = _rows_of(FLAT_SHOP) + [r for p in products for r in _rows_of(p)]
-    got = run_engine(ad.engine_input("shopee", 7, END, rows))
+    got = run_engine(ad.engine_input("shopee", 7, END, rows, ads_read=True))
     assert _signals(got) == _signals(hand) and _signals(hand)
 
 
 def test_cost_signals_through_the_adapter_match_the_hand_built_input():
     p = full_product("a", orders=20, ads_ratio=0.35)
     hand = run(FLAT_SHOP, [p])
-    got = run_engine(ad.engine_input("shopee", 7, END, _rows_of(FLAT_SHOP) + _rows_of(p)))
+    got = run_engine(
+        ad.engine_input("shopee", 7, END, _rows_of(FLAT_SHOP) + _rows_of(p), ads_read=True)
+    )
     assert _signals(got) == _signals(hand)
     assert {s.kind for s in got.signals} == {"funnel", "cost"}
 
@@ -203,7 +205,7 @@ def test_cost_signals_through_the_adapter_match_the_hand_built_input():
 def test_baseline_rows_are_floor_of_per_metric_and_thin_metrics_stay_explicit():
     p = prod("a", ps(1_000, 200, 20, 1_000), BASE_P)
     thin = prod("t", ps(1_000, 200, 20, 1_000), baseline(1_000, 200, 40, 1_000, n=3))
-    inp = ad.engine_input("shopee", 7, END, _rows_of(p) + _rows_of(thin))
+    inp = ad.engine_input("shopee", 7, END, _rows_of(p) + _rows_of(thin), ads_read=True)
     rows = {(r["item_id"], r["metric"]): r for r in ad.baseline_rows(inp)}
     fl = floor_of(inp.products[0], "ctor", inp.params)
     assert fl is not None
@@ -241,17 +243,21 @@ def test_a_partial_baseline_window_never_reaches_floor_of():
     for r in rows:
         if r["end_day"] in oldest:
             r["partial"] = True
-    inp = ad.engine_input("shopee", 7, END, rows)
+    inp = ad.engine_input("shopee", 7, END, rows, ads_read=True)
     assert inp.products[0].baseline_windows == tuple(
-        ad.period_sums(r, "shopee", end_day=r["end_day"])
+        ad.period_sums(r, "shopee", end_day=r["end_day"], ads_read=True)
         for r in rows[1:]
         if r["end_day"] not in oldest
     )
-    clean = ad.engine_input("shopee", 7, END, [r for r in rows if r["end_day"] not in oldest])
+    clean = ad.engine_input(
+        "shopee", 7, END, [r for r in rows if r["end_day"] not in oldest], ads_read=True
+    )
     fl = floor_of(inp.products[0], "ctor", inp.params)
     assert fl is not None and fl == floor_of(clean.products[0], "ctor", clean.params)
     assert fl.windows_used == 8
-    biased = ad.engine_input("shopee", 7, END, [{**r, "partial": False} for r in rows])
+    biased = ad.engine_input(
+        "shopee", 7, END, [{**r, "partial": False} for r in rows], ads_read=True
+    )
     biased_fl = floor_of(biased.products[0], "ctor", biased.params)
     assert biased_fl is not None and biased_fl.baseline < fl.baseline  # what the rule prevents
 
@@ -267,9 +273,11 @@ def test_a_partial_baseline_window_never_reaches_floor_of():
 def test_a_partial_current_window_is_marked_and_its_partial_baselines_left_out():
     p = prod("a", ps(1_000, 200, 20, 1_000), baseline(1_000, 200, 40, 1_000, n=3))
     rows = [{**r, "partial": True} for r in _rows_of(p)]
-    inp = ad.engine_input("shopee", 7, END, rows)
+    inp = ad.engine_input("shopee", 7, END, rows, ads_read=True)
     assert inp.products[0].baseline_windows == ()
-    assert inp.products[0].window == ad.period_sums(rows[0], "shopee")  # still the window
+    assert inp.products[0].window == ad.period_sums(
+        rows[0], "shopee", ads_read=True
+    )  # still the window
     marks = ad.partial_marks(7, END, rows)
     assert marks == {"a": ad.PartialMark(baseline_windows=3, current=True)}
     out = [r for r in ad.baseline_rows(inp, marks) if r["item_id"] == "a"]
@@ -279,6 +287,6 @@ def test_a_partial_current_window_is_marked_and_its_partial_baselines_left_out()
 
 def test_baseline_rows_without_marks_say_nothing_was_partial():
     p = prod("a", ps(1_000, 200, 20, 1_000), BASE_P)
-    rows = ad.baseline_rows(ad.engine_input("shopee", 7, END, _rows_of(p)))
+    rows = ad.baseline_rows(ad.engine_input("shopee", 7, END, _rows_of(p), ads_read=True))
     assert len(rows) > 0
     assert [(r["partial_windows"], r["current_partial"]) for r in rows] == [(0, False)] * len(rows)

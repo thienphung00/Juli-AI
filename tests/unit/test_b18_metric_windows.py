@@ -486,3 +486,16 @@ async def test_a_dry_run_rebuild_counts_the_rows_and_writes_nothing(session):
     assert dry.as_json() == real.as_json() and dry.windows > 0
     assert len(await _windows(session, shop.id)) == real.windows
     assert len(await _baselines(session, shop.id)) == real.baselines
+
+
+# ---- producer side of the adapter's ads_read (capabilities, not a platform name) ------------
+async def test_the_job_reads_ads_only_where_capabilities_say_the_seller_centre_is_read(session):
+    shop = await _shop(session)
+    await _seed(session, shop.id)
+    await mw.rebuild_shop(session, shop.id, "shopee")
+    end = START + timedelta(days=DAYS - 1)
+    shopee = await mw.load_engine_input(session, shop.id, "shopee", 30, end)
+    tiktok = await mw.load_engine_input(session, shop.id, "tiktok", 30, end)
+    assert shopee.shop.window.ads_spend is not None  # the seed states ads spend
+    assert tiktok.shop.window.ads_spend is None  # open-API platform: no ads read (D393)
+    assert shopee.shop.window.views == tiktok.shop.window.views  # same stored window otherwise

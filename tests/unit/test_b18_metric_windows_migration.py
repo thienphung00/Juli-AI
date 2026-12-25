@@ -3,8 +3,9 @@
 - the revision id fits alembic (<= 32), the tree keeps ONE head (none pinned) and the deferred
   101 tail follows it;
 - the additive deploy gate accepts it; literal SQL only (no f-string);
-- RLS and grants as the gold day tables: the four tenant-direct policies on the clause of 126 and
-  juli_app SELECT, INSERT, UPDATE, DELETE; the two key indexes per table;
+- RLS and grants as the gold day tables: SELECT, INSERT and DELETE policies on the clause of 126
+  and juli_app SELECT, INSERT, DELETE (no UPDATE: the writer replaces rows); the two key indexes
+  per table;
 - the ORM model declares the same tables, columns and index names.
 The Postgres half (round trip, RLS as juli_app, EXPLAIN of the key lookup) is
 ``tests/integration/test_b18_metric_windows_db.py``.
@@ -75,13 +76,14 @@ def test_rls_and_grants_follow_the_gold_day_tables():
     up = _body("upgrade")
     for table in TABLES:
         assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY" in up
-        for verb in ("SELECT", "INSERT", "UPDATE"):
+        for verb in ("SELECT", "INSERT"):
             policy = f"CREATE POLICY {table}_{verb.lower()}_public ON public.{table} FOR {verb}"
             assert f"{policy} {clauses[verb]}" in up, (table, verb)
         assert (
             f"CREATE POLICY {table}_delete_public ON public.{table} FOR DELETE {clauses['SELECT']}"
         ) in up
-        assert f"GRANT SELECT, INSERT, UPDATE, DELETE ON public.{table} TO juli_app" in up
+        assert f"GRANT SELECT, INSERT, DELETE ON public.{table} TO juli_app" in up
+        assert f"{table}_update_public" not in up  # no UPDATE policy or grant
     for wider in ("GRANT ALL", "FORCE ROW LEVEL SECURITY"):
         assert wider not in up
 

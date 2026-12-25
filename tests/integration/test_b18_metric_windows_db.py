@@ -1,7 +1,7 @@
 """ETL-B18 on Postgres: migration 162, RLS as juli_app, the key lookup and the rebuild command.
 
 - B18-1: at head both tables exist with RLS on, the four tenant policies on the gold clause and
-  juli_app SELECT / INSERT / UPDATE / DELETE; the migration's downgrade drops them and its
+  juli_app SELECT / INSERT / DELETE (no UPDATE); the migration's downgrade drops them and its
   upgrade restores them (one owner transaction, rolled back: the shared database stays at head);
   the partial index keeps one shop row per key;
 - B18-6: reading one (shop, window, end day) is one index scan on ``uq_metric_windows_key``
@@ -161,8 +161,8 @@ def test_b18_1_head_has_both_tables_with_gold_rls_and_the_round_trip_works(owner
     want = (
         True,
         True,
-        {"SELECT": CLAUSE, "INSERT": CLAUSE, "UPDATE": CLAUSE, "DELETE": CLAUSE},
-        (True, True, True, True),
+        {"SELECT": CLAUSE, "INSERT": CLAUSE, "DELETE": CLAUSE},
+        (True, True, False, True),  # SELECT, INSERT, UPDATE, DELETE: no UPDATE
     )
     mod = _module(MIGRATION, "m162_db")
     with owner_engine.connect() as conn:
