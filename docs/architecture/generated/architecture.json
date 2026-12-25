@@ -887,7 +887,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "163_etl_i2_pins_update"
+   "167_reads2_listing_history"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -4681,7 +4681,7 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 153,
+  "migrations": 154,
   "modules": 19,
   "pages": 52,
   "routes": 372,
@@ -15419,6 +15419,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/167_reads2_listing_history.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -25124,7 +25128,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "163_etl_i2_pins_update",
+  "alembic_head": "167_reads2_listing_history",
   "levels": [
    "X",
    "L0",
@@ -25146,9 +25150,9 @@
   ]
  },
  "migrations": {
-  "count": 153,
+  "count": 154,
   "heads": [
-   "163_etl_i2_pins_update"
+   "167_reads2_listing_history"
   ]
  },
  "modules": [
@@ -25184,7 +25188,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 720,
+   "files": 721,
    "layer": "contract",
    "level": "X",
    "module": "core",
