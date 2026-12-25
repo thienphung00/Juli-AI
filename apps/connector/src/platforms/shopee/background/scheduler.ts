@@ -277,6 +277,21 @@ export function widenedOrdersGrant(args: { room: number; cap: number; dayLeft: n
   return Math.min(args.room, Math.max(args.freshGrant, widened));
 }
 
+/**
+ * R2-1 (D687): what the fresh readers still to come in a run may spend today: each reader's cap minus its spend; the
+ * affiliate readers share ONE cap (FRESH_LANE_AFFILIATE_CAP, as `jobBudgetOf` charges them), counted once however
+ * many of them are planned.
+ */
+export function laterFreshRoom(later: readonly PlannedJob[], spent: (id: string) => number): number {
+  const fresh = later.filter((job) => (job.lane ?? "fresh") === "fresh" && !job.historyDays && !job.history);
+  const isAffiliate = (id: string) => (AFFILIATE_READER_IDS as readonly string[]).includes(id);
+  const own = fresh.filter((job) => !isAffiliate(job.id)).reduce((sum, job) => sum + Math.max(0, (freshCap(job.id) ?? 0) - spent(job.id)), 0);
+  const affiliate = fresh.some((job) => isAffiliate(job.id))
+    ? Math.max(0, FRESH_LANE_AFFILIATE_CAP - AFFILIATE_READER_IDS.reduce((sum, id) => sum + spent(id), 0))
+    : 0;
+  return own + affiliate;
+}
+
 /** The day the orders job reads back to: the first run 14 days; later the last complete read minus 3, at most 30. */
 export function ordersSinceDay(today: string, coveredDay: string | undefined): string {
   if (!coveredDay) return dayMinus(today, ORDER_CATCHUP_FIRST_DAYS);
@@ -1725,11 +1740,8 @@ export class ReaderScheduler {
     });
     if (cap === undefined) return room;
     const dayLeft = this.requestsLeftFor(state, run);
-    // the fresh readers after it in this run keep what their caps have left today
-    const laterFresh = run.jobs
-      .slice(run.index + 1)
-      .filter((later) => (later.lane ?? "fresh") === "fresh" && !later.historyDays && !later.history)
-      .reduce((sum, later) => sum + Math.max(0, (freshCap(later.id) ?? 0) - spent(later.id)), 0);
+    // the fresh readers after it in this run keep what their caps have left today (R2-1, D687: the shared affiliate cap once)
+    const laterFresh = laterFreshRoom(run.jobs.slice(run.index + 1), spent);
     const freshGrant = jobBudgetOf({ dayLeft, lane: "fresh", id: job.id, spent, secondHold: false });
     return widenedOrdersGrant({ room, cap, dayLeft, laterFresh, freshGrant });
   }

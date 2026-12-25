@@ -7,6 +7,8 @@
 // Every value is synthetic.
 import { describe, expect, it } from "vitest";
 import {
+  AFFILIATE_READER_IDS,
+  FRESH_LANE_AFFILIATE_CAP,
   FRESH_LANE_CAPS,
   ORDER_BACKFILL_DAY_COST,
   ORDER_LINES_ONESHOT,
@@ -14,7 +16,7 @@ import {
   type ReaderId,
 } from "../src/platforms/shopee/config";
 import { parseReadDays } from "../src/platforms/shopee/background/catchup";
-import { jobBudgetOf, orderBackfillSinceDay, ordersSinceDay, planJobs, widenedOrdersCap, widenedOrdersGrant } from "../src/platforms/shopee/background/scheduler";
+import { jobBudgetOf, orderBackfillSinceDay, ordersSinceDay, freshCap, passJobs, planJobs, ReaderScheduler, widenedOrdersCap, widenedOrdersGrant } from "../src/platforms/shopee/background/scheduler";
 import { backfillRequestsLeft, readerRequestsLeft } from "../src/platforms/shopee/background/state";
 
 const TODAY = "2026-12-24";
@@ -220,5 +222,60 @@ describe("F4: a handout day is planned at most once a VN day", () => {
     const notFresh = sameDay({ ...oneshot, already_fresh: [] }, true);
     expect(notFresh?.orderBackfill).toBeUndefined();
     expect(notFresh?.sinceDay).toBe(ordersSinceDay(TODAY, "2026-12-23"));
+  });
+});
+
+// -- verify round 2 (R2-1, D687 (1)) -------------------------------------------------------------------------
+describe("R2-1: the widened grant in a real main pass, every reader planned (affiliate cap counted once)", () => {
+  // the verifier's probe: the real read_days shape (handout 11-24..12-12, order_lines already fresh), 07:40 GMT+7,
+  // 20 requests used today, planJobs with every reader active, then the scheduler's own jobRoom
+  const USED = 20;
+
+  function mainPass() {
+    const parsed = parseReadDays(realAnswer(), TODAY)!;
+    const state = { budget: { day: TODAY, used: USED } };
+    const planned = planJobs({
+      shopId: "s1",
+      nowMs: NOW,
+      stopped: new Set(),
+      adsDone: [],
+      ordersCoveredDay: "2026-12-23",
+      holes: parsed.datasets,
+      holeRoom: backfillRequestsLeft(state, TODAY),
+      v2: true,
+      alreadyFresh: new Set(parsed.alreadyFresh ?? []),
+      readToday: {},
+      haveItemIds: true,
+    }).filter((job) => !job.historyDays && !job.history);
+    const jobs = passJobs("main", planned, [], []);
+    return { state, jobs, index: jobs.findIndex((job) => job.id === "orders") };
+  }
+
+  it("the grant is what the day has left after the later fresh readers' real caps (affiliate once), within the 250 reserve", () => {
+    const { state, jobs, index } = mainPass();
+    const later = jobs.slice(index + 1).filter((job) => (job.lane ?? "fresh") === "fresh");
+    const affiliates = later.filter((job) => (AFFILIATE_READER_IDS as readonly string[]).includes(job.id));
+    expect(affiliates.length).toBeGreaterThanOrEqual(6); // the probe's 6-7 affiliate readers
+    const others = later.filter((job) => !(AFFILIATE_READER_IDS as readonly string[]).includes(job.id));
+    const laterCaps = others.reduce((sum, job) => sum + (FRESH_LANE_CAPS[job.id] ?? 0), 0) + FRESH_LANE_AFFILIATE_CAP;
+    const dayLeft = readerRequestsLeft(state, TODAY);
+    const run = { day: TODAY, jobs, index, startedAt: NOW, outcomes: {} };
+    const room = (new ReaderScheduler({} as never) as unknown as { jobRoom: (...a: unknown[]) => number }).jobRoom(state, {}, run, jobs[index]);
+    // 720 - 455 = 265 (the verifier's figure): above the old fresh cap (40), below the 250-reserve bound (530)
+    expect(room).toBe(dayLeft - laterCaps);
+    expect(room).toBeGreaterThan(FRESH_LANE_CAPS.orders!);
+    expect(room).toBeLessThanOrEqual(backfillRequestsLeft(state, TODAY));
+    // every later fresh reader keeps its cap: the orders job spends its whole grant, then each reads in turn
+    state.budget.used += room;
+    let affiliateLeft = FRESH_LANE_AFFILIATE_CAP;
+    for (const job of later) {
+      if (freshCap(job.id) === undefined) continue; // a reader with no fresh cap (ads_keywords) is not capped: nothing to keep
+      const isAffiliate = (AFFILIATE_READER_IDS as readonly string[]).includes(job.id);
+      const want = isAffiliate ? affiliateLeft : (FRESH_LANE_CAPS[job.id] ?? 0);
+      const got = jobBudgetOf({ dayLeft: readerRequestsLeft(state, TODAY), lane: "fresh", id: job.id, spent: () => (isAffiliate ? FRESH_LANE_AFFILIATE_CAP - affiliateLeft : 0), secondHold: false });
+      expect(got).toBe(want);
+      state.budget.used += want;
+      if (isAffiliate) affiliateLeft = 0; // the shared cap, spent by the first affiliate reader in the worst case
+    }
   });
 });
