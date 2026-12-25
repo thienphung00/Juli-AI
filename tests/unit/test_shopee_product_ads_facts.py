@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-from juli_backend.facts.shopee_product_ads import ProductAdsDay, product_ads_days
 from juli_backend.models.platform_data import PlatformPeriodMetric
+from juli_backend.repositories.shopee_product_ads import ProductAdsDay, product_ads_days
 from tests.support.builders import make_shop, make_user
 from tests.support.shopee_analytics import period_row
 from tests.support.sql_counter import SqlCounter

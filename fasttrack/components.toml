@@ -117,7 +117,7 @@ keywords = ["etl", "ingest", "backfill", "reconcile", "canonical", "bronze", "ag
 paths = [
   "backend/src/juli_backend/services/{etl,ingest_dispatch,cdp_batch,cdp_speed,analytics_backfill,analytics_kpi_cache,gold_kpi_cache,aggregates,kpi_cache}/**",
   "backend/src/juli_backend/services/gold_kpi_envelope_{contract,serving}.py",
-  "backend/src/juli_backend/repositories/{bronze,backfill,ingestion_state,analytics}.py",
+  "backend/src/juli_backend/repositories/{bronze,backfill,ingestion_state,analytics,shopee_product_ads}.py",
   "backend/src/juli_backend/models/{ingest,ingestion,platform_data,order_costs,order_status,history}.py",
   "backend/src/juli_backend/models/sku_keyword_daily.py",
   "backend/src/juli_backend/workers/services/**",

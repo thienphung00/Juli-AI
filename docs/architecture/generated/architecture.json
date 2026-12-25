@@ -15710,10 +15710,6 @@
    "metrics"
   ],
   [
-   "backend/src/juli_backend/facts/shopee_product_ads.py",
-   "metrics"
-  ],
-  [
    "backend/src/juli_backend/facts/stock_history.py",
    "metrics"
   ],
@@ -16400,6 +16396,10 @@
   [
    "backend/src/juli_backend/repositories/shopee_credentials.py",
    "shopee"
+  ],
+  [
+   "backend/src/juli_backend/repositories/shopee_product_ads.py",
+   "data"
   ],
   [
    "backend/src/juli_backend/repositories/tiktok_business.py",
@@ -25183,7 +25183,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 140,
+   "files": 141,
    "layer": "contract",
    "level": "L2",
    "module": "data",
@@ -25273,7 +25273,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 88,
+   "files": 87,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -58012,6 +58012,11 @@
   "platform_period_metrics": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/repositories/shopee_product_ads.py",
+     "function": "product_ads_days",
+     "module": "data"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/readers.py",
      "function": "load_ad_spend",
      "module": "connector"
@@ -58028,6 +58033,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/repositories/shopee_product_ads.py",
     "backend/src/juli_backend/services/ingest/readers.py",
     "backend/src/juli_backend/services/ops/shopee_dashboards.py",
     "backend/src/juli_backend/services/shopee_builder/ads_campaigns.py"

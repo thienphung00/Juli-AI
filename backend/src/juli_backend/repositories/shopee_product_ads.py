@@ -15,7 +15,9 @@ item x report window. :func:`product_ads_days` turns the 1-day rows of a window 
   not products.
 
 The caller planned for this read is ETL-B2's engine adapter. One query per read.
-L1: imports only ``core``, ``models``, ``repositories``, ``database`` (D459).
+L2 (module ``data``), beside ``models.platform_data``: the layers contract (D603, D608) keeps
+``facts`` (L1) from importing the table model. ``ads_campaign_period`` is written only by the
+Shopee Connector path (``services.ingest``), so the read needs no platform filter.
 """
 
 from __future__ import annotations
@@ -27,10 +29,10 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.models import PlatformPeriodMetric
-from juli_backend.repositories import PlatformPeriodMetricsRepo
+from juli_backend.models.platform_data import PlatformPeriodMetric
 
 DATASET = "ads_campaign_period"
 #: The ads section counts placed orders (D85.3); every row of the dataset is ``placed``.
@@ -115,7 +117,13 @@ async def product_ads_days(
     session: AsyncSession, shop_id: uuid.UUID, start: date, end: date
 ) -> dict[tuple[str, date], ProductAdsDay]:
     """Per-product Shopee ads of each day in ``[start, end]`` (one query)."""
-    rows = await PlatformPeriodMetricsRepo(session).overlapping(
-        shop_id, datasets=[DATASET], start=start, end=end, order_types=[ORDER_TYPE]
+    stmt = select(PlatformPeriodMetric).where(
+        PlatformPeriodMetric.shop_id == shop_id,
+        PlatformPeriodMetric.dataset == DATASET,
+        PlatformPeriodMetric.order_type == ORDER_TYPE,
+        PlatformPeriodMetric.period_start >= start,
+        PlatformPeriodMetric.period_start <= end,
+        PlatformPeriodMetric.period_end == PlatformPeriodMetric.period_start,
     )
-    return sum_product_ads_days(r for r in rows if start <= r.period_start <= end)
+    rows = (await session.execute(stmt)).scalars().all()
+    return sum_product_ads_days(rows)
