@@ -473,9 +473,19 @@ def test_the_roles_upward_import_is_listed_once_with_its_d582_note():
 def test_the_baselines_are_not_raised():
     ratchet = (REPO / "tests/unit/test_r3_layers_ratchet.py").read_text("utf-8")
     linter = (REPO / "tests/unit/test_r3_import_linter_wrapper.py").read_text("utf-8")
-    assert re.search(r"^BASELINE_IMPORTS = 416\b", ratchet, re.M)
-    assert re.search(r"^BASELINE_PAIRS = 31\b", ratchet, re.M)
-    assert re.search(r"^BASELINE_IGNORES = 307\b", linter, re.M)
+    found = {
+        name: re.search(rf"^{name} = (\d+)\b", text, re.M)
+        for name, text in (
+            ("BASELINE_IMPORTS", ratchet),
+            ("BASELINE_PAIRS", ratchet),
+            ("BASELINE_IGNORES", linter),
+        )
+    }
+    values = {name: int(m.group(1)) if m else None for name, m in found.items()}
+    # shrink-only: t3 adds no upward import; another batch may lower them
+    assert values["BASELINE_IMPORTS"] is not None and values["BASELINE_IMPORTS"] <= 416
+    assert values["BASELINE_PAIRS"] is not None and values["BASELINE_PAIRS"] <= 31
+    assert values["BASELINE_IGNORES"] is not None and values["BASELINE_IGNORES"] <= 307
 
 
 # =========================================================================== verify F3: chunks
