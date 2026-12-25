@@ -447,7 +447,9 @@ async def _market(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -
     async with factory() as session:
         async with with_shop_scope(session, shop_id):
             keywords = await market_search.allowed_keywords(session, shop_id)
-        run = await market_gold.run_for_keywords(session, keywords, now=_naive(now))
+        run = await market_gold.run_for_keywords(
+            session, keywords, platform=ctx["platform"], now=_naive(now)
+        )
         if not run.skipped:
             await session.commit()
     ctx["market"] = run.as_json()

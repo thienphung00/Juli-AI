@@ -45,7 +45,6 @@ from juli_backend.features.market.services import market_groups as mg
 
 logger = logging.getLogger(__name__)
 
-PLATFORM = "shopee"
 #: Listings collected longer ago than this are not looked at for new input.
 LOOKBACK_DAYS = 35
 #: Rows per INSERT statement (the ingest writer's chunk).
@@ -105,7 +104,12 @@ def _insert(session: AsyncSession) -> Any:
 
 
 async def new_days(
-    session: AsyncSession, keywords: Iterable[str], *, now: datetime, only: date | None = None
+    session: AsyncSession,
+    keywords: Iterable[str],
+    *,
+    platform: str,
+    now: datetime,
+    only: date | None = None,
 ) -> list[date]:
     """The days with listings of these (folded) keywords newer than their demand rows."""
     wanted = {_fold(k) for k in keywords}
@@ -114,7 +118,7 @@ async def new_days(
     listing = MarketListingSnapshot
     stmt = (
         select(listing.keyword, listing.collected_at, func.max(listing.created_at))
-        .where(listing.platform == PLATFORM)
+        .where(listing.platform == platform)
         .group_by(listing.keyword, listing.collected_at)
     )
     if only is None:
@@ -135,7 +139,7 @@ async def new_days(
     for keyword, day, marker in (
         await session.execute(
             select(demand.keyword, demand.day, demand.input_created_max).where(
-                demand.platform == PLATFORM, demand.day.in_(days)
+                demand.platform == platform, demand.day.in_(days)
             )
         )
     ).all():
@@ -198,7 +202,9 @@ def _stale(column: Any, kept: list[str]) -> Any:
     return column.not_in(kept) if kept else true()
 
 
-async def rebuild_day(session: AsyncSession, day: date, *, now: datetime) -> tuple[int, int]:
+async def rebuild_day(
+    session: AsyncSession, day: date, *, platform: str, now: datetime
+) -> tuple[int, int]:
     """Rebuild one day's three gold tables from all its listings. Returns (groups, no-category
     groups). Caller holds ``ops_role`` (and, on Postgres, the day's advisory lock)."""
     start, end = _day_bounds(day)
@@ -206,7 +212,7 @@ async def rebuild_day(session: AsyncSession, day: date, *, now: datetime) -> tup
         (
             await session.execute(
                 select(MarketListingSnapshot).where(
-                    MarketListingSnapshot.platform == PLATFORM,
+                    MarketListingSnapshot.platform == platform,
                     MarketListingSnapshot.collected_at >= start,
                     MarketListingSnapshot.collected_at < end,
                 )
@@ -219,9 +225,9 @@ async def rebuild_day(session: AsyncSession, day: date, *, now: datetime) -> tup
     keywords = sorted({r.keyword for r in rows})
     organic = [r for r in _newest_per_card(rows) if not (r.extra or {}).get("is_ad")]
     listings = [_listing(r) for r in organic]
-    groups = mg.build_groups(listings, PLATFORM)
+    groups = mg.build_groups(listings, platform)
     bands, no_category = mg.category_bands(groups)
-    stamp = {"platform": PLATFORM, "day": day, "input_created_max": marker, "built_at": now}
+    stamp = {"platform": platform, "day": day, "input_created_max": marker, "built_at": now}
 
     await _upsert(
         session,
@@ -293,21 +299,21 @@ async def rebuild_day(session: AsyncSession, day: date, *, now: datetime) -> tup
     leaves = [b.category_leaf for b in bands]
     await session.execute(
         delete(MarketProductGroup).where(
-            MarketProductGroup.platform == PLATFORM,
+            MarketProductGroup.platform == platform,
             MarketProductGroup.day == day,
             _stale(MarketProductGroup.group_key, group_keys),
         )
     )
     await session.execute(
         delete(MarketKeywordDemand).where(
-            MarketKeywordDemand.platform == PLATFORM,
+            MarketKeywordDemand.platform == platform,
             MarketKeywordDemand.day == day,
             _stale(MarketKeywordDemand.keyword, keywords),
         )
     )
     await session.execute(
         delete(MarketCategoryBand).where(
-            MarketCategoryBand.platform == PLATFORM,
+            MarketCategoryBand.platform == platform,
             MarketCategoryBand.day == day,
             _stale(MarketCategoryBand.category_leaf, leaves),
         )
@@ -316,22 +322,22 @@ async def rebuild_day(session: AsyncSession, day: date, *, now: datetime) -> tup
 
 
 async def run_for_keywords(
-    session: AsyncSession, keywords: Iterable[str], *, now: datetime
+    session: AsyncSession, keywords: Iterable[str], *, platform: str, now: datetime
 ) -> MarketRun:
     """The step's work for one shop's kept keywords: rebuild each new day (no commit)."""
     started = clock.perf_counter()
     wanted = sorted({_fold(k) for k in keywords})
     run = MarketRun()
     async with ops_role(session):
-        for day in await new_days(session, wanted, now=now):
+        for day in await new_days(session, wanted, platform=platform, now=now):
             if _postgres(session):
                 await session.execute(
                     text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
-                    {"key": f"market_gold:{PLATFORM}:{day.isoformat()}"},
+                    {"key": f"market_gold:{platform}:{day.isoformat()}"},
                 )
-                if day not in await new_days(session, wanted, now=now, only=day):
+                if day not in await new_days(session, wanted, platform=platform, now=now, only=day):
                     continue  # another shop's chain built it while this one waited
-            groups, no_category = await rebuild_day(session, day, now=now)
+            groups, no_category = await rebuild_day(session, day, platform=platform, now=now)
             run.days.append(day)
             run.groups += groups
             run.no_category += no_category
