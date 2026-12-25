@@ -39,7 +39,11 @@ from typing import Any
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.features.market.facade import RAW_SOURCE_MARKET_TOOL, MarketUploadRaw
+from juli_backend.features.market.facade import (
+    RAW_SOURCE_KEYWORD_PAGE,
+    RAW_SOURCE_MARKET_TOOL,
+    MarketUploadRaw,
+)
 from juli_backend.models.ingest import SOURCE_RANK
 from juli_backend.models.market import MarketKeywordSnapshot, MarketListingSnapshot
 from juli_backend.models.shop_keywords import ShopKeywordSeed
@@ -58,6 +62,12 @@ EXCLUDED_ROLE = "loai_tru"
 #: ETL-I4 (Q236, Q240): at most this many ShopeeAnalytics market pages per Connector run; the
 #: Connector's ``SA_MAX_KEYWORDS_PER_RUN`` (its Shopee platform config).
 SA_MAX_KEYWORDS_PER_RUN = 12
+#: ETL-I4 keyword half (Q236): at most this many ShopeeAnalytics keyword pages a day, one below the
+#: site's 5 anonymous lookups; the Connector's ``SA_KEYWORD_MAX_PER_DAY``.
+SA_KEYWORD_MAX_PER_DAY = 4
+#: The raw source the keyword-page reads land under: their own (Q252), not the Ops keyword
+#: collection upload's ``shopeeanalytics_keywords``.
+SA_KEYWORD_RAW_SOURCE = RAW_SOURCE_KEYWORD_PAGE
 
 
 _OFF = frozenset({"0", "false", "no", "off"})
@@ -156,17 +166,20 @@ def due(keywords: list[str], last: dict[str, date], today: date) -> list[str]:
     return [k for k in keywords if k not in last or last[k] <= cutoff]
 
 
-async def _sa_reads(session: AsyncSession, keywords: list[str]) -> list[tuple[str, date]]:
-    """(keyword, newest day) of every ShopeeAnalytics market raw row of these keywords, any origin
-    (the Connector's read or the Ops CSV upload). The raw table is Ops-only: the same savepoint +
-    ``ops_role`` path as :func:`last_collected`, so ``juli_app`` needs no grant on it."""
+async def _sa_reads(
+    session: AsyncSession, keywords: list[str], source: str = RAW_SOURCE_MARKET_TOOL
+) -> list[tuple[str, date]]:
+    """(keyword, newest day) of every ShopeeAnalytics raw row of ``source`` with these keywords,
+    any origin (the Connector's read or an Ops upload). The raw table is Ops-only: the same
+    savepoint + ``ops_role`` path as :func:`last_collected`, so ``juli_app`` needs no grant on
+    it."""
     async with session.begin_nested(), ops_role(session):
         rows = (
             await session.execute(
                 select(MarketUploadRaw.keyword, func.max(MarketUploadRaw.collected_on))
                 .where(
                     MarketUploadRaw.platform == PLATFORM,
-                    MarketUploadRaw.source == RAW_SOURCE_MARKET_TOOL,
+                    MarketUploadRaw.source == source,
                     func.lower(MarketUploadRaw.keyword).in_(sorted({k.lower() for k in keywords})),
                 )
                 .group_by(MarketUploadRaw.keyword)
@@ -175,13 +188,16 @@ async def _sa_reads(session: AsyncSession, keywords: list[str]) -> list[tuple[st
     return [(keyword, day) for keyword, day in rows if keyword is not None]
 
 
-async def sa_last_collected(session: AsyncSession, keywords: list[str]) -> dict[str, date]:
-    """The newest ShopeeAnalytics market read of each of ``keywords`` (folded match; ``{}`` if
-    unreadable, so every keyword is due rather than the answer failing)."""
+async def sa_last_collected(
+    session: AsyncSession, keywords: list[str], source: str = RAW_SOURCE_MARKET_TOOL
+) -> dict[str, date]:
+    """The newest ShopeeAnalytics read of ``source`` (the market tool by default) of each of
+    ``keywords`` (folded match; ``{}`` if unreadable, so every keyword is due rather than the
+    answer failing)."""
     if not keywords:
         return {}
     try:
-        rows = await _sa_reads(session, keywords)
+        rows = await _sa_reads(session, keywords, source)
     except Exception:
         return {}
     own = {fold(k): k for k in keywords}
@@ -199,6 +215,19 @@ def sa_due(keywords: list[str], last: dict[str, date], today: date) -> list[str]
     pending = due(keywords, last, today)
     pending.sort(key=lambda k: (k in last, last.get(k, date.min), k))
     return pending[:SA_MAX_KEYWORDS_PER_RUN]
+
+
+async def sa_keyword_last_collected(session: AsyncSession, keywords: list[str]) -> dict[str, date]:
+    """The newest keyword-page read of each of ``keywords`` (ETL-I4 keyword half): rows of the
+    keyword page's own source only (Q252), walled reads included. The Ops keyword collection
+    upload does not count: it is another source, one file of many seeds (``keyword`` NULL)."""
+    return await sa_last_collected(session, keywords, SA_KEYWORD_RAW_SOURCE)
+
+
+def sa_keyword_due(keywords: list[str], last: dict[str, date], today: date) -> list[str]:
+    """The keyword half's own due list: the same weekly rule as :func:`due`, never-read keywords
+    first, then the oldest read, at most :data:`SA_KEYWORD_MAX_PER_DAY`."""
+    return sa_due(keywords, last, today)[:SA_KEYWORD_MAX_PER_DAY]
 
 
 def _naive(value: datetime) -> datetime:
@@ -423,6 +452,8 @@ async def write_market_search(
 
 __all__ = [
     "ENV_FLAG",
+    "SA_KEYWORD_MAX_PER_DAY",
+    "SA_KEYWORD_RAW_SOURCE",
     "SA_MAX_KEYWORDS_PER_RUN",
     "allowed_keywords",
     "category_of_item",
@@ -432,6 +463,8 @@ __all__ = [
     "last_collected",
     "reads_market",
     "sa_due",
+    "sa_keyword_due",
+    "sa_keyword_last_collected",
     "sa_last_collected",
     "shop_keywords",
     "write_market_search",

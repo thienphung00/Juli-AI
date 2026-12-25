@@ -16,6 +16,7 @@ from juli_backend.domains.market_forecast.services.forecast.noise import (
 from juli_backend.domains.market_forecast.services.forecast.triggers import LeverForecast
 from juli_backend.features.market.models.market import (
     RAW_ORIGIN_CONNECTOR,
+    RAW_SOURCE_KEYWORD_PAGE,
     RAW_SOURCE_MARKET_TOOL,
     MarketKeywordMetric,
     MarketKeywordSnapshot,
@@ -38,6 +39,7 @@ __all__ = [
     "MIN_PCT",
     "NON_UPLIFT_KINDS",
     "RAW_ORIGIN_CONNECTOR",
+    "RAW_SOURCE_KEYWORD_PAGE",
     "RAW_SOURCE_MARKET_TOOL",
     "LeverForecast",
     "MarketKeywordMetric",

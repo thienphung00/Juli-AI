@@ -26,8 +26,8 @@ table.
 3. **What is read (Q236).**
    - The market tool, **page 1 (20 rows) per due keyword**, at most `SA_MAX_KEYWORDS_PER_RUN`
      (12) a day, one background tab at a time, weekly per keyword.
-   - Keyword lookups (a later phase, after a successful logged-out capture of the keyword answer):
-     **at most 4 a day**, one below the anonymous limit of 5; the rest are recorded as `blocked`.
+   - Keyword lookups: **at most 4 a day**, one below the anonymous limit of 5. They were built in
+     Connector 0.3.51 from the page's HTML summary card; see "Keyword half" below.
 4. **How it reads (same pattern as the Shopee market reader, `background/market.ts`).**
    - The run opens the market tool page; the page makes its own call; a page hook keeps that
      answer. The Connector **never calls the endpoint itself, never clicks** (not "Xuất CSV"
@@ -99,6 +99,55 @@ not listed. Phase 2 lands each `ok` post in ETL-I1's raw table (`market_upload_r
 `shopeeanalytics_market` and origin `connector`, through the same intake function as the CSV
 upload, behind the gateway's version gate and the shop's-own-keywords guard; `blocked` / `drift` /
 `error` posts are recorded as such and write no rows.
+
+## Keyword half (Q249, 2026-12-24; Connector 0.3.51)
+
+Platform capture: `work/batch-1222-w4-market-2/evidence/sa-keyword-capture-20261224.md` (private
+workspace; a fresh-day, logged-out lookup).
+
+- **Read path.**
+  - The Connector opens `/vn/search/keyword?keyword=<kw>` in a background tab, one at a time, logged out, with no clicks.
+  - It reads the **server-rendered `#keyword-summary` card from the DOM**, not the planner:
+    - the sentence gives monthly searches, difficulty `n/100` plus its word, the CPC range, the number of suggestions, the shown keywords and their total, the peak month and the "Cập nhật" date;
+    - `ul.kw-related` gives each related keyword (linked or plain text) with its volume.
+  - Numbers are read in the Vietnamese format ("18.100", "623 – 6.771 đ").
+  - The page's own `POST /api/keyword_planner/` is only watched by a MAIN-world hook (`page/sa-keyword-hook.ts`), and its body never leaves the page:
+    - logged out it answers `keywordtool: {total: 0, data: []}`, which is **"no data", never volume 0**, and does not decide the outcome;
+    - a refusing status (403 / 429 / 503) or a 2xx answer without a `keywordtool.data` list (the 670-byte wall answer of 2026-12-23) is the wall;
+    - so is the shown "hết 5 lượt" modal.
+  - The hook and its relay (`content/sa-keyword-content.ts`) are registered at runtime under the same optional host (§5), on the keyword page only.
+- **Outcome.**
+  - **Behind the lookup wall** (the planner wall answer or the "hết 5 lượt" modal, reason `limit`), a card that still reads is **stored as `ok`** with `data.walled: true` and `reason: "limit"` (Q253, owner 2026-12-24; the server-rendered card does not use the quota, 2026-12-23 capture §4). The run goes on, and the page counts against the cap.
+  - Behind the lookup wall with no readable card, or behind any other wall (`captcha` / `rate` / `unavailable` / `login`), the outcome is `blocked`, card or not, with the §4 back-off.
+  - A missing card or `ul.kw-related`, missing monthly searches or "Cập nhật" date, or a number that does not read is `drift`: the reader stops for that Connector version.
+  - A card for another keyword is `error`.
+  - Only `ok` carries data.
+  - Its own alarm and storage key (`saKeyword`). It waits while any other tab-opening run is busy and touches none of them.
+- **Cap.**
+  - Each page load spends one of the browser's 5 anonymous lookups, so at most **4 keyword pages per GMT+7 day per browser** are opened.
+  - The count is kept per page opened, across runs the same day.
+- **Due list and switch.**
+  - The keyword answer (`GET /v1/ingest/market/keywords`) carries `sa_keyword_enabled` (Connector ≥ 0.3.51, the market switch, and `CONNECTOR_SA_KEYWORD` not off; independent of `CONNECTOR_SA_MARKET`) and `sa_keyword_due`.
+  - `sa_keyword_due` holds the shop's own seeds with no keyword-page read (rows of source `shopeeanalytics_keyword_page`, walled reads included) in 6 days, never-read first, at most 4.
+  - The Connector opens only that list; a missing or empty list opens nothing.
+  - The Ops keyword collection upload stores no per-row keyword, so it does not count as a read.
+- **Post contract.** One post per keyword: `POST /v1/ingest/shopee/shopeeanalytics_keyword`, typed `SaKeywordPost` (`apps/connector/src/platforms/shopee/sa-keyword.ts`; the backend's `schemas.SaKeywordPost` mirrors it):
+  - `dataset: "shopeeanalytics_keyword"`, `keyword`;
+  - `collected_at`: the GMT+7 date of the read, so the dedupe and the 6-day rule follow Juli's reads;
+  - `captured_at`, `source_version`, `outcome`, `reason?`;
+  - `data`: only when `ok`: `{volume, difficulty, difficulty_word, cpc_min, cpc_max, suggestions, shown_count, shown_total, peak_month: YYYY-MM, updated_on: YYYY-MM-DD, related: [{keyword, volume}] (≤ 50), walled: bool}`. Whole numbers. A part the card leaves out is null, never 0. `updated_on` is the page's own date (the data's age).
+- **Storage.**
+  - An `ok` post for one of the shop's own seeds lands **one** `market_upload_raw` row through `raw_intake.store_raw`:
+    - source **`shopeeanalytics_keyword_page`** (its own, Q252; the Ops keyword collection upload keeps `shopeeanalytics_keywords`), origin `connector`;
+    - keyed by the folded keyword and the collected day.
+  - The row holds **one keyword-collection record** (ADR-119 format), so one reader serves both routes:
+    - the seed's row carries volume, CPC and difficulty;
+    - each related keyword is a row with its volume;
+    - `total_volume` is the shown total;
+    - beside them: `read_from: "keyword_page"`, `difficulty_word`, `suggestions`, `shown_count`, `peak_month`, `updated_on`, `walled`.
+  - The guards are §6's plus a 0.3.51 floor (`sa_keyword_version`) and the dataset's own switch (`sa_keyword_disabled`).
+  - `blocked` / `drift` / `error` store nothing; the log never carries the keyword.
+  - A walled read is still a read: a walled card counts toward the 6-day rule.
 
 ## Consequences
 

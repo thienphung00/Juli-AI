@@ -8,6 +8,9 @@ import {
   MARKET_ORIGIN,
   MARKET_RUN_START_JITTER_MINUTES,
   MARKET_RUN_START_MIN_MINUTES,
+  SA_KEYWORD_DATASET,
+  SA_KEYWORD_RUN_START_JITTER_MINUTES,
+  SA_KEYWORD_RUN_START_MIN_MINUTES,
   SA_MARKET_DATASET,
   SA_ORIGIN,
   SA_ORIGIN_PATTERN,
@@ -38,6 +41,8 @@ import type { MarketPlan } from "../platforms/shopee/market";
 import { MARKET_RUN_ALARM, MARKET_WATCHDOG_ALARM, MarketScheduler } from "../platforms/shopee/background/market";
 import { registerSaContentScripts, SA_RUN_ALARM, SA_WATCHDOG_ALARM, SaMarketScheduler } from "../platforms/shopee/background/sa-market";
 import type { SaPlan } from "../platforms/shopee/sa-market";
+import { registerSaKeywordContentScripts, SA_KEYWORD_RUN_ALARM, SA_KEYWORD_WATCHDOG_ALARM, SaKeywordScheduler } from "../platforms/shopee/background/sa-keyword";
+import type { SaKeywordPlan } from "../platforms/shopee/sa-keyword";
 import { Connector } from "../platforms/shopee/background/connector";
 import { fillRequest, senderMatches } from "../platforms/shopee/background/fill";
 import { FillJobs, readbackPages } from "../platforms/shopee/background/fill-jobs";
@@ -190,12 +195,50 @@ const saMarket: SaMarketScheduler = new SaMarketScheduler({
   later: (ms, fn) => void setTimeout(fn, ms),
 });
 
+// ETL-I4 keyword half (Q249, Q236; ADR-126): the ShopeeAnalytics keyword-page run, at most 4 pages a
+// day. Its own alarm and storage key (`saKeyword`); it waits for every other tab-opening run (one tab
+// at a time) and leaves them untouched. Off unless the optional SA host is granted and Juli's keyword
+// answer says `sa_keyword_enabled: true`.
+const saKeyword: SaKeywordScheduler = new SaKeywordScheduler({
+  storage: chrome.storage.local,
+  version: MANIFEST_VERSION,
+  now: () => Date.now(),
+  tabs: {
+    async open(url) {
+      const tab = await chrome.tabs.create({ url, active: false }).catch(() => undefined);
+      return tab?.id;
+    },
+    close: (tabId) => chrome.tabs.remove(tabId),
+    async inspect(tabId) {
+      try {
+        const tab = await chrome.tabs.get(tabId);
+        return { open: true, url: tab.url };
+      } catch {
+        return { open: false };
+      }
+    },
+  },
+  alarms: {
+    create: (name, info) => chrome.alarms.create(name, info),
+    clear: (name) => chrome.alarms.clear(name),
+  },
+  plan: async (token) => (await gateway.marketKeywords(token)) as SaKeywordPlan | null,
+  granted: () => chrome.permissions.contains({ origins: [SA_ORIGIN_PATTERN] }),
+  // The post is the keyword contract, not an IngestBody; the client only serialises it to /v1/ingest/shopee/<dataset>.
+  sink: { postSaKeyword: async (token, post) => void (await gateway.post(token, SA_KEYWORD_DATASET, post as unknown as IngestBody)) },
+  otherBusy: async () =>
+    (await scheduler.isBusy()) || (await connector.backfillInFlight()) || (await market.isBusy()) || (await saMarket.isBusy()),
+  later: (ms, fn) => void setTimeout(fn, ms),
+});
+
 function registerSaScripts(): Promise<unknown> {
-  return registerSaContentScripts({
-    contains: (origins) => chrome.permissions.contains({ origins }),
-    registeredIds: async (ids) => (await chrome.scripting.getRegisteredContentScripts({ ids })).map((s) => s.id),
-    register: (scripts) => chrome.scripting.registerContentScripts(scripts),
-  }).catch(() => undefined); // not granted yet / already registered: the next start or grant tries again
+  const deps = {
+    contains: (origins: string[]) => chrome.permissions.contains({ origins }),
+    registeredIds: async (ids: string[]) => (await chrome.scripting.getRegisteredContentScripts({ ids })).map((s) => s.id),
+    register: (scripts: chrome.scripting.RegisteredContentScript[]) => chrome.scripting.registerContentScripts(scripts),
+  };
+  // not granted yet / already registered: the next start or grant tries again
+  return Promise.all([registerSaContentScripts(deps).catch(() => undefined), registerSaKeywordContentScripts(deps).catch(() => undefined)]);
 }
 
 const connector: Connector = new Connector({
@@ -410,6 +453,14 @@ async function ensureSaAlarm(): Promise<void> {
   });
 }
 
+async function ensureSaKeywordAlarm(): Promise<void> {
+  if (await chrome.alarms.get(SA_KEYWORD_RUN_ALARM)) return;
+  await chrome.alarms.create(SA_KEYWORD_RUN_ALARM, {
+    delayInMinutes: SA_KEYWORD_RUN_START_MIN_MINUTES + Math.floor(Math.random() * SA_KEYWORD_RUN_START_JITTER_MINUTES),
+    periodInMinutes: READER_RUN_PERIOD_MINUTES,
+  });
+}
+
 async function ensureMarketAlarm(): Promise<void> {
   if (await chrome.alarms.get(MARKET_RUN_ALARM)) return;
   await chrome.alarms.create(MARKET_RUN_ALARM, {
@@ -430,6 +481,7 @@ async function ensureAlarms(): Promise<void> {
   await ensureReaderAlarm();
   await ensureMarketAlarm();
   await ensureSaAlarm();
+  await ensureSaKeywordAlarm();
   await ensureFillAlarm();
   await ensureStockAlarm();
 }
@@ -499,6 +551,10 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     void saMarket.tick();
     return;
   }
+  if (alarm.name === SA_KEYWORD_RUN_ALARM || alarm.name === SA_KEYWORD_WATCHDOG_ALARM) {
+    void saKeyword.tick();
+    return;
+  }
   if (alarm.name === READER_RUN_ALARM || alarm.name === READER_WATCHDOG_ALARM) {
     void (async () => {
       if (alarm.name === READER_RUN_ALARM) await connector.flushQueue();
@@ -534,6 +590,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   void scheduler.onTabRemoved(tabId);
   void market.onTabRemoved(tabId);
   void saMarket.onTabRemoved(tabId);
+  void saKeyword.onTabRemoved(tabId);
 });
 
 function progressOf(raw: unknown): { filled: number; total: number } | undefined {
@@ -593,6 +650,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Only the market tool tab the SA run opened is listened to; any other tab is ignored.
     const tabId = sender.tab?.id;
     if (tabId === undefined) return undefined;
+    // the keyword page's relay (ETL-I4 keyword half): only the tab the keyword run opened counts
+    if (msg.type === "sa-keyword-result") {
+      return respond(saKeyword.onResult(tabId, msg as { keyword?: unknown; wall?: unknown; card?: unknown; capturedAt?: unknown }).then(() => saKeyword.tick()));
+    }
+    if (msg.type === "sa-keyword-tab-ready") return respond(saKeyword.onTabReady(tabId, sender.tab?.url));
     if (msg.type === "sa-market-result") {
       return respond(saMarket.onResult(tabId, msg as { keyword?: unknown; status?: unknown; body?: unknown; capturedAt?: unknown }).then(() => saMarket.tick()));
     }
@@ -713,11 +775,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (msg.type === "server-status") return respond(connector.serverStatus());
     if (msg.type === "sync-now") {
       return respond(
-        Promise.all([scheduler.clearBlock(), market.clearBlock(), saMarket.clearBlock()]).then(async () => {
+        Promise.all([scheduler.clearBlock(), market.clearBlock(), saMarket.clearBlock(), saKeyword.clearBlock()]).then(async () => {
           const result = await thenBackfill(connector.syncNow());
           void scheduler.tick({ manual: true });
           void market.tick();
           void saMarket.tick();
+          void saKeyword.tick();
           return result;
         }),
       );
