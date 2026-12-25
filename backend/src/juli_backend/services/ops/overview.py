@@ -23,7 +23,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, literal_column, select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,7 +47,6 @@ from juli_backend.models.ops import (
 )
 from juli_backend.models.shop_diagnosis import ShopDailyStream, ShopDiagnosisReport
 from juli_backend.models.shopee_connector import ShopeeConnectorState, ShopeeConnectorTokenState
-from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.models.tiktok import DEAUTHORISED_ERROR
 from juli_backend.services.capabilities import seller_centre_platforms
 from juli_backend.services.ops import overrides as ov
@@ -56,8 +55,6 @@ from juli_backend.services.ops.masking import STAFF_DOMAIN
 
 ACTIVE_WITHIN = timedelta(hours=24)
 WINDOW_DAYS = 30
-#: = ``facts.anchor.ORDER_TYPE_CONFIRMED`` (importing it here is circular via repositories)
-ORDER_TYPE_CONFIRMED = "confirmed"
 CONN_OK = "ok"
 CONN_EXPIRED = "expired"
 #: the seller revoked the app in Seller Center (deauthorization webhook): not a lapsed token
@@ -405,42 +402,9 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
     def newest(column: Any, *where: Any) -> Any:
         return select(func.max(column)).where(*where).scalar_subquery()
 
-    # A Shopee shop's GMV 30 ngày: the registry's window over its stored gold days (what the
-    # seller's Tổng quan sums: ``stored.load_stored`` rows with order data, ``window_sum``), the
-    # window ending on the anchor's newest COMPLETE confirmed day (``anchor.last_complete_day``).
-    # One more scalar subquery of the statement below: no added round trip.
-    gold = ShopeeShopMetricsDaily
-    anchor = (
-        select(func.max(gold.day))
-        .where(
-            gold.shop_id == shop_id,
-            gold.order_type == ORDER_TYPE_CONFIRMED,
-            gold.complete.is_(True),
-        )
-        .scalar_subquery()
-    )
-    window_start = (
-        func.date(anchor, f"-{WINDOW_DAYS - 1} days")
-        if is_sqlite(session)
-        else anchor - literal_column(str(WINDOW_DAYS - 1))  # date - integer: a literal, not a bind
-    )
-    gold_gmv = (
-        select(func.sum(gold.gmv))
-        .where(
-            gold.shop_id == shop_id,
-            # a Seller Centre (Connector) shop only: ``shop_metrics_daily`` holds TikTok shops
-            # too, whose GMV stays the diagnosis report's
-            select(Shop.platform)
-            .where(Shop.id == shop_id)
-            .scalar_subquery()
-            .in_(seller_centre_platforms()),
-            gold.order_type == ORDER_TYPE_CONFIRMED,
-            gold.orders.is_not(None),  # a day without order data is no day of the window
-            gold.day >= window_start,
-            gold.day <= anchor,
-        )
-        .scalar_subquery()
-    )
+    # whether the shop's days are Seller Centre (Connector) gold: ``shop_metrics_daily`` holds
+    # TikTok shops too, whose GMV 30 ngày stays the diagnosis report's
+    platform = select(Shop.platform).where(Shop.id == shop_id).scalar_subquery()
     numbers = (
         await session.execute(
             select(
@@ -486,7 +450,7 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
                 ),
                 newest(ShopDailyStream.day, ShopDailyStream.shop_id == shop_id),
                 newest(ShopDiagnosisReport.end_date, ShopDiagnosisReport.shop_id == shop_id),
-                gold_gmv,
+                platform,
             )
         )
     ).one()
@@ -503,7 +467,7 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
         failed,
         stream_through,
         report_through,
-        gold_gmv_30d,
+        shop_platform,
     ) = numbers
     row.connection = _connection(bool(creds), tiktok_ok, int(tokens or 0), int(live_tokens or 0))
     if row.connection == CONN_EXPIRED and any(error == DEAUTHORISED_ERROR for *_, error in creds):
@@ -530,6 +494,15 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
         .scalars()
         .first()
     )
+    # A Seller Centre shop's GMV 30 ngày: the registry's window over its stored gold days (what
+    # the seller's Tổng quan sums), ending on ``facts.anchor.last_complete_day``
+    # (``stored.window_gmv``, ETL-R4); no complete day or another platform: the report's GMV
+    gold_gmv_30d = None
+    if shop_platform in seller_centre_platforms():
+        # imported here: models -> etl -> privacy -> ops imports this module before the engine
+        from juli_backend.services.shopee_analytics import stored
+
+        _, gold_gmv_30d = await stored.window_gmv(session, shop_id, WINDOW_DAYS)
     row.gmv_30d = (
         float(gold_gmv_30d) if gold_gmv_30d is not None else _gmv_last_days(report, WINDOW_DAYS)
     )

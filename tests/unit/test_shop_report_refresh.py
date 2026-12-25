@@ -232,3 +232,10 @@ def test_dispatch_binding_binds_the_report_refresh_enqueuer(monkeypatch):
     monkeypatch.setattr(refresh, "_enqueuer", None)
     bind_celery_dispatchers()
     assert isinstance(refresh._enqueuer, CeleryReportRefreshEnqueuer)
+
+
+async def test_the_shop_day_offset_has_one_home():
+    from juli_backend.services.shop_diagnosis_daily import orders_source
+
+    # one constant, not a second copy that could drift from the diagnosis day basis
+    assert refresh.SHOP_UTC_OFFSET is orders_source.SHOP_UTC_OFFSET
