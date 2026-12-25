@@ -123,6 +123,16 @@ class TestRepositoryExemplarShape:
         "commerce.py:ProductsRepo._scoped_order_item_totals",
         "commerce.py:ProductsRepo.recompute_revenue_from_order_items",
         "decisions.py:AlertHistoryRepo.has_recent_for_type",
+        # ETL-B18 (metric_windows.py): the gold day tables and metric_baselines are not the
+        # repository's _model, and a bulk DELETE is not select(self._model)
+        "metric_windows.py:MetricWindowsRepo.gold_bounds",  # aggregate on the gold day tables
+        "metric_windows.py:MetricWindowsRepo.first_order_days",  # aggregate on the gold day tables
+        "metric_windows.py:MetricWindowsRepo.gold_rows",  # select on the gold day tables
+        "metric_windows.py:MetricWindowsRepo.rebuilt_days_since",  # union on the gold day tables
+        "metric_windows.py:MetricWindowsRepo.replace_windows",  # bulk DELETE
+        "metric_windows.py:MetricWindowsRepo.baselines",  # select on metric_baselines, not _model
+        "metric_windows.py:MetricWindowsRepo.replace_baselines",  # bulk DELETE
+        "metric_windows.py:MetricWindowsRepo.clear_shop",  # bulk DELETE
     }
 
     def test_hand_written_tenant_filters_are_exactly_the_sanctioned_ones(self) -> None:
