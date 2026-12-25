@@ -67,6 +67,10 @@ VERSION_0_3_48 = (0, 3, 48)
 #: (Top Từ Khóa, Sản Phẩm Cạnh Tranh). The floor of both advisor datasets and of the advisor due
 #: list (``sc_due``); no forced minimum.
 VERSION_0_3_50 = (0, 3, 50)
+#: ETL-I4 keyword half (Q249; D626 ask 8): the first Connector with the ShopeeAnalytics keyword-page
+#: reader. The ``shopeeanalytics_keyword`` floor, kept with its dataset like 0.3.48
+#: (``shopeeanalytics_keyword.reads_keyword_page``); no forced minimum.
+VERSION_0_3_51 = (0, 3, 51)
 #: R0: dataset -> the first Connector version that may post it (the gateway reads this).
 DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
     "sku_performance": VERSION_0_3_43,

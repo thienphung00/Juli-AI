@@ -41,6 +41,9 @@ NOTHING_TO_READ = {
     # ETL-I4 phase 2 (Q240): the ShopeeAnalytics reader's switch and list are off too
     "sa_enabled": False,
     "sa_due_keywords": [],
+    # ETL-I4 keyword half (Q249): the keyword-page reader's switch and list are off too
+    "sa_keyword_enabled": False,
+    "sa_keyword_due": [],
 }
 
 
