@@ -887,7 +887,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "165_sca_b1_ingest"
+   "167_reads2_listing_history"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -4696,7 +4696,7 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 155,
+  "migrations": 156,
   "modules": 19,
   "pages": 52,
   "routes": 372,
@@ -15474,6 +15474,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/167_reads2_listing_history.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -25215,7 +25219,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "165_sca_b1_ingest",
+  "alembic_head": "167_reads2_listing_history",
   "levels": [
    "X",
    "L0",
@@ -25237,9 +25241,9 @@
   ]
  },
  "migrations": {
-  "count": 155,
+  "count": 156,
   "heads": [
-   "165_sca_b1_ingest"
+   "167_reads2_listing_history"
   ]
  },
  "modules": [
@@ -25275,7 +25279,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 723,
+   "files": 724,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -52851,7 +52855,8 @@
     "promotion_activity_products",
     "run_baselines",
     "run_lever_flows",
-    "run_write_values"
+    "run_write_values",
+    "shopee_fill_jobs"
    ],
    "touched_by": []
   },
@@ -56111,6 +56116,11 @@
      "module": "connector"
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "_read_names",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/sample_shop/loader.py",
      "function": "_has_connector_data",
      "module": "shopee"
@@ -56126,6 +56136,7 @@
     "backend/src/juli_backend/services/ingest/read_days.py",
     "backend/src/juli_backend/services/ingest/tiktok_canonical.py",
     "backend/src/juli_backend/services/ingest/unpaid_retry.py",
+    "backend/src/juli_backend/services/ingest/writers.py",
     "backend/src/juli_backend/services/sample_shop/loader.py"
    ],
    "write_sites": [
@@ -58020,6 +58031,11 @@
      "module": "exports"
     },
     {
+     "file": "backend/src/juli_backend/jobs/shop_chain.py",
+     "function": "record_title_edits",
+     "module": "jobs"
+    },
+    {
      "file": "backend/src/juli_backend/services/card_events/verification.py",
      "function": "_variation_observations",
      "module": "cards"
@@ -58031,7 +58047,7 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
-     "function": "write_item_snapshots",
+     "function": "_latest_snapshots",
      "module": "connector"
     },
     {
@@ -58057,6 +58073,7 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/domains/exports/services/sku.py",
+    "backend/src/juli_backend/jobs/shop_chain.py",
     "backend/src/juli_backend/services/card_events/verification.py",
     "backend/src/juli_backend/services/ingest/writers.py",
     "backend/src/juli_backend/services/sample_shop/seed.py",
@@ -61682,6 +61699,11 @@
   "shopee_fill_jobs": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/services/product_history/store.py",
+     "function": "shopee_fill_title_writes",
+     "module": "data"
+    },
+    {
      "file": "backend/src/juli_backend/services/shop_proposals/lifecycle_sweep.py",
      "function": "_cards_with_open_fill",
      "module": "shopee"
@@ -61783,6 +61805,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/services/product_history/store.py",
     "backend/src/juli_backend/services/shop_proposals/lifecycle_sweep.py",
     "backend/src/juli_backend/services/shopee_recommendations/execution_state.py",
     "backend/src/juli_backend/services/shopee_recommendations/fill_queue.py",
