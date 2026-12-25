@@ -75,6 +75,14 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
 
 ## WindowTotals and the materialized daily tables (P97 D85.2)
 
+- Product-row cost components (ETL-B8 / B11): every `product_metrics_daily` row (both platforms)
+  carries the nine ladder components (`net_revenue_known`, `cogs`, `packaging`, `fees`,
+  `shipping_net`, `affiliate_commission`, `offer_promo`, `offer_voucher`, `offer_combo`) from the one
+  `components_of` the shop row uses, over the product's pairs (`materialize.product_components`,
+  `basis=view.pairs`). The `__residual__` row takes the pairs of no product row, so products +
+  residual = the shop row per component. A product-day with no known order stores 0 (not NULL), with
+  `net_revenue_known = 0` as the not-known marker.
+
 - `metrics.py` -- `WindowTotals`: headline GMV / đơn = Shopee shop totals, views / clicks, ads,
   profit, biên, and the product splits (order lines scaled to the totals, whole đồng, residual
   kept). AOV / CTR / CTOR hold no formula: they are metrics-registry reads over those totals (R3,
