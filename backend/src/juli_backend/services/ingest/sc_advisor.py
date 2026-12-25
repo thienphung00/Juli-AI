@@ -1,6 +1,6 @@
 """Seller Centre advisor ingest (SCA-B1, spec G-1221-sc-advisor v1 §6.1 "Advisor ingest").
 
-The Connector (0.3.50+, D640; ``min_version.DATASET_FLOORS``: an older one gets the gateway's
+The Connector (0.3.52+, D640/D654; ``min_version.DATASET_FLOORS``: an older one gets the gateway's
 plain 403) posts two datasets read from the seller's own Seller Centre session:
 
 - ``sc_top_keywords`` (Top Từ Khóa): one row per keyword, at most 3 L1 categories x 30;
@@ -24,8 +24,6 @@ Every write goes through ``repositories/sc_advisor.py`` (one writer per table, C
 
 from __future__ import annotations
 
-import hashlib
-import json
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
@@ -40,6 +38,7 @@ from juli_backend.repositories.sc_advisor import (
     ScCompetitorsRepo,
     ScKeywordSnapshotsRepo,
     ScReadLogRepo,
+    detail_hash,
 )
 from juli_backend.services.ingest.schemas import (
     IngestBody,
@@ -116,12 +115,6 @@ def check_post(dataset: str, rows: list[Any], body: IngestBody) -> PostProblem |
     return None
 
 
-def detail_hash(title: str | None, image: str | None) -> str:
-    """The listing's details as one hash (D565: rewritten only when it changes)."""
-    canonical = json.dumps({"title": title, "image": image}, sort_keys=True, ensure_ascii=False)
-    return hashlib.sha256(canonical.encode()).hexdigest()
-
-
 async def store_top_keywords(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -172,7 +165,7 @@ async def store_top_keywords(
         }
         for r in rows
     ]
-    written = await ScKeywordSnapshotsRepo(session).upsert_week(shop_id, values)
+    written = await ScKeywordSnapshotsRepo(session).replace_week(shop_id, week, read_at, values)
     await log.add_many(
         shop_id,
         [
@@ -240,7 +233,6 @@ async def store_competing(
                     "image_hash": r.image,
                     "first_seen_on": read_on,
                     "last_changed_on": read_on,
-                    "detail_hash": detail_hash(r.title, r.image),
                     "created_at": now,
                     "updated_at": now,
                 },

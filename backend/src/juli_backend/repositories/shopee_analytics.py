@@ -19,7 +19,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, case, func, select
+from sqlalchemy import ColumnElement, String, and_, case, cast, func, select
 
 from juli_backend.database import Shop
 from juli_backend.models.ingest import PlatformDailyMetric
@@ -384,32 +384,59 @@ class PlatformItemSnapshotsRepo(ShopScopedRepo[PlatformItemSnapshot]):
             stmt = stmt.where(PlatformItemSnapshot.item_id.in_(list(item_ids)))
         return await self._all(stmt)
 
-    async def newest_item_snapshots(
+    async def advisor_candidates(
         self, shop_id: uuid.UUID, seen_since: datetime
-    ) -> list[tuple[str, datetime, str | None, list[str]]]:
-        """SCA-B1's Seller Centre advisor due list (Shopee only): ``(item_id, captured_at,
-        status, category_path)`` of each item-level snapshot seen (captured or confirmed) since
-        ``seen_since``, newest capture first per item. One query."""
-        seen = func.coalesce(
-            PlatformItemSnapshot.last_confirmed_at, PlatformItemSnapshot.captured_at
+    ) -> list[tuple[str, str | None, list[str] | None]]:
+        """SCA-B1's Seller Centre advisor due list (Shopee only): one ``(item_id, status,
+        category_path)`` per item whose item-level snapshot was seen (captured or confirmed) since
+        ``seen_since``. ``status`` is the newest snapshot's; ``category_path`` is the newest one
+        with 3+ levels at any age (None if no snapshot has one): most snapshots carry ``[]``.
+
+        One query that returns at most two rows per item: the newest snapshot and the newest
+        snapshot with a 3+ level path (category ids are digit strings, so a 3+ element JSON list
+        is one whose text holds two commas, on SQLite and Postgres alike)."""
+        snap = PlatformItemSnapshot
+        seen = func.coalesce(snap.last_confirmed_at, snap.captured_at)
+        item_level = (snap.platform == "shopee", snap.variation_id == ITEM_LEVEL_VARIATION)
+        active = (
+            self._scoped(shop_id, *item_level, seen >= seen_since)
+            .with_only_columns(snap.item_id)
+            .distinct()
         )
-        stmt = (
-            self._scoped(
-                shop_id,
-                PlatformItemSnapshot.platform == "shopee",
-                PlatformItemSnapshot.variation_id == ITEM_LEVEL_VARIATION,
-                seen >= seen_since,
-            )
+        deep = cast(snap.category_path, String).like("%,%,%")
+        ranked = (
+            self._scoped(shop_id, *item_level, snap.item_id.in_(active.scalar_subquery()))
             .with_only_columns(
-                PlatformItemSnapshot.item_id,
-                PlatformItemSnapshot.captured_at,
-                PlatformItemSnapshot.status,
-                PlatformItemSnapshot.category_path,
+                snap.item_id,
+                snap.status,
+                snap.category_path,
+                deep.label("deep"),
+                func.row_number()
+                .over(partition_by=snap.item_id, order_by=snap.captured_at.desc())
+                .label("newest"),
+                func.row_number()
+                .over(partition_by=(snap.item_id, deep), order_by=snap.captured_at.desc())
+                .label("newest_of_kind"),
             )
-            .order_by(PlatformItemSnapshot.item_id, PlatformItemSnapshot.captured_at.desc())
+            .subquery()
         )
-        rows = (await self._session.execute(stmt)).all()
-        return [(i, at, status, list(path or [])) for i, at, status, path in rows]
+        stmt = select(
+            ranked.c.item_id,
+            ranked.c.status,
+            ranked.c.category_path,
+            ranked.c.deep,
+            ranked.c.newest,
+        ).where((ranked.c.newest == 1) | (ranked.c.deep.is_(True) & (ranked.c.newest_of_kind == 1)))
+        status: dict[str, str | None] = {}
+        path: dict[str, list[str]] = {}
+        for item_id, row_status, row_path, row_deep, row_newest in (
+            await self._session.execute(stmt)
+        ).all():
+            if row_newest == 1:
+                status[item_id] = row_status
+            if row_deep and len(row_path or []) >= 3:
+                path.setdefault(item_id, list(row_path))
+        return [(i, status[i], path.get(i)) for i in sorted(status)]
 
     async def history(
         self, shop_id: uuid.UUID, item_id: str, limit: int = 50

@@ -16,7 +16,10 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-BASELINE_IMPORTS = 416
+#: 416 -> 417 (Q254, owner 2026-12-25, as D646 did): SCA-B1's one new upward import,
+#: ``models/__init__.py`` (core) -> ``models/sc_advisor.py`` (connector), the side-effect import
+#: that registers the five advisor tables on ``Base.metadata``.
+BASELINE_IMPORTS = 417
 BASELINE_PAIRS = 31
 
 pytestmark = pytest.mark.timeout(300)

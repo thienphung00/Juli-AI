@@ -4,6 +4,7 @@ post fills, with a spy on the Shopee client proving zero calls. SQLite; syntheti
 
 from __future__ import annotations
 
+import inspect
 from datetime import date, datetime
 
 import httpx
@@ -37,19 +38,56 @@ END = date(2026, 11, 10)  # a Tuesday: the sample read is dated Monday 2026-11-0
 NOW = datetime(2026, 11, 11, 3, 0)
 
 
+async def _spy_call(self, path, *, params=None, body=None):
+    """Bound to ``ShopeeClient.call``'s real signature (checked below), not ``**kwargs``."""
+    raise AssertionError(f"the sample shop must never call Shopee ({path})")
+
+
+async def _spy_send(
+    self,
+    request,
+    *,
+    stream=False,
+    auth=httpx.USE_CLIENT_DEFAULT,
+    follow_redirects=httpx.USE_CLIENT_DEFAULT,
+):
+    """Bound to ``httpx.AsyncClient.send``'s real signature (checked below)."""
+    raise AssertionError(f"the sample shop must never reach the network ({request.url})")
+
+
+def _parameters(fn) -> list[tuple[str, object]]:
+    return [(p.name, p.kind) for p in inspect.signature(fn).parameters.values()]
+
+
+def test_the_spies_take_exactly_the_real_signatures():
+    assert _parameters(_spy_call) == _parameters(ShopeeClient.call)
+    assert _parameters(_spy_send) == _parameters(httpx.AsyncClient.send)
+
+
 @pytest.fixture
 def shopee_spy(monkeypatch):
     """Counts every Shopee client call and every outbound HTTP request (C11)."""
     calls: list[str] = []
 
-    async def _call(self, path, **kwargs):  # the real signature: path, *, params, body
+    async def _call(self, path, *, params=None, body=None):
         calls.append(path)
-        raise AssertionError("the sample shop must never call Shopee")
+        return await _spy_call(self, path, params=params, body=body)
 
-    async def _send(self, request, **kwargs):
+    async def _send(
+        self,
+        request,
+        *,
+        stream=False,
+        auth=httpx.USE_CLIENT_DEFAULT,
+        follow_redirects=httpx.USE_CLIENT_DEFAULT,
+    ):
         calls.append(str(request.url))
-        raise AssertionError("the sample shop must never reach the network")
+        return await _spy_send(
+            self, request, stream=stream, auth=auth, follow_redirects=follow_redirects
+        )
 
+    assert _parameters(_call) == _parameters(ShopeeClient.call)
+    assert _parameters(_send) == _parameters(httpx.AsyncClient.send)
     monkeypatch.setattr(ShopeeClient, "call", _call)
     monkeypatch.setattr(httpx.AsyncClient, "send", _send)
     return calls

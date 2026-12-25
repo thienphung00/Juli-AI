@@ -387,6 +387,14 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
     ),
     MutationSite(
         "public",
+        "sc_keyword_snapshots",
+        "DELETE",
+        "backend/src/juli_backend/repositories/sc_advisor.py",
+        "delete(ScKeywordSnapshot).where(ScKeywordSnapshot.id.in_(week.scalar_subquery()))",
+        "a same-week Top Từ Khóa re-read replaces the week's keywords per category (165)",
+    ),
+    MutationSite(
+        "public",
         "sc_competitor_matches",
         "DELETE",
         "backend/src/juli_backend/repositories/sc_advisor.py",

@@ -1,7 +1,7 @@
 """``sc_due_list`` (SCA-B1, spec G-1221-sc-advisor v1 §6.3): what the Connector's advisor reader
 reads on its next run, served on ``GET /v1/ingest/market/keywords`` (restate (a), D652).
 
-- ``sc_enabled``: true for every connected Shopee shop whose Connector is 0.3.50 or newer
+- ``sc_enabled``: true for every connected Shopee shop whose Connector is 0.3.52 or newer
   (D640), independent of ``market.enabled`` (D567, C10). Every other caller gets the off answer.
 - ``sc_due_items``: the own active products with no ``ok`` / ``empty`` Cạnh Tranh read in the last
   :data:`DUE_AFTER_DAYS` VN days, never-read first, then the oldest read, at most
@@ -42,8 +42,8 @@ OFF: dict[str, Any] = {"sc_enabled": False, "sc_due_items": [], "sc_keywords_due
 
 
 def enabled(connector_version: str | None) -> bool:
-    """True for a Connector with the advisor reader (0.3.50+); a missing version is older."""
-    return min_version.at_least(connector_version, min_version.VERSION_0_3_50)
+    """True for a Connector with the advisor reader (0.3.52+, D654); a missing version is older."""
+    return min_version.at_least(connector_version, min_version.VERSION_0_3_52)
 
 
 def off() -> dict[str, Any]:
@@ -54,17 +54,15 @@ async def due_fields(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -
     """The three answer fields for an enabled shop (the caller set the tenant scope). ``now`` is
     naive UTC."""
     today = read_day(now)
-    snapshots = await PlatformItemSnapshotsRepo(session).newest_item_snapshots(
+    found = await PlatformItemSnapshotsRepo(session).advisor_candidates(
         shop_id, now - timedelta(days=ACTIVE_SEEN_DAYS)
     )
     last = await ScReadLogRepo(session).last_good_reads(shop_id)
     candidates: list[dict[str, str]] = []
-    seen: set[str] = set()
-    for item_id, _captured, status, path in snapshots:
-        if item_id in seen:
-            continue
-        seen.add(item_id)  # rows come newest first per item: the first one decides
-        if status == UNLISTED or len(path) < 3:
+    for item_id, status, path in found:
+        # status: the newest snapshot; the category: the newest snapshot that names one (most
+        # snapshots carry ``[]``, owner S3 probe)
+        if status == UNLISTED or path is None:
             continue
         candidates.append({"itemid": item_id, "l2catid": path[1], "l3catid": path[2]})
     good: dict[str, datetime] = {}

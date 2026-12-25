@@ -48,7 +48,9 @@ from tests.unit.test_sca_b1_ingest import (
 )
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-pytestmark = [pytest.mark.asyncio, requires_postgres]
+#: asyncio_mode = auto (pytest.ini) runs the async tests; the sync ones carry no asyncio mark
+pytestmark = [requires_postgres]
+REV_165 = "165_sca_b1_ingest"
 BEFORE_165 = "163_etl_i2_pins_update"
 TENANT = ("sc_keyword_snapshots", "sc_competitor_matches", "sc_read_log")
 SHARED = ("sc_competitor_products", "sc_competitor_facts")
@@ -137,8 +139,13 @@ async def test_posts_land_as_juli_app_and_same_week_rereads_replace_or_update(ow
         assert _owner_count("sc_competitor_matches", shop) == 6
         assert _owner_count("sc_read_log", shop) == 4
         assert _owner_count("sc_competitor_facts") >= facts_before  # shared: other tests add too
-        # the next day, same ISO week: keyword rows update in place, matches are replaced
-        later = _body(keyword_rows(_fixture("top_keywords_3x30.json")))
+        # the next day, same ISO week: the keyword set is replaced per category (a different set:
+        # one keyword renamed in each category, so no category passes 30), matches are replaced
+        renamed = [
+            {**r, "keyword": r["keyword"] + " moi"} if r["rank"] == 30 else r
+            for r in keyword_rows(_fixture("top_keywords_3x30.json"))
+        ]
+        later = _body(renamed)
         later["captured_at"] = "2026-12-23T02:00:00+00:00"
         later["period"] = {"start": "2026-12-23", "end": "2026-12-23", "granularity": "period"}
         await _post(app_factory, shop, "sc_top_keywords", later, now=datetime(2026, 12, 23, 5, 0))
@@ -149,7 +156,7 @@ async def test_posts_land_as_juli_app_and_same_week_rereads_replace_or_update(ow
         await _post(
             app_factory, shop, "sc_competing_products", again, now=datetime(2026, 12, 23, 5, 0)
         )
-    assert _owner_count("sc_keyword_snapshots", shop) == 90
+    assert _owner_count("sc_keyword_snapshots", shop) == 90  # DELETE grant + policy at work
     assert _owner_count("sc_competitor_matches", shop) == 3  # 2 (replaced) + 1 untouched
 
 
@@ -183,7 +190,7 @@ def _privilege(conn, role: str, table: str, verb: str) -> bool:
 
 def test_grants_follow_the_lanes():
     want_app = {
-        "sc_keyword_snapshots": {"SELECT", "INSERT", "UPDATE"},
+        "sc_keyword_snapshots": {"SELECT", "INSERT", "UPDATE", "DELETE"},
         "sc_competitor_matches": {"SELECT", "INSERT", "DELETE"},
         "sc_read_log": {"SELECT", "INSERT"},
         "sc_competitor_products": set(),
@@ -212,6 +219,9 @@ def test_grants_follow_the_lanes():
 
 
 def test_zz_165_downgrades_to_163_exactly_and_upgrades_again():
+    """Relative to 165: first down to 165 itself (a later migration's tables are not 165's), then
+    165 -> 163 must remove exactly the five tables."""
+
     def tables(conn) -> set[str]:
         return {
             r
@@ -224,6 +234,7 @@ def test_zz_165_downgrades_to_163_exactly_and_upgrades_again():
         }
 
     with owner_sync_engine() as engine:
+        command.downgrade(_cfg(), REV_165)
         with engine.connect() as conn:
             before_all = {
                 r

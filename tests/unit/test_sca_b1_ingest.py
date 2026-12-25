@@ -30,6 +30,7 @@ from juli_backend.models.sc_advisor import (
     ScReadLog,
 )
 from juli_backend.models.shopee_profit import PlatformItemSnapshot
+from juli_backend.repositories import PlatformItemSnapshotsRepo
 from juli_backend.services import ingest as svc
 from juli_backend.services.ingest import market, min_version, sc_advisor, sc_due
 from juli_backend.services.ingest.gateway import IngestRejected
@@ -50,7 +51,7 @@ MIGRATION = ROOT / "backend/src/juli_backend/database/migrations/versions/165_sc
 DEFERRED = ROOT / "backend/src/juli_backend/database/migrations/deferred/101_write_mode_backfill.py"
 DAY = date(2026, 12, 22)  # a Tuesday; ISO week Monday 2026-12-21
 NOW = datetime(2026, 12, 22, 5, 0)  # naive UTC, 12:00 VN
-FIRST = "0.3.50"
+FIRST = "0.3.52"
 KEYWORDS_URL = "/v1/ingest/market/keywords"
 
 
@@ -195,15 +196,15 @@ def test_migration_165_chains_on_163_is_literal_sql_and_pins_the_model_constants
     assert 'down_revision: str | None = "165_sca_b1_ingest"' in DEFERRED.read_text("utf-8")
 
 
-def test_both_datasets_are_floored_at_0_3_50_and_the_contract_file_says_so():
-    assert min_version.VERSION_0_3_50 == (0, 3, 50)
+def test_both_datasets_are_floored_at_0_3_52_and_the_contract_file_says_so():
+    assert min_version.VERSION_0_3_52 == (0, 3, 52)
     for dataset in SC_DATASETS:
-        assert min_version.DATASET_FLOORS[dataset] == (0, 3, 50)
-        assert not min_version.dataset_allowed(dataset, "0.3.49")
+        assert min_version.DATASET_FLOORS[dataset] == (0, 3, 52)
+        assert not min_version.dataset_allowed(dataset, "0.3.51")
         assert min_version.dataset_allowed(dataset, FIRST)
     contract = json.loads((ROOT / "contracts/parity/connector_min_version.json").read_text())
-    assert contract["dataset_floors"]["sc_top_keywords"] == [0, 3, 50]
-    assert contract["dataset_floors"]["sc_competing_products"] == [0, 3, 50]
+    assert contract["dataset_floors"]["sc_top_keywords"] == [0, 3, 52]
+    assert contract["dataset_floors"]["sc_competing_products"] == [0, 3, 52]
 
 
 # -- producer side: Top Từ Khóa through the real gateway (G-LINKED) ------------------------------
@@ -262,6 +263,43 @@ async def test_a_same_week_re_read_updates_the_keyword_rows_and_adds_none(sessio
         )
     ).scalar_one()
     assert (top.search_cnt, top.read_on) == (1, thursday)
+
+
+async def test_a_same_week_re_read_with_other_keywords_replaces_the_category_set(session):
+    """Nit 6: a same-week re-read naming other keywords replaces that week's set per category, so
+    a week never holds more than 90; a late post OLDER than the stored read changes nothing."""
+    _user, shop = await _shopee_tenant(session)
+    answer = _fixture("top_keywords_3x30.json")
+    await _post(session, shop, "sc_top_keywords", _body(keyword_rows(answer)))
+    other = copy.deepcopy(answer)
+    for cat in other["result"]:
+        for item in cat["items"][:10]:
+            item["keyword"] = item["keyword"] + " moi"
+    thursday = DAY + timedelta(days=2)
+    await _post(session, shop, "sc_top_keywords", _body(keyword_rows(other), day=thursday),
+                now=NOW + timedelta(days=2))  # fmt: skip
+    stored = (
+        await session.execute(
+            select(ScKeywordSnapshot.keyword, ScKeywordSnapshot.read_on).where(
+                ScKeywordSnapshot.shop_id == shop.id
+            )
+        )
+    ).all()
+    assert len(stored) == 90
+    assert {r for _k, r in stored} == {thursday}
+    assert sum(k.endswith(" moi") for k, _r in stored) == 30
+    # the Tuesday read posted again late (a retry): older than the stored read, so kept out
+    late = _body(keyword_rows(answer), day=DAY + timedelta(days=1))
+    await _post(session, shop, "sc_top_keywords", late, now=NOW + timedelta(days=3))
+    assert await _count(session, ScKeywordSnapshot, shop_id=shop.id) == 90
+    moi = (
+        await session.execute(
+            select(func.count())
+            .select_from(ScKeywordSnapshot)
+            .where(ScKeywordSnapshot.shop_id == shop.id, ScKeywordSnapshot.keyword.like("% moi"))
+        )
+    ).scalar_one()
+    assert moi == 30
 
 
 # -- C2 / C20: Cạnh Tranh 5 / 1 / empty and refused ---------------------------------------------
@@ -388,10 +426,68 @@ async def test_c3_second_week_adds_only_facts_and_matches_and_rewrites_a_changed
             assert after[item] == details  # unchanged: written once (D565)
 
 
+async def test_a_same_week_canh_tranh_re_read_replaces_the_products_matches(session):
+    """Fix 4 (M6): the same product re-read in the same week keeps only the newer read's
+    matches, never more than 5 (the week's set is replaced, not added to)."""
+    _user, shop = await _shopee_tenant(session)
+    await _post(session, shop, "sc_competing_products", _body(_all_competing()))
+    five = [r for r in _all_competing() if r.get("itemid")]
+    own = five[0]["own_itemid"]
+    first_read = [r for r in five if r["own_itemid"] == own]
+    assert len(first_read) == 5
+    again = [{**r, "itemid": str(int(r["itemid"]) + 7)} for r in first_read[:2]]
+    await _post(session, shop, "sc_competing_products", _body(again, day=DAY + timedelta(days=1)),
+                now=NOW + timedelta(days=1))  # fmt: skip
+    kept = (
+        await session.execute(
+            select(ScCompetitorMatch.competitor_item_id, ScCompetitorMatch.rank).where(
+                ScCompetitorMatch.shop_id == shop.id, ScCompetitorMatch.own_item_id == own
+            )
+        )
+    ).all()
+    assert sorted(kept, key=lambda t: t[1]) == [(again[0]["itemid"], 1), (again[1]["itemid"], 2)]
+    # a third same-week read with five again: still five, not seven
+    third = _body(first_read, day=DAY + timedelta(days=2))
+    await _post(session, shop, "sc_competing_products", third, now=NOW + timedelta(days=2))
+    assert await _count(session, ScCompetitorMatch, shop_id=shop.id, own_item_id=own) == 5
+
+
+async def test_a_read_missing_a_title_keeps_the_stored_one_and_its_hash(session):
+    """Nit 7: the hash is taken over the merged details, so it always matches the stored title
+    and image; a read lacking the title changes nothing, and the next full read rewrites nothing."""
+    _user, shop = await _shopee_tenant(session)
+    rows = _all_competing()
+    await _post(session, shop, "sc_competing_products", _body(rows))
+    target = next(r for r in rows if r.get("itemid"))
+
+    async def listing():
+        return (
+            await session.execute(
+                select(ScCompetitorProduct)
+                .where(ScCompetitorProduct.competitor_item_id == target["itemid"])
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+
+    first = await listing()
+    assert first.detail_hash == sc_advisor.detail_hash(first.title, first.image_hash)
+    stored = (first.title, first.image_hash, first.detail_hash, first.last_changed_on)
+    untitled = [{k: v for k, v in target.items() if k != "title"}]
+    week2 = DAY + timedelta(days=7)
+    await _post(session, shop, "sc_competing_products", _body(untitled, day=week2),
+                now=NOW + timedelta(days=7))  # fmt: skip
+    second = await listing()
+    assert (second.title, second.image_hash, second.detail_hash, second.last_changed_on) == stored
+    full = _body([target], day=week2 + timedelta(days=7))
+    await _post(session, shop, "sc_competing_products", full, now=NOW + timedelta(days=14))
+    third = await listing()
+    assert (third.title, third.image_hash, third.detail_hash, third.last_changed_on) == stored
+
+
 # -- C7: an older Connector ----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("version", ["0.3.49", "0.3.38", "sample-1.0"])
+@pytest.mark.parametrize("version", ["0.3.51", "0.3.49", "0.3.38", "sample-1.0"])
 @pytest.mark.parametrize("dataset", SC_DATASETS)
 async def test_c7_an_older_connector_gets_the_plain_403_and_nothing_is_stored(
     session, version, dataset
@@ -569,7 +665,7 @@ async def _answer(app, code: str, version: str | None) -> dict[str, Any]:
     return res.json()
 
 
-@pytest.mark.parametrize("version", ["0.3.49", "0.3.48", None])
+@pytest.mark.parametrize("version", ["0.3.51", "0.3.49", "0.3.48", None])
 async def test_an_older_connector_gets_the_sc_off_answer(session, version):
     user, shop = await _shopee_tenant(session)
     await session.commit()
@@ -656,6 +752,35 @@ async def test_due_list_never_read_first_cap_10_seven_days_and_active_only(sessi
     assert wide == sorted(never) + ["20005", "20004"]
 
 
+async def test_the_category_comes_from_the_newest_snapshot_that_names_one(session):
+    """Owner S3 probe: most item-level snapshots carry ``category_path = []``. The status still
+    comes from the newest snapshot; L2/L3 from the newest one with a 3+ level path."""
+    _user, shop = await _shopee_tenant(session)
+    old, older = NOW - timedelta(days=5), NOW - timedelta(days=60)
+    # newest []; an older row names the category (and an even older one an outdated category)
+    await _snapshot(session, shop, "30001", path=("1", "2", "3"), at=older)
+    await _snapshot(session, shop, "30001", path=("100100", "100200", "100300"), at=old)
+    await _snapshot(session, shop, "30001", path=(), status="normal")
+    # newest unlisted, older rows with a path: not due
+    await _snapshot(session, shop, "30002", at=old)
+    await _snapshot(session, shop, "30002", path=(), status="unlisted")
+    # never a 3+ level path: cannot be asked
+    await _snapshot(session, shop, "30003", path=(), at=old)
+    await _snapshot(session, shop, "30003", path=("100100", "100200"))
+    # seen only 60 days ago: not active
+    await _snapshot(session, shop, "30004", at=older)
+    found = await PlatformItemSnapshotsRepo(session).advisor_candidates(
+        shop.id, NOW - timedelta(days=sc_due.ACTIVE_SEEN_DAYS)
+    )
+    assert found == [
+        ("30001", "normal", ["100100", "100200", "100300"]),
+        ("30002", "unlisted", ["100100", "100200", "100300"]),
+        ("30003", None, None),
+    ]
+    fields = await sc_due.due_fields(session, shop.id, NOW)
+    assert fields["sc_due_items"] == [{"itemid": "30001", "l2catid": "100200", "l3catid": "100300"}]
+
+
 async def test_keywords_are_due_until_an_ok_read_this_vn_week(session):
     _user, shop = await _shopee_tenant(session)
     assert (await sc_due.due_fields(session, shop.id, NOW))["sc_keywords_due"] is True
@@ -732,7 +857,7 @@ async def test_g_speed_the_sc_fields_add_exactly_two_named_queries(session):
     # the token lookup (and its throttled ``last_used_at`` stamp) is auth, not the answer
     off, on = (
         [s for s in run if "ingest_tokens" not in s]
-        for run in (await _run("0.3.49"), await _run(FIRST))
+        for run in (await _run("0.3.51"), await _run(FIRST))
     )
     added = [s for s in on if s not in off]
     assert len(on) - len(off) == 2
@@ -801,21 +926,45 @@ async def test_c18_four_weeks_of_50_products_stay_within_the_bounds(session):
 # -- C12: one writer per table --------------------------------------------------------------------
 
 
-def test_c12_every_write_of_the_five_tables_lives_in_one_file():
-    models = ("ScKeywordSnapshot", "ScCompetitorProduct", "ScCompetitorMatch", "ScCompetitorFact",
-              "ScReadLog")  # fmt: skip
-    tables = ("sc_keyword_snapshots", "sc_competitor_products", "sc_competitor_matches",
+_SC_MODELS = ("ScKeywordSnapshot", "ScCompetitorProduct", "ScCompetitorMatch",
+              "ScCompetitorFact", "ScReadLog")  # fmt: skip
+_SC_TABLES = ("sc_keyword_snapshots", "sc_competitor_products", "sc_competitor_matches",
               "sc_competitor_facts", "sc_read_log")  # fmt: skip
-    write = re.compile(
-        r"(insert|update|delete)\(\s*(" + "|".join(models) + r")\b|"
-        r"(INSERT INTO|UPDATE|DELETE FROM)\s+(public\.)?(" + "|".join(tables) + r")\b"
-    )
+#: a write of one of the five tables: Core insert/update/delete, raw SQL, or an ORM row built for
+#: ``session.add`` / ``add_all`` / ``merge`` (constructing the model is the ORM write's only sign)
+_SC_WRITE = re.compile(
+    r"(insert|update|delete)\(\s*(" + "|".join(_SC_MODELS) + r")\b|"
+    r"(INSERT INTO|UPDATE|DELETE FROM)\s+(public\.)?(" + "|".join(_SC_TABLES) + r")\b|"
+    r"(?<!class )\b(" + "|".join(_SC_MODELS) + r")\("
+)
+
+
+@pytest.mark.parametrize(
+    ("line", "write"),
+    [
+        ("session.add(ScReadLog(shop_id=shop_id, outcome='ok'))", "ScReadLog("),
+        ("session.add_all([ScCompetitorMatch(rank=1)])", "ScCompetitorMatch("),
+        ("await session.merge(ScCompetitorFact(units_sold=1))", "ScCompetitorFact("),
+        ("await session.execute(insert(ScKeywordSnapshot).values(rows))",
+         "insert(ScKeywordSnapshot"),
+        ("text('DELETE FROM public.sc_competitor_matches WHERE true')",
+         "DELETE FROM public.sc_competitor_matches"),
+        ("class ScReadLog(Base):", None),  # the model's own definition is not a write
+    ],
+)  # fmt: skip
+def test_c12_the_writer_scan_sees_orm_core_and_raw_writes(line, write):
+    found = _SC_WRITE.search(line)
+    assert (found.group(0) if found else None) == write
+
+
+def test_c12_every_write_of_the_five_tables_lives_in_one_file():
     writers = set()
     backend = ROOT / "backend/src/juli_backend"
+    defined = backend / "models/sc_advisor.py"  # the class statements themselves
     for path in backend.rglob("*.py"):
-        if "migrations" in path.parts:
+        if "migrations" in path.parts or path == defined:
             continue
-        if write.search(path.read_text("utf-8")):
+        if _SC_WRITE.search(path.read_text("utf-8")):
             writers.add(path.relative_to(ROOT).as_posix())
     assert writers == {"backend/src/juli_backend/repositories/sc_advisor.py"}
 

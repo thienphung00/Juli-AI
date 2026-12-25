@@ -1856,7 +1856,7 @@ class ShopeeMarketSearchRow(PeriodRowBase):
 
 
 # -- Seller Centre advisor (SCA-B1, spec G-1221-sc-advisor v1 §6) ---------------------------------
-#: Quân Sư Bán Hàng's two reads, posted by the Connector (0.3.50+, D640) with Shopee's own field
+#: Quân Sư Bán Hàng's two reads, posted by the Connector (0.3.52+, D654) with Shopee's own field
 #: names, flattened to one scalar row per data item (the payload allowlist keeps scalars only).
 #: Ids are digit strings like every other row. Shopee's envelope ``code`` rides on every row: a
 #: non-zero code is a refused read and its post holds ONE marker row with no data fields; an

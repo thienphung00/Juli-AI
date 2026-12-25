@@ -1381,7 +1381,7 @@ DATASETS: dict[tuple[str, str], DatasetSpec] = {
         False,
         "Seller Centre Top Từ Khóa (Quân Sư Bán Hàng): the shop's top 3 L1 categories x 30 "
         "keywords, search count and 0-100 score as read, dated by the VN read day. Weekly. "
-        "Connector 0.3.50+ (SCA-B1).",
+        "Connector 0.3.52+ (SCA-B1).",
         GRANULARITY_PERIOD,
         WRITE_SC_TOP_KEYWORDS,
         # one read day per post: the period is the read day (``sc_advisor.check_post``)
@@ -1394,7 +1394,7 @@ DATASETS: dict[tuple[str, str], DatasetSpec] = {
         _not_metrics,
         False,
         "Seller Centre Sản Phẩm Cạnh Tranh (Quân Sư Bán Hàng): at most 5 other shops' products "
-        "Shopee matched to each own product read, public listing data only. Connector 0.3.50+ "
+        "Shopee matched to each own product read, public listing data only. Connector 0.3.52+ "
         "(SCA-B1).",
         GRANULARITY_PERIOD,
         WRITE_SC_COMPETING,

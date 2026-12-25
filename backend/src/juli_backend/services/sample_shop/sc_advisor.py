@@ -6,7 +6,7 @@ The rows are the Connector's own row models (``ShopeeScTopKeywordRow`` /
 (``services.ingest.sc_advisor.store_*``), into the same five tables: read like any shop. The
 Connector path and the Shopee client are never called (C11). The gateway is not used because a
 sample post names no Connector version (``sample-1.0``) and the advisor datasets are floored at
-0.3.50 (D640).
+0.3.52 (D640, D654).
 
 Shape of a real read: 3 L1 categories x 30 keywords; per own product 1 to 5 matches; one product
 with none (an ``empty`` read: Shopee found nothing similar). Every value is synthetic: competitor

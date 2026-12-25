@@ -4,15 +4,16 @@ Revision ID: 165_sca_b1_ingest
 Revises: 163_etl_i2_pins_update
 Create Date: 2026-12-25
 
-The Connector (0.3.50+) reads Quân Sư Bán Hàng's Top Từ Khóa and Sản Phẩm Cạnh Tranh and posts
+The Connector (0.3.52+, D654) reads Quân Sư Bán Hàng's Top Từ Khóa and Sản Phẩm Cạnh Tranh and posts
 ``sc_top_keywords`` / ``sc_competing_products``; the one writer of all five tables is
 ``repositories/sc_advisor.py``. Names are the spec's (restate (b)).
 
 CLIENT LANE, tenant-direct (RLS ``shop_id = app_current_shop_id()``), ``juli_app`` only:
 
 - ``sc_keyword_snapshots``: one keyword per shop, L1 category and read week (``read_week`` =
-  the Monday of ``read_on``'s ISO week, VN; restate (c)). SELECT, INSERT, UPDATE (a same-week
-  re-read updates the row: ``ON CONFLICT DO UPDATE``).
+  the Monday of ``read_on``'s ISO week, VN; restate (c)). SELECT, INSERT, UPDATE, DELETE (a
+  same-week re-read replaces the week's keywords of each category it carries, so a week never
+  holds more than 30 a category).
 - ``sc_competitor_matches``: competitor listings Shopee matched to an own product in a read
   week. SELECT, INSERT, DELETE (a same-week re-read replaces the product's set, so a week never
   holds more than 5).
@@ -143,6 +144,10 @@ def upgrade() -> None:
         FOR UPDATE USING (shop_id = app_current_shop_id())
         WITH CHECK (shop_id = app_current_shop_id())
     """)
+    op.execute("""
+    CREATE POLICY sc_keyword_snapshots_delete_public ON public.sc_keyword_snapshots
+        FOR DELETE USING (shop_id = app_current_shop_id())
+    """)
     op.execute("ALTER TABLE public.sc_competitor_matches ENABLE ROW LEVEL SECURITY")
     op.execute("""
     CREATE POLICY sc_competitor_matches_select_public ON public.sc_competitor_matches
@@ -169,7 +174,7 @@ def upgrade() -> None:
     DO $$
     BEGIN
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'juli_app') THEN
-            GRANT SELECT, INSERT, UPDATE ON public.sc_keyword_snapshots TO juli_app;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON public.sc_keyword_snapshots TO juli_app;
             GRANT SELECT, INSERT, DELETE ON public.sc_competitor_matches TO juli_app;
             GRANT SELECT, INSERT ON public.sc_read_log TO juli_app;
         END IF;
