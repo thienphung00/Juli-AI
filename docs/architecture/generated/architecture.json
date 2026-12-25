@@ -20450,6 +20450,10 @@
    null
   ],
   [
+   "contracts/parity/connector_sc_advisor.json",
+   null
+  ],
+  [
    "contracts/parity/fillable_kinds.json",
    null
   ],
@@ -24891,6 +24895,10 @@
   ],
   [
    "scripts/contracts/producers/parity_connector_reader_datasets.py",
+   null
+  ],
+  [
+   "scripts/contracts/producers/parity_connector_sc_advisor.py",
    null
   ],
   [

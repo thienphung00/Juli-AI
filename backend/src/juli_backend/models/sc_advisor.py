@@ -67,7 +67,11 @@ class ScKeywordSnapshot(Base):
             "search_cnt IS NULL OR search_cnt >= 0", name="ck_sc_keyword_snapshots_search_cnt"
         ),
         Index("ix_sc_keyword_snapshots_read", "shop_id", "read_on"),
-        {"comment": "grain: one shop x L1 category x keyword x read week (VN ISO week)"},
+        {
+            "comment": "grain: one shop x L1 category x keyword x read week (VN ISO"
+            " week); search_cnt and"
+            " score as read, null if absent"
+        },
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -93,7 +97,10 @@ class ScCompetitorProduct(Base):
         UniqueConstraint(
             "competitor_shop_id", "competitor_item_id", name="uq_sc_competitor_products_item"
         ),
-        {"comment": "grain: one competitor listing (shop x item); public lane, Ops-only"},
+        {
+            "comment": "grain: one competitor listing; public lane, Ops-only; rewritten only on a"
+            " detail_hash change"
+        },
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -121,7 +128,11 @@ class ScCompetitorMatch(Base):
         ),
         CheckConstraint("rank BETWEEN 1 AND 5", name="ck_sc_competitor_matches_rank"),
         Index("ix_sc_competitor_matches_own", "shop_id", "own_item_id", "collected_on"),
-        {"comment": "grain: one shop x own item x read week x competitor listing (<= 5)"},
+        {
+            "comment": "grain: one shop x own item x read week x competitor"
+            " listing; at most 5 per own"
+            " item and week"
+        },
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -149,7 +160,11 @@ class ScCompetitorFact(Base):
             "AND (price_max IS NULL OR price_max >= 0) AND (units_sold IS NULL OR units_sold >= 0)",
             name="ck_sc_competitor_facts_values",
         ),
-        {"comment": "grain: one competitor listing x read day; micro-unit prices as read"},
+        {
+            "comment": "grain: one competitor listing x read day; micro-unit prices"
+            " and units sold as"
+            " read; public lane, Ops-only"
+        },
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -176,7 +191,7 @@ class ScReadLog(Base):
         ),
         CheckConstraint("n_rows >= 0", name="ck_sc_read_log_n_rows"),
         Index("ix_sc_read_log_due", "shop_id", "dataset", "own_item_id", "read_at"),
-        {"comment": "grain: one advisor read (shop x dataset x own item or NULL x read time)"},
+        {"comment": "grain: one advisor read; outcome and Shopee code as read; append-only"},
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
