@@ -5254,22 +5254,6 @@
    "connector"
   ],
   [
-   "apps/connector/package.json",
-   "connector"
-  ],
-  [
-   "apps/connector/package.json",
-   "connector"
-  ],
-  [
-   "apps/connector/public/manifest.json",
-   "connector"
-  ],
-  [
-   "apps/connector/public/manifest.json",
-   "connector"
-  ],
-  [
    "apps/connector/public/manifest.json",
    "connector"
   ],
@@ -6202,14 +6186,6 @@
    "connector"
   ],
   [
-   "apps/connector/test/pairings.test.ts",
-   "connector"
-  ],
-  [
-   "apps/connector/test/pairings.test.ts",
-   "connector"
-  ],
-  [
    "apps/connector/test/parity-backend.test.ts",
    "connector"
   ],
@@ -6315,14 +6291,6 @@
   ],
   [
    "apps/connector/test/traffic-breakdown-f41.test.ts",
-   "connector"
-  ],
-  [
-   "apps/connector/test/traffic-check-0328.test.ts",
-   "connector"
-  ],
-  [
-   "apps/connector/test/traffic-check-0328.test.ts",
    "connector"
   ],
   [
@@ -17850,14 +17818,6 @@
    "connector"
   ],
   [
-   "backend/src/juli_backend/services/ingest/min_version.py",
-   "connector"
-  ],
-  [
-   "backend/src/juli_backend/services/ingest/min_version.py",
-   "connector"
-  ],
-  [
    "backend/src/juli_backend/services/ingest/order_ref.py",
    "connector"
   ],
@@ -25165,7 +25125,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 340,
+   "files": 330,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -52309,7 +52269,7 @@
    "touched_by": []
   },
   {
-   "files": 41,
+   "files": 39,
    "imports": {
     "analytics_kpi_cache": 1,
     "businesses": 1,
@@ -52327,8 +52287,8 @@
    "module": "connector",
    "platform": "both",
    "platform_files": {
-    "tagged": 41,
-    "total": 41
+    "tagged": 39,
+    "total": 39
    },
    "service": "ingest",
    "tables": [
