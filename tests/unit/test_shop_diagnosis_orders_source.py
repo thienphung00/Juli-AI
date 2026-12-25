@@ -27,13 +27,17 @@ from juli_backend.models.models import Order, OrderItem, Product, Shop, User
 from juli_backend.models.shop_diagnosis import ShopDiagnosisReport
 from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, ShopeeShopMetricsDaily
 from juli_backend.repositories import ShopDiagnosisReportsRepo, TikTokCredentialRepo
+from juli_backend.services.ingest import tiktok_canonical
 from juli_backend.services.shop_diagnosis_daily import build_and_store_shop_diagnosis
 from juli_backend.services.shop_diagnosis_daily.gold_source import (
     ProductDay,
     analytics_all_zero,
     daily_rows_from_gold,
+    load_product_days,
 )
+from juli_backend.services.shopee_analytics import materialize, stored
 from tests.support.shop_diagnosis import END, FakeTikTokReadResources
+from tests.unit.test_w3_t1_tiktok_layer4 import _line as _canonical_line
 
 #: 2026-10-07 10:00 UTC is 17:00 in UTC+7, so "yesterday" there is END (10-06).
 NOW = datetime(2026, 10, 7, 10, 0, tzinfo=UTC)
@@ -71,7 +75,7 @@ def _sandbox_resources() -> FakeTikTokReadResources:
     return resources
 
 
-async def _shop(session, *, label: str, capability: TikTokCapability) -> Shop:
+async def _shop(session, *, label: str, capability: TikTokCapability, **extra) -> Shop:
     user = User(id=uuid.uuid4(), phone=f"+8492{uuid.uuid4().int % 10_000_000:07d}")
     shop = Shop(
         id=uuid.uuid4(),
@@ -79,6 +83,7 @@ async def _shop(session, *, label: str, capability: TikTokCapability) -> Shop:
         shop_name=f"{label} shop",
         tiktok_shop_id=f"tt-{label}-{uuid.uuid4().hex[:6]}",
         is_active=True,
+        **extra,
     )
     session.add_all([user, shop])
     await session.flush()
@@ -243,6 +248,82 @@ async def test_a_zero_analytics_sandbox_report_is_built_from_its_paid_orders(
         assert row["comparison"]["last"]["gmv"] == 0
     assert report["selection"]["heroes"] == ["p-sbx-1"]
     assert report["titles"]["p-sbx-1"] == "Áo thun cotton sandbox"
+
+
+async def _seed_canonical_lines(session, shop: Shop) -> None:
+    """The sandbox shop's canonical order lines (what ``tiktok_canonical`` maps its orders to):
+    the old fixture's orders, pending / cancelled / returned ones included."""
+    sid = shop.id
+    last, prior = END - timedelta(days=3), END - timedelta(days=40)
+    never_paid = _canonical_line(sid, 3, last, "p-sbx-1", status="pending", deal=400_000)
+    never_paid.paid_at = None
+    session.add_all(
+        [
+            _canonical_line(sid, 1, last, "p-sbx-1", deal=100_000, qty=2),
+            _canonical_line(sid, 2, last, "p-sbx-1", status="in_transit", deal=100_000),
+            never_paid,  # pending, never paid: no sale
+            _canonical_line(sid, 4, last, "p-sbx-1", status="cancelled", deal=200_000),
+            _canonical_line(sid, 5, last, "p-sbx-1", status="returned", deal=800_000),
+            _canonical_line(sid, 6, prior, "p-sbx-1", deal=100_000),
+            _canonical_line(sid, 7, END - timedelta(days=70), "p-sbx-1", deal=9_000),  # outside
+        ]
+    )
+    await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_the_report_from_gold_the_materializer_built_keeps_the_old_exclusions(
+    session, factory, tmp_path
+):
+    """M1: the gold days come from the real materializer, not from hand-made rows. Pending,
+    cancelled and returned orders and the day outside the 60 are out, as the legacy reader had
+    them: 300k / 2 orders last, 100k / 1 prior."""
+    shop = await _shop(
+        session, label="sbx-gold", capability=TikTokCapability.SANDBOX_WRITE, platform="tiktok"
+    )
+    await _seed_canonical_lines(session, shop)
+    await materialize.backfill_shop(session, shop.id)
+    await session.commit()
+
+    days = await load_product_days(session, shop.id, END - timedelta(days=59), END)
+    assert [(p.day, p.product_id, p.gmv, p.orders) for p in days] == [
+        (END - timedelta(days=40), "p-sbx-1", 100_000.0, 1),
+        (END - timedelta(days=3), "p-sbx-1", 300_000.0, 2),
+    ]
+
+    result = await _build(factory, shop.id, _sandbox_resources(), tmp_path)
+
+    assert result.built
+    report = await _report(session, shop.id)
+    assert report["metrics_source"] == "orders"
+    total = report["total"]
+    assert total["last"]["gmv"] * 30 == pytest.approx(300_000)
+    assert total["prior"]["gmv"] * 30 == pytest.approx(100_000)
+    assert total["orders_last"] == 2 and total["orders_prior"] == 1
+    assert report["selection"]["heroes"] == ["p-sbx-1"]
+
+
+@pytest.mark.asyncio
+async def test_a_sandbox_with_canonical_sync_off_gets_the_analytics_report(
+    session, factory, tmp_path, monkeypatch
+):
+    """Canonical sync off (or keyless): the shop has legacy ``order_items`` only. They are no
+    gold producer, so the report is the A-34 one (all zero), not built from them as before."""
+    monkeypatch.setenv(tiktok_canonical.ENABLED_ENV, "0")
+    shop = await _shop(
+        session, label="sbx-off", capability=TikTokCapability.SANDBOX_WRITE, platform="tiktok"
+    )
+    await _seed_orders(session, shop)
+    await materialize.backfill_shop(session, shop.id)
+    await session.commit()
+    gold = await stored.load_gold_days(session, shop.id, END - timedelta(days=59), END)
+    assert gold.data_days == frozenset() and gold.products == {}
+
+    await _build(factory, shop.id, _sandbox_resources(), tmp_path)
+
+    report = await _report(session, shop.id)
+    assert report["metrics_source"] == "analytics"
+    assert report["total"]["last"]["gmv"] == 0 and report["total"]["orders_last"] == 0
 
 
 @pytest.mark.asyncio
