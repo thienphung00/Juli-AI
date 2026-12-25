@@ -1,0 +1,274 @@
+"""The Seller Centre advisor tables (SCA-B1, migration 165): the ONE writer file of all five.
+
+One-writer rule (C12): every INSERT / UPDATE / DELETE of ``sc_keyword_snapshots``,
+``sc_competitor_products``, ``sc_competitor_matches``, ``sc_competitor_facts`` and
+``sc_read_log`` lives in this file. ``services/ingest/sc_advisor.py`` (the Connector's posts and
+the drift reports) and the sample shop (``services/sample_shop/sc_advisor.py``) call it; they
+decide what to write, this file only writes it.
+
+The tenant tables (``shop_id``) are written as the caller's role in the shop's scope (RLS
+``shop_id = app_current_shop_id()``). The two shared tables (no ``shop_id``: public
+marketplace data, D568) are Ops-only like ``market_listing_snapshots``: their statements run in
+a short :func:`ops_role` block. Nothing here commits.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from collections.abc import Sequence
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import delete, func, select, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from juli_backend.core.ops_access import ops_role
+from juli_backend.models.sc_advisor import (
+    ScCompetitorFact,
+    ScCompetitorMatch,
+    ScCompetitorProduct,
+    ScKeywordSnapshot,
+    ScReadLog,
+)
+from juli_backend.repositories._base import SessionRepo, ShopScopedRepo
+
+#: Outcomes that count as "read" for the due list (spec §6.3): a refused or drifted read does not.
+GOOD_OUTCOMES = ("ok", "empty")
+
+
+def _insert(session: AsyncSession) -> Any:
+    if session.get_bind().dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+        return pg_insert
+    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+    return sqlite_insert
+
+
+def detail_hash(title: str | None, image: str | None) -> str:
+    """A listing's details as one hash (D565: the listing is rewritten only when it changes)."""
+    canonical = json.dumps({"title": title, "image": image}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+class ScKeywordSnapshotsRepo(ShopScopedRepo[ScKeywordSnapshot]):
+    _model = ScKeywordSnapshot
+
+    async def replace_week(
+        self,
+        shop_id: uuid.UUID,
+        read_week: date,
+        read_at: datetime,
+        values: Sequence[dict[str, Any]],
+    ) -> int:
+        """One Top Từ Khóa read becomes the shop's keyword set of ``read_week`` (restate (c)). A
+        read carries the shop's whole category set (its top 3), so the week's older rows are all
+        deleted, categories absent from this read included: a week never holds more than one
+        read's 90 rows (C18), even when the top categories change mid-week. A week that already
+        holds a NEWER read is left alone (a late, stale post). Returns the rows written."""
+        if not values:
+            return 0
+        newer = self._scoped(
+            shop_id,
+            ScKeywordSnapshot.read_week == read_week,
+            ScKeywordSnapshot.collected_at > read_at,
+        )
+        if await self._exists(newer):
+            return 0
+        kept = list(values)
+        week = self._scoped(shop_id, ScKeywordSnapshot.read_week == read_week).with_only_columns(
+            ScKeywordSnapshot.id
+        )
+        await self._session.execute(
+            delete(ScKeywordSnapshot).where(ScKeywordSnapshot.id.in_(week.scalar_subquery()))
+        )
+        insert = _insert(self._session)
+        stmt = insert(ScKeywordSnapshot).values([{**v, "shop_id": shop_id} for v in kept])
+        # a keyword twice in one read keeps its last row (the delete above cleared the week)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["shop_id", "l1_cat_id", "keyword", "read_week"],
+            set_={
+                c: stmt.excluded[c]
+                for c in (
+                    "l1_cat_name",
+                    "rank",
+                    "search_cnt",
+                    "score",
+                    "read_on",
+                    "collected_at",
+                    "raw_extra",
+                    "source_version",
+                    "updated_at",
+                )
+            },
+            where=ScKeywordSnapshot.collected_at <= stmt.excluded.collected_at,
+        )
+        await self._session.execute(stmt)
+        return len(kept)
+
+    async def for_week(self, shop_id: uuid.UUID, read_week: date) -> list[ScKeywordSnapshot]:
+        return await self._all(
+            self._scoped(shop_id, ScKeywordSnapshot.read_week == read_week).order_by(
+                ScKeywordSnapshot.l1_cat_id, ScKeywordSnapshot.rank
+            )
+        )
+
+
+class ScCompetitorMatchesRepo(ShopScopedRepo[ScCompetitorMatch]):
+    _model = ScCompetitorMatch
+
+    async def replace_week(
+        self,
+        shop_id: uuid.UUID,
+        own_item_id: str,
+        read_week: date,
+        values: Sequence[dict[str, Any]],
+    ) -> int:
+        """The own product's matches of ``read_week`` become ``values`` (at most 5, the caller
+        checked): a same-week re-read replaces the week's set, so the week never holds more."""
+        week = self._scoped(
+            shop_id,
+            ScCompetitorMatch.own_item_id == own_item_id,
+            ScCompetitorMatch.read_week == read_week,
+        ).with_only_columns(ScCompetitorMatch.id)
+        await self._session.execute(
+            delete(ScCompetitorMatch).where(ScCompetitorMatch.id.in_(week.scalar_subquery()))
+        )
+        if values:
+            insert = _insert(self._session)
+            await self._session.execute(
+                insert(ScCompetitorMatch).values(
+                    [
+                        {
+                            **v,
+                            "shop_id": shop_id,
+                            "own_item_id": own_item_id,
+                            "read_week": read_week,
+                        }
+                        for v in values
+                    ]
+                )
+            )
+        return len(values)
+
+
+class ScReadLogRepo(ShopScopedRepo[ScReadLog]):
+    _model = ScReadLog
+
+    async def add_many(self, shop_id: uuid.UUID, values: Sequence[dict[str, Any]]) -> int:
+        """Append one log row per read (append-only: never updated or deleted)."""
+        if not values:
+            return 0
+        insert = _insert(self._session)
+        await self._session.execute(
+            insert(ScReadLog).values(
+                [{"id": uuid.uuid4(), **v, "shop_id": shop_id} for v in values]
+            )
+        )
+        return len(values)
+
+    async def last_good_reads(
+        self, shop_id: uuid.UUID
+    ) -> dict[tuple[str, str | None, str], datetime]:
+        """``{(dataset, own item id or None, outcome): newest read_at}`` over the ``ok`` /
+        ``empty`` reads. One query for both datasets (the due list's only read of this table)."""
+        stmt = (
+            self._scoped(shop_id, ScReadLog.outcome.in_(GOOD_OUTCOMES))
+            .with_only_columns(
+                ScReadLog.dataset,
+                ScReadLog.own_item_id,
+                ScReadLog.outcome,
+                func.max(ScReadLog.read_at),
+            )
+            .group_by(ScReadLog.dataset, ScReadLog.own_item_id, ScReadLog.outcome)
+        )
+        rows = (await self._session.execute(stmt)).all()
+        return {(dataset, item, outcome): at for dataset, item, outcome, at in rows}
+
+    async def has_read_at(self, shop_id: uuid.UUID, dataset: str, read_at: datetime) -> bool:
+        return await self._exists(
+            self._scoped(shop_id, ScReadLog.dataset == dataset, ScReadLog.read_at == read_at)
+        )
+
+
+class ScCompetitorsRepo(SessionRepo):
+    """The two shared (public lane) tables; every statement runs as ``juli_ops``."""
+
+    async def upsert_products(self, values: Sequence[dict[str, Any]]) -> None:
+        """Insert each listing once; rewrite it only when its details changed (D565). A field the
+        new read lacks never clears a stored one: the read is merged with the stored listing
+        first and the hash is taken over the merged details, so ``detail_hash`` always matches
+        the stored title and image (one read of the stored rows, then one upsert)."""
+        if not values:
+            return
+        keys = [(v["competitor_shop_id"], v["competitor_item_id"]) for v in values]
+        async with ops_role(self._session):
+            stored = {
+                (shop, item): (title, image)
+                for shop, item, title, image in (
+                    await self._session.execute(
+                        select(
+                            ScCompetitorProduct.competitor_shop_id,
+                            ScCompetitorProduct.competitor_item_id,
+                            ScCompetitorProduct.title,
+                            ScCompetitorProduct.image_hash,
+                        ).where(
+                            tuple_(
+                                ScCompetitorProduct.competitor_shop_id,
+                                ScCompetitorProduct.competitor_item_id,
+                            ).in_(keys)
+                        )
+                    )
+                ).all()
+            }
+            merged = []
+            for v, key in zip(values, keys, strict=True):
+                old_title, old_image = stored.get(key, (None, None))
+                title = v["title"] if v["title"] is not None else old_title
+                image = v["image_hash"] if v["image_hash"] is not None else old_image
+                merged.append(
+                    {
+                        **v,
+                        "title": title,
+                        "image_hash": image,
+                        "detail_hash": detail_hash(title, image),
+                    }
+                )
+            insert = _insert(self._session)
+            stmt = insert(ScCompetitorProduct).values(merged)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=["competitor_shop_id", "competitor_item_id"],
+                set_={
+                    c: stmt.excluded[c]
+                    for c in ("title", "image_hash", "detail_hash", "last_changed_on", "updated_at")
+                },
+                where=ScCompetitorProduct.detail_hash != stmt.excluded.detail_hash,
+            )
+            await self._session.execute(stmt)
+
+    async def add_facts(self, values: Sequence[dict[str, Any]]) -> None:
+        """One fact row per listing and read day; the day's first read is kept."""
+        if not values:
+            return
+        insert = _insert(self._session)
+        stmt = (
+            insert(ScCompetitorFact)
+            .values(list(values))
+            .on_conflict_do_nothing(
+                index_elements=["competitor_shop_id", "competitor_item_id", "collected_on"]
+            )
+        )
+        async with ops_role(self._session):
+            await self._session.execute(stmt)
+
+
+__all__ = [
+    "GOOD_OUTCOMES",
+    "ScCompetitorMatchesRepo",
+    "ScCompetitorsRepo",
+    "ScKeywordSnapshotsRepo",
+    "ScReadLogRepo",
+]

@@ -163,6 +163,8 @@ paths = [
   # SAPI-R1 (G-1218-shopee-api v3 §6.2, D505): the Shopee API puller + adapter, target layout
   "backend/src/juli_backend/ingest/**",
   "backend/src/juli_backend/models/shopee_{connector,fill}.py",
+  # SCA-B1 (migration 165): the Seller Centre advisor tables and their one writer
+  "backend/src/juli_backend/{models,repositories}/sc_advisor.py",
   "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
   "backend/src/juli_backend/workers/tasks/ingest_rederive.py",
   "docs/runbooks/ingest-gateway-runbook.md",

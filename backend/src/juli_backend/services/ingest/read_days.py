@@ -26,18 +26,24 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import exists, func, or_, select, true
+from sqlalchemy import String, cast, exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.facts.order_status import OrderStatus
 from juli_backend.models.ingest import (
+    PLATFORM_SHOPEE,
     SEGMENT_ALL,
     SOURCE_EXTENSION,
     IngestRawPayload,
     PlatformDailyMetric,
 )
 from juli_backend.models.shopee_connector import ShopeeConnectorState
-from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
+from juli_backend.models.shopee_profit import (
+    ITEM_LEVEL_VARIATION,
+    PlatformItemSnapshot,
+    ShopeeOrderIncome,
+    ShopeeOrderLine,
+)
 from juli_backend.services.ingest import min_version, oneshot_days
 from juli_backend.services.ingest.mapping import KPI_COLUMNS, campaign_segment
 from juli_backend.services.ingest.schemas import DatasetFreshnessAnswer
@@ -1307,3 +1313,61 @@ def blocked_by_dataset(
             for dataset in reader_datasets.get(str(reader), ()):
                 out.setdefault(dataset, reason)
     return out
+
+
+async def advisor_candidates(
+    session: AsyncSession, shop_id: uuid.UUID, seen_since: datetime
+) -> list[tuple[str, str | None, list[str] | None]]:
+    """SCA-B1's Seller Centre advisor due list (Shopee only): one ``(item_id, status,
+    category_path)`` per item whose item-level snapshot was seen (captured or confirmed) since
+    ``seen_since``. ``status`` is the newest snapshot's; ``category_path`` is the newest one with
+    3+ levels at any age (None if no snapshot has one): most snapshots carry ``[]``.
+
+    It lives here, beside the other reads of the Shopee tables the Connector's answers need, so
+    ``services/ingest`` reaches ``platform_item_snapshots`` through the one import it already has
+    (no new upward import, Q254). The caller sets the tenant scope; the query filters on
+    ``shop_id`` too.
+
+    One query that returns at most two rows per item: the newest snapshot and the newest snapshot
+    with a 3+ level path (category ids are digit strings, so a 3+ element JSON list is one whose
+    text holds two commas, on SQLite and Postgres alike)."""
+    snap = PlatformItemSnapshot
+    seen = func.coalesce(snap.last_confirmed_at, snap.captured_at)
+    mine = (
+        snap.shop_id == shop_id,
+        snap.platform == PLATFORM_SHOPEE,
+        snap.variation_id == ITEM_LEVEL_VARIATION,
+    )
+    active = select(snap.item_id).where(*mine, seen >= seen_since).distinct()
+    deep = cast(snap.category_path, String).like("%,%,%")
+    ranked = (
+        select(
+            snap.item_id,
+            snap.status,
+            snap.category_path,
+            deep.label("deep"),
+            func.row_number()
+            .over(partition_by=snap.item_id, order_by=snap.captured_at.desc())
+            .label("newest"),
+            func.row_number()
+            .over(partition_by=(snap.item_id, deep), order_by=snap.captured_at.desc())
+            .label("newest_of_kind"),
+        )
+        .where(*mine, snap.item_id.in_(active.scalar_subquery()))
+        .subquery()
+    )
+    stmt = select(
+        ranked.c.item_id,
+        ranked.c.status,
+        ranked.c.category_path,
+        ranked.c.deep,
+        ranked.c.newest,
+    ).where((ranked.c.newest == 1) | (ranked.c.deep.is_(True) & (ranked.c.newest_of_kind == 1)))
+    status: dict[str, str | None] = {}
+    path: dict[str, list[str]] = {}
+    for item_id, row_status, row_path, row_deep, row_newest in (await session.execute(stmt)).all():
+        if row_newest == 1:
+            status[item_id] = row_status
+        if row_deep and len(row_path or []) >= 3:
+            path.setdefault(item_id, list(row_path))
+    return [(i, status[i], path.get(i)) for i in sorted(status)]

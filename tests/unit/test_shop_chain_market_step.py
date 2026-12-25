@@ -482,8 +482,9 @@ def test_the_baselines_are_not_raised():
         )
     }
     values = {name: int(m.group(1)) if m else None for name, m in found.items()}
-    # shrink-only: t3 adds no upward import; another batch may lower them
-    assert values["BASELINE_IMPORTS"] is not None and values["BASELINE_IMPORTS"] <= 416
+    # shrink-only: t3 adds no upward import; another batch may lower them. 417: w4-sca's one
+    # owner-approved upward import (Q254), merged after this test was written
+    assert values["BASELINE_IMPORTS"] is not None and values["BASELINE_IMPORTS"] <= 417
     assert values["BASELINE_PAIRS"] is not None and values["BASELINE_PAIRS"] <= 31
     assert values["BASELINE_IGNORES"] is not None and values["BASELINE_IGNORES"] <= 307
 

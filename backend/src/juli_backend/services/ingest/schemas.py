@@ -1855,6 +1855,109 @@ class ShopeeMarketSearchRow(PeriodRowBase):
         return (self.keyword, self.sort, self.page, self.pos)
 
 
+# -- Seller Centre advisor (SCA-B1, spec G-1221-sc-advisor v1 §6) ---------------------------------
+#: Quân Sư Bán Hàng's two reads, posted by the Connector (0.3.53+, D661) with Shopee's own field
+#: names, flattened to one scalar row per data item (the payload allowlist keeps scalars only).
+#: Ids are digit strings like every other row. Shopee's envelope ``code`` rides on every row: a
+#: non-zero code is a refused read and its post holds ONE marker row with no data fields; an
+#: answer with no data (``result: []``) is ONE marker row with code 0 and no data fields.
+#: ``l1_cat_name`` is posted as ``l1_cat_title`` (the privacy test refuses any allowlisted key
+#: containing ``name``; ``market_search``'s ``shop_title`` is the precedent); the table keeps
+#: the spec's column name.
+SC_ENVELOPE_CODE = Annotated[int, Field(ge=-(2**31), le=2**31 - 1, strict=True)]
+#: Shopee's 32-char image hash (no URL: a ``/`` or ``:`` is refused).
+SC_IMAGE_HASH = Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z_\-]{8,100}$")]
+#: Micro-units as read (x100000 per the SCA-P0 page check), stored as read, never scaled here.
+SC_MICRO_PRICE = Annotated[int, Field(ge=0, le=10**15, strict=True)]
+SC_COUNT = Annotated[int, Field(ge=0, le=10**15, strict=True)]
+
+
+class ShopeeScTopKeywordRow(PeriodRowBase):
+    """``sc_top_keywords``: one keyword of Top Từ Khóa (``result[].items[]``), with its L1
+    category; or the one marker row of a refused / empty read. ``rank`` is the keyword's position
+    in its category (1 = first). ``search_cnt`` and ``score`` are stored as read: Shopee states no
+    window for them (SCA-P0: the period is unconfirmed) and a missing one stays NULL, never 0."""
+
+    code: SC_ENVELOPE_CODE = 0
+    l1_cat_id: ItemId | None = None
+    l1_cat_title: Annotated[str, StringConstraints(max_length=200)] | None = None
+    rank: Annotated[int, Field(ge=1, le=200)] | None = None
+    keyword: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+    search_cnt: SC_COUNT | None = None
+    score: Annotated[Decimal, Field(ge=0, le=100, allow_inf_nan=False)] | None = None
+
+    @model_validator(mode="after")
+    def _marker_or_keyword(self) -> ShopeeScTopKeywordRow:
+        data = (self.l1_cat_id, self.l1_cat_title, self.rank, self.keyword, self.search_cnt)
+        if self.code != 0 and (any(v is not None for v in data) or self.score is not None):
+            raise ValueError("a refused read (non-zero code) carries no data fields")
+        if self.keyword is not None and self.l1_cat_id is None:
+            raise ValueError("a keyword needs its l1_cat_id")
+        if self.keyword is None and any(v is not None for v in data):
+            raise ValueError("a row without a keyword is a marker row and carries no data")
+        return self
+
+    @property
+    def is_marker(self) -> bool:
+        return self.keyword is None
+
+    def key(self) -> tuple[Any, ...]:
+        return (self.l1_cat_id, self.keyword)
+
+
+class ShopeeScCompetingProductRow(PeriodRowBase):
+    """``sc_competing_products``: one match of Sản Phẩm Cạnh Tranh for one own product, or the
+    one marker row of that product's refused / empty read. ``own_itemid``, ``l2catid`` and
+    ``l3catid`` are the REQUEST's (Shopee does not echo the own item in the answer); the rest is
+    the answer's ``result[]`` item, public marketplace data only (no seller or buyer field)."""
+
+    code: SC_ENVELOPE_CODE = 0
+    own_itemid: ItemId
+    l2catid: ItemId | None = None
+    l3catid: ItemId | None = None
+    shopid: ItemId | None = None
+    itemid: ItemId | None = None
+    title: Annotated[str, StringConstraints(max_length=500)] | None = None
+    image: SC_IMAGE_HASH | None = None
+    price: SC_MICRO_PRICE | None = None
+    price_min: SC_MICRO_PRICE | None = None
+    price_max: SC_MICRO_PRICE | None = None
+    units_sold: SC_COUNT | None = None
+
+    @model_validator(mode="after")
+    def _marker_or_match(self) -> ShopeeScCompetingProductRow:
+        data = (
+            self.shopid,
+            self.itemid,
+            self.title,
+            self.image,
+            self.price,
+            self.price_min,
+            self.price_max,
+            self.units_sold,
+        )
+        if self.code != 0 and any(v is not None for v in data):
+            raise ValueError("a refused read (non-zero code) carries no data fields")
+        if (self.shopid is None) != (self.itemid is None):
+            raise ValueError("a match needs both shopid and itemid")
+        if self.itemid is None and any(v is not None for v in data):
+            raise ValueError("a row without a match is a marker row and carries no data")
+        if (
+            self.price_min is not None
+            and self.price_max is not None
+            and self.price_min > self.price_max
+        ):
+            raise ValueError("price_min is above price_max")
+        return self
+
+    @property
+    def is_marker(self) -> bool:
+        return self.itemid is None
+
+    def key(self) -> tuple[Any, ...]:
+        return (self.own_itemid, self.shopid, self.itemid)
+
+
 # -- shopeeanalytics_market (ETL-I4 phase 2, D601; ADR-126 "The post contract") -------------------
 #: The Connector's ShopeeAnalytics market read: ONE post per keyword, its own body (not
 #: :class:`IngestBody`), mirroring the Connector's ``SaMarketPost`` (its Shopee SA market

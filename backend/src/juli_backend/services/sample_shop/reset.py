@@ -156,6 +156,10 @@ SEED_TABLES = frozenset(
         # gold through materialize.backfill_shop, not the chain, so a reload keeps them as they
         # were until the next windows run or scripts/rebuild_metric_windows.py
         "metric_windows", "metric_baselines",
+        # SCA-S1 (migration 165): the Seller Centre advisor reads, dated snapshots; the loader
+        # writes the week's fixed read once (a same-week reload writes nothing), so a reload has
+        # nothing to replace and migration 150's function stays as is
+        "sc_keyword_snapshots", "sc_competitor_matches", "sc_read_log",
     )
 )  # fmt: skip
 

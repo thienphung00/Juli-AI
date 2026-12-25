@@ -329,10 +329,25 @@ async def load(
     made = await decisions.run(factory, sample, sid, now=now, ingest_late=ingest_late)
     if late and made.skipped:  # a re-run: the late posts are duplicates, post them all the same
         await ingest_late()
+    await _load_sc_advisor(factory, sid, sample.end_date, now)
     await _mark_loaded(factory, sid, sample.end_date, now)  # last: only a finished load marks
     await data_version.flush_pending()  # land the bumps of every commit above
     events.dispatch(held)  # one chain for the whole load (never raises)
     return LoadReport(sid, created, outcome, report.days_written, made, deleted)
+
+
+async def _load_sc_advisor(
+    factory: async_sessionmaker[AsyncSession], sid: uuid.UUID, end: date, now: datetime
+) -> None:
+    """SCA-S1: the week's fixed Seller Centre advisor reads (``sc_advisor``), stored by the same
+    ingest step a Connector post reaches; never a Connector or Shopee call."""
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.services.sample_shop.sc_advisor import load_sc_advisor
+
+    async with factory() as session:
+        async with with_shop_scope(session, sid):
+            await load_sc_advisor(session, sid, end, now=now)
+        await session.commit()
 
 
 async def _mark_loaded(

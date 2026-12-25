@@ -377,6 +377,31 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "stmt = stmt.on_conflict_do_update(",
         "Ops sets the same competitor again: pin <-> remove flips in place (granted by 163)",
     ),
+    # -- SCA-B1 (migration 165): the Seller Centre advisor tables, one writer file ---
+    MutationSite(
+        "public",
+        "sc_keyword_snapshots",
+        "UPDATE",
+        "backend/src/juli_backend/repositories/sc_advisor.py",
+        "where=ScKeywordSnapshot.collected_at <= stmt.excluded.collected_at,",
+        "a same-week Top Từ Khóa re-read updates the keyword row (granted by 165)",
+    ),
+    MutationSite(
+        "public",
+        "sc_keyword_snapshots",
+        "DELETE",
+        "backend/src/juli_backend/repositories/sc_advisor.py",
+        "delete(ScKeywordSnapshot).where(ScKeywordSnapshot.id.in_(week.scalar_subquery()))",
+        "a same-week Top Từ Khóa re-read replaces the week's keywords per category (165)",
+    ),
+    MutationSite(
+        "public",
+        "sc_competitor_matches",
+        "DELETE",
+        "backend/src/juli_backend/repositories/sc_advisor.py",
+        "delete(ScCompetitorMatch).where(ScCompetitorMatch.id.in_(week.scalar_subquery()))",
+        "a same-week Cạnh Tranh re-read replaces the product's matches (granted by 165)",
+    ),
     # -- P100 (migration 128): the Juli Connector heartbeat and its command queue ----
     MutationSite(
         "public",
@@ -949,6 +974,15 @@ OWNER_CONNECTION_ONLY: tuple[MutationSite, ...] = (
 #: and ``juli_app`` does not. Found when the scan was widened past ``models/models.py``
 #: (W51 N4); every enclosing function runs inside ``ops_role``.
 OPS_ROLE_REQUIRED: tuple[MutationSite, ...] = (
+    # SCA-B1 (migration 165): a shared competitor listing is rewritten on a detail-hash change
+    MutationSite(
+        "public",
+        "sc_competitor_products",
+        "UPDATE",
+        "backend/src/juli_backend/repositories/sc_advisor.py",
+        "where=ScCompetitorProduct.detail_hash != stmt.excluded.detail_hash,",
+        "Cạnh Tranh shows a competitor listing with a new title or image (D565, granted by 165)",
+    ),
     MutationSite(
         "public",
         "market_product_groups",
