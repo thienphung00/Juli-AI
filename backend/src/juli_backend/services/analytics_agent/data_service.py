@@ -18,18 +18,30 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.services.analytics_agent import registry_reads
+from juli_backend.services.analytics_agent import gold_reads, registry_reads
+from juli_backend.services.analytics_agent.gold_reads import ReadScope
 from juli_backend.services.analytics_agent.types import TIKTOK_UNKNOWN_REASON
 from juli_backend.services.capabilities import reads_seller_centre
-from juli_backend.services.metrics.registry import REASON_ADS_SCOPE_MISSING
+from juli_backend.services.metrics.registry import REASON_ADS_SCOPE_MISSING, Level, Platform
 from juli_backend.services.shopee_analytics import ads_gate
 from juli_backend.services.shopee_analytics.catalog import DELETED_PRODUCT_NAME
 from juli_backend.services.shopee_recommendations import store
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+
+#: registry id -> the key of a `shop_daily` row (the chains' day-row shape)
+_SHOP_DAY_KEYS = {
+    "gmv": "gmv",
+    "orders": "orders",
+    "units": "units",
+    "views": "views",
+    "clicks": "clicks",
+    "cost_ads": "ads_spend",
+    "placed_ad_gmv": "ads_gmv",
+}
 
 
 #: the explicit unknown a TikTok shop's voucher / affiliate / KOL readers give (never 0)
@@ -477,6 +489,8 @@ class ServiceData:
     ) -> None:
         self._f, self.shop, self.platform = factory, shop_id, platform
         self._clock = now
+        #: the shop's business id, read once (`_scope`); a 1-tuple so None is a read value
+        self._business: tuple[uuid.UUID | None] | None = None
         #: the listings, read once per ask (`catalog_search` runs per word pair of a message)
         self._items_cache: dict[str, tuple[str, str | None]] | None = None
 
@@ -491,13 +505,8 @@ class ServiceData:
         or a day without a figure closes it.) Shopee has ads: always True."""
         if not self._tiktok:
             return True
-        rows = await self._q(
-            """select day, ads_spend from shop_metrics_daily
-                where shop_id = :s and order_type = 'confirmed' and day between :a and :b""",
-            a=a,
-            b=b,
-        )
-        known = {r["day"] for r in rows if r["ads_spend"] is not None}
+        rows = await self._gold(("cost_ads",), gold_reads.ReadWindow(a, b))
+        known = {r.day for r in rows if r.values["cost_ads"] is not None}
         return len(known) == (b - a).days + 1
 
     async def _ads_closed(self, a: date, b: date) -> bool:
@@ -505,12 +514,39 @@ class ServiceData:
 
     async def _ads_known_all(self, end: date) -> bool:
         """Every day held up to `end` has an ads figure (the raw rows carry no period)."""
-        rows = await self._q(
-            """select day, ads_spend from shop_metrics_daily
-                where shop_id = :s and order_type = 'confirmed' and day <= :e""",
-            e=end,
-        )
-        return bool(rows) and all(r["ads_spend"] is not None for r in rows)
+        rows = await self._gold(("cost_ads",), gold_reads.ReadWindow(None, end))
+        return bool(rows) and all(r.values["cost_ads"] is not None for r in rows)
+
+    async def _scope(self, level: Level = Level.shop, item: str | None = None) -> ReadScope:
+        """The read scope: this shop, its platform and business (D467: carried on every read),
+        read once per ask."""
+        if self._business is None:
+            from juli_backend.models.platform_kernel import Shop
+
+            async with self._f() as s:
+                try:
+                    business = await s.scalar(select(Shop.business_id).where(Shop.id == self.shop))
+                    self._business = (business,)
+                finally:
+                    await s.rollback()
+        return ReadScope(self.shop, Platform(self.platform), self._business[0], level, item)
+
+    async def _gold(
+        self,
+        ids: tuple[str, ...],
+        window: gold_reads.ReadWindow,
+        *,
+        level: Level = Level.shop,
+        item: str | None = None,
+        per_entity: bool = False,
+    ) -> list[gold_reads.DayValues]:
+        """The typed gold read (D670): registry ids, window, scope; read-only, rolled back."""
+        scope = await self._scope(level, item)
+        async with self._f() as s:
+            try:
+                return await gold_reads.read_days(s, ids, window, scope, per_entity=per_entity)
+            finally:
+                await s.rollback()
 
     async def _q(self, sql: str, **p: Any) -> list[dict[str, Any]]:
         async with self._f() as s:
@@ -553,13 +589,14 @@ class ServiceData:
             rows = await self._item_daily(end, item)
             known = not self._tiktok or await self._ads_known_all(end)
         else:
-            rows = await self._q(
-                """select day, gmv, orders, units, views, product_clicks as clicks, ads_spend,
-                ads_gmv, complete
-                     from shop_metrics_daily
-                    where shop_id = :s and order_type = 'confirmed' and day <= :e order by day""",
-                e=end,
-            )
+            rows = [
+                {
+                    "day": r.day,
+                    **{key: r.values[i] for i, key in _SHOP_DAY_KEYS.items()},
+                    "complete": r.complete,
+                }
+                for r in await self._gold(tuple(_SHOP_DAY_KEYS), gold_reads.ReadWindow(None, end))
+            ]
             known = not self._tiktok or (
                 bool(rows) and all(r["ads_spend"] is not None for r in rows)
             )
@@ -572,48 +609,37 @@ class ServiceData:
         sales, when the product has product rows at all; a product with NO product row up to
         `end` (D10 gap 7: funnel views but no product_metrics_daily row) has unknown sales
         (NULL, never 0). views / clicks stay NULL where the product has no source rows."""
-        shop = await self._q(
-            """select day, complete from shop_metrics_daily
-                                 where shop_id = :s and order_type = 'confirmed' and day <= :e
-                                 order by day""",
-            e=end,
-        )
+        window = gold_reads.ReadWindow(None, end)
+        shop = await self._gold((), window)
         pr = {
-            r["day"]: r
-            for r in await self._q(
-                """select day, sum(gmv) gmv, sum(orders) orders, sum(units) units,
-                sum(ads_spend) ads_spend, count(ads_spend) n_ads from product_metrics_daily
-                where shop_id = :s and order_type = 'confirmed' and item_id = :i and day <= :e
-                group by day""",
-                e=end,
-                i=item,
+            r.day: r.values
+            for r in await self._gold(
+                ("gmv", "orders", "units", "cost_ads"), window, level=Level.product, item=item
             )
         }
-        tr = {
-            r["day"]: r
-            for r in await self._q(
-                """select day, sum(views) views, sum(clicks) clicks, count(views) n from
-                source_metrics_daily
-                where shop_id = :s and item_id = :i and day <= :e group by day""",
-                e=end,
-                i=item,
-            )
-        }
+        tr: dict[date, dict[str, Any]] = {}
+        for r in await self._gold(("views", "clicks"), window, level=Level.channel, item=item):
+            t = tr.setdefault(r.day, {"views": None, "clicks": None})
+            for k in ("views", "clicks"):  # a sum of the stated sources; none stated = NULL
+                v = r.values[k]
+                if v is not None:
+                    t[k] = (t[k] or 0) + v
         zero = 0 if pr else None  # no product row at all: unknown sales, never 0
         out = []
         for r in shop:
-            p_, t_ = pr.get(r["day"]), tr.get(r["day"])
+            p_, t_ = pr.get(r.day) or {}, tr.get(r.day)
             out.append(
                 {
-                    "day": r["day"],
-                    "complete": r["complete"],
-                    "gmv": (p_ or {}).get("gmv") or zero,
-                    "orders": (p_ or {}).get("orders") or zero,
-                    "units": (p_ or {}).get("units") or zero,
-                    "views": t_["views"] if t_ and t_["n"] else None,
-                    "clicks": t_["clicks"] if t_ and t_["n"] else None,
+                    "day": r.day,
+                    "complete": r.complete,
+                    "gmv": p_.get("gmv") or zero,
+                    "orders": p_.get("orders") or zero,
+                    "units": p_.get("units") or zero,
+                    # a source day with no stated views keeps both NULL (as the count(views) gate)
+                    "views": t_["views"] if t_ and t_["views"] is not None else None,
+                    "clicks": t_["clicks"] if t_ and t_["views"] is not None else None,
                     # decision #39: the product's own ad cost (NULL = no basis, never 0)
-                    "ads_spend": (p_ or {}).get("ads_spend") if (p_ or {}).get("n_ads") else None,
+                    "ads_spend": p_.get("cost_ads"),
                     "ads_gmv": None,
                 }
             )
@@ -628,33 +654,22 @@ class ServiceData:
         return rows
 
     async def _source_rows(self, a: date, b: date, item: str | None) -> list[dict[str, Any]]:
-        if item:
-            return await self._q(
-                """select day, source, views, clicks, orders, gmv from source_metrics_daily
-                                     where shop_id = :s and item_id = :i and day between :a and
-                                     :b""",
-                a=a,
-                b=b,
-                i=item,
-            )
-        return await self._q(
-            """select day, source, views, clicks, orders, gmv from source_metrics_daily
-                                 where shop_id = :s and item_id is null and day between :a and
-                                 :b""",
-            a=a,
-            b=b,
+        """One row per day and traffic source: of one product, or of the shop (item_id NULL)."""
+        ids = ("views", "clicks", "orders", "gmv")
+        rows = await self._gold(
+            ids, gold_reads.ReadWindow(a, b), level=Level.channel, item=item or None
         )
+        return [{"day": r.day, "source": r.entity, **r.values} for r in rows]
 
     async def product_daily(self, a: date, b: date) -> list[dict[str, Any]]:
-        return await self._q(
-            """select day, item_id, sum(gmv) gmv, sum(orders) orders, sum(units) units
-                 from product_metrics_daily
-                where shop_id = :s and order_type = 'confirmed' and day between :a and :b
-                  and item_id not like 'sku:%' and item_id <> '__residual__'
-                group by day, item_id""",
-            a=a,
-            b=b,
+        """Per product per day; SKU-only and residual rows are not products (gold_reads)."""
+        rows = await self._gold(
+            ("gmv", "orders", "units"),
+            gold_reads.ReadWindow(a, b),
+            level=Level.product,
+            per_entity=True,
         )
+        return [{"day": r.day, "item_id": r.entity, **r.values} for r in rows]
 
     async def _items(self, *, live: bool = False) -> dict[str, tuple[str, str | None]]:
         """item_id -> (name, seller_sku), through the existing `PlatformItemsRepo` read. The
