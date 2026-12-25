@@ -46,6 +46,8 @@ import {
   ORDER_LINES_COMPLETION,
   UNSETTLED_MAX_PER_RUN,
   ORDER_LINES_BACKFILL,
+  ORDER_LINES_ONESHOT,
+  ORDER_ONESHOT_MAX_DAYS,
   ORDERS_JOB_TIMEOUT_MS,
   READER_KICK_DELAY_MINUTES,
   READER_KICK_RETRY_MINUTES,
@@ -182,6 +184,11 @@ export function passJobs(
   return [...catchupLane, ...history.map((job) => ({ ...job, lane: "history" as Lane }))];
 }
 
+/** D618 (0.3.53): an earlier day's evening pass was armed and never ran (Chrome closed after 20:35 GMT+7). One record, so never stacked. */
+export function missedEvening(sched: { evening?: { day: string; done?: boolean } }, today: string): boolean {
+  return !!sched.evening && sched.evening.day < today && !sched.evening.done;
+}
+
 /** The next main-pass start strictly after `nowMs` (the daily alarm's `when`). */
 export function nextMainAt(nowMs: number, random: number): number {
   const today = gmt7Date(Math.floor(nowMs / 1000));
@@ -264,9 +271,34 @@ export function ordersSinceDay(today: string, coveredDay: string | undefined): s
 export function orderBackfillSinceDay(today: string, sinceDay: string, holes: Record<string, string[]> | undefined, room: number): string | undefined {
   const days = [...new Set([...(holes?.[ORDER_LINES_BACKFILL] ?? []), ...(holes?.[ORDER_INCOME_UNSETTLED] ?? []), ...(holes?.[ORDER_LINES_COMPLETION] ?? [])])].sort();
   const depth = Math.min(ORDER_CATCHUP_MAX_DAYS, Math.floor(Math.max(0, room) / ORDER_BACKFILL_DAY_COST));
-  if (days.length === 0 || depth <= 0) return undefined;
+  if (depth <= 0) return undefined;
+  // D617 (0.3.53): a server-named one-shot day is read once past the 30-day depth (up to 90 days), whenever there is room
+  const oneshotFloor = dayMinus(today, ORDER_ONESHOT_MAX_DAYS);
+  const oneshot = (holes?.[ORDER_LINES_ONESHOT] ?? []).filter((day) => day >= oneshotFloor && day < sinceDay && day < today).sort()[0];
   const floor = dayMinus(today, depth);
-  return days.find((day) => day >= floor && day < sinceDay && day < today);
+  const handed = days.find((day) => day >= floor && day < sinceDay && day < today);
+  if (oneshot !== undefined && (handed === undefined || oneshot < handed)) return oneshot;
+  return handed;
+}
+
+/** D624 / D617 (0.3.53): the day widens the orders read (an order_lines_backfill or one-shot day, not only a list depth). */
+function widensOrders(day: string | undefined, holes: Record<string, string[]> | undefined, v2: boolean | undefined): boolean {
+  if (day === undefined) return false;
+  if (!v2) return true;
+  return (holes?.[ORDER_LINES_BACKFILL] ?? []).includes(day) || (holes?.[ORDER_LINES_ONESHOT] ?? []).includes(day);
+}
+
+/**
+ * D624 (0.3.53): the orders page is due for the server's handout today (an order_lines_backfill or one-shot day it can
+ * afford), even when Juli already holds yesterday's orders (`already_fresh`), which until 0.3.53 skipped the page.
+ */
+function ordersHandoutDue(
+  today: string,
+  args: { ordersDay?: string; ordersAgain?: boolean; ordersCoveredDay?: string; holes?: Record<string, string[]>; holeRoom?: number; v2?: boolean },
+): boolean {
+  if (args.ordersDay === today && !args.ordersAgain) return false;
+  const day = orderBackfillSinceDay(today, ordersSinceDay(today, args.ordersCoveredDay), args.holes, args.holeRoom ?? 0);
+  return widensOrders(day, args.holes, args.v2);
 }
 
 /** What the scheduler tells Juli about a tick (0.3.19): metadata only, never a body. */
@@ -421,7 +453,8 @@ export function planJobs(args: {
     if (!postable) continue;
     if (args.v2 && args.alreadyFresh && args.alreadyFresh.size > 0 && freshnessDatasets(id).every((d) => args.alreadyFresh?.has(d))) {
       // item_traffic reads the ids the product list read: keep that read while no id is known
-      if (!(id === "products" && !args.haveItemIds)) continue;
+      // D624 (0.3.53): yesterday's orders held is no reason to skip the server's older order days handed out for a read
+      if (!(id === "products" && !args.haveItemIds) && !(id === "orders" && ordersHandoutDue(todayDay, args))) continue;
     }
     if (id === "products") {
       if (!args.productsFresh) todayJobs.push({ id });
@@ -477,8 +510,10 @@ export function planJobs(args: {
         const backfill = orderBackfillSinceDay(todayDay, sinceDay, args.holes, room);
         // 0.3.38 (contract 5.2): the unsettled day list only reads the order list back far enough to find the named
         // refs; only an order_lines_backfill day may widen the "completed since" filter.
-        const widens = backfill !== undefined && (!args.v2 || (args.holes?.[ORDER_LINES_BACKFILL] ?? []).includes(backfill));
-        todayJobs.push({ id, sinceDay: backfill ?? sinceDay, ...(widens ? { orderBackfill: true } : {}) });
+        const widens = widensOrders(backfill, args.holes, args.v2);
+        // D624 (0.3.53): the widened read is planned on the backfill's room (`holeRoom`), so it runs on the catch-up
+        // lane: under the orders fresh cap (40 requests) it stopped after about 10 days of orders
+        todayJobs.push({ id, sinceDay: backfill ?? sinceDay, ...(widens ? { orderBackfill: true, lane: "catchup" as Lane } : {}) });
       }
     } else if (id === "order_income") {
       if (args.incomeDay !== todayDay || args.ordersAgain) todayJobs.push({ id });
@@ -884,8 +919,11 @@ export class ReaderScheduler {
     // 0.3.38 (contract 9): the second pass (13:35 GMT+7) of a day whose main pass ran against a v2 backend
     const secondDue = sched.second?.day === today && !sched.second.done && now >= sched.second.at && !options.manual && !reread;
     // 0.3.42 (R2-2): the evening pass (20:35 GMT+7 + jitter) of a day whose second pass ran
-    const eveningDue =
+    const eveningToday =
       sched.evening?.day === today && !sched.evening.done && now >= sched.evening.at && !options.manual && !reread && !secondDue;
+    // D618 (0.3.53): an earlier day's evening pass that Chrome missed runs once, after today's main pass (never before it)
+    const eveningMissed = !eveningToday && missedEvening(sched, today) && rerun && !options.manual && !reread && !secondDue;
+    const eveningDue = eveningToday || eveningMissed;
     if (rerun && !options.manual && !reread && !secondDue && !eveningDue) return "done_today";
     // 0.3.38 (contract 9): no main pass before 06:35 GMT+7 (+ jitter); a computer off at that time runs at its next wake
     let mainAt = sched.mainAt?.day === today ? sched.mainAt : undefined;
@@ -1024,7 +1062,7 @@ export class ReaderScheduler {
         const keep = jobs.filter((job) => job.id === "shop_totals" && job.lane !== "catchup" && job.lane !== "history");
         const keptDays = new Set(keep.flatMap((job) => job.days ?? []));
         // a manual pass reads on the "second" lane (jobRoom), which the second pass's hold never touches
-        const hold = pass !== "second" && pass !== "evening" && pass !== "manual" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
+        const hold = pass !== "second" && pass !== "manual" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
         const wanted = [...new Set([...holeDays, ...jobs.filter((job) => job.id === "shop_totals" && (job.lane === "catchup" || job.lane === "history")).flatMap((job) => job.days ?? [])])].filter((day) => !keptDays.has(day));
         const extra = shopTotalsDays({
           planned: [],
@@ -1051,6 +1089,7 @@ export class ReaderScheduler {
       if (reread) await this.save({ ...sched, reread: undefined });
       if (secondDue || eveningDue) await this.save({ ...sched, ...passDone() });
       if (secondDue) await this.armEveningPass(today);
+      if (eveningMissed) await this.rekickSecondPass(today);
       return "done_today";
     }
     if (jobs.length === 0) {
@@ -1114,7 +1153,7 @@ export class ReaderScheduler {
     const yday = dayMinus(today, 1);
     const { readers } = this.catchupReaders(state, shopId);
     const readToday = sched.readToday?.day === today ? sched.readToday.datasets : {};
-    const hold = pass !== "second" && pass !== "evening" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
+    const hold = pass !== "second" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
     const itemViewed = trafficItemIds(sched.itemIds ?? [], sched.viewedItems?.ids ?? []).length;
     const jobs = planCatchupTurns({
       holes: holes.datasets,
@@ -1426,7 +1465,10 @@ export class ReaderScheduler {
       // 0.3.38 (contract 9): the main pass is not due before its start time; the second pass at 13:35
       const mainReady = now >= (sched.mainAt?.day === today ? sched.mainAt.at : mainStartAt(today, 0));
       const second = sched.second?.day === today && !sched.second.done && now >= sched.second.at;
-      return (sched.lastRunDay !== today && mainReady) || second || this.stockDue(sched, shopId, now, today);
+      // D618 (0.3.53): the day's evening pass once its time passed (a start after 20:35), or a missed one after today's main pass
+      const evening = sched.evening?.day === today && !sched.evening.done && now >= sched.evening.at;
+      const missed = missedEvening(sched, today) && sched.lastRunDay === today;
+      return (sched.lastRunDay !== today && mainReady) || second || evening || missed || this.stockDue(sched, shopId, now, today);
     });
   }
 
@@ -1651,7 +1693,7 @@ export class ReaderScheduler {
       spent,
       // the second pass exists only against a v2 backend: until it ran, catch-up leaves its hold alone
       secondHold:
-        run.kind !== "stock" && run.v2 === true && run.pass !== "second" && run.pass !== "evening" && !(sched.second?.day === run.day && sched.second.done),
+        run.kind !== "stock" && run.v2 === true && run.pass !== "second" && !(sched.second?.day === run.day && sched.second.done),
       ...(sched.dayCost?.products ? { stockCost: sched.dayCost.products } : {}),
     });
   }
@@ -1801,8 +1843,20 @@ export class ReaderScheduler {
   private async armSecondPass(run: ReaderRun): Promise<void> {
     // 0.3.42 (R2-2): the second pass's end arms the evening pass
     if (run.trigger === "second_pass") return this.armEveningPass(run.day);
-    if (run.trigger === "reread" || run.trigger === "evening_pass") return;
+    // D618 (0.3.53): a missed evening pass run this morning took the kick: the day's second pass gets it back
+    if (run.trigger === "evening_pass") return this.rekickSecondPass(run.day);
+    if (run.trigger === "reread") return;
     await this.armPassAt(run.day, "second");
+    // D618 (0.3.53): an earlier day's evening pass was missed: it runs right after this main pass, then the second pass
+    const { sched } = await this.load();
+    if (run.pass === "main" && missedEvening(sched, run.day)) await this.setKick("evening_missed", READER_KICK_DELAY_MINUTES);
+  }
+
+  /** D618 (0.3.53): the kick of the day's second pass, when it is armed and not run yet (at least a minute out). */
+  private async rekickSecondPass(day: string): Promise<void> {
+    const { sched } = await this.load();
+    if (sched.second?.day !== day || sched.second.done) return;
+    await this.deps.alarms.create(READER_KICK_ALARM, { when: Math.max(sched.second.at, this.deps.now() + 60_000) });
   }
 
   /** 0.3.42 (R2-2): the evening pass (catch-up, history), once the day's second pass ended. */
