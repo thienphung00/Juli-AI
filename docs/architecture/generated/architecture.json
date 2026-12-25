@@ -17895,14 +17895,6 @@
    "connector"
   ],
   [
-   "backend/src/juli_backend/services/ingest/min_version.py",
-   "connector"
-  ],
-  [
-   "backend/src/juli_backend/services/ingest/min_version.py",
-   "connector"
-  ],
-  [
    "backend/src/juli_backend/services/ingest/oneshot_days.py",
    "connector"
   ],
@@ -25254,7 +25246,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 344,
+   "files": 342,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -52442,7 +52434,7 @@
    "touched_by": []
   },
   {
-   "files": 44,
+   "files": 42,
    "imports": {
     "analytics_kpi_cache": 1,
     "businesses": 1,
@@ -52460,8 +52452,8 @@
    "module": "connector",
    "platform": "both",
    "platform_files": {
-    "tagged": 44,
-    "total": 44
+    "tagged": 42,
+    "total": 42
    },
    "service": "ingest",
    "tables": [
