@@ -611,8 +611,25 @@ _SA_CONNECTOR_ROW: Spec = {
     "growth": True,
 }
 
+#: The Connector's ShopeeAnalytics keyword-page read (ETL-I4 keyword half, Q249, ADR-126), stored in
+#: ``market_upload_raw.rows`` with ``origin='connector'`` as ONE keyword-collection record (one
+#: reader for both routes, t3), plus the card's own fields the collection format lacks.
+MARKET_SA_KEYWORD_CONNECTOR = "market.shopeeanalytics_keyword_connector"
+
+_SA_KEYWORD_RECORD: Spec = {
+    **_KEYWORD_RECORD,
+    "read_from": True,
+    "difficulty_word": True,
+    "suggestions": True,
+    "shown_count": True,
+    "peak_month": True,
+    "updated_on": True,
+    "walled": True,
+}
+
 _STATIC_SPECS: dict[tuple[str, str], Spec] = {
     (SHOPEE, MARKET_TOOL_CSV): {"rows": _MARKET_TOOL_ROW},
+    (SHOPEE, MARKET_SA_KEYWORD_CONNECTOR): {"rows": _SA_KEYWORD_RECORD},
     (SHOPEE, MARKET_SA_CONNECTOR): {"rows": _SA_CONNECTOR_ROW},
     (SHOPEE, MARKET_KEYWORD_COLLECTION): {"rows": _KEYWORD_RECORD},
     **{(SHOPEE, endpoint): spec for endpoint, spec in SHOPEE_API_SPECS.items()},

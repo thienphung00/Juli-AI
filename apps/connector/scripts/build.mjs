@@ -23,6 +23,8 @@ const entries = {
   marketcontent: "src/platforms/shopee/content/market-content.ts",
   samarkethook: "src/platforms/shopee/page/sa-market-hook.ts",
   samarketcontent: "src/platforms/shopee/content/sa-market-content.ts",
+  sakeywordhook: "src/platforms/shopee/page/sa-keyword-hook.ts",
+  sakeywordcontent: "src/platforms/shopee/content/sa-keyword-content.ts",
   tiktokcontent: "src/platforms/tiktok/content/content.ts",
 };
 

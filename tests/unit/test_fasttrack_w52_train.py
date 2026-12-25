@@ -828,3 +828,172 @@ def test_plan_dry_run_still_refuses_and_lists_without_waiting(monkeypatch, capsy
     assert train.cmd_plan(_plan_args("false", bound=60.0)) == 0
     out = capsys.readouterr().out
     assert "REFUSED" in out and "waiting" not in out
+
+
+# ---- D641: PR notices are best effort; generated-only conflicts are regenerated -------------
+
+
+def _refusing_write_api(method: str, path: str, body: Any = None):
+    """TRAIN_TOKEN without issues write: every PR comment and label call is a 403."""
+    raise RuntimeError(f"{method} {path}: curl: (22) The requested URL returned error: 403")
+
+
+def _git_stub(calls: list[tuple[str, ...]], base: str = "base0"):
+    def git(*args: str, check: bool = True):
+        calls.append(args)
+        stdout = base if args[:1] == ("rev-parse",) else ""
+        return subprocess.CompletedProcess(["git", *args], 0, stdout, "")
+
+    return git
+
+
+def test_a_refused_comment_is_a_warning_not_the_end_of_the_run(capsys):
+    assert train.comment(_refusing_write_api, "o/r", 2479, "hi") is False
+    out = capsys.readouterr().out
+    assert "::warning::could not comment on #2479" in out and "403" in out
+
+
+def test_notify_pr_survives_a_refused_comment_and_a_refused_label_removal(capsys):
+    assert train.notify_pr(_refusing_write_api, "o/r", 7, "hi", unlabel=True) is False
+    out = capsys.readouterr().out
+    assert "could not comment on #7" in out and f"could not remove {train.LABEL} from #7" in out
+
+
+def test_notify_pr_posts_and_unlabels_when_the_token_allows_it():
+    api = FakeApi(labels=[train.LABEL])
+    posted: list[str] = []
+
+    def write(method: str, path: str, body: Any = None):
+        if method == "POST" and path.endswith("/comments"):
+            posted.append(body["body"])
+            return {}
+        return api(method, path, body)
+
+    assert train.notify_pr(write, "o/r", 7, "hi", unlabel=True) is True
+    assert posted == ["hi"] and api.labels == []
+
+
+def test_plan_still_outputs_the_green_set_when_the_conflict_notice_is_refused(
+    monkeypatch, capsys, tmp_path
+):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+
+    def read(method: str, path: str, body: Any = None):
+        return {"workflow_runs": []} if "/actions/workflows/" in path else []
+
+    monkeypatch.setattr(
+        train, "_env_api", lambda var: read if var == "GITHUB_TOKEN" else _refusing_write_api
+    )
+    cands = [{"number": n, "head": {"ref": f"fasttrack/b{n}"}} for n in (2477, 2479)]
+    monkeypatch.setattr(train, "select_candidates", lambda *a, **k: (cands, []))
+    monkeypatch.setattr(train, "git", _git_stub([]))
+    monkeypatch.setattr(train, "build_train", lambda *a, **k: ("sha1", [2477], [2479]))
+    out_file = tmp_path / "out"
+    args = _plan_args("true")
+    args.github_output = str(out_file)
+    assert train.cmd_plan(args) == 0
+    lines = out_file.read_text().splitlines()
+    assert "go=true" in lines and "sha=sha1" in lines
+    assert "could not notify (token scope?): #2479" in capsys.readouterr().out
+
+
+def test_ship_still_ships_the_good_set_when_the_culprit_notice_is_refused(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+
+    def read(method: str, path: str, body: Any = None):
+        return {"workflow_runs": [], "jobs": []}
+
+    monkeypatch.setattr(
+        train, "_env_api", lambda var: read if var == "GITHUB_TOKEN" else _refusing_write_api
+    )
+    st = {"good": [2477], "good_sha": "sha1", "culprits": [2476], "deferred": [2472]}
+    st.update(base="base0", stamp="s")
+    monkeypatch.setattr(train, "final_state", lambda needs: st)
+    calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(train, "git", _git_stub(calls))
+    args = train.argparse.Namespace(needs="{}", dry_run=False)
+    assert train.cmd_ship(args) == 0
+    assert ("push", "origin", f"sha1:refs/heads/{train.DEPLOY_BRANCH}") in calls
+    assert "could not notify (token scope?): #2476 #2472" in capsys.readouterr().out
+
+
+def _conflict_repo(tmp_path, monkeypatch, pr_files: dict[int, dict[str, str]]):
+    def g(*a: str) -> str:
+        return subprocess.run(
+            ["git", *a], cwd=tmp_path, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    g("init", "-q", "-b", "base")
+    g("config", "user.email", "t@example.com")
+    g("config", "user.name", "t")
+    gen = tmp_path / train.GENERATED_PREFIX
+    gen.mkdir(parents=True)
+    (gen / "index.html").write_text("base\n")
+    (tmp_path / "f.txt").write_text("a\n")
+    g("add", "-A")
+    g("commit", "-qm", "base")
+    base = g("rev-parse", "HEAD")
+    for n, files in pr_files.items():
+        g("checkout", "-q", "-b", f"pr{n}", base)
+        for rel, text in files.items():
+            (tmp_path / rel).write_text(text)
+        g("add", "-A")
+        g("commit", "-qm", f"pr {n}")
+        g("update-ref", f"refs/pull/{n}/head", "HEAD")
+    g("remote", "add", "origin", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    return g, base
+
+
+def _regen_writes(tmp_path, text: str = "regenerated\n"):
+    def regenerate() -> bool:
+        (tmp_path / train.GENERATED_PREFIX / "index.html").write_text(text)
+        return True
+
+    return regenerate
+
+
+def test_build_train_regenerates_a_conflict_only_in_the_generated_files(tmp_path, monkeypatch):
+    idx = f"{train.GENERATED_PREFIX}index.html"
+    g, base = _conflict_repo(
+        tmp_path, monkeypatch, {1: {idx: "one\n", "one.txt": "1\n"}, 2: {idx: "two\n"}}
+    )
+    prs = [{"number": n, "head": {"ref": f"fasttrack/b{n}"}} for n in (1, 2)]
+    sha, merged, skipped = train.build_train(
+        base, prs, "x", "o/r", push=False, regenerate=_regen_writes(tmp_path)
+    )
+    assert (merged, skipped) == ([1, 2], [])
+    assert g("show", f"{sha}:{idx}") == "regenerated"
+    assert g("log", "-1", "--format=%s", sha) == (
+        "Merge pull request #2 from o/fasttrack/b2 (deploy train)"
+    )
+    assert g("status", "--porcelain") == ""
+
+
+def test_build_train_still_skips_when_a_source_file_conflicts_too(tmp_path, monkeypatch):
+    idx = f"{train.GENERATED_PREFIX}index.html"
+    g, base = _conflict_repo(
+        tmp_path,
+        monkeypatch,
+        {1: {idx: "one\n", "f.txt": "one\n"}, 2: {idx: "two\n", "f.txt": "two\n"}},
+    )
+    prs = [{"number": n, "head": {"ref": f"fasttrack/b{n}"}} for n in (1, 2)]
+    sha, merged, skipped = train.build_train(
+        base, prs, "x", "o/r", push=False, regenerate=_regen_writes(tmp_path)
+    )
+    assert (merged, skipped) == ([1], [2])
+    assert g("show", f"{sha}:{idx}") == "one"
+    assert g("status", "--porcelain") == ""
+
+
+def test_build_train_skips_when_the_generator_fails(tmp_path, monkeypatch):
+    idx = f"{train.GENERATED_PREFIX}index.html"
+    g, base = _conflict_repo(tmp_path, monkeypatch, {1: {idx: "one\n"}, 2: {idx: "two\n"}})
+    prs = [{"number": n, "head": {"ref": f"fasttrack/b{n}"}} for n in (1, 2)]
+    sha, merged, skipped = train.build_train(
+        base, prs, "x", "o/r", push=False, regenerate=lambda: False
+    )
+    assert (merged, skipped) == ([1], [2])
+    assert g("status", "--porcelain") == ""
