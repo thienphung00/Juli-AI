@@ -2,8 +2,12 @@
 
 A shop read through its own ``sandbox_write`` credential whose A-34 product-days
 are all zero gets GMV / SKU orders / AOV and the hero ranking from its real paid
-synced orders, marked ``metrics_source = "orders"``; funnel traffic stays empty.
+orders, marked ``metrics_source = "orders"``; funnel traffic stays empty.
 A real shop is built from A-34 exactly as before (no ``metrics_source`` key).
+
+w4-r4 CL-S2: the orders come from the shop's gold product days (``gold_source``, the kept paid
+lines the materializer stores), no longer from summing the legacy ``order_items`` (D669). The
+same report numbers as before (pin); a day without a gold shop row with order data is no day.
 """
 
 from __future__ import annotations
@@ -21,12 +25,13 @@ from juli_backend.integrations.tiktok.merchant import TikTokCapability
 from juli_backend.models.ingestion import ShopIngestionState
 from juli_backend.models.models import Order, OrderItem, Product, Shop, User
 from juli_backend.models.shop_diagnosis import ShopDiagnosisReport
+from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, ShopeeShopMetricsDaily
 from juli_backend.repositories import ShopDiagnosisReportsRepo, TikTokCredentialRepo
 from juli_backend.services.shop_diagnosis_daily import build_and_store_shop_diagnosis
-from juli_backend.services.shop_diagnosis_daily.orders_source import (
-    OrderLine,
+from juli_backend.services.shop_diagnosis_daily.gold_source import (
+    ProductDay,
     analytics_all_zero,
-    daily_rows_from_orders,
+    daily_rows_from_gold,
 )
 from tests.support.shop_diagnosis import END, FakeTikTokReadResources
 
@@ -126,6 +131,41 @@ async def _order(session, shop: Shop, order_id: str, day: date, status: str, lin
 
 
 async def _seed_orders(session, shop: Shop) -> None:
+    """Legacy ``order_items`` the job read before w4-r4: it must not read them any more."""
+    last = END - timedelta(days=3)
+    await _order(session, shop, "o-1", last, "confirmed", [("p-sbx-1", 7, 900_000)])
+
+
+def _gold_day(shop: Shop, day: date, *, orders: int | None = 1) -> ShopeeShopMetricsDaily:
+    return ShopeeShopMetricsDaily(
+        shop_id=shop.id,
+        day=day,
+        order_type="confirmed",
+        gmv=None if orders is None else Decimal(999_999),
+        orders=orders,
+        complete=True,
+    )
+
+
+def _gold_product(shop: Shop, day: date, gmv: int, orders: int, units: int):
+    return ShopeeProductMetricsDaily(
+        shop_id=shop.id,
+        day=day,
+        order_type="confirmed",
+        item_id="p-sbx-1",
+        gmv=Decimal(gmv * 3),  # the split scaled to the shop totals: not the report's figure
+        orders=orders,
+        units=units,
+        line_gmv=Decimal(gmv),  # the kept paid lines
+        line_orders=orders,
+        source="order_lines",
+    )
+
+
+async def _seed_gold(session, shop: Shop) -> None:
+    """The gold days the materializer stores for the paid orders of the old fixture: 2 orders /
+    300k on a day of the last 30 days, 1 / 100k on a day of the prior 30 (unpaid, cancelled and
+    returned orders are no kept line, so they are not in gold)."""
     session.add(
         Product(
             shop_id=shop.id,
@@ -136,18 +176,23 @@ async def _seed_orders(session, shop: Shop) -> None:
             update_time=_at(END),
         )
     )
+    last, prior = END - timedelta(days=3), END - timedelta(days=40)
+    no_data, outside = END - timedelta(days=5), END - timedelta(days=70)
+    session.add_all(
+        [
+            _gold_day(shop, last),
+            _gold_product(shop, last, 300_000, 2, 3),
+            _gold_day(shop, prior),
+            _gold_product(shop, prior, 100_000, 1, 1),
+            # a stale product stamp on a day without order data: no day of the report
+            _gold_day(shop, no_data, orders=None),
+            _gold_product(shop, no_data, 500_000, 5, 5),
+            # outside the 60 days
+            _gold_day(shop, outside),
+            _gold_product(shop, outside, 9, 9, 9),
+        ]
+    )
     await session.commit()
-    last = END - timedelta(days=3)
-    prior = END - timedelta(days=40)
-    # Paid: 2 orders in the last 30 days, 1 in the prior 30.
-    await _order(session, shop, "o-1", last, "confirmed", [("p-sbx-1", 2, 100_000)])
-    await _order(session, shop, "o-2", last, "DELIVERED", [("p-sbx-1", 1, 100_000)])
-    await _order(session, shop, "o-3", prior, "completed", [("p-sbx-1", 1, 100_000)])
-    # Never counted: unpaid, cancelled, returned, outside the 60 days.
-    await _order(session, shop, "o-4", last, "pending", [("p-sbx-1", 9, 100_000)])
-    await _order(session, shop, "o-5", last, "cancelled", [("p-sbx-1", 9, 100_000)])
-    await _order(session, shop, "o-6", last, "returned", [("p-sbx-1", 9, 100_000)])
-    await _order(session, shop, "o-7", END - timedelta(days=70), "delivered", [("p-sbx-1", 9, 1)])
 
 
 async def _build(factory, shop_id, resources, tmp_path: Path, **kwargs):
@@ -177,6 +222,7 @@ async def test_a_zero_analytics_sandbox_report_is_built_from_its_paid_orders(
 ):
     shop = await _shop(session, label="sbx", capability=TikTokCapability.SANDBOX_WRITE)
     await _seed_orders(session, shop)
+    await _seed_gold(session, shop)
     # The sandbox's analytics day lags; the report still ends yesterday (UTC+7).
     session.add(ShopIngestionState(shop_id=shop.id, analytics_through_date=END - timedelta(days=9)))
     await session.commit()
@@ -202,14 +248,14 @@ async def test_a_zero_analytics_sandbox_report_is_built_from_its_paid_orders(
 @pytest.mark.asyncio
 async def test_a_real_shop_is_built_from_analytics_unchanged(session, factory, tmp_path):
     shop = await _shop(session, label="real", capability=TikTokCapability.SELLER_CONNECT)
-    await _seed_orders(session, shop)
+    await _seed_gold(session, shop)
 
     result = await _build(factory, shop.id, FakeTikTokReadResources(), tmp_path)
 
     assert result.built
     report = await _report(session, shop.id)
     assert "metrics_source" not in report
-    # The synthetic A-34 GMV, nowhere near the 300k ₫ of synced orders.
+    # The synthetic A-34 GMV, nowhere near the 300k ₫ of the gold days.
     assert report["total"]["last"]["gmv"] * 30 > 1_000_000
     assert report["total"]["last"]["impressions"] > 0
 
@@ -217,6 +263,7 @@ async def test_a_real_shop_is_built_from_analytics_unchanged(session, factory, t
 @pytest.mark.asyncio
 async def test_a_sandbox_without_paid_orders_keeps_the_analytics_report(session, factory, tmp_path):
     shop = await _shop(session, label="sbx-empty", capability=TikTokCapability.SANDBOX_WRITE)
+    await _seed_orders(session, shop)  # legacy orders only, no gold day: nothing to build from
 
     await _build(factory, shop.id, _sandbox_resources(), tmp_path)
 
@@ -230,7 +277,7 @@ async def test_a_sandbox_report_from_before_the_source_flag_is_rebuilt_once(
     session, factory, tmp_path
 ):
     shop = await _shop(session, label="sbx-old", capability=TikTokCapability.SANDBOX_WRITE)
-    await _seed_orders(session, shop)
+    await _seed_gold(session, shop)
     async with factory() as other:
         await ShopDiagnosisReportsRepo(other).save(
             shop.id, end_date=END, ranking="60d", report={"total": {}}, built_at=_at(END)
@@ -261,14 +308,12 @@ def test_analytics_all_zero_reads_every_traffic_and_sales_count():
     assert not analytics_all_zero({END: [zero, clicked]})
 
 
-def test_daily_rows_count_an_order_once_per_product_and_sum_its_lines():
-    lines = [
-        OrderLine(END, "o-1", "p-a", 2, 200_000.0),
-        OrderLine(END, "o-1", "p-a", 1, 50_000.0),
-        OrderLine(END, "o-2", "p-a", 1, 100_000.0),
-        OrderLine(END, "o-2", "p-b", 3, 30_000.0),
+def test_daily_rows_carry_each_gold_product_day():
+    days = [
+        ProductDay(END, "p-a", 350_000.0, 2, 4),
+        ProductDay(END, "p-b", 90_000.0, 1, 3),
     ]
-    rows = {r["id"]: r["total_performance"] for r in daily_rows_from_orders(lines)[END]}
+    rows = {r["id"]: r["total_performance"] for r in daily_rows_from_gold(days)[END]}
     assert rows["p-a"] == {
         "gmv": {"amount": "350000.00"},
         "sku_orders": 2,

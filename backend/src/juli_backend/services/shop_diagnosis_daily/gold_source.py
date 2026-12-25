@@ -1,0 +1,143 @@
+"""Gold-derived KPIs for the sandbox shop (fast track P64, D73.3; w4-r4 CL-S2).
+
+TikTok Analytics (A-34) answers all zeros for a sandbox shop, so its ADR-108 report showed GMV 0
+/ 0 đơn although the shop has real orders. For a shop read through its own ``sandbox_write``
+credential (D73.2a) whose A-34 product-days are all zero, the daily job builds the report's GMV,
+SKU orders, AOV and per-product ranking from the shop's stored gold product days instead, and
+marks the stored report ``metrics_source = "orders"`` (the value the UI and ``refresh`` read).
+
+Until w4-r4 the job summed the legacy TikTok order lines itself (``orders_source``, D669: L1
+money). It now reads the gold days the materializer builds from the canonical order lines, through
+``shopee_analytics.stored.load_gold_days`` (ETL-R4): per product and day, ``gmv`` = the kept paid
+lines (``line_gmv``: paid, a cancelled / returned order out), ``sku_orders`` = their orders
+(``line_orders``), ``items_sold`` = the stored units. A day without a gold shop row with order data
+is no day of it. The funnel stays empty -- no impression, click or add-to-cart is derived, so CTR /
+CTOR stay ``None`` and every traffic channel reads zero. A real (non-sandbox) shop never takes
+this path.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
+from datetime import date
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from juli_backend.models.models import Product
+from juli_backend.services.shop_diagnosis.channels import Channel, read_counts
+from juli_backend.services.shop_diagnosis.snapshot import Snapshot
+from juli_backend.services.shopee_analytics import stored
+
+#: The value stored on the report (``report["metrics_source"]``); kept as it was (UI, refresh).
+METRICS_SOURCE_ORDERS = "orders"
+METRICS_SOURCE_ANALYTICS = "analytics"
+
+
+@dataclass(frozen=True)
+class ProductDay:
+    """One product's gold day: its kept paid sales."""
+
+    day: date
+    product_id: str
+    gmv: float
+    orders: int
+    units: int
+
+
+async def load_product_days(
+    session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
+) -> list[ProductDay]:
+    """The shop's gold product days ``first..last`` with a sale (kept paid lines).
+
+    The caller holds the shop's scope (``with_shop_scope``); the reader filters on ``shop_id``.
+    """
+    gold = await stored.load_gold_days(session, shop_id, first, last)
+    return [
+        ProductDay(d, item, float(p.line_gmv), int(p.line_orders), int(p.units))
+        for item, by_day in sorted(gold.products.items())
+        for d, p in sorted(by_day.items())
+        if p.line_orders or p.line_gmv
+    ]
+
+
+async def product_titles(
+    session: AsyncSession, shop_id: uuid.UUID, product_ids: Iterable[str]
+) -> dict[str, str]:
+    """The catalog title per TikTok product id (A-34 gives none for a sandbox)."""
+    wanted = sorted(set(product_ids))
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        select(Product.tiktok_product_id, Product.title, Product.name).where(
+            Product.shop_id == shop_id, Product.tiktok_product_id.in_(wanted)
+        )
+    )
+    return {str(pid): str(title or name or "") for pid, title, name in rows.all()}
+
+
+def analytics_all_zero(daily: Mapping[date, list[dict]]) -> bool:
+    """True when no A-34 product-day carries a click, an impression, an order or GMV."""
+    for rows in daily.values():
+        for row in rows:
+            total = read_counts(row, Channel.TOTAL)
+            if total.impressions or total.clicks or total.gmv or total.sku_orders:
+                return False
+    return True
+
+
+def daily_rows_from_gold(days: Iterable[ProductDay]) -> dict[date, list[dict[str, Any]]]:
+    """A-34-shaped ``total_performance`` rows per day, from the gold product days only.
+
+    Only the shop-total block is filled (GMV, SKU orders, orders, items sold); every traffic field
+    and every channel block is absent, so they read as zero.
+    """
+    out: dict[date, list[dict[str, Any]]] = {}
+    for p in sorted(days, key=lambda x: (x.day, x.product_id)):
+        out.setdefault(p.day, []).append(
+            {
+                "id": p.product_id,
+                "total_performance": {
+                    "gmv": {"amount": f"{p.gmv:.2f}"},
+                    "sku_orders": p.orders,
+                    "orders": p.orders,
+                    "items_sold": p.units,
+                },
+            }
+        )
+    return out
+
+
+def snapshot_from_gold(
+    snapshot: Snapshot, days: Iterable[ProductDay], titles: Mapping[str, str], window: list[date]
+) -> Snapshot:
+    """``snapshot`` with its daily rows replaced by the gold-derived ones.
+
+    Every day of ``window`` is present (a day without a sale is a real zero). Catalog titles fill
+    products the snapshot has no Get Product payload for.
+    """
+    by_day = daily_rows_from_gold(days)
+    products = dict(snapshot.products)
+    for product_id, title in titles.items():
+        if title and product_id not in products:
+            products[product_id] = {"id": product_id, "title": title}
+    return replace(
+        snapshot,
+        daily={day: by_day.get(day, []) for day in window},
+        products=products,
+    )
+
+
+__all__ = [
+    "METRICS_SOURCE_ANALYTICS",
+    "METRICS_SOURCE_ORDERS",
+    "ProductDay",
+    "analytics_all_zero",
+    "daily_rows_from_gold",
+    "load_product_days",
+    "product_titles",
+    "snapshot_from_gold",
+]
