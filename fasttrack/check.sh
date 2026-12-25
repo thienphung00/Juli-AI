@@ -379,7 +379,8 @@ SELECTED="$(
                 fi
                 find tests -type f \( -name "test_${mod}.py" -o -name "test_${mod}_*.py" \) 2>/dev/null
             done
-        # Source-path -> test rules (W49 A3 #2367 class; GP1 adds jobs/, exports, shopee_analytics).
+        # Source-path -> test rules (W49 A3 #2367 class; GP1 adds jobs/, exports, shopee_analytics;
+        # guards-1 adds migrations).
         # Every matching rule contributes its test for every changed file; sort -u dedupes.
         printf '%s\n' "${CHANGED_FILES}" | while IFS= read -r f; do
             case "${f}" in
@@ -393,6 +394,14 @@ SELECTED="$(
                     if grep -qiE 'POLICY|ROW LEVEL SECURITY|SECURITY DEFINER|enumerate_' "${f}"; then
                         echo "tests/integration/test_jobs_run_as_app_role.py"
                     fi ;;
+            esac
+            # GAP-fast-check-misses-gate-tests (#2486): a new migration passed here and failed
+            # the full gate on test_migrations (the grants of the whole public schema at head).
+            # Any migration file, or the grant registry it is checked against, runs that file.
+            case "${f}" in
+                (backend/src/juli_backend/database/migrations/versions/*.py \
+                    | tests/unit/test_juli_app_grants_cover_mutations.py)
+                    echo "tests/integration/test_migrations.py" ;;
             esac
             case "${f}" in
                 (backend/src/juli_backend/domains/exports/*)

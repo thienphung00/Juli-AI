@@ -201,6 +201,12 @@ jobs:
       - name: Connector — tsc --noEmit
         if: needs.changes.outputs.connector == 'true'
         run: pnpm --filter @juli/connector type-check
+      # DEBT-gate-pr-check-mismatch: the core / platforms boundary is a tree-wide rule over the
+      # Connector's sources (no platform name in the core, no shop id anywhere). It ran only in
+      # the full gate's test run, so a PR could be green here and fail the train on it.
+      - name: Connector — core / platforms boundary test
+        if: needs.changes.outputs.connector == 'true'
+        run: pnpm --filter @juli/connector exec vitest run test/core-boundary.test.ts
 
   fast:
     name: Fast check (verdict)

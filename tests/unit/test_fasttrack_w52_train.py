@@ -152,7 +152,14 @@ def test_pr_check_is_fast_and_carries_no_full_gate_job():
         # no 8-shard full-gate matrices here; only python splits its changed tests (b10 M285)
         assert "strategy" not in job or name == "python"
     assert "fasttrack-gate-" not in PR_TEXT  # a PR run never makes a deploy-gate record
-    assert "pytest tests/unit" not in PR_TEXT and "vitest" not in PR_TEXT
+    assert "pytest tests/unit" not in PR_TEXT
+    # No whole vitest suite here. The one exception is the Connector's core / platforms boundary
+    # file: a tree-wide rule like the guard tests, one file, seconds (DEBT-gate-pr-check-mismatch).
+    runs = [s.get("run", "") for job in PR["jobs"].values() for s in job["steps"]]
+    assert [r for r in runs if "vitest" in r] == [
+        "pnpm --filter @juli/connector exec vitest run test/core-boundary.test.ts"
+    ]
+    assert not [r for r in runs if "pnpm test" in r or r.rstrip().endswith(" test")]
 
 
 def test_pr_check_runs_check_sh_against_the_pr_base_and_lints_only_what_changed():

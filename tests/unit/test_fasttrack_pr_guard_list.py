@@ -41,6 +41,15 @@ TREE_GUARDS_ADDED_2026_12_24 = {
 #: and tests the env report's behaviour; no tree scan, so the full gate owns it.
 LEFT_OUT_2026_12_24 = {"tests/unit/test_runtime_env_report.py"}
 
+#: GAP-fast-check-misses-gate-tests (#2486 passed the fast check and failed the train's gate).
+#: Listed: AST-scans every feature component of the web apps for a platform name.
+TREE_GUARDS_ADDED_2026_12_26 = {"tests/unit/test_platform_layering.py"}
+#: Not a tree-wide guard, so not listed. test_migrations needs the database at head: check.sh
+#: selects it for a PR that changes a migration. test_real_shop_gaps is a consumer test of
+#: the code a PR changes; only the full gate runs every consumer.
+SELECTED_BY_CHECK_SH_2026_12_26 = "tests/integration/test_migrations.py"
+LEFT_TO_THE_FULL_GATE_2026_12_26 = {"tests/unit/analytics_agent/bank/test_real_shop_gaps.py"}
+
 #: The guard step tolerates exactly this skip reason (test_dryrun_job's DB cases), via grep -v.
 SKIP_TOLERANCE = "DATABASE_URL is not set"
 DRYRUN_SKIP_REASON = "DATABASE_URL is not set to a Postgres instance"
@@ -106,3 +115,29 @@ def test_the_database_url_skip_tolerance_matches_the_skip_message() -> None:
     dryrun = (REPO / "tests" / "unit" / "test_dryrun_job.py").read_text(encoding="utf-8")
     assert f'reason="{DRYRUN_SKIP_REASON}"' in dryrun
     assert DRYRUN_SKIP_REASON.startswith(SKIP_TOLERANCE)
+
+
+def test_the_2486_gate_failures_each_have_a_decision() -> None:
+    listed = set(_listed())
+    assert TREE_GUARDS_ADDED_2026_12_26 <= listed
+    assert SELECTED_BY_CHECK_SH_2026_12_26 not in listed
+    assert not LEFT_TO_THE_FULL_GATE_2026_12_26 & listed
+
+
+def test_check_sh_runs_the_migration_tests_for_a_changed_migration() -> None:
+    check = (REPO / "fasttrack" / "check.sh").read_text(encoding="utf-8")
+    rule = check[check.index("GAP-fast-check-misses-gate-tests") :]
+    rule = rule[: rule.index("esac")]
+    assert "(backend/src/juli_backend/database/migrations/versions/*.py" in rule
+    assert f'echo "{SELECTED_BY_CHECK_SH_2026_12_26}"' in rule
+    assert (REPO / SELECTED_BY_CHECK_SH_2026_12_26).is_file()
+    # the python job gives check.sh a Postgres service, so the selected file does not skip
+    job = PR["jobs"]["python"]
+    assert "postgres" in job["services"]
+
+
+def test_the_connector_boundary_test_runs_on_a_connector_pr() -> None:
+    steps = PR["jobs"]["frontend"]["steps"]
+    step = next(s for s in steps if "core-boundary.test.ts" in s.get("run", ""))
+    assert step["if"] == "needs.changes.outputs.connector == 'true'"
+    assert (REPO / "apps/connector/test/core-boundary.test.ts").is_file()
