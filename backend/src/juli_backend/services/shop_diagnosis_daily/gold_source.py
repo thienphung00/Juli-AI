@@ -10,10 +10,14 @@ Until w4-r4 the job summed the legacy TikTok order lines itself (``orders_source
 money). It now reads the gold days the materializer builds from the canonical order lines, through
 ``shopee_analytics.stored.load_gold_days`` (ETL-R4): per product and day, ``gmv`` = the kept paid
 lines (``line_gmv``: paid, a cancelled / returned order out), ``sku_orders`` = their orders
-(``line_orders``), ``items_sold`` = the stored units. A day without a gold shop row with order data
-is no day of it. The funnel stays empty -- no impression, click or add-to-cart is derived, so CTR /
-CTOR stay ``None`` and every traffic channel reads zero. A real (non-sandbox) shop never takes
-this path.
+(``line_orders``), ``items_sold`` = the stored units, scaled to the shop headline like the
+dashboard's product table (D681). Which days count (D682, "0 inside history"): a day between the
+shop's first and last stored gold day (a shop row with order data) is a real day, a day without a
+sale there is 0; a day before the first or after the last is left out, so a newest day not built
+yet never reads 0. A 30-day window with no such day at all gets the standard A-34 report
+(``history_covers``). The funnel stays empty -- no impression, click or add-to-cart is derived,
+so CTR / CTOR stay ``None`` and every traffic channel reads zero. A real (non-sandbox) shop never
+takes this path.
 """
 
 from __future__ import annotations
@@ -21,7 +25,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -48,20 +52,65 @@ class ProductDay:
     units: int
 
 
-async def load_product_days(
+@dataclass(frozen=True)
+class GoldWindow:
+    """The gold product days with a sale, and the shop days with order data (D682)."""
+
+    days: tuple[ProductDay, ...]
+    data_days: frozenset[date]
+    #: the shop's first gold day with order data before the window (``None``: none)
+    first_before: date | None = None
+
+    def history(self, window: Iterable[date]) -> list[date]:
+        """The days of ``window`` inside the shop's gold history (:func:`history_days`)."""
+        known = set(self.data_days)
+        if self.first_before is not None:
+            known.add(self.first_before)
+        return history_days(window, known)
+
+
+async def load_gold_window(
     session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
-) -> list[ProductDay]:
-    """The shop's gold product days ``first..last`` with a sale (kept paid lines).
+) -> GoldWindow:
+    """The shop's gold product days ``first..last`` with a sale (kept paid lines) and its gold
+    shop days with order data.
 
     The caller holds the shop's scope (``with_shop_scope``); the reader filters on ``shop_id``.
     """
     gold = await stored.load_gold_days(session, shop_id, first, last)
-    return [
+    # D682: the history may start before the window (a sandbox's rows are few)
+    before = await stored.load_gold_days(
+        session, shop_id, date.min, first - timedelta(days=1), products=False
+    )
+    days = tuple(
         ProductDay(d, item, float(p.line_gmv), int(p.line_orders), int(p.units))
         for item, by_day in sorted(gold.products.items())
         for d, p in sorted(by_day.items())
         if p.line_orders or p.line_gmv
-    ]
+    )
+    return GoldWindow(days, gold.data_days, min(before.data_days, default=None))
+
+
+async def load_product_days(
+    session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
+) -> list[ProductDay]:
+    """The gold product days of :func:`load_gold_window`."""
+    return list((await load_gold_window(session, shop_id, first, last)).days)
+
+
+def history_days(window: Iterable[date], data_days: Iterable[date]) -> list[date]:
+    """The days of ``window`` from the first to the last gold data day (D682)."""
+    known = list(data_days)
+    if not known:
+        return []
+    first, last = min(known), max(known)
+    return [d for d in window if first <= d <= last]
+
+
+def history_covers(days: Iterable[date], *windows: Iterable[date]) -> bool:
+    """True when each window holds at least one of ``days`` (the report needs both)."""
+    present = set(days)
+    return all(present.intersection(w) for w in windows)
 
 
 async def product_titles(
@@ -116,8 +165,9 @@ def snapshot_from_gold(
 ) -> Snapshot:
     """``snapshot`` with its daily rows replaced by the gold-derived ones.
 
-    Every day of ``window`` is present (a day without a sale is a real zero). Catalog titles fill
-    products the snapshot has no Get Product payload for.
+    Every day of ``window`` is present (a day without a sale is a real zero); the caller passes
+    the history days (:func:`history_days`, D682). Catalog titles fill products the snapshot has
+    no Get Product payload for.
     """
     by_day = daily_rows_from_gold(days)
     products = dict(snapshot.products)
@@ -134,9 +184,13 @@ def snapshot_from_gold(
 __all__ = [
     "METRICS_SOURCE_ANALYTICS",
     "METRICS_SOURCE_ORDERS",
+    "GoldWindow",
     "ProductDay",
     "analytics_all_zero",
     "daily_rows_from_gold",
+    "history_covers",
+    "history_days",
+    "load_gold_window",
     "load_product_days",
     "product_titles",
     "snapshot_from_gold",

@@ -189,7 +189,7 @@ async def _seed_gold(session, shop: Shop) -> None:
             _gold_product(shop, last, 300_000, 2, 3),
             _gold_day(shop, prior),
             _gold_product(shop, prior, 100_000, 1, 1),
-            # a stale product stamp on a day without order data: no day of the report
+            # a stale product stamp on a day without order data: inside the history, so 0 (D682)
             _gold_day(shop, no_data, orders=None),
             _gold_product(shop, no_data, 500_000, 5, 5),
             # outside the 60 days
@@ -238,8 +238,10 @@ async def test_a_zero_analytics_sandbox_report_is_built_from_its_paid_orders(
     report = await _report(session, shop.id)
     assert report["metrics_source"] == "orders"
     total = report["total"]
-    # Daily averages over each 30-day window: 300k ₫ / 2 orders last, 100k ₫ / 1 prior.
-    assert total["last"]["gmv"] * 30 == pytest.approx(300_000)
+    # Daily averages over the history days of each window (D682: END-70 .. END-3, so 27 days of
+    # the last window, all 30 of the prior; END-5's stale product stamp counts 0): 300k ₫ / 2
+    # orders last, 100k ₫ / 1 prior.
+    assert total["last"]["gmv"] * 27 == pytest.approx(300_000)
     assert total["prior"]["gmv"] * 30 == pytest.approx(100_000)
     assert total["orders_last"] == 2 and total["orders_prior"] == 1
     # The funnel is never derived: no traffic, so no CTR / CTOR.
@@ -291,16 +293,91 @@ async def test_the_report_from_gold_the_materializer_built_keeps_the_old_exclusi
         (END - timedelta(days=3), "p-sbx-1", 300_000.0, 2),
     ]
 
+    # D681: items sold are the stored product units, scaled to the shop headline like the
+    # dashboard's product table (the paid-then-cancelled 200k is in the TikTok headline): 5, not
+    # the 3 kept units
+    assert [p.units for p in days] == [1, 5]
+
     result = await _build(factory, shop.id, _sandbox_resources(), tmp_path)
 
     assert result.built
     report = await _report(session, shop.id)
     assert report["metrics_source"] == "orders"
     total = report["total"]
-    assert total["last"]["gmv"] * 30 == pytest.approx(300_000)
+    # D682: the history runs from the first stored gold day (END-70) to the last (END-3); the
+    # last window holds 27 of its days, the prior all 30
+    assert total["last"]["gmv"] * 27 == pytest.approx(300_000)
     assert total["prior"]["gmv"] * 30 == pytest.approx(100_000)
     assert total["orders_last"] == 2 and total["orders_prior"] == 1
     assert report["selection"]["heroes"] == ["p-sbx-1"]
+
+
+@pytest.mark.asyncio
+async def test_d682_a_day_inside_the_history_without_a_sale_counts_as_zero(
+    session, factory, tmp_path
+):
+    """(1) A gap day between the first and last stored gold day is a real 0 and in the average."""
+    shop = await _shop(
+        session, label="sbx-gap", capability=TikTokCapability.SANDBOX_WRITE, platform="tiktok"
+    )
+    await _seed_canonical_lines(session, shop)
+    await materialize.backfill_shop(session, shop.id)
+    await session.commit()
+
+    await _build(factory, shop.id, _sandbox_resources(), tmp_path)
+
+    report = await _report(session, shop.id)
+    gap = (END - timedelta(days=10)).isoformat()
+    assert report["daily_gmv"][gap] == 0
+    assert gap not in report["missing_days"]
+    # the 26 gap days of the last window count: 300k over 27 days, not over the 1 sale day
+    assert report["total"]["last"]["gmv"] == pytest.approx(300_000 / 27)
+
+
+@pytest.mark.asyncio
+async def test_d682_a_day_after_the_last_gold_day_is_left_out(session, factory, tmp_path):
+    """(2) The days after the last stored gold day (a lagging newest day) are no day, not 0."""
+    shop = await _shop(
+        session, label="sbx-tail", capability=TikTokCapability.SANDBOX_WRITE, platform="tiktok"
+    )
+    await _seed_canonical_lines(session, shop)
+    await materialize.backfill_shop(session, shop.id)
+    await session.commit()
+
+    await _build(factory, shop.id, _sandbox_resources(), tmp_path)
+
+    report = await _report(session, shop.id)
+    trailing = [(END - timedelta(days=n)).isoformat() for n in (2, 1, 0)]
+    assert report["missing_days"] == trailing
+    assert [d for d in trailing if d in report["daily_gmv"]] == []
+    assert report["total"]["last"]["gmv"] * 27 == pytest.approx(300_000)
+
+
+@pytest.mark.asyncio
+async def test_d682_a_new_sandbox_with_no_prior_day_gets_the_analytics_report(
+    session, factory, tmp_path
+):
+    """(3) All orders in the last 30 days: the prior window has no gold day, so the build does
+    not raise; the whole report is the standard A-34 one (``analytics``)."""
+    shop = await _shop(
+        session, label="sbx-new", capability=TikTokCapability.SANDBOX_WRITE, platform="tiktok"
+    )
+    session.add_all(
+        [
+            _canonical_line(shop.id, 1, END - timedelta(days=12), "p-sbx-1", deal=100_000),
+            _canonical_line(shop.id, 2, END - timedelta(days=3), "p-sbx-1", deal=200_000),
+        ]
+    )
+    await session.commit()
+    await materialize.backfill_shop(session, shop.id)
+    await session.commit()
+
+    result = await _build(factory, shop.id, _sandbox_resources(), tmp_path)
+
+    assert result.built
+    report = await _report(session, shop.id)
+    assert report["metrics_source"] == "analytics"
+    assert report["total"]["last"]["gmv"] == 0
 
 
 @pytest.mark.asyncio

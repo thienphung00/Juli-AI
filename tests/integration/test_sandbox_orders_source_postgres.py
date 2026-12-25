@@ -118,6 +118,15 @@ def _seed_shop(engine, *, capability: TikTokCapability) -> uuid.UUID:
                     "c": CREATED,
                 },
             )
+        # D682: a gold day without a sale in the prior window, so the history covers both
+        conn.execute(
+            text(
+                "INSERT INTO public.shop_metrics_daily (id, shop_id, day, order_type, gmv, "
+                "orders, sources, detail, complete) VALUES (:id, :s, :d, 'confirmed', 0, "
+                "0, '{}', '{}', true)"
+            ),
+            {"id": uuid.uuid4(), "s": shop_id, "d": date(2026, 8, 20)},
+        )
         # the gold day the materializer stores for the paid order (o-1: 3 x 150 000)
         conn.execute(
             text(
@@ -198,7 +207,8 @@ async def test_2_the_diagnosis_build_stores_orders_metrics(shops, tmp_path):
         ).scalar_one()
     report = report if isinstance(report, dict) else json.loads(report)
     assert report["metrics_source"] == "orders"
-    assert report["total"]["last"]["gmv"] * 30 == pytest.approx(450_000)
+    # D682: the history ends on the last gold day (10-03): 27 days of the last window
+    assert report["total"]["last"]["gmv"] * 27 == pytest.approx(450_000)
     assert report["total"]["orders_last"] == 1
 
 

@@ -33,7 +33,8 @@ credential, the end date is yesterday (UTC+7) whatever the analytics day, and th
 shop's gold product days of the 60 days are read in step 1 (w4-r4 CL-S2: the stored
 days, ``stored.load_gold_days``). When the fetched A-34 product-days are all zero,
 step 3 builds GMV / SKU orders / AOV and the hero ranking from them
-(``gold_source``) and the stored report says
+(``gold_source``; only the days of the shop's gold history count, D682, and a 30-day window
+without one keeps the A-34 report) and the stored report says
 ``metrics_source = "orders"`` (else ``"analytics"``); real shops carry no such key
 and are built exactly as before. A sandbox report built before this key existed is
 not ``already_built``: the next run rebuilds it once.
@@ -93,9 +94,11 @@ from juli_backend.services.shop_diagnosis_daily.fetch import DAYS, fetch_snapsho
 from juli_backend.services.shop_diagnosis_daily.gold_source import (
     METRICS_SOURCE_ANALYTICS,
     METRICS_SOURCE_ORDERS,
+    GoldWindow,
     ProductDay,
     analytics_all_zero,
-    load_product_days,
+    history_covers,
+    load_gold_window,
     product_titles,
     snapshot_from_gold,
 )
@@ -194,6 +197,8 @@ class _Plan:
     sandbox: bool = False
     #: Its gold product days of the 60 days and their catalog titles (sandbox only).
     gold_days: tuple[ProductDay, ...] = ()
+    #: its gold shop days with order data (the history bounds, D682)
+    gold: GoldWindow | None = None
     titles: dict[str, str] = field(default_factory=dict)
 
 
@@ -222,12 +227,12 @@ async def _plan(
         through = None if sandbox else (state.analytics_through_date if state else None)
         end = report_end_date(through, now=now)
         existing = await ShopDiagnosisReportsRepo(session).find(shop_id, end, DEFAULT_RANKING)
-        gold_days: list[ProductDay] = []
+        gold: GoldWindow | None = None
+        gold_days: tuple[ProductDay, ...] = ()
         titles: dict[str, str] = {}
         if sandbox:
-            gold_days = await load_product_days(
-                session, shop_id, end - timedelta(days=DAYS - 1), end
-            )
+            gold = await load_gold_window(session, shop_id, end - timedelta(days=DAYS - 1), end)
+            gold_days = gold.days
             titles = await product_titles(session, shop_id, (p.product_id for p in gold_days))
         config = ClientFactoryConfig(
             app_key=app_key,
@@ -250,7 +255,8 @@ async def _plan(
         config=config,
         shop_key=shop_key,
         sandbox=sandbox,
-        gold_days=tuple(gold_days),
+        gold_days=gold_days,
+        gold=gold,
         titles=titles,
     )
 
@@ -333,16 +339,19 @@ def _report_snapshot(snapshot: Snapshot, plan: _Plan) -> tuple[str | None, Snaps
     """The snapshot the report is built from, and its ``metrics_source`` (sandbox only).
 
     A real shop: the A-34 snapshot, no source key. The sandbox: its gold product days when
-    every A-34 product-day is zero and it has any (``gold_source``), else A-34.
+    every A-34 product-day is zero and it has any (``gold_source``), on the days of its gold
+    history (D682); else A-34, also when one 30-day window holds no history day.
     The metric rankings always read the A-34 snapshot (traffic is never derived).
     """
     if not plan.sandbox:
         return None, snapshot
-    if plan.gold_days and analytics_all_zero(snapshot.daily):
-        days = Windows.ending(plan.end, ShopDiagnosisConfig().window_days).all_days()
-        return METRICS_SOURCE_ORDERS, snapshot_from_gold(
-            snapshot, plan.gold_days, plan.titles, days
-        )
+    if plan.gold is not None and plan.gold_days and analytics_all_zero(snapshot.daily):
+        windows = Windows.ending(plan.end, ShopDiagnosisConfig().window_days)
+        days = plan.gold.history(windows.all_days())
+        if history_covers(days, windows.prior_days(), windows.last_days()):
+            return METRICS_SOURCE_ORDERS, snapshot_from_gold(
+                snapshot, plan.gold_days, plan.titles, days
+            )
     return METRICS_SOURCE_ANALYTICS, snapshot
 
 
