@@ -1317,7 +1317,6 @@
    "pooled_contributor_sets",
    "sc_competitor_facts",
    "sc_competitor_matches",
-   "sc_competitor_products",
    "sc_keyword_snapshots",
    "sc_read_log",
    "shop_health_daily",
@@ -59419,8 +59418,16 @@
    ]
   },
   "sc_competitor_products": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScCompetitorsRepo.upsert_products",
+     "module": "connector"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/sc_advisor.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/repositories/sc_advisor.py",
@@ -59442,7 +59449,16 @@
    "write_sites": [
     {
      "file": "backend/src/juli_backend/repositories/sc_advisor.py",
-     "function": "ScKeywordSnapshotsRepo.upsert_week",
+     "function": "ScKeywordSnapshotsRepo.replace_week",
+     "module": "connector",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/services/ingest/sc_advisor.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScKeywordSnapshotsRepo.replace_week",
      "module": "connector",
      "op": "upsert",
      "via_callers": [
@@ -65185,8 +65201,8 @@
    "module": "connector",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 1,
-    "total": 1
+    "tagged": 2,
+    "total": 2
    },
    "schema": "public",
    "table": "sc_keyword_snapshots",
