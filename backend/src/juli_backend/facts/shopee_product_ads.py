@@ -29,8 +29,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.models.platform_data import PlatformPeriodMetric
-from juli_backend.repositories.shopee_analytics import PlatformPeriodMetricsRepo
+from juli_backend.models import PlatformPeriodMetric
+from juli_backend.repositories import PlatformPeriodMetricsRepo
 
 DATASET = "ads_campaign_period"
 #: The ads section counts placed orders (D85.3); every row of the dataset is ``placed``.
