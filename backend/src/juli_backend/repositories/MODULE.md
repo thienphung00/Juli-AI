@@ -28,6 +28,7 @@ Import from the package root: `from juli_backend.repositories import OrdersRepo`
 | `production_write` | `ProductionWriteAuthorizationsRepo` |
 | `shop_diagnosis` | `ShopDiagnosisReportsRepo` (stored ADR-108 reports, one per shop / end date / ranking), `ShopMetricRankingsRepo` (ADR-109 d.5 rankings, one per shop / end date / stream / metric) |
 | `shopee_analytics` | read-only Shopee queries behind `services/shopee_analytics` (P90 step 7): `ShopeeOrderLinesRepo`, `PlatformDailyMetricsRepo`, `PlatformPeriodMetricsRepo`, `PlatformItemsRepo` (for a TikTok shop also its `products` names and one product's price / SKU quantities), `PlatformItemSnapshotsRepo`, `PlatformPromotionsRepo`, `ShopRulesReadRepo`, `ShopKeywordSeedsReadRepo`, `AdCampaignPurposesReadRepo`, `PlatformFeeFormulasReadRepo`, `MarketKeywordMetricsReadRepo`. No writes: the ingest gateway is the writer of these tables |
+| `shopee_product_ads` | `product_ads_days`, `sum_product_ads_days`, `ProductAdsDay`: per-product Shopee ads per day from the 1-day `ads_campaign_period` rows (ETL-B9, D651). Read only |
 
 ## Adding a repository
 

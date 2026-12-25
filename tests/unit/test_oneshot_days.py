@@ -172,9 +172,9 @@ async def test_a2_below_0_3_53_no_redis_and_no_sql_call(session, redis, monkeypa
     sync = getattr(engine, "sync_engine", engine)
     event.listen(sync, "before_cursor_execute", lambda *a: statements.append(a[2]))
     assert await oneshot_days.days_for(session, shop.id, "shopee", "0.3.47") == []
-    # D654: 0.3.51 (the ShopeeAnalytics keyword-page release) has no one-shot reader; D661:
-    # nor has 0.3.53 (w4-reads, ETL-B9)
+    # D654: 0.3.51 (the ShopeeAnalytics keyword-page release) has no one-shot reader
     assert await oneshot_days.days_for(session, shop.id, "shopee", "0.3.51") == []
+    # ETL-B9's 0.3.52 shipped first and has no one-shot reader either
     assert await oneshot_days.days_for(session, shop.id, "shopee", "0.3.52") == []
     assert await oneshot_days.days_for(session, shop.id, "shopee", None) == []
     assert redis.calls == 0
@@ -192,10 +192,10 @@ async def test_a3_a_covering_post_from_0_3_53_drops_the_day_on_the_next_read(
     assert list(redis.hashes[oneshot_days.key(shop.id, "shopee")]) == [
         "2026-09-25"
     ]  # dropped from Redis too
-    session.add(_payload(shop.id, "0.3.52", OLD_B, OLD_B, got))  # D661: below the gate
+    session.add(_payload(shop.id, "0.3.51", OLD_B, OLD_B, got))  # D654: below the gate
     await session.flush()
     assert _missing(await _answer(session, shop.id, "0.3.53")) == ["2026-09-25"]
-    session.add(_payload(shop.id, "0.3.54", OLD_B, OLD_B, got))
+    session.add(_payload(shop.id, "0.3.53", OLD_B, OLD_B, got))
     await session.flush()
     assert _missing(await _answer(session, shop.id, "0.3.53")) is None
     assert oneshot_days.key(shop.id, "shopee") not in redis.hashes  # empty hash: key deleted

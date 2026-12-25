@@ -102,16 +102,44 @@ export const livestreamExtra = {
   subtype: "live_stream_homepage__max_gmv__simple",
 };
 
-// shape: request bodies + field names 2026-12-08, response bodies pending
-// product/gms/list_item_product_performance answer, assumed to be the group campaigns' table
-// (data.result_list[]{item_id, name, report{...}}) until a live automatic campaign is recorded.
+// shape: capture_cache shopee-ads-gms-products-1225 (response bodies recorded 2026-12-25, values made up)
+// product/gms/list_item_product_performance answer: code, msg, debug_detail, validation_error_list,
+// data{result_list[]{item_id (number), name, image, trait_list[], report{...}}, next_page_token, prev_page_token}.
+// Paging is data.next_page_token ("" on the last page), sent back as the request's pagination.last_token.
+// Money x100 000. Only the report keys the mapper reads are filled, plus two it ignores.
+export const gmsReport = (over: Record<string, number> = {}) => ({
+  impression: 600,
+  click: 25,
+  ctr: 0.0417,
+  cost: 3_000_000_000,
+  broad_gmv: 12_000_000_000,
+  broad_order: 2,
+  direct_gmv: 9_000_000_000,
+  direct_order: 1,
+  product_impression: 400,
+  product_click: 20,
+  page_views: 30,
+  cpc: 120_000_000,
+  broad_roi: 4,
+  ...over,
+});
+const gmsItem = (id: number, name: string, over: Record<string, number> = {}) => ({ item_id: id, name, image: "img", trait_list: [], report: gmsReport(over) });
 export const gmsProducts = {
   code: 0,
   msg: "OK",
+  debug_detail: "",
+  validation_error_list: null,
   data: {
     result_list: [
-      { item_id: 111, name: "Sản phẩm A", report: { impression: 600, click: 25, cost: 3_000_000_000, broad_gmv: 12_000_000_000, broad_order: 2 } },
-      { item_id: 222, name: "Sản phẩm B", report: { impression: 400, click: 15, cost: 2_000_000_000, broad_gmv: 8_000_000_000, broad_order: 1 } },
+      gmsItem(111, "Sản phẩm A"),
+      gmsItem(222, "Sản phẩm B", { impression: 400, click: 15, cost: 2_000_000_000, broad_gmv: 8_000_000_000, broad_order: 1, direct_gmv: 0, direct_order: 0 }),
     ],
+    next_page_token: "",
+    prev_page_token: "",
   },
 };
+/** One page of `n` products (ids from `firstId`), naming `next` as the next page's token. */
+export const gmsPage = (n: number, firstId: number, next: string) => ({
+  ...gmsProducts,
+  data: { result_list: Array.from({ length: n }, (_, i) => gmsItem(firstId + i, `Sản phẩm ${firstId + i}`)), next_page_token: next, prev_page_token: "" },
+});
