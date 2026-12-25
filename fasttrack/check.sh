@@ -379,17 +379,29 @@ SELECTED="$(
                 fi
                 find tests -type f \( -name "test_${mod}.py" -o -name "test_${mod}_*.py" \) 2>/dev/null
             done
-        # W49 A3 (#2367 class): every beat job / backfill runs as juli_app on 2+2 tenants when
-        # a job, a backfill, an RLS-relevant migration or the app-role fixtures change.
+        # Source-path -> test rules (W49 A3 #2367 class; GP1 adds jobs/, exports, shopee_analytics).
+        # Every matching rule contributes its test for every changed file; sort -u dedupes.
         printf '%s\n' "${CHANGED_FILES}" | while IFS= read -r f; do
             case "${f}" in
-                (backend/src/juli_backend/workers/* | backend/src/juli_backend/services/*backfill* \
+                (backend/src/juli_backend/workers/* | backend/src/juli_backend/jobs/* \
+                    | backend/src/juli_backend/services/*backfill* \
                     | tests/integration/two_tenant.py | tests/integration/conftest.py)
-                    echo "tests/integration/test_jobs_run_as_app_role.py"; break ;;
+                    echo "tests/integration/test_jobs_run_as_app_role.py" ;;
+            esac
+            case "${f}" in
                 (backend/src/juli_backend/database/migrations/*.py)
                     if grep -qiE 'POLICY|ROW LEVEL SECURITY|SECURITY DEFINER|enumerate_' "${f}"; then
-                        echo "tests/integration/test_jobs_run_as_app_role.py"; break
+                        echo "tests/integration/test_jobs_run_as_app_role.py"
                     fi ;;
+            esac
+            case "${f}" in
+                (backend/src/juli_backend/domains/exports/*)
+                    echo "tests/domains/exports/test_exports_domain.py" ;;
+            esac
+            case "${f}" in
+                (backend/src/juli_backend/services/shopee_analytics/* \
+                    | backend/src/juli_backend/services/ops/shopee_dashboards.py)
+                    echo "tests/integration/test_demo_shopee_pages_db.py" ;;
             esac
         done
     } | grep . | sort -u || true
