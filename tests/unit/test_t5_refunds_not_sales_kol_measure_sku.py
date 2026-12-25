@@ -84,7 +84,7 @@ async def test_the_sku_export_skips_a_refund_in_units_and_revenue(session):
 
     async def g1() -> tuple[int, Decimal]:
         view = await service.load_view(session, seeded.shop_id, ctx, window)
-        figs = await sku_figures(session, seeded.shop_id, view, window)
+        figs = sku_figures(view)
         rows = [f for (item, _, _), f in figs.items() if item == "1001"]
         return sum(f.units for f in rows), sum((f.revenue for f in rows), Decimal(0))
 
