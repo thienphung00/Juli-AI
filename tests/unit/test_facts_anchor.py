@@ -138,3 +138,61 @@ def test_one_anchor_query_path():
             n.name for n in ast.walk(tree) if isinstance(n, ast.AsyncFunctionDef | ast.FunctionDef)
         }
         assert not defs & {"default_anchor", "anchor_for", "load_anchor", "last_complete_day"}, file
+    assert _chat_latest_day_copies() == {}
+
+
+async def test_last_complete_day_as_of_bound(session):
+    """R1 (D484 Q8): ``as_of`` bounds the last complete day to the window end; without it the
+    newest complete day is returned, as before."""
+    seeded = await seed_shopee_shop(session, materialized=False)
+    for back, complete in ((0, True), (1, False), (2, True), (5, True)):
+        session.add(
+            ShopeeShopMetricsDaily(
+                shop_id=seeded.shop_id,
+                day=CUR_END - timedelta(days=back),
+                order_type="confirmed",
+                complete=complete,
+            )
+        )
+    await session.flush()
+    last = facts_anchor.last_complete_day
+    assert await last(session, seeded.shop_id) == CUR_END
+    assert await last(session, seeded.shop_id, as_of=CUR_END - timedelta(days=1)) == (
+        CUR_END - timedelta(days=2)
+    )
+    assert await last(session, seeded.shop_id, as_of=CUR_END - timedelta(days=6)) is None
+
+
+def _inline_latest_day(tree: ast.AST) -> list[int]:
+    """Lines of ``max(... for r in rows if r["complete"] ...)``: an inline latest-day copy."""
+    out = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and getattr(node.func, "id", None) == "max"):
+            continue
+        for gen in (a for a in node.args if isinstance(a, ast.GeneratorExp | ast.ListComp)):
+            for comp in gen.generators:
+                for cond in comp.ifs:
+                    if any(
+                        isinstance(n, ast.Constant) and n.value == "complete"
+                        for n in ast.walk(cond)
+                    ):
+                        out.append(node.lineno)
+    return out
+
+
+def _chat_latest_day_copies() -> dict[str, list[int]]:
+    """R1: Chat's latest day comes from ``facts.anchor.last_complete_day`` (through
+    ``DataPort.last_complete_day``); the analytics_agent modules that keep an inline copy."""
+    src = REPO / "backend/src/juli_backend/services/analytics_agent"
+    files = sorted(src.rglob("*.py"))
+    assert len(files) > 20  # the scan inspects the package, not an empty glob
+    found = {}
+    for file in files:
+        tree = ast.parse(file.read_text(encoding="utf-8"))
+        defs = {
+            n.name for n in ast.walk(tree) if isinstance(n, ast.AsyncFunctionDef | ast.FunctionDef)
+        }
+        assert not defs & {"default_anchor", "load_anchor"}, file
+        if lines := _inline_latest_day(tree):
+            found[file.name] = lines
+    return found

@@ -348,8 +348,7 @@ async def _window(
     item_id: str | None,
     n_days: int | None = None,
 ) -> tuple[Any, date] | None:
-    rows = await data.shop_daily(as_of, item_id)
-    latest = max((r["day"] for r in rows if r["complete"]), default=None)
+    latest = await data.last_complete_day(as_of)
     if latest is None:
         return None
     w = build_windows(

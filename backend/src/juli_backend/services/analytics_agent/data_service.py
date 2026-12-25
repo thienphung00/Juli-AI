@@ -537,6 +537,17 @@ class ServiceData:
             finally:
                 await s.rollback()
 
+    async def last_complete_day(self, end: date) -> date | None:
+        """The newest complete shop day on or before `end`: the one anchor query (R1, D484 Q8),
+        bounded by the window end so a past window never reads a later day's freshness."""
+        from juli_backend.facts.anchor import last_complete_day
+
+        async with self._f() as s:
+            try:
+                return await last_complete_day(s, self.shop, as_of=end)
+            finally:
+                await s.rollback()
+
     async def shop_daily(self, end: date, item: str | None = None) -> list[dict[str, Any]]:
         if item:
             rows = await self._item_daily(end, item)

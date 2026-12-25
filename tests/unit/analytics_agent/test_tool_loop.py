@@ -79,6 +79,9 @@ class RichData(FakeData):
         rows = self.item_rows if item else self.shop
         return [r for r in rows if r["day"] <= end]
 
+    async def last_complete_day(self, end: date) -> date | None:
+        return max((r["day"] for r in self.shop if r["day"] <= end and r["complete"]), default=None)
+
     async def ad_lines(self, a: date, b: date) -> dict[str, dict[str, Any]] | None:
         return {
             k: {"spend": 10_000, "gmv": 90_000, "orders": 3}

@@ -239,8 +239,7 @@ def _strip_header(text: str) -> str:
 
 async def _latest(data: DataPort, as_of: date) -> date | None:
     """The newest complete day held (the freshness line); calendar windows do not depend on it."""
-    rows = await data.shop_daily(as_of)
-    return max((r["day"] for r in rows if r["complete"]), default=None)
+    return await data.last_complete_day(as_of)
 
 
 def _platform_has_analytics(platform: str) -> bool:

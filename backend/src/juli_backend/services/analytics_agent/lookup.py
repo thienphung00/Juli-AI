@@ -73,10 +73,10 @@ async def run_lookup(
     data, or {"stop": "not_applicable"} for a channel split of a metric the split does not carry
     (the engine says so with `applies.channel_refusal`). `top_decliners` ranks by the orders
     lost for an orders question, by the GMV lost for every other metric."""
-    rows = await data.shop_daily(as_of, item_id)
-    latest = max((r["day"] for r in rows if r["complete"]), default=None)
+    latest = await data.last_complete_day(as_of)
     if latest is None:
         return {"stop": "data_missing"}
+    rows = await data.shop_daily(as_of, item_id)
     w = build_windows(
         preset,
         anchor_for(preset, as_of, latest),
