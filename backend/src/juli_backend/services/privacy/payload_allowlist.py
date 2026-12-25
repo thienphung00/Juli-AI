@@ -601,7 +601,85 @@ SHOPEE_API_SPECS: dict[str, Spec] = {
     ),
 }
 
+# -- Raw market uploads (ETL-I1, D493, D600, migration 161) -----------------------------------
+# What ``market_upload_raw.rows`` keeps, per upload kind, stored as ``{"rows": [...]}``. Public
+# market data the owner collects in their own browser: the market-tool CSV's listing title, the
+# seller's shop cell (shop name, shop-type suffix), link, ids and the site's numbers
+# (``features/market/services/market_tool/csv_export.py``); the keyword collection's own format
+# (``features/market/services/keywords/collection.py``). No buyer field exists in either.
+MARKET_TOOL_CSV = "market.market_tool_csv"
+MARKET_KEYWORD_COLLECTION = "market.keyword_collection"
+
+_MARKET_TOOL_ROW: Spec = {
+    "title": True,
+    "shop": True,
+    "link": True,
+    "platform_shop_id": True,
+    "platform_item_id": True,
+    "price": True,
+    "sold_30d": True,
+    "revenue_30d": True,
+    "rating": True,
+    "days_tracked": True,
+    "commission_pct": True,
+    "sales_rhythm": True,
+    "price_change_pct": True,
+}
+
+_KEYWORD_RECORD: Spec = {
+    "source": True,
+    "collected_on": True,
+    "seed": True,
+    "status": True,
+    "total_volume": True,
+    "rows": {
+        "keyword": True,
+        "volume": True,
+        "cpc_min": True,
+        "cpc_max": True,
+        "difficulty": True,
+        "competition": True,
+        "opportunity": True,
+    },
+}
+
+#: The Connector's ShopeeAnalytics market read (ETL-I4 phase 2, D601, ADR-126), as stored in
+#: ``market_upload_raw.rows`` with ``origin='connector'``: the market-tool CSV's keys for the
+#: columns both carry (one reader for both, t3), and the site's other row fields in snake_case.
+#: The wire's ``shopName`` / ``productName`` are stored as ``shop`` / ``title`` (no ``name`` key).
+#: The page-level blocks (summary tiles, top shops) are not stored.
+MARKET_SA_CONNECTOR = "market.shopeeanalytics_connector"
+
+_SA_CONNECTOR_ROW: Spec = {
+    "title": True,
+    "shop": True,
+    "link": True,
+    "platform_shop_id": True,
+    "platform_item_id": True,
+    "price": True,
+    "sold_30d": True,
+    "revenue_30d": True,
+    "rating": True,
+    "days_tracked": True,
+    "cat_id": True,
+    "cat_l1": True,
+    "image_url": True,
+    "price_min": True,
+    "price_max": True,
+    "price_cv": True,
+    "sold_7d": True,
+    "historical_sold": True,
+    "revenue_all": True,
+    "sales": True,
+    "sales_window": True,
+    "commission_rate": True,
+    "growth": True,
+}
+
 _STATIC_SPECS: dict[tuple[str, str], Spec] = {
+    (SHOPEE, MARKET_TOOL_CSV): {"rows": _MARKET_TOOL_ROW},
+    (SHOPEE, MARKET_SA_CONNECTOR): {"rows": _SA_CONNECTOR_ROW},
+    (SHOPEE, MARKET_KEYWORD_COLLECTION): {"rows": _KEYWORD_RECORD},
     **{(SHOPEE, endpoint): spec for endpoint, spec in SHOPEE_API_SPECS.items()},
     (TIKTOK, ORDERS_RAW): TIKTOK_ORDER_SPEC,
     (TIKTOK, RETURNS_RAW): TIKTOK_RETURN_SPEC,

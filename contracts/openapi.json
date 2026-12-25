@@ -6760,6 +6760,59 @@
         "title": "ManualBody",
         "type": "object"
       },
+      "MarketCsvUpload": {
+        "additionalProperties": false,
+        "description": "The market-tool export as text (decoded by the page) and the upload form's fields.",
+        "properties": {
+          "collected_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collected On"
+          },
+          "csv": {
+            "maxLength": 2000000,
+            "minLength": 1,
+            "title": "Csv",
+            "type": "string"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          },
+          "keyword": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyword"
+          }
+        },
+        "required": [
+          "csv"
+        ],
+        "title": "MarketCsvUpload",
+        "type": "object"
+      },
       "MegaBody": {
         "additionalProperties": false,
         "properties": {
@@ -7264,6 +7317,42 @@
           "checks"
         ],
         "title": "PhotoChecksResponse",
+        "type": "object"
+      },
+      "PinWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "pin",
+              "remove"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "platform_item_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform Item Id"
+          },
+          "platform_shop_id": {
+            "pattern": "^[0-9]{1,32}$",
+            "title": "Platform Shop Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform_shop_id",
+          "action"
+        ],
+        "title": "PinWrite",
         "type": "object"
       },
       "PlanWhatIfBody": {
@@ -24877,6 +24966,7 @@
     },
     "/v1/ops/market/keyword-metrics": {
       "post": {
+        "description": "The one market upload (D600): the keyword collection or the market-tool CSV.",
         "operationId": "ops_upload_keyword_metrics_v1_ops_market_keyword_metrics_post",
         "parameters": [
           {
@@ -24900,7 +24990,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MetricsUpload"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MetricsUpload"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MarketCsvUpload"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },
@@ -25106,6 +25204,146 @@
           }
         ],
         "summary": "Ops Overview Refresh",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/v1/ops/shops/{shop_id}/competitor-pins": {
+      "get": {
+        "operationId": "ops_competitor_pins_v1_ops_shops__shop_id__competitor_pins_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shop_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Shop Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Cf-Access-Jwt-Assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ops Competitor Pins V1 Ops Shops  Shop Id  Competitor Pins Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ops Competitor Pins",
+        "tags": [
+          "ops"
+        ]
+      },
+      "put": {
+        "operationId": "ops_set_competitor_pin_v1_ops_shops__shop_id__competitor_pins_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shop_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Shop Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Cf-Access-Jwt-Assertion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cf-Access-Jwt-Assertion"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ops Set Competitor Pin V1 Ops Shops  Shop Id  Competitor Pins Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ops Set Competitor Pin",
         "tags": [
           "ops"
         ]
