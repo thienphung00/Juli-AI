@@ -124,6 +124,31 @@ async def test_window_gmv_ends_on_the_last_complete_day(session):
     assert await stored.window_gmv(session, shop.id, 30) == (end, Decimal(600_000))
 
 
+async def test_window_gmv_skips_a_day_without_an_order_count_even_with_gmv(session):
+    """A shop row with GMV but no order count is no day of the window (``sum_days``)."""
+    owner = await make_user(session)
+    shop = await make_shop(session, owner, platform="shopee", shop_name="Synthetic gold shop")
+    end = date(2026, 12, 15)
+    session.add_all(
+        [
+            ShopeeShopMetricsDaily(
+                shop_id=shop.id,
+                day=day,
+                order_type="confirmed",
+                gmv=Decimal(gmv),
+                orders=orders,
+                complete=True,
+            )
+            for day, gmv, orders in (
+                (end - timedelta(days=5), 777_000, None),
+                (end, 300_000, 2),
+            )
+        ]
+    )
+    await session.flush()
+    assert await stored.window_gmv(session, shop.id, 30) == (end, Decimal(300_000))
+
+
 async def test_window_gmv_without_a_complete_day_is_unknown(session):
     owner = await make_user(session)
     shop = await make_shop(session, owner, platform="shopee", shop_name="Synthetic gold shop")

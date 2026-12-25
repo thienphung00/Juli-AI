@@ -52,6 +52,7 @@ async def test_pin_product_gmv_and_orders_on_days_without_a_cancelled_line(sessi
 async def test_d672_a_paid_then_cancelled_line_is_no_product_sale(session):
     seeded = await seed_shopee_shop(session)
     days = await load_item_days(session, seeded.shop_id, D4, D4)
+    assert D4 in days.order_days  # a gold day: the lower value is the kept lines, not a gap
     # the fixture's day-5 N1 line is paid then cancelled (54 000 đ, 1 đơn): the order lines
     # counted it, the gold product row's kept lines do not; the unpaid G1 line never counted
     assert _sales(days, "1002", D4) in (None, (0, 0))
