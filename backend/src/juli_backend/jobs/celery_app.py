@@ -202,6 +202,14 @@ celery_app.conf.update(
             "task": "juli_backend.shop_chain_catchup",
             "schedule": crontab(hour=19, minute=0),
         },
+        # Q248 (GAP-window-post-skips-rebuild): every 10 minutes, restart the chain of a shop whose
+        # pending events wait behind an expired armed lock (workers stopped mid-chain for a
+        # maintenance window). Scans shop_chain:pending:* (SCAN), starts the catch-up through the
+        # shop lock; a live lock or an empty list is left alone. Default queue.
+        "shop-chain-restart-stranded": {
+            "task": "juli_backend.shop_chain_restart_stranded",
+            "schedule": crontab(minute="*/10"),
+        },
         # P90 assisted execution: compare the Connector's readings with each executed card
         # change (verified / mismatch / not_seen after 48 h). Four times a day so a saved change
         # is verified within hours; minute 17 at 01/07/13/19 UTC. Default queue.

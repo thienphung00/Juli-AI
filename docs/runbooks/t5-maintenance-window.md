@@ -9,6 +9,27 @@ record of how they ran). **Migration 164** (`164_sapi_cmd_platform_not_null`) is
 > on a database at 136 or later these queries fail with `relation does not exist`. The counts
 > and checks for the 136 window use the canonical names only.
 
+## After the workers restart: catch up the shop chains (every window below)
+
+Stopping the workers (step 1 of each window) can kill a shop chain mid-run. Its Redis lock
+`shop_chain:armed:<shop>:<platform>` (`SET NX`, 1 h TTL) then stays set until it expires. A
+Connector post that arrives meanwhile is only queued in `shop_chain:pending:<shop>:<platform>`,
+and used to wait for the nightly catch-up. The beat `shop_chain_restart_stranded` (every 10
+minutes) now restarts such a shop by itself once its lock has expired, so the rebuild follows
+within about 10 minutes of the expiry (up to 1 h after the stop). To rebuild at once instead, after
+the "Unpause the workers" step of a window and when the armed locks have expired, run this, as the
+owner, from your machine:
+
+```bash
+ssh juli-vps "set -a; . /etc/juli/api.env; set +a; /root/releases/current/.venv/bin/python -c \"from juli_backend.jobs.tasks import shop_chain as t; c=t._redis(); rows=[tuple(k.decode().split(':')[2:4]) for k in c.scan_iter('shop_chain:pending:*') if c.llen(k)]; print(*[(s, p, t.start_or_queue(s, p, [], catchup=True) if not c.exists(t.armed_key(s, p)) else 'locked, ttl %s' % c.ttl(t.armed_key(s, p))) for s, p in rows] or ['no pending lists'], sep='\\n')\""
+```
+
+It lists every shop with a non-empty pending list. A shop whose armed lock is gone is started as
+a catch-up and prints `started`. A shop still locked prints `locked, ttl N` (seconds left): run the
+command again after that time. `queued` means a chain took the lock first and will read the
+pending list itself, which is fine. `no pending lists` means nothing is waiting. The command
+writes nothing to the database; the chain it starts rebuilds the shop's days.
+
 ## Migration 134 (historical)
 
 Owner decision 2026-11-18. Migration `134_canonical_tables` renames the seven Shopee fact tables,
@@ -118,6 +139,9 @@ supervised emergency, never as part of a rollback.
    Expect `active` twice. Then run the LIVE check of the acceptance table: on the sample shop and
    one real shop, compare dashboard GMV, đơn, AOV, ads, profit and both margins with a read-only
    query on the new tables, and check they equal the values from before the window.
+
+   Then, once the armed locks have expired, run the shop-chain catch-up command ("After the
+   workers restart" above).
 
 ### The old API during the window (between step 5 and the deploy)
 
@@ -250,6 +274,9 @@ the views, but it is for tests and emergencies, not part of a rollback.
    read-only query on the canonical tables, same window. They must equal the values from before
    the window (136 changes no data).
 
+   Then, once the armed locks have expired, run the shop-chain catch-up command ("After the
+   workers restart" above).
+
 ### If step 5 fails
 
 The migration runs in one transaction, so the database stays at 140 with the views in place.
@@ -368,6 +395,9 @@ downgrade restores the 158 CHECK texts and drops NOT NULL, for tests and emergen
    Expect `active` twice and two healthy responses. Then run the LIVE check (sample shop and one
    real shop, the deploy's live check): the numbers must equal those from before the window (164
    changes no data). Then lift the `state.py msg` holds.
+
+   Then, once the armed locks have expired, run the shop-chain catch-up command ("After the
+   workers restart" above).
 
 ### If step 5 fails
 

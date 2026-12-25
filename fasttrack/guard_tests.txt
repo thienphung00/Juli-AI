@@ -1,6 +1,7 @@
 tests/unit/test_alembic_autogenerate_guard.py
 tests/unit/test_backend_no_web_reads.py
 tests/unit/test_brief_rules_w50.py
+tests/unit/test_card_reactivation.py
 tests/unit/test_components_map.py
 tests/unit/test_dryrun_job.py
 tests/unit/test_fasttrack_pr_guard_list.py
@@ -12,3 +13,4 @@ tests/unit/test_shopee_ops_data_schema.py
 tests/unit/test_test_quality.py
 tests/unit/test_threat_model_inventory.py
 tests/unit/test_workflow_run_reaper.py
+tests/web_owned/test_phase_2_5_deployment_docs.py

@@ -455,6 +455,11 @@ EXEMPT: dict[str, str] = {
     "juli_backend.shop_history_backfill": (
         "per-shop task, given its shop id by bootstrap / shop_poll_fanout (covered above)"
     ),
+    "juli_backend.shop_chain_restart_stranded": (
+        "Redis only (SCAN of shop_chain pending lists, armed-lock check); no database read. It "
+        "enqueues the shop's chain through start_or_queue, whose steps run as the catch-up "
+        "chain covered by shop_chain_catchup above (test_shop_chain_stranded_restart.py)"
+    ),
 }
 
 

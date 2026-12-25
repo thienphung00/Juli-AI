@@ -70,6 +70,12 @@ VERSION_0_3_51 = (0, 3, 51)
 #: ETL-B9 (D651): the first Connector whose GMV Max per-product ``ads_campaign_period`` post says
 #: ``complete: false`` itself; an older one posted it complete (``read_days.gms_only_posts``).
 VERSION_0_3_52 = (0, 3, 52)
+#: GAP-g2-nov-unconfirmed-cancels-w2 (D617, D640 c, D654): the first Connector that reads the
+#: one-shot re-read days (``read_days`` dataset ``order_lines_oneshot``, ``oneshot_days``) and whose
+#: ``order_lines`` post clears them; the release with SCA-C1. 0.3.51 and 0.3.52 (ETL-B9, shipped
+#: first) do not carry it, so they never see the dataset (renumbered from 0.3.52 on the w4-reads
+#: merge). No forced minimum.
+VERSION_0_3_53 = (0, 3, 53)
 #: R0: dataset -> the first Connector version that may post it (the gateway reads this).
 DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
     "sku_performance": VERSION_0_3_43,

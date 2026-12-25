@@ -19,6 +19,7 @@ const GRID = "minmax(0, 2fr) 120px 120px 110px 130px 80px 80px 100px 110px 260px
 const CONN: Record<string, [string, string]> = {
   ok: ["Đang kết nối", C.green],
   expired: ["Token hết hạn", C.red],
+  deauthorised: ["Shop đã hủy ủy quyền", C.red],
   none: ["Chưa kết nối", C.muted2],
 };
 const FILTERS: [StageId | "all", string][] = [
@@ -232,7 +233,7 @@ export function OpsOverview({ me, api = opsApi }: { readonly me: OpsMe; readonly
                         <PermissionLine permissions={s.permissions ?? null} />
                       </span>
                       <span role="cell" style={{ fontSize: 13 }}>
-                        {none ? "chưa kết nối shop" : fmtWhen(s.last_poll_at)}
+                        {none ? "chưa kết nối shop" : s.connection === "deauthorised" ? "cần kết nối lại" : fmtWhen(s.last_poll_at)}
                       </span>
                       <span role="cell" style={{ fontSize: 13 }}>
                         {none ? "— / — / —" : `${s.cards_open} / ${s.cards_approved_30d} / ${s.cards_rejected_30d}`}

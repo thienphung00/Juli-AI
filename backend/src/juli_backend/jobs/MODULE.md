@@ -9,7 +9,7 @@ Background workers: Celery task execution, scheduled polling sync.
 Ingest (`services/ingest`) commits a post and emits `shop.ingested`
 (`services/ingest/events.py`, dispatched after the outermost commit); it rebuilds nothing
 inline. `tasks/shop_chain.py` coalesces the events per (shop, platform) in Redis (one shop lock, `SET NX EX` 1 h, renewed by
-every step of a live chain; later events queue and re-arm the chain when it ends) and runs
+every step of a live chain; later events queue and re-arm the chain when it ends); the 10-minute beat `shop_chain_restart_stranded` (Q248) restarts a shop whose pending list waits behind an expired lock, as a catch-up through the same lock and runs
 `shop_chain.STEPS` as one Celery chain: facts -> gold -> windows -> data_check -> signals ->
 cards -> measurement -> record. A failed step stops that shop's chain only (logged
 `shop_chain_step_failed`, type only); a KPI refusal in `windows` is an answer, not a failure.

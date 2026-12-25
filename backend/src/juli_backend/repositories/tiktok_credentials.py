@@ -29,6 +29,7 @@ from juli_backend.database.exceptions import NotFound
 from juli_backend.database.token_crypto import decrypt_token, encrypt_token
 from juli_backend.integrations.tiktok import TikTokCapability
 from juli_backend.models.models import TikTokCredential, TikTokSyncState
+from juli_backend.models.tiktok import DEAUTHORISED_ERROR as DEAUTHORISED_ERROR  # re-export
 from juli_backend.repositories._base import SessionRepo, utc_now_naive
 
 NEEDS_REAUTH = "needs_reauth"
@@ -272,6 +273,19 @@ class TikTokCredentialRepo(SessionRepo):
         credential.last_refresh_error = error
         await self._session.flush()
         return _hydrate_decrypted_tokens(credential)
+
+    async def mark_shop_needs_reauth(self, shop_id: uuid.UUID, error: str) -> int:
+        """``mark_needs_reauth`` for every credential of the shop; returns how many.
+
+        The deauthorization webhook names a shop, not a credential. Tokens stay (ADR-081);
+        a shop with no credential row marks nothing.
+        """
+        credentials = await self._all(
+            select(TikTokCredential).where(TikTokCredential.shop_id == shop_id)
+        )
+        for credential in credentials:
+            await self.mark_needs_reauth(credential.id, error)
+        return len(credentials)
 
     async def set_shop_cipher(self, credential_id: uuid.UUID, shop_cipher: str) -> None:
         """Record the vendor-verified ``shop_cipher`` (P58-B). Only that column changes."""
