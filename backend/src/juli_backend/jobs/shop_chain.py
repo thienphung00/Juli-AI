@@ -308,19 +308,22 @@ def _gold_key(ev: ShopIngested) -> tuple[Any, ...]:
 
 
 async def apply_gold(
-    session: AsyncSession, shop_id: uuid.UUID, events: Sequence[ShopIngested]
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    events: Sequence[ShopIngested],
+    rebuilt: set[date] | None = None,
 ) -> int:
     """Rebuild the gold days of the posts that changed a stored value, each distinct post once
     (no commit). ``after_ingest`` bumps the shop's read cache after the commit. Returns the
-    rebuild calls made."""
-    from juli_backend.services.shopee_analytics.materialize import after_ingest
+    rebuild calls made; ``rebuilt`` (ETL-B18) collects the days rebuilt, for the windows step."""
+    from juli_backend.services.shopee_analytics import materialize
 
     seen: set[tuple[Any, ...]] = set()
     for ev in events:
         if not ev.changed or ev.dataset == SHOP_INPUTS or _gold_key(ev) in seen:
             continue
         seen.add(_gold_key(ev))
-        await after_ingest(
+        days = await materialize.after_ingest(
             session,
             shop_id,
             platform=ev.platform,
@@ -329,6 +332,8 @@ async def apply_gold(
             end=ev.end,
             order_refs=ev.order_refs,
         )
+        if rebuilt is not None:
+            rebuilt.update(days or ())
     return len(seen)
 
 
@@ -336,11 +341,16 @@ async def _gold(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> 
     from juli_backend.services.kpi_cache import data_version
 
     shop_id = _shop(ctx)
+    # ETL-B18: the windows step's changed days: the days the posts rebuilt and, in a catch-up,
+    # every gold day built from here on (wall clock: ``built_at`` is stamped with it)
+    ctx["gold_started_at"] = datetime.now(UTC).isoformat()
     if ctx.get("events"):
+        rebuilt: set[date] = set()
         async with factory() as session:
             async with with_shop_scope(session, shop_id):
-                await apply_gold(session, shop_id, _events(ctx))
+                await apply_gold(session, shop_id, _events(ctx), rebuilt)
                 await session.commit()
+        ctx["gold_days"] = sorted(d.isoformat() for d in rebuilt)
     if ctx["mode"] == MODE_CATCHUP:
         if ctx["platform"] == SHOPEE:
             await _shopee_catchup_gold(factory, shop_id, now=now)
@@ -377,7 +387,36 @@ async def _shopee_catchup_gold(
 # -- 3. windows and baselines ----------------------------------------------------------------
 
 
+async def _metric_windows(factory: SessionFactory, ctx: dict[str, Any]) -> None:
+    """ETL-B18 (shadow): the L3 windows and baselines of the days gold rebuilt, both platforms.
+    Logged and never raised: a failure must not stop the chain's later steps (G-NOBLOCK)."""
+    from juli_backend.jobs import metric_windows
+
+    shop_id = _shop(ctx)
+    try:
+        async with factory() as session:
+            async with with_shop_scope(session, shop_id):
+                days = {date.fromisoformat(d) for d in ctx.get("gold_days", ())}
+                if ctx["mode"] == MODE_CATCHUP and ctx.get("gold_started_at"):
+                    since = datetime.fromisoformat(ctx["gold_started_at"])
+                    days.update(await metric_windows.rebuilt_since(session, shop_id, since))
+                if not days:
+                    return
+                report = await metric_windows.refresh_windows(
+                    session, shop_id, ctx["platform"], days
+                )
+                await session.commit()
+        ctx["windows"] = report.as_json()
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "shop_chain_metric_windows_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
+
+
 async def _windows(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    await _metric_windows(factory, ctx)
     if ctx["platform"] != SHOPEE:
         return
     from juli_backend.services import shopee_kpi_daily

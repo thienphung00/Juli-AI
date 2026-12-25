@@ -671,7 +671,7 @@ def test_migration_167_is_additive_reversible_and_matches_the_model():
     text = MIGRATION_167.read_text("utf-8")
     assert len("167_reads2_listing_history") <= 32
     assert 'revision: str = "167_reads2_listing_history"' in text
-    assert 'down_revision: str | None = "165_sca_b1_ingest"' in text
+    assert 'down_revision: str | None = "162_b18_metric_windows"' in text
     assert "DROP COLUMN IF EXISTS sku_stock" in text
     assert "DROP COLUMN IF EXISTS attribute_values" in text
     columns = ProductSnapshot.__table__.columns

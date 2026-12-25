@@ -116,11 +116,9 @@ def _texts(out: Any) -> list[str]:
 
 async def test_gap1_product_registry_columns_null_named_not_zero(world: tuple[Path, Any]) -> None:
     path, sid = world
-    nonnull = _sql(
-        path,
-        "select count(net_revenue) + count(net_revenue_known) + count(cogs) + count(fees)"
-        " + count(ads_gmv) from product_metrics_daily",
-    )
+    # ETL-B8 (D663) fills the product cost parts (net_revenue_known, cogs, fees); product
+    # net_revenue and ads_gmv stay NULL, and that is the gap Chat still has to name
+    nonnull = _sql(path, "select count(net_revenue) + count(ads_gmv) from product_metrics_daily")
     assert nonnull == [(0,)]  # the gap is in the world
     _named_gap(await _chat(path, sid, "product_id", "cost_marketing_pct"))
     _refused(await _tool(path, sid, "net_revenue", "1001"), "Doanh thu thực")

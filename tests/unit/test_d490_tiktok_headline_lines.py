@@ -116,9 +116,10 @@ async def test_the_shop_sources_still_add_up_to_the_headline(session):
 
 
 def test_the_rows_version_is_bumped_so_stored_tiktok_days_rebuild():
-    assert materialize.ROWS_VERSION == 21  # G3 (D490: 20)
+    assert materialize.ROWS_VERSION == 22  # ETL-B8 (G3: 21, D490: 20)
     assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 20}, "none")
-    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 21}, "none")
+    assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 21}, "none")  # ETL-B8, D663
+    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 22}, "none")
 
 
 async def test_a_day_stored_at_the_old_version_is_rebuilt_to_the_new_headline(session):

@@ -193,7 +193,7 @@ def test_migration_165_chains_on_166_is_literal_sql_and_pins_the_model_constants
         assert f"CREATE TABLE public.{table}" in source
         assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY" in source
         assert f"DROP TABLE IF EXISTS public.{table}" in source
-    # the deferred write-mode backfill stays the tail (the current head; 167 now sits above 165)
+    # the deferred write-mode backfill stays the tail (whatever the current head is)
     assert deferred_tail_down_revision() in DEFERRED.read_text("utf-8")
 
 
