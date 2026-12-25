@@ -107,3 +107,36 @@ def test_a_bad_wait_setting_falls_back_to_the_default(monkeypatch):
     assert state._lock_max_wait() == state.LOCK_MAX_WAIT_S
     monkeypatch.delenv("JULI_STATE_LOCK_WAIT_S")
     assert state._lock_max_wait() == state.LOCK_MAX_WAIT_S == 120.0
+
+
+def test_deploy_watch_reports_a_busy_lock_and_asks_for_a_rerun(monkeypatch, capsys) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "deploy_watch_lock", REPO / "fasttrack" / "bin" / "deploy_watch.py"
+    )
+    assert spec and spec.loader
+    watch = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(watch)
+
+    def busy(_a):
+        raise SystemExit("state.py: the state lock is held by pid 1; gave up after 120 s.")
+
+    monkeypatch.setattr(watch, "_watch", busy)
+    assert watch.main(["fasttrack-deploy-x"]) == 3
+    assert "re-run deploy_watch.py fasttrack-deploy-x" in capsys.readouterr().out
+
+    def other(_a):
+        raise SystemExit(7)
+
+    monkeypatch.setattr(watch, "_watch", other)
+    with pytest.raises(SystemExit) as exc:
+        watch.main(["fasttrack-deploy-x"])
+    assert exc.value.code == 7
+
+
+def test_tag_deploy_never_leaves_a_pushed_tag_without_a_record_silently() -> None:
+    text = (REPO / "fasttrack" / "bin" / "tag-deploy.sh").read_text(encoding="utf-8")
+    after_push = text[text.index('git push origin "${TAG}"') :]
+    assert "for attempt in 1 2 3" in after_push
+    assert "NOT recorded in state" in after_push and "exit 4" in after_push

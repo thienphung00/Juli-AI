@@ -99,5 +99,16 @@ if [ "${PUSH}" != 1 ]; then echo "(dry run — the owner adds --push)"; exit 0; 
 
 git tag "${TAG}" "${SHA}" || fail "git tag failed"
 git push origin "${TAG}" || { git tag -d "${TAG}" >/dev/null; fail "push failed; local tag removed"; }
-"${PY}" fasttrack/state.py tag-record "${TAG}" "${SHA}" --session "${SESSION}"
+# The tag is pushed: the deploy runs whatever happens here. A busy state lock (state.py stops
+# after JULI_STATE_LOCK_WAIT_S) must not leave the tag without its record: try three times, then
+# hand over the exact command.
+RECORDED=0
+for attempt in 1 2 3; do
+  if "${PY}" fasttrack/state.py tag-record "${TAG}" "${SHA}" --session "${SESSION}"; then RECORDED=1; break; fi
+  echo "tag-record failed (attempt ${attempt}/3)" >&2
+done
+if [ "${RECORDED}" != 1 ]; then
+  echo "pushed ${TAG}, but it is NOT recorded in state. Record it: ${PY} fasttrack/state.py tag-record ${TAG} ${SHA} --session ${SESSION}" >&2
+  exit 4
+fi
 echo "pushed ${TAG}. Watch it: ${PY} fasttrack/bin/deploy_watch.py ${TAG}"
