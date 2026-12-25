@@ -6026,6 +6026,34 @@
    "connector"
   ],
   [
+   "apps/connector/test/fixtures/readers/sc_advisor/README.md",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/competing_products_1.json",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/competing_products_5.json",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/competing_products_empty.json",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/competing_requests.json",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/refused.handbuilt.json",
+   "connector"
+  ],
+  [
+   "apps/connector/test/fixtures/readers/sc_advisor/top_keywords_3x30.json",
+   "connector"
+  ],
+  [
    "apps/connector/test/fixtures/readers/traffic_details.json",
    "connector"
   ],
@@ -25073,7 +25101,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 320,
+   "files": 327,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
