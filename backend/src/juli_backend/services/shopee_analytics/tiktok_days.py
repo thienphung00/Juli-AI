@@ -48,6 +48,7 @@ from juli_backend.services.shop_diagnosis.channels import Channel, Counts, read_
 from juli_backend.services.shopee_analytics import ads_gate
 from juli_backend.services.shopee_profit import registry_ratios, settled_fee_rates
 from juli_backend.services.shopee_profit.flows import FLOW_LABELS, FlowMetrics, FlowTable
+from juli_backend.services.shopee_profit.ladder import components_of
 
 #: = ``integrations.tiktok.mapping.A34_BLOCKS_KEY`` (restated, as ``optimize_product_cards``
 #: restates ``A34_TOTAL``; a test pins the two together).
@@ -343,6 +344,11 @@ def _scope_sources(
     return [_shop_tab(r, tab) if r["source"] == SHOP_TAB_SOURCE else r for r in rows]
 
 
+#: ETL-B11 / D662 (1): a product the analytics list adds without an order line has no known
+#: order: every ladder component 0 (``net_revenue_known = 0`` is the marker), as on the shop row
+ZERO_COMPONENTS: dict[str, Decimal] = components_of(())
+
+
 def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date) -> Any:
     """Put the day's analytics on its order-line ``DayRows`` (pure; see the module docstring)."""
     from juli_backend.services.shopee_analytics.materialize import DayRows
@@ -382,6 +388,7 @@ def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date
             "profit": None,
             "line_gmv": ZERO,
             "line_orders": 0,
+            **ZERO_COMPONENTS,
         }
         pd = analytics.products.get(item_id)
         products.append(

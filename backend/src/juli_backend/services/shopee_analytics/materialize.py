@@ -27,7 +27,8 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable, Iterable, Mapping
+from collections import defaultdict
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -466,6 +467,9 @@ def day_rows(
     )
     product_profit: dict[str, Decimal | None] = {}
     spent = ZERO
+    # ETL-B8: the product rows' ladder components, from the same components_of as the shop row
+    ad_only = {i for i in view.ads.product_spend if i not in m.splits and i != RESIDUAL_ITEM}
+    per_item, residual_components = product_components(view.pairs, set(m.splits) | ad_only)
     for item_id, s in sorted(m.splits.items()):
         flow = view.flows.products.get(item_id) if view.flows else None
         views, clicks = _funnel(flow.rows) if flow else (None, None)
@@ -495,6 +499,7 @@ def day_rows(
                 "profit": _money(profit),
                 "line_gmv": _money(s.line_gmv),
                 "line_orders": s.line_orders,
+                **_money_components(per_item[item_id]),
                 "source": _row_source(s.basis),
                 "scaled_to_totals": s.basis
                 in ("scaled_order_lines", SPLIT_PRODUCT_PERIOD, SPLIT_SPREAD_PERIOD),
@@ -521,6 +526,7 @@ def day_rows(
                 "profit": _money(-ad_cost),
                 "line_gmv": ZERO,
                 "line_orders": 0,
+                **_money_components(per_item[item_id]),
                 "source": "order_lines",
                 "scaled_to_totals": False,
             }
@@ -542,6 +548,7 @@ def day_rows(
             "profit": None,
             "line_gmv": ZERO,
             "line_orders": 0,
+            **_money_components(residual_components),
             "source": "shop_totals",
             "scaled_to_totals": False,
         }
@@ -562,6 +569,27 @@ def day_rows(
                 ads=_product_ads(view, item_id),
             )
     return DayRows(shop, products, funnel)
+
+
+def product_components(
+    pairs: Sequence[tuple[Any, Any]], item_ids: Collection[str]
+) -> tuple[dict[str, dict[str, Decimal]], dict[str, Decimal]]:
+    """ETL-B8 / B11: the ladder components of each product row and of the residual row, all from
+    the one :func:`components_of` the shop row uses. A product's pairs are the lines whose
+    ``product_id`` is its split key; ``basis=pairs`` so an order is known or unknown by all its
+    lines. The residual takes the pairs of no product row. A product or day with no known order
+    stores 0 everywhere (``net_revenue_known = 0`` is the marker), as the shop row does."""
+    by_item: dict[str, list[tuple[Any, Any]]] = defaultdict(list)
+    leftover: list[tuple[Any, Any]] = []
+    wanted = set(item_ids)
+    for pair in pairs:
+        (by_item[pair[0].product_id] if pair[0].product_id in wanted else leftover).append(pair)
+    per_item = {i: components_of(by_item.get(i, ()), basis=pairs) for i in wanted}
+    return per_item, components_of(leftover, basis=pairs)
+
+
+def _money_components(values: Mapping[str, Decimal]) -> dict[str, Decimal | None]:
+    return {k: _money(v) for k, v in values.items()}
 
 
 def _row_source(basis: str) -> str:
@@ -772,6 +800,7 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
                     "variation_id": None, "gmv": ZERO, "orders": 0, "units": 0, "views": None,
                     "clicks": None, "ads_spend": None, "profit": None, "line_gmv": ZERO,
                     "line_orders": 0, "source": "order_lines", "scaled_to_totals": False,
+                    **tiktok_days.ZERO_COMPONENTS,
                 }
             )  # fmt: skip
         await _upsert(
