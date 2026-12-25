@@ -934,10 +934,13 @@ class ServiceData:
 
     # ------------------------------------------------------------------ entities (Track J)
 
-    #: The shop headline basis (registry / `shopee_analytics.engine`): a confirmed line has a
-    #: payment time and a quantity, and counts in đơn / GMV / AOV unless its status is a refund
-    #: status (`counts_in_sales`); the day is the line's order day. Entity rows use exactly this,
-    #: so they are a subset of the shop totals.
+    #: the one entity `entity_totals` answers since D674 (voucher / no_voucher / all removed:
+    #: no live caller, and gold has no split by voucher use)
+    ENTITY_KINDS = ("affiliate",)
+
+    #: The product line basis (registry / `shopee_analytics.engine`): a confirmed line has a
+    #: payment time and a quantity, and counts unless its status is a refund status
+    #: (`counts_in_sales`) or it was cancelled (owner #99); the day is the line's order day.
     @staticmethod
     def _sales_basis(product: bool = False) -> str:
         from juli_backend.facts.order_status import REFUND_STATUSES, OrderStatus
@@ -952,53 +955,58 @@ class ServiceData:
     async def entity_totals(
         self, kind: str, a: date, b: date, item: str | None = None
     ) -> dict[str, Any]:
-        """Orders, GMV (deal price x qty) and the entity's own cost over [a, b], from the
-        canonical `order_lines`: voucher = lines with a seller voucher share (cost = that share,
-        registry `offer_voucher`); affiliate = lines flagged affiliate (cost = the commission of
-        `affiliate_lines`), and for the whole shop đơn / GMV of the Tiếp thị liên kết flow the
-        screens show (`affiliate_flow`; None when it is missing). Optionally one product."""
-        if self._tiktok:  # no voucher / affiliate lines: one explicit unknown
+        """Affiliate đơn, GMV and commission over [a, b] (D674: the only kind). The shop: đơn /
+        GMV of the Tiếp thị liên kết flow the screens show (`affiliate_flow`; None when it is
+        missing) and the commission from gold (`cost_affiliate`, the dashboard's figure, D670).
+        One product: its affiliate lines (`product_affiliate_from_lines`, D677)."""
+        if kind not in self.ENTITY_KINDS:
+            raise ValueError(f"entity kind {kind!r} is not read (D674)")
+        if self._tiktok:  # no affiliate source: one explicit unknown
             return dict(UNKNOWN_ENTITY)
-        cond = {
-            "voucher": "shop_voucher_share > 0",
-            "no_voucher": "shop_voucher_share = 0",
-            "affiliate": "affiliate",
-            "all": "1 = 1",  # the shop's own lines on the same basis: the partition's whole
-        }[kind]
+        if item is not None:
+            return await self.product_affiliate_from_lines(a, b, item)
+        scope = await self._scope()
+        async with self._f() as s:
+            try:
+                got = await gold_reads.read_window(
+                    s, ("cost_affiliate",), gold_reads.ReadWindow(a, b), scope
+                )
+            finally:
+                await s.rollback()
+        flow = await self.affiliate_flow(a, b)
+        return {
+            "orders": None if flow is None else flow["orders"],
+            "gmv": None if flow is None else flow["gmv"],
+            "cost": got["cost_affiliate"].value,
+        }
+
+    async def product_affiliate_from_lines(self, a: date, b: date, item: str) -> dict[str, Any]:
+        """ONE product's affiliate đơn, GMV (deal price x qty) and commission over [a, b], from
+        its affiliate order lines and `affiliate_lines` (D677, R4 allowlist row): product gold has
+        no affiliate figures yet; the commission moves to gold when w4-engine-2 ETL-B8 fills it.
+        Product line basis (`_sales_basis(product=True)`); a missing commission is None."""
         row = (
             await self._q(
                 f"""select count(distinct order_ref) as orders,
-                           coalesce(sum(deal_price * qty), 0) as gmv,
-                           coalesce(sum(shop_voucher_share), 0) as voucher_cost
+                           coalesce(sum(deal_price * qty), 0) as gmv
                       from order_lines
                      where shop_id = :s and platform = 'shopee' and day between :a and :b
-                       and {self._sales_basis(item is not None)} and {cond}
-                       and (cast(:i as text) is null or item_id = cast(:i as text))""",  # nosec B608 — fragments are fixed literals (closed dict, registry enum)
+                       and {self._sales_basis(True)} and affiliate
+                       and item_id = :i""",  # nosec B608 — the basis is a fixed literal
                 a=a,
                 b=b,
                 i=item,
             )
         )[0]
-        cost = row["voucher_cost"]
-        if kind == "affiliate":
-            comm = await self._q(
-                """select sum(commission) as c from affiliate_lines
-                    where shop_id = :s and platform = 'shopee' and day between :a and :b
-                      and coalesce(valid, true)
-                      and (cast(:i as text) is null or item_id = cast(:i as text))""",
-                a=a,
-                b=b,
-                i=item,
-            )
-            cost = comm[0]["c"]
-            if item is None:  # the shop's affiliate đơn / GMV: the screens' Tiếp thị liên kết flow
-                flow = await self.affiliate_flow(a, b)
-                return {
-                    "orders": None if flow is None else flow["orders"],
-                    "gmv": None if flow is None else flow["gmv"],
-                    "cost": cost,
-                }
-        return {"orders": row["orders"], "gmv": row["gmv"], "cost": cost}
+        comm = await self._q(
+            """select sum(commission) as c from affiliate_lines
+                where shop_id = :s and platform = 'shopee' and day between :a and :b
+                  and coalesce(valid, true) and item_id = :i""",
+            a=a,
+            b=b,
+            i=item,
+        )
+        return {"orders": row["orders"], "gmv": row["gmv"], "cost": comm[0]["c"]}
 
     async def affiliate_flow(self, a: date, b: date) -> dict[str, Any] | None:
         """Đơn / GMV of the Tiếp thị liên kết flow over [a, b] from the screens' own view: the
