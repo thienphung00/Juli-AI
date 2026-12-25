@@ -17,6 +17,7 @@ export const SHOPEE_API_RETRY_LABEL = "Thử lại";
 export const SHOPEE_API_FAILED_COPY = "Chưa kết nối được. Vui lòng thử lại.";
 export const SHOPEE_API_STATUS_FAILED_COPY = "Chưa tải được trạng thái kết nối.";
 export const SHOPEE_API_EXPIRES_SOON_BADGE = "Sắp hết hạn";
+export const SHOPEE_API_EXPIRED_BADGE = "Đã hết hạn";
 export const SHOPEE_API_CONNECTED_TEXT = "Đã kết nối";
 export const SHOPEE_API_ENDS_PREFIX = "Đến";
 /** Seller Centre › Kênh Marketing › Tiếp thị liên kết (the AMS terms are accepted there). */
@@ -132,10 +133,16 @@ function ShopeeApiRow({
         <span className="shopee-api-connect__state" data-testid={`shopee-api-state-${row.app}`}>
           {SHOPEE_API_CONNECTED_TEXT}
           {end ? ` · ${SHOPEE_API_ENDS_PREFIX} ${end}` : ""}
-          {row.expires_soon && (
-            <span className="shopee-api-connect__badge" data-testid={`shopee-api-soon-${row.app}`} role="status">
-              {SHOPEE_API_EXPIRES_SOON_BADGE}
+          {row.expired ? (
+            <span className="shopee-api-connect__badge" data-testid={`shopee-api-expired-${row.app}`} role="status">
+              {SHOPEE_API_EXPIRED_BADGE}
             </span>
+          ) : (
+            row.expires_soon && (
+              <span className="shopee-api-connect__badge" data-testid={`shopee-api-soon-${row.app}`} role="status">
+                {SHOPEE_API_EXPIRES_SOON_BADGE}
+              </span>
+            )
           )}
         </span>
       ) : (

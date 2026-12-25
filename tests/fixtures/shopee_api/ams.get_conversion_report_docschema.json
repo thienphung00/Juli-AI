@@ -1,0 +1,56 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.ams.get_conversion_report (the sandbox has no AMS data, Q250)",
+  "values": "synthetic; PII-MARKER marks every person field the allowlist must drop"
+ },
+ "error": "",
+ "message": "PII-MARKER",
+ "request_id": "fixture",
+ "response": {
+  "list": [
+   {
+    "order_sn": "FIXTUREORDER1",
+    "order_status": "Completed",
+    "verified_status": "Valid",
+    "place_order_time": "2026/12/10 9:05:07",
+    "order_completed_time": "2026/12/14 18:00:00",
+    "conversion_completed_time": "2026/12/15 8:30:00",
+    "affiliate_id": 1000000001,
+    "affiliate_name": "PII-MARKER",
+    "affiliate_username": "PII-MARKER",
+    "linked_mcn": "mcn.fixture",
+    "order_brand_commission": "15000",
+    "channel": "Shopeevideo",
+    "order_type": "Direct Order",
+    "buyer_status": "PII-MARKER",
+    "campaign_partner": "partner.fixture",
+    "items": [
+     {
+      "item_id": 2000000001,
+      "item_name": "PII-MARKER",
+      "model_id": 3000000001,
+      "l1_category_id": 1,
+      "l2_category_id": 2,
+      "l3_category_id": 3,
+      "promotion_id": "1_0_0",
+      "price": 150000,
+      "qty": 1,
+      "seller_campaign_type": "Seller Open Campaign",
+      "attr_campaign_id": 4000000001,
+      "purchase_value": 150000,
+      "refund_amount": "0",
+      "item_brand_commission": "15000",
+      "item_brand_commission_rate_to_affiliate": "10%",
+      "item_brand_commission_to_affiliate": "15000",
+      "item_brand_commission_rate_to_mcn": "0%",
+      "item_brand_commission_to_mcn": "0",
+      "seller_service_fee_rate": "0%",
+      "seller_service_fee": "0"
+     }
+    ]
+   }
+  ],
+  "total_count": 1,
+  "has_more": false
+ }
+}

@@ -301,7 +301,27 @@ async def test_status_flags_a_grant_ending_within_7_days(
     await repo.set_grant_expires_at(grant.id, utc_now_naive() + timedelta(days=3))
     await session.commit()
     apps = {a["app"]: a for a in (await seller.get("/v1/auth/shopee/status")).json()["apps"]}
-    assert apps["erp"]["expires_soon"] is True
+    assert apps["erp"]["expires_soon"] is True and apps["erp"]["expired"] is False
+
+
+@pytest.mark.asyncio
+async def test_status_past_end_is_expired_not_soon_and_null_end_is_neither(
+    session, tenant, seller, anonymous, shopee
+):
+    _, shop = tenant
+    await _connect(seller, anonymous, "erp")
+    repo = ShopeeCredentialRepo(session)
+    grant = await repo.active(shop.id, "erp", "sandbox")
+    await repo.set_grant_expires_at(grant.id, utc_now_naive() - timedelta(days=1))
+    await session.commit()
+    apps = {a["app"]: a for a in (await seller.get("/v1/auth/shopee/status")).json()["apps"]}
+    assert apps["erp"]["expires_soon"] is False and apps["erp"]["expired"] is True
+
+    await repo.set_grant_expires_at(grant.id, None)
+    await session.commit()
+    apps = {a["app"]: a for a in (await seller.get("/v1/auth/shopee/status")).json()["apps"]}
+    assert apps["erp"]["expires_soon"] is False and apps["erp"]["expired"] is False
+    assert apps["ads"]["expires_soon"] is False and apps["ads"]["expired"] is False
 
 
 @pytest.mark.asyncio
