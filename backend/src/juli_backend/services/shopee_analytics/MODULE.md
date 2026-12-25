@@ -19,6 +19,7 @@ Read-only: nothing here writes.
 | `compute` | one window's `PeriodView` (profit, flows, ads allocation, levers) shared by every builder |
 | `overview`, `matrix`, `product`, `critical`, `rankings` | pure builders -> JSON-ready dicts |
 | `cost_rules` | pure: Chi phí marketing and its three parts, unknown vs true 0 (the Tổng quan screen and its workbook) |
+| `revenue_lines` | pure: the Tổng quan workbook's "Lợi nhuận" sheet figures (D673, w4-r4): the Doanh thu block (cancelled / in transit / refunds / delivered / unknown status / offers / payout) from the lines and Shopee's totals, and the ladder's lines from the window's gold days; the export copies them and holds no line maths |
 | `queries` | one async function per screen (the routes call these) |
 
 Routes: `api/routes/demo_shopee_analytics.py` (seller scope, `/v1/demo/shopee/*`) and

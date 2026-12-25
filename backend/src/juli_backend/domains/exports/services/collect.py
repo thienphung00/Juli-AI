@@ -133,7 +133,8 @@ def day_channels(
 ) -> dict[str, float | None]:
     """A day's channel GMV made to add up to the day's own GMV by the period's rule
     (``partition`` / ``report_calc.partition_channels``): TTLK kept, Quảng cáo gives way,
-    Organic the rest, never negative (b1202 B3)."""
+    Organic the rest, never negative (b1202 B3). What the clamp moves is the Theo ngày
+    "Chênh lệch phân bổ kênh" row (D675), so the days plus it are the period split."""
     got = calc.partition_channels(
         total, gmv_by.get("ads"), gmv_by.get("affiliate"), gmv_by.get("organic"), no_ads=no_ads
     )
@@ -531,14 +532,14 @@ async def collect_tong_quan(
         rows.extend(
             with_cancelled_row(
                 rest,
-                _cancelled_pair(view.metrics),
-                _cancelled_pair(pview.metrics) if pview is not None else (0.0, 0.0),
-                now_complete=getattr(view.metrics, "cancelled_complete", True),
-                now_unknown=getattr(view.metrics, "cancelled_unknown", False),
-                prev_unknown=getattr(pview.metrics, "cancelled_unknown", False)
+                _cancelled_pair(view.window_totals),
+                _cancelled_pair(pview.window_totals) if pview is not None else (0.0, 0.0),
+                now_complete=getattr(view.window_totals, "cancelled_complete", True),
+                now_unknown=getattr(view.window_totals, "cancelled_unknown", False),
+                prev_unknown=getattr(pview.window_totals, "cancelled_unknown", False)
                 if pview is not None
                 else False,
-                prev_complete=getattr(pview.metrics, "cancelled_complete", True)
+                prev_complete=getattr(pview.window_totals, "cancelled_complete", True)
                 if pview is not None
                 else True,
             )
@@ -595,7 +596,7 @@ async def collect_tong_quan(
                 total_orders=None if sd is None else _f(sd.orders),
             )  # fmt: skip
         )
-    skus = await _sku_rows(session, shop_id, view, cur, list(ids), names, now)
+    skus = await _sku_rows(session, shop_id, view, list(ids), names, now)
     goal_gmv, goal_profit = await _goal(session, shop_id, cur, view, now, product_id)
     loaded = {(cur.start, cur.end): (view, frows)}
     if pview is not None and prev_rows is not None:
@@ -644,12 +645,12 @@ def _stock_of(
 
 
 async def _sku_rows(
-    session: AsyncSession, shop_id: uuid.UUID, view: PeriodView, window: Window,
+    session: AsyncSession, shop_id: uuid.UUID, view: PeriodView,
     product_ids: list[str], names: dict[str, str], now: datetime,
 ) -> list[tq.SkuRow]:  # fmt: skip
     """The "Theo SKU" rows (``exports/sku``): actuals of the period; tồn kho, bán / ngày and còn
     ~ ngày as the stock alert has them."""
-    now_figs = await skumod.sku_figures(session, shop_id, view, window)
+    now_figs = skumod.sku_figures(view)
     ctx = await loaders.load_context(session, shop_id)
     catalog_variations = {
         pid: [(v.variation_id, v.name, v.seller_sku) for v in info.variations]
