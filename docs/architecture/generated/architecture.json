@@ -2891,14 +2891,6 @@
     "importer_module": "connector"
    },
    {
-    "imported": "backend/src/juli_backend/features/market/facade.py",
-    "imported_level": "L4",
-    "imported_module": "market",
-    "importer": "backend/src/juli_backend/services/ingest/market.py",
-    "importer_level": "L0",
-    "importer_module": "connector"
-   },
-   {
     "imported": "backend/src/juli_backend/features/market/models/market.py",
     "imported_level": "L4",
     "imported_module": "market",
@@ -3039,22 +3031,6 @@
     "imported_level": "L4",
     "imported_module": "shopee",
     "importer": "backend/src/juli_backend/services/ingest/readers.py",
-    "importer_level": "L0",
-    "importer_module": "connector"
-   },
-   {
-    "imported": "backend/src/juli_backend/features/market/facade.py",
-    "imported_level": "L4",
-    "imported_module": "market",
-    "importer": "backend/src/juli_backend/services/ingest/shopeeanalytics_keyword.py",
-    "importer_level": "L0",
-    "importer_module": "connector"
-   },
-   {
-    "imported": "backend/src/juli_backend/features/market/facade.py",
-    "imported_level": "L4",
-    "imported_module": "market",
-    "importer": "backend/src/juli_backend/services/ingest/shopeeanalytics_market.py",
     "importer_level": "L0",
     "importer_module": "connector"
    },
@@ -15838,6 +15814,10 @@
    "market"
   ],
   [
+   "backend/src/juli_backend/features/market/services/raw_intake.pyi",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/ingest/__init__.py",
    "connector"
   ],
@@ -15895,6 +15875,10 @@
   ],
   [
    "backend/src/juli_backend/ingest/adapters/shopee_api/windows.py",
+   "connector"
+  ],
+  [
+   "backend/src/juli_backend/ingest/market_raw_model.py",
    "connector"
   ],
   [
@@ -17855,6 +17839,10 @@
   ],
   [
    "backend/src/juli_backend/services/ingest/market.py",
+   "connector"
+  ],
+  [
+   "backend/src/juli_backend/services/ingest/market_raw.py",
    "connector"
   ],
   [
@@ -25197,7 +25185,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 331,
+   "files": 333,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -25307,7 +25295,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 61,
+   "files": 62,
    "layer": "feature",
    "level": "L4",
    "module": "market",
@@ -30730,7 +30718,6 @@
      "market_keyword_demand",
      "market_keyword_metrics",
      "market_product_groups",
-     "market_upload_raw",
      "ops.analytics_backfill_partitions",
      "ops_audit_log",
      "ops_shop_daily_summary",
@@ -30804,6 +30791,7 @@
      "lever_calibrations",
      "market_keyword_snapshots",
      "market_listing_snapshots",
+     "market_upload_raw",
      "ops_reviewer_accounts",
      "order_lines",
      "order_settlements",
@@ -31224,6 +31212,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -31272,6 +31261,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -31411,6 +31401,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -35462,6 +35453,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -35525,6 +35517,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -38417,6 +38410,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -38482,6 +38476,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -38554,6 +38549,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -38617,6 +38613,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -38682,6 +38679,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -38747,6 +38745,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -38809,6 +38808,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -38854,6 +38854,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -38904,6 +38905,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -38970,6 +38972,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -39036,6 +39039,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -39100,6 +39104,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -39164,6 +39169,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -39228,6 +39234,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -39294,6 +39301,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -39360,6 +39368,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -39426,6 +39435,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -39493,6 +39503,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -40372,6 +40383,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -40449,6 +40461,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -40526,6 +40539,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -40819,6 +40833,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -40896,6 +40911,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -40973,6 +40989,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -41559,6 +41576,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -44964,6 +44982,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -45026,6 +45045,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -45088,6 +45108,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -48209,6 +48230,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -48261,6 +48283,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -49632,6 +49655,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -49720,6 +49744,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -49793,6 +49818,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -49864,6 +49890,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -49955,6 +49982,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -50027,6 +50055,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "ops_shop_daily_summary",
     "ops_shop_invites",
@@ -50120,6 +50149,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -52417,6 +52447,7 @@
     "ingest_tokens",
     "market_keyword_snapshots",
     "market_listing_snapshots",
+    "market_upload_raw",
     "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
@@ -56791,31 +56822,31 @@
   "market_upload_raw": {
    "read_sites": [
     {
-     "file": "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
-     "function": "MarketUploadRawRepo.find_by_hash",
-     "module": "market"
-    },
-    {
      "file": "backend/src/juli_backend/services/ingest/market.py",
      "function": "_sa_reads",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/market_raw.py",
+     "function": "MarketUploadRawRepo.find_by_hash",
      "module": "connector"
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
-    "backend/src/juli_backend/services/ingest/market.py"
+    "backend/src/juli_backend/services/ingest/market.py",
+    "backend/src/juli_backend/services/ingest/market_raw.py"
    ],
    "write_sites": [
     {
-     "file": "backend/src/juli_backend/features/market/services/raw_intake.py",
+     "file": "backend/src/juli_backend/services/ingest/market_raw.py",
      "function": "store_raw",
-     "module": "market",
+     "module": "connector",
      "op": "add",
      "via_callers": []
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/features/market/services/raw_intake.py"
+    "backend/src/juli_backend/services/ingest/market_raw.py"
    ]
   },
   "ops.analytics_backfill_partitions": {
@@ -64586,17 +64617,19 @@
    "touched_by": []
   },
   {
-   "file": "backend/src/juli_backend/features/market/models/market.py",
+   "file": "backend/src/juli_backend/ingest/market_raw_model.py",
    "model": "MarketUploadRaw",
-   "module": "market",
-   "platform": "shared",
+   "module": "connector",
+   "platform": "shopee",
    "platform_files": {
-    "tagged": 0,
+    "tagged": 1,
     "total": 1
    },
    "schema": "public",
    "table": "market_upload_raw",
-   "touched_by": []
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/ops.py",
