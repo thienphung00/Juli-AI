@@ -31,7 +31,8 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${REPO_ROOT}" || exit 2
 DEPLOY_BRANCH="fasttrack/optimize-product"
-PY="${PYTHON:-}"; for c in "${REPO_ROOT}/.venv/bin/python" /Users/macos/Juli-AI-v2/juli/.venv/bin/python python3; do
+MAIN_ROOT="$(cd "$(git -C "${REPO_ROOT}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/.." 2>/dev/null && pwd)"
+PY="${PYTHON:-}"; for c in "${REPO_ROOT}/.venv/bin/python" "${MAIN_ROOT}/.venv/bin/python" python3; do
   [ -n "${PY}" ] && break; command -v "$c" >/dev/null 2>&1 && PY="$c"; done
 
 SHA=""; SESSION=""; PUSH=0; AUTO=0; BATCH=""

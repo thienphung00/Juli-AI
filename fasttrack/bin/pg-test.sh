@@ -16,7 +16,9 @@
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${REPO_ROOT}" || exit 2
-PY="${PYTHON:-/Users/macos/Juli-AI-v2/juli/.venv/bin/python}"
+# The main checkout's .venv, found through git (a worktree has none of its own).
+MAIN_ROOT="$(cd "$(git -C "${REPO_ROOT}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/.." 2>/dev/null && pwd)"
+PY="${PYTHON:-${MAIN_ROOT}/.venv/bin/python}"
 URL="${JULI_PG_TEST_URL:-postgresql://localhost/juli_test}"
 
 HOST="$("${PY}" -c 'import sys,urllib.parse as u; p=u.urlparse(sys.argv[1]); print(p.hostname or "")' "${URL}")"

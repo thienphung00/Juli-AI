@@ -229,19 +229,79 @@ def empty_state() -> dict[str, Any]:
     }
 
 
-def _lock(lock: Any, wait_s: float | None) -> None:
-    """Block on the state lock, or give up after `wait_s` (TimeoutError)."""
-    if wait_s is None:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        return
-    deadline = time.monotonic() + wait_s
+#: A writer holds the state lock for milliseconds. A holder that is frozen (the Mac slept with a
+#: session mid-write) or slow used to block every other session without a word
+#: (GAP-deploy-watch-holds-state-lock: 3.5 h on 2026-12-25). A caller that gives no wait now
+#: says who holds the lock after LOCK_NOTICE_S and stops after LOCK_MAX_WAIT_S.
+LOCK_NOTICE_S = 10.0
+LOCK_MAX_WAIT_S = 120.0
+LOCK_HOLDER_FILE = "STATE.lock.holder"
+
+
+def _lock_max_wait() -> float:
+    raw = os.environ.get("JULI_STATE_LOCK_WAIT_S", "")
+    try:
+        return float(raw) if raw else LOCK_MAX_WAIT_S
+    except ValueError:
+        return LOCK_MAX_WAIT_S
+
+
+def _write_holder(d: Path) -> None:
+    """Best effort: who holds the lock and since when, for a waiter's message."""
+    try:
+        (d / LOCK_HOLDER_FILE).write_text(
+            json.dumps({"pid": os.getpid(), "at": time.time(), "cmd": " ".join(sys.argv[:4])})
+        )
+    except OSError:
+        pass
+
+
+def _clear_holder(d: Path) -> None:
+    try:
+        (d / LOCK_HOLDER_FILE).unlink()
+    except OSError:
+        pass
+
+
+def lock_holder(d: Path) -> str:
+    """`pid 123 (state.py item set), held 42 s`, or what is known when the note is missing."""
+    try:
+        note = json.loads((d / LOCK_HOLDER_FILE).read_text())
+        age = max(0, int(time.time() - float(note["at"])))
+        return f"pid {int(note['pid'])} ({note.get('cmd') or '?'}), held {age} s"
+    except (OSError, ValueError, KeyError, TypeError):
+        return "an unknown process (no holder note; it may run an older state.py)"
+
+
+def _lock(lock: Any, wait_s: float | None, d: Path | None = None) -> None:
+    """Take the state lock. With `wait_s`: give up after it (TimeoutError), silently, as the
+    SessionStart hook needs. Without: name the holder after LOCK_NOTICE_S and stop after
+    JULI_STATE_LOCK_WAIT_S (default LOCK_MAX_WAIT_S) with a message, never hang for good."""
+    quiet = wait_s is not None
+    limit = wait_s if wait_s is not None else _lock_max_wait()
+    start = time.monotonic()
+    noticed = False
     while True:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return
         except BlockingIOError:
-            if time.monotonic() >= deadline:
-                raise TimeoutError("state lock busy") from None
+            waited = time.monotonic() - start
+            if waited >= limit:
+                if quiet or d is None:
+                    raise TimeoutError("state lock busy") from None
+                raise SystemExit(
+                    f"state.py: the state lock is held by {lock_holder(d)}; gave up after "
+                    f"{int(waited)} s. Nothing was written. If that process is frozen (the Mac "
+                    "slept), wake it or end it, then run this again. "
+                    "JULI_STATE_LOCK_WAIT_S changes the wait."
+                ) from None
+            if not quiet and d is not None and not noticed and waited >= LOCK_NOTICE_S:
+                noticed = True
+                print(
+                    f"state.py: waiting for the state lock, held by {lock_holder(d)}",
+                    file=sys.stderr,
+                )
             time.sleep(0.01)
 
 
@@ -259,18 +319,22 @@ def locked_state(write: bool = True, wait_s: float | None = None):
     d = state_dir()
     d.mkdir(parents=True, exist_ok=True)
     with open(d / "STATE.lock", "w") as lock:
-        _lock(lock, wait_s)
-        path = d / "STATE.json"
-        st = json.loads(path.read_text()) if path.exists() else empty_state()
-        for k, v in empty_state().items():
-            st.setdefault(k, v)
-        yield st
-        if write:
-            st["updated_at"] = now()
-            fd, tmp = tempfile.mkstemp(dir=d, prefix=".STATE.", suffix=".json")
-            with os.fdopen(fd, "w") as f:
-                f.write(dump_state(st))
-            os.replace(tmp, path)
+        _lock(lock, wait_s, d)
+        _write_holder(d)
+        try:
+            path = d / "STATE.json"
+            st = json.loads(path.read_text()) if path.exists() else empty_state()
+            for k, v in empty_state().items():
+                st.setdefault(k, v)
+            yield st
+            if write:
+                st["updated_at"] = now()
+                fd, tmp = tempfile.mkstemp(dir=d, prefix=".STATE.", suffix=".json")
+                with os.fdopen(fd, "w") as f:
+                    f.write(dump_state(st))
+                os.replace(tmp, path)
+        finally:
+            _clear_holder(d)
 
 
 def dump_state(st: dict[str, Any]) -> str:
@@ -1155,7 +1219,7 @@ def find_duplicate(st: dict[str, Any], text: str, batch: str | None) -> dict[str
 # (track t3); without it every W50b check degrades to a warning (old checkouts keep working).
 # --------------------------------------------------------------------------------------
 
-GRILL_GLOB = "/Users/macos/Juli-AI-v2/pipeline-grill-*.md"
+GRILL_GLOB = str(Path.home() / "Juli-AI-v2" / "pipeline-grill-*.md")
 DOCS_STRONG = 0.8  # share of the question's words a passage covers: "answered by"
 DOCS_WEAK = 0.5  # attached to the recorded ask
 DOCS_ATTACH = 3
