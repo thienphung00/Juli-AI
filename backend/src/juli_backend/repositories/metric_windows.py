@@ -17,7 +17,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Select, delete, func, insert, select, union
+from sqlalchemy import delete, func, insert, select, union
 
 from juli_backend.models.metric_windows import MetricBaseline, MetricWindow
 from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, ShopeeShopMetricsDaily
@@ -28,8 +28,6 @@ GOLD_ORDER_TYPE = "confirmed"
 #: rows per INSERT and end days per ``IN (...)``: well under the driver's bind-parameter cap
 CHUNK = 500
 
-_GOLD = (ShopeeShopMetricsDaily, ShopeeProductMetricsDaily)
-
 
 def _chunks(values: Sequence[Any]) -> Iterable[Sequence[Any]]:
     for i in range(0, len(values), CHUNK):
@@ -39,58 +37,54 @@ def _chunks(values: Sequence[Any]) -> Iterable[Sequence[Any]]:
 class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
     _model = MetricWindow
 
-    @staticmethod
-    def _of_shop(model: type[Any], shop_id: uuid.UUID) -> Any:
-        """The shop filter of every statement here, reads and deletes alike (a DELETE names its
-        model literally, so the grants scan can resolve its table)."""
-        return model.shop_id == shop_id
-
-    @classmethod
-    def _scoped_to(cls, model: type[Any], shop_id: uuid.UUID, *criteria: Any) -> Select[Any]:
-        """:meth:`ShopScopedRepo._scoped` for the other tables this repository reads or writes
-        (the baselines and the gold day rows): the shop filter is still structural."""
-        return select(model).where(cls._of_shop(model, shop_id), *criteria)
+    # Statements that are not ``select(self._model)`` (the gold day reads, the baselines, the
+    # bulk DELETEs) carry a literal ``Model.shop_id == shop_id`` filter; each method is listed in
+    # ``tests/unit/test_code_standard_exemplars.py`` (SANCTIONED_HAND_WRITTEN_FILTERS).
 
     # -- gold day rows ------------------------------------------------------------------------
 
     async def gold_bounds(self, shop_id: uuid.UUID) -> tuple[date, date] | None:
         """The shop's first and newest gold day (shop or product row), ``None`` without any."""
-        lo, hi = None, None
-        for model in _GOLD:
-            stmt = select(func.min(model.day), func.max(model.day)).where(
-                model.shop_id == shop_id, model.order_type == GOLD_ORDER_TYPE
-            )
-            first, last = (await self._session.execute(stmt)).one()
-            if first is not None:
-                lo = first if lo is None else min(lo, first)
-                hi = last if hi is None else max(hi, last)
-        return None if lo is None or hi is None else (lo, hi)
+        shop_stmt = select(
+            func.min(ShopeeShopMetricsDaily.day), func.max(ShopeeShopMetricsDaily.day)
+        ).where(
+            ShopeeShopMetricsDaily.shop_id == shop_id,
+            ShopeeShopMetricsDaily.order_type == GOLD_ORDER_TYPE,
+        )
+        prod_stmt = select(
+            func.min(ShopeeProductMetricsDaily.day), func.max(ShopeeProductMetricsDaily.day)
+        ).where(
+            ShopeeProductMetricsDaily.shop_id == shop_id,
+            ShopeeProductMetricsDaily.order_type == GOLD_ORDER_TYPE,
+        )
+        bounds = [(await self._session.execute(stmt)).one() for stmt in (shop_stmt, prod_stmt)]
+        firsts = [first for first, _ in bounds if first is not None]
+        lasts = [last for _, last in bounds if last is not None]
+        return (min(firsts), max(lasts)) if firsts and lasts else None
 
     async def first_order_days(self, shop_id: uuid.UUID) -> dict[str | None, date]:
         """The first gold day with order data of the shop row (key ``None``) and of each item:
         a window starting before it is partial (``bottleneck_engine.adapters.is_partial``)."""
-        shop = ShopeeShopMetricsDaily
-        prod = ShopeeProductMetricsDaily
         out: dict[str | None, date] = {}
         first_shop = (
             await self._session.execute(
-                select(func.min(shop.day)).where(
-                    shop.shop_id == shop_id,
-                    shop.order_type == GOLD_ORDER_TYPE,
-                    shop.orders.is_not(None),
+                select(func.min(ShopeeShopMetricsDaily.day)).where(
+                    ShopeeShopMetricsDaily.shop_id == shop_id,
+                    ShopeeShopMetricsDaily.order_type == GOLD_ORDER_TYPE,
+                    ShopeeShopMetricsDaily.orders.is_not(None),
                 )
             )
         ).scalar_one()
         if first_shop is not None:
             out[None] = first_shop
         stmt = (
-            select(prod.item_id, func.min(prod.day))
+            select(ShopeeProductMetricsDaily.item_id, func.min(ShopeeProductMetricsDaily.day))
             .where(
-                prod.shop_id == shop_id,
-                prod.order_type == GOLD_ORDER_TYPE,
-                prod.orders.is_not(None),
+                ShopeeProductMetricsDaily.shop_id == shop_id,
+                ShopeeProductMetricsDaily.order_type == GOLD_ORDER_TYPE,
+                ShopeeProductMetricsDaily.orders.is_not(None),
             )
-            .group_by(prod.item_id)
+            .group_by(ShopeeProductMetricsDaily.item_id)
         )
         for item_id, first in (await self._session.execute(stmt)).all():
             out[item_id] = first
@@ -100,29 +94,35 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
         self, shop_id: uuid.UUID, start: date, end: date
     ) -> tuple[list[ShopeeShopMetricsDaily], list[ShopeeProductMetricsDaily]]:
         """The shop's gold day rows (shop, then product) from ``start`` to ``end``."""
-        out: list[list[Any]] = []
-        for model in _GOLD:
-            stmt = self._scoped_to(
-                model,
-                shop_id,
-                model.order_type == GOLD_ORDER_TYPE,
-                model.day >= start,
-                model.day <= end,
-            )
-            out.append(list((await self._session.execute(stmt)).scalars().all()))
-        return out[0], out[1]
+        shop_stmt = select(ShopeeShopMetricsDaily).where(
+            ShopeeShopMetricsDaily.shop_id == shop_id,
+            ShopeeShopMetricsDaily.order_type == GOLD_ORDER_TYPE,
+            ShopeeShopMetricsDaily.day >= start,
+            ShopeeShopMetricsDaily.day <= end,
+        )
+        prod_stmt = select(ShopeeProductMetricsDaily).where(
+            ShopeeProductMetricsDaily.shop_id == shop_id,
+            ShopeeProductMetricsDaily.order_type == GOLD_ORDER_TYPE,
+            ShopeeProductMetricsDaily.day >= start,
+            ShopeeProductMetricsDaily.day <= end,
+        )
+        shop_rows = list((await self._session.execute(shop_stmt)).scalars().all())
+        prod_rows = list((await self._session.execute(prod_stmt)).scalars().all())
+        return shop_rows, prod_rows
 
     async def rebuilt_days_since(self, shop_id: uuid.UUID, since: datetime) -> list[date]:
         """The gold days (re)built at or after ``since`` (the catch-up's changed days)."""
         stmt = union(
-            *(
-                select(model.day).where(
-                    model.shop_id == shop_id,
-                    model.order_type == GOLD_ORDER_TYPE,
-                    model.built_at >= since,
-                )
-                for model in _GOLD
-            )
+            select(ShopeeShopMetricsDaily.day).where(
+                ShopeeShopMetricsDaily.shop_id == shop_id,
+                ShopeeShopMetricsDaily.order_type == GOLD_ORDER_TYPE,
+                ShopeeShopMetricsDaily.built_at >= since,
+            ),
+            select(ShopeeProductMetricsDaily.day).where(
+                ShopeeProductMetricsDaily.shop_id == shop_id,
+                ShopeeProductMetricsDaily.order_type == GOLD_ORDER_TYPE,
+                ShopeeProductMetricsDaily.built_at >= since,
+            ),
         )
         return sorted((await self._session.execute(stmt)).scalars().all())
 
@@ -168,7 +168,7 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
         for chunk in _chunks(sorted(set(end_days))):
             await self._session.execute(
                 delete(MetricWindow).where(
-                    self._of_shop(MetricWindow, shop_id),
+                    MetricWindow.shop_id == shop_id,
                     MetricWindow.window_days == window_days,
                     MetricWindow.end_day.in_(chunk),
                 )
@@ -180,9 +180,8 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
     async def baselines(
         self, shop_id: uuid.UUID, window_days: int, end_day: date
     ) -> list[MetricBaseline]:
-        stmt = self._scoped_to(
-            MetricBaseline,
-            shop_id,
+        stmt = select(MetricBaseline).where(
+            MetricBaseline.shop_id == shop_id,
             MetricBaseline.window_days == window_days,
             MetricBaseline.end_day == end_day,
         )
@@ -198,7 +197,7 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
         for chunk in _chunks(sorted(set(end_days))):
             await self._session.execute(
                 delete(MetricBaseline).where(
-                    self._of_shop(MetricBaseline, shop_id),
+                    MetricBaseline.shop_id == shop_id,
                     MetricBaseline.window_days == window_days,
                     MetricBaseline.end_day.in_(chunk),
                 )
@@ -207,12 +206,8 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
 
     async def clear_shop(self, shop_id: uuid.UUID) -> None:
         """Every window and baseline of the shop (the full rebuild starts here)."""
-        await self._session.execute(
-            delete(MetricBaseline).where(self._of_shop(MetricBaseline, shop_id))
-        )
-        await self._session.execute(
-            delete(MetricWindow).where(self._of_shop(MetricWindow, shop_id))
-        )
+        await self._session.execute(delete(MetricBaseline).where(MetricBaseline.shop_id == shop_id))
+        await self._session.execute(delete(MetricWindow).where(MetricWindow.shop_id == shop_id))
 
     # -- helpers --------------------------------------------------------------------------------
 

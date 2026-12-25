@@ -1327,7 +1327,6 @@
    "ads_keyword_settings",
    "analytics_kpi_envelopes",
    "llm_call_log",
-   "metric_baselines",
    "metric_windows",
    "pooled_contributor_sets",
    "shop_health_daily",
@@ -56733,8 +56732,16 @@
    ]
   },
   "metric_baselines": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.baselines",
+     "module": "metrics"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/repositories/metric_windows.py",
@@ -58363,6 +58370,21 @@
   "product_metrics_daily": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.first_order_days",
+     "module": "metrics"
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.gold_rows",
+     "module": "metrics"
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.rebuilt_days_since",
+     "module": "metrics"
+    },
+    {
      "file": "backend/src/juli_backend/services/analytics_agent/data_service.py",
      "function": "ServiceData._item_daily",
      "module": "chat"
@@ -58404,6 +58426,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py",
     "backend/src/juli_backend/services/analytics_agent/data_service.py",
     "backend/src/juli_backend/services/shopee_analytics/funnel.py",
     "backend/src/juli_backend/services/shopee_analytics/funnel_check.py",
@@ -59868,6 +59891,16 @@
   "shop_metrics_daily": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.gold_rows",
+     "module": "metrics"
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.rebuilt_days_since",
+     "module": "metrics"
+    },
+    {
      "file": "backend/src/juli_backend/services/analytics_agent/data_service.py",
      "function": "ServiceData._ads_known_all",
      "module": "chat"
@@ -59939,6 +59972,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py",
     "backend/src/juli_backend/services/analytics_agent/data_service.py",
     "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/sale_calendar_check.py",
