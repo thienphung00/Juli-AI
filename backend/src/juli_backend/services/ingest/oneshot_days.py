@@ -4,9 +4,9 @@ The owner registers days older than the 30-day read window that a Connector must
 more (``scripts/register_oneshot_days.py``). They live in one Redis set per shop and platform
 (``read_days:oneshot:<shop_id>:<platform>``, ISO days, 45-day TTL): no table, no migration, and
 nothing in ``ops_system_settings``. ``read_days`` hands them out as the dataset
-``order_lines_oneshot`` to a Connector at least 0.3.50. Each day is stored with the time it was
+``order_lines_oneshot`` to a Connector at least 0.3.52. Each day is stored with the time it was
 registered (hash day -> UTC ISO time). A day is cleared lazily by ``read_days``, commit-safely:
-when a COMMITTED Shopee ``order_lines`` payload from a Connector >= 0.3.50 covers it and was
+when a COMMITTED Shopee ``order_lines`` payload from a Connector >= 0.3.52 covers it and was
 received after the day was registered (one query, only when the hash is not empty). An empty hash
 deletes the key. Without Redis or on a Redis error every read answers "none" and nothing is
 cleared: the answer never fails on this.
@@ -34,7 +34,7 @@ TTL_SECONDS = 45 * 24 * 3600
 #: Older than this many days back is refused: the platform no longer lists such orders.
 MAX_AGE_DAYS = 90
 #: A Connector below this version never sees the dataset and never clears a day.
-VERSION = min_version.VERSION_0_3_50
+VERSION = min_version.VERSION_0_3_52
 
 
 def key(shop_id: uuid.UUID | str, platform: str) -> str:
@@ -146,7 +146,7 @@ def drop(
 async def _covered(
     session: AsyncSession, shop_id: uuid.UUID, platform: str, regs: dict[date, datetime]
 ) -> set[date]:
-    """The registered days a committed ``order_lines`` payload from a Connector >= 0.3.50 covers
+    """The registered days a committed ``order_lines`` payload from a Connector >= 0.3.52 covers
     and that was received after the day was registered. One query."""
     from juli_backend.services.ingest.read_days import order_lines_posts_since
 
@@ -168,7 +168,7 @@ async def days_for(
     platform: str,
     connector_version: str | None,
 ) -> list[date]:
-    """The days to hand to the asking Connector, oldest first. Below 0.3.50: ``[]`` with no Redis
+    """The days to hand to the asking Connector, oldest first. Below 0.3.52: ``[]`` with no Redis
     and no SQL call. Otherwise one HGETALL, and (only when it is not empty) one query whose
     covered days are dropped and left out."""
     if not min_version.at_least(connector_version, VERSION):
