@@ -29,7 +29,7 @@ async def test_a_follow_up_reads_the_kept_result_and_runs_nothing() -> None:
     sink, res = await go(req, llm=llm, jev=jev, data=data)
     assert res.stop_reasons == [followup.STOP]
     # no step-4 recompute: the only read is the ask's freshness day, made before the parse
-    assert data.calls == ["shop_daily:None"]
+    assert data.calls == ["last_complete_day"]  # R1: the anchor query (facts.anchor)
     assert not sink.of("frame") and not sink.of("data_answer")
     text = "".join(e["text"] for e in sink.of("text_delta"))
     assert text.startswith("CPA của QC/01 trong 23/11–28/11 là")

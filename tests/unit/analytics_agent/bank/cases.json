@@ -2514,7 +2514,7 @@
    }
   },
   {
-   "id": "aff-commission-7d-unknown",
+   "id": "aff-commission-7d-gold",
    "area": "affiliate",
    "question": "Hoa hồng tiếp thị liên kết 7 ngày qua tốn bao nhiêu?",
    "intents": [
@@ -2529,17 +2529,18 @@
    },
    "expect": {
     "stop": [
-     "data_missing"
-    ],
-    "no_events": [
      "data_answer"
     ],
-    "require": [
-     "Juli chưa có số liệu này"
-    ],
-    "no_numbers": true
+    "answers": [
+     {
+      "title_vi": "Hoa hồng Tiếp thị liên kết",
+      "screen": "channel_split.cost_affiliate",
+      "from": "2026-10-01",
+      "to": "2026-10-07"
+     }
+    ]
    },
-   "note": "no commission rows and Kênh shows no affiliate cost either: missing, never 0"
+   "note": "w4-r4 t2 (D677): the shop's affiliate commission reads gold, as Kênh's cost_affiliate does; the sample world's gold carries it while its affiliate lines are empty (was: missing)"
   },
   {
    "id": "aff-orders-route",
@@ -4572,12 +4573,14 @@
       "to": "2026-10-04"
      },
      {
-      "title_vi": "Hoa hồng Tiếp thị liên kết"
+      "title_vi": "Hoa hồng Tiếp thị liên kết",
+      "screen": "channel_split.cost_affiliate",
+      "from": "2026-09-28",
+      "to": "2026-10-04"
      }
     ]
    },
-   "status": "xfail",
-   "reason": "Session A #8 (modelled parse): the 2nd intent ('commission cost') carries no source_phrase and no raw_text (multi-intent), so no affiliate entity; 'commission' names no metric, fits 0.5 < 0.7 -> needs_choice 'chain'"
+   "note": "w4-r4 t2 (D677): the shop commission reads gold and equals Kênh's cost_affiliate for the week; the xfail (no commission figure for the 2nd intent) no longer holds"
   },
   {
    "id": "vague-how-is-shop",

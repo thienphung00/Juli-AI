@@ -484,7 +484,7 @@ class Ctx:
     async def shop_rows(self) -> list[dict[str, Any]]:
         if self._rows is None:
             self._rows = await self.data.shop_daily(self.as_of)
-            self.latest = max((r["day"] for r in self._rows if r["complete"]), default=None)
+            self.latest = await self.data.last_complete_day(self.as_of)
         return self._rows
 
     async def open_cards(self) -> list[dict[str, Any]]:
