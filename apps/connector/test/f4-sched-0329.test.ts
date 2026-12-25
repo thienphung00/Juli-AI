@@ -707,7 +707,7 @@ describe("F4.4 / F4.5 wiring (t1a's readers)", () => {
     const base = { shopId: SHOP, nowMs: T0, stopped: new Set<never>(), adsDone: [] as string[], readers: ["ads_products"] as const };
     const holes = { ads_campaign_period: Array.from({ length: 14 }, (_, i) => `2026-10-${String(20 + i).padStart(2, "0")}`) };
     const jobs = planJobs({ ...base, holes, holeRoom: 1000 });
-    // 0.3.49 (D651): the fresh job reads yesterday (2026-11-18) itself; the holes go to the backfill job
+    // 0.3.52 (D651): the fresh job reads yesterday (2026-11-18) itself; the holes go to the backfill job
     const yday = { id: "ads_products", days: ["2026-11-18"] };
     expect(jobs[0]).toEqual(yday);
     expect(jobs[1]?.days).toEqual(holes.ads_campaign_period.slice(0, 10));
@@ -715,7 +715,7 @@ describe("F4.4 / F4.5 wiring (t1a's readers)", () => {
     expect(planJobs({ ...base, holes, holeRoom: 0 })).toEqual([yday]);
   });
 
-  it("item_traffic reads every active product, the ones with views in the last product table first (0.3.49, D650)", async () => {
+  it("item_traffic reads every active product, the ones with views in the last product table first (0.3.52, D650)", async () => {
     const ctx = setup(["product_period", "item_traffic"]);
     ctx.storage.data.readers = { adsDone: [], trafficDone: [], itemIds: ["1", "3001", "2", "3003"], adsHistory: { shopId: SHOP, createdAt: "x", days: [], done: [], status: "done" } };
     const table = { endpoint: "product_performance", url: "u", status: 200, capturedAt: T0, source: "replay", body: { code: 0, data: { items: [{ id: "3001", pv: 5 }, { id: "3002", pv: 0, uv: 0 }, { id: "3003", pv: 40 }] } } };

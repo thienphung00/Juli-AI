@@ -1,6 +1,6 @@
 """ETL-B10 (D650): a product the day list omits answers explicit zeros on its traffic page.
 
-Connector 0.3.49 reads ``traffic/details`` for every active product each day; for a product with no
+Connector 0.3.52 reads ``traffic/details`` for every active product each day; for a product with no
 product-card impression that day Shopee answers zeros (capture_cache shopee-item-traffic-zero-1225).
 Its ``item_traffic_sources`` row must store a real 0 for views and clicks, and a count the row
 does not carry must stay unknown (``None``), never 0. Made-up ids.

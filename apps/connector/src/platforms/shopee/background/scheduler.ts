@@ -456,7 +456,7 @@ export function planJobs(args: {
         if (holeDays.length > 0) backfillJobs.push({ id, days: holeDays });
       }
     } else if (id === "ads_products") {
-      // 0.3.49 (D651, ETL-B9): the fresh job reads yesterday, one 1-day request per group campaign (the page's
+      // 0.3.52 (D651, ETL-B9): the fresh job reads yesterday, one 1-day request per group campaign (the page's
       // own window is multi-day: never a per-day fact); hole days go to a backfill job, yesterday never twice
       const fresh = readTodayFor(id) ? [] : [yday];
       const split = splitHoleDays(id, [], holesIn, room, 0);
@@ -531,7 +531,7 @@ function outcomeNote(detail: unknown): string {
 }
 
 /**
- * 0.3.49 (D650, ETL-B10): the items of a traffic read: every active product of the last product list (status
+ * 0.3.52 (D650, ETL-B10): the items of a traffic read: every active product of the last product list (status
  * normal, not unlisted: `activeItemIds`), the ones with views in the last product table first; a viewed product
  * that is not active is skipped. With no product list known yet, the viewed products. At most TRAFFIC_MAX_ITEMS.
  * (Until 0.3.48 only the viewed products were read, so an active product with no views in 30 days had no row.)

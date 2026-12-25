@@ -756,7 +756,7 @@ function referenceId(): string {
 }
 
 /**
- * The next-page token of a product table answer, when it names one. 0.3.49 (D651): the GMV Max table names it
+ * The next-page token of a product table answer, when it names one. 0.3.52 (D651): the GMV Max table names it
  * `data.next_page_token` ("" on the last page; capture_cache shopee-ads-gms-products-1225).
  */
 function nextToken(body: unknown): string | undefined {
@@ -1167,7 +1167,7 @@ async function readItemLists(env: ReaderEnv, days: string[], collected: ReaderRe
       const total = totalOf(response.body);
       const seen = (seenRows.get(group) ?? 0) + rows;
       seenRows.set(group, seen);
-      // 0.3.49 (D469 D16, ETL-B10): item_performance ends at an empty page or the rows its own total names (a short
+      // 0.3.52 (D469 D16, ETL-B10): item_performance ends at an empty page or the rows its own total names (a short
       // page in the middle does not end it); each source list still ends at a short page or its total
       const ended = planned.dataset === "item_performance" ? rows === 0 : rows < size;
       if (ended || (total !== undefined && seen >= total)) finished.add(group);

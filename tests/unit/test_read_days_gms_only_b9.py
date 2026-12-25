@@ -1,10 +1,10 @@
-"""ETL-B9 (D651 catch-up): a pre-0.3.49 GMV-Max-only per-product ads post reads no day.
+"""ETL-B9 (D651 catch-up): a pre-0.3.52 GMV-Max-only per-product ads post reads no day.
 
-Before 0.3.49 the ``ads`` reader posted the automatic shop-level (GMV Max) campaign's per-product
+Before 0.3.52 the ``ads`` reader posted the automatic shop-level (GMV Max) campaign's per-product
 table as a COMPLETE 1-day ``ads_campaign_period`` post, which marked the day read and hid the group
 campaigns' hole. The field used: each post's own ``rows[].campaign_id``, matched (by
 ``campaign_segment``) to the shop's ``ads_campaign_daily`` rows whose ``extra.ad_type`` is GMV Max;
-plus ``source_version`` < 0.3.49. A 0.3.49 GMV Max post is ``complete: false`` itself; a post with a
+plus ``source_version`` < 0.3.52. A 0.3.52 GMV Max post is ``complete: false`` itself; a post with a
 group campaign row reads its day as before. Made-up ids.
 """
 
@@ -25,11 +25,12 @@ from tests.unit.test_ingest_gateway import _shopee_tenant
 pytestmark = pytest.mark.asyncio
 
 GMS, MPD = "9001", "9002"
-D_OLD, D_GMS_NEW, D_MIXED, D_EMPTY = (
+D_OLD, D_GMS_NEW, D_MIXED, D_EMPTY, D_051 = (
     date(2026, 11, 10),
     date(2026, 11, 11),
     date(2026, 11, 12),
     date(2026, 11, 13),
+    date(2026, 11, 14),
 )
 
 
@@ -81,7 +82,7 @@ def _campaign_day(shop_id: uuid.UUID, campaign: str, ad_type: str) -> PlatformDa
     )
 
 
-async def test_a_pre_0_3_49_gmv_max_only_post_leaves_its_day_a_hole(session, monkeypatch):
+async def test_a_pre_0_3_52_gmv_max_only_post_leaves_its_day_a_hole(session, monkeypatch):
     monkeypatch.setattr(read_days, "vietnam_today", lambda now=None: TODAY)
     _user, shop = await _shopee_tenant(session)
     session.add_all(
@@ -90,10 +91,12 @@ async def test_a_pre_0_3_49_gmv_max_only_post_leaves_its_day_a_hole(session, mon
             _campaign_day(shop.id, MPD, "product_mpd"),
             # 0.3.47: the GMV Max table posted complete -> must not read the day
             _ads_post(shop.id, D_OLD, [GMS], "0.3.47"),
-            # 0.3.49: the GMV Max post says complete:false itself; then the group campaigns' read
-            _ads_post(shop.id, D_GMS_NEW, [GMS], "0.3.49", complete=False),
-            _ads_post(shop.id, D_GMS_NEW, [MPD, MPD], "0.3.49"),
-            # a pre-0.3.49 post holding a group campaign row reads its day as before
+            # 0.3.51 (the keyword-reader release, before this fix) still posted it complete
+            _ads_post(shop.id, D_051, [GMS], "0.3.51"),
+            # 0.3.52: the GMV Max post says complete:false itself; then the group campaigns' read
+            _ads_post(shop.id, D_GMS_NEW, [GMS], "0.3.52", complete=False),
+            _ads_post(shop.id, D_GMS_NEW, [MPD, MPD], "0.3.52"),
+            # a pre-0.3.52 post holding a group campaign row reads its day as before
             _ads_post(shop.id, D_MIXED, [GMS, MPD], "0.3.47"),
             # a post with no rows (an empty answer) reads its day as before
             _ads_post(shop.id, D_EMPTY, [], "0.3.47"),
@@ -106,6 +109,7 @@ async def test_a_pre_0_3_49_gmv_max_only_post_leaves_its_day_a_hole(session, mon
     ]
 
     assert D_OLD not in covered
+    assert D_051 not in covered
     assert {D_GMS_NEW, D_MIXED, D_EMPTY} <= covered
 
 

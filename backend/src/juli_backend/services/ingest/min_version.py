@@ -63,9 +63,13 @@ VERSION_0_3_47 = (0, 3, 47)
 #: ``shopeeanalytics_market`` floor, kept with its dataset like market_search's 0.3.38
 #: (``shopeeanalytics_market.reads_sa``); no forced minimum.
 VERSION_0_3_48 = (0, 3, 48)
+#: ETL-I4 keyword half (Q249; D626 ask 8): the first Connector with the ShopeeAnalytics keyword-page
+#: reader. The ``shopeeanalytics_keyword`` floor, kept with its dataset like 0.3.48
+#: (``shopeeanalytics_keyword.reads_keyword_page``); no forced minimum.
+VERSION_0_3_51 = (0, 3, 51)
 #: ETL-B9 (D651): the first Connector whose GMV Max per-product ``ads_campaign_period`` post says
 #: ``complete: false`` itself; an older one posted it complete (``read_days.gms_only_posts``).
-VERSION_0_3_49 = (0, 3, 49)
+VERSION_0_3_52 = (0, 3, 52)
 #: R0: dataset -> the first Connector version that may post it (the gateway reads this).
 DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
     "sku_performance": VERSION_0_3_43,

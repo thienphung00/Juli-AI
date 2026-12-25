@@ -477,11 +477,11 @@ _GMS_DATASET = "ads_campaign_period"
 async def gms_only_posts(
     session: AsyncSession, shop_id: uuid.UUID, platform: str, posts: Sequence[Any]
 ) -> set[uuid.UUID]:
-    """D651: the 1-day ``ads_campaign_period`` Connector posts older than 0.3.49 that hold only GMV
+    """D651: the 1-day ``ads_campaign_period`` Connector posts older than 0.3.52 that hold only GMV
     Max campaign rows. Such a post (the ``ads`` reader's GMV Max table) was posted complete and so
     marked the day read, hiding the group campaigns' hole; it reads no day, like a partial post.
 
-    Fields used: the post's ``source_version`` (< 0.3.49; a 0.3.49 GMV Max post says
+    Fields used: the post's ``source_version`` (< 0.3.52; a 0.3.52 GMV Max post says
     ``complete: false`` itself), its own ``rows[].campaign_id``, and the shop's
     ``ads_campaign_daily`` rows (segment = ``campaign_segment(id)``) whose ``extra.ad_type`` is GMV
     Max. A post with no row, or with one campaign not known as GMV Max, reads its day as before.
@@ -493,7 +493,7 @@ async def gms_only_posts(
         and p.source == SOURCE_EXTENSION
         and p.period_start == p.period_end
         and p.row_count
-        and not min_version.at_least(p.source_version, min_version.VERSION_0_3_49)
+        and not min_version.at_least(p.source_version, min_version.VERSION_0_3_52)
     ]
     if not candidates:
         return set()

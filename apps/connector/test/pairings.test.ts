@@ -161,7 +161,7 @@ describe("the manifest", () => {
     expect(manifest.host_permissions).toEqual(["https://banhang.shopee.vn/*", "https://shopee.vn/*", "__JULI_API_ORIGIN__/*"]);
     // ETL-I4 (Q234): ShopeeAnalytics is an optional host too (the SA market reader)
     expect(manifest.optional_host_permissions).toEqual(["https://seller-vn.tiktok.com/*", "https://www.shopeeanalytics.com/*"]);
-    expect(manifest.version).toBe("0.3.49");
+    expect(manifest.version).toBe("0.3.52");
     expect(pkg.version).toBe(manifest.version);
   });
 });

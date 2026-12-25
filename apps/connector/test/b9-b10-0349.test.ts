@@ -1,4 +1,4 @@
-// Connector 0.3.49 (batch-1222-w4-reads t1): ETL-B9 per-product ads and ETL-B10 product traffic coverage.
+// Connector 0.3.52 (batch-1222-w4-reads t1): ETL-B9 per-product ads and ETL-B10 product traffic coverage.
 // D651: the fresh ads_products job reads yesterday one day per group campaign; the GMV Max per-product
 // post is partial (`complete: false`: it holds only GMV Max campaigns); GMV Max pages by `data.next_page_token`
 // (capture_cache shopee-ads-gms-products-1225). D650: traffic for every active product each day
