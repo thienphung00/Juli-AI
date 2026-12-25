@@ -13,7 +13,12 @@ as plain mappings. Rules (spec ETL-B2, D662, design note G9):
   selling product stay in its sums;
 - TikTok ads stay unknown (D393: no ads read granted); TikTok Shop-tab orders have no field here,
   so they are unknown by construction;
-- baseline windows follow the input contract in ``MODULE.md`` (:func:`baseline_end_days`).
+- baseline windows follow the input contract in ``MODULE.md`` (:func:`baseline_end_days`);
+- a partial window (it starts before the item's, or the shop row's, first gold day with order
+  data: the stored ``partial`` flag, :func:`window_is_partial`) is never a baseline window, so it
+  never reaches ``floor_of`` and cannot pull a floor low; :func:`partial_marks` counts what was
+  left out. A gap day in the middle of history is not partial: it keeps the registry's
+  ``sum_days`` convention (no order data = no day of the window).
 
 :func:`baseline_rows` gives the ``metric_baselines`` rows of an input through ``floors.floor_of``,
 the engine's own floor maths (D662 2): there is no second implementation.
@@ -23,6 +28,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -63,6 +69,27 @@ def is_pseudo(item_id: str | None) -> bool:
     return item_id is not None and (
         item_id == RESIDUAL_ITEM or item_id.startswith(PLACEHOLDER_PREFIX)
     )
+
+
+def window_is_partial(end_day: date, window_days: int, first_day: date | None) -> bool:
+    """The window ending ``end_day`` starts before ``first_day``, the item's (or the shop row's)
+    first gold day with order data: its sum covers days the item had no history for yet."""
+    return first_day is not None and end_day - timedelta(days=window_days - 1) < first_day
+
+
+def is_partial(row: WindowRow) -> bool:
+    """The stored window is partial (``metric_windows.partial``)."""
+    return bool(row.get("partial"))
+
+
+@dataclass(frozen=True)
+class PartialMark:
+    """What :func:`engine_input` left out of one item's input as partial."""
+
+    #: baseline windows that exist but are partial (not handed to the engine)
+    baseline_windows: int = 0
+    #: the current window itself is partial (then so is every baseline window before it)
+    current: bool = False
 
 
 def is_gift(sums: PeriodSums) -> bool:
@@ -132,7 +159,9 @@ def engine_input(
         stored = by_item.get(item_id, {})
         window = PeriodSums() if current is None else period_sums(current, platform)
         baseline = tuple(
-            period_sums(stored[d], platform, end_day=d) for d in base_days if d in stored
+            period_sums(stored[d], platform, end_day=d)
+            for d in base_days
+            if d in stored and not is_partial(stored[d])
         )
         return ItemSeries(item_id, window, baseline)
 
@@ -150,14 +179,39 @@ def engine_input(
     )
 
 
-def baseline_rows(inp: EngineInput) -> list[dict[str, Any]]:
+def partial_marks(
+    window_days: WindowDays, end_day: date, rows: Iterable[WindowRow]
+) -> dict[str | None, PartialMark]:
+    """Per item (shop row ``None``): the partial rows :func:`engine_input` leaves out of the
+    input of ``end_day`` (only items with at least one)."""
+    base = set(baseline_end_days(end_day, window_days))
+    counts: dict[str | None, int] = defaultdict(int)
+    current: set[str | None] = set()
+    for row in rows:
+        if not is_partial(row):
+            continue
+        if row["end_day"] == end_day:
+            current.add(row["item_id"])
+        elif row["end_day"] in base:
+            counts[row["item_id"]] += 1
+    return {item: PartialMark(counts.get(item, 0), item in current) for item in {*counts, *current}}
+
+
+def baseline_rows(
+    inp: EngineInput, partial: Mapping[str | None, PartialMark] | None = None
+) -> list[dict[str, Any]]:
     """One ``metric_baselines`` row per item (shop first) and engine metric: ``floor_of``'s
     baseline, σ, floor (funnel) or ceiling (cost) and windows used. A thin metric (``floor_of``
-    None) keeps its row with baseline / σ / bound None and the count of windows that know it."""
+    None) keeps its row with baseline / σ / bound None and the count of windows that know it.
+    ``partial`` (:func:`partial_marks` of the same rows) marks each row with the partial baseline
+    windows left out (``partial_windows``) and whether the current window is partial
+    (``current_partial``); the input itself already holds no partial baseline window."""
+    marks = partial or {}
     metrics = [(name, metric_id, False) for name, (metric_id, _) in FUNNEL.items()]
     metrics += [(name, metric_id, True) for name, metric_id in COST_RATIO.items()]
     out: list[dict[str, Any]] = []
     for item in (inp.shop, *inp.products):
+        mark = marks.get(item.item_id, PartialMark())
         for name, metric_id, cost in metrics:
             fl = floor_of(item, name, inp.params, cost=cost)
             used = (
@@ -176,6 +230,8 @@ def baseline_rows(inp: EngineInput) -> list[dict[str, Any]]:
                     "sigma": None if fl is None else fl.sigma,
                     "bound": None if fl is None else fl.bound,
                     "windows_used": used,
+                    "partial_windows": mark.baseline_windows,
+                    "current_partial": mark.current,
                 }
             )
     return out
@@ -185,12 +241,16 @@ __all__ = [
     "BASELINE_DEPTH",
     "STEP_DAYS",
     "PLACEHOLDER_PREFIX",
+    "PartialMark",
     "RESIDUAL_ITEM",
     "baseline_end_days",
     "baseline_rows",
     "engine_input",
     "is_gift",
+    "is_partial",
     "is_pseudo",
     "oldest_needed_end_day",
+    "partial_marks",
     "period_sums",
+    "window_is_partial",
 ]

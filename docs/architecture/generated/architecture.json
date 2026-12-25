@@ -56762,6 +56762,13 @@
      "via_callers": [
       "backend/src/juli_backend/jobs/metric_windows.py"
      ]
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
     }
    ],
    "writer_files": [
@@ -56798,6 +56805,13 @@
      "via_callers": [
       "backend/src/juli_backend/jobs/metric_windows.py"
      ]
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
     }
    ],
    "writer_files": [

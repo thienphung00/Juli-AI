@@ -39,6 +39,8 @@ package; its allowlist is empty (`ALLOWED_RATIOS = ()`). Read a metric through t
 (`MetricWindowsRepo`, the one writer) belong to this module (L3). `metric_windows` holds the
 7 / 30 / 90-day sums of the gold day rows per (shop, item or NULL = the shop, window, end day);
 `metric_baselines` the engine's `floor_of` baseline / σ / floor or ceiling per engine metric.
+A window starting before the item's (or the shop row's) first gold day with order data is stored
+`partial` and is never a baseline window (`bottleneck_engine/MODULE.md`, input contract).
 Gold basis `confirmed` only. The writer is the per-shop chain's `windows` step
 (`jobs/metric_windows`) and `scripts/rebuild_metric_windows.py`; nothing reads them yet
 (shadow, D453 2; B4 in W5). Ratios are never stored.

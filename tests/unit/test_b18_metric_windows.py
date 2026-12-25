@@ -229,6 +229,68 @@ async def test_a_stored_baseline_equals_floor_of_on_the_input_read_back(session,
         assert rows[(7, end, "", "views")].bound is not None
 
 
+# ---- partial windows at the start of history (round 2) -------------------------------------
+async def test_windows_before_the_first_order_day_are_partial_and_gaps_are_not(session):
+    """Partial = the window starts before the item's (or the shop row's) first gold day with
+    order data. The shop row's day 0 has no order data, so its first order day is day 1; item
+    1002 sells from day 1. The gap in the middle (days 60-74) never makes a window partial."""
+    shop = await _shop(session)
+    await _seed(session, shop.id)
+    await mw.rebuild_shop(session, shop.id, "shopee")
+    windows = await _windows(session, shop.id)
+    first = {"": START + timedelta(days=1), "1001": START, "1002": START + timedelta(days=1)}
+    first[RESIDUAL_ITEM] = START
+    for (n, end, item), row in windows.items():
+        assert row.partial is (end - timedelta(days=n - 1) < first[item]), (n, end, item)
+    assert windows[(7, START + timedelta(days=6), "")].partial is True
+    assert windows[(7, START + timedelta(days=7), "")].partial is False
+    assert windows[(7, START + timedelta(days=6), "1001")].partial is False
+    after_gap = START + timedelta(days=GAP[-1] + 3)
+    assert windows[(7, after_gap, "")].partial is False  # holds gap days: not partial
+    assert windows[(30, START + timedelta(days=GAP[-1]), "")].partial is False
+
+
+async def test_a_partial_window_is_never_a_baseline_window(session):
+    """At the newest day every 90-day baseline window starts before day 1: all partial, so the
+    90-day shop baseline uses none of them (before round 2 it used all of them)."""
+    shop = await _shop(session)
+    await _seed(session, shop.id)
+    await mw.rebuild_shop(session, shop.id, "shopee")
+    end = START + timedelta(days=DAYS - 1)
+    rows = await _baselines(session, shop.id)
+    windows = await _windows(session, shop.id)
+    stored_90 = [d for d in mw.adapters.baseline_end_days(end, 90) if (90, d, "") in windows]
+    assert stored_90 and all(windows[(90, d, "")].partial for d in stored_90)
+    views_90 = rows[(90, end, "", "views")]
+    assert views_90.windows_used == 0 and views_90.bound is None
+    assert views_90.partial_windows == len(stored_90)
+    assert views_90.current_partial is False
+    inp = await mw.load_engine_input(session, shop.id, "shopee", 90, end)
+    assert inp.shop.baseline_windows == ()
+    views_7 = rows[(7, end, "", "views")]  # 7-day baselines are whole: nothing left out
+    assert views_7.partial_windows == 0 and views_7.windows_used >= 6
+    early = rows[(30, START + timedelta(days=10), "", "views")]
+    assert early.current_partial is True
+
+
+async def test_a_late_backfill_before_the_first_day_clears_the_partial_flag(session):
+    """Older history arriving later moves the first order day back: the windows holding the
+    rebuilt days (gold rebuilds the whole imported range, here the new day and day 0) are
+    rewritten and are no longer partial."""
+    shop = await _shop(session)
+    await _seed(session, shop.id)
+    await mw.rebuild_shop(session, shop.id, "shopee")
+    end = START + timedelta(days=6)
+    assert (await _windows(session, shop.id))[(7, end, "")].partial is True
+    row = _shop_row(shop.id, 2)
+    row.day = START - timedelta(days=1)
+    session.add(row)
+    await session.flush()
+    await mw.refresh_windows(session, shop.id, "shopee", [START - timedelta(days=1), START])
+    session.expunge_all()
+    assert (await _windows(session, shop.id))[(7, end, "")].partial is False
+
+
 # ---- B18-4 ----------------------------------------------------------------------------------
 async def test_a_full_rebuild_twice_gives_the_same_rows(session):
     shop = await _shop(session)

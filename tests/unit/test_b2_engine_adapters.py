@@ -219,3 +219,65 @@ def test_baseline_rows_are_floor_of_per_metric_and_thin_metrics_stay_explicit():
     assert shop["baseline"] is None and shop["windows_used"] == 0
     assert {m for _, m in rows} == {"views", "ctr", "ctor", "aov", "ads_ratio"}
     assert window_metric(inp.products[0].window, "ctor") == pytest.approx(0.1)
+
+
+# ---- partial windows at the start of history (round 2) -------------------------------------
+@pytest.mark.parametrize(
+    ("first_day", "partial"),
+    [(None, False), (END - timedelta(days=6), False), (END - timedelta(days=5), True)],
+)
+def test_a_window_is_partial_when_it_starts_before_the_first_order_day(first_day, partial):
+    assert ad.window_is_partial(END, 7, first_day) is partial
+
+
+def test_a_partial_baseline_window_never_reaches_floor_of():
+    """The oldest four baseline windows are partial and tiny: left in, they would pull the CTOR
+    floor low; the adapter hands the engine only the eight whole ones."""
+    whole = baseline(1_000, 200, 40, 1_000, n=8)
+    tiny = baseline(100, 20, 1, 1_000, n=4)
+    p = prod("a", ps(1_000, 200, 20, 1_000), tiny + whole)
+    rows = _rows_of(p)
+    oldest = set(ad.baseline_end_days(END, 7)[:4])
+    for r in rows:
+        if r["end_day"] in oldest:
+            r["partial"] = True
+    inp = ad.engine_input("shopee", 7, END, rows)
+    assert inp.products[0].baseline_windows == tuple(
+        ad.period_sums(r, "shopee", end_day=r["end_day"])
+        for r in rows[1:]
+        if r["end_day"] not in oldest
+    )
+    clean = ad.engine_input("shopee", 7, END, [r for r in rows if r["end_day"] not in oldest])
+    fl = floor_of(inp.products[0], "ctor", inp.params)
+    assert fl is not None and fl == floor_of(clean.products[0], "ctor", clean.params)
+    assert fl.windows_used == 8
+    biased = ad.engine_input("shopee", 7, END, [{**r, "partial": False} for r in rows])
+    biased_fl = floor_of(biased.products[0], "ctor", biased.params)
+    assert biased_fl is not None and biased_fl.baseline < fl.baseline  # what the rule prevents
+
+    marks = ad.partial_marks(7, END, rows)
+    assert marks == {"a": ad.PartialMark(baseline_windows=4, current=False)}
+    out = {r["metric"]: r for r in ad.baseline_rows(inp, marks) if r["item_id"] == "a"}
+    assert out["ctor"]["partial_windows"] == 4 and out["ctor"]["current_partial"] is False
+    assert out["ctor"]["windows_used"] == 8 and out["ctor"]["bound"] == fl.bound
+    shop = [r for r in ad.baseline_rows(inp, marks) if r["item_id"] is None]
+    assert shop and all(r["partial_windows"] == 0 for r in shop)
+
+
+def test_a_partial_current_window_is_marked_and_its_partial_baselines_left_out():
+    p = prod("a", ps(1_000, 200, 20, 1_000), baseline(1_000, 200, 40, 1_000, n=3))
+    rows = [{**r, "partial": True} for r in _rows_of(p)]
+    inp = ad.engine_input("shopee", 7, END, rows)
+    assert inp.products[0].baseline_windows == ()
+    assert inp.products[0].window == ad.period_sums(rows[0], "shopee")  # still the window
+    marks = ad.partial_marks(7, END, rows)
+    assert marks == {"a": ad.PartialMark(baseline_windows=3, current=True)}
+    out = [r for r in ad.baseline_rows(inp, marks) if r["item_id"] == "a"]
+    assert all(r["current_partial"] and r["bound"] is None for r in out)
+    assert all(r["windows_used"] == 0 for r in out)
+
+
+def test_baseline_rows_without_marks_say_nothing_was_partial():
+    p = prod("a", ps(1_000, 200, 20, 1_000), BASE_P)
+    rows = ad.baseline_rows(ad.engine_input("shopee", 7, END, _rows_of(p)))
+    assert all(r["partial_windows"] == 0 and r["current_partial"] is False for r in rows)

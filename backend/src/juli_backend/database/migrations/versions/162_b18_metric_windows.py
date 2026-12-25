@@ -10,9 +10,11 @@ their baselines (the engine's ``floors.floor_of``). Readers look one (shop, wind
 up through one index.
 
 - ``metric_windows``: (shop, item_id NULL = the shop, window_days, end_day) + the window sums
-  (NULL = unknown, never 0) + ``days_with_data``; ratios are never stored.
+  (NULL = unknown, never 0) + ``days_with_data`` + ``partial`` (the window starts before the
+  item's, or the shop's, first gold day with order data); ratios are never stored.
 - ``metric_baselines``: (shop, item_id, window_days, end_day, metric) + kind (floor | ceiling),
-  baseline, sigma, bound, windows_used.
+  baseline, sigma, bound, windows_used, partial_windows (baseline windows left out as partial),
+  current_partial (the current window is partial; so is every baseline window before it).
 - Keys: ``uq_*_key`` UNIQUE (shop_id, window_days, end_day, item_id[, metric]) is the lookup
   index; ``uq_*_shop`` is a partial UNIQUE index WHERE item_id IS NULL (one shop row), as
   ``source_metrics_daily`` (126).
@@ -47,6 +49,7 @@ def upgrade() -> None:
         window_days smallint NOT NULL,
         end_day date NOT NULL,
         days_with_data integer NOT NULL DEFAULT 0,
+        partial boolean NOT NULL DEFAULT false,
         views bigint,
         clicks bigint,
         orders bigint,
@@ -95,6 +98,8 @@ def upgrade() -> None:
         sigma double precision,
         bound double precision,
         windows_used integer NOT NULL DEFAULT 0,
+        partial_windows integer NOT NULL DEFAULT 0,
+        current_partial boolean NOT NULL DEFAULT false,
         built_at timestamptz NOT NULL DEFAULT now(),
         CONSTRAINT pk_metric_baselines PRIMARY KEY (id),
         CONSTRAINT ck_metric_baselines_window_days CHECK (window_days IN (7, 30, 90)),

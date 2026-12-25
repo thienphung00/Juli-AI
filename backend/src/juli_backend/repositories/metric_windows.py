@@ -40,10 +40,16 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
     _model = MetricWindow
 
     @staticmethod
-    def _scoped_to(model: type[Any], shop_id: uuid.UUID, *criteria: Any) -> Select[Any]:
+    def _of_shop(model: type[Any], shop_id: uuid.UUID) -> Any:
+        """The shop filter of every statement here, reads and deletes alike (a DELETE names its
+        model literally, so the grants scan can resolve its table)."""
+        return model.shop_id == shop_id
+
+    @classmethod
+    def _scoped_to(cls, model: type[Any], shop_id: uuid.UUID, *criteria: Any) -> Select[Any]:
         """:meth:`ShopScopedRepo._scoped` for the other tables this repository reads or writes
         (the baselines and the gold day rows): the shop filter is still structural."""
-        return select(model).where(model.shop_id == shop_id, *criteria)
+        return select(model).where(cls._of_shop(model, shop_id), *criteria)
 
     # -- gold day rows ------------------------------------------------------------------------
 
@@ -59,6 +65,36 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
                 lo = first if lo is None else min(lo, first)
                 hi = last if hi is None else max(hi, last)
         return None if lo is None or hi is None else (lo, hi)
+
+    async def first_order_days(self, shop_id: uuid.UUID) -> dict[str | None, date]:
+        """The first gold day with order data of the shop row (key ``None``) and of each item:
+        a window starting before it is partial (``bottleneck_engine.adapters.is_partial``)."""
+        shop = ShopeeShopMetricsDaily
+        prod = ShopeeProductMetricsDaily
+        out: dict[str | None, date] = {}
+        first_shop = (
+            await self._session.execute(
+                select(func.min(shop.day)).where(
+                    shop.shop_id == shop_id,
+                    shop.order_type == GOLD_ORDER_TYPE,
+                    shop.orders.is_not(None),
+                )
+            )
+        ).scalar_one()
+        if first_shop is not None:
+            out[None] = first_shop
+        stmt = (
+            select(prod.item_id, func.min(prod.day))
+            .where(
+                prod.shop_id == shop_id,
+                prod.order_type == GOLD_ORDER_TYPE,
+                prod.orders.is_not(None),
+            )
+            .group_by(prod.item_id)
+        )
+        for item_id, first in (await self._session.execute(stmt)).all():
+            out[item_id] = first
+        return out
 
     async def gold_rows(
         self, shop_id: uuid.UUID, start: date, end: date
@@ -129,7 +165,14 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
     ) -> int:
         """Delete the stored windows of these end days and insert ``rows`` (each carries
         ``item_id``, ``end_day`` and the sums). Returns the rows written."""
-        await self._delete(MetricWindow, shop_id, window_days, end_days)
+        for chunk in _chunks(sorted(set(end_days))):
+            await self._session.execute(
+                delete(MetricWindow).where(
+                    self._of_shop(MetricWindow, shop_id),
+                    MetricWindow.window_days == window_days,
+                    MetricWindow.end_day.in_(chunk),
+                )
+            )
         return await self._insert(MetricWindow, shop_id, window_days, rows)
 
     # -- baselines ------------------------------------------------------------------------------
@@ -152,27 +195,26 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
         end_days: Sequence[date],
         rows: Sequence[Mapping[str, Any]],
     ) -> int:
-        await self._delete(MetricBaseline, shop_id, window_days, end_days)
+        for chunk in _chunks(sorted(set(end_days))):
+            await self._session.execute(
+                delete(MetricBaseline).where(
+                    self._of_shop(MetricBaseline, shop_id),
+                    MetricBaseline.window_days == window_days,
+                    MetricBaseline.end_day.in_(chunk),
+                )
+            )
         return await self._insert(MetricBaseline, shop_id, window_days, rows)
 
     async def clear_shop(self, shop_id: uuid.UUID) -> None:
         """Every window and baseline of the shop (the full rebuild starts here)."""
-        for model in (MetricBaseline, MetricWindow):
-            await self._session.execute(delete(model).where(model.shop_id == shop_id))
+        await self._session.execute(
+            delete(MetricBaseline).where(self._of_shop(MetricBaseline, shop_id))
+        )
+        await self._session.execute(
+            delete(MetricWindow).where(self._of_shop(MetricWindow, shop_id))
+        )
 
     # -- helpers --------------------------------------------------------------------------------
-
-    async def _delete(
-        self, model: type[Any], shop_id: uuid.UUID, window_days: int, end_days: Sequence[date]
-    ) -> None:
-        for chunk in _chunks(sorted(set(end_days))):
-            await self._session.execute(
-                delete(model).where(
-                    model.shop_id == shop_id,
-                    model.window_days == window_days,
-                    model.end_day.in_(chunk),
-                )
-            )
 
     async def _insert(
         self,

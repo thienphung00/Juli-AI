@@ -13,6 +13,8 @@ day the shop has). Reads by key through :func:`load_engine_input` (ETL-B2).
   baseline window count: D+90 / D+108 / D+263 (:func:`baseline_reach`).
   Each is ``floor_of`` on the input the engine would get (``bottleneck_engine.adapters``).
 - End days stop at the shop's newest gold day. Gold basis ``confirmed`` only.
+- A window starting before the item's (or the shop row's) first gold day with order data is
+  stored ``partial`` and never used as a baseline window (``adapters.window_is_partial``).
 
 Imports point down only: jobs (L6) -> the engine adapters (cards, L4) and the gold day mapping
 (``shopee_analytics.stored``, L4) -> the metrics repository and window sums (L3).
@@ -126,8 +128,10 @@ def _product_day(row: ShopeeProductMetricsDaily) -> Day:
     return out
 
 
-def _window_row(item_id: str | None, end_day: date, sums: Mapping[str, Any]) -> dict[str, Any]:
-    row: dict[str, Any] = {"item_id": item_id, "end_day": end_day}
+def _window_row(
+    item_id: str | None, end_day: date, sums: Mapping[str, Any], *, partial: bool = False
+) -> dict[str, Any]:
+    row: dict[str, Any] = {"item_id": item_id, "end_day": end_day, "partial": partial}
     for f in WINDOW_FIELDS:
         v = sums[f]
         row[f] = int(v) if v is not None and f in ("views", "clicks", "orders") else v
@@ -138,7 +142,12 @@ def _window_row(item_id: str | None, end_day: date, sums: Mapping[str, Any]) -> 
 
 def _stored(row: MetricWindow) -> dict[str, Any]:
     out: dict[str, Any] = {f: getattr(row, f) for f in WINDOW_FIELDS}
-    out.update(item_id=row.item_id, end_day=row.end_day, days_with_data=row.days_with_data)
+    out.update(
+        item_id=row.item_id,
+        end_day=row.end_day,
+        days_with_data=row.days_with_data,
+        partial=row.partial,
+    )
     return out
 
 
@@ -146,10 +155,15 @@ def _stored(row: MetricWindow) -> dict[str, Any]:
 
 
 async def _window_rows(
-    repo: MetricWindowsRepo, shop_id: uuid.UUID, n: int, end_days: list[date]
+    repo: MetricWindowsRepo,
+    shop_id: uuid.UUID,
+    n: int,
+    end_days: list[date],
+    first_days: Mapping[str | None, date],
 ) -> list[dict[str, Any]]:
     """The windows of these end days from the gold day rows (an end day whose window holds no
-    order day gets no row: unknown, never 0)."""
+    order day gets no row: unknown, never 0). A window starting before the item's (or the shop
+    row's) first gold day with order data, ``first_days``, is stored ``partial``."""
     if not end_days:
         return []
     shop_rows, product_rows = await repo.gold_rows(
@@ -161,7 +175,12 @@ async def _window_rows(
     for p in product_rows:
         by_item[p.item_id][p.day] = _product_day(p)
     return [
-        _window_row(item_id, end, sums)
+        _window_row(
+            item_id,
+            end,
+            sums,
+            partial=adapters.window_is_partial(end, n, first_days.get(item_id)),
+        )
         for item_id, days in by_item.items()
         for end, sums in windows_for_end_days(days, n, end_days).items()
         if sums["days_with_data"]
@@ -179,13 +198,10 @@ def _baseline_rows(
     rows: list[dict[str, Any]] = []
     for end in end_days:
         keys = (end, *adapters.baseline_end_days(end, n))
-        inp = adapters.engine_input(
-            cast(Platform, platform),
-            cast(WindowDays, n),
-            end,
-            [r for k in keys for r in by_end.get(k, ())],
-        )
-        rows += [{**r, "end_day": end} for r in adapters.baseline_rows(inp)]
+        held = [r for k in keys for r in by_end.get(k, ())]
+        inp = adapters.engine_input(cast(Platform, platform), cast(WindowDays, n), end, held)
+        marks = adapters.partial_marks(cast(WindowDays, n), end, held)
+        rows += [{**r, "end_day": end} for r in adapters.baseline_rows(inp, marks)]
     return rows
 
 
@@ -208,9 +224,10 @@ async def _run(
     if not changed or bounds is None:
         return report
     first, last = bounds
+    first_days = await repo.first_order_days(shop_id)
     for n in WINDOW_SIZES:
         win = window_end_days(changed, n, first, last)
-        fresh = await _window_rows(repo, shop_id, n, win)
+        fresh = await _window_rows(repo, shop_id, n, win, first_days)
         if write:
             await repo.replace_windows(shop_id, n, win, fresh)
         report.windows += len(fresh)

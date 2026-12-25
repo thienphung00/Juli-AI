@@ -33,6 +33,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -85,6 +86,9 @@ class MetricWindow(Base):
     window_days: Mapped[int] = mapped_column(SmallInteger)
     end_day: Mapped[date] = mapped_column(Date)
     days_with_data: Mapped[int] = mapped_column(Integer, default=0)
+    #: the window starts before the item's (or the shop's) first gold day with order data: a
+    #: partial window, never a baseline window (``bottleneck_engine.adapters``)
+    partial: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     views: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     clicks: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     orders: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
@@ -149,6 +153,10 @@ class MetricBaseline(Base):
     #: the floor (funnel) or ceiling (cost); NULL = thin (fewer than 6 known windows)
     bound: Mapped[float | None] = mapped_column(Float, nullable=True)
     windows_used: Mapped[int] = mapped_column(Integer, default=0)
+    #: baseline windows left out because they are partial (start of the item's history)
+    partial_windows: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    #: the current window is partial (then every baseline window before it is too)
+    current_partial: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     built_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
