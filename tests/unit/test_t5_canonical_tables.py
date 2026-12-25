@@ -506,10 +506,13 @@ async def test_engine_and_kol_series_put_the_late_order_on_its_day(session, late
 
 
 async def test_measure_item_days_use_the_stored_day(session, late_and_early):
-    from juli_backend.services.shopee_analytics.catalog import Catalog
+    from juli_backend.services.shopee_analytics import materialize
     from juli_backend.services.shopee_recommendations.measure import load_item_days
 
-    days = await load_item_days(session, late_and_early, DAY, DAY, catalog=Catalog())
+    # w4-r4 (D672): the measurement reads the gold product rows the materializer builds
+    await materialize.rebuild_days(session, late_and_early, [DAY, DAY + timedelta(days=1)])
+    await session.flush()
+    days = await load_item_days(session, late_and_early, DAY, DAY)
     assert set(days.get("1001", {})) <= {DAY}
     assert days["1001"][DAY].gmv == pytest.approx(90_000)
 
