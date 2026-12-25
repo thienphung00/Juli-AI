@@ -286,6 +286,36 @@ def refuses_capture(stored: dict[str, Any], *, settled: bool, new: dict[str, Any
     return settled and _nonzero(stored) and not _nonzero(new)
 
 
+async def order_lines_posts_since(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    platform: str,
+    *,
+    period_end_from: date,
+    received_from: datetime,
+) -> list[tuple[str | None, date, date, datetime]]:
+    """``(source_version, period_start, period_end, received_at)`` of the shop's committed
+    ``order_lines`` posts ending on or after ``period_end_from`` and received on or after
+    ``received_from``. The one-shot re-read days (``oneshot_days``) clear on these. One query."""
+    rows = (
+        await session.execute(
+            select(
+                IngestRawPayload.source_version,
+                IngestRawPayload.period_start,
+                IngestRawPayload.period_end,
+                IngestRawPayload.received_at,
+            ).where(
+                IngestRawPayload.shop_id == shop_id,
+                IngestRawPayload.platform == platform,
+                IngestRawPayload.dataset == "order_lines",
+                IngestRawPayload.period_end >= period_end_from,
+                IngestRawPayload.received_at >= received_from,
+            )
+        )
+    ).all()
+    return [(r[0], r[1], r[2], r[3]) for r in rows]
+
+
 async def refused_captures(
     session: AsyncSession, values: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], int]:

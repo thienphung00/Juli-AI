@@ -31,6 +31,12 @@ if TYPE_CHECKING:
     from juli_backend.models.platform_kernel import Shop
 
 
+#: ``last_refresh_error`` of a credential whose seller revoked the app in Seller Center (the
+#: ``SELLER_DEAUTHORIZATION`` webhook). Ops reads it to say "de-authorised" rather than "expired".
+#: Kept here, beside the column, so the Ops overview reads it without importing a repository.
+DEAUTHORISED_ERROR = "deauthorised by seller (TikTok webhook)"
+
+
 class TikTokCredential(Base):
     """TikTok OAuth credential row for a shop/merchant capability.
 

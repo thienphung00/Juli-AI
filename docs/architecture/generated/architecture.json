@@ -2936,22 +2936,6 @@
     "importer_module": "connector"
    },
    {
-    "imported": "backend/src/juli_backend/jobs/tasks/shop_chain.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/services/ingest/oneshot_days.py",
-    "importer_level": "L0",
-    "importer_module": "connector"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/ingest.py",
-    "imported_level": "L2",
-    "imported_module": "data",
-    "importer": "backend/src/juli_backend/services/ingest/oneshot_days.py",
-    "importer_level": "L0",
-    "importer_module": "connector"
-   },
-   {
     "imported": "backend/src/juli_backend/models/ingest.py",
     "imported_level": "L2",
     "imported_module": "data",
@@ -3587,14 +3571,6 @@
     "imported": "backend/src/juli_backend/models/shopee_metrics.py",
     "imported_level": "L3",
     "imported_module": "metrics",
-    "importer": "backend/src/juli_backend/services/ops/overview.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/repositories/tiktok_credentials.py",
-    "imported_level": "L0",
-    "imported_module": "tiktok",
     "importer": "backend/src/juli_backend/services/ops/overview.py",
     "importer_level": "X",
     "importer_module": "core"
@@ -55864,11 +55840,6 @@
      "module": "connector"
     },
     {
-     "file": "backend/src/juli_backend/services/ingest/oneshot_days.py",
-     "function": "_covered",
-     "module": "connector"
-    },
-    {
      "file": "backend/src/juli_backend/services/ingest/rank_guard.py",
      "function": "excluded_payload_captured_at",
      "module": "connector"
@@ -55891,6 +55862,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "order_lines_backfill_days",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "order_lines_posts_since",
      "module": "connector"
     },
     {
@@ -55925,7 +55901,6 @@
     "backend/src/juli_backend/services/ingest/combo_parent.py",
     "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ingest/gateway.py",
-    "backend/src/juli_backend/services/ingest/oneshot_days.py",
     "backend/src/juli_backend/services/ingest/rank_guard.py",
     "backend/src/juli_backend/services/ingest/read_days.py",
     "backend/src/juli_backend/services/ingest/tiktok_canonical.py",

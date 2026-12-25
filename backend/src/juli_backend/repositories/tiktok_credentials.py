@@ -29,12 +29,10 @@ from juli_backend.database.exceptions import NotFound
 from juli_backend.database.token_crypto import decrypt_token, encrypt_token
 from juli_backend.integrations.tiktok import TikTokCapability
 from juli_backend.models.models import TikTokCredential, TikTokSyncState
+from juli_backend.models.tiktok import DEAUTHORISED_ERROR as DEAUTHORISED_ERROR  # re-export
 from juli_backend.repositories._base import SessionRepo, utc_now_naive
 
 NEEDS_REAUTH = "needs_reauth"
-#: ``last_refresh_error`` of a credential whose seller revoked the app in Seller Center (the
-#: ``SELLER_DEAUTHORIZATION`` webhook). Ops reads it to say "de-authorised" rather than "expired".
-DEAUTHORISED_ERROR = "deauthorised by seller (TikTok webhook)"
 
 
 def _hydrate_decrypted_tokens(credential: TikTokCredential) -> TikTokCredential:

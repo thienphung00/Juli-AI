@@ -48,7 +48,7 @@ from juli_backend.models.ops import (
 from juli_backend.models.shop_diagnosis import ShopDailyStream, ShopDiagnosisReport
 from juli_backend.models.shopee_connector import ShopeeConnectorState, ShopeeConnectorTokenState
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
-from juli_backend.repositories.tiktok_credentials import DEAUTHORISED_ERROR
+from juli_backend.models.tiktok import DEAUTHORISED_ERROR
 from juli_backend.services.capabilities import seller_centre_platforms
 from juli_backend.services.ops import overrides as ov
 from juli_backend.services.ops.access import is_sqlite, ops_role

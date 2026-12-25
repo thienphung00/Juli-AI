@@ -16,16 +16,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import uuid
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from redis.exceptions import RedisError
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.models.ingest import IngestRawPayload
 from juli_backend.services.ingest import min_version
 
 logger = logging.getLogger(__name__)
@@ -43,10 +42,14 @@ def key(shop_id: uuid.UUID | str, platform: str) -> str:
 
 
 def _client() -> Any:
-    """The shop chain's sync Redis client, or ``None`` without ``REDIS_URL``."""
-    from juli_backend.jobs.tasks import shop_chain
+    """A sync Redis client (the shop chain's settings), or ``None`` without ``REDIS_URL``. Reads
+    the variable itself: the shared Redis helpers sit at a higher code level than ingest."""
+    url = os.getenv("REDIS_URL", "").strip()
+    if not url:
+        return None
+    import redis
 
-    return shop_chain._redis()
+    return redis.Redis.from_url(url, socket_timeout=2.0, socket_connect_timeout=2.0)
 
 
 def _text(item: Any) -> str:
@@ -145,22 +148,11 @@ async def _covered(
 ) -> set[date]:
     """The registered days a committed ``order_lines`` payload from a Connector >= 0.3.50 covers
     and that was received after the day was registered. One query."""
-    rows = (
-        await session.execute(
-            select(
-                IngestRawPayload.source_version,
-                IngestRawPayload.period_start,
-                IngestRawPayload.period_end,
-                IngestRawPayload.received_at,
-            ).where(
-                IngestRawPayload.shop_id == shop_id,
-                IngestRawPayload.platform == platform,
-                IngestRawPayload.dataset == "order_lines",
-                IngestRawPayload.period_end >= min(regs),
-                IngestRawPayload.received_at >= min(regs.values()),
-            )
-        )
-    ).all()
+    from juli_backend.services.ingest.read_days import order_lines_posts_since
+
+    rows = await order_lines_posts_since(
+        session, shop_id, platform, period_end_from=min(regs), received_from=min(regs.values())
+    )
     covered: set[date] = set()
     for version, start, end, received in rows:
         if not min_version.at_least(version, VERSION):
