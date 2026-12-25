@@ -34,6 +34,37 @@ COMPONENTS = (
 DAY = CUR_START
 
 
+def _exp(rev, cogs, pack, fees, promo, voucher, combo):
+    z = Decimal(0)
+    return dict(
+        zip(
+            COMPONENTS,
+            map(
+                Decimal,
+                (rev, cogs, pack, fees, 0, 0, promo, voucher, combo),
+            ),
+            strict=True,
+        )
+    ) | {"shipping_net": z, "affiliate_commission": z}
+
+
+#: hand-computed from the seed's lines (tests/support/shopee_analytics.py order_lines): day 0 has
+#: G1 (qty 2, deal 90k, voucher 2k, cost 30k, packaging 1k) and N1 (deal 54k of 60k, cost 20k);
+#: every line pays 13.5k + 5.4k fees. Day 2 has N1 with a 1k voucher and G1 with a 5k combo.
+DAY0 = {
+    "1001": _exp(178_000, 60_000, 1_000, 18_900, 20_000, 2_000, 0),
+    "1002": _exp(54_000, 20_000, 0, 18_900, 6_000, 0, 0),
+    "1003": _exp(0, 0, 0, 0, 0, 0, 0),
+    RESIDUAL_ITEM: _exp(0, 0, 0, 0, 0, 0, 0),
+}
+DAY2 = {
+    "1001": _exp(85_000, 30_000, 1_000, 18_900, 10_000, 0, 5_000),
+    "1002": _exp(53_000, 20_000, 0, 18_900, 6_000, 1_000, 0),
+    "1003": _exp(0, 0, 0, 0, 0, 0, 0),
+    RESIDUAL_ITEM: _exp(0, 0, 0, 0, 0, 0, 0),
+}
+
+
 async def _rows(session, shop_id, day):
     shop = (
         await session.execute(
@@ -69,6 +100,10 @@ async def test_b8_every_product_row_carries_the_nine_components(session):
     for p in products:
         assert all(getattr(p, c) is not None for c in COMPONENTS)
     assert any(p.net_revenue_known > 0 and p.cogs > 0 for p in named)
+    for day, expected in ((DAY, DAY0), (date.fromordinal(DAY.toordinal() + 2), DAY2)):
+        _, rows = await _rows(session, s.shop_id, day)
+        got = {p.item_id: {c: getattr(p, c) for c in COMPONENTS} for p in rows}
+        assert got == expected  # each product's own parts, not only the sum
 
 
 async def test_b8_products_plus_residual_equal_the_shop_row_every_day(session):
@@ -106,6 +141,17 @@ async def test_b8_unknown_order_split_across_two_products_and_a_gift_line(sessio
     t1 = by["1003"]
     assert t1.net_revenue_known == 0 and t1.orders >= 1
     assert gift.deal_price == 0
+    got = {p.item_id: {c: getattr(p, c) for c in COMPONENTS} for p in products}
+    # N1 untouched; T1 (the unknown split order) is all zeros; G1 = day 0 + the gift line only:
+    # no revenue, its 30k cost, 1k packaging and the 100k list price given away, a fee on top
+    assert got["1002"] == DAY0["1002"] and got["1003"] == DAY0["1003"]
+    g1 = got["1001"]
+    assert g1["net_revenue_known"] == DAY0["1001"]["net_revenue_known"]
+    assert g1["cogs"] == DAY0["1001"]["cogs"] + 30_000
+    assert g1["packaging"] == DAY0["1001"]["packaging"] + 1_000
+    assert g1["offer_promo"] == DAY0["1001"]["offer_promo"] + 100_000
+    assert g1["offer_voucher"] == DAY0["1001"]["offer_voucher"]
+    assert g1["fees"] > DAY0["1001"]["fees"]
 
 
 async def _rows_without(session, s, extra):
@@ -139,13 +185,18 @@ async def test_b8_a_product_day_with_no_known_order_stores_zeros(session):
 
 def test_residual_helper_takes_the_pairs_without_a_product_row():
     pairs = _fake_pairs()
-    per_item, residual = materialize.product_components(pairs, {"A"})
-    assert per_item["A"] == components_of([p for p in pairs if p[0].product_id == "A"], basis=pairs)
-    assert residual == components_of([p for p in pairs if p[0].product_id != "A"], basis=pairs)
-    assert residual["net_revenue_known"] > 0  # the item without a row lands in the residual
+    per_item, residual = materialize.product_components(pairs, {"A", "B"})
+    assert set(per_item) == {"A", "B"}
+    # each item's own values (hand-computed from _fake_pairs: revenue, cogs 10, fees 5 a line)
+    assert per_item["A"]["net_revenue_known"] == 100 and per_item["A"]["cogs"] == 10
+    assert per_item["B"]["net_revenue_known"] == 200 and per_item["B"]["cogs"] == 10
+    assert per_item["A"]["fees"] == per_item["B"]["fees"] == 5
+    # C has no row: it lands in the residual, alone
+    assert residual["net_revenue_known"] == 400 and residual["cogs"] == 10
+    assert residual["fees"] == 5
     total = components_of(pairs)
     for c in COMPONENTS:
-        assert per_item["A"][c] + residual[c] == total[c]
+        assert per_item["A"][c] + per_item["B"][c] + residual[c] == total[c]
 
 
 def _fake_pairs():
@@ -170,7 +221,7 @@ def _fake_pairs():
         )
         return ln, pb
 
-    return [pair("o1", "A", 100), pair("o2", "B", 200)]
+    return [pair("o1", "A", 100), pair("o2", "B", 200), pair("o3", "C", 400)]
 
 
 # ------------------------------------------------------------------------------ TikTok
