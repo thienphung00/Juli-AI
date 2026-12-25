@@ -12,7 +12,7 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, NamedTuple
 
@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import ZERO
-from juli_backend.facts.anchor import ORDER_TYPE_CONFIRMED
+from juli_backend.facts.anchor import ORDER_TYPE_CONFIRMED, last_complete_day
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.shopee_metrics import (
     RESIDUAL_ITEM,
@@ -367,3 +367,138 @@ async def data_days_in(
         if window.start <= d <= window.end
     )
     return frozenset(out)
+
+
+# ------------------------------------------------------------------ gold days for decision code
+# w4-r4 (ETL-R4, D667): the cards, measurement, diagnosis and Ops readers outside this package
+# read gold through these two functions, never by naming a gold money column themselves.
+
+
+@dataclass(frozen=True)
+class GoldShopDay:
+    """One stored shop day with order data (``orders`` not NULL)."""
+
+    gmv: Decimal | None
+    orders: int
+    #: :func:`known_profit`: None when the day has orders but no costed line
+    profit: Decimal | None
+    #: doanh thu thực of the day (the margin's denominator); None = unknown
+    buyer_paid_known: Decimal | None
+    line_gmv: Decimal | None
+    #: :func:`no_costed_order`
+    no_costed_order: bool
+
+
+@dataclass(frozen=True)
+class GoldProductDay:
+    """One stored product day (the residual row is never one). ``line_gmv`` / ``line_orders``
+    are the kept paid lines (a paid-then-cancelled order out, owner #99); ``gmv`` / ``orders``
+    the split scaled to the shop totals."""
+
+    gmv: Decimal
+    orders: int
+    units: int
+    line_gmv: Decimal
+    line_orders: int
+    #: after the product's ad cost (decision #39); None = unknown
+    profit: Decimal | None
+
+
+@dataclass(frozen=True)
+class GoldDays:
+    """A shop's gold days over a span: only days with order data are in it (a day without one
+    is "chưa có dữ liệu", never 0); product rows only on those days."""
+
+    shop: dict[date, GoldShopDay] = field(default_factory=dict)
+    products: dict[str, dict[date, GoldProductDay]] = field(default_factory=dict)
+
+    @property
+    def data_days(self) -> frozenset[date]:
+        return frozenset(self.shop)
+
+
+async def load_gold_days(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    first: date,
+    last: date,
+    *,
+    item_id: str | None = None,
+    products: bool = True,
+) -> GoldDays:
+    """The stored days ``first..last`` one by one: the shop rows with order data and (unless
+    ``products`` is False) the product rows of those days, one product when ``item_id`` is
+    given. Values as stored: no capping, no scaling."""
+    s = ShopeeShopMetricsDaily
+    srows = (
+        await session.scalars(
+            select(s).where(
+                s.shop_id == shop_id,
+                s.order_type == ORDER_TYPE,
+                s.day >= first,
+                s.day <= last,
+                s.orders.is_not(None),
+            )
+        )
+    ).all()
+    shop = {
+        r.day: GoldShopDay(
+            gmv=r.gmv,
+            orders=int(r.orders or 0),
+            profit=known_profit(r),
+            buyer_paid_known=r.buyer_paid_known,
+            line_gmv=r.line_gmv,
+            no_costed_order=no_costed_order(r),
+        )
+        for r in srows
+    }
+    out = GoldDays(shop=shop)
+    if not products or not shop:
+        return out
+    p = ShopeeProductMetricsDaily
+    where = [
+        p.shop_id == shop_id,
+        p.order_type == ORDER_TYPE,
+        p.variation_id.is_(None),
+        p.item_id != RESIDUAL_ITEM,
+        p.day >= first,
+        p.day <= last,
+    ]
+    if item_id is not None:
+        where.append(p.item_id == item_id)
+    for r in (await session.scalars(select(p).where(*where))).all():
+        if r.day not in shop:  # a stale stamp on a day without order data
+            continue
+        out.products.setdefault(r.item_id, {})[r.day] = GoldProductDay(
+            gmv=r.gmv,
+            orders=r.orders,
+            units=r.units,
+            line_gmv=r.line_gmv,
+            line_orders=r.line_orders,
+            profit=r.profit,
+        )
+    return out
+
+
+async def window_gmv(
+    session: AsyncSession, shop_id: uuid.UUID, days: int
+) -> tuple[date | None, Decimal | None]:
+    """The registry's ``days``-day GMV ending on the newest complete day
+    (``facts.anchor.last_complete_day``): ``metrics.window_sum.sum_days`` over the stored days
+    of the window (a day without order data is no day of it). ``(None, None)`` when no day is
+    complete; the GMV is None when no day of the window states one."""
+    anchor = await last_complete_day(session, shop_id)
+    if anchor is None:
+        return None, None
+    s = ShopeeShopMetricsDaily
+    rows = (
+        await session.scalars(
+            select(s).where(
+                s.shop_id == shop_id,
+                s.order_type == ORDER_TYPE,
+                s.day >= anchor - timedelta(days=days - 1),
+                s.day <= anchor,
+            )
+        )
+    ).all()
+    return anchor, sum_days(day_components(r) for r in rows)["gmv"]
