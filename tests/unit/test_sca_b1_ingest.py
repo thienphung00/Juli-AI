@@ -1,7 +1,8 @@
 """SCA-B1 (spec G-1221-sc-advisor v1 §6, §9; restate D652): the Seller Centre advisor ingest,
-SQLite. Post bodies are built from the SCA-P0 fixtures
-(``apps/connector/test/fixtures/readers/sc_advisor``, synthetic values) the way the Connector
-flattens an answer, and go through the REAL gateway (``services.ingest.ingest``) or route.
+SQLite. Post bodies are built from the SCA-P0 fixtures (the backend copy in
+``tests/fixtures/web_parity/sc_advisor``, synthetic values; the Connector's copy is held equal by
+``contracts/parity/connector_sc_advisor.json``) the way the Connector flattens an answer, and go
+through the REAL gateway (``services.ingest.ingest``) or route.
 
 RLS, grants and the migration run on Postgres in ``tests/integration/test_sca_b1_pg.py``; the
 ``ops_role`` block is a no-op here.
@@ -46,7 +47,7 @@ from tests.support.api import client_for
 from tests.unit.test_ingest_gateway import _paired_client, _shopee_tenant
 
 ROOT = Path(__file__).resolve().parents[2]
-FIXTURES = ROOT / "apps/connector/test/fixtures/readers/sc_advisor"
+FIXTURES = ROOT / "tests/fixtures/web_parity/sc_advisor"
 MIGRATION = ROOT / "backend/src/juli_backend/database/migrations/versions/165_sca_b1_ingest.py"
 DEFERRED = ROOT / "backend/src/juli_backend/database/migrations/deferred/101_write_mode_backfill.py"
 DAY = date(2026, 12, 22)  # a Tuesday; ISO week Monday 2026-12-21
