@@ -27,6 +27,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     CheckConstraint,
     Date,
@@ -39,10 +40,13 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from juli_backend.models.ingest import JSONBType
 from juli_backend.orm_base import Base
+
+#: JSON on SQLite, JSONB on Postgres (as ``models/shopee_connector.py``)
+JSONBType = JSON().with_variant(JSONB(), "postgresql")
 
 #: The two advisor datasets (``sc_read_log.dataset``).
 SC_DATASETS = ("sc_top_keywords", "sc_competing_products")

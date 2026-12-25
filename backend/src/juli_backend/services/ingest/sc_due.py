@@ -24,7 +24,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.repositories.sc_advisor import ScOwnItemsRepo, ScReadLogRepo
+from juli_backend.repositories import PlatformItemSnapshotsRepo
+from juli_backend.repositories.sc_advisor import ScReadLogRepo
 from juli_backend.services.ingest import min_version
 from juli_backend.services.ingest.sc_advisor import COMPETING, TOP_KEYWORDS, read_day, week_of
 
@@ -53,7 +54,7 @@ async def due_fields(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -
     """The three answer fields for an enabled shop (the caller set the tenant scope). ``now`` is
     naive UTC."""
     today = read_day(now)
-    snapshots = await ScOwnItemsRepo(session).newest_item_snapshots(
+    snapshots = await PlatformItemSnapshotsRepo(session).newest_item_snapshots(
         shop_id, now - timedelta(days=ACTIVE_SEEN_DAYS)
     )
     last = await ScReadLogRepo(session).last_good_reads(shop_id)

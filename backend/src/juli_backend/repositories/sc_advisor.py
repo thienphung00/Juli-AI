@@ -23,7 +23,6 @@ from sqlalchemy import delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.ops_access import ops_role
-from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION
 from juli_backend.models.sc_advisor import (
     ScCompetitorFact,
     ScCompetitorMatch,
@@ -31,7 +30,6 @@ from juli_backend.models.sc_advisor import (
     ScKeywordSnapshot,
     ScReadLog,
 )
-from juli_backend.models.shopee_profit import PlatformItemSnapshot
 from juli_backend.repositories._base import SessionRepo, ShopScopedRepo
 
 #: Outcomes that count as "read" for the due list (spec §6.3): a refused or drifted read does not.
@@ -206,43 +204,10 @@ class ScCompetitorsRepo(SessionRepo):
             await self._session.execute(stmt)
 
 
-class ScOwnItemsRepo(ShopScopedRepo[PlatformItemSnapshot]):
-    """Read only: the shop's own Shopee items as their newest item-level snapshot says."""
-
-    _model = PlatformItemSnapshot
-
-    async def newest_item_snapshots(
-        self, shop_id: uuid.UUID, seen_since: datetime
-    ) -> list[tuple[str, datetime, str | None, list[str]]]:
-        """``(item_id, captured_at, status, category_path)`` of each item-level snapshot seen
-        (captured or confirmed) since ``seen_since``, newest capture first per item. One query."""
-        seen = func.coalesce(
-            PlatformItemSnapshot.last_confirmed_at, PlatformItemSnapshot.captured_at
-        )
-        stmt = (
-            self._scoped(
-                shop_id,
-                PlatformItemSnapshot.platform == "shopee",
-                PlatformItemSnapshot.variation_id == ITEM_LEVEL_VARIATION,
-                seen >= seen_since,
-            )
-            .with_only_columns(
-                PlatformItemSnapshot.item_id,
-                PlatformItemSnapshot.captured_at,
-                PlatformItemSnapshot.status,
-                PlatformItemSnapshot.category_path,
-            )
-            .order_by(PlatformItemSnapshot.item_id, PlatformItemSnapshot.captured_at.desc())
-        )
-        rows = (await self._session.execute(stmt)).all()
-        return [(i, at, status, list(path or [])) for i, at, status, path in rows]
-
-
 __all__ = [
     "GOOD_OUTCOMES",
     "ScCompetitorMatchesRepo",
     "ScCompetitorsRepo",
     "ScKeywordSnapshotsRepo",
-    "ScOwnItemsRepo",
     "ScReadLogRepo",
 ]

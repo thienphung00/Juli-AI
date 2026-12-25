@@ -384,6 +384,33 @@ class PlatformItemSnapshotsRepo(ShopScopedRepo[PlatformItemSnapshot]):
             stmt = stmt.where(PlatformItemSnapshot.item_id.in_(list(item_ids)))
         return await self._all(stmt)
 
+    async def newest_item_snapshots(
+        self, shop_id: uuid.UUID, seen_since: datetime
+    ) -> list[tuple[str, datetime, str | None, list[str]]]:
+        """SCA-B1's Seller Centre advisor due list (Shopee only): ``(item_id, captured_at,
+        status, category_path)`` of each item-level snapshot seen (captured or confirmed) since
+        ``seen_since``, newest capture first per item. One query."""
+        seen = func.coalesce(
+            PlatformItemSnapshot.last_confirmed_at, PlatformItemSnapshot.captured_at
+        )
+        stmt = (
+            self._scoped(
+                shop_id,
+                PlatformItemSnapshot.platform == "shopee",
+                PlatformItemSnapshot.variation_id == ITEM_LEVEL_VARIATION,
+                seen >= seen_since,
+            )
+            .with_only_columns(
+                PlatformItemSnapshot.item_id,
+                PlatformItemSnapshot.captured_at,
+                PlatformItemSnapshot.status,
+                PlatformItemSnapshot.category_path,
+            )
+            .order_by(PlatformItemSnapshot.item_id, PlatformItemSnapshot.captured_at.desc())
+        )
+        rows = (await self._session.execute(stmt)).all()
+        return [(i, at, status, list(path or [])) for i, at, status, path in rows]
+
     async def history(
         self, shop_id: uuid.UUID, item_id: str, limit: int = 50
     ) -> list[PlatformItemSnapshot]:
