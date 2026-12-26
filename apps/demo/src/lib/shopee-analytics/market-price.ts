@@ -40,6 +40,10 @@ export interface MarketListing {
   readonly sold_lifetime: N;
   readonly position: N;
   readonly is_ad?: boolean;
+  /** Ops only. "sc" = a Cạnh Tranh (Shopee competitor) match; absent = a search row. */
+  readonly source?: "sc";
+  /** Cạnh Tranh rows only: units sold as stored, no period (never a monthly figure). */
+  readonly units_sold?: N;
 }
 
 export interface MarketMarker {
