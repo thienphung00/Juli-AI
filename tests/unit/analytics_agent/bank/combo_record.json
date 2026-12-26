@@ -1,13 +1,13 @@
 {
  "gate": {
   "combinations": 41452,
-  "passed": 37982,
-  "gap": 2986,
+  "passed": 38191,
+  "gap": 2777,
   "failed": [],
   "rules": {
    "phrase_safety_net": {
-    "count": 1239,
-    "hash": "5652cc8310d22a20"
+    "count": 1141,
+    "hash": "3704957a892e4996"
    },
    "channel_filter": {
     "count": 736,
@@ -18,20 +18,20 @@
     "hash": "c40db13684fa9908"
    },
    "entity_ignores_metric": {
-    "count": 182,
-    "hash": "dfc7163d5cac9cdf"
+    "count": 0,
+    "hash": "e3b0c44298fc1c14"
    },
    "entity_ignores_output": {
-    "count": 364,
-    "hash": "c7ac9c5579e70bd9"
+    "count": 248,
+    "hash": "1ff2ed9e8ae6c429"
    },
    "ranking_ignores_scope": {
-    "count": 496,
-    "hash": "7df0eb1efd074e7e"
+    "count": 458,
+    "hash": "3d1f293c9344656b"
    },
    "ranking_by_gmv_only": {
-    "count": 655,
-    "hash": "723a471a44b34e1e"
+    "count": 617,
+    "hash": "701f95ed39c61cb8"
    },
    "product_verdict": {
     "count": 296,
@@ -50,8 +50,8 @@
     "hash": "5439693aed865c89"
    },
    "affiliate_flow": {
-    "count": 47,
-    "hash": "2f96437005af62f1"
+    "count": 7,
+    "hash": "56f9c73b77a1d3d5"
    },
    "baseline_shift": {
     "count": 6,
@@ -62,8 +62,8 @@
     "hash": "5a5514a1dbb305ab"
    },
    "entity_word_in_metric": {
-    "count": 455,
-    "hash": "cd7c1b39c48a8305"
+    "count": 259,
+    "hash": "200b5e114f3d80c6"
    },
    "programme_figures": {
     "count": 27,
@@ -584,7 +584,7 @@
    "mismatch.scope.voucher_traffic.views.analysis": "correct_refusal",
    "mismatch.scope.voucher_traffic.views.answer": "correct_refusal"
   },
-  "seconds": 490
+  "seconds": 621
  },
  "full": {
   "combinations": 267531,

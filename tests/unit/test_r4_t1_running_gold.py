@@ -62,3 +62,22 @@ async def test_pin_the_running_thuc_te(session):
 def test_running_has_no_latest_day_query_of_its_own():
     """The inline ``max(day)`` had no caller: the window end is ``facts.anchor``'s (R1.F5)."""
     assert [name for name in vars(running) if name == "data_through"] == []
+
+
+async def test_a_no_costed_shop_day_hides_a_stored_product_profit(session):
+    """The product view's own guard: a product row that carries a profit (e.g. -ad cost) on a shop
+    day with orders but no costed line is still no profit for the measure."""
+    from sqlalchemy import update
+
+    from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily as P
+
+    seeded = await seed_shopee_shop(session, rules=True)
+    day = date(2026, 10, 5)  # the seeded shop day with orders and no costed order
+    await session.execute(
+        update(P)
+        .where(P.shop_id == seeded.shop_id, P.item_id == "1001", P.day == day)
+        .values(profit=-12_000)
+    )
+    await session.flush()
+    days, _ = await running.load_days(session, seeded.shop_id, "1001", PREV_START, CUR_END)
+    assert days[day].profit is None and days[day].net is None
