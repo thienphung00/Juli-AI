@@ -16,6 +16,15 @@ FUNNEL = {
 }
 #: cost metrics (ceiling): registry ratio id
 COST_RATIO = {"ads_ratio": "cost_ads_pct"}
+#: every cost ratio the engine judges against a ceiling: the stored ones (``COST_RATIO``, which
+#: ``adapters.baseline_rows`` writes to ``metric_baselines``) plus the ETL-B3 shop ratios, computed
+#: at run time only (shadow). Registry ``cost_*_pct`` are shares of NET REVENUE, as the ads ratio,
+#: not of GMV (the design note's "÷ GMV"): one ratio place (G-ONE-CALC).
+COST_CEILING = {
+    **COST_RATIO,
+    "affiliate_ratio": "cost_affiliate_pct",
+    "offers_ratio": "cost_offers_pct",
+}
 
 
 @dataclass(frozen=True)
@@ -55,7 +64,7 @@ def floor_of(
     series: ItemSeries, name: str, params: EngineParams, *, cost: bool = False
 ) -> Floor | None:
     """``None`` when the baseline has fewer than ``min_windows`` windows with the metric known."""
-    metric_id, noise_field = (COST_RATIO[name], None) if cost else FUNNEL[name]
+    metric_id, noise_field = (COST_CEILING[name], None) if cost else FUNNEL[name]
     per_window = [
         v for w in series.baseline_windows if (v := window_metric(w, metric_id)) is not None
     ]

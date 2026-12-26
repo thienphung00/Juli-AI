@@ -283,6 +283,11 @@ export interface ReaderSchedule {
   incomeReadAt?: number;
   /** 0.3.25: re-read starts today (capped, so a dialog that keeps coming back cannot loop). */
   rereadCount?: { day: string; n: number };
+  /**
+   * 0.3.54 (D706 (5)): soft no-post tries today per "<dataset>:<day>" (a key-metrics answer with GMV but no day points);
+   * at SHOP_TOTALS_SOFT_DRIFT_TRIES_PER_DAY that hole day is not asked again until tomorrow.
+   */
+  softTries?: { day: string; counts: Record<string, number> };
   /** 0.3.31: failed reader runs today (outcome not "done"); at READER_FAIL_ATTEMPTS_PER_DAY the page waits until tomorrow. */
   readerFails?: { day: string; counts: Partial<Record<ReaderId, number>> };
   /** 0.3.27 (contract C): pages a read-back job asked for, read in a run of their own as soon as possible. */

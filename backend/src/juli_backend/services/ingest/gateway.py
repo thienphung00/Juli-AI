@@ -500,7 +500,13 @@ async def _advance_settled_read(
     """batch 8 (G1): a duplicate Connector post of a settling dataset (the A4 closed-day rule,
     ``read_days.SETTLING_DATASETS``) moves ``captured_at`` forward on its raw payload and on the
     rows that still come from it. Only the stamp moves: no value is written twice, and a row a
-    later different post owns is left alone."""
+    later different post owns is left alone.
+
+    CONN-0354 (verify-r2 M1): a duplicate from a NEWER Connector also moves those rows'
+    ``source_version`` forward: the newer Connector re-read and confirmed the same values
+    (``read_days.one_day_totals_days`` then counts the day as re-read). Never backwards; the raw
+    payload keeps its own version. Precedence (``rank_guard``) reads ``source_rank`` and
+    ``captured_at``, not ``source_version``."""
     if body.source != SOURCE_EXTENSION or dataset not in SETTLING_DATASETS:
         return
     captured = body.captured_at.astimezone(UTC).replace(tzinfo=None)
@@ -519,6 +525,32 @@ async def _advance_settled_read(
         )
         .values(captured_at=captured)
     )
+    newer = min_version.parse(body.source_version)
+    owned = await session.execute(
+        select(PlatformDailyMetric.source_version)
+        .where(
+            PlatformDailyMetric.raw_payload_id == raw_id,
+            PlatformDailyMetric.platform == platform,
+            PlatformDailyMetric.dataset == dataset,
+        )
+        .distinct()
+    )
+    older = [
+        version
+        for (version,) in owned
+        if newer is not None and (got := min_version.parse(version)) is not None and got < newer
+    ]
+    if older:
+        await session.execute(
+            update(PlatformDailyMetric)
+            .where(
+                PlatformDailyMetric.raw_payload_id == raw_id,
+                PlatformDailyMetric.platform == platform,
+                PlatformDailyMetric.dataset == dataset,
+                PlatformDailyMetric.source_version.in_(older),
+            )
+            .values(source_version=body.source_version)
+        )
 
 
 def _raw_copy(platform: str, dataset: str, body: IngestBody) -> dict[str, Any]:
