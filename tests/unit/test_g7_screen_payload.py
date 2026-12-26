@@ -28,6 +28,9 @@ SETTLEMENT_COMMISSION = Decimal(
 )
 ADS_PLATFORM_GMV = Decimal((len(sp.DAYS) - 1) * sp.ADS_GMV + sp.CONNECTOR_ADS_GMV)
 ADS_PLATFORM_ORDERS = Decimal(2 * len(sp.DAYS))
+#: Organic = the shop GMV 1,310,000 less the capped Quảng cáo (1,140,000 − the 80,000 overlap)
+#: less TTLK 180,000
+ORGANIC_GMV = Decimal(70_000)
 
 
 def D(v: Any) -> Decimal | None:
@@ -161,11 +164,12 @@ async def test_one_missing_ads_day_does_not_blank_the_window(session):
     stored day has its ads figure, so Organic and Quảng cáo stay known on the funnel, the
     composition tiles and the table."""
     _, s = await _surfaces(session)
-    for ch in ("organic", "ads"):
-        assert s["funnel"][ch]["gmv"] is not None, ch
-        assert s["table"]["rows"][ch]["gmv"] is not None, ch
-    for ch in ("organic", "affiliate"):
-        assert s["funnel"][ch]["share"] is not None, ch
+    total = D(s["body"]["kpis"]["gmv"])
+    for ch, want in (("organic", ORGANIC_GMV), ("ads", ADS_PLATFORM_GMV)):
+        assert D(s["funnel"][ch]["gmv"]) == want, ch
+        assert D(s["table"]["rows"][ch]["gmv"]) == want, ch
+    share = float(s["funnel"]["organic"]["share"])
+    assert share == pytest.approx(float(ORGANIC_GMV / total), abs=1e-6)
 
 
 async def test_every_row_has_a_backend_label_and_ads_report_rows_have_no_share(session):

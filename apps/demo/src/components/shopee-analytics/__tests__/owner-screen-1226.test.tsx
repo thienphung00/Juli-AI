@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { CHANNEL_KEYS } from "../../../lib/shopee-analytics/types";
 import { channelName, channelRowLabel } from "../../../lib/platform-labels";
+import { CHANNEL_ROW_LABELS } from "../../../lib/metrics/registry.generated";
 import { channelSplit, fakeApi } from "../../../lib/shopee-analytics/__tests__/fixtures";
 import { ProfitSplitTable, overlapRow } from "../profit-split";
 import { TongQuanView } from "../tong-quan";
@@ -18,6 +19,14 @@ describe("owner-screen-1226 (v10 §6.7)", () => {
         expect(label, `${platform}:${key}`).toBeTruthy();
         expect(label, `${platform}:${key}`).not.toBe(key);
       }
+    }
+  });
+
+  it("rule 6: a key the backend labels has no second spelling here, it reads the generated backend label", () => {
+    for (const platform of ["shopee", "tiktok"] as const) {
+      const table = CHANNEL_ROW_LABELS[platform];
+      expect(Object.keys(table)).toEqual(expect.arrayContaining(["organic", "ads", "ads_product", "ads_livestream", "ads_other", "channel_overlap"]));
+      for (const [key, label] of Object.entries(table)) expect(channelName(platform, key), `${platform}:${key}`).toBe(label);
     }
   });
 

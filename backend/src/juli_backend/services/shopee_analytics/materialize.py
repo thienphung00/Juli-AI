@@ -28,7 +28,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -368,16 +368,24 @@ def _ads_gmv(view: PeriodView) -> Decimal:
     return view.data.ads_daily.gmv
 
 
-try:  # D712: S5's marker (services/ingest/read_days.py)
-    from juli_backend.services.ingest.read_days import (  # type: ignore[attr-defined,unused-ignore]
-        untrusted_overview_days,
-    )
-except ImportError:  # STUB until S5 marker lands: never ships (remove with this except branch)
+async def _no_marker(  # STUB until S5 marker lands: delete with _marker() below
+    session: AsyncSession, *, shop_id: uuid.UUID, platform: str, start: date, end: date
+) -> set[date]:
+    return set()
 
-    async def untrusted_overview_days(  # type: ignore[misc,unused-ignore]
-        session: AsyncSession, *, shop_id: uuid.UUID, platform: str, start: date, end: date
-    ) -> set[date]:
-        return set()
+
+def _marker() -> Callable[..., Awaitable[set[date]]]:
+    """D712: S5's marker ``services.ingest.read_days.untrusted_overview_days`` (same signature).
+    STUB until S5 marker lands: until it is on the tip this falls back to :func:`_no_marker`."""
+    from juli_backend.services.ingest import read_days
+
+    found: Callable[..., Awaitable[set[date]]] = getattr(
+        read_days, "untrusted_overview_days", _no_marker
+    )
+    return found
+
+
+untrusted_overview_days = _marker()
 
 
 #: D712: ``sources["gmv"]`` of a day whose shop_overview the marker distrusts
@@ -991,16 +999,28 @@ async def _write_channels(
 ) -> None:
     """The ONE writer of the channel tables (GAP-channel-split-daily-writer, D684 rule 5): the
     day's cells replace the stored ones (a cell that became empty or unknown is removed)."""
-    for model, cells, keys in (
-        (ShopChannelMetricsDaily, rows.channels, ("shop_id", "day", "channel", "discounted")),
-        (
-            ProductChannelMetricsDaily,
-            rows.product_channels,
-            ("shop_id", "day", "item_id", "channel", "discounted"),
-        ),
-    ):
-        await session.execute(delete(model).where(model.shop_id == shop_id, model.day == day))
-        await _upsert(session, model, cells, keys)
+    # one statement per table model, so the writer map sees this module as each table's writer
+    shop_ch, product_ch = ShopChannelMetricsDaily, ProductChannelMetricsDaily
+    await session.execute(
+        delete(ShopChannelMetricsDaily).where(shop_ch.shop_id == shop_id, shop_ch.day == day)
+    )
+    await _upsert(
+        session,
+        ShopChannelMetricsDaily,
+        rows.channels,
+        ("shop_id", "day", "channel", "discounted"),
+    )
+    await session.execute(
+        delete(ProductChannelMetricsDaily).where(
+            product_ch.shop_id == shop_id, product_ch.day == day
+        )
+    )
+    await _upsert(
+        session,
+        ProductChannelMetricsDaily,
+        rows.product_channels,
+        ("shop_id", "day", "item_id", "channel", "discounted"),
+    )
 
 
 def _with_analytics(

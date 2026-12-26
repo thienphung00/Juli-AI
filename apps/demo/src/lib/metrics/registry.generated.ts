@@ -293,3 +293,8 @@ export type CapabilityId = (typeof CAPABILITY_IDS)[number];
 export const COMPARISON_KINDS = ["prev", "month_prev", "target"] as const;
 
 export type ComparisonKind = (typeof COMPARISON_KINDS)[number];
+
+export const CHANNEL_ROW_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  shopee: { organic: "Organic", organic_card: "Thẻ sản phẩm", organic_shop: "Trang shop", organic_video: "Video", organic_live: "Live", ads: "Quảng cáo", ads_product: "DVHT Sản phẩm", ads_shop: "DVHT Shop+", ads_livestream: "Livestream", ads_other: "Khác", affiliate: "Tiếp thị liên kết", chenh_lech_nguon: "Chênh lệch nguồn", channel_overlap: "GMV trùng kênh" },
+  tiktok: { organic: "Organic", organic_card: "Thẻ sản phẩm", organic_shop: "Tab cửa hàng", organic_video: "Video", organic_live: "LIVE", ads: "Quảng cáo", ads_product: "Quảng cáo", ads_shop: "Quảng cáo", ads_livestream: "Livestream", ads_other: "Khác", affiliate: "Tiếp thị liên kết", chenh_lech_nguon: "Chênh lệch nguồn", channel_overlap: "GMV trùng kênh" },
+};

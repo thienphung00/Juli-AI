@@ -48,6 +48,7 @@ def render() -> str:
         Rounding,
         Unit,
     )
+    from juli_backend.services.shopee_analytics.channel_split import OVERLAP, ROW_LABELS, row_label
 
     lines = [
         HEADER.rstrip("\n"),
@@ -83,6 +84,15 @@ def render() -> str:
     comps = ", ".join(_q(c.value) for c in Comparison)
     lines += [f"export const COMPARISON_KINDS = [{comps}] as const;", ""]
     lines += ["export type ComparisonKind = (typeof COMPARISON_KINDS)[number];", ""]
+    # v10 §6.7 rule 6: the channel rows' labels, the backend's own (`channel_split.row_label`)
+    lines += [
+        "export const CHANNEL_ROW_LABELS: "
+        "Readonly<Record<string, Readonly<Record<string, string>>>> = {"
+    ]
+    for platform, table in ROW_LABELS.items():
+        cells = ", ".join(f"{k}: {_q(row_label(platform, k))}" for k in (*table, OVERLAP))
+        lines.append(f"  {platform}: {{ {cells} }},")
+    lines += ["};", ""]
     return "\n".join(lines)
 
 

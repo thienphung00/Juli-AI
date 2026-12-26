@@ -12,16 +12,17 @@ tip yet. Synthetic shops, invented figures.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
 from sqlalchemy import select, update
 
 from juli_backend.facts import anchor
+from juli_backend.facts.channel_days import CHANNELS
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
-from juli_backend.services.shopee_analytics import materialize
+from juli_backend.services.shopee_analytics import channel_split, materialize
 from juli_backend.services.shopee_recommendations import measure
 from tests.support.shopee_analytics import CUR_END, CUR_START, seed_shopee_shop
 
@@ -132,3 +133,37 @@ async def test_tiktok_marker_day_is_unknown_too(session, monkeypatch):
     row = await _gold(session, seeded.shop_id, DAY)
     assert seen == ["tiktok"]
     assert (row.gmv, row.orders, row.complete) == (None, None, False)
+
+
+async def test_a_marker_day_inside_a_week_leaves_the_channels_known_and_adding_up(
+    session, monkeypatch
+):
+    """E14 / E16: the D712 day leaves the channel sums exactly as it leaves GMV / đơn, so Organic
+    and Quảng cáo stay known over the other six days and add up to the headline."""
+    seeded = await seed_shopee_shop(session, rules=True)
+    start, end = DAY - timedelta(days=3), DAY + timedelta(days=3)
+    monkeypatch.setattr(materialize, "untrusted_overview_days", _marker({DAY}))
+    await materialize.rebuild_days(session, seeded.shop_id, [DAY])
+    g = ShopeeShopMetricsDaily
+    gold = (
+        await session.execute(
+            select(g.day, g.gmv, g.orders).where(
+                g.shop_id == seeded.shop_id,
+                g.order_type == "confirmed",
+                g.day >= start,
+                g.day <= end,
+            )
+        )
+    ).all()
+    known = [r for r in gold if r.gmv is not None]
+    assert sorted(r.day for r in gold if r.gmv is None) == [DAY]
+    assert len(known) == 6
+    win = await channel_split.load_channel_window(session, seeded.shop_id, start, end)
+    assert win is not None
+    assert sum(win.gmv[ch] for ch in CHANNELS) == sum(r.gmv for r in known)
+    assert sum(win.orders[ch] for ch in CHANNELS) == sum(r.orders for r in known)
+    # the six days alone give the same figures: the marker day is out, not half in
+    days = await channel_split.load_channel_days(session, seeded.shop_id, start, end)
+    six = [d for d in days if d != DAY]
+    assert len(six) == 6
+    assert win == channel_split.channel_days.window_of(days, six)

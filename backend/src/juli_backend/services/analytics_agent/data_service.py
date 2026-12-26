@@ -1026,25 +1026,6 @@ class ServiceData:
         )
         return {"orders": row["orders"], "gmv": row["gmv"], "cost": comm[0]["c"]}
 
-    async def affiliate_flow(self, a: date, b: date) -> dict[str, Any] | None:
-        """Đơn / GMV of the Tiếp thị liên kết flow over [a, b] from the screens' own view: the
-        traffic report's `lien_ket` source, which the Tổng quan flow row and the Phân tích KOL cell
-        show (`rankings._cell_other("kols")`). None when the shop has no window or no traffic
-        report for it (missing is never 0)."""
-        from juli_backend.services.shopee_profit.flows import FlowSource
-
-        async with self._f() as s:
-            try:
-                env = await self._reco_env(s, a, b)
-                if env is None or env.view.data.traffic.basis == "none":
-                    return None
-                src = env.view.data.traffic.sources.get(FlowSource.LIEN_KET)
-                if src is None:
-                    return {"orders": 0, "gmv": 0}
-                return {"orders": src.orders, "gmv": src.gmv}
-            finally:
-                await s.rollback()
-
     async def voucher_figures(self, a: date, b: date) -> dict[str, Any] | None:
         """The window's voucher figures from the screens' own view (`voucher_figures_of`); None
         when the shop has no Shopee window at all (and for TikTok: no source)."""

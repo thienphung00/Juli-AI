@@ -907,11 +907,13 @@ def _build() -> dict[str, MetricDef]:
         "Đơn trùng giữa các kênh",
         C,
         Rounding.whole,
-        clamp0(sub(s(CHANNEL_ADS_ORDERS, "affiliate_orders"), "orders")),
+        clamp0(sub(CHANNEL_ADS_ORDERS, "ads_orders_capped")),
         summable=False,
         levels=(Level.shop,),
         basis=Basis.estimated,
-        note="max(0, ads orders + affiliate orders - shop orders) per day; a window adds the days",
+        note="ads orders - the ads orders the channel rule kept; per day that is max(0, ads "
+        "orders + affiliate orders - shop orders), and the form is linear, so a window "
+        "evaluates on its sums",
     )
     b.add(
         "roas_direct",

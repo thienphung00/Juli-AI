@@ -187,6 +187,15 @@ async def load_series(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, Se
             float(ordr or 0),
             float(gmv or 0),
         )
+    shop_days = out.get("ca_shop")
+    if shop_days:  # D712: a shop_overview day S5's marker distrusts is no KPI day
+        from juli_backend.services.shopee_analytics import materialize
+
+        unknown = await materialize.untrusted_overview_days(
+            session, shop_id=shop_id, platform=PLATFORM, start=min(shop_days), end=max(shop_days)
+        )
+        for day in unknown:
+            shop_days.pop(day, None)
     return dict(out)
 
 

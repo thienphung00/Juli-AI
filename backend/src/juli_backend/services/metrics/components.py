@@ -268,6 +268,15 @@ _ALL = (
         in_doc=False,
     ),
     _c(
+        "ads_orders_capped",
+        N,
+        "the ads orders the channel rule kept per day (the stored Quảng cáo cell, v10 §6.7)",
+        "channel_days",
+        _C,
+        "orders",
+        in_doc=False,
+    ),
+    _c(
         "affiliate_gmv",
         V,
         "GMV of affiliate-attributed confirmed lines, scaled to shop totals",

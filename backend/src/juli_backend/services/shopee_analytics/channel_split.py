@@ -242,10 +242,10 @@ def channel_figures(
     capped_g, capped_o = cells.gmv.get("ads"), cells.orders.get("ads")
     ads_orders = channel_ads_input(view)[CHANNEL_ADS_ORDERS]
     over_g = cells.overlap_gmv
-    over_o = (
-        None
-        if capped_o is None or ads_orders is None
-        else max(Decimal(ads_orders) - capped_o, ZERO)
+    # G-ONE-CALC: the registry's channel_overlap_orders, evaluated on the window's sums
+    over_o = raw_value(
+        "channel_overlap_orders",
+        {CHANNEL_ADS_ORDERS: ads_orders, "ads_orders_capped": capped_o},
     )
     ads = (
         None if capped_g is None or over_g is None else capped_g + over_g,
@@ -2094,13 +2094,16 @@ async def load_channel_window(
     session: AsyncSession, shop_id: uuid.UUID, start: date, end: date
 ) -> ChannelCells | None:
     """The window's channels from the stored days; ``None`` when no day of it is stored. A data
-    day (a stored shop row) without a cell makes that channel unknown (never a partial sum)."""
+    day (a stored shop row) without a cell makes that channel unknown (never a partial sum).
+    D712: a day whose overview is unknown (gold ``gmv`` NULL) is no data day, exactly as the
+    headline GMV / đơn leave it out, so the channels cover the headline's days and add up to it."""
     rows = await session.execute(
         select(ShopeeShopMetricsDaily.day).where(
             ShopeeShopMetricsDaily.shop_id == shop_id,
             ShopeeShopMetricsDaily.order_type == "confirmed",
             ShopeeShopMetricsDaily.day >= start,
             ShopeeShopMetricsDaily.day <= end,
+            ShopeeShopMetricsDaily.gmv.is_not(None),
         )
     )
     days = sorted(set(rows.scalars().all()))
