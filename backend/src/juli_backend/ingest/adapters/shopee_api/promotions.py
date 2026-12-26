@@ -6,9 +6,15 @@
 - ``voucher.get_voucher_list`` -> ``voucher_settings``: id, name, code, run times, the fixed
   amount or the percent off, the usage limit and the current usage.
 
-Not posted (Q205): combo (``bundle_deal``: its name key is refused by the allowlist rule), flash
-sale (no programme name) and follow prize (no promotion type of the gateway). A coin-cashback
-voucher's percentage is cashback, not a discount, so it is not posted as ``discount_percent``.
+- ``bundle_deal.get_bundle_deal_list`` (Combo Khuyến Mãi; SAPI-R1-unhoused, D666) ->
+  ``combo_settings``: id, title, run times, the tiers with their one kind (rule 1 fixed price ->
+  ``special_price``, 2 percent -> ``pct``, 3 amount off -> ``amount``) and the per-buyer limit.
+  No status: the API's ``time_status`` numbers (2 upcoming, 3 ongoing) are not the Connector's
+  (2 running, 3 ended), and a status left out never clears the stored one.
+
+Not posted yet: flash sale (no programme name) and follow prize (no promotion type of the gateway),
+Q268. A coin-cashback voucher's percentage is cashback, not a discount, so it is not posted as
+``discount_percent``.
 """
 
 from __future__ import annotations
@@ -16,7 +22,14 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from juli_backend.ingest.adapters.shopee_api.fields import amount, count, id_text, put, text
+from juli_backend.ingest.adapters.shopee_api.fields import (
+    amount,
+    count,
+    id_text,
+    put,
+    records,
+    text,
+)
 from juli_backend.ingest.adapters.shopee_api.windows import wall_clock
 
 #: the gateway's promotion types (``SHOPEE_PROMO_TYPES``), the labels the Connector posts
@@ -91,5 +104,51 @@ def map_vouchers(vouchers: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 row["discount_percent"] = percent
         put(row, "usage_limit", count(voucher.get("usage_quantity")))
         put(row, "current_usage", count(voucher.get("current_usage")))
+        rows.append(row)
+    return rows
+
+
+#: ``bundle_deal_rule.rule_type`` (API reference) -> the combo row's ``discount_type`` and the tier
+#: field holding its value
+COMBO_RULES: dict[int, tuple[str, str]] = {
+    1: ("special_price", "fix_price"),
+    2: ("pct", "discount_percentage"),
+    3: ("amount", "discount_value"),
+}
+MAX_COMBO_QTY = 9999
+
+
+def _combo_tiers(rule: Any) -> tuple[str, list[dict[str, Any]]] | None:
+    """``(discount_type, [{qty, value}])`` of a combo rule; ``None`` when any tier is unclear."""
+    if not isinstance(rule, Mapping) or rule.get("rule_type") not in COMBO_RULES:
+        return None
+    kind, field = COMBO_RULES[rule["rule_type"]]
+    tiers: list[dict[str, Any]] = []
+    for tier in [rule, *records(rule.get("additional_tiers"))]:
+        qty, value = count(tier.get("min_amount")), amount(tier.get(field))
+        if qty is None or not 1 <= qty <= MAX_COMBO_QTY or value is None:
+            return None
+        if kind == "pct" and float(value) > 100:
+            return None
+        tiers.append({"qty": qty, "value": value})
+    return kind, tiers
+
+
+def map_combos(bundles: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for bundle in bundles:
+        combo_id = id_text(bundle.get("bundle_deal_id"))
+        name = text(bundle.get("name"), 255)
+        starts_at = wall_clock(bundle.get("start_time"))
+        if combo_id is None or name is None or starts_at is None or combo_id in seen:
+            continue
+        seen.add(combo_id)
+        row: dict[str, Any] = {"combo_id": combo_id, "program_name": name, "starts_at": starts_at}
+        put(row, "ends_at", wall_clock(bundle.get("end_time")))
+        tiers = _combo_tiers(bundle.get("bundle_deal_rule"))
+        if tiers is not None:
+            row["discount_type"], row["tiers"] = tiers
+        put(row, "usage_limit", count(bundle.get("purchase_limit")))
         rows.append(row)
     return rows

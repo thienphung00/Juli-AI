@@ -38,7 +38,8 @@ from typing import Any
 from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.models.ingest import SOURCE_RANK, IngestRawPayload
+from juli_backend.ingest import image_assets
+from juli_backend.models.ingest import SOURCE_API, SOURCE_RANK, IngestRawPayload, effective_rank
 from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION, PlatformItem
 from juli_backend.models.shopee_profit import (
     ORDER_LINE_STATUSES,
@@ -726,6 +727,8 @@ TRACKED = (
     "status",
     "created_on",
     "image_urls",
+    # D666 (SAPI-R1-unhoused): Shopee's own image ids of the gallery, in order (the image hash)
+    "image_hashes",
     "category_path",
     # D665 (t2): the item's name (item row) / the model's variation name (model row), from the
     # same read's own ``item_catalog`` post (``_read_names``)
@@ -734,6 +737,32 @@ TRACKED = (
 
 #: Tracked fields a post may not carry: ``None`` = not sent, no change, the stored value stays.
 _KEEP_WHEN_ABSENT = ("category_path", "title")
+
+#: D666 partial-source rule: the sources whose row fills only the columns it states (the Shopee
+#: API reads price, stock and gallery, not the Connector's counts, tags or campaign fields).
+PARTIAL_SOURCES = frozenset({SOURCE_API})
+#: tracked column -> the row fields it is made from (a partial row states the column when it sent
+#: one of them). ``title`` comes from the read's catalog post and keeps its own absent rule.
+_STATED_BY: dict[str, frozenset[str]] = {
+    "list_price": frozenset({"origin_price", "price_max", "price_min"}),
+    "current_price": frozenset(
+        {"promotion_price", "origin_price", "selling_price_min", "price_min"}
+    ),
+    "promo_label": frozenset({"has_discount", "discount_percent"}),
+    "promo_start": frozenset({"promo_start"}),
+    "promo_end": frozenset({"promo_end"}),
+    "promo_campaign_type": frozenset({"promo_campaign_type"}),
+    "promo_campaign_price": frozenset({"promo_campaign_price"}),
+    "promo_campaign_count": frozenset({"promo_campaign_count"}),
+    "stock": frozenset({"total_available_stock"}),
+    "sold_total": frozenset({"sold_count"}),
+    "likes": frozenset({"liked_count"}),
+    "status": frozenset({"unlisted"}),
+    "created_on": frozenset({"create_time"}),
+    "image_urls": frozenset({"image", "image_urls"}),
+    "image_hashes": frozenset({"image_ids"}),
+    "category_path": frozenset({"category_path"}),
+}
 
 
 def snapshot_fields(row: ShopeeItemSnapshotRow) -> dict[str, Any]:
@@ -769,7 +798,13 @@ def snapshot_fields(row: ShopeeItemSnapshotRow) -> dict[str, Any]:
         "likes": None if row.liked_count is None else int(row.liked_count),
         "status": "unlisted" if row.unlisted else None,
         "created_on": created.date() if created is not None else None,
-        "image_urls": [row.image] if row.image else [],
+        # D666: the API's gallery; else the Connector's cover only (its image hash is unknown)
+        "image_urls": (
+            list(row.image_urls)
+            if row.image_urls is not None
+            else ([row.image] if row.image else [])
+        ),
+        "image_hashes": list(row.image_ids) if row.image_ids is not None else [],
         # None = this Connector did not send it: no change, the stored path stays (T3-4)
         "category_path": None if row.category_path is None else list(row.category_path),
         # the product list's names come in its item_catalog post: ``write_item_snapshots`` reads
@@ -788,6 +823,56 @@ def _unchanged(previous: PlatformItemSnapshot, fields: dict[str, Any], name: str
     if name in _KEEP_WHEN_ABSENT and fields[name] is None:
         return True  # not sent by this post: not a change
     return _same(getattr(previous, name), fields[name])
+
+
+def _has_value(value: Any) -> bool:
+    """A stored or posted value that says something (an empty list is no gallery, no path)."""
+    return value is not None and value != []
+
+
+@dataclass(frozen=True)
+class _Held:
+    #: the columns a new snapshot takes from the latest one instead of the post
+    columns: frozenset[str]
+    #: the post states a different value on a column it may not move (so it confirms nothing)
+    disagrees: bool
+
+
+def _held(
+    row: ShopeeItemSnapshotRow,
+    fields: dict[str, Any],
+    previous: PlatformItemSnapshot | None,
+    provenance: dict[str, Any],
+) -> _Held:
+    """D666. Partial-source rule: a column a partial source (the API) does not state is kept from
+    the latest snapshot and never compared. Source precedence (GLOSSARY, API > Connector): a
+    lower-ranked post only fills the columns the latest, higher-ranked snapshot holds empty."""
+    if previous is None:
+        return _Held(frozenset(), False)
+    held: set[str] = set()
+    if provenance["source"] in PARTIAL_SOURCES:
+        stated = row.model_fields_set
+        held |= {column for column, by in _STATED_BY.items() if not by & stated}
+    disagrees = False
+    if _rank(provenance) < effective_rank(previous.source, previous.source_rank):
+        for column in TRACKED:
+            if column in held or not _has_value(getattr(previous, column)):
+                continue
+            held.add(column)
+            if _has_value(fields[column]) and not _same(getattr(previous, column), fields[column]):
+                disagrees = True
+    return _Held(frozenset(held), disagrees)
+
+
+def _merged(
+    fields: dict[str, Any], previous: PlatformItemSnapshot | None, held: _Held
+) -> dict[str, Any]:
+    """The post's fields with the held columns taken from the latest snapshot."""
+    out = dict(fields)
+    for column in held.columns:
+        value = getattr(previous, column)
+        out[column] = list(value) if isinstance(value, list) else value
+    return out
 
 
 def _category_path(fields: dict[str, Any], previous: PlatformItemSnapshot | None) -> list[str]:
@@ -876,18 +961,30 @@ async def write_item_snapshots(
     values = []
     confirm: dict[uuid.UUID, str] = {}  # snapshot id -> its item id
     for row in rows:
-        fields = snapshot_fields(row)
         previous = latest.get((row.item_id, row.model_id))
-        fields["title"] = names.get((row.item_id, row.model_id))
+        posted = snapshot_fields(row)
+        posted["title"] = names.get((row.item_id, row.model_id))
+        held = _held(row, posted, previous, provenance)
+        fields = _merged(posted, previous, held)
         if previous is not None:
             if captured <= previous.captured_at:
                 continue
             if all(_unchanged(previous, fields, name) for name in TRACKED):
                 # migration 142: an unchanged read confirms the state instead of inserting, so
-                # the as-of rule knows how long it held (the stale limit counts from the confirm)
-                if previous.last_confirmed_at is None or previous.last_confirmed_at < captured:
+                # the as-of rule knows how long it held (the stale limit counts from the confirm).
+                # A lower-ranked read that disagrees on a held column confirms nothing (D666).
+                fresher = (
+                    previous.last_confirmed_at is None or previous.last_confirmed_at < captured
+                )
+                if fresher and not held.disagrees:
                     confirm[previous.id] = row.item_id
                 continue
+        # a lower-ranked fill keeps the higher writer's provenance (GLOSSARY Source precedence)
+        source = (provenance["source"], provenance["source_rank"], provenance["raw_payload_id"])
+        if previous is not None and _rank(provenance) < effective_rank(
+            previous.source, previous.source_rank
+        ):
+            source = (previous.source, previous.source_rank, previous.raw_payload_id)
         values.append(
             {
                 "id": uuid.uuid4(),
@@ -896,21 +993,22 @@ async def write_item_snapshots(
                 "item_id": row.item_id,
                 "variation_id": row.model_id or ITEM_LEVEL_VARIATION,
                 "captured_at": captured,
-                "image_hashes": [],
                 **fields,
                 "category_path": _category_path(fields, previous),
                 # a name the store does not hold keeps the stored title (never cleared)
                 "title": fields["title"]
                 if fields["title"] is not None or previous is None
                 else previous.title,
-                "source": provenance["source"],
-                "source_rank": provenance["source_rank"],
-                "raw_payload_id": provenance["raw_payload_id"],
+                "source": source[0],
+                "source_rank": source[1],
+                "raw_payload_id": source[2],
             }
         )
     insert = _insert(session)
     for part in _chunks(values):
         await session.execute(insert(PlatformItemSnapshot).values(part).on_conflict_do_nothing())
+    # D666: the gallery's images (Shopee image id -> URL), one row per shop and id
+    await image_assets.record(session, shop_id, values)
     for part in _chunks(sorted(confirm, key=str)):
         await session.execute(
             update(PlatformItemSnapshot)

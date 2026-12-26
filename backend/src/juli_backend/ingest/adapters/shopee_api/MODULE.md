@@ -22,7 +22,9 @@ computes no metric.
 - `windows`: `update_window` (last API post - 15 min, at most 15 days), `wall_clock`
   (Unix seconds -> Vietnam wall clock), `vn_today`
 - mappers: `orders.map_order_lines`, `income.map_order_income`, `products.map_catalog`,
-  `promotions.map_programmes`, `promotions.map_vouchers`, `returns.map_returns`,
+  `products.map_item_snapshots` (`item_snapshot`: price, stock, gallery URLs + Shopee image ids;
+  D666), `promotions.map_programmes`, `promotions.map_vouchers`, `promotions.map_combos`
+  (`combo_settings`; no status: the API's `time_status` codes differ from the Connector's), `returns.map_returns`,
   `ads.map_campaign_days` (`ads_campaign_daily`, order type `placed`, counts and money only)
 - `windows.finished_ads_days`: the 7 newest Vietnam days whose ads day closed (06:00 VN)
 - `affiliate.map_shop_day` (`affiliate_shop_period`, one shop row per day; a shifted
@@ -39,7 +41,7 @@ computes no metric.
 ## Dependencies
 - `integrations.shopee` (`ShopeeError`; the client is passed in, bound to
   `ShopeeClient.call(path, *, params=None, body=None)`)
-- `services.ingest` (`ingest`, `IngestBody`, `IngestRejected`, `order_ref`)
+- `services.ingest` (`ingest`, `IngestBody`, `IngestRejected`, `order_ref`; `schemas.GALLERY_MAX`)
 - `services.privacy.payload_allowlist` (`allowlist_payload`, `shopee_api_endpoint`)
 - `models.ingest.IngestRawPayload` (the cursor: newest API post of the dataset)
 
@@ -49,7 +51,10 @@ computes no metric.
   `test_shopee_api_puller.py`)
 - The order number is never posted or stored: rows carry the shop's keyed `order_ref`, the
   Connector's and the file import's function, so API rows join Connector rows
-- A field the answer does not state is absent from the row, never 0
+- A field the answer does not state is absent from the row, never 0; on `item_snapshot` the
+  writer's partial-source rule then keeps the stored value for it (D666)
+- The products job makes no extra call for `item_snapshot` (same base-info / model reads); the
+  promotions job adds the combo list, one call per status (upcoming, ongoing) per daily pull
 - `pull` never raises for Shopee, a refused post or a missing order-ref key: it returns a state
   and logs `shopee_api_pull` (counts, no buyer data) (G-NOBLOCK). In the affiliate job a refused
   detail read (`refused_reads`, logged as `shopee_api_refused_read` with the read and Shopee's
@@ -84,7 +89,7 @@ computes no metric.
 ## Not here
 - GMV Max, content performance and the open-campaign product list (SAPI-V1 / not read); the
   affiliate beat (held for the source comparison, SAPI-V1, D639 b)
-- `item_snapshot`, combo, flash sale and follow prize (SAPI-R1-unhoused, Q205); the split of
+- Flash sale and follow prize lists (no programme name / no gateway type: Q268); the split of
   the order's buyer-side vouchers onto its lines (the gateway's rule B, Q204: `income` posts
   `order_shop_voucher` / `order_platform_voucher`, the gateway splits them)
 - Scheduling: `workers/tasks/shopee_api_pull.py`
