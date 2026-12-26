@@ -430,23 +430,42 @@ async def test_ads_by_hour_skips_a_day_with_only_hour_zero(session: Any, agent_s
     assert by_hour[20]["orders"] is None and by_hour[20]["cost"] is None  # unknown, not 0
 
 
-async def test_ads_by_hour_counts_one_order_type_per_day_hour(
+async def test_ads_by_hour_counts_one_order_type_per_shop_day(
     session: Any, agent_shop: Any
 ) -> None:
-    """A re-read after the seller switched `usePaidGmv` leaves a placed AND a paid row for one
-    hour: the placed row only, never both summed (the double count)."""
+    """D715: a re-read after the seller switched `usePaidGmv` leaves a placed AND a paid row for
+    one hour: the day's placed rows only, never both summed, and never a paid hour of a placed day
+    (a day is one basis)."""
     session.add_all(
         [
             _ads_hour(
                 agent_shop, DAYS[0], 19, order_type="paid", orders=Decimal(9), gmv=Decimal(900)
             ),
+            # a paid-only hour on a day that has placed hours: left out, the bases never mix
+            _ads_hour(agent_shop, DAYS[0], 21, order_type="paid", orders=Decimal(7)),
         ]
     )
     await session.flush()
     ads = await gold_reads.read_ads_by_hour(session, WIN, _scope(agent_shop))
     assert ads is not None
-    h19 = {h["hour"]: h for h in ads["hours"]}[19]
-    assert (h19["orders"], h19["gmv"], h19["cost"]) == (2, 500, 50)
+    by_hour = {h["hour"]: h for h in ads["hours"]}
+    assert (by_hour[19]["orders"], by_hour[19]["gmv"], by_hour[19]["cost"]) == (2, 500, 50)
+    assert 21 not in by_hour
+
+
+async def test_ads_by_hour_skips_a_placed_hour_zero_day_even_beside_paid_hours(
+    session: Any, agent_shop: Any
+) -> None:
+    """DAYS[1] holds a placed hour-00 row only (the fixture); paid hours beside it are not a
+    fallback: the day stays skipped and counted."""
+    session.add_all(
+        [_ads_hour(agent_shop, DAYS[1], h, order_type="paid", orders=Decimal(1)) for h in (8, 9)]
+    )
+    await session.flush()
+    ads = await gold_reads.read_ads_by_hour(session, WIN, _scope(agent_shop))
+    assert ads is not None
+    assert (ads["days"], ads["days_skipped"]) == (1, 1)
+    assert {h["hour"] for h in ads["hours"]} == {19, 20}
 
 
 async def test_pack_prices_leave_unknown_packs_out_of_the_price(

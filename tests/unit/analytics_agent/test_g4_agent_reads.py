@@ -398,6 +398,78 @@ def test_other_questions_keep_their_routes(text: str, slots: dict[str, Any]) -> 
     assert routing.agent_question(it) is None
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "CTR theo giờ",
+        "tỷ lệ chuyển đổi theo giờ",
+        "lượt xem theo giờ",
+        "ROAS theo giờ",
+        "AOV theo giờ",
+        "thêm vào giỏ theo giờ",
+        "lợi nhuận theo giờ",
+        "doanh thu livestream khung giờ tối",
+        "doanh thu video theo giờ",
+    ],
+)
+def test_a_metric_or_channel_the_hour_table_does_not_split_keeps_its_old_route(
+    text: str,
+) -> None:
+    """t3 N1: the hour table holds orders, units, GMV and Shopee's ads by hour, all channels."""
+    for slots in ({}, {"metric_phrase": text}):
+        it = intent(question_type="status", raw_text=text, **slots)
+        assert routing.agent_question(it) is None, text
+
+
+@pytest.mark.parametrize("key", ["ctr", "roas", "aov", "profit", "views"])
+def test_a_typed_metric_without_an_hourly_split_does_not_take_the_hour_route(key: str) -> None:
+    it = intent(question_type="status", raw_text="theo giờ", metric_key=key)
+    assert routing.agent_question(it) is None
+
+
+@pytest.mark.parametrize("key", ["orders", "gmv", "units", "cost_ads"])
+def test_a_typed_hour_metric_still_takes_the_hour_route(key: str) -> None:
+    it = intent(question_type="status", raw_text="theo giờ", metric_key=key)
+    assert routing.agent_question(it) == "sales_by_hour"
+
+
+@pytest.mark.parametrize(
+    "text, kind",
+    [
+        ("khách hay mua gì cùng nhau", "product_pairs"),
+        ("khách hay mua gì chung", "product_pairs"),
+        ("đơn thường mấy sản phẩm", "basket_mix"),
+        ("một đơn thường có mấy sản phẩm", "basket_mix"),
+        ("mỗi đơn khách mua bao nhiêu món", "basket_mix"),
+        ("số sản phẩm mỗi đơn", "basket_mix"),
+        ("số sản phẩm trên mỗi đơn", "basket_mix"),
+        ("doanh thu mỗi giờ", "sales_by_hour"),
+        ("số lượng bán mỗi giờ", "sales_by_hour"),
+        ("chi phí quảng cáo theo giờ", "sales_by_hour"),
+        ("giá bán mỗi hộp bao nhiêu", "pack_prices"),
+        ("giá một hộp", "pack_prices"),
+    ],
+)
+def test_the_common_seller_phrasings_reach_their_kind(text: str, kind: str) -> None:
+    """t3 N2."""
+    assert routing.agent_question(intent(question_type="status", raw_text=text)) == kind
+
+
+@pytest.mark.parametrize("text", ["số món mỗi đơn", "sản phẩm mỗi đơn", "giá 1 cái trung bình"])
+def test_the_registry_names_near_the_new_phrasings_keep_their_route(text: str) -> None:
+    assert routing.agent_question(intent(question_type="status", raw_text=text)) is None
+
+
+def test_the_skipped_ads_days_are_counted_in_the_answer() -> None:
+    """D715 / D710: a day whose placed rows hold only hour 00 is left out and the line says how
+    many."""
+    ads = {"hours": [{"hour": 19, "orders": 1, "gmv": 1, "cost": 1}], "days": 1, "days_skipped": 2}
+    read = _read("sales_by_hour", ({"hour": 19, "orders": 1, "units": 1, "gmv": 1},), {"orders": 1})
+    read = AgentRead(read.kind, read.window, read.scope, read.rows, read.totals, ads, read.last_day)
+    notes = lookup._ads_notes(read, "shopee")
+    assert notes[-1] == "Bỏ 2 ngày quảng cáo chưa có số liệu theo từng giờ."
+
+
 def test_decide_answers_by_code_with_the_named_window_or_asks() -> None:
     it = intent(question_type="status", raw_text="Đơn theo giờ?", time_phrase="last 7 days")
     dec = routing.decide(it, ans())

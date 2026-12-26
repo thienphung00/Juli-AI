@@ -47,6 +47,7 @@ from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from juli_backend.facts.ads_hours import load_ads_by_hour
 from juli_backend.models.agent_tables import (
     BasketMixDaily,
     OrderValueBandDaily,
@@ -54,7 +55,6 @@ from juli_backend.models.agent_tables import (
     ProductPairDaily,
     SalesByHourDaily,
 )
-from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.shopee_metrics import (
     ShopeeProductMetricsDaily,
     ShopeeShopMetricsDaily,
@@ -70,7 +70,6 @@ from juli_backend.services.metrics.registry import (
     price_per_pack_unit,
 )
 from juli_backend.services.metrics.window_sum import window_value
-from juli_backend.services.shopee_analytics.loaders import PLACED
 
 #: ``order_type`` of the stored day rows Chat reads (the screens' confirmed basis)
 ORDER_TYPE_CONFIRMED = "confirmed"
@@ -290,9 +289,6 @@ PACK_PRICES = "pack_prices"
 AGENT_KINDS = (BASKET_MIX, ORDER_VALUE_BANDS, PRODUCT_PAIRS, SALES_BY_HOUR, PACK_PRICES)
 #: the rows of a "top" list
 DEFAULT_TOP = 5
-#: Shopee's own ads-by-hour rows (``platform_daily_metrics``): dataset and the hour-0 segment
-ADS_HOURLY_DATASET = "ads_hourly"
-ADS_HOUR_ZERO = "ads_hour_00"
 _CHANNELS = ("ttlk", "other", "unknown")
 
 
@@ -546,53 +542,17 @@ async def read_sales_by_hour(
 async def read_ads_by_hour(
     session: AsyncSession, window: ReadWindow, scope: ReadScope
 ) -> dict[str, Any] | None:
-    """Shopee's own ads by GMT+7 hour, whole shop, as Shopee reports it (``platform_daily_metrics``
-    dataset ``ads_hourly``; Shopee's attributed orders and GMV, and the cost it states). Never
-    subtracted from the line totals. A day whose only row is ``ads_hour_00`` (Connector 0.3.46
-    posted a whole day as one hour) is skipped and counted. None = not a Shopee shop or no usable
-    day: unknown, not 0."""
+    """Shopee's own ads by GMT+7 hour, whole shop, as the one typed loader reads it
+    (``facts.ads_hours.load_ads_by_hour``: one basis per shop-day, hour-00-only days skipped and
+    counted). Never subtracted from the line totals. None = not a Shopee shop or no usable day:
+    unknown, not 0."""
     if scope.platform is not Platform.shopee:
         return None
-    m = PlatformDailyMetric
-    conds = [
-        m.shop_id == scope.shop_id,
-        m.platform == scope.platform.value,
-        m.dataset == ADS_HOURLY_DATASET,
-        m.item_id == "",
-        m.day <= window.end,
-    ]
-    if window.start is not None:
-        conds.append(m.day >= window.start)
-    stmt = select(m.day, m.segment, m.order_type, m.orders, m.gmv, m.extra).where(*conds)
-    # one row per (day, hour): the placed-orders row when a day has both bases (the rule of
-    # `shopee_recommendations.measure.campaign_days_of`), so a switched setting never doubles it
-    chosen: dict[tuple[date, str], Any] = {}
-    for r in (await session.execute(stmt)).mappings():
-        slot = (r["day"], r["segment"])
-        if slot not in chosen or r["order_type"] == PLACED:
-            chosen[slot] = r
-    by_day: dict[date, list[Any]] = {}
-    for (day, _), r in chosen.items():
-        by_day.setdefault(day, []).append(r)
-    hours: dict[int, dict[str, Any]] = {}
-    used = skipped = 0
-    for rows in by_day.values():
-        if {r["segment"] for r in rows} == {ADS_HOUR_ZERO}:
-            skipped += 1
-            continue
-        used += 1
-        for r in rows:
-            if not str(r["segment"]).startswith("ads_hour_"):
-                continue
-            h = int(str(r["segment"]).rsplit("_", 1)[1])
-            row = hours.setdefault(h, {"hour": h, "orders": None, "gmv": None, "cost": None})
-            cost = (r["extra"] or {}).get("cost")
-            for key, v in (("orders", r["orders"]), ("gmv", r["gmv"]), ("cost", cost)):
-                if v is not None:
-                    row[key] = (row[key] or Decimal(0)) + Decimal(str(v))
-    if not hours:
+    got = await load_ads_by_hour(session, scope.shop_id, window.start, window.end)
+    if got is None:
         return None
-    return {"hours": [hours[h] for h in sorted(hours)], "days": used, "days_skipped": skipped}
+    hours = [{"hour": h.hour, "orders": h.orders, "gmv": h.gmv, "cost": h.cost} for h in got.hours]
+    return {"hours": hours, "days": got.days, "days_skipped": got.days_skipped}
 
 
 async def read_pack_prices(

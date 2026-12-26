@@ -1,0 +1,110 @@
+"""Shopee's own ads by GMT+7 hour: ONE typed loader (G4-hourly-ads; D711, D715, D722).
+
+The only place the hourly ads dataset is read for Chat. The rows are
+``platform_daily_metrics`` dataset ``ads_hourly`` (stream ``ads``, segment ``ads_hour_00`` ..
+``ads_hour_23``), read through :class:`PlatformDailyMetricsRepo` (shop-scoped, own platform) and
+shaped here in Python; this module holds no SQL. The registry names it (``ADS_HOUR_SOURCE``)
+and the R4 guard flags any other read of the dataset key in L4-L6 code.
+
+Basis (D715), per shop-day: the day's ``placed`` rows when it has any, else its ``paid`` rows; the
+two never mix inside a day (a day whose rows state neither is read as stored). Then a day whose
+kept rows are only ``ads_hour_00`` (Connector 0.3.46 posted a whole day as one hour) is skipped and
+counted, with no fallback to the paid rows.
+Orders and GMV are Shopee's attributed figures as reported (never subtracted from line totals);
+cost comes from the row's ``extra`` and an absent cost is None, never 0.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from juli_backend.models.ingest import PlatformDailyMetric
+from juli_backend.repositories import PlatformDailyMetricsRepo
+
+#: the dataset of Shopee's ads-by-hour rows, their stream, and the segment prefix / hour-0 segment
+ADS_HOURLY = "ads_hourly"
+ADS_HOUR_STREAM = "ads"
+ADS_HOUR_PREFIX = "ads_hour_"
+ADS_HOUR_ZERO = "ads_hour_00"
+PLACED = "placed"
+PAID = "paid"
+#: the basis noted for a day whose rows state neither (``none``): read as stored, never mixed in
+UNSTATED = "unstated"
+
+
+@dataclass(frozen=True)
+class AdsHour:
+    """One GMT+7 hour summed over the used days; None = no day stated it (unknown, not 0)."""
+
+    hour: int
+    orders: Decimal | None
+    gmv: Decimal | None
+    cost: Decimal | None
+
+
+@dataclass(frozen=True)
+class AdsHours:
+    """``days`` used, ``days_skipped`` (hour-00-only placed days) and each used day's basis."""
+
+    hours: tuple[AdsHour, ...]
+    days: int
+    days_skipped: int
+    basis_by_day: dict[date, str]
+
+
+def _add(total: Decimal | None, value: object) -> Decimal | None:
+    if value is None:
+        return total
+    return (total or Decimal(0)) + Decimal(str(value))
+
+
+def _shape(rows: list[PlatformDailyMetric]) -> AdsHours | None:
+    by_day: dict[date, list[PlatformDailyMetric]] = defaultdict(list)
+    for r in rows:
+        if str(r.segment).startswith(ADS_HOUR_PREFIX):
+            by_day[r.day].append(r)
+    sums: dict[int, list[Decimal | None]] = {}
+    basis_by_day: dict[date, str] = {}
+    skipped = 0
+    for day, day_rows in sorted(by_day.items()):
+        types = {r.order_type for r in day_rows}
+        basis = PLACED if PLACED in types else PAID if PAID in types else None
+        kept = [r for r in day_rows if basis is None or r.order_type == basis]
+        if {r.segment for r in kept} == {ADS_HOUR_ZERO}:
+            skipped += 1
+            continue
+        basis_by_day[day] = basis or UNSTATED
+        for r in kept:
+            hour = int(str(r.segment).rsplit("_", 1)[1])
+            acc = sums.setdefault(hour, [None, None, None])
+            acc[0] = _add(acc[0], r.orders)
+            acc[1] = _add(acc[1], r.gmv)
+            acc[2] = _add(acc[2], (r.extra or {}).get("cost"))
+    if not sums:
+        return None
+    hours = tuple(AdsHour(h, sums[h][0], sums[h][1], sums[h][2]) for h in sorted(sums))
+    return AdsHours(hours, len(basis_by_day), skipped, basis_by_day)
+
+
+async def load_ads_by_hour(
+    session: AsyncSession, shop_id: uuid.UUID, start: date | None, end: date
+) -> AdsHours | None:
+    """Shopee's ads by hour over ``[start, end]`` (``start`` None = from the first stored day), one
+    query. None = no usable day (a TikTok shop, no rows, or only skipped days): unknown, not 0."""
+    found = await PlatformDailyMetricsRepo(session).window(
+        shop_id,
+        datasets=[ADS_HOURLY],
+        streams=[ADS_HOUR_STREAM],
+        start=start or date.min,
+        end=end,
+    )
+    return _shape([r for r in found if r.platform == "shopee"])
+
+
+__all__ = ["ADS_HOURLY", "ADS_HOUR_ZERO", "AdsHour", "AdsHours", "load_ads_by_hour"]

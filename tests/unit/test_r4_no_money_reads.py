@@ -15,6 +15,12 @@ What counts as a read, in a file at level L4, L5a, L5b or L6, or a level-X file 
 A model, repository or loader named without any money attribute in the file (a row count, a
 status read) is not a money read and is not counted.
 
+The hourly ads dataset (G4-hourly-ads, D711, D722) is guarded by its key, not its model: in the same
+scoped files, a string constant equal to ``ads_hourly`` or starting with ``ads_hour_``, or an import
+of the loader module's dataset constants (``ADS_HOURLY``, ``ADS_HOUR_ZERO``) by name, is a finding
+(``dataset:...``). Chat reaches hourly ads only by calling ``facts.ads_hours.load_ads_by_hour``,
+which is not a finding; ``facts/`` is L1 and not scanned.
+
 Exempt by package (D667): ``services/shopee_analytics/**`` and ``services/shopee_profit/**``, the
 engine, until the target.md split.
 
@@ -132,6 +138,10 @@ _TABLES = (
     "order_lines|affiliate_lines|order_settlements|order_items|orders|returns|settlements|"
     "shop_metrics_daily|product_metrics_daily|source_metrics_daily"
 )
+#: the hourly ads dataset (platform_daily_metrics): its key, its segment prefix, the constants
+DATASET_KEY = "ads_hourly"
+DATASET_PREFIX = "ads_hour_"
+DATASET_NAMES = frozenset({"ADS_HOURLY", "ADS_HOUR_ZERO", "ADS_HOUR_PREFIX"})
 SQL_RX = re.compile(rf"\b(?:from|join)\s+(?:public\.)?({_TABLES})\b", re.I)
 
 _PRICING = "line-level pricing input; a W5 R5 item decides its home (D668)"
@@ -432,7 +442,11 @@ def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
         found.setdefault(scopes.get(node, "<module>"), set()).add(finding)
 
     for n in ast.walk(tree):
-        if isinstance(n, ast.Attribute):
+        if isinstance(n, ast.ImportFrom) and (n.module or "").startswith("juli_backend"):
+            for a in n.names:
+                if a.name in DATASET_NAMES:
+                    add(n, f"dataset:{a.name}")
+        elif isinstance(n, ast.Attribute):
             model = alias.get(n.value.id) if isinstance(n.value, ast.Name) else None
             if reads_lines and n.attr in LINE_ATTRS and model is None:
                 add(n, f"line.{n.attr}")
@@ -452,6 +466,8 @@ def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
             if money[REPO_MODEL[alias[n.id]]] & attrs:
                 add(n, alias[n.id])
         elif isinstance(n, ast.Constant) and isinstance(n.value, str):
+            if n.value == DATASET_KEY or n.value.startswith(DATASET_PREFIX):
+                add(n, f"dataset:{DATASET_KEY}")
             for m in SQL_RX.finditer(n.value):
                 add(n, f"sql:{m.group(1).lower()}")
     return found
@@ -572,3 +588,30 @@ def test_a_planted_file_fails_the_check_and_an_exempt_one_does_not() -> None:
     assert _new_and_gone(scoped)[0] == [("services/planted.py", "f", ["line.deal_price"])]
     exempt = {**allowed_files, BE + "services/shopee_profit/planted.py": ("L4", planted)}
     assert _new_and_gone(reads_of(exempt, money))[0] == []
+
+
+def test_the_hourly_ads_dataset_key_is_a_finding_outside_the_loader() -> None:
+    """G4-hourly-ads (D711, D722): a literal of the dataset or its segments, or its constants
+    imported by name, in a scoped file is a finding; the typed loader's call is not; the same
+    source in ``facts/`` (L1, not scanned) adds nothing."""
+    money = _money()
+    literal = (
+        "from juli_backend.models.ingest import PlatformDailyMetric\n"
+        "def f(m):\n"
+        "    return m.dataset == 'ads_hourly' and m.segment.startswith('ads_hour_')\n"
+    )
+    assert scan(literal, money) == {"f": {"dataset:ads_hourly"}}
+    prefix = "def g():\n    return 'ads_hour_00'\n"
+    assert scan(prefix, money) == {"g": {"dataset:ads_hourly"}}
+    consts = "from juli_backend.facts.ads_hours import ADS_HOURLY, ADS_HOUR_ZERO\n"
+    assert scan(consts, money) == {"<module>": {"dataset:ADS_HOURLY", "dataset:ADS_HOUR_ZERO"}}
+    call = (
+        "from juli_backend.facts.ads_hours import load_ads_by_hour\n"
+        "async def read(s, shop, a, b):\n"
+        "    return await load_ads_by_hour(s, shop, a, b)\n"
+    )
+    assert scan(call, money) == {}
+    scoped = reads_of({BE + "services/planted.py": ("L4", literal)}, money)
+    assert _new_and_gone(scoped)[0] == [("services/planted.py", "f", ["dataset:ads_hourly"])]
+    assert reads_of({BE + "facts/planted.py": ("L1", literal)}, money) == set()
+    assert reads_of({BE + "services/planted.py": ("L4", call)}, money) == set()
