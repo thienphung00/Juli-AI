@@ -7,7 +7,7 @@ from datetime import timedelta
 
 from .chain import product_signals, shop_signals
 from .conflicts import attach_strategies
-from .cost import item_cost_signals, shop_ads_card
+from .cost import item_cost_signals, shop_cost_cards
 from .inputs import CardKey, EngineInput, EngineResult, ItemSeries, Signal, Skipped
 from .values import add, profit_per_gmv
 
@@ -70,7 +70,7 @@ def run_engine(inp: EngineInput) -> EngineResult:
     skipped += sk
     shop_c, csk = item_cost_signals(inp, inp.shop, "shop", period_gmv)
     skipped += csk
-    shop_c = shop_ads_card(inp, shop_c, product_c)
+    shop_c = shop_cost_cards(inp, shop_c, product_c)
     # rule 4 sees every open signal of a product, funnel and cost together
     every = attach_strategies(inp, product_f + shop_f + product_c + shop_c)
     funnel = [s for s in every if s.kind == "funnel"]

@@ -16,12 +16,27 @@ day the shop has). Reads by key through :func:`load_engine_input` (ETL-B2).
 - A window starting before the item's (or the shop row's) first gold day with order data is
   stored ``partial`` and never used as a baseline window (``adapters.window_is_partial``).
 
-Imports point down only: jobs (L6) -> the engine adapters (cards, L4) and the gold day mapping
-(``shopee_analytics.stored``, L4) -> the metrics repository and window sums (L3).
+ETL-B3 (D688): the engine's cost inputs. Read only where ``capabilities.reads_seller_centre``
+(Shopee); elsewhere they stay NULL (unknown).
+
+- A product window's ``ads_gmv`` / ``ads_gmv_direct`` are Shopee's per-product ads GMV on the
+  PLACED basis (B9, ``repositories.shopee_product_ads``), where gold has none. Spend stays the gold
+  ``ads_spend`` (decision #39: the one ad cost per product). A window with a day that has gold
+  spend but no B9 direct GMV, or B9 cost but no gold spend, keeps its ads GMV NULL: never a
+  partial sum (it would misstate ROAS). The shop row keeps its gold ads (shop ROAS unknown in t1).
+- ``affiliate_gmv`` / ``affiliate_orders`` (product and shop) come from the channel tables, never
+  order lines; a window with an order day that has no channel row keeps them NULL.
+- :func:`load_engine_input` hands the engine each product's SKU prices and floors from the
+  existing floor rule (``shopee_recommendations.loader.floor_prices``, D688 2).
+
+Imports point down only: jobs (L6) -> the engine adapters (cards, L4), the floor rule
+(``shopee_recommendations``, L4) and the gold day mapping (``shopee_analytics.stored``, L4) -> the
+metrics repository and window sums (L3) -> the B9 ads read (L2).
 """
 
 from __future__ import annotations
 
+import bisect
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
@@ -34,9 +49,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.metric_windows import WINDOW_SIZES, MetricWindow
 from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, ShopeeShopMetricsDaily
-from juli_backend.repositories.metric_windows import MetricWindowsRepo
+from juli_backend.repositories.metric_windows import ChannelDays, MetricWindowsRepo
+from juli_backend.repositories.shopee_product_ads import ProductAdsDay, product_ads_days
 from juli_backend.services.bottleneck_engine import EngineInput, adapters
-from juli_backend.services.bottleneck_engine.inputs import Platform, WindowDays
+from juli_backend.services.bottleneck_engine.inputs import Platform, SkuPrice, WindowDays
 from juli_backend.services.capabilities import reads_seller_centre
 from juli_backend.services.metrics.registry import DERIVATION_VERSION
 from juli_backend.services.metrics.window_sum import (
@@ -45,8 +61,14 @@ from juli_backend.services.metrics.window_sum import (
     windows_for_end_days,
 )
 from juli_backend.services.shopee_analytics.stored import day_components
+from juli_backend.services.shopee_recommendations import loader as reco_loader
 
 Day = dict[str, Decimal | None]
+#: the B9 ads fields a product day takes when gold has none, and the affiliate fields
+ADS_FIELDS = ("ads_gmv", "ads_gmv_direct")
+#: window fields stored as integers
+_COUNT_FIELDS = frozenset({"views", "clicks", "orders", "affiliate_orders"})
+AFFILIATE_FIELDS = ("affiliate_gmv", "affiliate_orders")
 
 
 @dataclass
@@ -129,13 +151,86 @@ def _product_day(row: ShopeeProductMetricsDaily) -> Day:
     return out
 
 
+# -- ETL-B3 inputs merged into the day rows -----------------------------------------------------
+
+
+@dataclass
+class Extras:
+    """What the windows read beside gold (ETL-B3): B9 per-product ads and the channel tables.
+    ``None`` = not read (not a Seller Centre platform): the fields stay unknown."""
+
+    ads: dict[tuple[str, date], ProductAdsDay] | None = None
+    channels: ChannelDays | None = None
+
+
+#: item (None = shop) -> field -> the order days that leave the field unknown in any window
+#: holding them
+Holes = dict[str | None, dict[str, list[date]]]
+
+
+def _merge_extras(by_item: dict[str | None, dict[date, Day]], extras: Extras) -> Holes:
+    """Put the B9 ads and the affiliate channel figures on the gold day rows; return, per item
+    and field, the order days whose figure is missing (a window holding one is unknown)."""
+    holes: Holes = defaultdict(lambda: defaultdict(list))
+    for item_id, days in by_item.items():
+        for day, row in days.items():
+            if row.get("orders") is None:
+                continue  # no day of any window
+            if extras.ads is not None and item_id is not None:
+                if _ads_hole(row, extras.ads.get((item_id, day))):
+                    for f in ADS_FIELDS:
+                        holes[item_id][f].append(day)
+            if extras.channels is not None:
+                cell = (
+                    extras.channels.shop.get(day)
+                    if item_id is None
+                    else extras.channels.products.get((item_id, day))
+                )
+                if cell is None:
+                    for f in AFFILIATE_FIELDS:
+                        holes[item_id][f].append(day)
+                else:
+                    row["affiliate_gmv"], row["affiliate_orders"] = cell[0], Decimal(cell[1])
+    return holes
+
+
+def _ads_hole(row: Day, ads: ProductAdsDay | None) -> bool:
+    """Set the day's B9 ads GMV where gold has none; True when the day's spend and B9 ads don't
+    pair up (gold spend without B9 direct GMV, or B9 cost without gold spend)."""
+    if row.get("ads_gmv_direct") is not None:
+        return False  # gold states it: gold wins
+    spend = row.get("ads_spend")
+    if ads is not None:
+        row["ads_gmv"], row["ads_gmv_direct"] = ads.gmv_broad, ads.gmv_direct
+    spent = spend is not None and spend > 0
+    if spent and (ads is None or ads.gmv_direct is None):
+        return True
+    return ads is not None and (ads.cost or 0) > 0 and spend is None
+
+
+def _hole_in(days: list[date], end: date, n: int) -> bool:
+    """A day of ``days`` (sorted) inside the window of ``n`` days ending ``end``."""
+    i = bisect.bisect_left(days, end - timedelta(days=n - 1))
+    return i < len(days) and days[i] <= end
+
+
+async def _read_extras(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, start: date, end: date
+) -> Extras:
+    if not reads_seller_centre(platform):
+        return Extras()
+    ads = await product_ads_days(session, shop_id, start, end)
+    channels = await MetricWindowsRepo(session).channel_days(shop_id, start, end)
+    return Extras(ads, channels)
+
+
 def _window_row(
     item_id: str | None, end_day: date, sums: Mapping[str, Any], *, partial: bool = False
 ) -> dict[str, Any]:
     row: dict[str, Any] = {"item_id": item_id, "end_day": end_day, "partial": partial}
     for f in WINDOW_FIELDS:
         v = sums[f]
-        row[f] = int(v) if v is not None and f in ("views", "clicks", "orders") else v
+        row[f] = int(v) if v is not None and f in _COUNT_FIELDS else v
     row["days_with_data"] = sums["days_with_data"]
     row["derivation_version"] = DERIVATION_VERSION
     return row
@@ -161,10 +256,13 @@ async def _window_rows(
     n: int,
     end_days: list[date],
     first_days: Mapping[str | None, date],
+    extras: Extras | None = None,
 ) -> list[dict[str, Any]]:
     """The windows of these end days from the gold day rows (an end day whose window holds no
     order day gets no row: unknown, never 0). A window starting before the item's (or the shop
-    row's) first gold day with order data, ``first_days``, is stored ``partial``."""
+    row's) first gold day with order data, ``first_days``, is stored ``partial``. ``extras``
+    (ETL-B3) are merged into the day rows first; a window holding a hole day of a field keeps
+    that field unknown."""
     if not end_days:
         return []
     shop_rows, product_rows = await repo.gold_rows(
@@ -175,17 +273,19 @@ async def _window_rows(
         by_item[None][s.day] = _shop_day(s)
     for p in product_rows:
         by_item[p.item_id][p.day] = _product_day(p)
-    return [
-        _window_row(
-            item_id,
-            end,
-            sums,
-            partial=adapters.window_is_partial(end, n, first_days.get(item_id)),
-        )
-        for item_id, days in by_item.items()
-        for end, sums in windows_for_end_days(days, n, end_days).items()
-        if sums["days_with_data"]
-    ]
+    holes = _merge_extras(by_item, extras or Extras())
+    out = []
+    for item_id, days in by_item.items():
+        gaps = {f: sorted(d) for f, d in holes.get(item_id, {}).items()}
+        for end, sums in windows_for_end_days(days, n, end_days).items():
+            if not sums["days_with_data"]:
+                continue
+            for f, missing in gaps.items():
+                if _hole_in(missing, end, n):
+                    sums[f] = None
+            partial = adapters.window_is_partial(end, n, first_days.get(item_id))
+            out.append(_window_row(item_id, end, sums, partial=partial))
+    return out
 
 
 def _baseline_rows(
@@ -232,9 +332,18 @@ async def _run(
         return report
     first, last = bounds
     first_days = await repo.first_order_days(shop_id)
+    wins = {n: window_end_days(changed, n, first, last) for n in WINDOW_SIZES}
+    spans = [(w[0] - timedelta(days=n - 1), w[-1]) for n, w in wins.items() if w]
+    extras = (
+        await _read_extras(
+            session, shop_id, platform, min(s for s, _ in spans), max(e for _, e in spans)
+        )
+        if spans
+        else Extras()
+    )
     for n in WINDOW_SIZES:
-        win = window_end_days(changed, n, first, last)
-        fresh = await _window_rows(repo, shop_id, n, win, first_days)
+        win = wins[n]
+        fresh = await _window_rows(repo, shop_id, n, win, first_days, extras)
         if write:
             await repo.replace_windows(shop_id, n, win, fresh)
         report.windows += len(fresh)
@@ -296,16 +405,33 @@ async def load_engine_input(
     end_day: date,
 ) -> EngineInput:
     """The engine input of one (shop, window, end day): the stored windows of the end day and
-    its baseline end days, read in one key query."""
+    its baseline end days, read in one key query, and (Seller Centre platforms) each product's SKU
+    prices and floors from the existing floor rule, with the SKU units of the window."""
     keys = (end_day, *adapters.baseline_end_days(end_day, window_days))
     rows = await MetricWindowsRepo(session).windows(shop_id, window_days, keys)
+    seller_centre = reads_seller_centre(platform)
+    prices = await _sku_prices(session, shop_id, window_days, end_day) if seller_centre else None
     return adapters.engine_input(
         platform,
         window_days,
         end_day,
         [_stored(r) for r in rows],
-        ads_read=reads_seller_centre(platform),
+        ads_read=seller_centre,
+        sku_prices=prices,
     )
+
+
+async def _sku_prices(
+    session: AsyncSession, shop_id: uuid.UUID, window_days: int, end_day: date
+) -> dict[str, tuple[SkuPrice, ...]]:
+    """The floor rule's per-SKU price, floor and window units, as plain engine values."""
+    found = await reco_loader.floor_prices(
+        session, shop_id, as_of=end_day, since=end_day - timedelta(days=window_days - 1)
+    )
+    return {
+        item: tuple(SkuPrice(r.sku, r.price, r.floor, r.units) for r in rows)
+        for item, rows in found.items()
+    }
 
 
 __all__ = [

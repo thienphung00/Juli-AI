@@ -128,6 +128,7 @@ class TestRepositoryExemplarShape:
         "metric_windows.py:MetricWindowsRepo.gold_bounds",  # aggregate on the gold day tables
         "metric_windows.py:MetricWindowsRepo.first_order_days",  # aggregate on the gold day tables
         "metric_windows.py:MetricWindowsRepo.gold_rows",  # select on the gold day tables
+        "metric_windows.py:MetricWindowsRepo.channel_days",  # select on the channel tables
         "metric_windows.py:MetricWindowsRepo.rebuilt_days_since",  # union on the gold day tables
         "metric_windows.py:MetricWindowsRepo.replace_windows",  # bulk DELETE
         "metric_windows.py:MetricWindowsRepo.baselines",  # select on metric_baselines, not _model

@@ -53,6 +53,18 @@ TargetDay = tuple[Decimal, Decimal | None, Decimal | None, Decimal | None, bool]
 
 
 @dataclass(frozen=True)
+class SkuFloorPrice:
+    """ETL-B3 (D688 2): one SKU's price after discounts (:meth:`RecoEnv.current_price`), its
+    floor (:meth:`RecoEnv.floor_price`) and its units sold since a day (``None`` = that day is
+    before the env's history: unknown)."""
+
+    sku: str
+    price: Decimal
+    floor: Decimal
+    units: Decimal | None
+
+
+@dataclass(frozen=True)
 class CampaignSetting:
     """An ads campaign's live settings (``ads_campaign_daily`` extra, latest day)."""
 
@@ -334,6 +346,28 @@ class RecoEnv:
                 )
             )
         self._floor_cache[item_id] = out
+        return out
+
+    def floor_prices(self, since: date) -> dict[str, tuple[SkuFloorPrice, ...]]:
+        """ETL-B3: per product, its SKUs with both a price after discounts and a floor, read
+        through :meth:`current_price` and :meth:`floor_price` (the one floor rule, D688 2), with
+        the units sold from ``since`` to ``as_of`` (``None`` when ``since`` is before the env's
+        history window). A product with no such SKU is left out (unknown)."""
+        known = since >= self.view.window.start
+        units: dict[str, Decimal] = defaultdict(lambda: ZERO)
+        for ln, _ in self.sales_pairs:
+            if since <= ln.order_date <= self.as_of:
+                units[ln.sku] += Decimal(ln.qty)
+        out: dict[str, tuple[SkuFloorPrice, ...]] = {}
+        for item_id in sorted({ln.product_id for ln, _ in self.view.pairs}):
+            rows = []
+            for sku in self.skus_of(item_id):
+                price, floor = self.current_price(sku), self.floor_price(item_id, sku)
+                if price is None or floor is None:
+                    continue
+                rows.append(SkuFloorPrice(sku, price, floor, units[sku] if known else None))
+            if rows:
+                out[item_id] = tuple(rows)
         return out
 
     def proposed_item_cost(self, sku: str) -> SkuCost | None:
