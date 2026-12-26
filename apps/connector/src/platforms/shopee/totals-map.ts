@@ -90,18 +90,25 @@ function rangeOf(answer: ReaderResponse, capturedAt: number): TotalsRange {
   return answer.period ?? { start: day, end: day };
 }
 
-/** The cancelled / returned split (confirmed basis), on the order-performance answer's own range. */
-function cancelledSeries(performance: ReaderResponse | undefined, capturedAt: number) {
-  const perfPayload = performance ? payloadOf(performance.body) : null;
-  const perfRange = performance ? rangeOf(performance, capturedAt) : undefined;
-  const single = perfRange && perfRange.start === perfRange.end ? perfRange.start : undefined;
-  const from = (key: string) => series(isRecord(perfPayload) ? perfPayload[key] : undefined, single);
-  return {
-    orders: from("cancelled_orders"),
-    sales: from("cancelled_sales"),
-    returnedOrders: from("return_refund_orders"),
-    returnedSales: from("return_refund_sales"),
-  };
+/**
+ * The cancelled / returned split (confirmed basis): each order-performance answer on its own range (0.3.54, verify-r2
+ * M2: a per-day job has one answer per day, a one-day answer by its headline), merged by day.
+ */
+function cancelledSeries(performances: ReaderResponse[], capturedAt: number) {
+  const out = { orders: new Map<string, number>(), sales: new Map<string, number>(), returnedOrders: new Map<string, number>(), returnedSales: new Map<string, number>() };
+  for (const performance of performances) {
+    const perfPayload = payloadOf(performance.body);
+    const perfRange = rangeOf(performance, capturedAt);
+    const single = perfRange.start === perfRange.end ? perfRange.start : undefined;
+    const into = (target: Map<string, number>, key: string) => {
+      for (const [day, value] of series(isRecord(perfPayload) ? perfPayload[key] : undefined, single)) target.set(day, value);
+    };
+    into(out.orders, "cancelled_orders");
+    into(out.sales, "cancelled_sales");
+    into(out.returnedOrders, "return_refund_orders");
+    into(out.returnedSales, "return_refund_sales");
+  }
+  return out;
 }
 
 function mapAnswer(metrics: ReaderResponse, cancelled: ReturnType<typeof cancelledSeries>, capturedAt: number): AnswerVerdict {
@@ -189,7 +196,7 @@ function softDaysOf(ranges: TotalsRange[], days: string[] | undefined): string[]
  * no-post). The scheduler counts them against SHOP_TOTALS_SOFT_DRIFT_TRIES_PER_DAY.
  */
 export function softTotalsDays(responses: ReaderResponse[], days: string[] | undefined, capturedAt: number): string[] {
-  const cancelled = cancelledSeries(undefined, capturedAt);
+  const cancelled = cancelledSeries([], capturedAt);
   const soft = okAnswers(responses, "shop_key_metrics")
     .map((answer) => mapAnswer(answer, cancelled, capturedAt))
     .flatMap((verdict) => (verdict.kind === "soft" ? [verdict.range] : []));
@@ -226,7 +233,7 @@ export function mapShopTotals(responses: ReaderResponse[], capturedAt: number, j
   const answers = okAnswers(responses, "shop_key_metrics");
   if (answers.length === 0) return [];
   // 0.3.54 (D706 (4)): the catch-up job asks one day per key-metrics request: each answer is mapped on its own range
-  const cancelled = cancelledSeries(okAnswers(responses, "shop_order_performance")[0], capturedAt);
+  const cancelled = cancelledSeries(okAnswers(responses, "shop_order_performance"), capturedAt);
   const merged = new Map<OrderType, Map<string, Row>>();
   const softAnswers: ReaderResponse[] = [];
   const softRanges: TotalsRange[] = [];

@@ -11,12 +11,15 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 import pytest
+from sqlalchemy import select
 
 from juli_backend.models.ingest import IngestRawPayload, PlatformDailyMetric
-from juli_backend.services.ingest import read_days
+from juli_backend.services.ingest import gateway, read_days
 from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
+from juli_backend.services.ingest.schemas import IngestBody
 from tests.unit.test_shopee_file_datasets import _shop
 
 TODAY = date(2026, 12, 29)
@@ -160,3 +163,79 @@ async def test_the_re_read_happens_once(session):
     )
     await session.commit()
     assert ONE_DAY_OLD not in await _missing(session, shop.id, "0.3.54")
+
+
+# -- round 5 (verify-r2 M1): an identical 0.3.54 re-read is a duplicate post; it still fixes the day
+
+ZERO_DAY = date(2026, 12, 20)
+
+
+def _gateway_body(version: str, captured: str) -> dict[str, Any]:
+    """A one-day shop totals post of a zero day (the last hour equals the day: identical rows)."""
+    return {
+        "source": "extension",
+        "source_version": version,
+        "captured_at": captured,
+        "period": {
+            "start": ZERO_DAY.isoformat(),
+            "end": ZERO_DAY.isoformat(),
+            "granularity": "day",
+        },
+        "order_type": "confirmed",
+        "rows": [{"date": ZERO_DAY.isoformat(), "sales": 0, "orders": 0, "visitors": 0}],
+    }
+
+
+async def _gateway_post(session, shop, version: str, captured: str, now: datetime):
+    return await gateway.ingest(
+        session,
+        shop_id=shop.id,
+        platform="shopee",
+        dataset="shop_overview",
+        body=IngestBody.model_validate(_gateway_body(version, captured)),
+        token_id=None,
+        now=now,
+    )
+
+
+async def test_an_identical_0354_re_read_is_a_duplicate_and_still_ends_the_re_read(session):
+    shop = await _shop(session)
+    await _gateway_post(
+        session, shop, "0.3.53", "2026-12-23T03:00:00+00:00", datetime(2026, 12, 23, 3, 1)
+    )
+    await session.commit()
+    assert ZERO_DAY in await _missing(session, shop.id, "0.3.54")
+    again = await _gateway_post(
+        session, shop, "0.3.54", "2026-12-29T02:00:00+00:00", datetime(2026, 12, 29, 2, 1)
+    )
+    await session.commit()
+    assert again.duplicate  # the real gateway duplicate path: nothing is written twice
+    assert ZERO_DAY not in await _missing(session, shop.id, "0.3.54")
+    rows = (
+        await session.scalars(
+            select(PlatformDailyMetric).where(
+                PlatformDailyMetric.shop_id == shop.id, PlatformDailyMetric.day == ZERO_DAY
+            )
+        )
+    ).all()
+    assert {r.source_version for r in rows} == {"0.3.54"}
+
+
+async def test_an_older_duplicate_never_moves_the_version_back(session):
+    shop = await _shop(session)
+    await _gateway_post(
+        session, shop, "0.3.54", "2026-12-23T03:00:00+00:00", datetime(2026, 12, 23, 3, 1)
+    )
+    await _gateway_post(
+        session, shop, "0.3.53", "2026-12-29T02:00:00+00:00", datetime(2026, 12, 29, 2, 1)
+    )
+    await session.commit()
+    rows = (
+        await session.scalars(
+            select(PlatformDailyMetric).where(
+                PlatformDailyMetric.shop_id == shop.id, PlatformDailyMetric.day == ZERO_DAY
+            )
+        )
+    ).all()
+    assert rows and {r.source_version for r in rows} == {"0.3.54"}
+    assert ZERO_DAY not in await _missing(session, shop.id, "0.3.54")

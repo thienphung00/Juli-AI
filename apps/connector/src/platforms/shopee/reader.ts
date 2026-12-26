@@ -1291,25 +1291,23 @@ async function readShopTotals(env: ReaderEnv, days: string[], collected: ReaderR
     const b = day === yesterday ? dayBounds(day) : trafficDayBounds(day);
     return { start_time: String(b.start_time), end_time: String(b.end_time), period: day === yesterday ? "yesterday" : "day" };
   };
-  const metricQueries = perDay
+  // 0.3.54 (verify-r2 M2): a one-day job is sent the same way (yesterday as before; an older day as period=day).
+  const queries = perDay || sorted.length === 1
     ? sorted.map((day) => ({ range: { start: day, end: day }, query: dayQuery(day) }))
     : [{ range: period, query: { ...bounds, period: label } }];
-  for (const { range, query } of metricQueries) {
+  for (const { range, query } of queries) {
     const metrics = buildReaderRequest(env.origin, "shop_key_metrics", env.template("shop_key_metrics"), { query }, env.session());
     await send(env, metrics, collected, { period: range });
   }
-  // The cancelled / returned split is on the same page; its own call is the template when seen.
+  // The cancelled / returned split is on the same page; its own call is the template when seen. 0.3.54 (verify-r2
+  // M2): asked the same way as key-metrics (one request per day for a per-day job), each answer mapped on its own range.
   await env.waitFor(() => env.template("shop_order_performance") !== undefined, 8_000);
   const learned = env.template("shop_order_performance");
   const template: Template = { query: learned?.query ?? {}, headers: learned?.headers ?? env.mydataHeaders?.() };
-  const performance = buildReaderRequest(
-    env.origin,
-    "shop_order_performance",
-    template,
-    { query: { ...bounds, period: label, order_type: "confirmed" } },
-    env.session(),
-  );
-  await send(env, performance, collected, { period }, true);
+  for (const { range, query } of queries) {
+    const performance = buildReaderRequest(env.origin, "shop_order_performance", template, { query: { ...query, order_type: "confirmed" } }, env.session());
+    await send(env, performance, collected, { period: range }, true);
+  }
 }
 
 /**

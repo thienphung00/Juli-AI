@@ -436,3 +436,44 @@ describe("H1: a one-day range uses each metric's headline value; points only for
     expect(confirmed?.rows.map((r) => [r.date, r.sales, r.orders])).toEqual(days.map((d, i) => [d, 1000 + i, 1 + i]));
   });
 });
+
+// -- round 5 (verify-r2 M2): the per-day order-performance request uses the same day convention --------------
+
+describe("M2: each per-day order-performance request is sent as its own day (yesterday / period=day)", () => {
+  it("a hole of 12-25 with today 12-29 sends order-performance as period=day, end = the next midnight", async () => {
+    const h = harness(TEMPLATES, () => ({ code: 0, data: {} }), Date.UTC(2026, 11, 29, 3, 0, 0));
+    await runReaderJob({ id: "shop_totals", days: ["2026-12-25"], catchup: true }, h.env);
+    const perf = h.sent.filter((r) => r.endpoint === "shop_order_performance").map((r) => new URL(r.url).searchParams);
+    expect(perf.map((q) => [q.get("period"), q.get("start_time"), q.get("end_time"), q.get("order_type")])).toEqual([
+      ["day", String(gmt7DateStart("2026-12-25")), String(gmt7DateStart("2026-12-26")), "confirmed"],
+    ]);
+  });
+
+  it("a catch-up over 12-25 and 12-28 (yesterday) sends one order-performance per day, each mapped on its own day", async () => {
+    const perfBody = (day: string) => ({ code: 0, data: { cancelled_orders: { value: day === "2026-12-25" ? 2 : 5, points: hourly(day, 9) } } });
+    const h = harness(
+      TEMPLATES,
+      (request) => {
+        const start = Number(new URL(request.url).searchParams.get("start_time"));
+        const day = ["2026-12-25", "2026-12-28"].find((d) => gmt7DateStart(d) === start) ?? "x";
+        return request.endpoint === "shop_key_metrics"
+          ? { code: 0, data: { confirmed_gmv: { value: 100 }, confirmed_orders: { value: 1 } } }
+          : perfBody(day);
+      },
+      Date.UTC(2026, 11, 29, 3, 0, 0),
+    );
+    const job: ReaderJob = { id: "shop_totals", days: ["2026-12-25", "2026-12-28"], catchup: true };
+    const outcome = await runReaderJob(job, h.env);
+    const perf = h.sent.filter((r) => r.endpoint === "shop_order_performance").map((r) => new URL(r.url).searchParams.get("period"));
+    expect(perf).toEqual(["day", "yesterday"]);
+    const confirmed = mapReaderJob(job, outcome.responses, NOW).find((p) => p.orderType === "confirmed");
+    expect(confirmed?.rows.map((r) => [r.date, r.cancelled_orders])).toEqual([["2026-12-25", 2], ["2026-12-28", 5]]);
+  });
+
+  it("the fresh multi-day job keeps one order-performance range request", async () => {
+    const h = harness(TEMPLATES, () => ({ code: 0, data: {} }));
+    await runReaderJob({ id: "shop_totals", days: CATCHUP_DAYS }, h.env);
+    const perf = h.sent.filter((r) => r.endpoint === "shop_order_performance").map((r) => new URL(r.url).searchParams.get("period"));
+    expect(perf).toEqual(["past7days"]);
+  });
+});
