@@ -197,6 +197,8 @@ async def _changes(factory, shop_id) -> list[ExternalChange]:
 def test_migration_087_chain_shape_and_pins():
     text = MIGRATION.read_text(encoding="utf-8")
     later = (VERSIONS / "096_change_attribution.py").read_text(encoding="utf-8")
+    # D665: 167 adds `product_snapshots.attribute_values` / `sku_stock`.
+    later += (VERSIONS / "167_reads2_listing_history.py").read_text(encoding="utf-8")
     assert 'revision: str = "087_history_and_baselines"' in text
     assert len("087_history_and_baselines") <= 32
     assert 'down_revision: str | None = "086_ops_cost_and_terms"' in text

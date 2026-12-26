@@ -4,7 +4,8 @@ One chain per shop, started by ``shop.ingested`` (``services/ingest/events.py``)
 catch-up (02:00 VN). A step never runs before the step it reads:
 
 1. ``facts``: the stock read (``facts.stock_history``) from the post's raw rows, the execution
-   verification of what was read back (Contract C), the Connector readers a read unblocks;
+   verification of what was read back (Contract C), the Shopee title edits a product-list read
+   stored (``record_title_edits``, D665), the Connector readers a read unblocks;
 2. ``gold``: the gold rebuild (layer-4 ``*_metrics_daily``) of the days the posts changed
    (``materialize.after_ingest``, which bumps the read cache); the catch-up also rebuilds the
    shop's whole window (14 days Shopee, 90 days TikTok with the A-34 re-read), every night;
@@ -163,12 +164,86 @@ async def _snapshot_rows(session: AsyncSession, raw_payload_id: uuid.UUID) -> li
     return rows
 
 
+#: the dataset whose stored snapshots carry the product list's titles (D665, Q261)
+ITEM_SNAPSHOT = "item_snapshot"
+#: ``external_changes.source`` of a title edit seen in the Shopee product list
+TITLE_EDIT_SOURCE = "shopee_product_list"
+_TITLE_CHUNK = 500
+
+
+async def record_title_edits(
+    session: AsyncSession, shop_id: uuid.UUID, raw_payload_id: uuid.UUID
+) -> int:
+    """D665 / Q261: each item-level snapshot this post wrote whose title differs from the item's
+    snapshot before it -> one ``external_changes`` row through
+    ``product_history.store.record_title_change`` (Juli's own write is labelled ``juli`` there,
+    as on TikTok). A first title (no earlier title) is not an edit. Idempotent: the dedup key is
+    the snapshot id. Returns the changes recorded (no commit)."""
+    from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION
+    from juli_backend.models.shopee_profit import PlatformItemSnapshot
+    from juli_backend.services.product_history.store import record_title_change
+
+    snap = PlatformItemSnapshot
+    written = list(
+        (
+            await session.execute(
+                select(snap).where(
+                    snap.shop_id == shop_id,
+                    snap.raw_payload_id == raw_payload_id,
+                    snap.variation_id == ITEM_LEVEL_VARIATION,
+                    snap.title.is_not(None),
+                )
+            )
+        ).scalars()
+    )
+    if not written:
+        return 0
+    captured = {row.item_id: row.captured_at for row in written}
+    ids = sorted(captured)
+    before: dict[str, Any] = {}
+    for start in range(0, len(ids), _TITLE_CHUNK):
+        earlier = await session.execute(
+            select(snap)
+            .where(
+                snap.shop_id == shop_id,
+                snap.platform == written[0].platform,
+                snap.variation_id == ITEM_LEVEL_VARIATION,
+                snap.item_id.in_(ids[start : start + _TITLE_CHUNK]),
+                snap.captured_at < max(captured.values()),
+            )
+            .order_by(snap.captured_at.desc())
+        )
+        for row in earlier.scalars():
+            if row.captured_at < captured[row.item_id]:
+                before.setdefault(row.item_id, row)
+    recorded = 0
+    for row in written:
+        previous = before.get(row.item_id)
+        title = row.title
+        if title is None or previous is None or previous.title in (None, title):
+            continue
+        change = await record_title_change(
+            session,
+            shop_id=shop_id,
+            product_id=row.item_id,
+            before=previous.title,
+            after=title,
+            occurred_at=row.captured_at,
+            detected_at=row.captured_at,
+            source=TITLE_EDIT_SOURCE,
+            dedup_key=f"pis:{row.id}:title",
+        )
+        recorded += change is not None
+    return recorded
+
+
 async def apply_facts(
     session: AsyncSession, shop_id: uuid.UUID, events: Sequence[ShopIngested]
 ) -> None:
-    """The fact-level work of the posts (no commit): stock reads, read-back verification, the
-    Connector readers unblocked. A verification failure is logged and never stops the chain (as
-    when the gateway ran it: the scheduled verification still runs)."""
+    """The fact-level work of the posts (no commit): stock reads, read-back verification, title
+    edits (``external_changes``), the Connector readers unblocked. A verification or title-edit
+    failure is logged and never stops the chain (as when the gateway ran it: the scheduled
+    verification still runs)."""
     from juli_backend.facts import stock_history
     from juli_backend.services.card_events import verification
     from juli_backend.services.shopee_recommendations import connector_state
@@ -193,6 +268,16 @@ async def apply_facts(
             except Exception as exc:  # an evaluator bug must never stop the chain
                 logger.error(
                     "readback_verify_failed %s",
+                    failure_text(exc),
+                    extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+                )
+        if ev.dataset == ITEM_SNAPSHOT and ev.raw_payload_id is not None:
+            try:
+                async with session.begin_nested():
+                    await record_title_edits(session, shop_id, ev.raw_payload_id)
+            except Exception as exc:  # a history bug must never stop the chain
+                logger.error(
+                    "title_edit_record_failed %s",
                     failure_text(exc),
                     extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
                 )

@@ -104,6 +104,16 @@ _ATTRIBUTIONS_SQL = ", ".join(f"'{label}'" for label in ATTRIBUTIONS)
 #: JSONB on Postgres, plain JSON on the SQLite unit-test schema.
 JSONBType = JSON().with_variant(JSONB(), "postgresql")
 
+#: Migration 167's column comments (the model and the migration carry the same text).
+ATTRIBUTE_VALUES_COMMENT = (
+    "attribute values as read, {attribute name: [value names]}; NULL before migration 167 "
+    "or when the read had none; part of attributes_hash, never of state_hash"
+)
+SKU_STOCK_COMMENT = (
+    "per-SKU total stock over warehouses, {sku_id: quantity}, as read with the snapshot; "
+    "NULL before migration 167; not part of state_hash"
+)
+
 
 class ProductSnapshot(Base):
     """One product's content + SKU prices at one moment, stored only on change."""
@@ -145,6 +155,12 @@ class ProductSnapshot(Base):
     #: ``baseline`` / ``reconcile`` / ``webhook_15`` ...: why the product was read.
     source: Mapped[str] = mapped_column(String(32), nullable=False)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now(), nullable=False)
+    #: Migration 167 (D665): the attribute values as read, ``{name: [values]}``.
+    attribute_values: Mapped[dict[str, list[str]] | None] = mapped_column(
+        JSONBType, comment=ATTRIBUTE_VALUES_COMMENT
+    )
+    #: Migration 167 (D665): each SKU's total stock over its warehouses, ``{sku_id: qty}``.
+    sku_stock: Mapped[dict[str, int] | None] = mapped_column(JSONBType, comment=SKU_STOCK_COMMENT)
 
 
 class PromotionActivity(Base):
