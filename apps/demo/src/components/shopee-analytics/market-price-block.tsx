@@ -26,6 +26,13 @@ const POSITION_COPY: Readonly<Record<MarketPosition, string>> = {
   above_p75: "Cao hơn 75 % sản phẩm tương tự",
 };
 
+const HINT_SEARCH = "Giá trên một đơn vị (hộp, cái, ml…) so với trang 1 kết quả tìm kiếm Shopee";
+const HINT_SC = "Giá trên một đơn vị (hộp, cái, ml…) so với trang 1 kết quả tìm kiếm và Sản phẩm cạnh tranh của Shopee";
+
+/** True when Cạnh Tranh (source "sc") rows are in the listing table (Ops body only). */
+export const hasScRows = (data: MarketPrice | null | undefined): boolean =>
+  data?.competitors_counted === true || (data?.closest ?? []).some((l) => l.source === "sc");
+
 const dateOf = (iso: string | null | undefined): string => slashDate(iso ? iso.slice(0, 10) : null);
 
 const barStyle: CSSProperties = { position: "relative", height: 10, borderRadius: 5, background: "rgba(128,128,128,0.18)", margin: "10px 0 4px" };
@@ -64,6 +71,7 @@ export function MarketPriceView({ data }: { readonly data: MarketPrice }) {
   const { market, own, unit } = data;
   const per = unit?.per_label ?? "giá / đơn vị";
   const closest = (data.closest ?? []).slice(0, 5);
+  const showSold = closest.some((l) => l.source === "sc");
   return (
     <div data-testid="market-ready">
       <div className="sa-chips" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -103,16 +111,18 @@ export function MarketPriceView({ data }: { readonly data: MarketPrice }) {
               <th>Giá</th>
               <th>{per}</th>
               <th>Đã bán/tháng</th>
+              {showSold ? <th>Đã bán</th> : null}
             </tr>
           </thead>
           <tbody>
             {closest.map((l) => (
-              <tr key={l.item_id}>
+              <tr key={`${l.source ?? "search"}-${l.item_id}`}>
                 <td>{l.name}</td>
                 <td>{l.shop_name ?? DASH}</td>
                 <td>{l.price_min !== null && l.price_max !== null && l.price_min !== l.price_max ? `${vnd(l.price_min)} – ${vnd(l.price_max)}` : vnd(l.price)}</td>
                 <td>{vnd(l.price_per_unit)}</td>
                 <td>{l.sold_monthly === null ? DASH : count(l.sold_monthly)}</td>
+                {showSold ? <td>{l.units_sold == null ? DASH : count(l.units_sold)}</td> : null}
               </tr>
             ))}
           </tbody>
@@ -126,7 +136,7 @@ export function MarketPriceView({ data }: { readonly data: MarketPrice }) {
 export function MarketPriceBlock({ scope, itemId }: { readonly scope: MarketScope | null; readonly itemId: string }) {
   const state = useMarketPrice(scope, itemId);
   return (
-    <Section hint="Giá trên một đơn vị (hộp, cái, ml…) so với trang 1 kết quả tìm kiếm Shopee" testId="sa-market-price" title="Giá thị trường">
+    <Section hint={state.status === "ready" && hasScRows(state.data) ? HINT_SC : HINT_SEARCH} testId="sa-market-price" title="Giá thị trường">
       {state.status === "loading" ? (
         <p className="sa-loading" role="status">
           Đang tải giá thị trường…
