@@ -50316,7 +50316,7 @@
   [
    "analytics_agent",
    "shopee_analytics",
-   17
+   16
   ],
   [
    "analytics_agent",
@@ -51818,7 +51818,7 @@
     "ingest": 1,
     "metrics": 23,
     "shop_diagnosis": 2,
-    "shopee_analytics": 17,
+    "shopee_analytics": 16,
     "shopee_builder": 17,
     "shopee_profit": 12,
     "shopee_recommendations": 25,
@@ -51835,7 +51835,6 @@
     "basket_mix_daily",
     "order_value_bands_daily",
     "pack_prices_daily",
-    "platform_daily_metrics",
     "product_metrics_daily",
     "product_pairs_daily",
     "sales_by_hour_daily",
