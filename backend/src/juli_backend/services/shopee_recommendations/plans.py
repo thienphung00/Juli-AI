@@ -30,6 +30,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.card_events import (
     ACTOR_JULI,
     ACTOR_SELLER,
@@ -660,6 +661,17 @@ async def plan_by_code(
 # -------------------------------------------------------------------------------- edit
 
 
+async def mirror(session: AsyncSession, plan: ShopRecoPlan) -> None:
+    """ETL-R5 (Q273): the plan's ``decision_plans`` / ``decision_plan_cards`` rows follow the
+    write just made here (``domains.decisions`` is their one writer)."""
+    await session.flush()
+    cards = list(
+        await session.scalars(select(ShopRecoPlanCard).where(ShopRecoPlanCard.plan_id == plan.id))
+    )
+    await decisions.writer.mirror_plan(session, plan, cards)
+    await session.flush()
+
+
 async def add_card(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -691,6 +703,7 @@ async def add_card(
     notice = None
     if others:
         notice = await _separate(session, shop_id, plan, row, p, payload, others, actor, now)
+    await mirror(session, plan)
     out = await get_plan(session, shop_id, plan.id, now=now)
     if notice is not None:
         out["notice"] = notice
@@ -776,7 +789,7 @@ async def _add_row(
     )
     session.add(new_row)
     await _place_at_slot(session, shop_id, current, new_row, p, payload)
-    proposals.plan_add(p, plan_id=plan.id, now=now)
+    await proposals.plan_add(session, p, plan_id=plan.id, now=now)
     if plan.as_of is None:  # the base is pinned when the first card joins (D85.4)
         plan.as_of = env.as_of
         await plan_base.write(session, shop_id, plan.id, env, actor.json(), now)
@@ -879,6 +892,7 @@ async def refresh_base(
     plan.updated_at = now
     await plan_base.write(session, shop_id, plan.id, env, actor.json(), now)
     await session.flush()
+    await mirror(session, plan)
     return await get_plan(session, shop_id, plan.id, now=now)
 
 
@@ -929,6 +943,7 @@ async def move_card(
         r.position = index
     plan.updated_at = now
     await session.flush()
+    await mirror(session, plan)
     return await get_plan(session, shop_id, plan.id, now=now)
 
 
@@ -947,12 +962,13 @@ async def remove_card(
     await plan_groups.drop_members(
         session, shop_id, plan_card_id=row.id, version=None, group_id=None, now=now
     )
-    proposals.plan_remove(p, prior_status=row.prior_status, now=now)
+    await proposals.plan_remove(session, p, prior_status=row.prior_status, now=now)
     plan.updated_at = now
     await store.set_meta(session, shop_id, p.id, {"plan_id": None})
     await session.flush()
     if p.item_id:
         await product_queue.requeue_products(session, shop_id, [p.item_id], now)
+    await mirror(session, plan)
     return await get_plan(session, shop_id, plan.id, now=now)
 
 
@@ -1001,6 +1017,7 @@ async def switch_version(
         card=payload,
     )
     await session.flush()
+    await mirror(session, plan)
     return await get_plan(session, shop_id, plan.id, now=now)
 
 
@@ -1055,6 +1072,7 @@ async def whatif(
         card=payload,
     )
     await session.flush()
+    await mirror(session, plan)
     return await get_plan(session, shop_id, plan.id, now=now)
 
 
@@ -1090,6 +1108,7 @@ async def set_window(
         plan.product_windows = windows
     plan.updated_at = now
     await session.flush()
+    await mirror(session, plan)
     return await get_plan(session, shop_id, plan.id, now=now)
 
 
@@ -1237,6 +1256,7 @@ async def confirm(
     await product_queue.requeue_products(
         session, shop_id, {p.item_id for _, p in rows if p.item_id}, now
     )
+    await mirror(session, plan)
     out = await get_plan(session, shop_id, plan.id, now=now)
     out["measurement_cut"] = cut
     return out
@@ -1454,6 +1474,7 @@ async def run_together(
     )
     plan.updated_at = now
     await session.flush()
+    await mirror(session, plan)
     out = await get_plan(session, shop_id, plan.id, now=now, audience=audience)
     out["placed"] = [
         {
@@ -1505,6 +1526,7 @@ async def set_group_period(
         now=now,
     )
     plan.updated_at = now
+    await mirror(session, plan)
     return await get_plan(session, shop_id, plan.id, now=now, audience=audience)
 
 
@@ -1532,6 +1554,7 @@ async def remove_group_member(
     if n == 0:
         raise ProposalError(plan_groups.ERROR_GROUP, 404, "the version is not in the group")
     plan.updated_at = now
+    await mirror(session, plan)
     return await get_plan(session, shop_id, plan.id, now=now, audience=audience)
 
 
@@ -1551,6 +1574,7 @@ async def cancel_group(
         raise ProposalError(plan_groups.ERROR_GROUP, 404, "the group is not in the draft plan")
     await plan_groups.cancel_group(session, shop_id, group_id, now=now)
     plan.updated_at = now
+    await mirror(session, plan)
     return await get_plan(session, shop_id, plan.id, now=now, audience=audience)
 
 
@@ -1585,6 +1609,7 @@ async def on_executed(
         plan.executed_at = _naive(now)
         plan.updated_at = _naive(now)
         await session.flush()
+        await mirror(session, plan)
         return True
     return False
 

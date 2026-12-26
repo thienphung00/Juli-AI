@@ -25,6 +25,7 @@ from juli_backend.services.shopee_recommendations import (
 from juli_backend.services.shopee_recommendations.cards import build_card
 from juli_backend.services.shopee_recommendations.loader import load_env
 from juli_backend.services.shopee_recommendations.model import Candidate
+from tests.support.decision_rows import follow_legacy
 from tests.support.shopee_reco import AS_OF, NOW, seed_reco_shop
 
 WEEK = timedelta(days=7)
@@ -170,6 +171,7 @@ async def test_only_a_card_waiting_for_approval_expires(session, shop, status):
         await service.publish(session, sid, [ids[0]], now=NOW)
         proposal = await session.get(ShopProposal, ids[0])
         proposal.status = status
+    await follow_legacy(session, ids)
     await session.commit()
     assert await service.expire_old(session, sid, now=NOW + timedelta(days=30)) == 0
     assert (await session.get(ShopProposal, ids[0])).status == status

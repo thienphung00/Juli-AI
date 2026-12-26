@@ -1,9 +1,10 @@
 """ETL-R5 A4: the three W5 surfaces read ``decision_cards`` once the shop is mirrored, and show
 the same cards and statuses as the legacy read did (D708 ask 5).
 
-Real cards are made by today's ``store.save_card`` (legacy rows only, before the reroute), moved
-to several statuses (sent, approved, withdrawn as expired, executed and closed), and each surface
-is read on the legacy path; then the backfill mirrors the shop, the source switches, and every
+Real cards are made by ``store.save_card``; their decision rows are then dropped (the shop as it
+stands before the deploy: legacy rows only), the legacy rows moved to several statuses (sent,
+approved, withdrawn as expired, executed and closed), and each surface is read on the legacy
+path; then the backfill mirrors the shop, the source switches, and every
 surface must answer the same:
 
 - Quyết định / Ops card list: ``service._list_cards`` (the read cache bypassed, so a cached answer
@@ -20,7 +21,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm.attributes import flag_modified
 
 from juli_backend.domains.decisions import backfill, reader
@@ -89,6 +90,9 @@ async def _seed(session):
     assert ev is not None
     ev.payload = {**ev.payload, "metric": {**(ev.payload.get("metric") or {}), "key": "none"}}
     flag_modified(ev, "payload")
+    # the shop as it stands before the deploy: legacy rows only (``save_card`` also wrote the
+    # decision rows, and the statuses above were set on the legacy rows directly)
+    await session.execute(delete(DecisionCard).where(DecisionCard.shop_id == sid))
     await session.commit()
     return sid, ids
 

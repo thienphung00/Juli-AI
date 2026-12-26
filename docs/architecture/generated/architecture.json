@@ -884,18 +884,7 @@
  ],
  "checks": {
   "backend_files_in_two_modules": [],
-  "backend_files_without_module": [
-   "backend/src/juli_backend/domains/decisions/MODULE.md",
-   "backend/src/juli_backend/domains/decisions/__init__.py",
-   "backend/src/juli_backend/domains/decisions/backfill.py",
-   "backend/src/juli_backend/domains/decisions/facade.py",
-   "backend/src/juli_backend/domains/decisions/jobs.py",
-   "backend/src/juli_backend/domains/decisions/reader.py",
-   "backend/src/juli_backend/domains/decisions/states.py",
-   "backend/src/juli_backend/domains/decisions/writer.py",
-   "backend/src/juli_backend/models/decision_cards.py",
-   "backend/src/juli_backend/workers/tasks/decisions_backfill.py"
-  ],
+  "backend_files_without_module": [],
   "dynamic_deletes": [
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
@@ -1115,7 +1104,6 @@
   "routes_without_module": [],
   "tables_with_multiple_real_writers": {
    "action_cards": [
-    "backend/src/juli_backend/domains/decisions/writer.py",
     "backend/src/juli_backend/services/action_cards/emission_budget.py",
     "backend/src/juli_backend/services/action_cards/optimize_product_cards.py",
     "backend/src/juli_backend/services/action_cards/persist.py",
@@ -1189,10 +1177,6 @@
     "backend/src/juli_backend/services/shop_keywords/roles.py",
     "backend/src/juli_backend/services/shop_keywords/seeds.py"
    ],
-   "shop_proposals": [
-    "backend/src/juli_backend/domains/decisions/writer.py",
-    "backend/src/juli_backend/services/shop_proposals/cycle.py"
-   ],
    "shop_reco_change_sets": [
     "backend/src/juli_backend/services/shopee_recommendations/change_sets.py",
     "backend/src/juli_backend/services/shopee_recommendations/measure.py",
@@ -1261,7 +1245,6 @@
   },
   "tables_with_multiple_writers": {
    "action_cards": [
-    "backend/src/juli_backend/domains/decisions/writer.py",
     "backend/src/juli_backend/services/action_cards/emission_budget.py",
     "backend/src/juli_backend/services/action_cards/optimize_product_cards.py",
     "backend/src/juli_backend/services/action_cards/persist.py",
@@ -1354,10 +1337,6 @@
     "backend/src/juli_backend/services/shop_keywords/roles.py",
     "backend/src/juli_backend/services/shop_keywords/seeds.py"
    ],
-   "shop_proposals": [
-    "backend/src/juli_backend/domains/decisions/writer.py",
-    "backend/src/juli_backend/services/shop_proposals/cycle.py"
-   ],
    "shop_reco_change_sets": [
     "backend/src/juli_backend/services/shopee_recommendations/change_sets.py",
     "backend/src/juli_backend/services/shopee_recommendations/measure.py",
@@ -1425,11 +1404,7 @@
     "backend/src/juli_backend/workers/tasks/agent_workflow.py"
    ]
   },
-  "tables_without_module": [
-   "decision_cards",
-   "decision_plan_cards",
-   "decision_plans"
-  ],
+  "tables_without_module": [],
   "tables_without_static_writer": [
    "ad_campaign_purposes",
    "agent_routing_decisions",
@@ -1472,8 +1447,6 @@
    "ads_keyword_metrics_daily",
    "ads_keyword_settings",
    "analytics_kpi_envelopes",
-   "decision_plan_cards",
-   "decision_plans",
    "llm_call_log",
    "market_category_bands",
    "market_keyword_demand",
@@ -2510,6 +2483,14 @@
    },
    {
     "imported": "backend/src/juli_backend/models/content_analysis.py",
+    "imported_level": "L4",
+    "imported_module": "cards",
+    "importer": "backend/src/juli_backend/models/__init__.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/models/decision_cards.py",
     "imported_level": "L4",
     "imported_module": "cards",
     "importer": "backend/src/juli_backend/models/__init__.py",
@@ -4379,6 +4360,22 @@
     "importer": "backend/src/juli_backend/workers/tasks/credential_refresh_beat.py",
     "importer_level": "L0",
     "importer_module": "tiktok"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/celery_app.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/decisions_backfill.py",
+    "importer_level": "L4",
+    "importer_module": "cards"
+   },
+   {
+    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
+    "imported_level": "L6",
+    "imported_module": "jobs",
+    "importer": "backend/src/juli_backend/workers/tasks/decisions_backfill.py",
+    "importer_level": "L4",
+    "importer_module": "cards"
    },
    {
     "imported": "backend/src/juli_backend/jobs/celery_app.py",
@@ -15653,35 +15650,35 @@
   ],
   [
    "backend/src/juli_backend/domains/decisions/MODULE.md",
-   null
+   "cards"
   ],
   [
    "backend/src/juli_backend/domains/decisions/__init__.py",
-   null
+   "cards"
   ],
   [
    "backend/src/juli_backend/domains/decisions/backfill.py",
-   null
+   "cards"
   ],
   [
    "backend/src/juli_backend/domains/decisions/facade.py",
-   null
+   "cards"
   ],
   [
    "backend/src/juli_backend/domains/decisions/jobs.py",
-   null
+   "cards"
   ],
   [
    "backend/src/juli_backend/domains/decisions/reader.py",
-   null
+   "cards"
   ],
   [
    "backend/src/juli_backend/domains/decisions/states.py",
-   null
+   "cards"
   ],
   [
    "backend/src/juli_backend/domains/decisions/writer.py",
-   null
+   "cards"
   ],
   [
    "backend/src/juli_backend/domains/exports/MODULE.md",
@@ -16441,7 +16438,7 @@
   ],
   [
    "backend/src/juli_backend/models/decision_cards.py",
-   null
+   "cards"
   ],
   [
    "backend/src/juli_backend/models/decision_reasons.py",
@@ -20557,7 +20554,7 @@
   ],
   [
    "backend/src/juli_backend/workers/tasks/decisions_backfill.py",
-   null
+   "cards"
   ],
   [
    "backend/src/juli_backend/workers/tasks/impact_reader.py",
@@ -25495,7 +25492,7 @@
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 343,
+   "files": 353,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -31002,7 +30999,7 @@
     "both": [],
     "shared": [
      "action_card_approvals",
-     "action_cards (touched by Shopee and TikTok 9/23)",
+     "action_cards (touched by Shopee and TikTok 9/21)",
      "ad_campaign_purposes",
      "agent_card_drafts",
      "agent_conversations",
@@ -31090,7 +31087,6 @@
      "shop_ingestion_state",
      "shop_members",
      "shop_metric_rankings",
-     "shop_proposals (touched by Shopee 16/20)",
      "shop_pseudonym_keys",
      "shop_rules",
      "shop_subscription_periods",
@@ -31153,6 +31149,7 @@
      "shop_proposal_code_counters",
      "shop_proposal_executions",
      "shop_proposal_results",
+     "shop_proposals",
      "shop_reco_change_sets",
      "shop_reco_plan_cards",
      "shop_reco_plan_counters",
@@ -53830,12 +53827,7 @@
     {
      "file": "backend/src/juli_backend/domains/decisions/backfill.py",
      "function": "_plan_cards",
-     "module": null
-    },
-    {
-     "file": "backend/src/juli_backend/domains/decisions/writer.py",
-     "function": "_load",
-     "module": null
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/services/action_cards/card_groups.py",
@@ -54131,7 +54123,6 @@
    "reader_files": [
     "backend/src/juli_backend/api/routes/demo_run_changes.py",
     "backend/src/juli_backend/domains/decisions/backfill.py",
-    "backend/src/juli_backend/domains/decisions/writer.py",
     "backend/src/juli_backend/services/action_cards/card_groups.py",
     "backend/src/juli_backend/services/action_cards/emission_budget.py",
     "backend/src/juli_backend/services/action_cards/optimize_product_cards.py",
@@ -54165,20 +54156,6 @@
     "backend/src/juli_backend/workers/tasks/card_events_backfill.py"
    ],
    "write_sites": [
-    {
-     "file": "backend/src/juli_backend/domains/decisions/writer.py",
-     "function": "_create",
-     "module": null,
-     "op": "add",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/domains/decisions/writer.py",
-     "function": "set_meta",
-     "module": null,
-     "op": "update",
-     "via_callers": []
-    },
     {
      "file": "backend/src/juli_backend/services/action_cards/emission_budget.py",
      "function": "_expire",
@@ -54335,7 +54312,6 @@
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/domains/decisions/writer.py",
     "backend/src/juli_backend/services/action_cards/emission_budget.py",
     "backend/src/juli_backend/services/action_cards/optimize_product_cards.py",
     "backend/src/juli_backend/services/action_cards/persist.py",
@@ -54350,7 +54326,6 @@
     "backend/src/juli_backend/services/tiktok_cards/store.py"
    ],
    "writer_kinds": {
-    "backend/src/juli_backend/domains/decisions/writer.py": "real",
     "backend/src/juli_backend/services/action_cards/emission_budget.py": "real",
     "backend/src/juli_backend/services/action_cards/optimize_product_cards.py": "real",
     "backend/src/juli_backend/services/action_cards/persist.py": "real",
@@ -55395,7 +55370,7 @@
     {
      "file": "backend/src/juli_backend/domains/decisions/reader.py",
      "function": "proposed_payloads",
-     "module": null
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/services/card_events/verification.py",
@@ -55859,32 +55834,37 @@
     {
      "file": "backend/src/juli_backend/domains/decisions/reader.py",
      "function": "card",
-     "module": null
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/reader.py",
      "function": "card_by_code",
-     "module": null
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/reader.py",
      "function": "cycle_cards",
-     "module": null
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/reader.py",
      "function": "expired_ids",
-     "module": null
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/reader.py",
      "function": "shopee_cards",
-     "module": null
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/writer.py",
-     "function": "_load",
-     "module": null
+     "function": "_row",
+     "module": "cards"
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "mirror_plan",
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/services/analytics_agent/data_service.py",
@@ -55901,42 +55881,56 @@
     {
      "file": "backend/src/juli_backend/domains/decisions/writer.py",
      "function": "_create",
-     "module": null,
+     "module": "cards",
      "op": "add",
      "via_callers": []
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/writer.py",
      "function": "_typed_markers",
-     "module": null,
+     "module": "cards",
+     "op": "update",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "follow_meta",
+     "module": "cards",
+     "op": "update",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "mark",
+     "module": "cards",
+     "op": "update",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "measure",
+     "module": "cards",
      "op": "update",
      "via_callers": []
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/writer.py",
      "function": "mirror_existing",
-     "module": null,
+     "module": "cards",
      "op": "add",
      "via_callers": []
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/writer.py",
      "function": "set_fields",
-     "module": null,
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/domains/decisions/writer.py",
-     "function": "set_meta",
-     "module": null,
+     "module": "cards",
      "op": "update",
      "via_callers": []
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/writer.py",
      "function": "transition",
-     "module": null,
+     "module": "cards",
      "op": "update",
      "via_callers": []
     },
@@ -55992,14 +55986,29 @@
    }
   },
   "decision_plan_cards": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "mirror_plan",
+     "module": "cards"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/domains/decisions/writer.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/domains/decisions/writer.py",
      "function": "mirror_plan",
-     "module": null,
+     "module": "cards",
      "op": "add",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "mirror_plan",
+     "module": "cards",
+     "op": "update",
      "via_callers": []
     },
     {
@@ -56019,14 +56028,29 @@
    }
   },
   "decision_plans": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "mirror_plan",
+     "module": "cards"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/domains/decisions/writer.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/domains/decisions/writer.py",
      "function": "mirror_plan",
-     "module": null,
+     "module": "cards",
      "op": "add",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "mirror_plan",
+     "module": "cards",
+     "op": "update",
      "via_callers": []
     },
     {
@@ -61451,17 +61475,12 @@
     {
      "file": "backend/src/juli_backend/domains/decisions/backfill.py",
      "function": "_plan_cards",
-     "module": null
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/reader.py",
      "function": "mirrored",
-     "module": null
-    },
-    {
-     "file": "backend/src/juli_backend/domains/decisions/writer.py",
-     "function": "_load",
-     "module": null
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/services/analytics_agent/cards_service.py",
@@ -61712,7 +61731,6 @@
    "reader_files": [
     "backend/src/juli_backend/domains/decisions/backfill.py",
     "backend/src/juli_backend/domains/decisions/reader.py",
-    "backend/src/juli_backend/domains/decisions/writer.py",
     "backend/src/juli_backend/services/analytics_agent/cards_service.py",
     "backend/src/juli_backend/services/analytics_agent/data_service.py",
     "backend/src/juli_backend/services/planned_changes/external.py",
@@ -61742,34 +61760,6 @@
     "backend/src/juli_backend/services/shopee_recommendations/verification.py"
    ],
    "write_sites": [
-    {
-     "file": "backend/src/juli_backend/domains/decisions/writer.py",
-     "function": "_create",
-     "module": null,
-     "op": "add",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/domains/decisions/writer.py",
-     "function": "_create",
-     "module": null,
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/domains/decisions/writer.py",
-     "function": "set_fields",
-     "module": null,
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/domains/decisions/writer.py",
-     "function": "transition",
-     "module": null,
-     "op": "update",
-     "via_callers": []
-    },
     {
      "file": "backend/src/juli_backend/services/sample_shop/reset.py",
      "function": "_delete",
@@ -61891,11 +61881,9 @@
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/domains/decisions/writer.py",
     "backend/src/juli_backend/services/shop_proposals/cycle.py"
    ],
    "writer_kinds": {
-    "backend/src/juli_backend/domains/decisions/writer.py": "real",
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset",
     "backend/src/juli_backend/services/shop_proposals/cycle.py": "real"
    }
@@ -62019,7 +62007,12 @@
     {
      "file": "backend/src/juli_backend/domains/decisions/backfill.py",
      "function": "backfill_shop",
-     "module": null
+     "module": "cards"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_recommendations/measure.py",
+     "function": "read_plan_totals",
+     "module": "shopee"
     },
     {
      "file": "backend/src/juli_backend/services/shopee_recommendations/plan_groups.py",
@@ -62042,6 +62035,11 @@
      "module": "shopee"
     },
     {
+     "file": "backend/src/juli_backend/services/shopee_recommendations/plans.py",
+     "function": "mirror",
+     "module": "shopee"
+    },
+    {
      "file": "backend/src/juli_backend/services/shopee_recommendations/service.py",
      "function": "_detach_from_plan",
      "module": "shopee"
@@ -62049,6 +62047,7 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/domains/decisions/backfill.py",
+    "backend/src/juli_backend/services/shopee_recommendations/measure.py",
     "backend/src/juli_backend/services/shopee_recommendations/plan_groups.py",
     "backend/src/juli_backend/services/shopee_recommendations/plans.py",
     "backend/src/juli_backend/services/shopee_recommendations/service.py"
@@ -62283,7 +62282,7 @@
     {
      "file": "backend/src/juli_backend/domains/decisions/backfill.py",
      "function": "backfill_shop",
-     "module": null
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/services/shopee_recommendations/change_sets.py",
@@ -63603,12 +63602,12 @@
     {
      "file": "backend/src/juli_backend/domains/decisions/backfill.py",
      "function": "backfill_shop",
-     "module": null
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/writer.py",
      "function": "_business_id",
-     "module": null
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
@@ -65690,7 +65689,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 9,
-    "total": 23
+    "total": 21
    },
    "schema": "public",
    "table": "action_cards",
@@ -66039,11 +66038,11 @@
   {
    "file": "backend/src/juli_backend/models/decision_cards.py",
    "model": "DecisionCard",
-   "module": null,
+   "module": "cards",
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 6
+    "total": 8
    },
    "schema": "public",
    "table": "decision_cards",
@@ -66065,11 +66064,11 @@
   {
    "file": "backend/src/juli_backend/models/decision_cards.py",
    "model": "DecisionPlanCard",
-   "module": null,
+   "module": "cards",
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 1
+    "total": 2
    },
    "schema": "public",
    "table": "decision_plan_cards",
@@ -66078,11 +66077,11 @@
   {
    "file": "backend/src/juli_backend/models/decision_cards.py",
    "model": "DecisionPlan",
-   "module": null,
+   "module": "cards",
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 1
+    "total": 2
    },
    "schema": "public",
    "table": "decision_plans",
@@ -67407,10 +67406,10 @@
    "file": "backend/src/juli_backend/models/shop_proposals.py",
    "model": "ShopProposal",
    "module": "shopee",
-   "platform": "shared",
+   "platform": "shopee",
    "platform_files": {
     "tagged": 16,
-    "total": 20
+    "total": 16
    },
    "schema": "public",
    "table": "shop_proposals",
@@ -68490,7 +68489,7 @@
   {
    "file": "backend/src/juli_backend/workers/tasks/decisions_backfill.py",
    "fn": "decisions_backfill",
-   "module": null,
+   "module": "cards",
    "platform": "shared",
    "task": "juli_backend.decisions_backfill"
   },

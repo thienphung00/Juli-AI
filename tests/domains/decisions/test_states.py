@@ -32,8 +32,10 @@ TODAY: tuple[tuple[str, str, str], ...] = (
     ("plan_remove", "planned", "approved"),  # prior_status approved (probe: 11 rows)
     ("plan_remove", "planned", "changes_requested"),
     ("approve", "sent", "approved"),  # cycle.record_approval
-    ("approve", "planned", "approved"),  # plans._approve
+    ("approve", "planned", "approved"),  # a planned card's own approval
+    ("plan_approve", "planned", "approved"),  # cycle.plan_approve (a confirmed plan)
     ("reject", "sent", "rejected"),
+    ("reject", "changes_requested", "rejected"),  # service.reject: from_states sent/changes
     ("request_change", "sent", "changes_requested"),
     ("revise", "sent", "superseded"),  # cycle.revise
     ("revise", "changes_requested", "superseded"),
@@ -148,3 +150,12 @@ def test_level_maps_from_the_subject_type(subject_type, level):
 def test_an_unknown_subject_type_fails_loudly():
     with pytest.raises(ValueError):
         states.level_of("order")
+
+
+@pytest.mark.parametrize(
+    "src", ["draft", "sent", "changes_requested", "approved", "executed", "withdrawn"]
+)
+def test_a_plan_approves_only_a_planned_card(src):
+    """GAP-plan-approve-no-guard: the plan confirm approves the cards it holds, all planned."""
+    with pytest.raises(states.IllegalTransition):
+        states.target("plan_approve", src)

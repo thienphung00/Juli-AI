@@ -516,6 +516,24 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
     ),
     MutationSite(
         "public",
+        "decision_plans",
+        "UPDATE",
+        "backend/src/juli_backend/domains/decisions/writer.py",
+        "row.product_windows = dict(plan.product_windows or {})",
+        "ETL-R5: the plans service's every plan write is mirrored onto the plan's row "
+        "(migration 169 grants SELECT, INSERT, UPDATE)",
+    ),
+    MutationSite(
+        "public",
+        "decision_plan_cards",
+        "UPDATE",
+        "backend/src/juli_backend/domains/decisions/writer.py",
+        "card.card_id = c.proposal_id",
+        "ETL-R5: the plans service's every plan write is mirrored onto the plan's card rows "
+        "(migration 169 grants SELECT, INSERT, UPDATE)",
+    ),
+    MutationSite(
+        "public",
         "shop_reco_plan_counters",
         "UPDATE",
         "backend/src/juli_backend/services/shopee_recommendations/plan_codes.py",

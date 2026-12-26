@@ -1,35 +1,43 @@
 """The one writer of ``decision_cards``, ``decision_plans`` and ``decision_plan_cards`` (ETL-R5).
 
-Until R6 drops them (W6), this module also writes the legacy mirror rows of every card it
-writes (Q272): ``shop_proposals`` (the change and its status) and the Shopee ``action_cards``
-row (status ``shopee_reco``, the card metadata). A caller makes ONE call per card write; the
-mirror follows the authoritative ``decision_cards`` row and never leads it
-(``test_writer_mirror`` checks the legacy rows equal the authoritative row after every
-transition).
+It writes those three tables and nothing else (D684 rule 5; t1's one-writer gate). The legacy
+tables keep their own one writer until R6 drops them (W6): ``shop_proposals`` is written by
+``services/shop_proposals/cycle.py``, the Shopee ``action_cards`` row by
+``shopee_recommendations.store`` (and the result / stale writers), ``shop_reco_plans*`` by the
+plans service. Each of those calls the function here for the same move, so the authoritative
+row follows every legacy write (Q272's proof: ``test_legacy_hooks`` checks the two agree after
+every move).
 
-* :func:`create_card` -- a new card (``store.save_card``), not key-enforced.
+* :func:`create_card` -- a new card (``store.save_card``'s one call), never key-enforced.
 * :func:`create_bottleneck_card` -- the bottleneck engine's new card: the ONLY path that writes
   ``key_enforced = true`` (D714), so the D690 key index binds it.
-* :func:`transition` -- one named status move of ``states.TRANSITIONS``.
-* :func:`mark` -- the lifecycle markers (``mark_overdue`` / ``replan`` / ``close``).
-* :func:`set_meta` -- a card-metadata patch; the typed marker columns are read from it.
-* :func:`set_fields` -- the non-status fields later writers move (queue place, start, code).
-* :func:`mirror_existing` / :func:`mirror_plan` -- the backfill's copy of a legacy card / plan.
+* :func:`mirror_new` -- a card made outside the board (``cycle.create`` / ``revise``), as manual.
+* :func:`transition` -- one named status move of ``states.TRANSITIONS``. It checks the move on
+  the legacy row's status before the legacy writer moves it (an illegal one raises
+  ``states.IllegalTransition``; ``cycle`` answers 409), then moves the card if it is mirrored.
+* :func:`measure` -- ``executed`` -> ``measured`` with the legacy statement's own guard.
+* :func:`set_fields` -- the non-status fields (queue place, start, code, plan).
+* :func:`follow_meta` / :func:`mark` -- the card metadata (the typed marker columns are read
+  from it); ``mark`` checks a lifecycle marker first.
+* :func:`mirror_existing` / :func:`mirror_plan` -- the backfill's copy of a legacy card / plan;
+  ``mirror_plan`` also keeps a mirrored plan in step with the plans service.
 
-Everything runs on the caller's session under the shop's scope and never commits. TikTok cards
-are not written here in W5 (D395 fence): ``platform`` is always ``shopee``.
+A card with no ``decision_cards`` row yet (its shop is not backfilled) is left to the backfill:
+every function but the creators is then a no-op after its check, and the shop keeps the legacy
+read (``reader.mirrored``). Everything runs on the caller's session under the shop's scope and
+never commits. TikTok cards are not written here in W5 (D395 fence).
 """
 
 from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.domains.decisions import states
@@ -38,19 +46,15 @@ from juli_backend.models.models import ActionCard, Shop
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.models.shopee_plans import ShopRecoPlan, ShopRecoPlanCard
 
-#: ``action_cards.status`` of a Shopee card (``store.CARD_STATUS``)
-LEGACY_CARD_STATUS = "shopee_reco"
 PLATFORM_SHOPEE = "shopee"
 #: the card metadata's lifecycle block (``lifecycle.META_KEY``)
 LIFECYCLE_KEY = "lifecycle"
-#: fields :func:`set_fields` may move, each mirrored onto ``shop_proposals``
+#: fields :func:`set_fields` may move
 MOVABLE_FIELDS: frozenset[str] = frozenset(
     {"product_queue", "planned_start", "code", "lever_plan_id", "sent_at", "supersedes_id"}
 )
-
-
-class CardNotFound(LookupError):
-    pass
+#: moves that also stamp ``sent_at`` (the legacy writer does the same)
+_STAMPS_SENT = frozenset({"send", "reopen_expired"})
 
 
 @dataclass
@@ -76,12 +80,8 @@ class NewCard:
     staff_id: uuid.UUID | None = None
     # the folded ``action_cards`` fields
     workflow_key: str | None = None
-    action_subject_type: str = "shop"
-    action_subject_id: str = ""
     priority: int = 0
     title: str = ""
-    description: str = ""
-    recommendation_payload: str = "{}"
     meta: dict[str, Any] = field(default_factory=dict)
 
 
@@ -93,6 +93,14 @@ def metric_of(card: Mapping[str, Any]) -> str | None:
 
 async def _business_id(session: AsyncSession, shop_id: uuid.UUID) -> uuid.UUID | None:
     return await session.scalar(select(Shop.business_id).where(Shop.id == shop_id))
+
+
+async def _row(
+    session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID
+) -> DecisionCard | None:
+    return await session.scalar(
+        select(DecisionCard).where(DecisionCard.id == card_id, DecisionCard.shop_id == shop_id)
+    )
 
 
 def _typed_markers(row: DecisionCard) -> None:
@@ -110,13 +118,16 @@ def _typed_markers(row: DecisionCard) -> None:
     row.withdrawn_reason = str(reason)[:32] if reason else None
 
 
+# ------------------------------------------------------------------------------ new cards
+
+
 async def create_card(
     session: AsyncSession, new: NewCard, *, existing: ShopProposal | None = None
 ) -> DecisionCard:
-    """Write a new ``draft`` card: the ``decision_cards`` row and its legacy mirror (the
-    ``action_cards`` row; the ``shop_proposals`` row unless ``existing`` -- the proposal
-    ADR-118's ``revise`` already created with this id -- takes the code). Reco-engine,
-    manual and Chat cards: never key-enforced (D714)."""
+    """A new board card's ``decision_cards`` row (``store.save_card`` writes its legacy rows).
+    ``existing``: the proposal ADR-118's ``revise`` already created with this id (its row,
+    from :func:`mirror_new`, takes the card's fields). Reco-engine, manual and Chat cards:
+    never key-enforced (D714)."""
     return await _create(session, new, existing=existing, key_enforced=False)
 
 
@@ -137,147 +148,145 @@ async def _create(
     key_enforced: bool,
 ) -> DecisionCard:
     level = states.level_of(new.subject_type)
-    item = new.item_id if level == states.LEVEL_PRODUCT else None
-    row = DecisionCard(
-        id=new.id,
-        shop_id=new.shop_id,
-        business_id=await _business_id(session, new.shop_id),
-        platform=PLATFORM_SHOPEE,
-        level=level,
-        item_id=item,
-        metric=new.metric,
-        origin=states.origin_of(new.origin),
-        key_enforced=key_enforced,
-        status=existing.status if existing is not None else states.DRAFT,
-        cycle=new.cycle,
-        kind=new.kind,
-        subject_type=new.subject_type,
-        subject_label=new.subject_label,
-        change_before=new.change_before,
-        change_after=new.change_after,
-        reason=new.reason,
-        revision=existing.revision if existing is not None else 1,
-        supersedes_id=existing.supersedes_id if existing is not None else new.supersedes_id,
-        proposed_by_staff_id=new.staff_id,
-        code=new.code,
-        # a revision keeps what ``revise`` gave its proposal (the queue place, start, sent time)
-        product_queue=existing.product_queue if existing is not None else new.product_queue,
-        planned_start=existing.planned_start if existing is not None else None,
-        sent_at=existing.sent_at if existing is not None else None,
-        lever_plan_id=existing.lever_plan_id if existing is not None else None,
-        workflow_key=new.workflow_key,
-        priority=new.priority,
-        title=new.title,
-        meta=dict(new.meta),
-        created_at=new.now,
-        updated_at=new.now,
-    )
-    _typed_markers(row)
-    session.add(row)
-    session.add(
-        ActionCard(
+    origin = states.origin_of(new.origin)
+    row = await _row(session, new.shop_id, new.id) if existing is not None else None
+    if row is None:
+        row = DecisionCard(
             id=new.id,
             shop_id=new.shop_id,
-            workflow_key=new.workflow_key,
-            subject_type=new.action_subject_type,
-            subject_id=new.action_subject_id,
-            revision=1,
-            priority=new.priority,
-            severity="info",
-            title=new.title,
-            description=new.description,
-            recommendation_payload=new.recommendation_payload,
-            status=LEGACY_CARD_STATUS,
-            metadata_json=json.dumps(new.meta),
-            computed_at=new.now,
+            business_id=await _business_id(session, new.shop_id),
+            platform=PLATFORM_SHOPEE,
+            key_enforced=key_enforced,
+            created_at=new.now,
         )
-    )
-    if existing is not None:
-        existing.code = new.code
-    else:
-        session.add(
-            ShopProposal(
-                id=new.id,
-                shop_id=new.shop_id,
-                platform=PLATFORM_SHOPEE,
-                cycle=new.cycle,
-                kind=new.kind,
-                subject_type=new.subject_type,
-                item_id=item,
-                subject_label=new.subject_label,
-                change_before=new.change_before,
-                change_after=new.change_after,
-                reason=new.reason,
-                status=states.DRAFT,
-                revision=1,
-                supersedes_id=new.supersedes_id,
-                code=new.code,
-                product_queue=new.product_queue,
-                proposed_by_staff_id=new.staff_id,
-                created_at=new.now,
-                updated_at=new.now,
-            )
-        )
+        session.add(row)
+    # an ``existing`` row came from :func:`mirror_new` (never enforced) and stays so
+    row.level = level
+    row.item_id = new.item_id if level == states.LEVEL_PRODUCT else None
+    row.metric = new.metric
+    row.origin = origin
+    row.status = existing.status if existing is not None else states.DRAFT
+    row.cycle = new.cycle
+    row.kind = new.kind
+    row.subject_type = new.subject_type
+    row.subject_label = new.subject_label
+    row.change_before = new.change_before
+    row.change_after = new.change_after
+    row.reason = new.reason
+    row.revision = existing.revision if existing is not None else 1
+    row.supersedes_id = existing.supersedes_id if existing is not None else new.supersedes_id
+    row.proposed_by_staff_id = new.staff_id
+    row.code = new.code
+    # a revision keeps what ``revise`` gave its proposal (the queue place, start, sent time)
+    row.product_queue = existing.product_queue if existing is not None else new.product_queue
+    row.planned_start = existing.planned_start if existing is not None else None
+    row.sent_at = existing.sent_at if existing is not None else None
+    row.lever_plan_id = existing.lever_plan_id if existing is not None else None
+    row.workflow_key = new.workflow_key
+    row.priority = new.priority
+    row.title = new.title
+    row.meta = dict(new.meta)
+    row.updated_at = new.now
+    _typed_markers(row)
     return row
 
 
-async def _load(
-    session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID
-) -> tuple[DecisionCard, ShopProposal | None, ActionCard | None]:
-    row = await session.scalar(
-        select(DecisionCard).where(DecisionCard.id == card_id, DecisionCard.shop_id == shop_id)
+async def mirror_new(session: AsyncSession, proposal: ShopProposal) -> DecisionCard | None:
+    """A card made outside the board (``cycle.create``, ``cycle.revise``'s successor): its row,
+    as a manual card with no metric. A board revision's ``store.save_card`` then fills the
+    card's fields (:func:`create_card` with ``existing``). TikTok: nothing (D395)."""
+    if proposal.platform != PLATFORM_SHOPEE:
+        return None
+    if await _row(session, proposal.shop_id, proposal.id) is not None:
+        return None
+    return await mirror_existing(
+        session,
+        proposal,
+        None,
+        metric=None,
+        origin=states.MANUAL,
+        business_id=await _business_id(session, proposal.shop_id),
     )
-    if row is None:
-        raise CardNotFound(str(card_id))
-    proposal = await session.scalar(
-        select(ShopProposal).where(ShopProposal.id == card_id, ShopProposal.shop_id == shop_id)
-    )
-    action = await session.scalar(
-        select(ActionCard).where(ActionCard.id == card_id, ActionCard.shop_id == shop_id)
-    )
-    return row, proposal, action
+
+
+# ------------------------------------------------------------------------------ moves
 
 
 async def transition(
     session: AsyncSession,
-    shop_id: uuid.UUID,
-    card_id: uuid.UUID,
+    proposal: ShopProposal,
     name: str,
     *,
-    now: datetime,
+    src: str,
+    now: datetime | None,
     to: str | None = None,
-) -> DecisionCard:
-    """One named status move; an illegal one raises :class:`states.IllegalTransition` and
-    writes nothing. The ``shop_proposals`` mirror takes the same status."""
-    row, proposal, _ = await _load(session, shop_id, card_id)
-    states.check_open(name, closed=row.closed_at is not None)
-    dst = states.target(name, row.status, to=to)
+    fields: Mapping[str, Any] | None = None,
+) -> str:
+    """One named status move. ``src`` is the legacy row's status before its writer moves it:
+    an illegal move raises :class:`states.IllegalTransition` and writes nothing. A mirrored
+    card then takes the status (and ``fields``, :data:`MOVABLE_FIELDS`); ``now`` None leaves
+    ``updated_at`` as the legacy writer does. Returns the target status."""
+    dst = states.target(name, src, to=to)
+    if proposal.platform != PLATFORM_SHOPEE:
+        return dst
+    row = await _row(session, proposal.shop_id, proposal.id)
+    if row is None:
+        return dst
+    _check_fields(fields or {})
     row.status = dst
-    row.updated_at = now
-    if name == "send":
-        row.sent_at = now
-    if proposal is not None:
-        proposal.status = dst
-        proposal.updated_at = now
-        if name == "send":
-            proposal.sent_at = now
-    await session.flush()
+    for key, value in (fields or {}).items():
+        setattr(row, key, value)
+    if now is not None:
+        row.updated_at = now
+        if name in _STAMPS_SENT:
+            row.sent_at = now
+    return dst
+
+
+async def measure(session: AsyncSession, card_id: uuid.UUID, *, now: datetime) -> None:
+    """``executed`` -> ``measured``; a card in any other status is left alone (the legacy
+    statement's own guard, ``cycle.measure``)."""
+    await session.execute(
+        update(DecisionCard)
+        .where(DecisionCard.id == card_id, DecisionCard.status == states.EXECUTED)
+        .values(status=states.MEASURED, updated_at=now)
+    )
+
+
+def _check_fields(fields: Mapping[str, Any]) -> None:
+    unknown = set(fields) - MOVABLE_FIELDS
+    if unknown:
+        raise ValueError(f"not movable here: {sorted(unknown)}")
+
+
+async def set_fields(
+    session: AsyncSession, proposal: ShopProposal, *, now: datetime | None = None, **fields: Any
+) -> DecisionCard | None:
+    """The non-status fields the legacy writer just set (``now`` None: ``updated_at`` stays)."""
+    _check_fields(fields)
+    if proposal.platform != PLATFORM_SHOPEE:
+        return None
+    row = await _row(session, proposal.shop_id, proposal.id)
+    if row is None:
+        return None
+    for key, value in fields.items():
+        setattr(row, key, value)
+    if now is not None:
+        row.updated_at = now
     return row
 
 
-async def set_meta(
-    session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID, patch: Mapping[str, Any]
-) -> DecisionCard:
-    """Patch the card metadata (top-level keys, as ``store.set_meta``) on the card and its
-    ``action_cards`` mirror; the typed marker columns are re-read from it."""
-    row, _, action = await _load(session, shop_id, card_id)
-    meta = dict(row.meta or {})
-    meta.update(patch)
-    row.meta = meta
+async def follow_meta(
+    session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID, meta: Mapping[str, Any]
+) -> DecisionCard | None:
+    """The card metadata as its ``action_cards`` writer just stored it (whole, not a patch);
+    the typed marker columns are re-read from it."""
+    row = await _row(session, shop_id, card_id)
+    if row is None:
+        return None
+    # stored as the ``action_cards`` writer serialised it (``default=str``): the two stay equal
+    row.meta = json.loads(json.dumps(dict(meta), default=str))
     _typed_markers(row)
-    if action is not None:
-        action.metadata_json = json.dumps(meta)
-    await session.flush()
     return row
 
 
@@ -288,32 +297,20 @@ async def mark(
     name: str,
     *,
     patch: Mapping[str, Any],
-) -> DecisionCard:
-    """A lifecycle marker move (``states.MARKERS``): checked against the card's status and
-    markers, then written as the ``lifecycle`` metadata ``patch`` the caller built with
-    ``lifecycle.mark_overdue`` / ``replan_patch`` / ``mark_closed``."""
-    row, _, _ = await _load(session, shop_id, card_id)
+) -> DecisionCard | None:
+    """A lifecycle marker (``states.MARKERS``: ``mark_overdue`` / ``replan`` / ``close``) on a
+    mirrored card: checked against its status and markers, then the ``lifecycle`` metadata
+    ``patch`` (``lifecycle.mark_overdue`` / ``mark_closed``) laid over its metadata."""
+    row = await _row(session, shop_id, card_id)
+    if row is None:
+        return None
     states.check_marker(
         name, row.status, overdue=row.overdue_since is not None, closed=row.closed_at is not None
     )
-    return await set_meta(session, shop_id, card_id, patch)
-
-
-async def set_fields(
-    session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID, *, now: datetime, **fields: Any
-) -> DecisionCard:
-    unknown = set(fields) - MOVABLE_FIELDS
-    if unknown:
-        raise ValueError(f"not movable here: {sorted(unknown)}")
-    row, proposal, _ = await _load(session, shop_id, card_id)
-    for name, value in fields.items():
-        setattr(row, name, value)
-        if proposal is not None:
-            setattr(proposal, name, value)
-    row.updated_at = now
-    if proposal is not None:
-        proposal.updated_at = now
-    await session.flush()
+    meta = dict(row.meta or {})
+    meta.update(patch)
+    row.meta = meta
+    _typed_markers(row)
     return row
 
 
@@ -377,53 +374,74 @@ async def mirror_existing(
     return row
 
 
+_PLAN_FIELDS = (
+    "status",
+    "code",
+    "as_of",
+    "window_days",
+    "planned_date",
+    "confirmed_by",
+    "acknowledged_breaches",
+    "cut_measurements",
+    "aggregate",
+    "created_at",
+    "updated_at",
+    "confirmed_at",
+    "executed_at",
+)
+_PLAN_CARD_FIELDS = (
+    "chosen_version",
+    "prior_status",
+    "position",
+    "acknowledged_breaches",
+    "added_at",
+    "removed_at",
+)
+
+
 async def mirror_plan(
     session: AsyncSession,
     plan: ShopRecoPlan,
-    cards: list[ShopRecoPlanCard],
+    cards: Sequence[ShopRecoPlanCard],
     *,
-    business_id: uuid.UUID | None,
-) -> DecisionPlan:
+    business_id: uuid.UUID | None = None,
+) -> DecisionPlan | None:
     """The ``decision_plans`` row of a legacy plan and its ``decision_plan_cards`` (the same
-    ids; ``card_id`` = the legacy ``proposal_id``, already mirrored)."""
-    row = DecisionPlan(
-        id=plan.id,
-        shop_id=plan.shop_id,
-        business_id=business_id,
-        status=plan.status,
-        code=plan.code,
-        as_of=plan.as_of,
-        window_days=plan.window_days,
-        product_windows=dict(plan.product_windows or {}),
-        planned_date=plan.planned_date,
-        created_by=dict(plan.created_by or {}),
-        confirmed_by=plan.confirmed_by,
-        acknowledged_breaches=plan.acknowledged_breaches,
-        cut_measurements=plan.cut_measurements,
-        aggregate=plan.aggregate,
-        created_at=plan.created_at,
-        updated_at=plan.updated_at,
-        confirmed_at=plan.confirmed_at,
-        executed_at=plan.executed_at,
-    )
-    session.add(row)
+    ids; ``card_id`` = the legacy ``proposal_id``): created, or brought in step after the plans
+    service wrote the plan. A plan holding a card that is not mirrored yet is left to the
+    backfill (its shop is not backfilled)."""
+    ids = [c.proposal_id for c in cards]
+    if ids:
+        mirrored = set(
+            await session.scalars(select(DecisionCard.id).where(DecisionCard.id.in_(ids)))
+        )
+        if mirrored != set(ids):
+            return None
+    row = await session.get(DecisionPlan, plan.id)
+    if row is None:
+        row = DecisionPlan(
+            id=plan.id,
+            shop_id=plan.shop_id,
+            business_id=business_id
+            if business_id is not None
+            else await _business_id(session, plan.shop_id),
+        )
+        session.add(row)
+    for key in _PLAN_FIELDS:
+        setattr(row, key, getattr(plan, key))
+    row.product_windows = dict(plan.product_windows or {})
+    row.created_by = dict(plan.created_by or {})
     await session.flush()
     for c in cards:
-        session.add(
-            DecisionPlanCard(
-                id=c.id,
-                shop_id=c.shop_id,
-                business_id=business_id,
-                plan_id=plan.id,
-                card_id=c.proposal_id,
-                chosen_version=c.chosen_version,
-                inputs=dict(c.inputs or {}),
-                prior_status=c.prior_status,
-                position=c.position,
-                added_by=dict(c.added_by or {}),
-                acknowledged_breaches=c.acknowledged_breaches,
-                added_at=c.added_at,
-                removed_at=c.removed_at,
+        card = await session.get(DecisionPlanCard, c.id)
+        if card is None:
+            card = DecisionPlanCard(
+                id=c.id, shop_id=c.shop_id, business_id=row.business_id, plan_id=plan.id
             )
-        )
+            session.add(card)
+        card.card_id = c.proposal_id
+        card.inputs = dict(c.inputs or {})
+        card.added_by = dict(c.added_by or {})
+        for key in _PLAN_CARD_FIELDS:
+            setattr(card, key, getattr(c, key))
     return row

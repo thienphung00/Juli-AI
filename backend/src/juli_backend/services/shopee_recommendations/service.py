@@ -1343,10 +1343,14 @@ async def _detach_from_plan(
         row.removed_at = now
     if plan is not None:
         plan.updated_at = now
-    proposals.plan_detach(
-        p, prior_status=row.prior_status if row is not None and not force else None
+    await proposals.plan_detach(
+        session, p, prior_status=row.prior_status if row is not None and not force else None
     )
     await store.set_meta(session, p.shop_id, p.id, {"plan_id": None})
+    if plan is not None:
+        from juli_backend.services.shopee_recommendations import plans
+
+        await plans.mirror(session, plan)
 
 
 async def withdraw(
@@ -1745,7 +1749,7 @@ async def reopen_expired(
     if not _is_expired(p, meta):
         return False
     now = _naive(now)
-    proposals.reopen_expired(p, now=now)
+    await proposals.reopen_expired(session, p, now=now)
     await store.set_meta(
         session,
         shop_id,
@@ -1864,7 +1868,7 @@ async def replan(
     await store.set_meta(
         session, shop_id, p.id, lifecycle.replan_patch(meta, planned_end=end, now=moment)
     )
-    proposals.replan(p, start=start, now=moment)
+    await proposals.replan(session, p, start=start, now=moment)
     await session.flush()
     return {"id": str(p.id), "planned_start": start.isoformat()}
 

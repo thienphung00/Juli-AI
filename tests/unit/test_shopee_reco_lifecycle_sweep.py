@@ -27,6 +27,7 @@ from juli_backend.services.shopee_recommendations import (
 from juli_backend.services.shopee_recommendations.cards import build_card
 from juli_backend.services.shopee_recommendations.loader import load_env
 from juli_backend.services.shopee_recommendations.model import Candidate
+from tests.support.decision_rows import follow_legacy
 from tests.support.shopee_reco import AS_OF
 from tests.unit import test_p97_fill_queue as fq
 from tests.unit.test_shopee_reco_routes import NOW
@@ -50,6 +51,7 @@ async def _planned(session, seeded, card_id, start=START, end=END):
     await session.execute(
         update(ShopProposal).where(ShopProposal.id == card_id).values(planned_start=start)
     )
+    await follow_legacy(session, [card_id])
     meta = await store.card_meta(session, seeded.shop_id, card_id)
     block = {**(meta.get("lifecycle") or {}), "planned_end": end.isoformat()}
     await store.set_meta(session, seeded.shop_id, card_id, {"lifecycle": block})
@@ -176,6 +178,7 @@ async def test_a_finished_card_closes_fourteen_days_after_its_measurement_ended(
     await session.execute(
         update(ShopProposal).where(ShopProposal.id == ids[3]).values(status="measured")
     )
+    await follow_legacy(session, [ids[3]])
     await session.commit()
     ended = date(2026, 10, 20)
 
@@ -384,6 +387,7 @@ async def test_an_executed_card_is_not_overdue_closed(session, shop):
     await session.execute(
         update(ShopProposal).where(ShopProposal.id == ids[3]).values(status="executed")
     )
+    await follow_legacy(session, [ids[3]])
     await session.commit()
     now = OVERDUE_AT + timedelta(days=5)
     counts = await lifecycle_sweep.sweep(session, seeded.shop_id, now=now)

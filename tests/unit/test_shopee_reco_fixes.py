@@ -35,6 +35,7 @@ from juli_backend.services.shopee_recommendations.env import RecoEnv
 from juli_backend.services.shopee_recommendations.loader import load_env
 from juli_backend.services.shopee_recommendations.model import Candidate
 from juli_backend.services.shopee_recommendations.voucher_notes import same_result_notes
+from tests.support.decision_rows import follow_legacy
 from tests.support.shopee_reco import AS_OF, seed_reco_shop
 
 NOW = datetime(2026, 10, 8, 3, 0)
@@ -629,6 +630,7 @@ async def test_v13_xem_nhu_shop_never_lists_an_unsent_draft(session, shop):
     cid = await _saved_voucher(session, seeded, env)
     p = await session.get(ShopProposal, cid)
     p.status = "draft"  # an Ops manual draft, not sent to the shop
+    await follow_legacy(session, [cid])
     await session.commit()
     ops = await service.list_cards(session, seeded.shop_id, audience="ops", queue="all")
     seller = await service.list_cards(session, seeded.shop_id, audience="seller", queue="all")

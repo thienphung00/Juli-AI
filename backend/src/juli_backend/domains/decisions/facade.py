@@ -4,5 +4,14 @@ never the domain's internals."""
 from __future__ import annotations
 
 from juli_backend.domains.decisions import backfill, jobs, reader, states, writer
+from juli_backend.domains.decisions.writer import NewCard, create_bottleneck_card
 
-__all__ = ["backfill", "jobs", "reader", "states", "writer"]
+__all__ = [
+    "NewCard",
+    "backfill",
+    "create_bottleneck_card",
+    "jobs",
+    "reader",
+    "states",
+    "writer",
+]

@@ -52,7 +52,9 @@ TRANSITIONS: Mapping[str, Mapping[str, frozenset[str]]] = {
     # back to the status the card had before it was planned (``prior_status``)
     "plan_remove": {PLANNED: frozenset({SENT, APPROVED, CHANGES_REQUESTED})},
     "approve": {SENT: frozenset({APPROVED}), PLANNED: frozenset({APPROVED})},
-    "reject": {SENT: frozenset({REJECTED})},
+    # a confirmed plan approves the cards it holds, all planned (GAP-plan-approve-no-guard)
+    "plan_approve": {PLANNED: frozenset({APPROVED})},
+    "reject": {SENT: frozenset({REJECTED}), CHANGES_REQUESTED: frozenset({REJECTED})},
     "request_change": {SENT: frozenset({CHANGES_REQUESTED})},
     "revise": {SENT: frozenset({SUPERSEDED}), CHANGES_REQUESTED: frozenset({SUPERSEDED})},
     "withdraw": {s: frozenset({WITHDRAWN}) for s in (DRAFT, SENT, CHANGES_REQUESTED, APPROVED)},

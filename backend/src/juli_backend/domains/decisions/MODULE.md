@@ -11,11 +11,17 @@ One card table and one plan state table, one status set and one writer. Tables (
   status: a closed measured card stays `measured`), the origin map (Q274: engine / manual /
   chat, an unknown origin raises) and the level map (item = product; shop and campaign = shop).
   Pure.
-- `writer.py`: the one writer of the three tables. Until R6 drops them (W6) it also writes the
-  legacy mirror of each card (`shop_proposals` and the Shopee `action_cards` row, Q272); a caller
-  makes one call per card write. `create_bottleneck_card` (the bottleneck engine's path, S4) is
-  the one place that writes `key_enforced = true` (D714; `test_key_enforced_one_setter` scans
-  for a second).
+- `writer.py`: the one writer of the three tables, and of nothing else (t1's one-writer gate). The
+  legacy tables keep their own one writer until R6 (W6): `shop_proposals` = `services/shop_proposals/
+  cycle.py`, the Shopee `action_cards` row = `shopee_recommendations.store` (and `result_store`,
+  `stale`), `shop_reco_plans*` = the plans service. Each calls this writer for the same move (Q272,
+  as routed after t1): `cycle`'s every move -> `transition` / `set_fields` / `measure` /
+  `mirror_new`, `store.save_card` -> `create_card` (its one call), the metadata writers ->
+  `follow_meta`, `lifecycle_sweep` -> `mark`, the plans service -> `mirror_plan` (`plans.mirror`).
+  A move the transition table does not name is refused before the legacy row moves (`cycle`
+  answers 409); this closed GAP-plan-approve-no-guard. `create_bottleneck_card` (the bottleneck
+  engine's path, S4) is the one place that writes `key_enforced = true` (D714;
+  `test_key_enforced_one_setter` scans for a second).
 - `reader.py`: the reads of the W5 surfaces (Quyết định, Ops proposals, Chat cards; D708 ask 5)
   and `mirrored`: a shop reads the new tables only once every legacy card of it has its row.
 - `backfill.py` / `jobs.py`: the copy of a shop's legacy cards and plans, all or nothing per
@@ -30,6 +36,5 @@ only (D714): the bottleneck engine's cards. Queued reco-engine cards on one key,
 cards are not enforced; the index guards nothing until S4's path writes cards. `platform` admits `tiktok`
 but nothing writes a TikTok row in W5 (D395 fence).
 
-Not yet routed through the writer (after t1-single-writers lands, the coordinator rebases):
-`store.save_card` and the status-move call sites (cycle, plans, measurement, stale, service
-reopen / detach / replan, lifecycle_sweep, `store.set_meta`).
+A card whose shop is not backfilled yet has no row: the writer checks the move and leaves the row
+to the backfill (the shop keeps the legacy read until every card has its row).
