@@ -52,8 +52,14 @@ from juli_backend.ingest.adapters.shopee_api.affiliate import (
 from juli_backend.ingest.adapters.shopee_api.fields import records, response_of
 from juli_backend.ingest.adapters.shopee_api.income import map_order_income
 from juli_backend.ingest.adapters.shopee_api.orders import map_order_lines
-from juli_backend.ingest.adapters.shopee_api.products import map_catalog
-from juli_backend.ingest.adapters.shopee_api.promotions import map_programmes, map_vouchers
+from juli_backend.ingest.adapters.shopee_api.products import map_catalog, map_item_snapshots
+from juli_backend.ingest.adapters.shopee_api.promotions import (
+    map_combos,
+    map_flash_sales,
+    map_follow_prizes,
+    map_programmes,
+    map_vouchers,
+)
 from juli_backend.ingest.adapters.shopee_api.returns import map_returns
 from juli_backend.ingest.adapters.shopee_api.windows import (
     OVERLAP,
@@ -92,6 +98,12 @@ ADS_CAMPAIGN_BATCH = 100
 CALL_BUDGET = 120
 #: the promotion lists read: what runs now and what is planned (ended ones change nothing)
 PROMOTION_STATUSES = ("ongoing", "upcoming")
+#: the combo list's ``time_status`` codes of the same two (API reference: upcoming 2, ongoing 3)
+COMBO_TIME_STATUS = {"ongoing": 3, "upcoming": 2}
+#: the flash sale list's ``type`` filter of the same two (API reference: upcoming 1, ongoing 2)
+FLASH_SALE_TYPE = {"ongoing": 2, "upcoming": 1}
+#: the flash sale list's largest ``offset`` (API reference: 0..1000)
+MAX_OFFSET = 1000
 
 STATE_OK = "ok"
 STATE_PARTIAL = "partial"
@@ -103,8 +115,8 @@ STATE_NO_ORDER_REF_KEY = "no_order_ref_key"
 JOB_DATASETS: dict[str, tuple[str, ...]] = {
     "orders": ("order_lines",),
     "income": ("order_income",),
-    "products": ("item_catalog",),
-    "promotions": ("promotions", "voucher_settings"),
+    "products": ("item_catalog", "item_snapshot"),
+    "promotions": ("promotions", "voucher_settings", "combo_settings"),
     "returns": ("order_returns",),
     "ads": ("ads_campaign_daily",),
     "affiliate": (
@@ -228,6 +240,27 @@ async def _paged_numbers(
         page += 1
 
 
+async def _paged_offset(
+    calls: _Calls, path: str, params: dict[str, Any], list_key: str
+) -> tuple[list[Mapping[str, Any]], bool]:
+    """An ``offset`` / ``limit`` list that answers ``total_count`` and no ``more`` flag."""
+    found: list[Mapping[str, Any]] = []
+    offset = 0
+    while True:
+        answer = (
+            response_of(await calls.get(path, {**params, "offset": offset, "limit": PAGE_SIZE}))
+            or {}
+        )
+        page = records(answer.get(list_key))
+        found.extend(page)
+        total = answer.get("total_count")
+        if not page or not isinstance(total, int) or len(found) >= total:
+            return found, True
+        offset += len(page)
+        if not calls.left or offset > MAX_OFFSET:
+            return found, False
+
+
 # -- jobs ---------------------------------------------------------------------------------------
 
 
@@ -327,32 +360,63 @@ async def _products(calls: _Calls, window: Window, ref: RefFn | None, now: datet
         item_id = str(item.get("item_id"))
         answer = await calls.get(ep.MODEL_LIST, {"item_id": item_id})
         models[item_id] = records((response_of(answer) or {}).get("model"))
-    return _Read([Post("item_catalog", map_catalog(base, models), complete)])
+    # the catalogue first: the snapshot writer takes the titles from this read's own catalog
+    # post (same capture time); then price, stock and gallery from the same two reads (D666)
+    return _Read(
+        [
+            Post("item_catalog", map_catalog(base, models), complete),
+            Post("item_snapshot", map_item_snapshots(base, models), complete),
+        ]
+    )
 
 
 async def _promotions(calls: _Calls, window: Window, ref: RefFn | None, now: datetime) -> _Read:
     discounts: list[Mapping[str, Any]] = []
     add_ons: list[Mapping[str, Any]] = []
     vouchers: list[Mapping[str, Any]] = []
+    combos: list[Mapping[str, Any]] = []
+    follow_prizes: list[Mapping[str, Any]] = []
+    flash_rows: list[dict[str, Any]] = []
     complete = True
     for status in PROMOTION_STATUSES:
-        for path, key, param, sink in (
-            (ep.DISCOUNT_LIST, "discount_list", "discount_status", discounts),
-            (ep.ADD_ON_DEAL_LIST, "add_on_deal_list", "promotion_status", add_ons),
-            (ep.VOUCHER_LIST, "voucher_list", "status", vouchers),
+        for path, key, param, value, sink in (
+            (ep.DISCOUNT_LIST, "discount_list", "discount_status", status, discounts),
+            (ep.ADD_ON_DEAL_LIST, "add_on_deal_list", "promotion_status", status, add_ons),
+            (ep.VOUCHER_LIST, "voucher_list", "status", status, vouchers),
+            (
+                ep.BUNDLE_DEAL_LIST,
+                "bundle_deal_list",
+                "time_status",
+                COMBO_TIME_STATUS[status],
+                combos,
+            ),
+            (ep.FOLLOW_PRIZE_LIST, "follow_prize_list", "status", status, follow_prizes),
         ):
             if not calls.left:
                 complete = False
                 break
             found, whole = await _paged_numbers(
-                calls, path, {param: status, "page_size": PAGE_SIZE}, key
+                calls, path, {param: value, "page_size": PAGE_SIZE}, key
             )
             sink.extend(found)
             complete = complete and whole
+        if not calls.left:
+            complete = False
+            continue
+        flash_sales, whole = await _paged_offset(
+            calls, ep.FLASH_SALE_LIST, {"type": FLASH_SALE_TYPE[status]}, "flash_sale_list"
+        )
+        flash_rows.extend(map_flash_sales(flash_sales, status))
+        complete = complete and whole
     return _Read(
         [
-            Post("promotions", map_programmes(discounts, add_ons), complete),
-            Post("voucher_settings", map_vouchers(vouchers), complete),
+            Post("promotions", map_programmes(discounts, add_ons) + flash_rows, complete),
+            Post(
+                "voucher_settings",
+                map_vouchers(vouchers) + map_follow_prizes(follow_prizes),
+                complete,
+            ),
+            Post("combo_settings", map_combos(combos), complete),
         ]
     )
 

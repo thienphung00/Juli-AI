@@ -16,6 +16,11 @@ MODEL_LIST = "/api/v2/product/get_model_list"
 DISCOUNT_LIST = "/api/v2/discount/get_discount_list"
 ADD_ON_DEAL_LIST = "/api/v2/add_on_deal/get_add_on_deal_list"
 VOUCHER_LIST = "/api/v2/voucher/get_voucher_list"
+#: SAPI-R1-unhoused (D666): the combo list -> ``combo_settings``
+BUNDLE_DEAL_LIST = "/api/v2/bundle_deal/get_bundle_deal_list"
+#: Q268: the flash sale and follow prize lists
+FLASH_SALE_LIST = "/api/v2/shop_flash_sale/get_shop_flash_sale_list"
+FOLLOW_PRIZE_LIST = "/api/v2/follow_prize/get_follow_prize_list"
 RETURN_LIST = "/api/v2/returns/get_return_list"
 ADS_CAMPAIGN_ID_LIST = "/api/v2/ads/get_product_level_campaign_id_list"
 ADS_CAMPAIGN_DAILY = "/api/v2/ads/get_product_campaign_daily_performance"
@@ -33,7 +38,17 @@ JOB_ENDPOINTS: dict[str, tuple[str, tuple[str, ...]]] = {
     "orders": ("erp", (ORDER_LIST, ORDER_DETAIL)),
     "income": ("erp", (ESCROW_LIST, ESCROW_DETAIL_BATCH)),
     "products": ("erp", (ITEM_LIST, ITEM_BASE_INFO, MODEL_LIST)),
-    "promotions": ("erp", (DISCOUNT_LIST, ADD_ON_DEAL_LIST, VOUCHER_LIST)),
+    "promotions": (
+        "erp",
+        (
+            DISCOUNT_LIST,
+            ADD_ON_DEAL_LIST,
+            VOUCHER_LIST,
+            BUNDLE_DEAL_LIST,
+            FLASH_SALE_LIST,
+            FOLLOW_PRIZE_LIST,
+        ),
+    ),
     "returns": ("erp", (RETURN_LIST,)),
     "ads": ("ads", (ADS_CAMPAIGN_ID_LIST, ADS_CAMPAIGN_DAILY)),
     "affiliate": (

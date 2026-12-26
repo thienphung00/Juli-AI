@@ -82,6 +82,7 @@ from juli_backend.services.privacy.payload_allowlist import (
     UnknownPayloadEndpoint,
     all_specs,
     allowlist_payload,
+    forbidden_keys,
 )
 from juli_backend.services.privacy.payload_cleanup import clean_shop, run_cleanup
 from juli_backend.services.privacy.pseudonym import (
@@ -158,15 +159,6 @@ def _hmac(key: bytes, raw: str) -> str:
 # -- the allowlists themselves ------------------------------------------------------------
 
 
-def _spec_keys(spec: Any) -> set[str]:
-    found: set[str] = set()
-    for key, rule in spec.items():
-        found.add(key)
-        if isinstance(rule, dict):
-            found |= _spec_keys(rule)
-    return found
-
-
 def test_no_allowlist_lists_a_buyer_field():
     specs = all_specs()
     assert {
@@ -179,14 +171,8 @@ def test_no_allowlist_lists_a_buyer_field():
         ("shopee", "ingest.shop_traffic"),
     } <= set(specs)
     for (platform, endpoint), spec in specs.items():
-        for key in _spec_keys(spec):
-            if key in FORBIDDEN_FRAGMENT_EXCEPTIONS:
-                continue
-            assert not any(f in key.lower() for f in FORBIDDEN_KEY_FRAGMENTS), (
-                platform,
-                endpoint,
-                key,
-            )
+        # global exceptions by key; path exceptions at their one (endpoint, path) only
+        assert forbidden_keys(endpoint, spec) == [], (platform, endpoint)
 
 
 def test_every_connector_dataset_has_an_allowlist():
