@@ -50292,7 +50292,7 @@
   [
    "analytics_agent",
    "capabilities",
-   2
+   3
   ],
   [
    "analytics_agent",
@@ -51810,7 +51810,7 @@
    "files": 38,
    "imports": {
     "agent": 1,
-    "capabilities": 2,
+    "capabilities": 3,
     "ingest": 1,
     "metrics": 22,
     "shop_diagnosis": 2,
@@ -51828,7 +51828,13 @@
    },
    "service": "analytics_agent",
    "tables": [
+    "basket_mix_daily",
+    "order_value_bands_daily",
+    "pack_prices_daily",
+    "platform_daily_metrics",
     "product_metrics_daily",
+    "product_pairs_daily",
+    "sales_by_hour_daily",
     "shop_metrics_daily",
     "shop_proposals",
     "shops",
