@@ -5703,6 +5703,10 @@
    "connector"
   ],
   [
+   "apps/connector/test/c0354-false-drift.test.ts",
+   "connector"
+  ],
+  [
    "apps/connector/test/c1123-block-holes.test.ts",
    "connector"
   ],
@@ -25318,7 +25322,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 350,
+   "files": 351,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -55897,6 +55901,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "one_day_totals_days",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "order_lines_backfill_days",
      "module": "connector"
     },
@@ -57821,6 +57830,11 @@
      "module": "cards"
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/gateway.py",
+     "function": "_advance_settled_read",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "_row_days",
      "module": "connector"
@@ -57838,6 +57852,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "gms_only_posts",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "one_day_totals_days",
      "module": "connector"
     },
     {
@@ -57883,6 +57902,7 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/services/card_events/verification.py",
+    "backend/src/juli_backend/services/ingest/gateway.py",
     "backend/src/juli_backend/services/ingest/read_days.py",
     "backend/src/juli_backend/services/ingest/readers.py",
     "backend/src/juli_backend/services/ops/shopee_dashboards.py",
