@@ -112,15 +112,20 @@ def choose_shop_anchor(latest: Mapping[str, date]) -> Anchor | None:
     return Anchor(day, newest, SHOP_OVERVIEW_DAILY if day < newest else None, seen)
 
 
-async def last_complete_day(session: AsyncSession, shop_id: uuid.UUID) -> date | None:
-    """The newest day whose materialized shop row is complete (None when nothing is built)."""
-    return await session.scalar(
-        select(func.max(ShopeeShopMetricsDaily.day)).where(
-            ShopeeShopMetricsDaily.shop_id == shop_id,
-            ShopeeShopMetricsDaily.order_type == ORDER_TYPE_CONFIRMED,
-            ShopeeShopMetricsDaily.complete.is_(True),
-        )
+async def last_complete_day(
+    session: AsyncSession, shop_id: uuid.UUID, as_of: date | None = None
+) -> date | None:
+    """The newest day whose materialized shop row is complete (None when nothing is built).
+    ``as_of`` bounds it to days on or before that day: Chat's window end (R1, D484 Q8), so a
+    question about a past window never reads a later day's freshness."""
+    stmt = select(func.max(ShopeeShopMetricsDaily.day)).where(
+        ShopeeShopMetricsDaily.shop_id == shop_id,
+        ShopeeShopMetricsDaily.order_type == ORDER_TYPE_CONFIRMED,
+        ShopeeShopMetricsDaily.complete.is_(True),
     )
+    if as_of is not None:
+        stmt = stmt.where(ShopeeShopMetricsDaily.day <= as_of)
+    return await session.scalar(stmt)
 
 
 async def load_anchor(session: AsyncSession, shop_id: uuid.UUID) -> Anchor | None:

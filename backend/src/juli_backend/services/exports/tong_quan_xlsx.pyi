@@ -29,8 +29,11 @@ from juli_backend.domains.exports.services.tong_quan_xlsx import DASH as DASH
 from juli_backend.domains.exports.services.tong_quan_xlsx import DATE as DATE
 from juli_backend.domains.exports.services.tong_quan_xlsx import DAY_FIRST as DAY_FIRST
 from juli_backend.domains.exports.services.tong_quan_xlsx import DAY_HEADER as DAY_HEADER
+from juli_backend.domains.exports.services.tong_quan_xlsx import DAY_NOTE_COL as DAY_NOTE_COL
 from juli_backend.domains.exports.services.tong_quan_xlsx import DAY_REST_LABEL as DAY_REST_LABEL
 from juli_backend.domains.exports.services.tong_quan_xlsx import DAY_ROUNDING as DAY_ROUNDING
+from juli_backend.domains.exports.services.tong_quan_xlsx import DAY_SPLIT_LABEL as DAY_SPLIT_LABEL
+from juli_backend.domains.exports.services.tong_quan_xlsx import DAY_SPLIT_NOTE as DAY_SPLIT_NOTE
 from juli_backend.domains.exports.services.tong_quan_xlsx import FONT as FONT
 from juli_backend.domains.exports.services.tong_quan_xlsx import GROSS_LABEL as GROSS_LABEL
 from juli_backend.domains.exports.services.tong_quan_xlsx import INT as INT
@@ -101,9 +104,13 @@ from juli_backend.domains.exports.services.tong_quan_xlsx import (
 )
 from juli_backend.domains.exports.services.tong_quan_xlsx import _d as _d
 from juli_backend.domains.exports.services.tong_quan_xlsx import _dash as _dash
+from juli_backend.domains.exports.services.tong_quan_xlsx import (
+    _day_channel_gap as _day_channel_gap,
+)
 from juli_backend.domains.exports.services.tong_quan_xlsx import _day_rest as _day_rest
 from juli_backend.domains.exports.services.tong_quan_xlsx import _days as _days
 from juli_backend.domains.exports.services.tong_quan_xlsx import _days_add_up as _days_add_up
+from juli_backend.domains.exports.services.tong_quan_xlsx import _differences as _differences
 from juli_backend.domains.exports.services.tong_quan_xlsx import _div as _div
 from juli_backend.domains.exports.services.tong_quan_xlsx import _goal_margin as _goal_margin
 from juli_backend.domains.exports.services.tong_quan_xlsx import _hide as _hide

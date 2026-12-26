@@ -39,7 +39,7 @@ from typing import Any
 from sqlalchemy import case, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.features.market.facade import (
+from juli_backend.ingest.market_raw_model import (
     RAW_SOURCE_KEYWORD_PAGE,
     RAW_SOURCE_MARKET_TOOL,
     MarketUploadRaw,

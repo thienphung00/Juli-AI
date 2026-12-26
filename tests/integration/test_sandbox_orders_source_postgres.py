@@ -3,9 +3,11 @@
 The unit twins are ``tests/unit/test_shop_diagnosis_orders_source.py`` and
 ``tests/unit/test_quick_scan_orders.py`` (SQLite, no RLS). Here:
 
-1. ``load_paid_order_lines`` reads ``silver.orders`` joined to ``order_items`` under the
-   shop's scope: paid lines only, another shop's orders invisible;
-2. the daily diagnosis build stores ``metrics_source = "orders"`` with the paid GMV;
+1. the diagnosis reads the shop's gold product days (``gold_source.load_product_days``, w4-r4
+   CL-S2) under the shop's scope: another shop's days invisible; the quick scan's
+   ``load_paid_order_lines`` still reads ``silver.orders`` joined to ``order_items``: paid lines
+   only, another shop's orders invisible;
+2. the daily diagnosis build stores ``metrics_source = "orders"`` with the gold GMV;
 3. the quick scan writes the orders-based title card with its stored proposal.
 
 Every test asserts it really runs on Postgres as ``juli_app``.
@@ -25,10 +27,11 @@ from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.integrations.tiktok import TikTokCapability
 from juli_backend.services.onboarding import quick_scan as qs
 from juli_backend.services.shop_diagnosis_daily import build_and_store_shop_diagnosis
-from juli_backend.services.shop_diagnosis_daily.orders_source import (
-    load_paid_order_lines,
+from juli_backend.services.shop_diagnosis_daily.gold_source import (
+    load_product_days,
     product_titles,
 )
+from juli_backend.services.shop_diagnosis_daily.orders_source import load_paid_order_lines
 from tests.support.postgres import (
     juli_app_async_sessionmaker,
     owner_sync_engine,
@@ -115,6 +118,33 @@ def _seed_shop(engine, *, capability: TikTokCapability) -> uuid.UUID:
                     "c": CREATED,
                 },
             )
+        # D682: a gold day without a sale in the prior window, so the history covers both
+        conn.execute(
+            text(
+                "INSERT INTO public.shop_metrics_daily (id, shop_id, day, order_type, gmv, "
+                "orders, sources, detail, complete) VALUES (:id, :s, :d, 'confirmed', 0, "
+                "0, '{}', '{}', true)"
+            ),
+            {"id": uuid.uuid4(), "s": shop_id, "d": date(2026, 8, 20)},
+        )
+        # the gold day the materializer stores for the paid order (o-1: 3 x 150 000)
+        conn.execute(
+            text(
+                "INSERT INTO public.shop_metrics_daily (id, shop_id, day, order_type, gmv, "
+                "orders, sources, detail, complete) VALUES (:id, :s, :d, 'confirmed', 450000, "
+                "1, '{}', '{}', true)"
+            ),
+            {"id": uuid.uuid4(), "s": shop_id, "d": CREATED.date()},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO public.product_metrics_daily (id, shop_id, day, order_type, item_id, "
+                "gmv, orders, units, line_gmv, line_orders, source, scaled_to_totals) VALUES "
+                "(:id, :s, :d, 'confirmed', 'p-best', 450000, 1, 3, 450000, 1, 'order_lines', "
+                "false)"
+            ),
+            {"id": uuid.uuid4(), "s": shop_id, "d": CREATED.date()},
+        )
     return shop_id
 
 
@@ -139,10 +169,14 @@ async def test_1_paid_lines_only_and_only_the_scoped_shop(shops):
                 session, shops["sandbox"], END - timedelta(days=59), END
             )
             titles = await product_titles(session, shops["sandbox"], ["p-best"])
+            days = await load_product_days(session, shops["sandbox"], END - timedelta(days=59), END)
     assert [(x.order_id, x.product_id, x.quantity, x.revenue, x.day) for x in lines] == [
         ("o-1", "p-best", 3, 450_000.0, date(2026, 10, 3))
     ]
     assert titles == {"p-best": "Áo thun nữ"}
+    assert [(d.day, d.product_id, d.gmv, d.orders, d.units) for d in days] == [
+        (date(2026, 10, 3), "p-best", 450_000.0, 1, 3)
+    ]
 
 
 async def test_2_the_diagnosis_build_stores_orders_metrics(shops, tmp_path):
@@ -173,7 +207,8 @@ async def test_2_the_diagnosis_build_stores_orders_metrics(shops, tmp_path):
         ).scalar_one()
     report = report if isinstance(report, dict) else json.loads(report)
     assert report["metrics_source"] == "orders"
-    assert report["total"]["last"]["gmv"] * 30 == pytest.approx(450_000)
+    # D682: the history ends on the last gold day (10-03): 27 days of the last window
+    assert report["total"]["last"]["gmv"] * 27 == pytest.approx(450_000)
     assert report["total"]["orders_last"] == 1
 
 

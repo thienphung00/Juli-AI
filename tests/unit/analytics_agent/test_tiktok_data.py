@@ -18,15 +18,26 @@ import pytest
 
 from juli_backend.services.analytics_agent import chains, entities, lookup, weekly
 from juli_backend.services.analytics_agent.data_service import ServiceData
+from juli_backend.services.analytics_agent.gold_reads import DayValues, ReadWindow
 from juli_backend.services.analytics_agent.labels import labels_for, shopee_labels, tiktok_labels
 from juli_backend.services.analytics_agent.types import TIKTOK_UNKNOWN_REASON
-from juli_backend.services.metrics.registry import REASON_ADS_SCOPE_MISSING
+from juli_backend.services.metrics.registry import REASON_ADS_SCOPE_MISSING, Level
 from tests.unit.analytics_agent.fakes import AS_OF, SPLIT, FakeJev, days, shop_rows, source_rows
 
 SHOP = uuid.uuid4()
 FIRST = AS_OF - timedelta(days=60)
 PRESET = "last_7d_vs_prev_7d"
 #: invented numbers that must never reach an answer of a TikTok shop without ads spend
+#: registry id -> the canned shop row's key
+_SHOP_KEY = {
+    "gmv": "gmv",
+    "orders": "orders",
+    "units": "units",
+    "views": "views",
+    "clicks": "clicks",
+    "cost_ads": "ads_spend",
+    "placed_ad_gmv": "ads_gmv",
+}
 LEAKS = ("7,654", "7654", "5,432", "5432", "3,210", "3210", "31.7", "4.37", "9,876", "9876")
 
 
@@ -106,24 +117,46 @@ class CannedData(ServiceData):
         self.svc_calls: list[tuple[str, dict[str, Any]]] = []
         self._items_cache = {"p1": ("Áo thun", None)}  # the catalogue read is not under test
 
-    async def _q(self, sql: str, **p: Any) -> list[dict[str, Any]]:
-        if "from shop_metrics_daily" in sql and "between :a and :b" in sql:
+    async def last_complete_day(self, end: date) -> date | None:
+        return max((r["day"] for r in self.shop_rows_ if r["day"] <= end and r["complete"]),
+                   default=None)  # fmt: skip
+
+    async def _gold(
+        self,
+        ids: tuple[str, ...],
+        window: ReadWindow,
+        *,
+        level: Level = Level.shop,
+        item: str | None = None,
+        per_entity: bool = False,
+    ) -> list[DayValues]:
+        """The canned gold days, by registry id (the typed read's own shape, D670)."""
+
+        def inside(d: date) -> bool:
+            return (window.start is None or window.start <= d) and d <= window.end
+
+        if level is Level.shop:
             return [
-                {"day": r["day"], "ads_spend": r["ads_spend"]}
+                DayValues(r["day"], None, r["complete"], {i: r[_SHOP_KEY[i]] for i in ids})
                 for r in self.shop_rows_
-                if p["a"] <= r["day"] <= p["b"]
+                if inside(r["day"])
             ]
-        if "from shop_metrics_daily" in sql:
-            return [dict(r) for r in self.shop_rows_ if r["day"] <= p["e"]]
-        if "e" in p and ("product_metrics_daily" in sql or "source_metrics_daily" in sql):
+        if item is not None and (level is Level.product or window.start is None):
             return []  # one product's own rows (`_item_daily`): none in these fixtures
-        if "from source_metrics_daily" in sql:
-            return [dict(r) for r in self.source_rows_ if p["a"] <= r["day"] <= p["b"]]
-        if "from product_metrics_daily" in sql:
+        if level is Level.channel:
             return [
-                {"day": d, "item_id": "p1", "gmv": 5e5, "orders": 5.0, "units": 5.0}
-                for d in days(p["a"], p["b"])
+                DayValues(r["day"], r["source"], None, {i: r[i] for i in ids})
+                for r in self.source_rows_
+                if inside(r["day"])
             ]
+        assert window.start is not None
+        canned = {"gmv": 5e5, "orders": 5.0, "units": 5.0}
+        return [
+            DayValues(d, "p1", None, {i: canned[i] for i in ids})
+            for d in days(window.start, window.end)
+        ]
+
+    async def _q(self, sql: str, **p: Any) -> list[dict[str, Any]]:
         if "stock_history" in sql:
             return [{"item_id": "p1", "day": AS_OF, "min_available": 0, "statuses": "normal"}]
         raise AssertionError(f"unexpected SQL: {sql[:60]}")
@@ -356,14 +389,14 @@ async def test_voucher_affiliate_kol_stock_and_ad_lines_are_one_explicit_unknown
     port, a, b = _port(), AS_OF - timedelta(days=6), AS_OF
     assert await port.voucher_figures(a, b) is None
     assert await port.ad_lines(a, b) is None
-    for kind in ("voucher", "no_voucher", "affiliate", "all"):
-        got = await port.entity_totals(kind, a, b)
+    for item in (None, "1001"):  # D674: affiliate is the one entity kind read
+        got = await port.entity_totals("affiliate", a, b, item)
         assert got == {
             "orders": None,
             "gmv": None,
             "cost": None,
             "unknown": TIKTOK_UNKNOWN_REASON,
-        }, kind
+        }, item
     assert await port.stock_events(a, b) == []  # no stock history: nothing is said, never "0 out"
     for kind in ("voucher", "affiliate", "ad_line"):
         got = await entities.run_entity(kind, port, {}, "orders", PRESET, AS_OF)
@@ -434,10 +467,10 @@ async def test_the_platform_reaches_the_services_only_for_tiktok(
     for plat in ("shopee", "tiktok"):
         port = ServiceData(_factory, SHOP, platform=plat)
 
-        async def _q(sql: str, **p: Any) -> list[dict[str, Any]]:
-            return [{"day": d, "ads_spend": 1.0} for d in days(a, b)]
+        async def _gold(ids: Any, window: Any, **kw: Any) -> list[DayValues]:
+            return [DayValues(d, None, True, {"cost_ads": 1.0}) for d in days(a, b)]
 
-        monkeypatch.setattr(port, "_q", _q)
+        monkeypatch.setattr(port, "_gold", _gold)
         await port.overview(a, b)
         await port.critical(a, b)
         await port.metric_view("gmv", a, b, None)

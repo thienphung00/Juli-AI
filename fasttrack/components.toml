@@ -153,6 +153,8 @@ paths = [
   "apps/connector/**",
   "backend/src/juli_backend/api/routes/{ingest,ingest_connector_ticks,ingest_fill,ingest_market,ingest_order_ref,connector_fill_flag,connector_read_days}.py",
   "backend/src/juli_backend/services/ingest/**",
+  # ETL-R4 option A: the market upload raw table model, moved down to the ingest level
+  "backend/src/juli_backend/ingest/market_raw_model.py",
   "backend/src/juli_backend/models/shopee_{connector,fill}.py",
   # SCA-B1 (migration 165): the Seller Centre advisor tables and their one writer
   "backend/src/juli_backend/{models,repositories}/sc_advisor.py",
