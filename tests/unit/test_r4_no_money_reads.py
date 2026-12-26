@@ -382,12 +382,19 @@ ALLOWED: dict[tuple[str, str, frozenset[str]], str] = {
         "services/shopee_recommendations/plan.py",
         "stats_for",
         frozenset({"line.order_value"}),
-    ): _PRICING + "; W5 item GAP-r4-pairs-stats-for",
+    ): (
+        "per-order value spread and daily orders for the plan's evidence (D668 line reader); "
+        "W5 item GAP-r4-pairs-stats-for"
+    ),
     (
         "services/shopee_recommendations/plan_aggregate.py",
         "_product_block",
         frozenset({"line.order_value"}),
-    ): _PRICING + "; W5 item GAP-r4-pairs-product-block",
+    ): (
+        "displayed 30-day GMV base of a product block (base_gmv_30d) and the denominator of "
+        "predicted_rel_gmv: a money total, candidate to read gold product line_gmv; "
+        "W5 item GAP-r4-pairs-product-block"
+    ),
 }
 
 
@@ -454,9 +461,16 @@ def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
         and any(a.name in ENGINE_LINES for a in n.names)
         for n in ast.walk(tree)
     )
+    line_funcs = set(LINE_FUNCS) | {  # ``from ... import sales_lines as sl`` makes ``sl`` one too
+        a.asname
+        for n in ast.walk(tree)
+        if isinstance(n, ast.ImportFrom)
+        for a in n.names
+        if a.name in LINE_FUNCS and a.asname
+    }
     reads_lines = engine_lines or any(
         (isinstance(n, ast.Attribute) and n.attr in LINE_ACCESSORS)
-        or (isinstance(n, ast.Name) and n.id in LINE_FUNCS)
+        or (isinstance(n, ast.Name) and n.id in line_funcs)
         for n in ast.walk(tree)
     )
     attrs = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
@@ -585,6 +599,12 @@ def test_a_planted_read_is_found_and_an_exempt_path_is_skipped() -> None:
         "def gmv(env):\n    return sum(ln.deal_price for ln in sales_lines(env, None))\n"
     )
     assert scan(sales_lines, money) == {"gmv": {"line.deal_price"}}
+    aliased = (
+        "from juli_backend.services.shopee_builder.engine_families.adapters import (\n"
+        "    sales_lines as sl,\n)\n"
+        "def gmv(env):\n    return sum(ln.deal_price for ln in sl(env, None))\n"
+    )
+    assert scan(aliased, money) == {"gmv": {"line.deal_price"}}
     lines_for = (
         "def base(env, pid):\n    return sum(ln.order_value for ln in env.lines_for([pid]))\n"
     )
