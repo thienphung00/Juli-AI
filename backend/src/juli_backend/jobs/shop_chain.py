@@ -400,11 +400,10 @@ async def _metric_windows(factory: SessionFactory, ctx: dict[str, Any]) -> None:
                 if ctx["mode"] == MODE_CATCHUP and ctx.get("gold_started_at"):
                     since = datetime.fromisoformat(ctx["gold_started_at"])
                     days.update(await metric_windows.rebuilt_since(session, shop_id, since))
-                if not days:
+                # ETL-B3: rows of an older windows version are rebuilt in full first (automatic)
+                report = await metric_windows.update_shop(session, shop_id, ctx["platform"], days)
+                if report is None:
                     return
-                report = await metric_windows.refresh_windows(
-                    session, shop_id, ctx["platform"], days
-                )
                 await session.commit()
         ctx["windows"] = report.as_json()
     except Exception as exc:  # type + frames only: a message can carry client values

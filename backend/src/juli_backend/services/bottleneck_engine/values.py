@@ -19,6 +19,7 @@ _COMPONENT_FIELDS = (
     "ads_spend",
     "ads_gmv_direct",
     "affiliate_commission",
+    "affiliate_gmv",
     "net_revenue",
     "net_revenue_known",
 )
@@ -39,6 +40,8 @@ def add(sums: Sequence[PeriodSums]) -> PeriodSums:
         ads_spend=_sum(sums, "ads_spend"),
         ads_gmv_direct=_sum(sums, "ads_gmv_direct"),
         affiliate_commission=_sum(sums, "affiliate_commission"),
+        affiliate_gmv=_sum(sums, "affiliate_gmv"),
+        affiliate_orders=_sum(sums, "affiliate_orders"),
         offers_cost=_sum(sums, "offers_cost"),
         net_revenue=_sum(sums, "net_revenue"),
         net_revenue_known=_sum(sums, "net_revenue_known"),
