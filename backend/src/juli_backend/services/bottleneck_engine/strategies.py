@@ -77,12 +77,18 @@ SIGNAL_OF_METRIC = {
     "ads_ratio": "ads_cost",
     "ads_roas": "ads_cost",
     "margin": "discount_cost",
+    # ETL-B3 (design note §6.2): Shop / Product · Affiliate, Shop · Discount, Product · Discount
+    "affiliate_ratio": "affiliate_cost",
+    "affiliate_rate": "affiliate_cost",
+    "offers_ratio": "discount_cost",
+    "price_floor": "discount_cost",
 }
 
 #: rule 4: a trade-off tag worsens an open signal on the same product with one of these metrics
 CONFLICTS: dict[str, frozenset[str]] = {
-    "margin_down": frozenset({"margin", "ads_ratio", "ads_roas"}),
-    "cost_up": frozenset({"margin", "ads_ratio", "ads_roas"}),
+    "margin_down": frozenset({"margin", "ads_ratio", "ads_roas", "affiliate_rate", "price_floor"}),
+    # D697: a cost-adding strategy also worsens an open below-floor signal
+    "cost_up": frozenset({"margin", "ads_ratio", "ads_roas", "affiliate_rate", "price_floor"}),
     "views_down": frozenset({"views"}),
     "ctor_down": frozenset({"ctor"}),
     "ctr_down": frozenset({"ctr"}),

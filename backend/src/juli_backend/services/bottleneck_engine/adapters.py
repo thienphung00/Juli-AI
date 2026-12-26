@@ -13,6 +13,10 @@ as plain mappings. Rules (spec ETL-B2, D662, design note G9):
   selling product stay in its sums;
 - TikTok ads stay unknown (D393: no ads read granted); TikTok Shop-tab orders have no field here,
   so they are unknown by construction;
+- ETL-B3: the stored ``ads_gmv_direct`` of a product is Shopee's per-product direct ads GMV on the
+  PLACED basis (B9, written by the windows job); ``affiliate_gmv`` / ``affiliate_orders`` come
+  from the channel tables. ``sku_prices`` (the floor rule's per-SKU price, floor and units, read
+  by the caller) go on the current window of their product only (a current-state input);
 - baseline windows follow the input contract in ``MODULE.md`` (:func:`baseline_end_days`);
 - a partial window (it starts before the item's, or the shop row's, first gold day with order
   data: the stored ``partial`` flag, :func:`window_is_partial`) is never a baseline window, so it
@@ -28,7 +32,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -36,7 +40,15 @@ from typing import Any
 from juli_backend.services.metrics.compute import raw_value
 
 from .floors import COST_RATIO, FUNNEL, floor_of, window_metric
-from .inputs import EngineInput, EngineParams, ItemSeries, PeriodSums, Platform, WindowDays
+from .inputs import (
+    EngineInput,
+    EngineParams,
+    ItemSeries,
+    PeriodSums,
+    Platform,
+    SkuPrice,
+    WindowDays,
+)
 
 #: = ``models.shopee_metrics.RESIDUAL_ITEM`` and ``services.ingest.combo_parent.PLACEHOLDER``
 #: (checked by ``tests/unit/test_b2_engine_adapters.py``; the engine imports no model)
@@ -134,6 +146,8 @@ def period_sums(
         ads_spend=_num(row, "ads_spend") if ads else None,
         ads_gmv_direct=_num(row, "ads_gmv_direct") if ads else None,
         affiliate_commission=_num(row, "affiliate_commission") if costs_known else None,
+        affiliate_gmv=_num(row, "affiliate_gmv"),
+        affiliate_orders=_num(row, "affiliate_orders"),
         offers_cost=_registry("cost_offers", comps) if costs_known else None,
         net_revenue=_num(row, "net_revenue") if costs_known else None,
         net_revenue_known=nrk if costs_known else None,
@@ -151,9 +165,13 @@ def engine_input(
     params: EngineParams | None = None,
     *,
     ads_read: bool,
+    sku_prices: Mapping[str, tuple[SkuPrice, ...]] | None = None,
 ) -> EngineInput:
     """The engine input of one (shop, window, end day) from its stored rows: the current window
-    (``end_day``) and the baseline end days, shop row ``item_id`` None."""
+    (``end_day``) and the baseline end days, shop row ``item_id`` None. ``sku_prices`` (product
+    id -> its SKUs' price, floor and units) is set on the product's series; a product it lacks
+    keeps ``None`` (unknown)."""
+    prices = sku_prices or {}
     by_item: dict[str | None, dict[date, WindowRow]] = defaultdict(dict)
     for row in rows:
         by_item[row["item_id"]][row["end_day"]] = row
@@ -178,6 +196,7 @@ def engine_input(
         if current is None:
             continue
         item = series(item_id, current)
+        item = replace(item, sku_prices=prices.get(item_id) or None)
         if not is_gift(item.window):
             products.append(item)
     return EngineInput(
