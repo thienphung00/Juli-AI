@@ -52,6 +52,7 @@ from juli_backend.models.kpi_contracts import (
     KpiTarget,
     LeverPlan,
 )
+from juli_backend.services.ingest import read_days
 from juli_backend.services.ops import ops_role
 from juli_backend.services.shopee_kpi import expected_move, flow_glm
 from juli_backend.services.shopee_kpi.rules import (
@@ -189,9 +190,7 @@ async def load_series(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, Se
         )
     shop_days = out.get("ca_shop")
     if shop_days:  # D712: a shop_overview day S5's marker distrusts is no KPI day
-        from juli_backend.services.shopee_analytics import materialize
-
-        unknown = await materialize.untrusted_overview_days(
+        unknown = await read_days.untrusted_overview_days(
             session, shop_id=shop_id, platform=PLATFORM, start=min(shop_days), end=max(shop_days)
         )
         for day in unknown:

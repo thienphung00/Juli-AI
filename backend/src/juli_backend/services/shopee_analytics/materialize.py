@@ -28,7 +28,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections import defaultdict
-from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -57,6 +57,7 @@ from juli_backend.models.shopee_profit import (
     ShopeeOrderLine,
 )
 from juli_backend.repositories import PlatformDailyMetricsRepo
+from juli_backend.services.ingest import read_days
 from juli_backend.services.kpi_cache.data_version import bump_after_commit
 from juli_backend.services.metrics.allocation import channel_day
 from juli_backend.services.metrics.registry import CHANNEL_ADS_GMV, CHANNEL_ADS_ORDERS
@@ -366,26 +367,6 @@ def _ads_gmv(view: PeriodView) -> Decimal:
     (:func:`loaders.load_ad_days`), so the stored ROAS never divides one source's GMV by another's
     spend (P100 A.5)."""
     return view.data.ads_daily.gmv
-
-
-async def _no_marker(  # STUB until S5 marker lands: delete with _marker() below
-    session: AsyncSession, *, shop_id: uuid.UUID, platform: str, start: date, end: date
-) -> set[date]:
-    return set()
-
-
-def _marker() -> Callable[..., Awaitable[set[date]]]:
-    """D712: S5's marker ``services.ingest.read_days.untrusted_overview_days`` (same signature).
-    STUB until S5 marker lands: until it is on the tip this falls back to :func:`_no_marker`."""
-    from juli_backend.services.ingest import read_days
-
-    found: Callable[..., Awaitable[set[date]]] = getattr(
-        read_days, "untrusted_overview_days", _no_marker
-    )
-    return found
-
-
-untrusted_overview_days = _marker()
 
 
 #: D712: ``sources["gmv"]`` of a day whose shop_overview the marker distrusts
@@ -915,7 +896,7 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
     # P101 W3: a shop's daily analytics (none for a Shopee shop: nothing below changes for it)
     analytics = await tiktok_days.load_days(session, shop_id, wanted)
     analytics_known = await tiktok_days.headline_days(session, shop_id)
-    untrusted = await untrusted_overview_days(
+    untrusted = await read_days.untrusted_overview_days(
         session,
         shop_id=shop_id,
         platform=shop.platform if shop is not None else "shopee",

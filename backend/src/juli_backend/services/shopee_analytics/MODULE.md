@@ -228,8 +228,8 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   affiliate block; the traffic report keeps the views / clicks (funnel-only). Organic child rows
   stay on the traffic basis.
 - **Untrusted overview days (D712, narrows D708 ask 7).** One handler, at the gold writer:
-  `materialize.rebuild_days` asks S5's marker (`services.ingest.read_days.untrusted_overview_days`;
-  a marked stub until it lands) and writes those days' gold `gmv` / `orders` / `aov` NULL,
+  `materialize.rebuild_days` asks S5's marker (`services.ingest.read_days.untrusted_overview_days`:
+  a one-day pre-0.3.54 Connector placed / confirmed row with no 0.3.54+ row of that type) and writes those days' gold `gmv` / `orders` / `aov` NULL,
   `complete` false (`with_unknown_overview`; line figures and the TTLK cell stay). Gold readers
   (windows, the anchor via `last_complete_day`) need no call of their own; the raw shop_overview
   reads of `shopee_recommendations.measure` and `shopee_kpi.job.load_series` (`ca_shop`) call the

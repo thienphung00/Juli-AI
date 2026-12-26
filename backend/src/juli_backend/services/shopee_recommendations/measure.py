@@ -39,6 +39,7 @@ from juli_backend.models.shopee_plans import PLAN_EXECUTED, ShopRecoChangeSet, S
 from juli_backend.models.shopee_profit import AdsChangeLog
 from juli_backend.repositories import PlatformDailyMetricsRepo, PlatformPromotionsRepo
 from juli_backend.services.card_measure import reader
+from juli_backend.services.ingest import read_days
 from juli_backend.services.ingest.item_ids import is_placeholder_item
 from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.shop_proposals import lifecycle
@@ -294,7 +295,7 @@ async def _unknown_overview(
     session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
 ) -> set[date]:
     """D712: the shop_overview days S5's marker distrusts (the gold writer's same function)."""
-    return await materialize.untrusted_overview_days(
+    return await read_days.untrusted_overview_days(
         session, shop_id=shop_id, platform="shopee", start=first, end=last
     )
 
