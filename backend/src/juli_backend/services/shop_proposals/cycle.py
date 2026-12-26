@@ -21,6 +21,7 @@ old one, so every approval points at the exact text the client saw.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
@@ -366,13 +367,21 @@ async def verify_execution(
 
 
 async def list_cycle(
-    session: AsyncSession, shop_id: uuid.UUID, cycle: str | None = None
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    cycle: str | None = None,
+    *,
+    rows: Sequence[Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Every proposal (optionally one cycle) with its approvals and executions, newest first."""
-    query = select(ShopProposal).where(ShopProposal.shop_id == shop_id)
-    if cycle:
-        query = query.where(ShopProposal.cycle == cycle)
-    proposals = list((await session.scalars(query.order_by(ShopProposal.created_at.desc()))).all())
+    """Every proposal (optionally one cycle) with its approvals and executions, newest first.
+    ``rows``: the cards already read (ETL-R5: ``decision_cards`` rows of a mirrored shop, the
+    same attribute names), newest first."""
+    if rows is None:
+        query = select(ShopProposal).where(ShopProposal.shop_id == shop_id)
+        if cycle:
+            query = query.where(ShopProposal.cycle == cycle)
+        rows = list((await session.scalars(query.order_by(ShopProposal.created_at.desc()))).all())
+    proposals = list(rows)
     ids = [p.id for p in proposals]
     approvals: dict[uuid.UUID, list[ShopProposalApproval]] = {}
     executions: dict[uuid.UUID, list[ShopProposalExecution]] = {}

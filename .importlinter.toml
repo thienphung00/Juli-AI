@@ -122,6 +122,33 @@ outbound_baseline = [
   "juli_backend.workers.tasks.database",
 ]
 
+# ---- [forbidden.decisions]: L4 / L5a one card table and plan state table (ETL-R5, D684 rule 1) ---
+# Outside code imports juli_backend.domains.decisions.facade only. Both lists are baselines: they
+# may only shrink.
+[forbidden.decisions]
+domain = "juli_backend.domains.decisions"
+internals = [
+  "juli_backend.domains.decisions.states",
+  "juli_backend.domains.decisions.writer",
+  "juli_backend.domains.decisions.reader",
+  "juli_backend.domains.decisions.backfill",
+  "juli_backend.domains.decisions.jobs",
+]
+ignore_importers = []
+allowed = [
+  "juli_backend.core",
+  "juli_backend.database",
+  "juli_backend.orm_base",
+]
+outbound_baseline = [
+  "juli_backend.models.card_events",
+  "juli_backend.models.decision_cards",
+  "juli_backend.models.models",
+  "juli_backend.models.shop_proposals",
+  "juli_backend.models.shopee_plans",
+  "juli_backend.services.ops",
+]
+
 # ---- [forbidden.stock_alert_email]: the e-mail surface inside module 8 (ETL-M8 rest, D461) ------
 # Nothing in domains/stock_alert outside email/ imports email/ (one baseline: the public unsubscribe
 # route verifies the signed link), and email/ reaches the compute side only through the facade.

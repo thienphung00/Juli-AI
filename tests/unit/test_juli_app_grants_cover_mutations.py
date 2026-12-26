@@ -507,6 +507,15 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
     ),
     MutationSite(
         "public",
+        "decision_cards",
+        "UPDATE",
+        "backend/src/juli_backend/domains/decisions/writer.py",
+        "row.closed_at = (",
+        "ETL-R5: the one card writer keeps a card's typed lifecycle markers in step with its "
+        "meta (migration 169 grants SELECT, INSERT, UPDATE)",
+    ),
+    MutationSite(
+        "public",
         "shop_reco_plan_counters",
         "UPDATE",
         "backend/src/juli_backend/services/shopee_recommendations/plan_codes.py",

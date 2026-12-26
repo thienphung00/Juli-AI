@@ -148,6 +148,10 @@ TABLE_CLASSIFICATION_MAP = {
     ("public", "shop_proposal_executions"): "tenant_direct",
     ("public", "shop_proposal_results"): "tenant_direct",
     ("public", "shop_proposal_code_counters"): "tenant_direct",
+    # ETL-R5 (migration 169): the one card table and the one plan state table.
+    ("public", "decision_cards"): "tenant_direct",
+    ("public", "decision_plans"): "tenant_direct",
+    ("public", "decision_plan_cards"): "tenant_direct",
     # P91 migration 117: the draft plan, its cards and counter, and the measurement change sets
     ("public", "shop_reco_plans"): "tenant_direct",
     ("public", "shop_reco_plan_cards"): "tenant_direct",

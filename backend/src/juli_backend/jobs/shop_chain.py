@@ -93,6 +93,8 @@ OFF_BEAT_JOBS = (
     "juli_backend.ingest_rederive",
     # Q187: the full TikTok card tick is the card step; the hourly beat runs the retry-only task
     "juli_backend.tiktok_card_lifecycle",
+    # ETL-R5: never on a beat; the Shopee cards step backfills its shop first
+    "juli_backend.decisions_backfill",
 )
 _VN = timedelta(hours=7)
 SHOPEE_WINDOW_DAYS = 14
@@ -472,8 +474,17 @@ async def _signals(factory: SessionFactory, ctx: dict[str, Any], now: datetime) 
 async def _cards(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
     shop_id = _shop(ctx)
     if ctx["platform"] == SHOPEE:
+        from juli_backend.domains.decisions import facade as decisions
         from juli_backend.services.shopee_recommendations import daily_generation
 
+        try:  # ETL-R5: the shop's old cards into decision_cards; a failure keeps the legacy read
+            await decisions.jobs.run_shop(factory, shop_id)
+        except Exception as exc:
+            logger.error(
+                "shop_chain_decisions_backfill_failed %s",
+                failure_text(exc),
+                extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+            )
         await daily_generation.run_one(factory, shop_id, "shop_chain", now=_naive(now))
     else:
         from juli_backend.workers.tasks.tiktok_card_lifecycle import run_shop
