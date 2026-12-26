@@ -1545,7 +1545,7 @@ AGENT_TABLE_METRICS: Mapping[str, MetricDef] = MappingProxyType(
     {
         "orders_at_or_above": MetricDef(
             id="orders_at_or_above",
-            label_vi="Đơn từ ngưỡng giá trị trở lên",
+            label_vi="Đơn có giá trị từ ngưỡng trở lên",
             unit=Unit.items,
             rounding=Rounding.whole,
             formula=("helper", "orders_at_or_above"),

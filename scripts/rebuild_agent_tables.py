@@ -65,10 +65,9 @@ async def rebuild_shop(
 
 async def _shops(session: AsyncSession, args: argparse.Namespace) -> list[tuple[uuid.UUID, str]]:
     if args.all:
-        with_lines = select(ShopeeOrderLine.shop_id).distinct()
-        stmt = select(Shop.id, Shop.platform).where(
-            Shop.is_active.is_(True), Shop.id.in_(with_lines)
-        )
+        # From ``shops`` only: ``order_lines`` is under RLS, so an unscoped subquery on it sees
+        # no row as juli_app and --all would write nothing. A shop with no lines writes nothing.
+        stmt = select(Shop.id, Shop.platform).where(Shop.is_active.is_(True))
     else:
         stmt = select(Shop.id, Shop.platform).where(Shop.id.in_(args.shop))
     return [(sid, platform) for sid, platform in (await session.execute(stmt)).all()]
@@ -85,6 +84,9 @@ async def run(args: argparse.Namespace) -> int:
         async with maker() as session:
             shops = await _shops(session, args)
             await session.rollback()
+        if not shops:
+            print("no shop found: nothing rebuilt (check the DSN's role and the shop ids)")
+            return 1
         for shop_id, platform in shops:
             async with maker() as session:
                 try:
