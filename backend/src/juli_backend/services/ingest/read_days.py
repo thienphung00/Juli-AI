@@ -800,6 +800,13 @@ async def one_day_totals_days(
     )
 
 
+#: D713 (verify-r2 M2): the shop totals order types the gold shop day is built from
+#: (``shopee_analytics.materialize``: placed and confirmed). A stale ``paid`` row alone does not
+#: make a day unknown: 0.3.54 skips an order type whose one-day headline is missing, so such a
+#: row could never be replaced and the day would be re-read for ever.
+_GOLD_TOTALS_ORDER_TYPES = ("placed", "confirmed")
+
+
 async def untrusted_overview_days(
     session: AsyncSession, *, shop_id: uuid.UUID, platform: str, start: date, end: date
 ) -> set[date]:
@@ -808,7 +815,8 @@ async def untrusted_overview_days(
     (``period_start == period_end``) and whose own ``source_version`` is older than 0.3.54 (those
     Connectors posted the last hour of a one-day answer's hourly points), with no 0.3.54+ row of
     the same order type that day. Each order type is its own post, so a 0.3.54 run that re-posted
-    one order type and stopped leaves the day untrusted (verify M1). A 0.3.54+ row comes from a
+    one order type and stopped leaves the day untrusted (verify M1). Only the order types gold
+    reads count (:data:`_GOLD_TOTALS_ORDER_TYPES`, verify-r2 M2). A 0.3.54+ row comes from a
     0.3.54 post, or from an identical 0.3.54 re-read that stamped its version on the rows
     (``gateway._advance_settled_read``). A multi-day
     post's days (daily points), a row with no raw payload and a file or API row are never marked.
@@ -828,6 +836,7 @@ async def untrusted_overview_days(
             PlatformDailyMetric.platform == platform,
             PlatformDailyMetric.dataset == _ZERO_TOTALS_DATASET,
             PlatformDailyMetric.source == SOURCE_EXTENSION,
+            PlatformDailyMetric.order_type.in_(_GOLD_TOTALS_ORDER_TYPES),
             PlatformDailyMetric.day >= start,
             PlatformDailyMetric.day <= end,
         )

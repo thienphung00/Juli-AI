@@ -119,6 +119,27 @@ async def test_each_order_type_must_be_re_read(session):
     assert await _marked(session, shop.id) == {OLD_ONE_DAY}
 
 
+async def test_a_stale_paid_row_alone_does_not_mark_the_day(session):
+    # verify-r2 M2: gold reads placed and confirmed; 0.3.54 may never re-post "paid" (no
+    # headline), so a stale paid row must not keep the day unknown and re-read for ever
+    shop = await _shop(session)
+    one_day_extension_post(
+        session,
+        shop_id=shop.id,
+        day=OLD_ONE_DAY,
+        version="0.3.54",
+        order_types=("placed", "confirmed"),
+    )
+    one_day_extension_post(
+        session, shop_id=shop.id, day=OLD_ONE_DAY, version="0.3.53", order_types=("paid",)
+    )
+    one_day_extension_post(
+        session, shop_id=shop.id, day=date(2026, 12, 24), version="0.3.53", order_types=("paid",)
+    )
+    await session.commit()
+    assert await _marked(session, shop.id) == set()
+
+
 async def test_a_row_with_no_raw_payload_is_not_marked(session):
     shop = await _shop(session)
     one_day_extension_post(session, shop_id=shop.id, day=OLD_ONE_DAY)
