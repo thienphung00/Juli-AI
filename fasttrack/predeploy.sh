@@ -26,7 +26,7 @@
 #   fasttrack/predeploy.sh --jobs a,b      run only some jobs (NOT valid for a tag)
 #   fasttrack/predeploy.sh --dry-run       print the plan and preflight only
 #
-# Env: PYTHON (default: <repo>/.venv, else /Users/macos/Juli-AI-v2/juli/.venv), CHECK_DATABASE_URL
+# Env: PYTHON (default: <repo>/.venv, else the main checkout's .venv), CHECK_DATABASE_URL
 # (throwaway Postgres for check.sh; else check.sh starts docker postgres:16), NODE_OPTIONS
 # (default --no-webstorage, Node 26), JULI_FASTTRACK_STATE_DIR (see fasttrack/state.py),
 # JULI_SESSION (holder name for the state.py suite lock a full/partial run takes).
@@ -70,7 +70,10 @@ case "${XDIST}" in 0|1|trial) ;; *) echo "JULI_GATE_XDIST must be 0, 1 or trial 
 
 # ---------------------------------------------------------------- preflight
 if [ -z "${PYTHON:-}" ]; then
-  for c in "${REPO_ROOT}/.venv/bin/python" /Users/macos/Juli-AI-v2/juli/.venv/bin/python; do
+  # A worktree has no .venv of its own: fall back to the main checkout's (found through git,
+  # never a fixed home path).
+  MAIN_ROOT="$(cd "$(git -C "${REPO_ROOT}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/.." 2>/dev/null && pwd)"
+  for c in "${REPO_ROOT}/.venv/bin/python" "${MAIN_ROOT}/.venv/bin/python"; do
     [ -x "$c" ] && { PYTHON="$c"; break; }
   done
 fi
