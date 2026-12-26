@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -46,8 +47,8 @@ async def _ask(world: tuple[Path, Any], metric: str, scope: str) -> tuple[Any, l
             calls.append((kind, a, b, item))
             return await real(kind, a, b, item)
 
-        data.entity_totals = spy  # type: ignore[method-assign]
-        out = await runner.ask(factory, data, shop_id, case)
+        with patch.object(data, "entity_totals", spy):
+            out = await runner.ask(factory, data, shop_id, case)
     answers = [a for a in out.of("data_answer") if a.get("kind") == "metric_total"]
     return out, answers, calls
 

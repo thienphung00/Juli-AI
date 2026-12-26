@@ -433,13 +433,11 @@ def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
 
     for n in ast.walk(tree):
         if isinstance(n, ast.Attribute):
-            on_model = isinstance(n.value, ast.Name) and n.value.id in alias
-            if reads_lines and n.attr in LINE_ATTRS and not on_model:
+            model = alias.get(n.value.id) if isinstance(n.value, ast.Name) else None
+            if reads_lines and n.attr in LINE_ATTRS and model is None:
                 add(n, f"line.{n.attr}")
-            if on_model and alias[n.value.id] in money:  # type: ignore[union-attr]
-                cls = alias[n.value.id]  # type: ignore[union-attr]
-                if n.attr in money[cls]:
-                    add(n, f"{cls}.{n.attr}")
+            if model is not None and model in money and n.attr in money[model]:
+                add(n, f"{model}.{n.attr}")
             if n.attr in REPO_MODEL and isinstance(n.value, ast.Name):
                 if n.value.id in LOADER_MODULES and money[REPO_MODEL[n.attr]] & attrs:
                     add(n, n.attr)
