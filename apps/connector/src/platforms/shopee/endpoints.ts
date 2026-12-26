@@ -16,6 +16,19 @@ export const ENDPOINTS: Record<MydataDataset, string> = {
 
 export const WATCHED_PATHS: ReadonlySet<string> = new Set(Object.values(ENDPOINTS));
 
+/**
+ * SCA-C1 (0.3.53): the two Quân Sư Bán Hàng reads (capture 2026-12-22, fields-20261222.md; shapes only). GET, only the
+ * session params besides: Top Từ Khóa takes none, Cạnh Tranh takes the own `itemid`, `l2catid`, `l3catid`. Kept out
+ * of ENDPOINTS: the page's own calls to them are never captured passively.
+ */
+export const SC_ADVISOR_ENDPOINTS = {
+  top_keywords: "/api/mydata/v3/seller-coach/top-keyword/overview/",
+  competing: "/api/mydata/v4/seller-coach/seller-competing-products/",
+} as const;
+export type ScAdvisorEndpoint = keyof typeof SC_ADVISOR_ENDPOINTS;
+/** The Quân Sư Bán Hàng page (Phân tích bán hàng › Quân Sư Bán Hàng › Top Từ Khóa) the reads are sent from. */
+export const SC_ADVISOR_PAGE_PATH = "/datacenter/selling/top-keywords";
+
 /** Session query params Seller Centre adds to every call; never stored or sent to Juli. */
 export const SESSION_PARAMS = ["SPC_CDS", "SPC_CDS_VER"] as const;
 

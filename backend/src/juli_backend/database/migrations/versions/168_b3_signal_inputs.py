@@ -1,7 +1,7 @@
 """ETL-B3 engine inputs: affiliate GMV and orders on metric_windows (D688)
 
 Revision ID: 168_b3_signal_inputs
-Revises: 162_b18_metric_windows
+Revises: 167_reads2_listing_history
 Create Date: 2026-12-26
 
 The bottleneck engine's affiliate rows (Shop · Affiliate: commission ratio over its ceiling while
@@ -28,7 +28,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "168_b3_signal_inputs"
-down_revision: str | None = "162_b18_metric_windows"
+down_revision: str | None = "167_reads2_listing_history"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -210,7 +210,7 @@ describe("S1 #48: the one re-read of the order days an older Connector read", ()
     planJobs({ shopId: "s1", nowMs: NOW, stopped: new Set(), adsDone: [], readers: ["orders"], ordersCoveredDay: "2026-11-23", ...extra }).find((j) => j.id === "orders");
 
   it("the orders job carries the backfill (once a day: a job already run today waits for tomorrow)", () => {
-    expect(plan({ holes, holeRoom: 300 })).toEqual({ id: "orders", sinceDay: "2026-11-10", orderBackfill: true });
+    expect(plan({ holes, holeRoom: 300 })).toEqual({ id: "orders", sinceDay: "2026-11-10", orderBackfill: true, lane: "catchup" }); // D624: on the backfill room
     expect(plan({ holeRoom: 300 })).toEqual({ id: "orders", sinceDay: since });
     expect(plan({ holes, holeRoom: 0 })).toEqual({ id: "orders", sinceDay: since });
     expect(plan({ holes, holeRoom: 300, ordersDay: TODAY })).toBeUndefined();

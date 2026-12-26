@@ -9,6 +9,8 @@ filter every query here already has.
   latest snapshot and record what changed as ``external_changes`` rows; Juli's
   own writes are recorded with ``juli_write = true``.
 - ``record_change`` -- insert one change unless its ``dedup_key`` exists.
+- ``record_title_change`` -- one title change read outside a TikTok product read (the
+  Shopee product list), labelled and stored the ``record_read`` way.
 - ``attribute_fields`` -- per-field ``juli`` / ``seller_revert`` /
   ``seller_change`` against ``run_write_values`` hashes (ADR-107 amendment §8,
   ``attribution.py``); ``matches_juli_write`` is "every field ``juli``".
@@ -37,6 +39,7 @@ from juli_backend.models.history import (
     ProductSnapshot,
 )
 from juli_backend.models.run_changes import RunWriteValue
+from juli_backend.models.shopee_fill import STATUS_CAPTURED, STATUS_SAVED, ShopeeFillJob
 from juli_backend.services.product_history.attribution import (
     JULI_FIELDS,
     JULI_WRITE_LOOKAHEAD,
@@ -219,7 +222,9 @@ async def juli_writes(
     fields: Iterable[str],
     until: datetime,
 ) -> list[WriteRecord]:
-    """Juli's ``run_write_values`` of one product and the given fields, recorded by ``until``."""
+    """Juli's writes of one product and the given fields, recorded by ``until``: its
+    ``run_write_values`` (TikTok) and, for ``title``, the Shopee title fill jobs the person saved
+    (``shopee_fill_title_writes``)."""
     wanted = sorted(set(fields) & JULI_FIELDS)
     if not wanted:
         return []
@@ -235,7 +240,78 @@ async def juli_writes(
             .order_by(RunWriteValue.recorded_at, RunWriteValue.id)
         )
     ).scalars()
-    return [WriteRecord.of(row) for row in rows]
+    writes = [WriteRecord.of(row) for row in rows]
+    if "title" in wanted:
+        writes += await shopee_fill_title_writes(
+            session, shop_id=shop_id, product_id=tiktok_product_id, until=until
+        )
+        writes.sort(key=lambda w: w.recorded_at.replace(tzinfo=None))
+    return writes
+
+
+#: a Shopee fill job whose save the person pressed on Shopee (the Connector saw the answer)
+_FILL_SAVED = (STATUS_SAVED, STATUS_CAPTURED)
+#: the undo of an executed card (``revert_fill._revert_spec``); equal to
+#: ``shopee_recommendations.fill_queue.REVERT_PREFIX`` (a higher layer: pinned by a test)
+FILL_REVERT_PREFIX = "revert:"
+
+
+async def shopee_fill_title_writes(
+    session: AsyncSession, *, shop_id: uuid.UUID, product_id: str, until: datetime
+) -> list[WriteRecord]:
+    """D665 (t2, verifier F1 / R2-1 / R2-3): Juli's Shopee title writes. Shopee writes no
+    ``run_write_values``; the Connector types a title from a ``shopee_fill_jobs`` row and the
+    person saves it:
+
+    - an approved ``title`` card (``fill_queue.build_jobs``: ``target_key`` ``title:<item id>``);
+    - its Hoàn tác (``revert_fill._revert_spec``: ``target_key`` ``revert:title:<item id>``,
+      the restored title as the value).
+
+    Both carry the typed title in ``payload.fields[key=title].value`` (the value before in
+    ``payload.before_values.title``). One write per saved / captured job.
+
+    Its time: ``fill_queue.report`` re-stamps ``updated_at`` on every report, so a ``captured``
+    (or repeated ``saved``) report seconds after the save can land after the read that already
+    shows the title. A job is therefore taken when ``updated_at`` is at most
+    ``JULI_WRITE_LOOKAHEAD`` past ``until``, dated ``min(updated_at, until)``: the save itself
+    happened before the read showed its title."""
+    keys = (f"title:{product_id}", f"{FILL_REVERT_PREFIX}title:{product_id}")
+    cap = until.replace(tzinfo=None)  # ``updated_at`` is naive UTC
+    rows = (
+        await session.execute(
+            select(ShopeeFillJob)
+            .where(
+                ShopeeFillJob.shop_id == shop_id,
+                ShopeeFillJob.kind == "title",
+                ShopeeFillJob.target_key.in_(keys),
+                ShopeeFillJob.status.in_(_FILL_SAVED),
+                ShopeeFillJob.updated_at <= cap + JULI_WRITE_LOOKAHEAD,
+            )
+            .order_by(ShopeeFillJob.updated_at, ShopeeFillJob.id)
+        )
+    ).scalars()
+    out: list[WriteRecord] = []
+    for job in rows:
+        payload = job.payload or {}
+        value = next(
+            (
+                f.get("value")
+                for f in payload.get("fields") or []
+                if isinstance(f, Mapping) and f.get("key") == "title"
+            ),
+            None,
+        )
+        if not value:
+            continue
+        out.append(
+            WriteRecord(
+                field="title",
+                recorded_at=min(job.updated_at.replace(tzinfo=None), cap),
+                before_value=(payload.get("before_values") or {}).get("title"),
+                after_value=value,
+            )
+        )
+    return out
 
 
 async def attribute_fields(
@@ -478,6 +554,56 @@ async def matches_juli_write(
     return all_juli(labels)
 
 
+async def record_title_change(
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    product_id: str,
+    before: str | None,
+    after: str,
+    occurred_at: datetime,
+    detected_at: datetime,
+    source: str,
+    dedup_key: str,
+) -> ExternalChange | None:
+    """One title change read outside a TikTok product read (the Shopee product list, D665):
+    a ``content`` change of ``title``, labelled by the functions ``record_read`` uses
+    (``juli_writes`` + ``enrich_writes`` + ``label_fields``) and stored by ``record_change``
+    (idempotent on ``dedup_key``; ``None`` when already recorded). ``product_id`` is the
+    shop's own product id (one platform per shop)."""
+    fields = ["title"]
+    until = min(occurred_at + JULI_WRITE_LOOKAHEAD, detected_at)
+    writes = await juli_writes(
+        session, shop_id=shop_id, tiktok_product_id=product_id, fields=fields, until=until
+    )
+    writes = await enrich_writes(
+        session,
+        shop_id=shop_id,
+        tiktok_product_id=product_id,
+        writes=writes,
+        occurred_at=occurred_at,
+        known_at=detected_at,
+    )
+    state = ProductFields(title=after, description_hash=None, image_uris=(), list_prices={})
+    labels = label_fields(
+        KIND_CONTENT, fields, state, writes, occurred_at=occurred_at, known_at=detected_at
+    )
+    return await record_change(
+        session,
+        shop_id=shop_id,
+        tiktok_product_id=product_id,
+        kind=KIND_CONTENT,
+        fields=fields,
+        occurred_at=occurred_at,
+        detected_at=detected_at,
+        source=source,
+        juli_write=all_juli(labels),
+        details={"title": {"before": before, "after": after}},
+        dedup_key=dedup_key,
+        field_attribution=labels,
+    )
+
+
 @dataclass
 class ReadOutcome:
     snapshot: ProductSnapshot | None
@@ -504,6 +630,8 @@ def _snapshot_row(
         status=new.status,
         tiktok_update_time=new.update_time,
         source=source,
+        attribute_values=new.attribute_values,
+        sku_stock=new.sku_stock,
     )
 
 
@@ -610,4 +738,7 @@ __all__ = [
     "product_fields_of_snapshot",
     "record_change",
     "record_read",
+    "record_title_change",
+    "shopee_fill_title_writes",
+    "FILL_REVERT_PREFIX",
 ]

@@ -353,6 +353,14 @@ export const ORDER_CATCHUP_MAX_DAYS = 30;
 export const ORDER_LINES_BACKFILL = "order_lines_backfill";
 export const ORDER_BACKFILL_DAY_COST = 15;
 /**
+ * D617 (0.3.53): the server's `order_lines_oneshot` hole set (services/ingest/oneshot_days.py, Connector >= 0.3.53)
+ * names order days the owner registered for one more read, older than the 30-day window. The orders job reads back
+ * to them like ORDER_LINES_BACKFILL days, past ORDER_CATCHUP_MAX_DAYS but never past ORDER_ONESHOT_MAX_DAYS (the
+ * server's MAX_AGE_DAYS); the server clears a day once a post covers it, so it is read once.
+ */
+export const ORDER_LINES_ONESHOT = "order_lines_oneshot";
+export const ORDER_ONESHOT_MAX_DAYS = 90;
+/**
  * 7b (owner #101, amended by D6 / #278, contract 5): the server's `order_income_unsettled` hole set
  * names the order days that hold completed orders with no payment read yet, and `unsettled_orders`
  * their keyed refs, listed only when due (pauses of 1, 2, 4, 7 days, then every 7 days, until the
@@ -784,6 +792,32 @@ export const MARKET_CATEGORY_PATH_MAX = 8;
 export function marketActive(shopId: string | undefined): boolean {
   return !!shopId;
 }
+
+// -- Seller Centre advisor reads, "Quân Sư Bán Hàng" (SCA-C1, Connector 0.3.53; spec G-1221-sc-advisor v1 §6) --------
+//
+// Two GET reads in the seller's logged-in Seller Centre session, from Phân tích bán hàng (mydata answers there only):
+// Top Từ Khóa (one call, the reply carries the shop's L1 categories) and Sản Phẩm Cạnh Tranh (one call per own
+// product, at most 5 matches). Every connected Shopee shop (D567); the server's switch and due list come with the market
+// keyword answer (`sc_enabled`, `sc_due_items`, `sc_keywords_due`). Never clicks; trending, live board and the keyword
+// similar-product call are never read (D563, D571).
+
+/** The gateway datasets (POST /v1/ingest/shopee/<dataset>), Connector >= 0.3.53. */
+export const SC_TOP_KEYWORDS_DATASET = "sc_top_keywords";
+export const SC_COMPETING_DATASET = "sc_competing_products";
+/** Own products read per daily run (spec Q2, owner D640 a: start at 10, tuned after SCA-L1). The server caps its list at 10 too. */
+export const SC_ADVISOR_MAX_PER_RUN = 10;
+/** Pause between two advisor calls: this, plus 0..SC_ADVISOR_GAP_JITTER_MS of jitter (Shopee's rate limits are unseen). */
+export const SC_ADVISOR_GAP_MS = 6_000;
+export const SC_ADVISOR_GAP_JITTER_MS = 6_000;
+/** An own product read (stored ok / empty / refused) is not read again before this many days, whatever the list says. */
+export const SC_ADVISOR_MIN_DAYS_BETWEEN_READS = 7;
+/** Mydata's "not login" answer (`{"code":10000,"result":"not login"}`): the session is not usable, never a refused read. */
+export const SC_NOT_LOGIN_CODE = 10000;
+/** Top Từ Khóa: at most this many L1 categories and keywords per category are posted (the capture: 3 x 30). */
+export const SC_MAX_CATEGORIES = 3;
+export const SC_MAX_KEYWORDS_PER_CATEGORY = 30;
+/** Cạnh Tranh: at most this many matches per own product are posted (the capture: <= 5, no paging). */
+export const SC_MAX_MATCHES = 5;
 
 // -- ShopeeAnalytics market reader (ETL-I4, D601; ADR-126) ----------------------------------
 //

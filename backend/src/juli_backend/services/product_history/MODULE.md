@@ -18,8 +18,18 @@ annotation of a measurement window. Since P60-1b (ADR-107 "Amendment
 | `store.attribute_fields(session, ...)` | loads the product's `run_write_values` and labels a `Change`. |
 | `store.matches_juli_write(...)` | unchanged signature: `all(label == 'juli')`. |
 | `store.record_read(...)` / `store.record_change(...)` | store a read / one change with `attribution` + `field_attribution`; a change not entirely Juli's also writes its `seller_change` `card_events` row (`card_events.natural.record_seller_change`, never raises). |
+| `store.record_title_change(...)` | D665: one title change read outside a TikTok product read (the Shopee product list), labelled with `juli_writes` + `enrich_writes` + `label_fields` and stored by `record_change` (same row shape, same readers). Called by the shop chain's facts step (`jobs/shop_chain.record_title_edits`, Q261) for each item-level `platform_item_snapshots` row a committed `item_snapshot` post wrote with a new title. |
+| `normalize.attribute_values_of(raw)` / `normalize.sku_stock_of(raw)` | D665 (migration 167): the attributes as read `{name: [values]}` and per-SKU total stock `{sku_id: qty}` (a quantity of 0 counts); stored on `product_snapshots.attribute_values` / `sku_stock`, never part of `state_hash`. |
 
 ## Attribution (§8)
+
+Juli's writes are its `run_write_values` (TikTok) plus, for `title`, the Shopee title fill jobs the
+person saved (`store.shopee_fill_title_writes`: `shopee_fill_jobs` kind `title`, status `saved` /
+`captured`, `target_key` `title:<item id>` or its Hoàn tác `revert:title:<item id>`, the typed
+title in `payload.fields`; D665 t2, verifier F1 / R2-1). `fill_queue.report` re-stamps
+`updated_at` on every report, so a job counts when `updated_at` is at most `JULI_WRITE_LOOKAHEAD`
+past the read, dated `min(updated_at, read)` (R2-3). Shopee writes no `run_write_values`; this is the record its
+fill flow leaves.
 
 Per field: the value now on TikTok hashes to the `after_hash` of a Juli write
 of that product and field recorded in `[occurred_at - JULI_WRITE_LOOKBACK (72 h),
