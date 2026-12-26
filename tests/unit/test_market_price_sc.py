@@ -304,8 +304,17 @@ def test_u1_a4_a_match_without_any_price_or_another_unit_is_not_counted():
             _sc("8801004", None, 70_000, rank=4),  # no title: unit "item", not "ml"
         ],
     )
-    assert out["available"] is False and out["n_similar"] == 0 and out["reason"] == "no_similar"
-    assert out["note"] == mp.NOTE  # nothing from Cạnh Tranh counted
+    # nothing counted: exactly the search-only payload (no keyword), not a "no_similar"
+    assert out == _compute(keywords=[], competitors=[])
+    assert out["reason"] == "no_keyword" and out["note"] == mp.NOTE
+
+
+def test_an_uncounted_match_never_moves_the_date_or_the_reason():
+    """A newer Cạnh Tranh read whose cards all drop must not make an old capture look fresh."""
+    dropped = [_sc("8801003", "Găng tay cao su hộp 100 cái", 50_000, read_on=TODAY)]
+    stale_day = TODAY + timedelta(days=30)
+    assert _compute(competitors=dropped, today=stale_day) == _compute(today=stale_day)
+    assert _compute(competitors=dropped, captures={}) == _compute(captures={})
 
 
 def test_a_match_with_no_unit_counts_for_a_product_with_no_unit():

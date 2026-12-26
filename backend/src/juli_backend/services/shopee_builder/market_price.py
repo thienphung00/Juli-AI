@@ -30,6 +30,7 @@ read of either source. A product with no counted match gives exactly the search-
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -56,6 +57,8 @@ from juli_backend.services.ops.access import ops_role
 from juli_backend.services.shopee_builder import service as builder
 from juli_backend.services.shopee_builder import unit_price as up
 from juli_backend.services.shopee_recommendations import loader
+
+logger = logging.getLogger(__name__)
 
 STALE_AFTER_DAYS = 14
 MIN_SIMILAR = 3
@@ -257,14 +260,14 @@ def _add_competitors(
     *,
     item_id: str,
     unit: str,
-) -> int:
-    """Add the Cạnh Tranh cards to ``pool`` in Shopee's rank order (D671 Q1); returns how many
-    counted. Dropped: the own item, an item or a product group the pool already holds, no
-    price, another unit."""
+) -> list[date]:
+    """Add the Cạnh Tranh cards to ``pool`` in Shopee's rank order (D671 Q1); returns the read
+    day of each card that counted. Dropped: the own item, an item or a product group the pool
+    already holds, no price, another unit."""
     held_groups: set[str] = set()
     for pool_item in pool:
         held_groups |= set(groups.get(pool_item, ()))
-    added = 0
+    counted: list[date] = []
     for c in sorted(competitors, key=lambda c: (c.rank, c.item_id)):
         mine = set(groups.get(c.item_id, ()))
         if c.item_id == item_id or c.item_id in pool or mine & held_groups:
@@ -298,8 +301,8 @@ def _add_competitors(
             "source": SOURCE_SC,
         }
         held_groups |= mine
-        added += 1
-    return added
+        counted.append(c.read_on)
+    return counted
 
 
 def _closest_order(x: Mapping[str, Any]) -> tuple[int, float, int, str]:
@@ -362,9 +365,18 @@ def compute(
         unit=own_total.unit,
         today=today,
     )
-    n_sc = _add_competitors(pool, competitors, groups or {}, item_id=item_id, unit=own_total.unit)
+    sc_days = _add_competitors(
+        pool, competitors, groups or {}, item_id=item_id, unit=own_total.unit
+    )
+    n_sc = len(sc_days)
+    if not n_sc:  # no Cạnh Tranh card counted: exactly the search-only payload
+        if not keywords:
+            return {**base, "reason": "no_keyword"}
+        if not seen_kw:
+            return {**base, "reason": "no_capture"}
+    # dated by what counted only: a dropped Cạnh Tranh read never makes a stale capture fresh
     read_days = [_day(newest)] if newest is not None else []
-    read_days += [c.read_on for c in competitors]
+    read_days += sc_days
     collected_on = max(read_days)
     age = (today - collected_on).days
     out = {
@@ -498,7 +510,8 @@ async def read_competitors(
                     platform=PLATFORM,
                     since=today - timedelta(days=market_gold.LOOKBACK_DAYS),
                 )
-    except (OpsRoleMissing, SQLAlchemyError):  # shared Ops-only tables refused: search pool only
+    except (OpsRoleMissing, SQLAlchemyError) as exc:  # shared Ops-only tables refused: search only
+        logger.warning("market price: Cạnh Tranh read refused (%s)", type(exc).__name__)
         return [], {}
     cards = []
     for m in matches:
