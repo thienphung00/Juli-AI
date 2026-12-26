@@ -806,15 +806,18 @@ async def untrusted_overview_days(
     """D712/D713: the shop totals (``shop_overview``) days in ``start``..``end`` whose stored
     figures are untrusted: a Connector row whose raw payload is a ONE-DAY post
     (``period_start == period_end``) and whose own ``source_version`` is older than 0.3.54 (those
-    Connectors posted the last hour of a one-day answer's hourly points). A day any of whose
-    Connector rows carries 0.3.54 or later is trusted: 0.3.54 wrote it, or an identical 0.3.54
-    re-read stamped its version on the rows (``gateway._advance_settled_read``). A multi-day
+    Connectors posted the last hour of a one-day answer's hourly points), with no 0.3.54+ row of
+    the same order type that day. Each order type is its own post, so a 0.3.54 run that re-posted
+    one order type and stopped leaves the day untrusted (verify M1). A 0.3.54+ row comes from a
+    0.3.54 post, or from an identical 0.3.54 re-read that stamped its version on the rows
+    (``gateway._advance_settled_read``). A multi-day
     post's days (daily points), a row with no raw payload and a file or API row are never marked.
     No window: the gold writer (an unknown day) and :func:`one_day_totals_days` (the re-read)
     share this one rule. One query."""
     rows = await session.execute(
         select(
             PlatformDailyMetric.day,
+            PlatformDailyMetric.order_type,
             PlatformDailyMetric.source_version,
             IngestRawPayload.period_start,
             IngestRawPayload.period_end,
@@ -829,14 +832,14 @@ async def untrusted_overview_days(
             PlatformDailyMetric.day <= end,
         )
     )
-    stale: set[date] = set()
-    fixed: set[date] = set()
-    for day, version, period_start, period_end in rows:
+    stale: set[tuple[date, str | None]] = set()
+    fixed: set[tuple[date, str | None]] = set()
+    for day, order_type, version, period_start, period_end in rows:
         if min_version.at_least(version, min_version.VERSION_0_3_54):
-            fixed.add(day)
+            fixed.add((day, order_type))
         elif period_start is not None and period_start == period_end:
-            stale.add(day)
-    return stale - fixed
+            stale.add((day, order_type))
+    return {day for day, _ in stale - fixed}
 
 
 async def _zero_totals_with_orders(

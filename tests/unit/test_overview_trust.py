@@ -93,16 +93,51 @@ async def test_the_row_version_decides_not_the_payload_version(session):
     assert await _marked(session, shop.id) == set()
 
 
-async def test_one_newer_row_makes_the_whole_day_trusted(session):
+async def test_each_order_type_must_be_re_read(session):
+    # verify M1: each order type is its own post; a 0.3.54 run that re-posted "placed" and stopped
+    # leaves the "confirmed" last hour in place, so the day stays untrusted (and is re-read)
     shop = await _shop(session)
     one_day_extension_post(
-        session, shop_id=shop.id, day=OLD_ONE_DAY, version="0.3.53", order_types=("placed",)
+        session, shop_id=shop.id, day=OLD_ONE_DAY, version="0.3.53", order_types=("confirmed",)
     )
     one_day_extension_post(
-        session, shop_id=shop.id, day=OLD_ONE_DAY, version="0.3.54", order_types=("paid",)
+        session, shop_id=shop.id, day=OLD_ONE_DAY, version="0.3.54", order_types=("placed",)
+    )
+    await session.commit()
+    assert await _marked(session, shop.id) == {OLD_ONE_DAY}
+    one_day_extension_post(
+        session, shop_id=shop.id, day=OLD_ONE_DAY, version="0.3.53", order_types=("paid",)
+    )
+    one_day_extension_post(
+        session,
+        shop_id=shop.id,
+        day=date(2026, 12, 26),
+        version="0.3.53",
+        row_version="0.3.54",
+    )
+    await session.commit()
+    assert await _marked(session, shop.id) == {OLD_ONE_DAY}
+
+
+async def test_a_row_with_no_raw_payload_is_not_marked(session):
+    shop = await _shop(session)
+    one_day_extension_post(session, shop_id=shop.id, day=OLD_ONE_DAY)
+    await session.flush()
+    await session.execute(
+        PlatformDailyMetric.__table__.update()
+        .where(PlatformDailyMetric.shop_id == shop.id)
+        .values(raw_payload_id=None)
     )
     await session.commit()
     assert await _marked(session, shop.id) == set()
+
+
+async def test_a_one_day_row_with_an_unreadable_version_is_marked(session):
+    # a version that does not parse is not known to be 0.3.54 or later: the day is untrusted
+    shop = await _shop(session)
+    one_day_extension_post(session, shop_id=shop.id, day=OLD_ONE_DAY, version="dev")
+    await session.commit()
+    assert await _marked(session, shop.id) == {OLD_ONE_DAY}
 
 
 async def test_the_range_and_the_shop_bound_the_answer(session):
