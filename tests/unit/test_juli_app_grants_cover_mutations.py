@@ -904,9 +904,10 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "public",
         "shop_rules",
         "DELETE",
-        "backend/src/juli_backend/services/reviewer/draft_quota.py",
+        "backend/src/juli_backend/services/shop_rules/rules.py",
         "delete(ShopRule)",
-        "release gives a draft attempt back when no model call was made (granted by 078)",
+        "release_internal_rule gives a reviewer draft attempt back when no model call was made "
+        "(draft_quota.release; rules.py is the one writer, w5-r5 t1) (granted by 078)",
     ),
     MutationSite(
         "public",

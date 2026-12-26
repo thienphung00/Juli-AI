@@ -422,7 +422,6 @@
     "action_cards",
     "card_events",
     "external_changes",
-    "ingest_raw_payloads",
     "product_metrics_daily",
     "product_snapshots",
     "promotion_activities",
@@ -921,13 +920,6 @@
     "reader": "sample-shop-reload",
     "reader_vn": "00:30",
     "table": "ingest_raw_payloads",
-    "writer": "shop-chain-catchup",
-    "writer_vn": "02:00"
-   },
-   {
-    "reader": "sample-shop-reload",
-    "reader_vn": "00:30",
-    "table": "ingest_raw_payloads",
     "writer": "tiktok-canonical-reconcile",
     "writer_vn": "04:39"
    },
@@ -1147,10 +1139,6 @@
     "backend/src/juli_backend/services/etl/order_status_repair.py",
     "backend/src/juli_backend/services/etl/persistence/ingest/repo.py"
    ],
-   "ingest_raw_payloads": [
-    "backend/src/juli_backend/services/ingest/gateway.py",
-    "backend/src/juli_backend/services/ingest/tiktok_canonical.py"
-   ],
    "ops.analytics_backfill_partitions": [
     "backend/src/juli_backend/repositories/backfill.py",
     "backend/src/juli_backend/services/cdp_batch/partition_checkpoints.py"
@@ -1204,14 +1192,6 @@
     "backend/src/juli_backend/services/shopee_recommendations/measure.py",
     "backend/src/juli_backend/services/shopee_recommendations/plans.py",
     "backend/src/juli_backend/services/shopee_recommendations/service.py"
-   ],
-   "shop_rules": [
-    "backend/src/juli_backend/domains/stock_alert/services/settings.py",
-    "backend/src/juli_backend/services/planned_changes/import_job.py",
-    "backend/src/juli_backend/services/reviewer/draft_quota.py",
-    "backend/src/juli_backend/services/shop_rules/diag_tunables.py",
-    "backend/src/juli_backend/services/shop_rules/openai_cap.py",
-    "backend/src/juli_backend/services/shop_rules/rules.py"
    ],
    "shopee_connector_state": [
     "backend/src/juli_backend/services/ingest/read_lease.py",
@@ -1313,10 +1293,6 @@
     "backend/src/juli_backend/services/etl/order_status_repair.py",
     "backend/src/juli_backend/services/etl/persistence/ingest/repo.py"
    ],
-   "ingest_raw_payloads": [
-    "backend/src/juli_backend/services/ingest/gateway.py",
-    "backend/src/juli_backend/services/ingest/tiktok_canonical.py"
-   ],
    "ops.analytics_backfill_partitions": [
     "backend/src/juli_backend/repositories/backfill.py",
     "backend/src/juli_backend/services/cdp_batch/partition_checkpoints.py"
@@ -1376,14 +1352,6 @@
     "backend/src/juli_backend/services/shopee_recommendations/measure.py",
     "backend/src/juli_backend/services/shopee_recommendations/plans.py",
     "backend/src/juli_backend/services/shopee_recommendations/service.py"
-   ],
-   "shop_rules": [
-    "backend/src/juli_backend/domains/stock_alert/services/settings.py",
-    "backend/src/juli_backend/services/planned_changes/import_job.py",
-    "backend/src/juli_backend/services/reviewer/draft_quota.py",
-    "backend/src/juli_backend/services/shop_rules/diag_tunables.py",
-    "backend/src/juli_backend/services/shop_rules/openai_cap.py",
-    "backend/src/juli_backend/services/shop_rules/rules.py"
    ],
    "shopee_connector_state": [
     "backend/src/juli_backend/services/ingest/read_lease.py",
@@ -30956,9 +30924,7 @@
     ]
    },
    "tables": {
-    "both": [
-     "ingest_raw_payloads"
-    ],
+    "both": [],
     "shared": [
      "action_card_approvals",
      "action_cards (touched by Shopee and TikTok 9/21)",
@@ -31048,7 +31014,7 @@
      "shop_members",
      "shop_metric_rankings",
      "shop_pseudonym_keys",
-     "shop_rules (touched by Shopee 6/15)",
+     "shop_rules",
      "shop_subscription_periods",
      "shopee_opportunities",
      "shops (touched by Shopee 1/6)",
@@ -31074,6 +31040,7 @@
      "card_content_specs",
      "ingest_dataset_status",
      "ingest_pairing_codes",
+     "ingest_raw_payloads",
      "ingest_tokens",
      "kpi_contracts",
      "lever_calibrations",
@@ -36590,7 +36557,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -36646,7 +36612,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -36972,7 +36937,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37020,7 +36984,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37076,7 +37039,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37132,7 +37094,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37188,7 +37149,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37244,7 +37204,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37300,7 +37259,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37356,7 +37314,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37404,7 +37361,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37460,7 +37416,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37516,7 +37471,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37572,7 +37526,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37628,7 +37581,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37684,7 +37636,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37740,7 +37691,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37796,7 +37746,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -37844,7 +37793,6 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
-    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -38500,7 +38448,6 @@
    "tables_direct": [],
    "tables_via_services": [
     "order_lines",
-    "shop_rules",
     "shopee_sku_tracking",
     "stock_history"
    ]
@@ -38530,7 +38477,6 @@
    "tables_direct": [],
    "tables_via_services": [
     "order_lines",
-    "shop_rules",
     "shopee_sku_tracking",
     "stock_history"
    ]
@@ -50078,7 +50024,6 @@
    "tables_direct": [],
    "tables_via_services": [
     "order_lines",
-    "shop_rules",
     "shopee_sku_tracking",
     "stock_history"
    ]
@@ -51113,6 +51058,11 @@
   ],
   [
    "planned_changes",
+   "shop_rules",
+   1
+  ],
+  [
+   "planned_changes",
    "shopee_analytics",
    3
   ],
@@ -51190,6 +51140,11 @@
    "reviewer",
    "product_name",
    2
+  ],
+  [
+   "reviewer",
+   "shop_rules",
+   1
   ],
   [
    "run_changes",
@@ -51709,6 +51664,11 @@
   [
    "stock_alert",
    "shop_proposals",
+   1
+  ],
+  [
+   "stock_alert",
+   "shop_rules",
    1
   ],
   [
@@ -52711,6 +52671,7 @@
     "card_events": 2,
     "shop_inputs": 2,
     "shop_proposals": 6,
+    "shop_rules": 1,
     "shopee_analytics": 3,
     "shopee_builder": 9,
     "shopee_recommendations": 19
@@ -52802,7 +52763,8 @@
     "kpi_cache": 1,
     "ops": 5,
     "optimize_product": 2,
-    "product_name": 2
+    "product_name": 2,
+    "shop_rules": 1
    },
    "module": "shopee",
    "platform": "shopee",
@@ -53357,6 +53319,7 @@
     "reviewer": 1,
     "sample_shop": 1,
     "shop_proposals": 1,
+    "shop_rules": 1,
     "shop_team": 1,
     "shopee_analytics": 4,
     "shopee_recommendations": 5
@@ -53370,7 +53333,6 @@
    "service": "stock_alert",
    "tables": [
     "order_lines",
-    "shop_rules",
     "shopee_sku_tracking",
     "stock_history"
    ],
@@ -56372,9 +56334,9 @@
      "via_callers": []
     },
     {
-     "file": "backend/src/juli_backend/services/ingest/tiktok_canonical.py",
-     "function": "record_captures",
-     "module": "tiktok",
+     "file": "backend/src/juli_backend/services/ingest/gateway.py",
+     "function": "insert_raw_captures",
+     "module": "connector",
      "op": "upsert",
      "via_callers": []
     },
@@ -56387,12 +56349,10 @@
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/services/ingest/gateway.py",
-    "backend/src/juli_backend/services/ingest/tiktok_canonical.py"
+    "backend/src/juli_backend/services/ingest/gateway.py"
    ],
    "writer_kinds": {
     "backend/src/juli_backend/services/ingest/gateway.py": "real",
-    "backend/src/juli_backend/services/ingest/tiktok_canonical.py": "real",
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
    }
   },
@@ -62219,16 +62179,6 @@
      "module": "core"
     },
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/settings.py",
-     "function": "_set_rule",
-     "module": "shopee"
-    },
-    {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/settings.py",
-     "function": "load_settings",
-     "module": "shopee"
-    },
-    {
      "file": "backend/src/juli_backend/services/ops/settings.py",
      "function": "_read_cap_and_tunables",
      "module": "core"
@@ -62280,6 +62230,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/shop_rules/rules.py",
+     "function": "_internal_row",
+     "module": "cards"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shop_rules/rules.py",
      "function": "_rows",
      "module": "cards"
     },
@@ -62295,6 +62250,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/shop_rules/rules.py",
+     "function": "internal_values",
+     "module": "cards"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shop_rules/rules.py",
      "function": "set_rule",
      "module": "cards"
     }
@@ -62302,7 +62262,6 @@
    "reader_files": [
     "backend/src/juli_backend/api/routes/ops.py",
     "backend/src/juli_backend/api/routes/ops_contract_shops.py",
-    "backend/src/juli_backend/domains/stock_alert/services/settings.py",
     "backend/src/juli_backend/services/ops/settings.py",
     "backend/src/juli_backend/services/planned_changes/import_job.py",
     "backend/src/juli_backend/services/reviewer/draft_quota.py",
@@ -62316,48 +62275,6 @@
    ],
    "write_sites": [
     {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/settings.py",
-     "function": "_set_rule",
-     "module": "shopee",
-     "op": "add",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/domains/stock_alert/services/settings.py",
-     "function": "_set_rule",
-     "module": "shopee",
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/planned_changes/import_job.py",
-     "function": "_store",
-     "module": "shopee",
-     "op": "add",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/planned_changes/import_job.py",
-     "function": "_store",
-     "module": "shopee",
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/reviewer/draft_quota.py",
-     "function": "_insert",
-     "module": "shopee",
-     "op": "add",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/reviewer/draft_quota.py",
-     "function": "release",
-     "module": "shopee",
-     "op": "delete",
-     "via_callers": []
-    },
-    {
      "file": "backend/src/juli_backend/services/sample_shop/reset.py",
      "function": "_delete",
      "module": "shopee",
@@ -62365,50 +62282,43 @@
      "via_callers": []
     },
     {
-     "file": "backend/src/juli_backend/services/shop_rules/diag_tunables.py",
-     "function": "set_tunable_overrides",
+     "file": "backend/src/juli_backend/services/shop_rules/rules.py",
+     "function": "claim_internal_rule",
      "module": "cards",
      "op": "add",
      "via_callers": []
     },
     {
-     "file": "backend/src/juli_backend/services/shop_rules/diag_tunables.py",
-     "function": "set_tunable_overrides",
+     "file": "backend/src/juli_backend/services/shop_rules/rules.py",
+     "function": "delete_internal_rule",
      "module": "cards",
      "op": "delete",
      "via_callers": []
     },
     {
-     "file": "backend/src/juli_backend/services/shop_rules/diag_tunables.py",
-     "function": "set_tunable_overrides",
-     "module": "cards",
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/shop_rules/openai_cap.py",
-     "function": "clear_openai_monthly_cap",
+     "file": "backend/src/juli_backend/services/shop_rules/rules.py",
+     "function": "delete_rule",
      "module": "cards",
      "op": "delete",
      "via_callers": []
     },
     {
-     "file": "backend/src/juli_backend/services/shop_rules/openai_cap.py",
-     "function": "set_openai_monthly_cap",
+     "file": "backend/src/juli_backend/services/shop_rules/rules.py",
+     "function": "put_internal_rule",
      "module": "cards",
      "op": "add",
      "via_callers": []
     },
     {
-     "file": "backend/src/juli_backend/services/shop_rules/openai_cap.py",
-     "function": "set_openai_monthly_cap",
+     "file": "backend/src/juli_backend/services/shop_rules/rules.py",
+     "function": "put_internal_rule",
      "module": "cards",
      "op": "update",
      "via_callers": []
     },
     {
      "file": "backend/src/juli_backend/services/shop_rules/rules.py",
-     "function": "delete_rule",
+     "function": "release_internal_rule",
      "module": "cards",
      "op": "delete",
      "via_callers": []
@@ -62429,20 +62339,10 @@
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/domains/stock_alert/services/settings.py",
-    "backend/src/juli_backend/services/planned_changes/import_job.py",
-    "backend/src/juli_backend/services/reviewer/draft_quota.py",
-    "backend/src/juli_backend/services/shop_rules/diag_tunables.py",
-    "backend/src/juli_backend/services/shop_rules/openai_cap.py",
     "backend/src/juli_backend/services/shop_rules/rules.py"
    ],
    "writer_kinds": {
-    "backend/src/juli_backend/domains/stock_alert/services/settings.py": "real",
-    "backend/src/juli_backend/services/planned_changes/import_job.py": "real",
-    "backend/src/juli_backend/services/reviewer/draft_quota.py": "real",
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset",
-    "backend/src/juli_backend/services/shop_rules/diag_tunables.py": "real",
-    "backend/src/juli_backend/services/shop_rules/openai_cap.py": "real",
     "backend/src/juli_backend/services/shop_rules/rules.py": "real"
    }
   },
@@ -65855,7 +65755,7 @@
    "file": "backend/src/juli_backend/models/ingest.py",
    "model": "IngestRawPayload",
    "module": "data",
-   "platform": "both",
+   "platform": "shopee",
    "platform_files": {
     "tagged": 3,
     "total": 3
@@ -65863,8 +65763,7 @@
    "schema": "public",
    "table": "ingest_raw_payloads",
    "touched_by": [
-    "shopee",
-    "tiktok"
+    "shopee"
    ]
   },
   {
@@ -67196,14 +67095,12 @@
    "module": "shopee",
    "platform": "shared",
    "platform_files": {
-    "tagged": 6,
-    "total": 15
+    "tagged": 0,
+    "total": 8
    },
    "schema": "public",
    "table": "shop_rules",
-   "touched_by": [
-    "shopee"
-   ]
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/subscriptions.py",
@@ -67963,36 +67860,13 @@
     "packages": [
      {
       "files": [
-       "backend/src/juli_backend/domains/stock_alert/services/settings.py"
-      ],
-      "module": "shopee",
-      "package": "domains/stock_alert"
-     },
-     {
-      "files": [
-       "backend/src/juli_backend/services/planned_changes/import_job.py"
-      ],
-      "module": "shopee",
-      "package": "services/planned_changes"
-     },
-     {
-      "files": [
-       "backend/src/juli_backend/services/reviewer/draft_quota.py"
-      ],
-      "module": "shopee",
-      "package": "services/reviewer"
-     },
-     {
-      "files": [
-       "backend/src/juli_backend/services/shop_rules/diag_tunables.py",
-       "backend/src/juli_backend/services/shop_rules/openai_cap.py",
        "backend/src/juli_backend/services/shop_rules/rules.py"
       ],
       "module": "cards",
       "package": "services/shop_rules"
      }
     ],
-    "signal": "packages",
+    "signal": "module-map",
     "table": "shop_rules",
     "target_writer": "inputs"
    }

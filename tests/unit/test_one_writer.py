@@ -103,13 +103,13 @@ def test_the_writer_map_classifies_every_table_by_kind() -> None:
 
 def test_no_table_gains_a_second_real_writer() -> None:
     new, _ = violations(real_writers(_tree()["table_access"]), ALLOWED)
-    assert not new, f"{FIX_HINT} Tables with more than one real writer: {sorted(new.items())}"
+    assert new == {}, f"{FIX_HINT} Tables with more than one real writer: {sorted(new.items())}"
 
 
 def test_the_allowlist_has_no_stale_rows() -> None:
     _, stale = violations(real_writers(_tree()["table_access"]), ALLOWED)
     found = real_writers(_tree()["table_access"])
-    assert not stale, (
+    assert stale == {}, (
         "These rows no longer match their table (a writer moved or the table has one writer "
         "now): update or delete them so the list only shrinks: "
         f"{[(t, stale[t], found.get(t, ())) for t in sorted(stale)]}"

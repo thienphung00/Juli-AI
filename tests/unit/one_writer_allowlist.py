@@ -43,7 +43,6 @@ class Documented:
 
 
 _COMPONENT = "more than one writer module (W5 baseline, w5-r5 t1); burn down to one writer"
-_SCOPED = "w5-r5 t1 moves it to its one writer in this batch (D708)"
 
 ALLOWED: tuple[Allow, ...] = (
     Allow(
@@ -111,15 +110,6 @@ ALLOWED: tuple[Allow, ...] = (
         ),
         _COMPONENT,
         "GAP-one-writer-data",
-    ),
-    Allow(
-        "ingest_raw_payloads",
-        (
-            "services/ingest/gateway.py",
-            "services/ingest/tiktok_canonical.py",
-        ),
-        _SCOPED,
-        "CL-T5-single-writers",
     ),
     Allow(
         "ops.analytics_backfill_partitions",
@@ -234,19 +224,6 @@ ALLOWED: tuple[Allow, ...] = (
         ),
         _COMPONENT,
         "GAP-one-writer-shopee",
-    ),
-    Allow(
-        "shop_rules",
-        (
-            "domains/stock_alert/services/settings.py",
-            "services/planned_changes/import_job.py",
-            "services/reviewer/draft_quota.py",
-            "services/shop_rules/diag_tunables.py",
-            "services/shop_rules/openai_cap.py",
-            "services/shop_rules/rules.py",
-        ),
-        _SCOPED,
-        "CL-T5-single-writers",
     ),
     Allow(
         "shopee_connector_state",
