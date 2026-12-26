@@ -251,8 +251,7 @@ async def run_chain(
     if item_id and (metric in MONEY_METRICS - {"margin"} or metric == COST_METRIC):
         metric = "gmv" if metric != COST_METRIC else metric
     rows = await data.shop_daily(as_of, item_id)
-    complete = [r for r in rows if r["complete"]]
-    latest = max((r["day"] for r in complete), default=None)
+    latest = await data.last_complete_day(as_of)
     names = await data.item_names([item_id]) if item_id else {}
     res_kw: dict[str, Any] = {
         "item_id": item_id,

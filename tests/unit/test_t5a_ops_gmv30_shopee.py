@@ -77,9 +77,11 @@ async def test_a_shopee_shop_without_a_complete_day_keeps_the_dash(session):
     assert row.gmv_30d is None
 
 
-async def test_the_gold_read_adds_no_statement(session):
-    shop = await _shop(session)
-    await _seed(session, shop.id)
+def _gold_statements(seen: list[str]) -> list[str]:
+    return [q for q in seen if "shop_metrics_daily" in q]
+
+
+async def _statements(session, shop_id) -> list[str]:
     seen: list[str] = []
 
     def count(_conn, _cursor, statement, *_rest):
@@ -87,12 +89,30 @@ async def test_the_gold_read_adds_no_statement(session):
 
     event.listen(Engine, "before_cursor_execute", count)
     try:
-        await overview._computed_row(session, shop.id, overview._naive_utc(AT))
+        await overview._computed_row(session, shop_id, overview._naive_utc(AT))
     finally:
         event.remove(Engine, "before_cursor_execute", count)
-    gold = [q for q in seen if "shop_metrics_daily" in q]
-    assert len(gold) == 1  # one scalar subquery inside the shop's fused statement
-    assert "tiktok_sync_state" in gold[0]
+    return seen
+
+
+async def test_the_gold_read_goes_through_the_engine_reader(session):
+    """w4-r4 (ETL-R4): Ops names no gold column; ``stored.window_gmv`` reads the anchor
+    (``facts.anchor.last_complete_day``) and the window's rows: two statements of their own, none
+    inside the shop's fused statement (G-SPEED: was one scalar subquery inside it)."""
+    shop = await _shop(session)
+    await _seed(session, shop.id)
+    seen = await _statements(session, shop.id)
+    gold = _gold_statements(seen)
+    assert len(gold) == 2
+    assert not any("tiktok_sync_state" in q for q in gold)
+
+
+async def test_a_tiktok_shop_reads_no_gold_day(session):
+    owner = await make_user(session, email=f"t-{uuid.uuid4().hex[:6]}@example.com")
+    shop = await make_shop(session, owner, shop_name="Synthetic TikTok shop", platform="tiktok")
+    session.add(_day(shop.id, END, 123))
+    await session.flush()
+    assert _gold_statements(await _statements(session, shop.id)) == []
 
 
 async def test_a_tiktok_shop_with_a_gold_day_keeps_the_diagnosis_report_gmv(session):

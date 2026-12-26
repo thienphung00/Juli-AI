@@ -62,14 +62,19 @@ async def test_the_kol_card_measurement_skips_a_refund(shop, session):
 
 
 async def test_the_item_measurement_days_skip_a_refund(session):
+    from juli_backend.services.shopee_analytics import materialize
     from juli_backend.services.shopee_recommendations.measure import load_item_days
 
     seeded = await seed_reco_shop(session)
     before = await load_item_days(session, seeded.shop_id, CUR_START, CUR_START)
     session.add(_line(seeded.shop_id, 902, CUR_START, "G1", status=REFUND))
     await session.flush()
+    # w4-r4 (D672): the measurement reads gold; the day is rebuilt as the ingest hook does
+    await materialize.rebuild_days(session, seeded.shop_id, [CUR_START])
+    await session.flush()
     after = await load_item_days(session, seeded.shop_id, CUR_START, CUR_START)
     was, now = before["1001"][CUR_START], after["1001"][CUR_START]
+    assert was.orders > 0
     assert (now.orders, now.gmv) == (was.orders, was.gmv)
 
 
@@ -84,7 +89,7 @@ async def test_the_sku_export_skips_a_refund_in_units_and_revenue(session):
 
     async def g1() -> tuple[int, Decimal]:
         view = await service.load_view(session, seeded.shop_id, ctx, window)
-        figs = await sku_figures(session, seeded.shop_id, view, window)
+        figs = sku_figures(view)
         rows = [f for (item, _, _), f in figs.items() if item == "1001"]
         return sum(f.units for f in rows), sum((f.revenue for f in rows), Decimal(0))
 

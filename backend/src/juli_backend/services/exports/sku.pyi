@@ -15,12 +15,9 @@ from juli_backend.domains.exports.services.sku import PeriodView as PeriodView
 from juli_backend.domains.exports.services.sku import PlatformItemSnapshot as PlatformItemSnapshot
 from juli_backend.domains.exports.services.sku import Row as Row
 from juli_backend.domains.exports.services.sku import Sequence as Sequence
-from juli_backend.domains.exports.services.sku import ShopeeOrderLinesRepo as ShopeeOrderLinesRepo
 from juli_backend.domains.exports.services.sku import SkuKey as SkuKey
 from juli_backend.domains.exports.services.sku import Stock as Stock
-from juli_backend.domains.exports.services.sku import Window as Window
 from juli_backend.domains.exports.services.sku import _goals as _goals
-from juli_backend.domains.exports.services.sku import _returned as _returned
 from juli_backend.domains.exports.services.sku import _shares as _shares
 from juli_backend.domains.exports.services.sku import build_rows as build_rows
 from juli_backend.domains.exports.services.sku import counts_in_sales as counts_in_sales
