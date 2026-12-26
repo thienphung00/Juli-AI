@@ -252,6 +252,17 @@ def promotion_answers() -> dict[str, Any]:
         ep.VOUCHER_LIST: only_ongoing(
             "voucher_list", voucher, "status", "voucher.get_voucher_list_docschema.json"
         ),
+        ep.BUNDLE_DEAL_LIST: only_ongoing(
+            "bundle_deal_list",
+            {},
+            "time_status",
+            "bundle_deal.get_bundle_deal_list_docschema.json",
+        ),
+        # Q268: empty here (their mapping: test_sapi_r1_unhoused_r2.py)
+        ep.FOLLOW_PRIZE_LIST: only_ongoing(
+            "follow_prize_list", {}, "status", "follow_prize.get_follow_prize_list_docschema.json"
+        ),
+        ep.FLASH_SALE_LIST: {"error": "", "response": {"total_count": 0, "flash_sale_list": []}},
     }
 
 
@@ -376,7 +387,8 @@ async def test_products_land_in_the_catalogue_over_the_connector_name(session):
     )
     client = FakeShopee(product_answers())
     outcome = await shopee_api.pull(session, shop.id, "products", client=client, now=NOW)
-    assert (outcome.state, outcome.rows) == ("ok", 2)
+    # the catalogue's item and model, and their item_snapshot rows (D666)
+    assert (outcome.state, outcome.rows) == ("ok", 4)
     items = {(i.item_id, i.variation_id): i for i in await _all(session, PlatformItem, shop)}
     assert items[("1001", "")].name == "Áo thun API"
     assert items[("1001", "")].source == "api"
@@ -390,6 +402,7 @@ async def test_promotions_land_as_the_programme_snapshot_and_the_voucher_setting
     shop = await _shop(session)
     client = FakeShopee(promotion_answers())
     outcome = await shopee_api.pull(session, shop.id, "promotions", client=client, now=NOW)
+    # programmes and vouchers; the empty combo list (D666) posts nothing
     assert (outcome.state, outcome.posts, outcome.rows) == ("ok", 2, 2)
     promos = {
         (p.promo_type, p.program_name): p for p in await _all(session, PlatformPromotion, shop)
@@ -460,9 +473,11 @@ async def test_the_call_budget_stops_the_job_and_posts_it_incomplete(session):
     # item list, base info, the first item's models: the second item's models wait
     outcome = await shopee_api.pull(session, shop.id, "products", client=client, now=NOW, budget=3)
     assert (outcome.state, outcome.calls) == ("partial", 3)
-    assert outcome.rows == 3  # two items and the first item's model
-    (raw,) = await _all(session, IngestRawPayload, shop)
-    assert raw.payload["complete"] is False
+    # two items and the first item's model, in the catalogue and in item_snapshot (D666)
+    assert outcome.rows == 6
+    raws = await _all(session, IngestRawPayload, shop)
+    assert sorted(r.dataset for r in raws) == ["item_catalog", "item_snapshot"]
+    assert all(r.payload["complete"] is False for r in raws)
 
 
 async def test_the_next_pull_starts_15_minutes_before_the_last_api_post(session):

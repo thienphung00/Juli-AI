@@ -1,0 +1,35 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.bundle_deal.get_bundle_deal_list (sandbox answer empty)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "request_id": "fixture",
+ "response": {
+  "bundle_deal_list": [
+   {
+    "bundle_deal_id": 1,
+    "name": "s",
+    "start_time": 1,
+    "end_time": 1,
+    "bundle_deal_rule": {
+     "rule_type": 1,
+     "discount_value": 1.0,
+     "fix_price": 1.0,
+     "discount_percentage": 1,
+     "min_amount": 1,
+     "additional_tiers": [
+      {
+       "min_amount": 1,
+       "fix_price": 1.0,
+       "discount_value": 1.0,
+       "discount_percentage": 1
+      }
+     ]
+    },
+    "purchase_limit": 1
+   }
+  ],
+  "more": false
+ }
+}

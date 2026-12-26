@@ -574,6 +574,7 @@ async def covered_days(
     now: datetime | None = None,
     window: int = WINDOW_DAYS,
     settle: bool = False,
+    one_day_reread: bool = False,
 ) -> dict[str, set[date]]:
     """Per daily dataset the window days read (``window`` days back: 60 for a Connector >= 0.3.38;
     the caller cuts a dataset outside :data:`LONG_WINDOW_DATASETS` to 30).
@@ -583,7 +584,9 @@ async def covered_days(
     the held side a payment file import's period too) with no order due for its payment and still
     unsettled (``now`` sets "due").
     ``settle`` (batch 8, A4; the hole list only): a :data:`SETTLING_DATASETS` day read before it
-    settled is not read. The freshness record and Ops progress keep counting it (it is held)."""
+    settled is not read. The freshness record and Ops progress keep counting it (it is held).
+    ``one_day_reread`` (CONN-0354 (8); the asker is a Connector >= 0.3.54): a shop totals day
+    written by an older Connector's one-day post is not read (:func:`one_day_totals_days`)."""
     first, last = today - timedelta(days=window), today - timedelta(days=1)
     covered: dict[str, set[date]] = {}
     by_source = (IngestRawPayload.source == SOURCE_EXTENSION,) if extension_only else ()
@@ -761,6 +764,10 @@ async def covered_days(
         # D416 + R2-1: a day last read partial is read again until 2 settled partial reads
         again, done = reread_incomplete(by_day)
         covered[dataset] = (covered.get(dataset, set()) - again) | done
+    if one_day_reread and extension_only and covered.get(_ZERO_TOTALS_DATASET):
+        covered[_ZERO_TOTALS_DATASET] -= await one_day_totals_days(
+            session, shop_id, platform, today
+        )
     if settle and extension_only and covered.get(_ZERO_TOTALS_DATASET):
         zero = await _zero_totals_with_orders(session, shop_id, platform, first, last)
         settled_reads = reads.get(_ZERO_TOTALS_DATASET, {})
@@ -776,6 +783,45 @@ async def covered_days(
 #: R0-shopE-profit-gap-0344 (A10): the shop totals dataset whose 0/0 day is checked against the
 #: order lines.
 _ZERO_TOTALS_DATASET = "shop_overview"
+
+
+async def one_day_totals_days(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, today: date
+) -> set[date]:
+    """CONN-0354 (8), D684: the shop totals days whose stored Connector rows came from a ONE-DAY
+    post (``period_start == period_end``) of a Connector older than 0.3.54, and that no 0.3.54+
+    post wrote since. A one-day key-metrics answer's points are hourly and those Connectors posted
+    the last hour, so the day is read again (a 0.3.54 one-day read posts the headline value). Once
+    any 0.3.54+ post wrote the day it is never selected again (idempotent). Only the shop_overview
+    window (:func:`window_of`, 30 days: the days Shopee's key-metrics answers for) is looked at;
+    an older day cannot be repaired by a re-read. A row with no raw payload is not selected (its
+    post is unknown). One query."""
+    first = today - timedelta(days=window_of(_ZERO_TOTALS_DATASET, long=True))
+    rows = await session.execute(
+        select(
+            PlatformDailyMetric.day,
+            PlatformDailyMetric.source_version,
+            IngestRawPayload.period_start,
+            IngestRawPayload.period_end,
+        )
+        .outerjoin(IngestRawPayload, IngestRawPayload.id == PlatformDailyMetric.raw_payload_id)
+        .where(
+            PlatformDailyMetric.shop_id == shop_id,
+            PlatformDailyMetric.platform == platform,
+            PlatformDailyMetric.dataset == _ZERO_TOTALS_DATASET,
+            PlatformDailyMetric.source == SOURCE_EXTENSION,
+            PlatformDailyMetric.day >= first,
+            PlatformDailyMetric.day < today,
+        )
+    )
+    stale: set[date] = set()
+    fixed: set[date] = set()
+    for day, version, start, end in rows:
+        if min_version.at_least(version, min_version.VERSION_0_3_54):
+            fixed.add(day)
+        elif start is not None and start == end:
+            stale.add(day)
+    return stale - fixed
 
 
 async def _zero_totals_with_orders(
@@ -1183,6 +1229,7 @@ async def read_days(
         now=now,
         window=LONG_WINDOW_DAYS if v2 else WINDOW_DAYS,
         settle=True,
+        one_day_reread=min_version.at_least(connector_version, min_version.VERSION_0_3_54),
     )
     skip: dict[str, set[date]] = {}
     not_available: dict[str, dict[str, str]] = {}
