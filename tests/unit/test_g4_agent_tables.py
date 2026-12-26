@@ -189,15 +189,45 @@ def test_pack_prices() -> None:
 
 def test_no_ratio_is_stored() -> None:
     tables = compute.day_rows("shopee", _lines())
-    columns = {k for rows in tables.values() for r in rows for k in r}
-    assert not columns & {"aov", "price_per_pack_unit", "unit_price", "share"}
+    columns = {table: sorted({k for r in rows for k in r}) for table, rows in tables.items()}
+    # counts and sums only: no aov, unit price, price per pack unit or share column (D500)
+    assert columns == {
+        "basket_mix_daily": [
+            "basket_key",
+            "channel",
+            "gmv",
+            "orders",
+            "pack_units",
+            "products",
+            "units",
+        ],
+        "order_value_bands_daily": [
+            "band_floor",
+            "gmv",
+            "item_id",
+            "multi_product_orders",
+            "orders",
+        ],
+        "product_pairs_daily": ["gmv", "item_a", "item_b", "orders"],
+        "sales_by_hour_daily": ["channel", "gmv", "hour", "item_id", "orders", "units"],
+        "pack_prices_daily": [
+            "gmv",
+            "item_id",
+            "orders",
+            "pack_count",
+            "pack_source",
+            "pack_units",
+            "units",
+            "variation_id",
+        ],
+    }
 
 
 def test_a_day_without_basis_lines_has_no_rows() -> None:
     tables = compute.day_rows(
         "shopee", [line("o9", "A", status=OrderStatus.CANCELLED), line("o8", "B", qty=0)]
     )
-    assert all(rows == [] for rows in tables.values())
+    assert tables == {table: [] for table in compute.TABLES}
 
 
 def test_pack_source_of_the_engine_reading() -> None:
