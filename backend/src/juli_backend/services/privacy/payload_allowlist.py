@@ -146,9 +146,15 @@ FORBIDDEN_FRAGMENT_EXCEPTIONS: frozenset[str] = frozenset(
 )
 #: Allowed despite a fragment match at ONE key path of ONE endpoint only, never as a key anywhere
 #: else (a bare ``name`` is too broad to allow globally). SAPI-R1-unhoused (D666): the combo title
-#: on the Shopee API combo list.
+#: on the Shopee API combo list; Q268: the follow prize title on the follow prize list.
 FORBIDDEN_FRAGMENT_PATH_EXCEPTIONS: frozenset[tuple[str, str]] = frozenset(
-    {("api.bundle_deal.get_bundle_deal_list", "response.bundle_deal_list.name")}
+    {
+        ("api.bundle_deal.get_bundle_deal_list", "response.bundle_deal_list.name"),
+        (
+            "api.follow_prize.get_follow_prize_list",
+            "response.follow_prize_list.follow_prize_name",
+        ),
+    }
 )
 
 
@@ -506,6 +512,38 @@ SHOPEE_API_SPECS: dict[str, Spec] = {
                 "price_info": _SHOPEE_PRICE_INFO,
                 "stock_info_v2": _SHOPEE_STOCK_SUMMARY,
             }
+        }
+    ),
+    # Q268: the flash sale list -> ``promotions`` (Flash Sale); counts and ids only
+    "api.shop_flash_sale.get_shop_flash_sale_list": _shopee_answer(
+        {
+            "total_count": True,
+            "flash_sale_list": {
+                "timeslot_id": True,
+                "flash_sale_id": True,
+                "status": True,
+                "start_time": True,
+                "end_time": True,
+                "enabled_item_count": True,
+                "item_count": True,
+                "type": True,
+            },
+        }
+    ),
+    # Q268: the follow prize list -> ``voucher_settings``; ``follow_prize_name`` is the seller's own
+    # title, allowed at this one path only (``FORBIDDEN_FRAGMENT_PATH_EXCEPTIONS``)
+    "api.follow_prize.get_follow_prize_list": _shopee_answer(
+        {
+            "more": True,
+            "follow_prize_list": {
+                "campaign_id": True,
+                "campaign_status": True,
+                "follow_prize_name": True,
+                "start_time": True,
+                "end_time": True,
+                "usage_quantity": True,
+                "claimed": True,
+            },
         }
     ),
     # SAPI-R1-unhoused (D666): the combo list -> ``combo_settings``. ``name`` is the seller's own

@@ -44,6 +44,13 @@ R1_FIXTURES = {
     "/api/v2/returns/get_return_list": "returns.get_return_list_docschema.json",
     # SAPI-R1-unhoused (D666): API reference fields (the sandbox list was empty)
     "/api/v2/bundle_deal/get_bundle_deal_list": "bundle_deal.get_bundle_deal_list_docschema.json",
+    # Q268: API reference fields (the sandbox lists were empty)
+    "/api/v2/shop_flash_sale/get_shop_flash_sale_list": (
+        "shop_flash_sale.get_shop_flash_sale_list_docschema.json"
+    ),
+    "/api/v2/follow_prize/get_follow_prize_list": (
+        "follow_prize.get_follow_prize_list_docschema.json"
+    ),
 }
 #: the R2 ads reads (spec §6.3 ads row; API reference fields: the sandbox list was empty)
 R2_FIXTURES = {
@@ -316,7 +323,16 @@ def test_the_combo_name_exception_is_scoped_to_its_one_path():
     of the same endpoint, never on another endpoint."""
     combo = "api.bundle_deal.get_bundle_deal_list"
     assert "name" not in FORBIDDEN_FRAGMENT_EXCEPTIONS
-    assert FORBIDDEN_FRAGMENT_PATH_EXCEPTIONS == {(combo, "response.bundle_deal_list.name")}
+    follow = "api.follow_prize.get_follow_prize_list"
+    assert FORBIDDEN_FRAGMENT_PATH_EXCEPTIONS == {
+        (combo, "response.bundle_deal_list.name"),
+        (follow, "response.follow_prize_list.follow_prize_name"),
+    }
+    assert "follow_prize_name" not in FORBIDDEN_FRAGMENT_EXCEPTIONS
+    assert forbidden_keys(follow, spec_for(SHOPEE, follow)) == []
+    # the follow prize title is refused on the combo list, the combo name on the follow prize list
+    assert forbidden_keys(combo, {"response": {"follow_prize_list": {"follow_prize_name": 1}}})
+    assert forbidden_keys(follow, {"response": {"bundle_deal_list": {"name": 1}}})
     assert forbidden_keys(combo, spec_for(SHOPEE, combo)) == []
     assert forbidden_keys(combo, {"response": {"bundle_deal_list": [{"name": "x"}]}}) == []
     # the same key elsewhere is refused
