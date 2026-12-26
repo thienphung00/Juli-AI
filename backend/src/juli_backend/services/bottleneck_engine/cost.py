@@ -170,7 +170,10 @@ def _shop_offers(
     """Shop · Discount: promo + voucher + combo cost (registry ``cost_offers_pct``) over its
     ceiling; Δprofit back to the baseline ratio on net revenue."""
     hit = _over_ceiling(inp, series, "offers_ratio", key, skipped)
-    if hit is None or series.window.net_revenue is None:
+    if hit is None:
+        return []
+    if series.window.net_revenue is None:  # as Shop · Affiliate: unknown, never silent
+        skipped.append(Skipped(key("offers_ratio"), "unknown_input"))
         return []
     cur, fl = hit
     dp = profit.cost_ratio_drift(cur, fl.baseline, float(series.window.net_revenue))

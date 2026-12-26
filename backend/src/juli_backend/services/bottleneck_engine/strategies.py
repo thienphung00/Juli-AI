@@ -87,7 +87,8 @@ SIGNAL_OF_METRIC = {
 #: rule 4: a trade-off tag worsens an open signal on the same product with one of these metrics
 CONFLICTS: dict[str, frozenset[str]] = {
     "margin_down": frozenset({"margin", "ads_ratio", "ads_roas", "affiliate_rate", "price_floor"}),
-    "cost_up": frozenset({"margin", "ads_ratio", "ads_roas", "affiliate_rate"}),
+    # D697: a cost-adding strategy also worsens an open below-floor signal
+    "cost_up": frozenset({"margin", "ads_ratio", "ads_roas", "affiliate_rate", "price_floor"}),
     "views_down": frozenset({"views"}),
     "ctor_down": frozenset({"ctor"}),
     "ctr_down": frozenset({"ctr"}),

@@ -145,6 +145,29 @@ def test_shop_discount_under_its_ceiling_or_unknown_gives_no_signal():
     assert _skipped(res, "offers_ratio") == {"unknown_input"}
 
 
+def test_shop_discount_with_net_revenue_unknown_is_skipped_as_unknown():
+    s = shop(offers=0.16)
+    s = replace(s, window=replace(s.window, net_revenue=None, offers_cost=D(160_000)))
+    res = run(s)
+    assert _signal(res, "shop", "offers_ratio") is None
+    assert _skipped(res, "offers_ratio") == {"unknown_input"}
+
+
+def test_a_below_floor_signal_hides_cost_adding_strategies_on_its_product():
+    from juli_backend.services.bottleneck_engine.conflicts import attach_strategies
+    from juli_backend.services.bottleneck_engine.inputs import CardKey, Signal
+
+    def sig(metric):
+        return Signal(CardKey("product", "a", metric), "x", "cost", 0, 0, None, None, 0, None, 1, 0)
+
+    inp = EngineInput("shopee", 7, END, shop(), (), EngineParams())
+    out = attach_strategies(inp, [sig("ctor"), sig("price_floor")])
+    ctor = next(s for s in out if s.key.metric == "ctor")
+    hidden = {h.strategy.name: h.reason for h in ctor.hidden_strategies}
+    assert "Gift with purchase" in hidden and "price_floor" in hidden["Gift with purchase"]
+    assert "Product discount" in hidden  # margin_down, already hidden before D697
+
+
 def test_a_thin_history_is_skipped_as_insufficient_history():
     s = shop(offers=0.30)
     s = replace(s, baseline_windows=s.baseline_windows[:3])

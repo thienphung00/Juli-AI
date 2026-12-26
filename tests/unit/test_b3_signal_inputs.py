@@ -332,3 +332,28 @@ async def test_the_real_floor_read_runs_inside_load_engine_input(session, platfo
     await mw.rebuild_shop(session, shop.id, platform)
     inp = await mw.load_engine_input(session, shop.id, platform, 7, END)
     assert inp.products[0].sku_prices is None  # no order line: no SKU priced, unknown
+
+
+async def test_the_real_floor_read_reaches_the_products_end_to_end(session):
+    """D1: real order lines, real gold rows and windows, the real ``loader.floor_prices`` (no
+    fake): each product's SKU price, floor and units arrive under its gold item id. Fails if the
+    order lines' product id and the windows' item id formats ever differ."""
+    from tests.support.shopee_analytics import CUR_END, seed_shopee_shop
+
+    seeded = await seed_shopee_shop(session, rules=True)
+    await mw.rebuild_shop(session, seeded.shop_id, "shopee")
+    inp = await mw.load_engine_input(session, seeded.shop_id, "shopee", 7, CUR_END)
+    env = await loader.load_floor_env(session, seeded.shop_id, as_of=CUR_END)
+    assert env is not None
+    priced = {p.item_id: p.sku_prices for p in inp.products if p.sku_prices}
+    assert set(priced) == {"1001", "1002", "1003"}
+    for item_id, rows in priced.items():
+        for r in rows:
+            assert r.floor == env.floor_price(item_id, r.sku) and r.floor is not None
+            assert r.price == env.current_price(r.sku)
+            sold = sum(
+                ln.qty
+                for ln, _ in env.sales_pairs
+                if ln.sku == r.sku and CUR_END - timedelta(days=6) <= ln.order_date <= CUR_END
+            )
+            assert r.units == D(sold) and r.units > 0
