@@ -1280,12 +1280,12 @@ async def ingest(
         # re-read of an unchanged closed day closes its A4 hole (nothing else is written)
         await _advance_settled_read(session, raw_id, platform, dataset, body)
         if spec.writes == WRITE_ITEM_SNAPSHOTS and body.source == SOURCE_API:
-            # Q269 (b): the dropped read still confirms the API snapshots its original wrote
+            # Q269 (b), H1: the dropped read still confirms the API snapshots its rows state
             await confirm_duplicate_snapshots(
                 session,
                 shop_id,
                 platform,
-                raw_id,
+                _typed(rows, ShopeeItemSnapshotRow),
                 body.captured_at.astimezone(UTC).replace(tzinfo=None),
             )
     if not duplicate:

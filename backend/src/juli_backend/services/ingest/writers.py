@@ -35,9 +35,8 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import and_, case, or_, select, update
+from sqlalchemy import and_, case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from juli_backend.models.ingest import SOURCE_API, SOURCE_RANK, IngestRawPayload, effective_rank
 from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION, PlatformItem
@@ -742,6 +741,11 @@ _KEEP_WHEN_ABSENT = ("category_path", "title")
 #: D666 partial-source rule: the sources whose row fills only the columns it states (the Shopee
 #: API reads price, stock and gallery, not the Connector's counts, tags or campaign fields).
 PARTIAL_SOURCES = frozenset({SOURCE_API})
+#: The columns an API row states (``ingest/adapters/shopee_api/products.map_item_snapshots``: price,
+#: stock and the gallery). Source precedence holds only these (verifier H2, brief §2 "on a column
+#: the API carries"); every other column (likes, sold, promo, status, category, ...) stays the
+#: Connector's to move. A same-day duplicate API post confirms on these (H1).
+API_COLUMNS = ("list_price", "current_price", "stock", "image_urls", "image_hashes")
 #: GAP-api-source-freezes-price-stock: API > Connector holds only while the latest API snapshot is
 #: fresh (captured or confirmed within this window), so a stopped API pull never freezes price and
 #: stock. The cadence is the beat's ``shopee-products-pull`` (``jobs/celery_app.py``,
@@ -851,10 +855,12 @@ def _held(
     fields: dict[str, Any],
     previous: PlatformItemSnapshot | None,
     provenance: dict[str, Any],
+    api_seen: datetime | None,
 ) -> _Held:
     """D666. Partial-source rule: a column a partial source (the API) does not state is kept from
     the latest snapshot and never compared. Source precedence (GLOSSARY, API > Connector): a
-    lower-ranked post only fills the columns the latest, higher-ranked snapshot holds empty."""
+    lower-ranked post only fills the columns the latest, higher-ranked snapshot holds empty; over
+    a fresh API snapshot that is only the API's columns (:data:`API_COLUMNS`, verifier H2)."""
     if previous is None:
         return _Held(frozenset(), False)
     held: set[str] = set()
@@ -862,8 +868,9 @@ def _held(
         stated = row.model_fields_set
         held |= {column for column, by in _STATED_BY.items() if not by & stated}
     disagrees = False
-    if _outranked(previous, provenance):
-        for column in TRACKED:
+    if _outranked(previous, provenance, api_seen):
+        ranked = API_COLUMNS if previous.source in PARTIAL_SOURCES else TRACKED
+        for column in ranked:
             if column in held or not _has_value(getattr(previous, column)):
                 continue
             held.add(column)
@@ -872,15 +879,23 @@ def _held(
     return _Held(frozenset(held), disagrees)
 
 
-def _outranked(previous: PlatformItemSnapshot, provenance: dict[str, Any]) -> bool:
+def _lower_ranked(previous: PlatformItemSnapshot, provenance: dict[str, Any]) -> bool:
+    return _rank(provenance) < effective_rank(previous.source, previous.source_rank)
+
+
+def _outranked(
+    previous: PlatformItemSnapshot, provenance: dict[str, Any], api_seen: datetime | None
+) -> bool:
     """The latest snapshot outranks this post (GLOSSARY Source precedence), and, when it is the
-    API's, it is still fresh: captured or confirmed within :data:`API_PRECEDENCE_WINDOW` of this
-    post. A stale API snapshot ranks no higher than the Connector (the API pull stopped)."""
-    if _rank(provenance) >= effective_rank(previous.source, previous.source_rank):
+    API's, it is still fresh: the API read or confirmed it (``api_seen``, :func:`_api_seen`)
+    within :data:`API_PRECEDENCE_WINDOW` of this post. A stale API snapshot ranks no higher than
+    the Connector (the API pull stopped). L1: a Connector fill keeps the API's provenance but its
+    own capture never counts as the API's."""
+    if not _lower_ranked(previous, provenance):
         return False
     if previous.source not in PARTIAL_SOURCES:
         return True
-    seen = max(previous.captured_at, previous.last_confirmed_at or previous.captured_at)
+    seen = api_seen or max(previous.captured_at, previous.last_confirmed_at or previous.captured_at)
     return provenance["captured_at"] - seen <= API_PRECEDENCE_WINDOW
 
 
@@ -901,6 +916,69 @@ def _category_path(fields: dict[str, Any], previous: PlatformItemSnapshot | None
     if fields["category_path"] is not None:
         return list(fields["category_path"])
     return list(previous.category_path) if previous is not None else []
+
+
+async def _api_seen(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    platform: str,
+    latest: Iterable[PlatformItemSnapshot],
+) -> dict[uuid.UUID, datetime]:
+    """L1 (verifier): ``{latest API snapshot id: the API's own last read of its state}``. A
+    snapshot the API wrote and the Connector fills after it share the API post's raw id, so the
+    API's read is that raw payload's capture time, or a later API confirm on any of those
+    snapshots (only an API read confirms an API snapshot). Two queries per chunk."""
+    api = {
+        s.id: (s, s.raw_payload_id)
+        for s in latest
+        if s.source in PARTIAL_SOURCES and s.raw_payload_id is not None
+    }
+    raw_ids = sorted({raw_id for _, raw_id in api.values() if raw_id is not None}, key=str)
+    read: dict[uuid.UUID, datetime] = {}
+    confirmed: dict[tuple[uuid.UUID, str, str], datetime] = {}
+    for part in _chunks(raw_ids):
+        found = await session.execute(
+            select(IngestRawPayload.id, IngestRawPayload.captured_at).where(
+                IngestRawPayload.id.in_(part)
+            )
+        )
+        read.update({raw_id: captured for raw_id, captured in found.all()})
+        chained = await session.execute(
+            select(
+                PlatformItemSnapshot.raw_payload_id,
+                PlatformItemSnapshot.item_id,
+                PlatformItemSnapshot.variation_id,
+                func.max(PlatformItemSnapshot.last_confirmed_at),
+            )
+            .where(
+                PlatformItemSnapshot.shop_id == shop_id,
+                PlatformItemSnapshot.platform == platform,
+                PlatformItemSnapshot.raw_payload_id.in_(part),
+                PlatformItemSnapshot.source.in_(PARTIAL_SOURCES),
+            )
+            .group_by(
+                PlatformItemSnapshot.raw_payload_id,
+                PlatformItemSnapshot.item_id,
+                PlatformItemSnapshot.variation_id,
+            )
+        )
+        for raw_id, item_id, variation_id, last in chained.all():
+            if last is not None:
+                confirmed[(raw_id, item_id, variation_id)] = last
+    seen: dict[uuid.UUID, datetime] = {}
+    for snapshot, raw_id in api.values():
+        times = [
+            t
+            for t in (
+                read.get(raw_id),
+                confirmed.get((raw_id, snapshot.item_id, snapshot.variation_id)),
+                snapshot.last_confirmed_at,
+            )
+            if t is not None
+        ]
+        if times:
+            seen[snapshot.id] = max(times)
+    return seen
 
 
 async def _latest_snapshots(
@@ -977,6 +1055,7 @@ async def write_item_snapshots(
     captured = provenance["captured_at"]
     items = sorted({row.item_id for row in rows})
     latest = await _latest_snapshots(session, shop_id, platform, items)
+    api_seen = await _api_seen(session, shop_id, platform, latest.values())
     names = await _read_names(session, shop_id, platform, captured)
     values = []
     confirm: dict[uuid.UUID, str] = {}  # snapshot id -> its item id
@@ -984,7 +1063,8 @@ async def write_item_snapshots(
         previous = latest.get((row.item_id, row.model_id))
         posted = snapshot_fields(row)
         posted["title"] = names.get((row.item_id, row.model_id))
-        held = _held(row, posted, previous, provenance)
+        seen = api_seen.get(previous.id) if previous is not None else None
+        held = _held(row, posted, previous, provenance, seen)
         fields = _merged(posted, previous, held)
         if previous is not None:
             if captured <= previous.captured_at:
@@ -992,16 +1072,21 @@ async def write_item_snapshots(
             if all(_unchanged(previous, fields, name) for name in TRACKED):
                 # migration 142: an unchanged read confirms the state instead of inserting, so
                 # the as-of rule knows how long it held (the stale limit counts from the confirm).
-                # A lower-ranked read that disagrees on a held column confirms nothing (D666).
+                # A lower-ranked read that disagrees on a held column confirms nothing (D666),
+                # and never confirms an API snapshot (L1: the API's window counts from the
+                # API's own reads; the API pull confirms its own state).
                 fresher = (
                     previous.last_confirmed_at is None or previous.last_confirmed_at < captured
                 )
-                if fresher and not held.disagrees:
+                api_state = previous.source in PARTIAL_SOURCES and _lower_ranked(
+                    previous, provenance
+                )
+                if fresher and not held.disagrees and not api_state:
                     confirm[previous.id] = row.item_id
                 continue
         # a lower-ranked fill keeps the higher writer's provenance (GLOSSARY Source precedence)
         source = (provenance["source"], provenance["source_rank"], provenance["raw_payload_id"])
-        if previous is not None and _outranked(previous, provenance):
+        if previous is not None and _outranked(previous, provenance, seen):
             source = (previous.source, previous.source_rank, previous.raw_payload_id)
         values.append(
             {
@@ -1046,46 +1131,43 @@ async def confirm_duplicate_snapshots(
     session: AsyncSession,
     shop_id: uuid.UUID,
     platform: str,
-    raw_payload_id: uuid.UUID,
+    rows: list[ShopeeItemSnapshotRow],
     captured: datetime,
 ) -> int:
-    """Q269 (b): a same-day identical post the gateway dropped as a duplicate still saw the state
-    its original post wrote. For the API snapshots that original post wrote (``raw_payload_id``)
-    that are still the latest of their item / model, move ``last_confirmed_at`` forward to this
-    read's capture time (naive UTC), as an unchanged non-duplicate read does in
-    ``write_item_snapshots``; so a live API pull with unchanged data keeps its precedence window
-    (:data:`API_PRECEDENCE_WINDOW`). Never moves a confirm backwards, never touches a Connector
-    snapshot, writes no row. Returns the snapshots confirmed."""
-    newer = aliased(PlatformItemSnapshot)
-    superseded = (
-        select(newer.id)
-        .where(
-            newer.shop_id == PlatformItemSnapshot.shop_id,
-            newer.platform == PlatformItemSnapshot.platform,
-            newer.item_id == PlatformItemSnapshot.item_id,
-            newer.variation_id == PlatformItemSnapshot.variation_id,
-            newer.captured_at > PlatformItemSnapshot.captured_at,
+    """Q269 (b), verifier H1: a same-day identical API post the gateway dropped as a duplicate
+    still read the state its rows state. Confirm by content, not by raw id: for each item / model
+    in its rows, the latest snapshot, when it is the API's, was captured before this read and
+    holds the row's value on every API column the row states (:data:`API_COLUMNS`), gets
+    ``last_confirmed_at`` moved forward to this read's capture time (naive UTC), as an unchanged
+    non-duplicate read does in ``write_item_snapshots``; so a live API pull with unchanged data
+    keeps its precedence window (:data:`API_PRECEDENCE_WINDOW`) on every day, whichever post
+    wrote the snapshot. Never moves a confirm backwards, never touches a Connector snapshot,
+    writes no row. Returns the snapshots confirmed."""
+    items = sorted({row.item_id for row in rows})
+    latest = await _latest_snapshots(session, shop_id, platform, items)
+    confirm: set[uuid.UUID] = set()
+    for row in rows:
+        previous = latest.get((row.item_id, row.model_id))
+        if (
+            previous is None
+            or previous.source not in PARTIAL_SOURCES
+            or previous.captured_at >= captured
+            or (previous.last_confirmed_at is not None and previous.last_confirmed_at >= captured)
+        ):
+            continue
+        stated = row.model_fields_set
+        columns = [c for c in API_COLUMNS if _STATED_BY[c] & stated]
+        fields = snapshot_fields(row)
+        if columns and all(_same(getattr(previous, c), fields[c]) for c in columns):
+            confirm.add(previous.id)
+    for part in _chunks(sorted(confirm, key=str)):
+        await session.execute(
+            update(PlatformItemSnapshot)
+            .where(PlatformItemSnapshot.id.in_(part))
+            .values(last_confirmed_at=captured)
+            .execution_options(synchronize_session=False)
         )
-        .exists()
-    )
-    result = await session.execute(
-        update(PlatformItemSnapshot)
-        .where(
-            PlatformItemSnapshot.shop_id == shop_id,
-            PlatformItemSnapshot.platform == platform,
-            PlatformItemSnapshot.raw_payload_id == raw_payload_id,
-            PlatformItemSnapshot.source.in_(PARTIAL_SOURCES),
-            PlatformItemSnapshot.captured_at < captured,
-            or_(
-                PlatformItemSnapshot.last_confirmed_at.is_(None),
-                PlatformItemSnapshot.last_confirmed_at < captured,
-            ),
-            ~superseded,
-        )
-        .values(last_confirmed_at=captured)
-        .execution_options(synchronize_session=False)
-    )
-    return int(getattr(result, "rowcount", 0) or 0)
+    return len(confirm)
 
 
 # -- product image assets (GAP-shopee-image-history, D666) ------------------------------------
