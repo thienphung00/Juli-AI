@@ -16,7 +16,7 @@ the product (its newest read week of ``sc_competitor_matches``, read in the shop
 join the SAME pool as extra cards: the same unit filter and the same median, P25, P75, average
 and own position. No word-similarity filter (Shopee's match is the similarity). A match is
 dropped when the pool already holds its item id or its gold product group
-(``market_product_groups`` read by item id), so each product counts once. Prices are the stored
+(read by item id through the market facade), so each product counts once. Prices are the stored
 micro-units through ``core.money.micro_to_vnd``; the per-unit price uses ``price``, else the
 range's low end (``price_min``), as the gold writer does. ``units_sold`` has no period: it is
 shown as stored (``units_sold``), never as ``sold_monthly`` (Q4). The matches count without a
@@ -37,9 +37,11 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import micro_to_vnd
+from juli_backend.core.ops_access import OpsRoleMissing
 from juli_backend.features.market.facade import MarketGroupsReadRepo, market_gold
 from juli_backend.repositories import MarketListingsReadRepo
 from juli_backend.repositories.sc_advisor import (
@@ -492,7 +494,7 @@ async def read_competitors(
                     platform=PLATFORM,
                     since=today - timedelta(days=market_gold.LOOKBACK_DAYS),
                 )
-    except Exception:  # noqa: BLE001 -- shared Ops-only tables; degrade to the search pool only
+    except (OpsRoleMissing, SQLAlchemyError):  # shared Ops-only tables refused: search pool only
         return [], {}
     cards = []
     for m in matches:
