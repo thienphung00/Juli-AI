@@ -415,8 +415,99 @@ async def _metric_windows(factory: SessionFactory, ctx: dict[str, Any]) -> None:
         )
 
 
+#: ETL-G4: the longest span of days one order-line read covers (the backfill walks in these)
+AGENT_LINES_SPAN_DAYS = 31
+
+
+async def load_agent_lines(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, days: Sequence[date]
+) -> list[Any]:
+    """ETL-G4: the order lines of ``days`` as the agent tables read them
+    (``domains.agent_tables.compute.AgentLine``), through the profit engine's own reading
+    (``engine.to_shop_lines``: paid lines, catalogue-resolved items, the seller pack rule, else
+    ``line_pack_count``, else single, unknown per D488): one pack implementation, read here at
+    level L6 so the L3 writer imports nothing above it. ``platform`` is the shop's."""
+    from juli_backend.core.windows import Window
+    from juli_backend.domains.agent_tables.compute import AgentLine, pack_source_of
+    from juli_backend.models.shopee_profit import VN_TZ, as_vn
+    from juli_backend.services.shopee_analytics.engine import to_shop_lines
+    from juli_backend.services.shopee_analytics.loaders import load_context, load_order_lines
+    from juli_backend.services.shopee_profit.pack import SOURCE_UNKNOWN
+
+    del platform  # the lines are the shop's own platform (``in_window``)
+    wanted = sorted(set(days))
+    if not wanted:
+        return []
+    context = await load_context(session, shop_id)
+    out: list[Any] = []
+    start = 0
+    while start < len(wanted):
+        end = start
+        while (
+            end + 1 < len(wanted) and (wanted[end + 1] - wanted[start]).days < AGENT_LINES_SPAN_DAYS
+        ):
+            end += 1
+        span = set(wanted[start : end + 1])
+        load = await load_order_lines(session, shop_id, Window(wanted[start], wanted[end]))
+        hours = {}
+        for raw in load.lines:
+            moment = as_vn(raw.ordered_at)
+            assert moment is not None
+            hours[raw.order_ref] = moment.astimezone(VN_TZ).hour
+        for sl in to_shop_lines(load.lines, context.catalog, context.rules):
+            if sl.ordered_on not in span:
+                continue
+            unknown = sl.pack_source == SOURCE_UNKNOWN
+            out.append(
+                AgentLine(
+                    order_ref=sl.line.order_id,
+                    day=sl.ordered_on,
+                    hour=hours[sl.line.order_id],
+                    item_id=sl.product_id,
+                    variation_id=sl.variation_id,
+                    qty=sl.line.qty,
+                    value=sl.line.order_value,
+                    status=sl.line.status,
+                    affiliate=sl.line.affiliate,
+                    pack_count=None if unknown else sl.pack_count,
+                    pack_source=pack_source_of(sl.pack_source),
+                )
+            )
+        start = end + 1
+    return out
+
+
+async def _agent_tables(factory: SessionFactory, ctx: dict[str, Any]) -> None:
+    """ETL-G4: the five agent tables of the days gold rebuilt (the same days as the metric
+    windows), both platforms. Logged and never raised (G-NOBLOCK): no later step reads them."""
+    from juli_backend.domains.agent_tables import writer
+    from juli_backend.jobs import metric_windows
+
+    shop_id = _shop(ctx)
+    try:
+        async with factory() as session:
+            async with with_shop_scope(session, shop_id):
+                days = {date.fromisoformat(d) for d in ctx.get("gold_days", ())}
+                if ctx["mode"] == MODE_CATCHUP and ctx.get("gold_started_at"):
+                    since = datetime.fromisoformat(ctx["gold_started_at"])
+                    days.update(await metric_windows.rebuilt_since(session, shop_id, since))
+                if not days:
+                    return
+                lines = await load_agent_lines(session, shop_id, ctx["platform"], sorted(days))
+                report = await writer.write_days(session, shop_id, ctx["platform"], days, lines)
+                await session.commit()
+        ctx["agent_tables"] = report.as_json()
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "shop_chain_agent_tables_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
+
+
 async def _windows(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
     await _metric_windows(factory, ctx)
+    await _agent_tables(factory, ctx)
     if ctx["platform"] != SHOPEE:
         return
     from juli_backend.services import shopee_kpi_daily

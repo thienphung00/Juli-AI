@@ -212,6 +212,12 @@ TABLE_CLASSIFICATION_MAP = {
     # ETL-B18 (migration 162): the L3 windows and baselines built from the gold day rows.
     ("public", "metric_windows"): "tenant_direct",
     ("public", "metric_baselines"): "tenant_direct",
+    # ETL-G4 (migration 170): the five agent day tables built from the order lines.
+    ("public", "basket_mix_daily"): "tenant_direct",
+    ("public", "order_value_bands_daily"): "tenant_direct",
+    ("public", "product_pairs_daily"): "tenant_direct",
+    ("public", "sales_by_hour_daily"): "tenant_direct",
+    ("public", "pack_prices_daily"): "tenant_direct",
     # Data layer (migration 140, decision #62): campaign facts per day and every card candidate
     # of the daily run with its outcome.
     ("public", "product_channel_metrics_daily"): "tenant_direct",
