@@ -58282,7 +58282,7 @@
    "write_sites": [
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
-     "function": "confirm_duplicate_snapshots",
+     "function": "apply_duplicate_api_read",
      "module": "connector",
      "op": "update",
      "via_callers": []
