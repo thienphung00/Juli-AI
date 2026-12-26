@@ -24,7 +24,9 @@ computes no metric.
 - mappers: `orders.map_order_lines`, `income.map_order_income`, `products.map_catalog`,
   `products.map_item_snapshots` (`item_snapshot`: price, stock, gallery URLs + Shopee image ids;
   D666), `promotions.map_programmes`, `promotions.map_vouchers`, `promotions.map_combos`
-  (`combo_settings`; no status: the API's `time_status` codes differ from the Connector's), `returns.map_returns`,
+  (`combo_settings`; no status: the API's `time_status` codes differ from the Connector's),
+  `promotions.map_flash_sales` (`promotions`, Flash Sale named "Flash Sale", Q268),
+  `promotions.map_follow_prizes` (`voucher_settings`, `purpose` 3 = Shopee's shop_follow, Q268), `returns.map_returns`,
   `ads.map_campaign_days` (`ads_campaign_daily`, order type `placed`, counts and money only)
 - `windows.finished_ads_days`: the 7 newest Vietnam days whose ads day closed (06:00 VN)
 - `affiliate.map_shop_day` (`affiliate_shop_period`, one shop row per day; a shifted
@@ -54,7 +56,8 @@ computes no metric.
 - A field the answer does not state is absent from the row, never 0; on `item_snapshot` the
   writer's partial-source rule then keeps the stored value for it (D666)
 - The products job makes no extra call for `item_snapshot` (same base-info / model reads); the
-  promotions job adds the combo list, one call per status (upcoming, ongoing) per daily pull
+  promotions job adds the combo, flash sale and follow prize lists, one call per status
+  (upcoming, ongoing) each: +6 calls per shop per daily pull
 - `pull` never raises for Shopee, a refused post or a missing order-ref key: it returns a state
   and logs `shopee_api_pull` (counts, no buyer data) (G-NOBLOCK). In the affiliate job a refused
   detail read (`refused_reads`, logged as `shopee_api_refused_read` with the read and Shopee's
@@ -89,7 +92,8 @@ computes no metric.
 ## Not here
 - GMV Max, content performance and the open-campaign product list (SAPI-V1 / not read); the
   affiliate beat (held for the source comparison, SAPI-V1, D639 b)
-- Flash sale and follow prize lists (no programme name / no gateway type: Q268); the split of
+- Flash sale items and follow prize discount values (`get_shop_flash_sale_items`,
+  `get_follow_prize_detail`: one call per programme, not read); the split of
   the order's buyer-side vouchers onto its lines (the gateway's rule B, Q204: `income` posts
   `order_shop_voucher` / `order_platform_voucher`, the gateway splits them)
 - Scheduling: `workers/tasks/shopee_api_pull.py`

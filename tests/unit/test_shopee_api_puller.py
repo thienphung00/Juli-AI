@@ -258,6 +258,11 @@ def promotion_answers() -> dict[str, Any]:
             "time_status",
             "bundle_deal.get_bundle_deal_list_docschema.json",
         ),
+        # Q268: empty here (their mapping: test_sapi_r1_unhoused_r2.py)
+        ep.FOLLOW_PRIZE_LIST: only_ongoing(
+            "follow_prize_list", {}, "status", "follow_prize.get_follow_prize_list_docschema.json"
+        ),
+        ep.FLASH_SALE_LIST: {"error": "", "response": {"total_count": 0, "flash_sale_list": []}},
     }
 
 

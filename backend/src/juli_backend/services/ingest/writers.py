@@ -31,20 +31,20 @@ import uuid
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.ingest import image_assets
 from juli_backend.models.ingest import SOURCE_API, SOURCE_RANK, IngestRawPayload, effective_rank
 from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION, PlatformItem
 from juli_backend.models.shopee_profit import (
     ORDER_LINE_STATUSES,
     AdsChangeLog,
     PlatformItemSnapshot,
+    ProductImageAsset,
     ShopeeAffiliateLine,
     ShopeeOrderLine,
     ShopHealthDaily,
@@ -741,6 +741,13 @@ _KEEP_WHEN_ABSENT = ("category_path", "title")
 #: D666 partial-source rule: the sources whose row fills only the columns it states (the Shopee
 #: API reads price, stock and gallery, not the Connector's counts, tags or campaign fields).
 PARTIAL_SOURCES = frozenset({SOURCE_API})
+#: GAP-api-source-freezes-price-stock: API > Connector holds only while the latest API snapshot is
+#: fresh (captured or confirmed within this window), so a stopped API pull never freezes price and
+#: stock. The cadence is the beat's ``shopee-products-pull`` (``jobs/celery_app.py``,
+#: ``crontab(minute=26)``: hourly); the margin covers a late or slow run (a test binds both).
+API_PRODUCTS_PULL_CADENCE = timedelta(hours=1)
+API_PRECEDENCE_MARGIN = timedelta(hours=1)
+API_PRECEDENCE_WINDOW = API_PRODUCTS_PULL_CADENCE + API_PRECEDENCE_MARGIN
 #: tracked column -> the row fields it is made from (a partial row states the column when it sent
 #: one of them). ``title`` comes from the read's catalog post and keeps its own absent rule.
 _STATED_BY: dict[str, frozenset[str]] = {
@@ -854,7 +861,7 @@ def _held(
         stated = row.model_fields_set
         held |= {column for column, by in _STATED_BY.items() if not by & stated}
     disagrees = False
-    if _rank(provenance) < effective_rank(previous.source, previous.source_rank):
+    if _outranked(previous, provenance):
         for column in TRACKED:
             if column in held or not _has_value(getattr(previous, column)):
                 continue
@@ -862,6 +869,18 @@ def _held(
             if _has_value(fields[column]) and not _same(getattr(previous, column), fields[column]):
                 disagrees = True
     return _Held(frozenset(held), disagrees)
+
+
+def _outranked(previous: PlatformItemSnapshot, provenance: dict[str, Any]) -> bool:
+    """The latest snapshot outranks this post (GLOSSARY Source precedence), and, when it is the
+    API's, it is still fresh: captured or confirmed within :data:`API_PRECEDENCE_WINDOW` of this
+    post. A stale API snapshot ranks no higher than the Connector (the API pull stopped)."""
+    if _rank(provenance) >= effective_rank(previous.source, previous.source_rank):
+        return False
+    if previous.source not in PARTIAL_SOURCES:
+        return True
+    seen = max(previous.captured_at, previous.last_confirmed_at or previous.captured_at)
+    return provenance["captured_at"] - seen <= API_PRECEDENCE_WINDOW
 
 
 def _merged(
@@ -981,9 +1000,7 @@ async def write_item_snapshots(
                 continue
         # a lower-ranked fill keeps the higher writer's provenance (GLOSSARY Source precedence)
         source = (provenance["source"], provenance["source_rank"], provenance["raw_payload_id"])
-        if previous is not None and _rank(provenance) < effective_rank(
-            previous.source, previous.source_rank
-        ):
+        if previous is not None and _outranked(previous, provenance):
             source = (previous.source, previous.source_rank, previous.raw_payload_id)
         values.append(
             {
@@ -1008,7 +1025,7 @@ async def write_item_snapshots(
     for part in _chunks(values):
         await session.execute(insert(PlatformItemSnapshot).values(part).on_conflict_do_nothing())
     # D666: the gallery's images (Shopee image id -> URL), one row per shop and id
-    await image_assets.record(session, shop_id, values)
+    await record_image_assets(session, shop_id, values)
     for part in _chunks(sorted(confirm, key=str)):
         await session.execute(
             update(PlatformItemSnapshot)
@@ -1021,6 +1038,54 @@ async def write_item_snapshots(
         # answer the earlier unknown Connector lines of these items (same transaction;
         # idempotent; a file row is never touched).
         await recompute_as_of_prices(session, shop_id, item_ids=touched, platform=platform)
+    return len(values)
+
+
+# -- product image assets (GAP-shopee-image-history, D666) ------------------------------------
+# The one ``product_image_assets`` writer. D666 Q1: the image hash is the platform's own image id
+# (Shopee ``image_id_list``) and ``storage_path`` is the image's URL as read; no image is fetched
+# and no bytes are stored, so ``width`` / ``height`` / ``mime`` stay NULL. A snapshot whose ids and
+# URLs do not pair one to one (the Connector's cover-only rows carry no id) adds nothing. The
+# first sighting wins (unique on shop and hash).
+
+MAX_IMAGE_HASH = 128
+MAX_IMAGE_PATH = 500
+
+
+def image_asset_values(
+    shop_id: uuid.UUID, snapshots: Iterable[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The asset rows of these snapshot values (pure): each image id once, its URL and the
+    capture time of the earliest snapshot holding it."""
+    out: dict[str, dict[str, Any]] = {}
+    for snap in snapshots:
+        urls, ids = snap.get("image_urls") or [], snap.get("image_hashes") or []
+        if len(urls) != len(ids):
+            continue
+        for url, image_id in zip(urls, ids, strict=True):
+            if not image_id or len(image_id) > MAX_IMAGE_HASH or len(url) > MAX_IMAGE_PATH:
+                continue
+            seen = out.get(image_id)
+            if seen is not None and seen["first_seen_at"] <= snap["captured_at"]:
+                continue
+            out[image_id] = {
+                "id": uuid.uuid4(),
+                "shop_id": shop_id,
+                "image_hash": image_id,
+                "storage_path": url,
+                "first_seen_at": snap["captured_at"],
+            }
+    return list(out.values())
+
+
+async def record_image_assets(
+    session: AsyncSession, shop_id: uuid.UUID, snapshots: Iterable[dict[str, Any]]
+) -> int:
+    """Store each new image of these snapshots; returns the rows offered."""
+    values = image_asset_values(shop_id, snapshots)
+    insert = _insert(session)
+    for part in _chunks(values):
+        await session.execute(insert(ProductImageAsset).values(part).on_conflict_do_nothing())
     return len(values)
 
 
