@@ -23,13 +23,13 @@ import hashlib
 import uuid
 from datetime import datetime
 
-from sqlalchemy import delete, func, select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.models import Product
 from juli_backend.models.run_changes import ShopRule
 from juli_backend.services.kpi_cache import data_version
+from juli_backend.services.shop_rules import rules
 
 TITLE = "title"
 COVER = "cover"
@@ -122,22 +122,16 @@ async def _insert(
     user_id: uuid.UUID,
     now: datetime,
 ) -> bool:
-    try:
-        async with session.begin_nested():
-            session.add(
-                ShopRule(
-                    shop_id=shop_id,
-                    rule_key=_rule_key(kind),
-                    scope_ref=scope_ref,
-                    value={"used_at": now.isoformat()},
-                    set_by="seller",
-                    set_by_user_id=user_id,
-                    set_at=now,
-                )
-            )
-    except IntegrityError:
-        return False
-    return True
+    return await rules.claim_internal_rule(
+        session,
+        shop_id,
+        rule_key=_rule_key(kind),
+        scope_ref=scope_ref,
+        value={"used_at": now.isoformat()},
+        set_by="seller",
+        set_by_user_id=user_id,
+        set_at=now,
+    )
 
 
 async def _lock(
@@ -203,12 +197,8 @@ async def release(
     user_id: uuid.UUID,
 ) -> None:
     """Give an attempt back when no model call was made (the model is off). No commit."""
-    await session.execute(
-        delete(ShopRule).where(
-            ShopRule.shop_id == shop_id,
-            ShopRule.rule_key == _rule_key(kind),
-            ShopRule.scope_ref == _scope(user_id, ref, str(attempt)),
-        )
+    await rules.release_internal_rule(
+        session, shop_id, rule_key=_rule_key(kind), scope_ref=_scope(user_id, ref, str(attempt))
     )
     data_version.bump_after_commit(session, shop_id)  # B8: a Core delete the ORM watch cannot see
 

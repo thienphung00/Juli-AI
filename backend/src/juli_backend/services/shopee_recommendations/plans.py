@@ -37,13 +37,10 @@ from juli_backend.models.card_events import (
     EVENT_WHATIF_ADJUSTED,
 )
 from juli_backend.models.shop_proposals import (
-    STATUS_APPROVED,
     STATUS_CHANGES_REQUESTED,
     STATUS_EXECUTED,
-    STATUS_PLANNED,
     STATUS_SENT,
     ShopProposal,
-    ShopProposalApproval,
 )
 from juli_backend.models.shopee_plans import (
     GROUP_APPROVED,
@@ -779,9 +776,7 @@ async def _add_row(
     )
     session.add(new_row)
     await _place_at_slot(session, shop_id, current, new_row, p, payload)
-    p.status = STATUS_PLANNED
-    p.lever_plan_id = plan.id
-    p.updated_at = now
+    proposals.plan_add(p, plan_id=plan.id, now=now)
     if plan.as_of is None:  # the base is pinned when the first card joins (D85.4)
         plan.as_of = env.as_of
         await plan_base.write(session, shop_id, plan.id, env, actor.json(), now)
@@ -952,9 +947,7 @@ async def remove_card(
     await plan_groups.drop_members(
         session, shop_id, plan_card_id=row.id, version=None, group_id=None, now=now
     )
-    p.status = row.prior_status
-    p.lever_plan_id = None
-    p.updated_at = now
+    proposals.plan_remove(p, prior_status=row.prior_status, now=now)
     plan.updated_at = now
     await store.set_meta(session, shop_id, p.id, {"plan_id": None})
     await session.flush()
@@ -1323,26 +1316,19 @@ async def _approve(
         "planned_date": when.isoformat(),
         **({"group": group, "groups": groups} if groups else {}),
     }
-    approval = ShopProposalApproval(
-        id=uuid.uuid4(),
-        shop_id=shop_id,
-        proposal_id=p.id,
-        decision=STATUS_APPROVED,
+    approval = await proposals.plan_approve(
+        session,
+        p,
+        plan_id=plan.id,
+        planned_start=when,
         channel="in_app" if in_app else "document",
         decided_by_user_id=actor.id if in_app else None,
         recorded_by_staff_id=None if in_app else (actor.staff_id or actor.id),
         evidence_ref=None if in_app else f"plan:{code}",
         proposal_snapshot=snapshot,
         note=note,
-        decided_at=now,
-        created_at=now,
+        now=now,
     )
-    session.add(approval)
-    p.status = STATUS_APPROVED
-    p.lever_plan_id = plan.id
-    p.planned_start = when
-    p.updated_at = now
-    await session.flush()
     changed = bool(row.inputs) or chosen != 1
     final = {
         "inputs": card["inputs"],

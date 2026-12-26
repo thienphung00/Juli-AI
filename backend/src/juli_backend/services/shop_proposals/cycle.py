@@ -21,11 +21,12 @@ old one, so every approval points at the exact text the client saw.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.shop_proposals import (
@@ -39,6 +40,7 @@ from juli_backend.models.shop_proposals import (
     STATUS_CHANGES_REQUESTED,
     STATUS_DRAFT,
     STATUS_EXECUTED,
+    STATUS_MEASURED,
     STATUS_PLANNED,
     STATUS_SENT,
     STATUS_SUPERSEDED,
@@ -466,3 +468,153 @@ def _day(value: date | None) -> str | None:
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() + "Z" if value is not None else None
+
+
+# ------------------------------------------------ the board's moves (w5-r5 t1, D684 rule 5)
+# cycle.py is the one writer of shop_proposals and shop_proposal_approvals: the Shopee board,
+# the planned-changes import and the measurement call these instead of setting columns
+# themselves. Each keeps its caller's old behaviour exactly (no check added or dropped), and
+# each transition is one function, so a transition hook attaches once per move.
+
+
+def add_card_draft(
+    session: AsyncSession,
+    *,
+    proposal_id: uuid.UUID,
+    shop_id: uuid.UUID,
+    platform: str,
+    cycle: str,
+    fields: Mapping[str, Any],
+    supersedes_id: uuid.UUID | None,
+    code: str,
+    product_queue: int | None,
+    staff_id: uuid.UUID | None,
+    now: datetime,
+) -> ShopProposal:
+    """A new board card's ``draft`` proposal (``shopee_recommendations.store.save_card``); the
+    caller flushes it with the card. ``fields`` is ``store.proposal_fields``' output."""
+    proposal = ShopProposal(
+        id=proposal_id,
+        shop_id=shop_id,
+        platform=platform,
+        cycle=cycle,
+        kind=fields["kind"],
+        subject_type=fields["subject_type"],
+        item_id=fields["item_id"] if fields["subject_type"] == SUBJECT_ITEM else None,
+        subject_label=fields["subject_label"],
+        change_before=fields["change_before"],
+        change_after=fields["change_after"],
+        reason=fields["reason"],
+        status=STATUS_DRAFT,
+        revision=1,
+        supersedes_id=supersedes_id,
+        code=code,
+        product_queue=product_queue,
+        proposed_by_staff_id=staff_id,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(proposal)
+    return proposal
+
+
+def assign_code(proposal: ShopProposal, code: str) -> None:
+    """The card's code (P91 D-5): on save, and for the proposals that predate migration 116."""
+    proposal.code = code
+
+
+def set_import_start(proposal: ShopProposal, start: date) -> None:
+    """The seller's import file names the start of a card it just created."""
+    proposal.planned_start = start
+
+
+def plan_add(proposal: ShopProposal, *, plan_id: uuid.UUID, now: datetime) -> None:
+    """The card joins a draft plan: ``planned`` (its status before is kept on the plan row)."""
+    proposal.status = STATUS_PLANNED
+    proposal.lever_plan_id = plan_id
+    proposal.updated_at = now
+
+
+def plan_remove(proposal: ShopProposal, *, prior_status: str, now: datetime) -> None:
+    """The card leaves its draft plan and gets back the status it had when it joined."""
+    proposal.status = prior_status
+    proposal.lever_plan_id = None
+    proposal.updated_at = now
+
+
+def plan_detach(proposal: ShopProposal, *, prior_status: str | None) -> None:
+    """The card leaves its plan before it is withdrawn. ``prior_status`` is restored when given
+    (``None``: the owner's board reset keeps the status). ``updated_at`` is left to the caller's
+    following move, as before."""
+    if prior_status is not None:
+        proposal.status = prior_status
+    proposal.lever_plan_id = None
+
+
+def plan_attach_executed(proposal: ShopProposal, *, plan_id: uuid.UUID) -> None:
+    """An already executed card is filed under its executed plan; the status does not move."""
+    proposal.lever_plan_id = plan_id
+
+
+async def plan_approve(
+    session: AsyncSession,
+    proposal: ShopProposal,
+    *,
+    plan_id: uuid.UUID,
+    planned_start: date,
+    channel: str,
+    decided_by_user_id: uuid.UUID | None,
+    recorded_by_staff_id: uuid.UUID | None,
+    evidence_ref: str | None,
+    proposal_snapshot: dict[str, Any],
+    note: str | None,
+    now: datetime,
+) -> ShopProposalApproval:
+    """A confirmed plan approves its card: the approval row, then ``approved`` with the plan and
+    its start day. Reproduces the plan confirm's write exactly: no from-status or ``decided_at``
+    check (GAP-plan-approve-no-guard)."""
+    approval = ShopProposalApproval(
+        id=uuid.uuid4(),
+        shop_id=proposal.shop_id,
+        proposal_id=proposal.id,
+        decision=STATUS_APPROVED,
+        channel=channel,
+        decided_by_user_id=decided_by_user_id,
+        recorded_by_staff_id=recorded_by_staff_id,
+        evidence_ref=evidence_ref,
+        proposal_snapshot=proposal_snapshot,
+        note=note,
+        decided_at=now,
+        created_at=now,
+    )
+    session.add(approval)
+    proposal.status = STATUS_APPROVED
+    proposal.lever_plan_id = plan_id
+    proposal.planned_start = planned_start
+    proposal.updated_at = now
+    await session.flush()
+    return approval
+
+
+def reopen_expired(proposal: ShopProposal, *, now: datetime) -> None:
+    """A card that expired unanswered is ``sent`` again from ``now`` (b1201d-fix1 D3); the
+    caller checked it expired."""
+    proposal.status = STATUS_SENT
+    proposal.sent_at = now
+    proposal.updated_at = now
+
+
+def replan(proposal: ShopProposal, *, start: date, now: datetime) -> None:
+    """A quá hạn card gets a new start day (D375 / L2); the caller holds the checks."""
+    proposal.planned_start = start
+    proposal.updated_at = now
+
+
+async def measure(session: AsyncSession, proposal_id: uuid.UUID, *, now: datetime) -> None:
+    """``executed`` → ``measured`` once a verdict is conclusive; a card in any other status is
+    left alone (the statement's own guard)."""
+    await session.execute(
+        update(ShopProposal)
+        .where(ShopProposal.id == proposal_id, ShopProposal.status == STATUS_EXECUTED)
+        .values(status=STATUS_MEASURED, updated_at=now)
+    )

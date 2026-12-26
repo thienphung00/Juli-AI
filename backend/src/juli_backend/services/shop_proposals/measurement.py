@@ -31,7 +31,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import opt_decimal_6dp
@@ -41,7 +41,6 @@ from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import (
     METHOD_SELF_BASELINE,
     STATUS_EXECUTED,
-    STATUS_MEASURED,
     SUBJECT_ITEM,
     ShopProposal,
     ShopProposalExecution,
@@ -49,7 +48,7 @@ from juli_backend.models.shop_proposals import (
 )
 from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.ops.overview import list_shops
-from juli_backend.services.shop_proposals import lifecycle, self_baseline
+from juli_backend.services.shop_proposals import cycle, lifecycle, self_baseline
 from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.shop_proposals.self_baseline import DayTotals, Outcome
 from juli_backend.services.shopee_kpi import contract_excluded_days
@@ -334,13 +333,7 @@ async def measure_shop_proposals(
             if outcome.of(due.target).verdict != self_baseline.VERDICT_OPEN and _may_measure(
                 due.proposal_id in closed
             ):
-                await session.execute(
-                    update(ShopProposal)
-                    .where(
-                        ShopProposal.id == due.proposal_id, ShopProposal.status == STATUS_EXECUTED
-                    )
-                    .values(status=STATUS_MEASURED, updated_at=now)
-                )
+                await cycle.measure(session, due.proposal_id, now=now)
                 measured += 1
     return MeasureCounts(
         considered=counts.considered,
