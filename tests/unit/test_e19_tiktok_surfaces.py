@@ -70,8 +70,18 @@ async def test_metrics_tiktok_lacks_read_unknown_never_zero(session, tiktok):
         raw_value("channel_overlap_orders", {CHANNEL_ADS_ORDERS: None, "ads_orders_capped": None})
         is None
     )
-    for key in ("orders", "gmv"):
-        assert s["chat_affiliate"][key] != 0, key
+
+
+async def test_ttlk_orders_and_gmv_are_one_value_on_funnel_and_chat(session, tiktok):
+    """Coordinator ruling (2026-12-26, rule 9): TTLK đơn / GMV are the flagged affiliate order
+    lines; TikTok's funnel figure is the analytics traffic source (A-34 ``lien_ket``), not lines,
+    so the row reads unknown on TikTok, as Chat does: one value (unknown) on both surfaces. The
+    views / clicks stay the traffic report's (funnel-only)."""
+    s = await _surfaces(session, tiktok.shop_id)
+    row, chat = s["funnel"]["affiliate"], s["chat_affiliate"]
+    assert (row["gmv"], row["orders"]) == (chat["gmv"], chat["orders"]) == (None, None)
+    assert row["share"] is None and row["aov"] is None
+    assert row["clicks"] == 84  # the traffic report's, kept for the funnel
 
 
 async def test_the_table_and_the_export_are_not_applicable_on_tiktok(session, tiktok):

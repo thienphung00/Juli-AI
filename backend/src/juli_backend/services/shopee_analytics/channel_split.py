@@ -148,6 +148,10 @@ _ROW_SOURCE = {
 AD_ROW_LABELS = {"ads_livestream": "Livestream", "ads_other": "Khác"}
 #: v10 §6.7 rule 2: the named overlap line of the channel rows (registry ``channel_overlap_gmv``)
 OVERLAP = "channel_overlap"
+#: v10 §6.7 rule 2 (G-ONE-CALC): the stored capped Quảng cáo cell, carried on the Quảng cáo row
+#: as ``capped_gmv`` (additive) so the ads' profit share is read, never platform − overlap
+ADS_CAPPED = "ads_capped"
+CAPPED_GMV = "capped_gmv"
 #: v10 §6.7 rule 6 (GAP-ov-ads-other-label): every row's label comes from the backend, the
 #: registry's for the overlap line; per platform (TikTok has no DVHT, its Trang shop is the
 #: Tab cửa hàng and its live LIVE)
@@ -257,6 +261,7 @@ def channel_figures(
         "ads": ads,
         "affiliate": (cells.gmv.get("affiliate"), cells.orders.get("affiliate")),
         OVERLAP: (over_g, over_o),
+        ADS_CAPPED: (capped_g, capped_o),
     }
 
 
@@ -280,6 +285,8 @@ def on_channel_days(
                 **_row(r["key"], None, _dec(r["views"]), _dec(r["clicks"]), orders, gmv, base),
                 **{k: v for k, v in r.items() if k not in _ROW_KEYS},
             }
+        if r["key"] == "ads" and r["parent"] is None and ADS_CAPPED in figures:
+            r[CAPPED_GMV] = num(figures[ADS_CAPPED][0])
         out.append(r)
         if r["key"] == "affiliate" and r["parent"] is None and OVERLAP in figures:
             gmv, orders = figures[OVERLAP]
@@ -708,14 +715,17 @@ def _split_rows_tiktok(base: FunnelBase, platform: str) -> list[dict[str, Any]]:
     if not product_level:
         rows.append(_ad_row("ads_product", None))
         rows.append(_ad_row("ads_shop", None))
+    # rule 9 (coordinator ruling 2026-12-26): TTLK đơn / GMV are flagged affiliate order lines;
+    # TikTok's figure here is the analytics traffic source (A-34 lien_ket), so they read unknown,
+    # as Chat does. Views / clicks stay the traffic report's (funnel-only)
     rows.append(
         _row(
             "affiliate",
             None,
             aff.views if aff else None,
             aff.clicks if aff else None,
-            aff.orders if aff else None,
-            aff.gmv if aff else None,
+            None,
+            None,
         )
     )
     gap = gap_row(base) if not product_level else None
@@ -1512,19 +1522,19 @@ def channel_components(
     already hold (no read): the known-order lines' components, the shop GMV, the channel cards'
     Quảng cáo / TTLK GMV, the placed ad GMV and the whole ads spend. ONE place for the Theo kênh
     table, the export and Chat (`analytics_agent.data_service._ads_components`): the Quảng cáo
-    share is the stored capped part (the row's platform figure less the named overlap line)."""
+    share is the stored capped cell (:data:`CAPPED_GMV`), never computed here."""
 
     def dec(v: Any) -> Decimal | None:
         return None if v is None else Decimal(str(v))
 
     comps: dict[str, Decimal | None] = dict(components_of(view.pairs))
     comps["gmv"] = gmv
-    over = split.get(OVERLAP)
-    ads_gmv = dec(split["rows"]["ads"]["gmv"])
-    if over is not None and ads_gmv is not None:  # the capped part: the platform figure less
-        over_gmv = dec(over["gmv"])
-        ads_gmv = None if over_gmv is None else ads_gmv - over_gmv  # the overlap
-    comps["ads_gmv_confirmed"] = ads_gmv
+    ads_row = split["rows"]["ads"]
+    # the stored capped cell when the window has stored days (:data:`CAPPED_GMV`); else the row
+    # itself, which then has no overlap line
+    comps["ads_gmv_confirmed"] = dec(
+        ads_row[CAPPED_GMV] if CAPPED_GMV in ads_row else ads_row["gmv"]
+    )
     comps["ads_gmv_platform"] = (  # registry placed_ad_gmv: the placed basis, own source
         view.data.ads_daily.gmv if view.data.ads_daily.days_covered else None
     )
@@ -1648,7 +1658,7 @@ def _split_of(
     streams = {
         ch: (dec(by[ch].get("gmv")), dec(by[ch].get("orders"))) for ch in SPLIT_CHANNELS if ch in by
     }
-    split = _plain_split(view, product_id, kpis, streams)
+    split = _with_capped(_plain_split(view, product_id, kpis, streams), by)
     scope = [p for p in view.pairs if product_id is None or p[0].product_id == product_id]
     # E20 (D695 rule 7): the orders whose settlement commission TTLK carries without the flag
     split["rows"]["affiliate"]["unflagged_orders"] = unflagged_commission_orders(
@@ -1720,6 +1730,14 @@ def _plain_split(
     )
 
 
+def _with_capped(split: dict[str, Any], by: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """The profit split's Quảng cáo row carries the funnel row's stored capped cell (additive)."""
+    ads = by.get("ads") or {}
+    if CAPPED_GMV in ads and "ads" in split["rows"]:
+        split["rows"]["ads"][CAPPED_GMV] = ads[CAPPED_GMV]
+    return split
+
+
 def _shop_registry_split(
     view: PeriodView, kpis: Mapping[str, Any], body_rows: Sequence[Mapping[str, Any]]
 ) -> dict[str, Any] | None:
@@ -1733,7 +1751,7 @@ def _shop_registry_split(
     streams = {
         ch: (dec(by[ch].get("gmv")), dec(by[ch].get("orders"))) for ch in SPLIT_CHANNELS if ch in by
     }
-    split = _plain_split(view, None, kpis, streams)
+    split = _with_capped(_plain_split(view, None, kpis, streams), by)
     return split if _on_registry_basis(view, split, dec(kpis.get("gmv"))) else None
 
 
@@ -2026,7 +2044,7 @@ async def channel_split_products(
             # the registry); Tab cửa hàng is not a channel here
             total = total_base(b, platform).total("gmv")
             ads_gmv = None
-            tiktok_aff = aff.gmv if aff is not None else None
+            tiktok_aff = None  # rule 9: no flagged lines on TikTok, the traffic figure is not TTLK
             organic_gmv = _sum(
                 [x.gmv for k in (CARD, VIDEO, LIVE) if (x := src.get(k)) is not None]
             )

@@ -235,6 +235,15 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   reads of `shopee_recommendations.measure` and `shopee_kpi.job.load_series` (`ca_shop`) call the
   same function. `channel_split.load_channel_window` takes only days with a known gold `gmv`, so
   the channel sums cover the headline's days and add up to it. No line-vs-overview band.
+- **TikTok TTLK (rule 9, coordinator ruling 2026-12-26).** TikTok's channel table has no flagged
+  affiliate lines: its TTLK đơn / GMV (and the product picker's `affiliate_gmv`) read unknown, as
+  Chat's affiliate entity does (`analytics_agent` `UNKNOWN_ENTITY`); the analytics `lien_ket`
+  source keeps only the row's views / clicks (funnel-only).
+- **Capped Quảng cáo share (G-ONE-CALC).** `channel_figures` returns the stored capped cell
+  (`ADS_CAPPED`); the funnel's Quảng cáo row and the profit split's carry it as `capped_gmv`
+  (additive; `gmv` stays the platform figure) and `channel_components` reads it: the table,
+  the export, the product allocation and Chat take the ads' profit on one share, no
+  platform − overlap arithmetic.
 - **Channel tables' one writer.** `materialize._write_channels` writes `shop_channel_metrics_daily`
   and `product_channel_metrics_daily`, one statement per table model (the writer map's
   extractor sees each; pinned in `tests/unit/test_one_writer.py`).

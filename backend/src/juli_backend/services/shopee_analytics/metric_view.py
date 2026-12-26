@@ -277,6 +277,8 @@ def channel_cell(
         cell = _src_cell(src.get(_SOURCE_OF_CHANNEL[channel]))
         if channel == "lien_ket" and cell is not None and platform == Platform.shopee:
             return replace(cell, views=None)
+        if channel == "lien_ket" and cell is not None:  # TikTok: no flagged lines (rule 9)
+            return replace(cell, orders=None, gmv=None)
         if (
             platform != Platform.shopee
             and cell is not None

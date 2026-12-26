@@ -74,9 +74,11 @@ async def test_the_same_gmv_and_orders_on_every_endpoint(client):
     rows = {r["key"]: r for r in split["rows"]}
     assert overview["gmv"] == split["kpis"]["gmv"] == gmv_view["total"]["now"]
     assert overview["orders"] == split["kpis"]["orders"] == orders_view["total"]["now"]
-    # the four sources add up to the shop total; the shop tab is beside them (decision #7)
-    assert rows["organic"]["gmv"] + rows["affiliate"]["gmv"] == overview["gmv"]
-    assert rows["organic"]["orders"] + rows["affiliate"]["orders"] == overview["orders"]
+    # rule 9 (coordinator ruling 2026-12-26): TTLK đơn / GMV read unknown on TikTok (no flagged
+    # lines; old: organic + TTLK = the shop total, decision #7), on the table and on Phân tích
+    assert (rows["affiliate"]["gmv"], rows["affiliate"]["orders"]) == (None, None)
+    # Organic = Thẻ sản phẩm + Video + LIVE; the 350,000 lien_ket source closes the total
+    assert (rows["organic"]["gmv"], overview["gmv"]) == (1_330_000, 1_680_000)
     by_channel = {c["key"]: c["now"] for c in gmv_view["channels"]}
     assert by_channel["the_san_pham"] == rows["organic_card"]["gmv"]
     assert by_channel["video"] == rows["organic_video"]["gmv"]

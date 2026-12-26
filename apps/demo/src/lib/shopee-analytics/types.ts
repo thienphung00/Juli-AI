@@ -733,6 +733,8 @@ export interface ChannelRow {
   readonly ad_base: AdBase | null;
   /** v10 §6.7 rule 6: the row's Vietnamese label, from the backend (the registry's for the overlap line). */
   readonly label?: string;
+  /** v10 §6.7 rule 2: the Quảng cáo row's stored capped GMV (its share of the shop total; `gmv` is the platform figure). Not shown. */
+  readonly capped_gmv?: number | null;
   /** Share of the total GMV on the traffic-overview base (a fraction); null for ads-report rows. */
   readonly share?: number | null;
   /** The same cells over the previous period of the same length (null = no previous data). */
@@ -805,7 +807,7 @@ export type SplitColumn = "gmv" | "orders" | "net_revenue" | "cost_offers" | "co
 export type SplitRow = Readonly<Record<SplitColumn, number | null>>;
 
 /** E20: the TTLK row names how many orders carry a settlement commission without the affiliate flag. */
-export type SplitChannelRow = SplitRow & { readonly unflagged_orders?: number };
+export type SplitChannelRow = SplitRow & { readonly unflagged_orders?: number; readonly capped_gmv?: number | null };
 
 /** Track P: the profit split of a scope; `total` = the rows (and `unattributed` at shop level) added up, GMV / đơn less the overlap line. */
 export interface ProfitSplit {
