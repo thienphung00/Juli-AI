@@ -136,8 +136,8 @@ describe("(1) a key-metrics answer with GMV but no day points is a soft no-post"
 
 // -- (4) the catch-up job's requests ------------------------------------------------------------------
 
-function harness(templates: Partial<Record<ReaderEndpoint, Template>>, handler: (request: ReaderRequest) => unknown): { env: ReaderEnv; sent: ReaderRequest[] } {
-  let clock = NOW;
+function harness(templates: Partial<Record<ReaderEndpoint, Template>>, handler: (request: ReaderRequest) => unknown, start = NOW): { env: ReaderEnv; sent: ReaderRequest[] } {
+  let clock = start;
   const sent: ReaderRequest[] = [];
   const sleep = async (ms: number) => {
     clock += ms;
@@ -176,8 +176,9 @@ describe("(4) cause: the catch-up shop_totals job asks Shopee one day per key-me
     expect(outcome.status).toBe("done");
     const metrics = h.sent.filter((r) => r.endpoint === "shop_key_metrics").map((r) => new URL(r.url).searchParams);
     expect(metrics).toHaveLength(3);
-    expect(metrics.map((q) => [q.get("start_time"), q.get("end_time")])).toEqual(
-      ["2026-12-24", "2026-12-25", "2026-12-26"].map((d) => [String(gmt7DateStart(d)), String(gmt7DateStart(d) + 86_399)]),
+    // "today" is 12-29: all three are older days (period=day, end = the next midnight)
+    expect(metrics.map((q) => [q.get("period"), q.get("start_time"), q.get("end_time")])).toEqual(
+      ["2026-12-24", "2026-12-25", "2026-12-26"].map((d) => ["day", String(gmt7DateStart(d)), String(gmt7DateStart(d) + 86_400)]),
     );
     // each answer is mapped on its own day (headline value of a one-day answer): one confirmed post, three days
     const posts = mapReaderJob({ id: "shop_totals", days: CATCHUP_DAYS, catchup: true }, outcome.responses, NOW);
@@ -186,10 +187,24 @@ describe("(4) cause: the catch-up shop_totals job asks Shopee one day per key-me
     expect(confirmed?.rows.map((r) => [r.date, r.sales])).toEqual([["2026-12-24", 1000], ["2026-12-25", 3000], ["2026-12-26", 2000]]);
   });
 
-  it("the scheduled (fresh) job keeps its one range request, as 0.3.53", async () => {
+  it("the scheduled (fresh) job keeps its one range request, as 0.3.53 (past7days, picker bounds)", async () => {
     const h = harness(TEMPLATES, () => ({ code: 0, data: {} }));
     await runReaderJob({ id: "shop_totals", days: CATCHUP_DAYS }, h.env);
-    expect(h.sent.filter((r) => r.endpoint === "shop_key_metrics")).toHaveLength(1);
+    const metrics = h.sent.filter((r) => r.endpoint === "shop_key_metrics").map((r) => new URL(r.url).searchParams);
+    expect(metrics).toHaveLength(1);
+    expect([metrics[0]!.get("period"), metrics[0]!.get("start_time"), metrics[0]!.get("end_time")]).toEqual(["past7days", String(gmt7DateStart("2026-12-24")), String(gmt7DateStart("2026-12-26") + 86_399)]);
+  });
+
+  it("each per-day request uses the captured mydata convention: yesterday = period=yesterday (end +86 399), an older day = period=day (end = next midnight)", async () => {
+    // "today" is 2026-12-27 (10:00 GMT+7): 12-26 is yesterday, 12-24 and 12-25 are older days
+    const h = harness(TEMPLATES, () => ({ code: 0, data: {} }), Date.UTC(2026, 11, 27, 3, 0, 0));
+    await runReaderJob({ id: "shop_totals", days: CATCHUP_DAYS, catchup: true }, h.env);
+    const metrics = h.sent.filter((r) => r.endpoint === "shop_key_metrics").map((r) => new URL(r.url).searchParams);
+    expect(metrics.map((q) => [q.get("period"), q.get("start_time"), q.get("end_time")])).toEqual([
+      ["day", String(gmt7DateStart("2026-12-24")), String(gmt7DateStart("2026-12-25"))],
+      ["day", String(gmt7DateStart("2026-12-25")), String(gmt7DateStart("2026-12-26"))],
+      ["yesterday", String(gmt7DateStart("2026-12-26")), String(gmt7DateStart("2026-12-26") + 86_399)],
+    ]);
   });
 
   it("per-day answers: a day with points posts, a day without is soft (named), never a drift", () => {

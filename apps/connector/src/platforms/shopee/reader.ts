@@ -1282,17 +1282,20 @@ async function readShopTotals(env: ReaderEnv, days: string[], collected: ReaderR
   const label = sorted.length > 8 ? "past30days" : sorted.length > 1 ? "past7days" : "yesterday";
   const bounds = rangeBounds(first, last);
   // 0.3.54 (D706 (4)): the catch-up job asks one day per request (the hole days are not a contiguous range, and a
-  // multi-day answer without day points cannot be split): each answer is one day, its headline value that day's.
-  // The scheduled job keeps its one range request (0.3.11). Same one-day label as a one-day scheduled read.
-  const metricDays: { start: string; end: string }[] = perDay ? sorted.map((day) => ({ start: day, end: day })) : [period];
-  for (const range of metricDays) {
-    const metrics = buildReaderRequest(
-      env.origin,
-      "shop_key_metrics",
-      env.template("shop_key_metrics"),
-      { query: { ...rangeBounds(range.start, range.end), period: range === period ? label : "yesterday" } },
-      env.session(),
-    );
+  // multi-day past7days / past30days answer with custom bounds can come back without day points): each answer is one
+  // day, its headline value that day's. Each day as the mydata pickers send it (the backfill's and item_lists'
+  // convention): yesterday as `period=yesterday` (end = start + 86 399), an older day as `period=day` (end = the next
+  // midnight). The scheduled job keeps its one range request (0.3.11).
+  const yesterday = lastFinishedDays(env.now(), 1)[0];
+  const dayQuery = (day: string) => {
+    const b = day === yesterday ? dayBounds(day) : trafficDayBounds(day);
+    return { start_time: String(b.start_time), end_time: String(b.end_time), period: day === yesterday ? "yesterday" : "day" };
+  };
+  const metricQueries = perDay
+    ? sorted.map((day) => ({ range: { start: day, end: day }, query: dayQuery(day) }))
+    : [{ range: period, query: { ...bounds, period: label } }];
+  for (const { range, query } of metricQueries) {
+    const metrics = buildReaderRequest(env.origin, "shop_key_metrics", env.template("shop_key_metrics"), { query }, env.session());
     await send(env, metrics, collected, { period: range });
   }
   // The cancelled / returned split is on the same page; its own call is the template when seen.
