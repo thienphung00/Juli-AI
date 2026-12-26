@@ -55,6 +55,9 @@ CHAT_COVERED: dict[str, frozenset[str]] = {
         m: frozenset({"shop"})
         for m in ("units", "views", "clicks", "ctr", "ctor", "cost_ads", "roas", "cancelled_orders")
     },
+    # w4-r4 t2: the shop's affiliate commission reads gold (Kênh's cost_affiliate), and its % of
+    # net revenue is the registry's metric over gold; the product has no affiliate figure (D677)
+    **{m: frozenset({"shop"}) for m in ("cost_affiliate", "cost_affiliate_pct")},
 }
 
 #: (metric, scope) Chat answers with no product figure ("—" or the refusal), while the dashboard
@@ -239,6 +242,22 @@ async def dashboard(
                         given={"cost_marketing": Decimal(str(kpis["cost_marketing"]))},
                     )
                 )
+            if metric in ("cost_affiliate", "cost_affiliate_pct") and item is None:
+                kpis = (await channel_split(s, shop_id, period="custom", start=a, end=b)).get(
+                    "kpis"
+                ) or {}
+                if metric == "cost_affiliate":
+                    return _f(kpis.get("cost_affiliate"))
+                body = await queries.overview(s, shop_id, period="custom", start=a, end=b)
+                nr = (body.get("profit") or {}).get("net_revenue")
+                raw = compute.raw_value(
+                    "cost_affiliate_pct",
+                    {"net_revenue": None if nr is None else Decimal(str(nr))},
+                    given={"cost_affiliate": Decimal(str(kpis["cost_affiliate"]))},
+                )
+                # Chat states `read_metric`'s value: the registry's own rounding of that raw
+                rule = METRICS["cost_affiliate_pct"].rounding
+                return None if raw is None else _f(compute.round_value(rule, raw))
             if item is not None and metric in ("gmv", "orders", "aov"):
                 mv = await metric_view.metric_view(
                     s, shop_id, metric=metric, period="custom", start=a, end=b, product_id=item

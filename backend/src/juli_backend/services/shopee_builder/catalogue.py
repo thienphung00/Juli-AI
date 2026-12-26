@@ -16,7 +16,7 @@ from __future__ import annotations
 import unicodedata
 from collections import defaultdict
 from collections.abc import Mapping
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -25,6 +25,7 @@ from juli_backend.services.shopee_analytics.catalog import DELETED_PRODUCT_NAME
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_analytics.fmt import num
 from juli_backend.services.shopee_analytics.loaders import ShopContext
+from juli_backend.services.shopee_analytics.metrics import WindowTotals
 from juli_backend.services.shopee_builder import picker_table
 from juli_backend.services.shopee_builder.cost_known import lines_costed
 from juli_backend.services.shopee_builder.variations import observed_skus
@@ -107,6 +108,20 @@ def _observed_sku(observed: Mapping[str, str] | None, vid: str, n_pairs: int) ->
     return None
 
 
+def _gold_figures(
+    totals: WindowTotals | None, item_id: str
+) -> tuple[Decimal | None, int | None, str | None]:
+    """``(GMV, đơn, basis)`` of a product over a window from its gold split only (ETL-R4): a
+    product without a split on a window with gold days sold nothing (a stated 0); a window with
+    no gold day (or none read) is unknown ("—", ``None``), never 0 and never the order lines."""
+    split = totals.split(item_id) if totals is not None else None
+    if split is not None:
+        return split.gmv, split.orders, split.basis
+    if totals is not None and totals.days_with_data:
+        return ZERO, 0, None
+    return None, None, None
+
+
 def picker(
     ctx: ShopContext,
     view: PeriodView,
@@ -123,22 +138,17 @@ def picker(
 ) -> dict[str, Any]:
     """The picker payload for a 90-day ``view`` ending on ``anchor``. Both GMV columns are the
     WindowTotals splits (order lines scaled to the shop totals of their own window, D85.2); pass
-    the 30-day ``view30`` so the 30-day column is scaled to the 30-day totals, not the 90-day."""
+    the 30-day ``view30`` so the 30-day column is scaled to the 30-day totals, not the 90-day.
+    No order-line fallback: a product without a gold split is 0 on a window with gold days and
+    unknown (``None``) on one without (ETL-R4)."""
     if sort not in SORTS:
         raise ValueError(f"sort must be one of {list(SORTS)}")
-    recent_from = anchor - timedelta(days=RECENT_DAYS - 1)
+    # order ids per product: which products sold (listed even when the catalogue does not know
+    # them yet) and the unmatched count; no money is summed from the lines (ETL-R4)
     orders90: dict[str, set[str]] = defaultdict(set)
-    orders30: dict[str, set[str]] = defaultdict(set)
-    gmv90: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    gmv30: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for ln, _ in view.pairs:
-        if not counts_in_sales(ln):
-            continue  # a returned order is no sale (owner D2)
-        orders90[ln.product_id].add(ln.order_id)
-        gmv90[ln.product_id] += ln.order_value
-        if ln.order_date >= recent_from:
-            orders30[ln.product_id].add(ln.order_id)
-            gmv30[ln.product_id] += ln.order_value
+        if counts_in_sales(ln):  # a returned order is no sale (owner D2)
+            orders90[ln.product_id].add(ln.order_id)
     m90 = view.window_totals
     m30 = view30.window_totals if view30 is not None else None
     seen_skus = observed_skus(view.lines)
@@ -166,14 +176,8 @@ def picker(
         name = view.names.get(item_id) or ctx.catalog.name(item_id)
         if needle and needle not in fold(name) and needle not in item_id.lower():
             continue
-        s90 = m90.split(item_id)
-        gmv, basis = (s90.gmv, s90.basis) if s90 else (gmv90.get(item_id, ZERO), "order_lines")
-        s30 = m30.split(item_id) if m30 is not None else None
-        gmv30_item = s30.gmv if s30 else (ZERO if m30 is not None else gmv30.get(item_id, ZERO))
-        orders30_item = (
-            s30.orders if s30 else (0 if m30 is not None else len(orders30.get(item_id, ())))
-        )
-        orders90_item = s90.orders if s90 else len(orders90.get(item_id, ()))
+        gmv, orders90_item, basis = _gold_figures(m90, item_id)
+        gmv30_item, orders30_item, _ = _gold_figures(m30, item_id)
         all_costed, with_cost, n_var = _item_has_cost(ctx, item_id, seen_skus.get(item_id))
         # the result's own answer (profit engine) wins: one source for "có giá vốn"
         costs = getattr(view, "costs", None)  # a bare test view carries none
@@ -212,8 +216,8 @@ def picker(
         )
     keys: Mapping[str, Any] = {
         "gmv_90d": lambda r: (-(r["gmv_90d"] or 0), r["item_id"]),
-        "orders_90d": lambda r: (-r["orders_90d"], r["item_id"]),
-        "orders_30d": lambda r: (-r["orders_30d"], r["item_id"]),
+        "orders_90d": lambda r: (-(r["orders_90d"] or 0), r["item_id"]),
+        "orders_30d": lambda r: (-(r["orders_30d"] or 0), r["item_id"]),
         "name": lambda r: (fold(r["name"]), r["item_id"]),
     }
     rows.sort(key=keys[sort])

@@ -371,10 +371,9 @@ async def test_entity_readers_run_on_the_real_schema_and_return_their_shapes(wor
     sid, f = world
     d = ServiceData(f, sid)
     a, b = AS_OF - timedelta(days=6), AS_OF
-    for kind in ("voucher", "affiliate"):
-        tot = await d.entity_totals(kind, a, b)
-        assert {"orders", "gmv", "cost"} <= set(tot)
-        assert {"orders", "gmv", "cost"} <= set(await d.entity_totals(kind, a, b, "1001"))
+    tot = await d.entity_totals("affiliate", a, b)  # D674: the one kind read
+    assert {"orders", "gmv", "cost"} <= set(tot)
+    assert {"orders", "gmv", "cost"} <= set(await d.entity_totals("affiliate", a, b, "1001"))
     assert isinstance(await d.budget_days(a, b), list)
     for c in await d.campaign_rows(a, b):
         assert {"key", "name", "spend", "gmv", "roas", "break_even", "profit_after_ads"} <= set(c)

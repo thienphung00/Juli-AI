@@ -468,6 +468,7 @@ async def load_order_lines(
             variation_id=r.variation_id,
             variation_name=r.variation_name,
             day=r.day,
+            returned_qty=int(r.returned_qty or 0),
         )
         for r in rows
     ]

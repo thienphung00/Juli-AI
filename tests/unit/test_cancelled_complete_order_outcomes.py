@@ -48,13 +48,14 @@ def test_the_flags_default_to_complete_so_todays_callers_are_unchanged():
 
 
 def test_parity_with_the_dashboards_delivered_unknown_rule():
-    """profit_bridge._delivered_unknown: partial cancelled coverage -> the derived row is a dash."""
+    """The bridge's _delivered_unknown (in the engine since D673): partial cancelled coverage ->
+    the derived row is a dash."""
     from types import SimpleNamespace
 
-    from juli_backend.services.exports.profit_bridge import _delivered_unknown
+    from juli_backend.services.shopee_analytics.revenue_lines import _delivered_unknown
 
     view = SimpleNamespace(
-        metrics=SimpleNamespace(cancelled_unknown=False, cancelled_complete=False)
+        window_totals=SimpleNamespace(cancelled_unknown=False, cancelled_complete=False)
     )
     assert _delivered_unknown(view, [], True) is True
     assert order_outcomes(COMPS, cancelled_complete=False)["delivered_revenue"] is None

@@ -30,9 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.shopee_profit import PlatformItemSnapshot
-from juli_backend.repositories import ShopeeOrderLinesRepo
 from juli_backend.services.shopee_analytics.compute import PeriodView
-from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit.order_profit import OrderStatus, counts_in_sales
 
 NO_SKU = "Không có SKU"
@@ -57,16 +55,9 @@ class Fig:
         return float(self.revenue) / self.units if self.units > 0 else None
 
 
-async def _returned(session: AsyncSession, shop_id: uuid.UUID, window: Window) -> dict[Any, int]:
-    rows = await ShopeeOrderLinesRepo(session).in_window(shop_id, window.start, window.end)
-    return {(r.order_ref, r.line_no): int(r.returned_qty or 0) for r in rows}
-
-
-async def sku_figures(
-    session: AsyncSession, shop_id: uuid.UUID, view: PeriodView, window: Window
-) -> dict[SkuKey, Fig]:
-    """Per-SKU actuals of the view's window (see the module doc)."""
-    returned = await _returned(session, shop_id, window)
+def sku_figures(view: PeriodView) -> dict[SkuKey, Fig]:
+    """Per-SKU actuals of the view's window (see the module doc). The returned units come with
+    the view's own loaded lines (``RawLine.returned_qty``): no second ``order_lines`` read."""
     raw = [r for r in view.data.lines.lines if r.paid_at is not None and r.qty > 0]
     out: dict[SkuKey, Fig] = {}
     if len(raw) != len(view.pairs):  # the view is not the plain line list: nothing to align
@@ -82,7 +73,7 @@ async def sku_figures(
         if ln.status is OrderStatus.CANCELLED:
             continue
         if counts_in_sales(ln):  # a refund (owner 2026-11-18) is no sale; its cost stays below
-            net = max(ln.qty - returned.get((r.order_ref, r.line_no), 0), 0)
+            net = max(ln.qty - r.returned_qty, 0)
             fig.units += net
             fig.revenue += ln.deal_price * net
         if pb.excluded_reason is None:

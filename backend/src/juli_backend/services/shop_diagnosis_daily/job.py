@@ -30,9 +30,11 @@ The daily worker job behind ``juli_backend.build_shop_diagnosis``:
    metric ranking the same way per (shop, end date, stream, metric).
 Sandbox shop (P64, D73.3): for a shop read through its OWN ``sandbox_write``
 credential, the end date is yesterday (UTC+7) whatever the analytics day, and the
-shop's paid order lines of the 60 days are read from Postgres in step 1. When the
-fetched A-34 product-days are all zero, step 3 builds GMV / SKU orders / AOV and
-the hero ranking from those orders (``orders_source``) and the stored report says
+shop's gold product days of the 60 days are read in step 1 (w4-r4 CL-S2: the stored
+days, ``stored.load_gold_days``). When the fetched A-34 product-days are all zero,
+step 3 builds GMV / SKU orders / AOV and the hero ranking from them
+(``gold_source``; only the days of the shop's gold history count, D682, and a 30-day window
+without one keeps the A-34 report) and the stored report says
 ``metrics_source = "orders"`` (else ``"analytics"``); real shops carry no such key
 and are built exactly as before. A sandbox report built before this key existed is
 not ``already_built``: the next run rebuilds it once.
@@ -89,14 +91,16 @@ from juli_backend.services.shop_diagnosis.rankings import (
 )
 from juli_backend.services.shop_diagnosis.snapshot import Windows
 from juli_backend.services.shop_diagnosis_daily.fetch import DAYS, fetch_snapshot, yesterday_local
-from juli_backend.services.shop_diagnosis_daily.orders_source import (
+from juli_backend.services.shop_diagnosis_daily.gold_source import (
     METRICS_SOURCE_ANALYTICS,
     METRICS_SOURCE_ORDERS,
-    OrderLine,
+    GoldWindow,
+    ProductDay,
     analytics_all_zero,
-    load_paid_order_lines,
+    history_covers,
+    load_gold_window,
     product_titles,
-    snapshot_from_orders,
+    snapshot_from_gold,
 )
 from juli_backend.services.shop_diagnosis_daily.pacing import (
     RateLimitedResources,
@@ -191,8 +195,10 @@ class _Plan:
     shop_key: str
     #: P64 (D73.3): the sandbox shop read through its own ``sandbox_write`` credential.
     sandbox: bool = False
-    #: Its paid order lines of the 60 days and their catalog titles (sandbox only).
-    order_lines: tuple[OrderLine, ...] = ()
+    #: Its gold product days of the 60 days and their catalog titles (sandbox only).
+    gold_days: tuple[ProductDay, ...] = ()
+    #: its gold shop days with order data (the history bounds, D682)
+    gold: GoldWindow | None = None
     titles: dict[str, str] = field(default_factory=dict)
 
 
@@ -221,13 +227,13 @@ async def _plan(
         through = None if sandbox else (state.analytics_through_date if state else None)
         end = report_end_date(through, now=now)
         existing = await ShopDiagnosisReportsRepo(session).find(shop_id, end, DEFAULT_RANKING)
-        order_lines: list[OrderLine] = []
+        gold: GoldWindow | None = None
+        gold_days: tuple[ProductDay, ...] = ()
         titles: dict[str, str] = {}
         if sandbox:
-            order_lines = await load_paid_order_lines(
-                session, shop_id, end - timedelta(days=DAYS - 1), end
-            )
-            titles = await product_titles(session, shop_id, (o.product_id for o in order_lines))
+            gold = await load_gold_window(session, shop_id, end - timedelta(days=DAYS - 1), end)
+            gold_days = gold.days
+            titles = await product_titles(session, shop_id, (p.product_id for p in gold_days))
         config = ClientFactoryConfig(
             app_key=app_key,
             app_secret=app_secret,
@@ -249,7 +255,8 @@ async def _plan(
         config=config,
         shop_key=shop_key,
         sandbox=sandbox,
-        order_lines=tuple(order_lines),
+        gold_days=gold_days,
+        gold=gold,
         titles=titles,
     )
 
@@ -331,17 +338,20 @@ def _metric_rankings(
 def _report_snapshot(snapshot: Snapshot, plan: _Plan) -> tuple[str | None, Snapshot]:
     """The snapshot the report is built from, and its ``metrics_source`` (sandbox only).
 
-    A real shop: the A-34 snapshot, no source key. The sandbox: its paid orders when
-    every A-34 product-day is zero and it has any (``orders_source``), else A-34.
+    A real shop: the A-34 snapshot, no source key. The sandbox: its gold product days when
+    every A-34 product-day is zero and it has any (``gold_source``), on the days of its gold
+    history (D682); else A-34, also when one 30-day window holds no history day.
     The metric rankings always read the A-34 snapshot (traffic is never derived).
     """
     if not plan.sandbox:
         return None, snapshot
-    if plan.order_lines and analytics_all_zero(snapshot.daily):
-        days = Windows.ending(plan.end, ShopDiagnosisConfig().window_days).all_days()
-        return METRICS_SOURCE_ORDERS, snapshot_from_orders(
-            snapshot, plan.order_lines, plan.titles, days
-        )
+    if plan.gold is not None and plan.gold_days and analytics_all_zero(snapshot.daily):
+        windows = Windows.ending(plan.end, ShopDiagnosisConfig().window_days)
+        days = plan.gold.history(windows.all_days())
+        if history_covers(days, windows.prior_days(), windows.last_days()):
+            return METRICS_SOURCE_ORDERS, snapshot_from_gold(
+                snapshot, plan.gold_days, plan.titles, days
+            )
     return METRICS_SOURCE_ANALYTICS, snapshot
 
 

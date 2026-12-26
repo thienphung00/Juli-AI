@@ -12,7 +12,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from juli_backend.services.analytics_agent import fmt, registry_reads, step4
+from juli_backend.services.analytics_agent import fmt, metric_tools, registry_reads, step4
 from juli_backend.services.analytics_agent.types import DataPort
 from juli_backend.services.analytics_agent.windows import (
     anchor_for,
@@ -24,6 +24,7 @@ from juli_backend.services.analytics_agent.windows import (
     window_notes_vi,
 )
 from juli_backend.services.metrics.compute import raw_value
+from juli_backend.services.metrics.registry import METRICS
 from juli_backend.services.shop_diagnosis.confidence import Confidence
 from juli_backend.services.shop_diagnosis.config import ShopDiagnosisConfig
 
@@ -348,8 +349,7 @@ async def _window(
     item_id: str | None,
     n_days: int | None = None,
 ) -> tuple[Any, date] | None:
-    rows = await data.shop_daily(as_of, item_id)
-    latest = max((r["day"] for r in rows if r["complete"]), default=None)
+    latest = await data.last_complete_day(as_of)
     if latest is None:
         return None
     w = build_windows(
@@ -515,6 +515,48 @@ async def _programme_answers(
     ]
 
 
+#: the affiliate entity's own figures (registry id or agent key): orders, GMV, AOV, commission
+AFFILIATE_OWN = frozenset({"orders", "gmv", "aov", "cost_affiliate"})
+_AFFILIATE_NAMED = re.compile(r"affiliate|kol", re.I)
+
+
+async def _affiliate_registry_answer(
+    data: DataPort, metric: str, w: Any, latest: date, item_id: str | None
+) -> list[dict[str, Any]]:
+    """A registry metric that names the affiliate (its %, its channel profit, the KOL's
+    commission ...) is that metric, evaluated over gold by `read_metric` at the scope asked (the
+    product when one is named, else the shop). [] when the registry has no figure there, or the
+    metric does not name the affiliate: never the commission amount under its label."""
+    if not _AFFILIATE_NAMED.search(metric):
+        return []
+    scope = "product" if item_id else "shop"
+    args: dict[str, Any] = {
+        "metric": metric,
+        "scope": scope,
+        "start": w.cur[0].isoformat(),
+        "end": w.cur[1].isoformat(),
+    }
+    if item_id:
+        args["item_id"] = item_id
+    got = await metric_tools.run_tool(metric_tools.DataPortReader(data), args, latest)
+    if got.get("value") is None:
+        return []
+    return [
+        _answer(
+            "metric_total",
+            str(got["label_vi"]) + _sale_note(w),
+            w,
+            latest,
+            value=got["value_vi"],
+            value_raw=float(got["value"]),
+            before=None,
+            before_vi=None,
+            delta=None,
+            stop="data_answer",
+        )
+    ]
+
+
 async def run_entity(
     kind: str | None,
     data: DataPort,
@@ -549,6 +591,9 @@ async def run_entity(
         now = await data.entity_totals(kind, w.cur[0], w.cur[1], item_id)
         if now.get("unknown"):  # a TikTok shop: no affiliate source, unknown never 0
             return []
+        asked = str(intent.get("metric_key") or "")
+        if asked in METRICS and asked not in AFFILIATE_OWN:
+            return await _affiliate_registry_answer(data, asked, w, latest, item_id)
         before = await data.entity_totals(kind, w.prev[0], w.prev[1], item_id) if w.prev else None
         want = "cost" if _COST.search(blob) else (metric or "orders")
         if want not in ("orders", "gmv", "aov", "cost"):

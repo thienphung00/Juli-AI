@@ -1,6 +1,8 @@
-"""Entity rows use the shop headline basis (registry / engine: paid, qty > 0, no refund status,
-the line's order day): the entities of a partition add up to the shop total. Runs the real
-`ServiceData` SQL on in-memory SQLite with synthetic order lines."""
+"""Chat's affiliate entity (D674: the one kind `entity_totals` reads). One product's figures
+come from its affiliate lines on the product basis (paid, qty > 0, no refund status, not
+cancelled, D677); the shop's commission is the gold day rows' (`cost_affiliate`, the dashboard's
+figure, D670), never the line sum. Runs the real `ServiceData` on in-memory SQLite with
+synthetic rows."""
 
 from __future__ import annotations
 
@@ -15,6 +17,8 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from juli_backend.models.platform_kernel import Shop
+from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.models.shopee_profit import ShopeeAffiliateLine, ShopeeOrderLine
 from juli_backend.services.analytics_agent.data_service import ServiceData
 from juli_backend.services.shopee_profit.order_profit import REFUND_STATUSES
@@ -46,14 +50,32 @@ def _line(
     paid: bool = True,
     qty: int = 1,
     item: str = "p1",
+    affiliate: bool = True,
 ) -> ShopeeOrderLine:
     at = datetime(day.year, day.month, day.day, 10)
     return ShopeeOrderLine(
         shop_id=SHOP, platform="shopee", order_ref=ref, line_no=1, ordered_at=at, day=day,
         status=status, item_id=item, qty=qty, original_price=Decimal(price),
         deal_price=Decimal(price),
-        shop_voucher_share=Decimal(voucher), voucher_code=code, affiliate=False,
+        shop_voucher_share=Decimal(voucher), voucher_code=code, affiliate=affiliate,
         paid_at=at if paid else None, source="test", source_version="t",
+    )  # fmt: skip
+
+
+def _aff(
+    ref: str, day: date, commission: int, *, valid: bool | None = True, item: str = "p1"
+) -> ShopeeAffiliateLine:
+    return ShopeeAffiliateLine(
+        shop_id=SHOP, platform="shopee", order_ref=ref, line_no=1, day=day, item_id=item,
+        commission=Decimal(commission), valid=valid,
+        ordered_at=datetime(day.year, day.month, day.day, 10), source="test", source_version="t",
+    )  # fmt: skip
+
+
+def _gold(day: date, *, orders: int | None, commission: int | None) -> ShopeeShopMetricsDaily:
+    return ShopeeShopMetricsDaily(
+        shop_id=SHOP, day=day, order_type="confirmed", complete=True, orders=orders,
+        affiliate_commission=None if commission is None else Decimal(commission),
     )  # fmt: skip
 
 
@@ -61,7 +83,7 @@ def _line(
 async def data() -> AsyncIterator[SqliteData]:
     engine = create_async_engine("sqlite+aiosqlite://")
     async with engine.begin() as conn:
-        for t in (ShopeeOrderLine, ShopeeAffiliateLine):
+        for t in (ShopeeOrderLine, ShopeeAffiliateLine, ShopeeShopMetricsDaily, Shop):
             await conn.run_sync(lambda c, t=t: cast(Any, t).__table__.create(c))
     maker = async_sessionmaker(engine, expire_on_commit=False)
     async with maker() as s:
@@ -78,6 +100,15 @@ async def data() -> AsyncIterator[SqliteData]:
                     "o6", "delivered", date(2026, 11, 20), 888, 0, None, paid=False
                 ),  # never paid
                 _line("o7", "delivered", date(2026, 11, 25), 777, 0, None),  # outside the window
+                _line("o8", "delivered", date(2026, 11, 18), 400, 0, None, affiliate=False),
+                _aff("o1", date(2026, 11, 17), 7, valid=True),
+                _aff("o3", date(2026, 11, 19), 9, valid=None),
+                _aff("o2", date(2026, 11, 18), 500, valid=False),  # an invalid line: never
+                _aff("o9", date(2026, 11, 19), 1000, item="p2"),  # another product
+                # gold: the shop's commission per day (what the dashboard shows)
+                _gold(date(2026, 11, 17), orders=2, commission=30),
+                _gold(date(2026, 11, 18), orders=1, commission=None),
+                _gold(date(2026, 11, 19), orders=None, commission=999),  # no order data
             ]
         )
         await s.commit()
@@ -91,27 +122,29 @@ async def data() -> AsyncIterator[SqliteData]:
     await engine.dispose()
 
 
-async def test_voucher_plus_no_voucher_is_the_shop_total(data: SqliteData) -> None:
-    whole = await data.entity_totals("all", A, B)
-    v = await data.entity_totals("voucher", A, B)
-    n = await data.entity_totals("no_voucher", A, B)
-    assert whole["orders"] == 4 and float(whole["gmv"]) == 650.0  # o1 o2 o3 o4
-    assert v["orders"] + n["orders"] == whole["orders"]
-    assert float(v["gmv"]) + float(n["gmv"]) == float(whole["gmv"])
-    assert float(v["cost"]) == 30.0  # the voucher cost of o1 + o2
+async def test_a_products_affiliate_figures_use_the_product_line_basis(data: SqliteData) -> None:
+    """D677: one product's đơn / GMV are its affiliate lines; owner #99: the cancelled o4, the
+    returned o5 and the unpaid o6 are not sales; o8 is not an affiliate line."""
+    got = await data.entity_totals("affiliate", A, B, "p1")
+    assert got["orders"] == 3 and float(got["gmv"]) == 600.0  # o1 o2 o3
+    assert float(got["cost"]) == 16.0  # valid (or unflagged) commission lines of p1 only
 
 
-async def test_a_products_totals_leave_out_cancelled_lines(data: SqliteData) -> None:
-    whole = await data.entity_totals("all", A, B, "p1")  # owner #99: o4 is cancelled
-    assert whole["orders"] == 3 and float(whole["gmv"]) == 600.0
+async def test_the_shops_commission_is_golds_not_the_line_sum(data: SqliteData) -> None:
+    """D670 / ro-t2: the shop's commission is the gold days' sum (the dashboard's
+    `cost_affiliate`), not the affiliate lines (1,016 here); a day with no order data is no
+    day of the window."""
+    got = await data.entity_totals("affiliate", A, B)
+    assert got["cost"] == Decimal(30)
+    assert got["orders"] is None and got["gmv"] is None  # no traffic report: missing, never 0
 
 
-async def test_one_product_is_a_subset_of_the_whole(data: SqliteData) -> None:
-    whole = await data.entity_totals("all", A, B)
-    one = await data.entity_totals("all", A, B, "p1")
-    other = await data.entity_totals("all", A, B, "p2")
-    # owner #99: the product leaves out the cancelled o4, the shop headline line basis keeps it
-    assert one["orders"] == whole["orders"] - 1 and other["orders"] == 0
+async def test_the_removed_kinds_are_refused(data: SqliteData) -> None:
+    """D674: voucher / no_voucher / all are no longer read (no live caller, no gold split)."""
+    for kind in ("voucher", "no_voucher", "all"):
+        with pytest.raises(ValueError):
+            await data.entity_totals(kind, A, B)
+    assert data.ENTITY_KINDS == ("affiliate",)
 
 
 def test_basis_is_built_from_the_registry_refund_statuses() -> None:
@@ -122,6 +155,6 @@ def test_basis_is_built_from_the_registry_refund_statuses() -> None:
     assert "in_transit" not in basis and "delivered" not in basis  # no hardcoded counted set
 
 
-@pytest.mark.parametrize("kind", ["voucher", "no_voucher", "affiliate", "all"])
-async def test_every_kind_runs(data: SqliteData, kind: str) -> None:
-    assert {"orders", "gmv", "cost"} <= set(await data.entity_totals(kind, A, B))
+@pytest.mark.parametrize("item", [None, "p1"])
+async def test_the_affiliate_kind_runs(data: SqliteData, item: str | None) -> None:
+    assert {"orders", "gmv", "cost"} <= set(await data.entity_totals("affiliate", A, B, item))

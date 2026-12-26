@@ -240,10 +240,10 @@ async def run_weekly(
 ) -> tuple[list[dict[str, Any]], cardstage.CardOutcome]:
     """The events of the analysis ([] = no shop data) and the draft cards made."""
     out = cardstage.CardOutcome()
-    rows = await data.shop_daily(as_of)
-    latest = max((r["day"] for r in rows if r["complete"]), default=None)
+    latest = await data.last_complete_day(as_of)
     if latest is None:
         return [], out
+    rows = await data.shop_daily(as_of)
     w = build_windows(PRESET, anchor_for(PRESET, as_of, latest), sale_aware=True)
     w = clip_to_freshness(w, latest)  # no sum past the day the footer names
     assert w.prev is not None

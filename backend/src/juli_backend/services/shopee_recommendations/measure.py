@@ -37,11 +37,7 @@ from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import STATUS_EXECUTED
 from juli_backend.models.shopee_plans import PLAN_EXECUTED, ShopRecoChangeSet, ShopRecoPlan
 from juli_backend.models.shopee_profit import AdsChangeLog
-from juli_backend.repositories import (
-    PlatformDailyMetricsRepo,
-    PlatformPromotionsRepo,
-    ShopeeOrderLinesRepo,
-)
+from juli_backend.repositories import PlatformDailyMetricsRepo, PlatformPromotionsRepo
 from juli_backend.services.card_measure import reader
 from juli_backend.services.ingest.item_ids import is_placeholder_item
 from juli_backend.services.kpi_cache import data_version
@@ -51,12 +47,11 @@ from juli_backend.services.shopee_analytics import (
     forecast_base,
     loaders,
     materialize,
+    stored,
 )
-from juli_backend.services.shopee_analytics.catalog import Catalog
 from juli_backend.services.shopee_analytics.windows import MAX_WINDOW_DAYS, Window
 from juli_backend.services.shopee_kpi.exclusions import contract_excluded_days
 from juli_backend.services.shopee_profit import registry_ratios as rr
-from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 from juli_backend.services.shopee_recommendations import (
     ads_readback,
     change_sets,
@@ -119,15 +114,39 @@ class DayAgg:
         return None
 
 
+#: metrics read from the gold product rows: a day without a built gold row is left out of their
+#: series (D672), never a 0
+ORDER_METRICS = ("orders", "gmv")
+
+
+class ItemDays(dict[str, dict[date, "DayAgg"]]):
+    """:func:`load_item_days`' per product per day figures, plus ``order_days``: the days with a
+    gold shop row with order data (the only days GMV / đơn are known on)."""
+
+    def __init__(self, order_days: frozenset[date] = frozenset()) -> None:
+        super().__init__()
+        self.order_days = order_days
+
+
 def series_of(
-    days: Mapping[date, DayAgg], metric: str, first: date, last: date
+    days: Mapping[date, DayAgg],
+    metric: str,
+    first: date,
+    last: date,
+    *,
+    order_days: frozenset[date] | None = None,
 ) -> dict[date, float]:
     """Daily values over ``[first, last]``; a day without a value is left out for rates and is
-    0 for counts (a covered day with no traffic is a day with 0)."""
+    0 for counts (a covered day with no traffic is a day with 0). ``order_days`` (the gold days,
+    :class:`ItemDays`): GMV / đơn are known only on those days, any other day is left out."""
     out: dict[date, float] = {}
     d = first
     count = metric in ("views", "orders", "ads_gmv", "gmv")
+    gated = order_days is not None and metric in ORDER_METRICS
     while d <= last:
+        if gated and d not in (order_days or ()):
+            d += timedelta(days=1)
+            continue
         agg = days.get(d)
         v = None if agg is None else agg.value(metric)
         if v is not None:
@@ -139,15 +158,14 @@ def series_of(
 
 
 async def load_item_days(
-    session: AsyncSession,
-    shop_id: uuid.UUID,
-    first: date,
-    last: date,
-    catalog: Catalog | None = None,
-) -> dict[str, dict[date, DayAgg]]:
-    """Per product per day: views / clicks from the connector's item x source day rows, orders
-    and GMV from the order lines (confirmed = paid)."""
-    out: dict[str, dict[date, DayAgg]] = defaultdict(lambda: defaultdict(DayAgg))
+    session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
+) -> ItemDays:
+    """Per product per day: views / clicks from the connector's item x source day rows; orders
+    and GMV from the gold product rows (``stored.load_gold_days``): the kept paid lines
+    (``line_orders`` / ``line_gmv``: paid, not a refund, a paid-then-cancelled order out, D672).
+    A day without a gold shop row with order data has no orders / GMV (``order_days``)."""
+    gold = await stored.load_gold_days(session, shop_id, first, last)
+    out = ItemDays(gold.data_days)
     rows = await PlatformDailyMetricsRepo(session).window(
         shop_id,
         datasets=ITEM_DAILY,
@@ -159,26 +177,16 @@ async def load_item_days(
     )
     for r in loaders.once_per_product_day(rows):  # F15: a product-day read twice counts once
         if r.item_id and r.segment == "all":
-            a = out[r.item_id][r.day]
+            a = out.setdefault(r.item_id, defaultdict(DayAgg))[r.day]
             a.views += float(r.impressions or 0)
             a.clicks += float(r.clicks or 0)
-    if catalog is None:
-        catalog = (await loaders.load_context(session, shop_id)).catalog
-    lines = await ShopeeOrderLinesRepo(session).in_window(shop_id, first, last)
-    seen: dict[tuple[str, date], set[str]] = defaultdict(set)
-    for ln in lines:
-        if ln.paid_at is None or not counts_in_sales(ln):
-            continue  # unpaid, or a refund (owner 2026-11-18: no sale)
-        item = catalog.resolve(ln.item_id, ln.sku, ln.variation_sku)
-        if not item or is_placeholder_item(item):
-            continue
-        d = ln.day
-        a = out[item][d]
-        a.gmv += float(ln.deal_price * ln.qty)
-        key = (item, d)
-        if ln.order_ref not in seen[key]:
-            seen[key].add(ln.order_ref)
-            a.orders += 1
+    for item, by_day in gold.products.items():
+        if is_placeholder_item(item):
+            continue  # an order line that matched no listing is no product to measure
+        for d, p in by_day.items():
+            a = out.setdefault(item, defaultdict(DayAgg))[d]
+            a.gmv += float(p.line_gmv)
+            a.orders += float(p.line_orders)
     return out
 
 
@@ -1086,6 +1094,8 @@ class ShopeeSeries:
     treated_days: Mapping[date, DayAgg] = field(default_factory=dict)
     data: Mapping[str, Mapping[date, DayAgg]] = field(default_factory=dict)
     _excluded: frozenset[date] = frozenset()
+    #: the gold days of a product series (``ItemDays.order_days``); None for a campaign series
+    _order_days: frozenset[date] | None = None
     _first: date | None = None
     _last: date | None = None
 
@@ -1112,8 +1122,10 @@ class ShopeeSeries:
         if self.metric in ("ads_gmv", "roas"):
             self.data = await load_campaign_days(session, shop_id, first, last)
             self.treated_days = self.data.get(self.campaign_key or "", {})
+            self._order_days = None
         else:
-            self.data = await load_item_days(session, shop_id, first, last)
+            items = await load_item_days(session, shop_id, first, last)
+            self.data, self._order_days = items, items.order_days
             self.treated_days = (
                 _sum_days([self.data.get(i, {}) for i in self.items])
                 if self.items
@@ -1130,13 +1142,16 @@ class ShopeeSeries:
         first, last = self._first, self._last
         own = {self.campaign_key} if self.metric in ("ads_gmv", "roas") else set(self.items)
         controls = {
-            k: series_of(v, metric, first, last)
+            k: series_of(v, metric, first, last, order_days=self._order_days)
             for k, v in self.data.items()
             if k not in own and k != campaign_ad_days.UNATTRIBUTED
         }
         newest = _newest([self.treated_days, *self.data.values()], metric in TRAFFIC_METRICS)
         return reader.SeriesBundle(
-            series_of(self.treated_days, metric, first, last), controls, self._excluded, newest
+            series_of(self.treated_days, metric, first, last, order_days=self._order_days),
+            controls,
+            self._excluded,
+            newest,
         )
 
 

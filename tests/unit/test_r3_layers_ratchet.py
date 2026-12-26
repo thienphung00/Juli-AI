@@ -12,6 +12,8 @@ registration, stays) and ``services/ingest/{market,shopeeanalytics_market}.py ->
 features/market/facade`` (w4-r4 GAP-market-upward-imports moves them; then 413).
 D655 (owner, 2026-12-25) adds one of the same kind, 415 -> 416:
 ``services/ingest/shopeeanalytics_keyword.py -> features/market/facade`` (same item, same target).
+w4-r4 GAP-market-upward-imports moves the three ``services/ingest -> features/market/facade``
+imports (raw intake now lives at L0, ``services/ingest/market_raw.py``): 416 -> 413.
 """
 
 from __future__ import annotations
@@ -23,11 +25,12 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-#: D646 + D655: 412 + 4 market-facade imports = 416 on the tip; then 416 -> 417 (Q254, owner
-#: 2026-12-25, as D646 did): SCA-B1's one new upward import, ``models/__init__.py`` (core) ->
+#: D646 + D655: 412 + 4 market-facade imports = 416; then 416 -> 417 (Q254, owner 2026-12-25, as
+#: D646 did): SCA-B1's one new upward import, ``models/__init__.py`` (core) ->
 #: ``models/sc_advisor.py`` (connector), the side-effect import that registers the five advisor
-#: tables on ``Base.metadata``.
-BASELINE_IMPORTS = 417
+#: tables on ``Base.metadata``; then 417 -> 414: w4-r4 moves the 3 ingest -> features.market.facade
+#: imports down (D646, D655).
+BASELINE_IMPORTS = 414
 BASELINE_PAIRS = 31
 
 pytestmark = pytest.mark.timeout(300)
