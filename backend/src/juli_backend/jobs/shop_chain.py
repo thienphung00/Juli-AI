@@ -560,8 +560,10 @@ async def _learning(factory: SessionFactory, shop_id: uuid.UUID, moment: datetim
 
 async def _market(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
     """ETL-I3: rebuild the market gold of the days the shop's kept seed keywords (Q1) have new
-    listing rows. The seeds are read in the shop's scope; the shared gold is written as
-    ``juli_ops`` by its one writer (``features/market`` ``market_gold``). Skipped: one log line."""
+    listing rows, and (SCA-M1, D671 Q6) the days with new shared Cạnh Tranh facts: those run for
+    every Shopee shop, with no seed or with ``market.enabled`` false too (C10). The seeds are read
+    in the shop's scope; the shared gold is written as ``juli_ops`` by its one writer
+    (``features/market`` ``market_gold``). Skipped: one log line."""
     if ctx["platform"] != SHOPEE:
         return
     from juli_backend.features.market.facade import market_gold
@@ -572,7 +574,7 @@ async def _market(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -
         async with with_shop_scope(session, shop_id):
             keywords = await market_search.allowed_keywords(session, shop_id)
         run = await market_gold.run_for_keywords(
-            session, keywords, platform=ctx["platform"], now=_naive(now)
+            session, keywords, platform=ctx["platform"], now=_naive(now), competitors=True
         )
         if not run.skipped:
             await session.commit()

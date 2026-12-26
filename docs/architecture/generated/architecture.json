@@ -1329,10 +1329,8 @@
    "llm_call_log",
    "market_category_bands",
    "market_keyword_demand",
-   "market_product_groups",
    "metric_windows",
    "pooled_contributor_sets",
-   "sc_competitor_facts",
    "sc_competitor_matches",
    "sc_keyword_snapshots",
    "sc_read_log",
@@ -15843,6 +15841,10 @@
    "market"
   ],
   [
+   "backend/src/juli_backend/features/market/repositories/gold_groups.py",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
    "market"
   ],
@@ -25428,7 +25430,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 62,
+   "files": 63,
    "layer": "feature",
    "level": "L4",
    "module": "market",
@@ -51330,7 +51332,7 @@
   [
    "shopee_builder",
    "ingest",
-   2
+   3
   ],
   [
    "shopee_builder",
@@ -52977,7 +52979,7 @@
    "files": 51,
    "imports": {
     "agent": 4,
-    "ingest": 2,
+    "ingest": 3,
     "llm_gate": 1,
     "metrics": 6,
     "ops": 2,
@@ -56579,6 +56581,11 @@
    "read_sites": [
     {
      "file": "backend/src/juli_backend/features/market/services/market_gold.py",
+     "function": "_latest_listings",
+     "module": "market"
+    },
+    {
+     "file": "backend/src/juli_backend/features/market/services/market_gold.py",
      "function": "rebuild_day",
      "module": "market"
     },
@@ -56617,8 +56624,16 @@
    ]
   },
   "market_product_groups": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/features/market/repositories/gold_groups.py",
+     "function": "MarketGroupsReadRepo.group_keys_by_item",
+     "module": "market"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/features/market/repositories/gold_groups.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/features/market/services/market_gold.py",
@@ -59470,8 +59485,16 @@
    ]
   },
   "sc_competitor_facts": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScCompetitorsRepo.fact_read_days",
+     "module": "connector"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/sc_advisor.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/repositories/sc_advisor.py",
