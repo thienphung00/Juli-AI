@@ -133,6 +133,14 @@ def main(argv: list[str] | None = None) -> int:
     except GaveUp as exc:
         print(f"{a.tag}: GitHub unreachable, {exc}; re-run deploy_watch.py {a.tag} later")
         return 3
+    except SystemExit as exc:
+        # state.py stops waiting for a busy state lock and writes nothing. Every write here is
+        # repeated by the next run, so report it and let the caller run the watch again.
+        if "state lock" not in str(exc.code):
+            raise
+        print(exc.code, file=sys.stderr)
+        print(f"{a.tag}: the result is not fully recorded; re-run deploy_watch.py {a.tag}")
+        return 3
 
 
 def _watch(a: argparse.Namespace) -> int:
