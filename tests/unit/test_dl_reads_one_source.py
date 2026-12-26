@@ -78,7 +78,7 @@ def test_stored_day_profit_is_the_calculation_layers_rule():
         SimpleNamespace(profit=D(-5_000), orders=0, buyer_paid_known=None),
         SimpleNamespace(profit=None, orders=2, buyer_paid_known=D(1)),
     ]
-    for row in cases:
-        known = stored.known_profit(row)
-        assert running.stored_day_profit(row) == (None if known is None else float(known))
+    # ETL-R4: running keeps no copy of the rule; it reads gold days, whose profit is known_profit
+    assert not hasattr(running, "stored_day_profit")
+    assert [stored.known_profit(r) for r in cases] == [None, D(30_000), D(-5_000), None]
     assert stored.no_costed_order(cases[0]) and not stored.no_costed_order(cases[1])

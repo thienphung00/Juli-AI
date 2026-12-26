@@ -741,21 +741,18 @@ def _days_add_up(data: TongQuanData, key: str) -> bool:
 
 
 #: b1202 B3: the Theo ngày row of what the period (Tổng quan / Theo kênh) counts and no day
-#: shows: a day's "—" profit or marketing, the ads / TTLK GMV a day's own GMV cannot hold
+#: shows: a day's "—" profit or marketing
 DAY_REST_LABEL = "Chưa chia theo ngày"
+#: D675 (amends D581): the row of the channels' allocation gap. A day keeps its clamp (TTLK kept,
+#: Quảng cáo gives way, never a negative cell) while the period is partitioned once, so the days'
+#: channels differ from the period split by equal and opposite amounts; this row holds them
+DAY_SPLIT_LABEL = "Chênh lệch phân bổ kênh"
+DAY_SPLIT_NOTE = "Báo cáo quảng cáo tính đơn theo ngày nhấp; vài ngày vượt GMV của ngày đó"
+DAY_NOTE_COL = 9  # beside the row, after the sheet's last column (Lợi nhuận)
 
 
-def _day_rest(data: TongQuanData) -> dict[int, float]:
-    """Column -> the period's figure less the days' known ones, where the period's is known and
-    they differ (a channel the days lack on a selling day stays the Tổng's dash)."""
-    days = data.days
-    columns: dict[int, tuple[float | None, list[float | None]]] = {
-        2 + i: (data.now.channel(key).gmv, [d.gmv.get(key) for d in days])
-        for i, key in enumerate(CHANNELS)
-        if not any(d.total_gmv and d.gmv.get(key) is None for d in days)
-    }
-    columns[7] = (cost_of(data.now), [cost_of_day(d) for d in days])
-    columns[8] = (data.now.profit, [d.profit for d in days])
+def _differences(columns: dict[int, tuple[float | None, list[float | None]]]) -> dict[int, float]:
+    """Column -> the period's figure less the days' known ones, where known and different."""
     out: dict[int, float] = {}
     for c, (period, values) in columns.items():
         if period is None:
@@ -763,13 +760,37 @@ def _day_rest(data: TongQuanData) -> dict[int, float]:
         diff = period - sum(v for v in values if v is not None)
         if abs(diff) >= DAY_ROUNDING:
             out[c] = diff
-    # the channels' part only moves GMV between channels: the days hold the period's GMV and the
-    # row's channels add up to 0, else the days are not reconciled and the Tổng stays a dash
-    channel_cols = [c for c in out if c in (2, 3, 4)]
-    if channel_cols and not _channels_only_move(data, sum(out[c] for c in channel_cols)):
-        for c in channel_cols:
-            del out[c]
     return out
+
+
+def _day_channel_gap(data: TongQuanData) -> dict[int, float]:
+    """D675: channel column -> the period split less the days' sum. Only when the days hold the
+    period's GMV (the row moves GMV between channels, its channels add up to 0); else the days
+    are not reconciled and that channel's Tổng stays a dash. A channel the days lack on a selling
+    day is no part of it."""
+    days = data.days
+    out = _differences(
+        {
+            2 + i: (data.now.channel(key).gmv, [d.gmv.get(key) for d in days])
+            for i, key in enumerate(CHANNELS)
+            if not any(d.total_gmv and d.gmv.get(key) is None for d in days)
+        }
+    )
+    if out and not _channels_only_move(data, sum(out.values())):
+        return {}
+    return out
+
+
+def _day_rest(data: TongQuanData) -> dict[int, float]:
+    """Column -> the period's Chi phí marketing / Lợi nhuận less the days' known ones, where the
+    period's is known and they differ."""
+    days = data.days
+    return _differences(
+        {
+            7: (cost_of(data.now), [cost_of_day(d) for d in days]),
+            8: (data.now.profit, [d.profit for d in days]),
+        }
+    )
 
 
 def _channels_only_move(data: TongQuanData, moved: float) -> bool:
@@ -805,6 +826,14 @@ def _days(wb: Workbook, data: TongQuanData) -> None:
     partial = {2 + i for i, key in enumerate(CHANNELS) if not _days_add_up(data, key)}
     if any(cost_of_day(d) is None for d in data.days):
         partial.add(7)
+    gap = _day_channel_gap(data) if data.days else {}
+    if gap:  # D675: the days plus this row are the period split, channel by channel
+        r += 1
+        put(ws, r, 1, DAY_SPLIT_LABEL)
+        for c, amount in gap.items():
+            put(ws, r, c, amount, MONEY)
+        put(ws, r, DAY_NOTE_COL, DAY_SPLIT_NOTE)
+        partial -= set(gap)
     rest = _day_rest(data) if data.days else {}
     if rest:  # b1202 B3: what the period counts and no day shows, so the Tổng is the period's
         r += 1

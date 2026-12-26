@@ -20,6 +20,7 @@ from decimal import Decimal
 from typing import Any, Protocol
 
 from juli_backend.core.money import ZERO, opt_decimal
+from juli_backend.services.analytics_agent.facts import SHOP_SCOPE, window_key
 from juli_backend.services.metrics import capabilities
 from juli_backend.services.metrics import compute as metric_compute
 from juli_backend.services.metrics.registry import METRICS, Unit
@@ -191,6 +192,8 @@ async def run_tool(
         "metric": metric_id,
         "label_vi": METRICS[metric_id].label_vi,
         "scope": scope,
+        "scope_key": SHOP_SCOPE if scope == "shop" else f"{scope}:{item}" if item else scope,
+        "window": window_key(a, b),
         "period_vi": period_vi(a, b),
         "value": str(value),
         "value_vi": format_value(metric_id, value),

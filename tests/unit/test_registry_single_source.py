@@ -11,11 +11,24 @@ What it detects
     (gmv/orders is AOV, profit/net_revenue_known is the margin, ...); a leaf is a name,
     an attribute, a string subscript or .get("x"); a source field of a metric that no other
     id shares (buyer_paid for net_revenue) counts as that id;
+  * rule A (D679, R4-ratio-guard-harden): leaf names the code uses for a registry id count as
+    that id (EXTRA_ALIASES: spend -> cost_ads, clk -> clicks, impressions -> views, revenue ->
+    gmv, net -> net_revenue_known, ...), and gmv / cost_ads counts as ROAS (EXTRA_RATIOS);
   * a *LEAD*/*COVER* ..._DAYS constant or default equal to the registry PARAMS value.
+
+What it does not prove
+  * a ratio under a name it does not know (a leaf outside the registry ids, its single-owner
+    source fields and EXTRA_ALIASES), a ratio assembled over several statements, or one whose
+    leaves are complex expressions: those pass unseen;
+  * a hit is a hand-written division of two registry operands, not proof of a wrong number.
+    Functions named after a ratio (roas(), margin(), ...) are not scanned for that reason: the
+    D679 review list keeps them (work/batch-1222-w4-r4/evidence/), not this test.
 
 Known violations are the explicit ALLOWED_RATIOS / ALLOWED_CONSTANTS rows below, each with
 the item number of private/archive/fasttrack-notes/2026-12-03/pipeline-order-audit.md
 section 3 (the rows were counted by this scan; the audit lists files, the scan finds more).
+Rows with ``item=None`` are the hand ratios rule A found on the w4-r4 tree (D679): W5 burns
+them down (GAP-ratio-allowlist-burndown).
 The match is exact: a NEW use fails, and a row whose violation was fixed fails as stale,
 so the list can only shrink.
 """
@@ -49,12 +62,13 @@ FIX_HINT = (
 
 @dataclass(frozen=True)
 class Allow:
-    """A known violation: file (under juli_backend/), ratio "num/den", exact count, audit item."""
+    """A known violation: file (under juli_backend/), ratio "num/den", exact count, audit item
+    (``None``: found by the D679 hardened scan, not in the audit)."""
 
     file: str
     ratio: str
     count: int
-    item: int
+    item: int | None
     reason: str
 
 
@@ -69,9 +83,65 @@ class AllowConst:
 # The 'item' is the section-3 rank of the audit: 2 Excel goal margin, 3 three margin
 # implementations (and exports re-deriving them), 4 measurement reads tables / own resolver,
 # 8 duplicate ratios in tools and builders, 9 stock constants.
-ALLOWED_RATIOS: tuple[Allow, ...] = ()
+_D679 = "hand ratio under a non-registry name; W5 burn-down GAP-ratio-allowlist-burndown (D679)"
+
+# Rule A's hits on the w4-r4 tree (tip a048597e4; none in code the batch changed): 32 divisions in
+# 19 files.
+ALLOWED_RATIOS: tuple[Allow, ...] = (
+    Allow("integrations/tiktok/mapping.py", "clicks/views", 1, None, _D679),
+    Allow("services/action_cards/group_design.py", "clicks/views", 2, None, _D679),
+    Allow("services/lever_flows/measurement.py", "clicks/views", 1, None, _D679),
+    Allow("services/onboarding/quick_scan_orders.py", "gmv/orders", 1, None, _D679),
+    Allow("services/optimize_product/funnel.py", "clicks/views", 1, None, _D679),
+    Allow("services/sample_shop/generator.py", "clicks/views", 2, None, _D679),
+    Allow("services/sample_shop/generator.py", "gmv/cost_ads", 3, None, _D679),
+    Allow("services/scoring/signals.py", "gmv/cost_ads", 1, None, _D679),
+    Allow("services/shop_proposals/self_baseline.py", "clicks/views", 1, None, _D679),
+    Allow("services/shopee_analytics/channel_split.py", "clicks/views", 1, None, _D679),
+    Allow("services/shopee_analytics/channel_split.py", "orders/clicks", 1, None, _D679),
+    Allow("services/shopee_analytics/compute.py", "ads_gmv_direct/cost_ads", 1, None, _D679),
+    Allow("services/shopee_analytics/compute.py", "gmv/cost_ads", 1, None, _D679),
+    Allow("services/shopee_analytics/metrics.py", "ads_gmv_platform/cost_ads", 1, None, _D679),
+    Allow("services/shopee_analytics/metrics.py", "gmv/cost_ads", 1, None, _D679),
+    Allow("services/shopee_analytics/overview.py", "gmv/cost_ads", 1, None, _D679),
+    Allow("services/shopee_builder/engine/wire.py", "gmv/cost_ads", 1, None, _D679),
+    Allow("services/shopee_builder/engine_families/ads_edit.py", "clicks/views", 1, None, _D679),
+    Allow("services/shopee_builder/engine_families/measure.py", "gmv/cost_ads", 4, None, _D679),
+    Allow("services/shopee_builder/keywords.py", "gmv/cost_ads", 1, None, _D679),
+    Allow("services/shopee_profit/shop_profit.py", "ads_gmv_direct/cost_ads", 1, None, _D679),
+    Allow("services/shopee_profit/shop_profit.py", "gmv/cost_ads", 2, None, _D679),
+    Allow("services/shopee_recommendations/ads_readback.py", "gmv/cost_ads", 1, None, _D679),
+    Allow("services/shopee_recommendations/plan_aggregate.py", "gmv/cost_ads", 1, None, _D679),
+)
 
 ALLOWED_CONSTANTS: tuple[AllowConst, ...] = ()
+
+
+#: Rule A (D679): leaf names the code uses for a registry id. They win over source_aliases().
+EXTRA_ALIASES: dict[str, str] = {
+    "spend": "cost_ads",
+    "ads_spend": "cost_ads",
+    "ad_spend": "cost_ads",
+    "spent": "cost_ads",
+    "clk": "clicks",
+    "click": "clicks",
+    "clks": "clicks",
+    "imp": "views",
+    "imps": "views",
+    "impressions": "views",
+    "impression": "views",
+    "direct_gmv": "ads_gmv_direct",
+    "ads_gmv": "ads_gmv_platform",
+    "ad_gmv": "ads_gmv_platform",
+    "broad_gmv": "ads_gmv_platform",
+    "n_orders": "orders",
+    "order_count": "orders",
+    "revenue": "gmv",
+    "net": "net_revenue_known",
+    "net_revenue": "net_revenue_known",
+}
+#: Rule A (D679): a hand ROAS is gmv / cost_ads in practice (the registry's is ads GMV / cost).
+EXTRA_RATIOS: dict[tuple[str, str], set[str]] = {("gmv", "cost_ads"): {"roas"}}
 
 
 def registry_ratios() -> dict[tuple[str, str], set[str]]:
@@ -183,8 +253,8 @@ def _parse(path: Path) -> ast.Module:
 
 def scan_ratios(src: Path = SRC) -> Counter[tuple[str, str]]:
     """(file, "num/den") -> how many times a registry ratio is divided by hand in that file."""
-    ratios = registry_ratios()
-    aliases = source_aliases()
+    ratios = {**registry_ratios(), **EXTRA_RATIOS}
+    aliases = {**source_aliases(), **EXTRA_ALIASES}
     found: Counter[tuple[str, str]] = Counter()
     for path in sorted(src.rglob("*.py")):
         rel = path.relative_to(src).as_posix()
@@ -299,6 +369,27 @@ def test_scanner_treats_plain_net_revenue_as_the_known_denominator(tmp_path: Pat
     )
 
 
+def test_rule_a_reads_the_code_names_of_registry_ids(tmp_path: Path) -> None:
+    body = "\n".join(
+        [
+            "def f(m):",
+            "    a = m.clk / m.impressions",
+            "    b = m.revenue / m.spend",
+            "    c = m.direct_gmv / m.ad_spend",
+            "    d = m.revenue / m.n_orders",
+            "    return a, b, c, d",
+        ]
+    )
+    assert _scan_source(tmp_path, body) == Counter(
+        {
+            ("services/m.py", "clicks/views"): 1,
+            ("services/m.py", "gmv/cost_ads"): 1,
+            ("services/m.py", "ads_gmv_direct/cost_ads"): 1,
+            ("services/m.py", "gmv/orders"): 1,
+        }
+    )
+
+
 def test_scanner_ignores_unrelated_scaled_or_plain_divisions(tmp_path: Path) -> None:
     body = "\n".join(
         [
@@ -333,10 +424,11 @@ def test_allowlist_has_no_stale_entries() -> None:
 def test_allowlist_rows_are_well_formed_and_unique() -> None:
     keys = [(row.file, row.ratio) for row in ALLOWED_RATIOS]
     assert len(keys) == len(set(keys))
-    ratios = {f"{a}/{b}" for a, b in registry_ratios()}
+    ratios = {f"{a}/{b}" for a, b in {**registry_ratios(), **EXTRA_RATIOS}}
     for row in ALLOWED_RATIOS:
         assert row.ratio in ratios, row
-        assert row.count >= 1 and row.reason and 1 <= row.item <= 11, row
+        assert row.count >= 1 and row.reason, row
+        assert row.item is None or 1 <= row.item <= 11, row
         assert (SRC / row.file).is_file(), row
 
 
