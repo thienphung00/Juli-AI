@@ -44,14 +44,13 @@ def state_dir(tmp_path, monkeypatch) -> Path:
 @pytest.fixture()
 def held(state_dir):
     """Another open file description holds the lock, as a frozen process would."""
-    other = open(state_dir / "STATE.lock", "w")  # noqa: SIM115 - held across the test
-    fcntl.flock(other, fcntl.LOCK_EX)
-    (state_dir / state.LOCK_HOLDER_FILE).write_text(
-        json.dumps({"pid": 4242, "at": time.time() - 75, "cmd": "state.py item set"})
-    )
-    yield other
-    fcntl.flock(other, fcntl.LOCK_UN)
-    other.close()
+    with open(state_dir / "STATE.lock", "w") as other:
+        fcntl.flock(other, fcntl.LOCK_EX)
+        (state_dir / state.LOCK_HOLDER_FILE).write_text(
+            json.dumps({"pid": 4242, "at": time.time() - 75, "cmd": "state.py item set"})
+        )
+        yield other
+        fcntl.flock(other, fcntl.LOCK_UN)
 
 
 def test_a_blocked_writer_stops_with_the_holder_and_its_age(held, state_dir, monkeypatch, capsys):
@@ -98,9 +97,10 @@ def test_the_holder_note_exists_only_while_the_lock_is_held(state_dir):
 def test_the_note_is_cleared_when_the_body_raises(state_dir):
     with pytest.raises(RuntimeError), state.locked_state():
         raise RuntimeError("boom")
-    assert not (state_dir / state.LOCK_HOLDER_FILE).exists()
-    with state.locked_state(wait_s=0.5):  # and the lock itself is free again
-        pass
+    assert state.lock_holder(state_dir).startswith("an unknown process")
+    assert [p.name for p in state_dir.iterdir() if p.name == state.LOCK_HOLDER_FILE] == []
+    with state.locked_state(wait_s=0.5) as st:  # and the lock itself is free again
+        assert st["updated_at"] != ""
 
 
 def test_a_bad_wait_setting_falls_back_to_the_default(monkeypatch):
