@@ -1539,25 +1539,69 @@ AGENT_TABLE_SOURCES: Mapping[str, SourceSpec] = MappingProxyType(
         )
     }
 )
+
+
 #: ETL-G4 Q5: "orders >= X" from the band rows (a helper, outside ``METRICS`` until a reader
 #: shows it; the Vietnamese copy waits for the owner, D604).
+def _agent_helper(
+    metric_id: str,
+    label_vi: str,
+    unit: Unit,
+    rounding: Rounding,
+    source_id: str,
+    note: str,
+    *,
+    levels: tuple[Level, ...] = (Level.shop, Level.product),
+) -> MetricDef:
+    """A read-time helper over the agent tables (the figure is evaluated at read, D500)."""
+    return MetricDef(
+        id=metric_id,
+        label_vi=label_vi,
+        unit=unit,
+        rounding=rounding,
+        formula=("helper", metric_id),
+        components=(),
+        summable=False,
+        window=Window.anchor_day,
+        levels=levels,
+        sources=MappingProxyType(
+            {p: AGENT_TABLE_SOURCES[source_id] for p in (Platform.shopee, Platform.tiktok)}
+        ),
+        basis=Basis.juli,
+        note=note,
+    )
+
+
 AGENT_TABLE_METRICS: Mapping[str, MetricDef] = MappingProxyType(
     {
-        "orders_at_or_above": MetricDef(
-            id="orders_at_or_above",
-            label_vi="Đơn có giá trị từ ngưỡng trở lên",
-            unit=Unit.items,
-            rounding=Rounding.whole,
-            formula=("helper", "orders_at_or_above"),
-            components=(),
-            summable=False,
-            window=Window.anchor_day,
-            levels=(Level.shop, Level.product),
-            sources=MappingProxyType(
-                {p: AGENT_TABLE_SOURCES["band_orders"] for p in (Platform.shopee, Platform.tiktok)}
+        m.id: m
+        for m in (
+            _agent_helper(
+                "orders_at_or_above",
+                "Đơn có giá trị từ ngưỡng trở lên",
+                Unit.items,
+                Rounding.whole,
+                "band_orders",
+                "orders whose band floor is at or above the threshold rounded up to a band floor",
             ),
-            basis=Basis.juli,
-            note="orders whose band floor is at or above the threshold rounded up to a band floor",
+            _agent_helper(
+                "multi_product_share",
+                "Tỷ lệ đơn nhiều sản phẩm",
+                Unit.pct_points,
+                Rounding.pct_0_1,
+                "band_multi_product_orders",
+                "multi-product orders x 100 / orders over the summed band rows; None on an "
+                "unknown part or no orders",
+            ),
+            _agent_helper(
+                "price_per_pack_unit",
+                "Giá mỗi đơn vị lẻ",
+                Unit.vnd,
+                Rounding.dong,
+                "pack_gmv",
+                "GMV of the lines whose pack is known / their single units (units x pack); "
+                "None when no pack is known, never priced as 1",
+            ),
         )
     }
 )

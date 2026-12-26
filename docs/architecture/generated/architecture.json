@@ -50306,7 +50306,7 @@
   [
    "analytics_agent",
    "metrics",
-   22
+   23
   ],
   [
    "analytics_agent",
@@ -50316,7 +50316,7 @@
   [
    "analytics_agent",
    "shopee_analytics",
-   16
+   17
   ],
   [
    "analytics_agent",
@@ -51816,9 +51816,9 @@
     "agent": 1,
     "capabilities": 3,
     "ingest": 1,
-    "metrics": 22,
+    "metrics": 23,
     "shop_diagnosis": 2,
-    "shopee_analytics": 16,
+    "shopee_analytics": 17,
     "shopee_builder": 17,
     "shopee_profit": 12,
     "shopee_recommendations": 25,

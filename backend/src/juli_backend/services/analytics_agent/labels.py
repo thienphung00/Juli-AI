@@ -4,6 +4,7 @@ registry."""
 from __future__ import annotations
 
 from juli_backend.services.analytics_agent.types import LabelTable
+from juli_backend.services.metrics.registry import AGENT_TABLE_METRICS
 
 SHOPEE_SOURCES = {
     "the_san_pham_khac": "Thẻ sản phẩm",
@@ -95,9 +96,13 @@ AGENT_NAMES_VI: dict[str, tuple[str, str]] = {
     "pair_orders": ("Mua kèm", "Số đơn mua cùng hai sản phẩm"),
     "hour_orders": ("Đơn theo giờ", "Số đơn theo giờ đặt (GMT+7)"),
     "pack_single_units": ("Số lẻ đã bán", "Số đơn vị lẻ (số lượng × quy cách gói)"),
-    "orders_at_or_above": ("Đơn từ ngưỡng", "Đơn có giá trị từ ngưỡng trở lên"),
+    "orders_at_or_above": (
+        "Đơn từ ngưỡng",
+        AGENT_TABLE_METRICS["orders_at_or_above"].label_vi,  # the registry holds the one copy
+    ),
 }
-#: the basis, said in every agent-table answer (written once: gold_reads' docstring is its source)
+#: the basis, said in every agent-table answer: THE one seller-facing text (gold_reads and the
+#: answers point here)
 AGENT_BASIS_VI = (
     "Cách tính: đơn đã thanh toán, không gồm đơn hủy hoặc hoàn/trả; tổng có thể thấp hơn GMV của "
     "shop vì GMV giữ cả đơn hủy sau khi thanh toán."

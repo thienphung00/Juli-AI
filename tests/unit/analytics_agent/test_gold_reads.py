@@ -260,6 +260,7 @@ def _pack(shop: Any, day: date, item: str, variation: str, **kw: Any) -> PackPri
 def _ads_hour(shop: Any, day: date, hour: int, **kw: Any) -> PlatformDailyMetric:
     now = datetime(2026, 11, 20)
     base: dict[str, Any] = {
+        "order_type": "placed",
         "orders": Decimal(2),
         "gmv": Decimal(500),
         "extra": {"cost": 50},
@@ -429,6 +430,25 @@ async def test_ads_by_hour_skips_a_day_with_only_hour_zero(session: Any, agent_s
     assert by_hour[20]["orders"] is None and by_hour[20]["cost"] is None  # unknown, not 0
 
 
+async def test_ads_by_hour_counts_one_order_type_per_day_hour(
+    session: Any, agent_shop: Any
+) -> None:
+    """A re-read after the seller switched `usePaidGmv` leaves a placed AND a paid row for one
+    hour: the placed row only, never both summed (the double count)."""
+    session.add_all(
+        [
+            _ads_hour(
+                agent_shop, DAYS[0], 19, order_type="paid", orders=Decimal(9), gmv=Decimal(900)
+            ),
+        ]
+    )
+    await session.flush()
+    ads = await gold_reads.read_ads_by_hour(session, WIN, _scope(agent_shop))
+    assert ads is not None
+    h19 = {h["hour"]: h for h in ads["hours"]}[19]
+    assert (h19["orders"], h19["gmv"], h19["cost"]) == (2, 500, 50)
+
+
 async def test_pack_prices_leave_unknown_packs_out_of_the_price(
     session: Any, agent_shop: Any
 ) -> None:
@@ -442,6 +462,21 @@ async def test_pack_prices_leave_unknown_packs_out_of_the_price(
     nothing = got.rows[1]
     assert (nothing["item_id"], nothing["pack_units"]) == ("p2", None)
     assert nothing["price_per_pack_unit"] is None  # no known pack: never priced, never 0
+
+
+async def test_pack_products_total_counts_before_the_top_cut_and_last_day_is_the_tables(
+    session: Any, agent_shop: Any
+) -> None:
+    all_rows = await gold_reads.read_pack_prices(session, WIN, _scope(agent_shop), top=None)
+    cut = await gold_reads.read_pack_prices(session, WIN, _scope(agent_shop), top=1)
+    assert len(cut.rows) == 1
+    assert cut.totals["products"] == all_rows.totals["products"] == 2  # p1 and p2, not the cut 1
+    # the newest day the table holds for the shop, whatever the window's start
+    assert cut.last_day is not None and cut.last_day == all_rows.last_day
+    far = DAYS[3] + timedelta(days=30)
+    narrow = gold_reads.ReadWindow(far, far)
+    later = await gold_reads.read_pack_prices(session, narrow, _scope(agent_shop))
+    assert later.rows == () and later.last_day is None
 
 
 async def test_tiktok_fields_the_platform_lacks_read_unknown(session: Any) -> None:

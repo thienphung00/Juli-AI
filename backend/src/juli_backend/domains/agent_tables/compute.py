@@ -11,8 +11,10 @@ The rules, each in one place (G-ONE-CALC):
   A band total therefore equals the product table's sum, not the shop GMV headline (which keeps
   paid-then-cancelled orders, M224).
 - **Channel** (:func:`channel_of`, D693 Q4): the per-line affiliate flag is the only per-order
-  TTLK signal stored. Shopee ``ttlk`` / ``other`` (organic and ads together: lines carry no ad
-  attribution); TikTok ``unknown`` (its lines carry no flag). No third TTLK figure.
+  TTLK signal stored; an ORDER has one channel (``ttlk`` when any counted line is flagged, else
+  ``other``: :func:`_order_channel`), in the baskets and the hour rows alike, so channel rows
+  never count one order twice. Shopee ``ttlk`` / ``other`` (organic and ads together: lines carry
+  no ad attribution); TikTok ``unknown`` (its lines carry no flag). No third TTLK figure.
 - **Bands** (:func:`band_floor`, Q5): 50 000 VND steps; the shop band reads the order's value, a
   product band that product's own lines' value in the order; multi-product = >= 2 distinct items.
 - **Pack** (Q9, D488): the engine's reading (seller rule, else the name, else single); an unknown
@@ -35,7 +37,7 @@ from juli_backend.facts.order_status import OrderStatus, counts_in_product_sales
 from juli_backend.services.metrics.registry import AGENT_BAND_STEP_VND
 
 #: rebuilt rows carry it; a change of any rule here bumps it
-AGENT_TABLES_VERSION = "g4-2026-12-26.1"
+AGENT_TABLES_VERSION = "g4-2026-12-26.2"
 SHOPEE = "shopee"
 TTLK = "ttlk"
 OTHER = "other"
@@ -196,11 +198,16 @@ def _pairs(orders: Mapping[str, Sequence[AgentLine]]) -> list[Row]:
     return list(acc.values())
 
 
-def _hours(platform: str, lines: Sequence[AgentLine]) -> list[Row]:
+def _hours(
+    platform: str, lines: Sequence[AgentLine], orders: Mapping[str, Sequence[AgentLine]]
+) -> list[Row]:
+    """Per (item or shop, hour, channel). The channel is the ORDER's (as in the baskets), so an
+    order is counted in one channel only and the channel rows add up to the order total."""
+    channel_of_order = {ref: _order_channel(platform, ls) for ref, ls in orders.items()}
     acc: dict[tuple[str | None, int, str], Row] = {}
     refs: dict[tuple[str | None, int, str], set[str]] = defaultdict(set)
     for ln in lines:
-        channel = channel_of(platform, affiliate=ln.affiliate)
+        channel = channel_of_order[ln.order_ref]
         for item in (None, ln.item_id):
             key = (item, ln.hour, channel)
             row = acc.setdefault(
@@ -264,7 +271,7 @@ def day_rows(platform: str, lines: Iterable[AgentLine]) -> dict[str, list[Row]]:
         BASKET_MIX: _baskets(platform, orders),
         ORDER_VALUE_BANDS: _bands(orders),
         PRODUCT_PAIRS: _pairs(orders),
-        SALES_BY_HOUR: _hours(platform, kept),
+        SALES_BY_HOUR: _hours(platform, kept, orders),
         PACK_PRICES: _packs(kept),
     }
 

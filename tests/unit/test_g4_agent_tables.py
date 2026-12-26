@@ -155,12 +155,34 @@ def test_product_pairs() -> None:
 def test_sales_by_hour() -> None:
     rows = compute.day_rows("shopee", _lines())["sales_by_hour_daily"]
     shop = {(r["hour"], r["channel"]): r for r in rows if r["item_id"] is None}
-    assert set(shop) == {(9, "other"), (9, "ttlk"), (21, "other")}
+    # o1 has one flagged and one unflagged line: ONE channel for the order (ttlk), counted once
+    assert set(shop) == {(9, "ttlk"), (21, "other")}
+    assert shop[(9, "ttlk")]["orders"] == 1
     assert shop[(21, "other")]["orders"] == 2
     assert shop[(21, "other")]["units"] == 5
     assert shop[(21, "other")]["gmv"] == Decimal(60_000 + 40_000 + 0 + 70_000)
     item_a = [r for r in rows if r["item_id"] == "A"]
     assert {(r["hour"], r["orders"]) for r in item_a} == {(9, 1), (21, 2)}
+
+
+def test_hour_channel_rows_add_up_to_the_order_total() -> None:
+    """A mixed order (one affiliate line, one other) is counted in one channel, so the channel
+    rows of an hour add up to its distinct orders: Shopee, and the TikTok `unknown` channel
+    (E19)."""
+    for platform in ("shopee", "tiktok"):
+        rows = compute.day_rows(platform, _lines())["sales_by_hour_daily"]
+        for item in (None, "A", "B"):
+            for hour in (9, 21):
+                got = [r for r in rows if r["item_id"] == item and r["hour"] == hour]
+                expect = {
+                    (None, 9): 1,
+                    (None, 21): 2,
+                    ("A", 9): 1,
+                    ("A", 21): 2,
+                    ("B", 9): 1,
+                    ("B", 21): 1,
+                }[(item, hour)]
+                assert sum(r["orders"] for r in got) == expect, (platform, item, hour)
 
 
 def test_sales_by_hour_tiktok_channel_is_unknown() -> None:
