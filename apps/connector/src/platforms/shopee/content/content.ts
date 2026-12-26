@@ -1,6 +1,6 @@
 // Isolated-world content script on banhang.shopee.vn. It is only a relay:
 // page hook → (window.postMessage, origin-checked) → service worker, and the
-// service worker's daily sync / backfill / reader-job requests → page hook. It reads no page data itself.
+// service worker's daily sync / backfill / reader-job / advisor requests → page hook. It reads no page data itself.
 
 import { CHANNEL, SELLER_CENTRE_ORIGIN } from "../config";
 import { parseJobTrigger, runFillJob } from "../fill/job-run";
@@ -40,6 +40,11 @@ window.addEventListener("message", (event: MessageEvent) => {
         .sendMessage({ type: "fill-job-report", jobId, status: "saved", capturedRef: data.ref })
         .catch(() => undefined);
     }
+  } else if (data.kind === "advisor-result") {
+    // SCA-C1 (0.3.53): one Quân Sư Bán Hàng read's answer, matched by id in the service worker
+    void chrome.runtime
+      .sendMessage({ type: "advisor-result", id: data.id, status: data.status, http: data.http, body: data.body, login: data.login === true })
+      .catch(() => undefined);
   } else if (data.kind === "reader-waiting") {
     void chrome.runtime.sendMessage({ type: "reader-waiting", reason: data.reason }).catch(() => undefined);
   } else if (data.kind === "reader-result") {
@@ -56,13 +61,15 @@ window.addEventListener("message", (event: MessageEvent) => {
 });
 
 chrome.runtime.onMessage.addListener((message) => {
-  const msg = message as { type?: string; plan?: unknown; day?: unknown; job?: unknown };
+  const msg = message as { type?: string; plan?: unknown; day?: unknown; job?: unknown; request?: unknown };
   if (msg?.type === "sync" && Array.isArray(msg.plan)) {
     window.postMessage({ channel: CHANNEL, kind: "sync", plan: msg.plan }, SELLER_CENTRE_ORIGIN);
   } else if (msg?.type === "backfill" && Array.isArray(msg.plan) && typeof msg.day === "string") {
     window.postMessage({ channel: CHANNEL, kind: "backfill", day: msg.day, plan: msg.plan }, SELLER_CENTRE_ORIGIN);
   } else if (msg?.type === "reader-job" && typeof msg.job === "object" && msg.job !== null) {
     window.postMessage({ channel: CHANNEL, kind: "reader-job", job: msg.job }, SELLER_CENTRE_ORIGIN);
+  } else if (msg?.type === "advisor" && typeof msg.request === "object" && msg.request !== null) {
+    window.postMessage({ channel: CHANNEL, kind: "advisor", request: msg.request }, SELLER_CENTRE_ORIGIN);
   }
 });
 
