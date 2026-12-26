@@ -100,7 +100,6 @@ from juli_backend.services.shop_diagnosis_daily.gold_source import (
     analytics_all_zero,
     history_covers,
     load_gold_window,
-    load_shop_day_components,
     product_titles,
     snapshot_from_gold,
 )
@@ -231,16 +230,15 @@ async def _plan(
         through = None if sandbox else (state.analytics_through_date if state else None)
         end = report_end_date(through, now=now)
         existing = await ShopDiagnosisReportsRepo(session).find(shop_id, end, DEFAULT_RANKING)
-        gold: GoldWindow | None = None
         gold_days: tuple[ProductDay, ...] = ()
         titles: dict[str, str] = {}
+        first = end - timedelta(days=DAYS - 1)
+        # the shop GMV of the report (D681/D682): the gold shop days of every shop, one read
+        gold = await load_gold_window(session, shop_id, first, end, products=sandbox)
         if sandbox:
-            gold = await load_gold_window(session, shop_id, end - timedelta(days=DAYS - 1), end)
             gold_days = gold.days
             titles = await product_titles(session, shop_id, (p.product_id for p in gold_days))
-        shop_days = await load_shop_day_components(
-            session, shop_id, end - timedelta(days=DAYS - 1), end
-        )
+        shop_days = gold.shop_days([first + timedelta(days=n) for n in range(DAYS)])
         config = ClientFactoryConfig(
             app_key=app_key,
             app_secret=app_secret,

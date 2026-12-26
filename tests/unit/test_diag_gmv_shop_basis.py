@@ -7,7 +7,7 @@ Each product day here is 700_000 (two products); the gold shop days state their 
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -26,6 +26,7 @@ from juli_backend.services.shop_diagnosis.report import (
 )
 from juli_backend.services.shop_diagnosis.snapshot import load_snapshot
 from juli_backend.services.shop_diagnosis_daily import build_and_store_shop_diagnosis
+from juli_backend.services.shop_diagnosis_daily.gold_source import GoldWindow
 from tests.support.shop_diagnosis import (
     END,
     Block,
@@ -139,9 +140,10 @@ async def test_the_job_passes_the_gold_shop_days_of_a_real_shop(session, engine,
     from tests.unit.test_shop_diagnosis_daily import _rows
 
     stored = next(r for r in await _rows(session, shop.id) if r.ranking == "60d").report
-    assert gap.isoformat() not in stored["daily_gmv"]
+    # D682: a day inside the shop's history without a gold row is a real 0
+    assert stored["daily_gmv"][gap.isoformat()] == 0
     assert stored["daily_gmv"][DAYS[0].isoformat()] == pytest.approx(900_000_000)
-    assert stored["shop_gmv"]["last"] == pytest.approx(900_000_000)
+    assert stored["shop_gmv"]["last"] == pytest.approx(900_000_000 * 29 / 30)  # the 0 day counts
     assert stored["remainder_gmv"] is not None
 
 
@@ -271,7 +273,7 @@ def test_a_zero_shop_change_gives_no_share_and_no_error(tmp_path: Path) -> None:
     report = _moving_report(tmp_path, 750_000, 800_000, 800_000)
 
     assert report.shop_gmv is not None and report.shop_gmv.change == 0
-    assert all(r.share_of_change is None for r in report.channels)
+    assert [r.share_of_change for r in report.channels] == [None] * len(report.channels)
     assert REMAINDER_LABEL in render_html(report)  # still renders, remainder share is a dash
 
 
@@ -313,4 +315,49 @@ def test_a_group_share_is_the_sum_of_its_channel_shares_on_the_shop_basis(
 def test_a_group_share_is_none_when_the_shop_change_is_zero(tmp_path: Path) -> None:
     report = _moving_report(tmp_path, 750_000, 800_000, 800_000)
 
-    assert all(g.share_of_change is None for g in report.groups)
+    assert [g.share_of_change for g in report.groups] == [None, None]
+
+
+# --- round 5: the shop basis follows the D682 history bounds ----------------
+
+
+def _gold(data: dict[date, int], first_before: date | None = None) -> GoldWindow:
+    return GoldWindow(
+        days=(),
+        data_days=frozenset(data),
+        first_before=first_before,
+        shop_gmv={d: Decimal(v) for d, v in data.items()},
+    )
+
+
+def test_d682_a_gap_day_inside_the_history_is_a_zero_and_counted() -> None:
+    first, last = DAYS[0], DAYS[-1]
+    window = DAYS
+    gap = DAYS[10]
+    data = {d: 800_000 for d in window[5:50] if d != gap}
+    days = _gold(data).shop_days(window)
+
+    assert days[gap]["gmv"] == 0
+    assert days[gap]["orders"] is not None
+    assert days[window[5]]["gmv"] == 800_000
+    assert first not in days and last not in days
+
+
+def test_d682_a_day_before_the_first_or_after_the_last_data_day_is_absent() -> None:
+    data = {d: 800_000 for d in DAYS[5:50]}
+    days = _gold(data).shop_days(DAYS)
+
+    assert sorted(days) == DAYS[5:50]
+
+
+def test_d682_a_first_data_day_before_the_window_opens_the_history() -> None:
+    before = DAYS[0] - timedelta(days=3)
+    data = {d: 800_000 for d in DAYS[20:30]}
+    days = _gold(data, first_before=before).shop_days(DAYS)
+
+    assert sorted(days) == DAYS[:30]
+    assert days[DAYS[0]]["gmv"] == 0
+
+
+def test_d682_a_shop_without_history_has_no_shop_days() -> None:
+    assert _gold({}).shop_days(DAYS) == {}

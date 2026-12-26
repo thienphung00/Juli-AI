@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -32,8 +32,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import ZERO
 from juli_backend.models.models import Product
-from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.services.shop_diagnosis.channels import Channel, read_counts
 from juli_backend.services.shop_diagnosis.snapshot import Snapshot
 from juli_backend.services.shopee_analytics import stored
@@ -62,6 +62,8 @@ class GoldWindow:
     data_days: frozenset[date]
     #: the shop's first gold day with order data before the window (``None``: none)
     first_before: date | None = None
+    #: the shop GMV of each day with order data, from the same read (D681)
+    shop_gmv: Mapping[date, Decimal | None] = field(default_factory=dict)
 
     def history(self, window: Iterable[date]) -> list[date]:
         """The days of ``window`` inside the shop's gold history (:func:`history_days`)."""
@@ -70,16 +72,36 @@ class GoldWindow:
             known.add(self.first_before)
         return history_days(window, known)
 
+    def shop_days(self, window: Iterable[date]) -> dict[date, dict[str, Decimal | None]]:
+        """The shop's day components over the D682 history of ``window`` (D681, D720).
+
+        A day with order data states its gold GMV; a day inside the history without one is a real
+        0; a day outside the history is absent; a shop without history has no day at all.
+        """
+        return {
+            d: (
+                {"gmv": self.shop_gmv[d], "orders": ZERO}
+                if d in self.data_days
+                else {"gmv": ZERO, "orders": ZERO}
+            )
+            for d in self.history(window)
+        }
+
 
 async def load_gold_window(
-    session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    first: date,
+    last: date,
+    *,
+    products: bool = True,
 ) -> GoldWindow:
     """The shop's gold product days ``first..last`` with a sale (kept paid lines) and its gold
     shop days with order data.
 
     The caller holds the shop's scope (``with_shop_scope``); the reader filters on ``shop_id``.
     """
-    gold = await stored.load_gold_days(session, shop_id, first, last)
+    gold = await stored.load_gold_days(session, shop_id, first, last, products=products)
     # D682: the history may start before the window (a sandbox's rows are few)
     before = await stored.load_gold_days(
         session, shop_id, date.min, first - timedelta(days=1), products=False
@@ -90,30 +112,12 @@ async def load_gold_window(
         for d, p in sorted(by_day.items())
         if p.line_orders or p.line_gmv
     )
-    return GoldWindow(days, gold.data_days, min(before.data_days, default=None))
-
-
-async def load_shop_day_components(
-    session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
-) -> dict[date, dict[str, Decimal | None]]:
-    """The shop's gold days ``first..last`` as registry day components (D681/D682).
-
-    Read like ``stored.window_gmv``: the ``shop_metrics_daily`` rows of ``ORDER_TYPE``, each
-    through ``stored.day_components``; the report sums them with ``metrics.window_sum.sum_days``.
-    A day without a row is absent. The caller holds the shop's scope.
-    """
-    s = ShopeeShopMetricsDaily
-    rows = (
-        await session.scalars(
-            select(s).where(
-                s.shop_id == shop_id,
-                s.order_type == stored.ORDER_TYPE,
-                s.day >= first,
-                s.day <= last,
-            )
-        )
-    ).all()
-    return {r.day: stored.day_components(r) for r in rows}
+    return GoldWindow(
+        days,
+        gold.data_days,
+        min(before.data_days, default=None),
+        {d: day.gmv for d, day in gold.shop.items()},
+    )
 
 
 async def load_product_days(
