@@ -13,6 +13,8 @@ import {
   CATCHUP_WINDOW_DAYS,
   DATASET_WINDOW_DAYS,
   DEFAULT_WINDOW_DAYS,
+  ORDER_LINES_ONESHOT,
+  ORDER_ONESHOT_MAX_DAYS,
   READER_PAGE_LOAD_COST_CATCHUP_TAB,
   type ReaderId,
 } from "../config";
@@ -80,7 +82,9 @@ export function parseReadDays(raw: unknown, today: string): ReadDays | undefined
       if (typeof w === "number" && Number.isInteger(w) && w >= 1 && w <= WINDOW_MAX) windows[name.slice(0, 48)] = w;
     }
   }
-  const floorOf = (dataset: string): string => dayMinus(today, v2 ? (windows[dataset] ?? DEFAULT_WINDOW_DAYS) : CATCHUP_WINDOW_DAYS);
+  // D617 (0.3.53): the one-shot days are older than any window by design; their own cap is 90 days
+  const floorOf = (dataset: string): string =>
+    dayMinus(today, dataset === ORDER_LINES_ONESHOT ? ORDER_ONESHOT_MAX_DAYS : v2 ? (windows[dataset] ?? DEFAULT_WINDOW_DAYS) : CATCHUP_WINDOW_DAYS);
   const floor = dayMinus(today, CATCHUP_WINDOW_DAYS);
   const datasets: Record<string, string[]> = {};
   for (const [name, entry] of Object.entries(body.datasets as Record<string, unknown>)) {
