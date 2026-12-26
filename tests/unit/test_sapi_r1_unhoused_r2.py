@@ -286,20 +286,15 @@ async def test_an_api_read_that_confirms_keeps_its_snapshot_fresh(session):
     assert snap.last_confirmed_at is not None
 
 
-async def test_a_same_day_identical_api_read_is_a_duplicate_and_confirms_nothing(session):
-    """Documents a limit (open question in the report): the gateway drops a same-day identical
-    body before the writer (content hash of period + rows), so an unchanged API read later the same
-    day does not refresh the window, and past it a disagreeing Connector read moves the values.
-    The next day's API read (a new period) is not a duplicate and takes the values back."""
+async def test_a_same_day_identical_api_read_confirms_through_the_duplicate(session):
+    """Q269 (b): the gateway still drops a same-day identical body as a duplicate (no writer run,
+    no new row), but the duplicate confirms the API snapshot its original wrote, so the window
+    stays open and a disagreeing Connector read past 2 h from the first read moves nothing (round
+    3 tests: ``test_sapi_r1_unhoused_r3.py``)."""
     shop = await _shop(session)
     await _ingest(session, shop, [_api_row(price=80000, stock=25)], T1, "api")
     again = await _ingest(session, shop, [_api_row(price=80000, stock=25)], _after(2), "api")
     assert again.duplicate
     await _ingest(session, shop, [_connector_row(price=90000, stock=30)], _after(3), "extension")
-    await _ingest(session, shop, [_api_row(price=80000, stock=25)], _after(24), "api")
     prices = [(s.current_price, s.source) for s in await _snaps(session, shop)]
-    assert prices == [
-        (Decimal(80000), "api"),
-        (Decimal(90000), "extension"),
-        (Decimal(80000), "api"),
-    ]
+    assert prices == [(Decimal(80000), "api")]

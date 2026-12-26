@@ -37,6 +37,7 @@ from typing import Any
 
 from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from juli_backend.models.ingest import SOURCE_API, SOURCE_RANK, IngestRawPayload, effective_rank
 from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION, PlatformItem
@@ -1039,6 +1040,52 @@ async def write_item_snapshots(
         # idempotent; a file row is never touched).
         await recompute_as_of_prices(session, shop_id, item_ids=touched, platform=platform)
     return len(values)
+
+
+async def confirm_duplicate_snapshots(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    platform: str,
+    raw_payload_id: uuid.UUID,
+    captured: datetime,
+) -> int:
+    """Q269 (b): a same-day identical post the gateway dropped as a duplicate still saw the state
+    its original post wrote. For the API snapshots that original post wrote (``raw_payload_id``)
+    that are still the latest of their item / model, move ``last_confirmed_at`` forward to this
+    read's capture time (naive UTC), as an unchanged non-duplicate read does in
+    ``write_item_snapshots``; so a live API pull with unchanged data keeps its precedence window
+    (:data:`API_PRECEDENCE_WINDOW`). Never moves a confirm backwards, never touches a Connector
+    snapshot, writes no row. Returns the snapshots confirmed."""
+    newer = aliased(PlatformItemSnapshot)
+    superseded = (
+        select(newer.id)
+        .where(
+            newer.shop_id == PlatformItemSnapshot.shop_id,
+            newer.platform == PlatformItemSnapshot.platform,
+            newer.item_id == PlatformItemSnapshot.item_id,
+            newer.variation_id == PlatformItemSnapshot.variation_id,
+            newer.captured_at > PlatformItemSnapshot.captured_at,
+        )
+        .exists()
+    )
+    result = await session.execute(
+        update(PlatformItemSnapshot)
+        .where(
+            PlatformItemSnapshot.shop_id == shop_id,
+            PlatformItemSnapshot.platform == platform,
+            PlatformItemSnapshot.raw_payload_id == raw_payload_id,
+            PlatformItemSnapshot.source.in_(PARTIAL_SOURCES),
+            PlatformItemSnapshot.captured_at < captured,
+            or_(
+                PlatformItemSnapshot.last_confirmed_at.is_(None),
+                PlatformItemSnapshot.last_confirmed_at < captured,
+            ),
+            ~superseded,
+        )
+        .values(last_confirmed_at=captured)
+        .execution_options(synchronize_session=False)
+    )
+    return int(getattr(result, "rowcount", 0) or 0)
 
 
 # -- product image assets (GAP-shopee-image-history, D666) ------------------------------------

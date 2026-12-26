@@ -51,6 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.models.ingest import (
     DRIFT_DRIFT,
     ORDER_TYPE_NONE,
+    SOURCE_API,
     SOURCE_CONFIDENCE,
     SOURCE_EXTENSION,
     SOURCE_RANK,
@@ -138,6 +139,7 @@ from juli_backend.services.ingest.writers import (
     DELETED_PRODUCT_NAME as DELETED_PRODUCT_NAME,  # re-exported (P100 B.1 callers)
 )
 from juli_backend.services.ingest.writers import (
+    confirm_duplicate_snapshots,
     real_name,
     write_ads_log,
     write_affiliate_lines,
@@ -1277,6 +1279,15 @@ async def ingest(
         # batch 8 (G1): a later identical read still counts as read at its own time, so a settled
         # re-read of an unchanged closed day closes its A4 hole (nothing else is written)
         await _advance_settled_read(session, raw_id, platform, dataset, body)
+        if spec.writes == WRITE_ITEM_SNAPSHOTS and body.source == SOURCE_API:
+            # Q269 (b): the dropped read still confirms the API snapshots its original wrote
+            await confirm_duplicate_snapshots(
+                session,
+                shop_id,
+                platform,
+                raw_id,
+                body.captured_at.astimezone(UTC).replace(tzinfo=None),
+            )
     if not duplicate:
         provenance: dict[str, Any] = {
             "shop_id": shop_id,
