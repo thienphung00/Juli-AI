@@ -77,6 +77,9 @@ Spec = Mapping[str, Any]
 
 #: Keep any key of this object, but only number / boolean / null values.
 OPEN_NUMERIC = object()
+#: Keep a list of scalars (strings / numbers), dropping any object or list inside it. Only for keys
+#: whose items are platform ids or URLs (D666: the Shopee gallery's image URLs and image ids).
+SCALAR_LIST = object()
 
 TIKTOK = "tiktok"
 
@@ -141,6 +144,37 @@ FORBIDDEN_FRAGMENT_EXCEPTIONS: frozenset[str] = frozenset(
         "ad_name",
     }
 )
+#: Allowed despite a fragment match at ONE key path of ONE endpoint only, never as a key anywhere
+#: else (a bare ``name`` is too broad to allow globally). SAPI-R1-unhoused (D666): the combo title
+#: on the Shopee API combo list.
+FORBIDDEN_FRAGMENT_PATH_EXCEPTIONS: frozenset[tuple[str, str]] = frozenset(
+    {("api.bundle_deal.get_bundle_deal_list", "response.bundle_deal_list.name")}
+)
+
+
+def forbidden_keys(endpoint: str, value: Any, prefix: str = "") -> list[str]:
+    """The key paths (``a.b.c``; a list adds no step) of ``value`` -- an allowlist spec or a
+    payload -- whose key matches :data:`FORBIDDEN_KEY_FRAGMENTS`, less the global exceptions and
+    this endpoint's path exceptions. Empty = clean."""
+    found: list[str] = []
+    if isinstance(value, list):
+        for item in value:
+            found.extend(forbidden_keys(endpoint, item, prefix))
+        return found
+    if not isinstance(value, Mapping):
+        return found
+    for key, child in value.items():
+        path = f"{prefix}{key}"
+        lowered = str(key).lower()
+        if (
+            key not in FORBIDDEN_FRAGMENT_EXCEPTIONS
+            and (endpoint, path) not in FORBIDDEN_FRAGMENT_PATH_EXCEPTIONS
+            and any(fragment in lowered for fragment in FORBIDDEN_KEY_FRAGMENTS)
+        ):
+            found.append(path)
+        found.extend(forbidden_keys(endpoint, child, f"{path}."))
+    return found
+
 
 _AMOUNT: Spec = {
     "currency": True,
@@ -399,6 +433,17 @@ _AMS_METRICS: Spec = {
     "total_buyers": True,
     "new_buyers": True,
 }
+#: ``price_info`` of an item without models or of a model (Shopee keeps a list of one)
+_SHOPEE_PRICE_INFO: Spec = {"original_price": True, "current_price": True}
+#: ``stock_info_v2``: the summary total only (no warehouse location ids)
+_SHOPEE_STOCK_SUMMARY: Spec = {"summary_info": {"total_available_stock": True}}
+#: one tier of a combo rule (the base rule and each ``additional_tiers`` entry)
+_SHOPEE_COMBO_TIER: Spec = {
+    "min_amount": True,
+    "fix_price": True,
+    "discount_value": True,
+    "discount_percentage": True,
+}
 SHOPEE_API_SPECS: dict[str, Spec] = {
     "api.order.get_order_list": _shopee_answer(
         {"more": True, "next_cursor": True, "order_list": {"order_sn": True}}
@@ -443,11 +488,44 @@ SHOPEE_API_SPECS: dict[str, Spec] = {
                 "has_model": True,
                 "create_time": True,
                 "update_time": True,
+                # SAPI-R1-unhoused (D666): price, stock and gallery for ``item_snapshot``
+                "price_info": _SHOPEE_PRICE_INFO,
+                "stock_info_v2": _SHOPEE_STOCK_SUMMARY,
+                "image": {"image_url_list": SCALAR_LIST, "image_id_list": SCALAR_LIST},
             }
         }
     ),
     "api.product.get_model_list": _shopee_answer(
-        {"model": {"model_id": True, "model_name": True, "model_sku": True, "model_status": True}}
+        {
+            "model": {
+                "model_id": True,
+                "model_name": True,
+                "model_sku": True,
+                "model_status": True,
+                # SAPI-R1-unhoused (D666): the model's own price and stock
+                "price_info": _SHOPEE_PRICE_INFO,
+                "stock_info_v2": _SHOPEE_STOCK_SUMMARY,
+            }
+        }
+    ),
+    # SAPI-R1-unhoused (D666): the combo list -> ``combo_settings``. ``name`` is the seller's own
+    # combo title, allowed at this one path only (``FORBIDDEN_FRAGMENT_PATH_EXCEPTIONS``).
+    "api.bundle_deal.get_bundle_deal_list": _shopee_answer(
+        {
+            "more": True,
+            "bundle_deal_list": {
+                "bundle_deal_id": True,
+                "name": True,
+                "start_time": True,
+                "end_time": True,
+                "purchase_limit": True,
+                "bundle_deal_rule": {
+                    **_SHOPEE_COMBO_TIER,
+                    "rule_type": True,
+                    "additional_tiers": _SHOPEE_COMBO_TIER,
+                },
+            },
+        }
     ),
     "api.discount.get_discount_list": _shopee_answer(
         {
@@ -776,6 +854,9 @@ def _filter_object(value: Mapping[str, Any], spec: Spec) -> dict[str, Any]:
             continue
         if rule is OPEN_NUMERIC:
             out[key] = _filter_open_numeric(child)
+        elif rule is SCALAR_LIST:
+            if isinstance(child, list):
+                out[key] = [item for item in child if _is_scalar(item)]
         elif isinstance(rule, ReasonRule):
             if _is_scalar(child):
                 out[key] = rule.apply(child)
