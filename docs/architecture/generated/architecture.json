@@ -2440,18 +2440,202 @@
     "importer_module": "metrics"
    },
    {
-    "imported": "backend/src/juli_backend/services/onboarding/quick_scan.py",
-    "imported_level": "L6",
-    "imported_module": "core",
-    "importer": "backend/src/juli_backend/services/onboarding/__init__.py",
+    "imported": "backend/src/juli_backend/integrations/tiktok/__init__.py",
+    "imported_level": "L0",
+    "imported_module": "tiktok",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
     "importer_level": "X",
     "importer_module": "core"
    },
    {
-    "imported": "backend/src/juli_backend/services/onboarding/status.py",
-    "imported_level": "L6",
-    "imported_module": "core",
-    "importer": "backend/src/juli_backend/services/onboarding/__init__.py",
+    "imported": "backend/src/juli_backend/models/ingestion.py",
+    "imported_level": "L2",
+    "imported_module": "data",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/action_cards/emission_budget.py",
+    "imported_level": "L4",
+    "imported_module": "cards",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/action_cards/optimize_product_cards.py",
+    "imported_level": "L4",
+    "imported_module": "cards",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/card_events/__init__.py",
+    "imported_level": "L4",
+    "imported_module": "cards",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/cards.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/config.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/decision_cards.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/diagnosis.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/eligibility.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/funnel.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/listing_signals.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/shop_diagnosis_daily/__init__.py",
+    "imported_level": "L4",
+    "imported_module": "cards",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/shop_diagnosis_daily/orders_source.py",
+    "imported_level": "L4",
+    "imported_module": "cards",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/shop_diagnosis_daily/pacing.py",
+    "imported_level": "L4",
+    "imported_module": "cards",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/agent/tools/listing_rules.py",
+    "imported_level": "L4",
+    "imported_module": "cards",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan_orders.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/cards.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan_orders.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/config.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan_orders.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/decision_cards.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan_orders.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/diagnosis.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan_orders.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/funnel.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan_orders.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/optimize_product/listing_signals.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan_orders.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/services/shop_diagnosis_daily/orders_source.py",
+    "imported_level": "L4",
+    "imported_module": "cards",
+    "importer": "backend/src/juli_backend/services/onboarding/quick_scan_orders.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/models/ingestion.py",
+    "imported_level": "L2",
+    "imported_module": "data",
+    "importer": "backend/src/juli_backend/services/onboarding/status.py",
+    "importer_level": "X",
+    "importer_module": "core"
+   },
+   {
+    "imported": "backend/src/juli_backend/models/shop_diagnosis.py",
+    "imported_level": "L4",
+    "imported_module": "cards",
+    "importer": "backend/src/juli_backend/services/onboarding/status.py",
     "importer_level": "X",
     "importer_module": "core"
    },
