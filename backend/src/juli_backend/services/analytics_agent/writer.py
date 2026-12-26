@@ -315,10 +315,11 @@ async def write_explanation(
     def check(t: str) -> tuple[str, list[str]]:
         clean, leaks = sanitise(t, id_names, names)
         iss = alignment(clean, accepted) + [f"leak:{x}" for x in leaks]
-        masked = clean
-        for n in names:  # numbers inside a product name ("500ml", "Combo 1000") are not claims
-            masked = masked.replace(n, " ")
-        bad_numbers = facts.numbers_check(masked, all_facts, card_figures=card_figures or [])
+        # numbers inside a product name ("500ml", "Combo 1000") are not claims; the names are
+        # also the scopes a number's clause may name (Q133: a product's figure under the shop)
+        bad_numbers = facts.numbers_check(
+            clean, all_facts, card_figures=card_figures or [], scope_names=names
+        )
         numbers_failed.extend(bad_numbers)
         iss += [f"number:{x}" for x in bad_numbers]
         if not _FIRST_LINE.match(clean.splitlines()[0] if clean else ""):

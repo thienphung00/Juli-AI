@@ -511,22 +511,28 @@ async def test_a_timed_out_build_keeps_the_lock_until_its_ttl(session, factory, 
 
     resources.analytics.list_product_performance_all = slow_a34
     try:
-        with pytest.raises(TimeoutError):
-            await asyncio.wait_for(
-                run_build_shop_diagnosis(
-                    str(shop.id),
-                    session_factory=factory,
-                    app_key="k",
-                    app_secret="s",
-                    lock=lock,
-                    create_resources=lambda _c: resources,
-                    now=NOW,
-                    tmp_root=tmp_path,
-                    sleep_s=0,
-                ),
-                timeout=0.5,
+        build = asyncio.ensure_future(
+            run_build_shop_diagnosis(
+                str(shop.id),
+                session_factory=factory,
+                app_key="k",
+                app_secret="s",
+                lock=lock,
+                create_resources=lambda _c: resources,
+                now=NOW,
+                tmp_root=tmp_path,
+                sleep_s=0,
             )
+        )
+        # Time the build out only once its fetch thread is running, so a slow runner (the
+        # gold reads before the fetch) cannot cancel it before the fetch starts.
+        for _ in range(200):
+            if entered.is_set():
+                break
+            await asyncio.sleep(0.05)
         assert entered.is_set()
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(build, timeout=0.2)
         assert lock.is_held(str(shop.id), LOCK_NAME)
         now[0] = lock_ttl_seconds() + 1.0
         assert not lock.is_held(str(shop.id), LOCK_NAME), "the TTL bounds an orphaned build"

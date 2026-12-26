@@ -34,11 +34,9 @@ from decimal import Decimal
 from functools import partial
 from typing import Any
 
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.shop_proposals import STATUS_EXECUTED, ShopProposal
-from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, ShopeeShopMetricsDaily
 from juli_backend.models.shopee_plans import (
     SET_CUT,
     SET_DONE,
@@ -48,7 +46,6 @@ from juli_backend.models.shopee_plans import (
 from juli_backend.services.metrics.compute import ratio_value
 from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shopee_analytics import materialize, stored
-from juli_backend.services.shopee_analytics.stored import ORDER_TYPE
 from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_recommendations import (
     change_sets,
@@ -453,24 +450,16 @@ async def _current_profit_per_order(
 # --------------------------------------------------------------------------------- DB reads
 
 
-def _net(r: ShopeeShopMetricsDaily) -> float | None:
-    """The shop day's doanh thu thực (covered buyer paid, the margin's denominator)."""
-    return None if r.buyer_paid_known is None else float(r.buyer_paid_known)
-
-
-def stored_day_profit(r: ShopeeShopMetricsDaily) -> float | None:
-    """R1: a stored day's profit, ``None`` when the day has orders but no costed one: rows written
-    before the in-transit fix hold ``-ads`` there (``stored.known_profit``)."""
-    profit = stored.known_profit(r)
-    return None if profit is None else float(profit)
-
-
-def _net_ratio(r: ShopeeShopMetricsDaily) -> float | None:
+def _net_ratio(day: stored.GoldShopDay) -> float | None:
     """The shop day's doanh thu thực per đồng of line GMV: a product row carries no doanh thu
     thực of its own, so its line GMV x this ratio stands for it (one basis with the shop)."""
-    if r.buyer_paid_known is None or not r.line_gmv:
+    if day.buyer_paid_known is None or not day.line_gmv:
         return None
-    return float(r.buyer_paid_known) / float(r.line_gmv)
+    return float(day.buyer_paid_known) / float(day.line_gmv)
+
+
+def _fl(v: Decimal | None) -> float | None:
+    return None if v is None else float(v)
 
 
 async def load_days(
@@ -481,41 +470,19 @@ async def load_days(
     last: date,
 ) -> tuple[dict[date, Day], frozenset[date]]:
     """Per-day figures of the product (or the shop) over ``[first, last]`` and the days with
-    stored order data (a day with no data is "chưa có dữ liệu", never 0)."""
-    s = ShopeeShopMetricsDaily
-    srows = (
-        await session.scalars(
-            select(s).where(
-                s.shop_id == shop_id,
-                s.order_type == ORDER_TYPE,
-                s.day >= first,
-                s.day <= last,
-                s.orders.is_not(None),
-            )
-        )
-    ).all()
-    data = frozenset(r.day for r in srows)
+    stored order data (a day with no data is "chưa có dữ liệu", never 0). Gold through
+    ``stored.load_gold_days`` (ETL-R4): the shop day's profit is ``stored.known_profit``, its
+    doanh thu thực the covered buyer paid (the margin's denominator)."""
+    gold = await stored.load_gold_days(
+        session, shop_id, first, last, item_id=product_id, products=product_id is not None
+    )
+    data = gold.data_days
     out: dict[date, Day] = {}
     if product_id is None:
-        for r in srows:
-            profit = stored_day_profit(r)
-            out[r.day] = Day(float(r.gmv or 0), float(r.orders or 0), profit, _net(r))
+        for d, r in gold.shop.items():
+            out[d] = Day(float(r.gmv or 0), float(r.orders), _fl(r.profit), _fl(r.buyer_paid_known))
         return out, data
-    p = ShopeeProductMetricsDaily
-    prows = (
-        await session.scalars(
-            select(p).where(
-                p.shop_id == shop_id,
-                p.order_type == ORDER_TYPE,
-                p.item_id == product_id,
-                p.variation_id.is_(None),
-                p.day >= first,
-                p.day <= last,
-            )
-        )
-    ).all()
-    by_day = {r.day: r for r in prows}
-    by_shop = {r.day: r for r in srows}
+    by_day = gold.products.get(product_id, {})
     for d in data:
         row = by_day.get(d)
         if row is None:  # a data day with no row for the product = no sales that day
@@ -524,13 +491,9 @@ async def load_days(
         # the stored product profit is already after the product's ad cost (decision #39: the one
         # ad cost per product, ``ProductProfit.profit`` = contribution - ad_spend); a day with an
         # ad cost and no sale is a row of -ad cost, a day with no row is no sale and no ad cost
-        shop_row = by_shop.get(d)
-        profit = (
-            None
-            if row.profit is None or (shop_row is not None and stored.no_costed_order(shop_row))
-            else float(row.profit)
-        )
-        ratio = None if shop_row is None else _net_ratio(shop_row)
+        shop_day = gold.shop[d]
+        profit = None if row.profit is None or shop_day.no_costed_order else float(row.profit)
+        ratio = _net_ratio(shop_day)
         net = None if ratio is None else float(row.line_gmv or 0) * ratio
         out[d] = Day(float(row.gmv or 0), float(row.orders or 0), profit, net)
     return out, data
@@ -555,15 +518,6 @@ async def actual_for(
     k = first["days_measured"]
     band = profit_band(cards, n, first["metrics"]["profit"]["hien_tai"]) if cards else None
     return build_actual(days, data, start=start, n=n, band=band) if k >= n else first
-
-
-async def data_through(session: AsyncSession, shop_id: uuid.UUID) -> date | None:
-    s = ShopeeShopMetricsDaily
-    return await session.scalar(
-        select(func.max(s.day)).where(
-            s.shop_id == shop_id, s.order_type == ORDER_TYPE, s.orders.is_not(None)
-        )
-    )
 
 
 # ----------------------------------------------------------------------------- the job side

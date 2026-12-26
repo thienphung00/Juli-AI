@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from juli_backend.services.analytics_agent.registry_reads import order_outcomes
 from juli_backend.services.exports import tong_quan_xlsx as tq
 from juli_backend.services.exports.collect import with_cancelled_row
-from juli_backend.services.exports.profit_bridge import profit_bridge, returned_total
+from juli_backend.services.exports.profit_bridge import profit_bridge
 from juli_backend.services.ingest.mapping import _SHOP_OVERVIEW_KPIS, _split
 from juli_backend.services.ingest.schemas import ShopeeShopOverviewRow
 from juli_backend.services.metrics.components import Resolved, resolve_cancelled, resolve_refund
@@ -23,6 +23,7 @@ from juli_backend.services.shopee_analytics.loaders import (
     day_outcome_totals,
 )
 from juli_backend.services.shopee_analytics.materialize import outcome_detail
+from juli_backend.services.shopee_analytics.revenue_lines import returned_total
 from juli_backend.services.shopee_analytics.stored import outcome_rollup
 from juli_backend.services.shopee_profit.order_profit import OrderStatus
 from juli_backend.services.shopee_profit.shop_profit import AdCampaign, shop_profit

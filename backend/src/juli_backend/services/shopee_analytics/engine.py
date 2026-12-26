@@ -126,6 +126,9 @@ class RawLine:
     #: Migration 134: the stored GMT+7 day of ``ordered_at``; None (a line built in memory) ->
     #: the GMT+7 day of ``ordered_at`` (naive = Vietnam local).
     day: date | None = None
+    #: the units returned from the line (migration 113); 0 for a line built in memory. The SKU
+    #: export nets it from units and revenue (w4-r4: no second ``order_lines`` read).
+    returned_qty: int = 0
 
     @property
     def order_day(self) -> date:

@@ -6,12 +6,12 @@ Public door: `facade.py`. Everything else under this folder is internal.
 - `services/market_stats.py` order statistics for the public market lane. Pure.
 - `services/keywords/` market side of the Từ khóa board: collection format, public metrics, the board.
 - `services/market_tool/csv_export.py` the ShopeeAnalytics market-tool CSV parser (ETL-I1). Pure.
-- `services/raw_intake.py` the raw (L0) market intake: one `market_upload_raw` row per upload (ETL-I1).
+- `services/raw_intake.py` the raw (L0) market intake: one `market_upload_raw` row per upload (ETL-I1). Since w4-r4 (D646 / D655) a `sys.modules` alias of `services/ingest/market_raw.py` (L0, beside its Connector callers).
 - `services/market_groups.py` Market Search product groups (ETL-I3, D495/D597): brand + normalised model + pack count + net size (`core.net_size`), keyword demand and the category price band over group prices. Pure.
 - `services/market_gold.py` the ONE writer of the market gold tables (`market_product_groups`, `market_keyword_demand`, `market_category_bands`, migration 166), run by the chain's `market` step (`jobs/shop_chain.py`); rebuilds a day when the shop's keywords have new listing rows.
-- `repositories/raw_uploads.py` `MarketUploadRawRepo` (public lane, on `repositories/_base.py`).
+- `repositories/raw_uploads.py` `MarketUploadRawRepo` (public lane, on `repositories/_base.py`), re-exported from `services/ingest/market_raw.py` since w4-r4.
 - `repositories/competitor_pins.py` `CompetitorPinsRepo` (client lane, `ShopScopedRepo`): a shop's competitor pins and removals, set in place (ETL-I2, migration 163), and `competitor_overrides(shop)` for t3. Its Ops route is `api/routes/ops_competitor_pins.py`.
-- `models/market.py` the market tables (public lane) plus `market_upload_raw` and the per-shop `shop_competitor_pins` (migration 161; written by `repositories/competitor_pins.py`), and the three market gold tables (migration 166; written by `services/market_gold.py`).
+- `models/market.py` the market tables (public lane) plus the old names of `market_upload_raw` and its constants (defined at L0 in `juli_backend/ingest/market_raw_model.py` since w4-r4) and the per-shop `shop_competitor_pins` (migration 161; written by `repositories/competitor_pins.py`), and the three market gold tables (migration 166; written by `services/market_gold.py`).
 - `api/` market price and range read endpoints (Demo, Ops) and the keyword board read endpoint.
 
 ## Not here

@@ -3,7 +3,8 @@
 
 Two blocks:
 
-- **Doanh thu** -- GMV (the dashboard's headline: Shopee's shop totals, else the window's sale
+- **Doanh thu** (computed by the engine, ``shopee_analytics.revenue_lines``, D673) -- GMV
+  (the dashboard's headline: Shopee's shop totals, else the window's sale
   lines), the cancelled orders, the orders in transit, the refund orders (only when the headline
   is Shopee's total, which still holds them: the sale lines leave them out, owner 2026-11-18),
   the buyer paid of the successful orders, the shop's offers (already deducted from what the
@@ -23,7 +24,8 @@ Two blocks:
   output VAT, then each cost on its own line, then the profit and its margin over that revenue.
   The costs are the same terms :func:`line_profit` takes off each line and the ads are the
   charged ads of the bridge, so the lines add up to the dashboard's profit (to the đồng, up to the
-  per-line rounding of the đồng amounts).
+  per-line rounding of the đồng amounts). The lines are the window's summed gold days, the
+  dashboard's own components (``shopee_analytics.revenue_lines.ladder_lines``, w4-r4 ETL-R4).
 
 Each cost says where it came from: ``real_pct`` = the share of the revenue whose figure is the
 shop's own data (income export / entered cost), the rest assumed.
@@ -31,26 +33,18 @@ shop's own data (income export / entered cost), the rest assumed.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from decimal import Decimal
 from typing import Any
 
-from juli_backend.facts.order_status import (
-    LOST_STATUSES,
-    PENDING_STATUSES,
-    REFUND_STATUSES,
-    OrderStatus,
+from juli_backend.services.shopee_analytics.revenue_lines import (
+    LadderLines,
+    RevenueLines,
+    ladder_lines,
+    revenue_lines,
 )
-from juli_backend.services.shopee_analytics.metrics import allocate
 from juli_backend.services.shopee_analytics.shared import shop_profit_of, shop_profit_raw
-from juli_backend.services.shopee_profit.ladder import affiliate_cost, unknown_orders
-from juli_backend.services.shopee_profit.money import ZERO, safe_div
-
-#: the refund statuses (refund window open, return parcel on its way, returned): no sale, so
-#: outside the sale-line GMV (owner 2026-11-18); subtracted only from Shopee's own total
-REFUND_BRIDGE_STATUSES = REFUND_STATUSES
-#: where a line's Shopee fee came from: the shop's own figures (the rest is the fee formula)
-REAL_FEE_SOURCES = frozenset({"income", "actual"})
+from juli_backend.services.shopee_profit.money import safe_div
 
 
 @dataclass(frozen=True)
@@ -119,142 +113,11 @@ def _pct(part: Decimal, whole: Decimal) -> float | None:
     return None if share is None else round(float(share), 1)
 
 
-def returned_total(view: Any) -> Decimal | None:
-    """Shopee's returned day total of the window (the partial sum when only some days carry it);
-    a stated 0 is 0, ``None`` (a dash) when no day carries it (owner Q95)."""
-    got = getattr(getattr(getattr(view, "data", None), "totals", None), "returned_gmv", None)
-    return None if got is None else Decimal(got)
-
-
-def returned_complete(view: Any) -> bool:
-    """Shopee's returned total covers exactly 100 % of the counted days (none = full)."""
-    days = getattr(getattr(getattr(view, "data", None), "totals", None), "outcome_days", None) or {}
-    got = days.get("returned_gmv")
-    return got is None or (got[1] > 0 and got[0] == got[1])
-
-
-def _revenue_lines(
-    view: Any,
-    lost: list[Any],
-    pending: list[Any],
-    refunds: list[Any],
-    success: list[Any],
-    unknown: list[Any],
-) -> tuple[Decimal, int, Decimal, Decimal, Decimal, Decimal]:
-    """(cancelled, its đơn, in transit, refunds, delivered, unknown status) on the headline GMV's
-    basis (module doc). The unknown-status GMV is its own part (T8 round 3): it is in the GMV but
-    in no outcome, so it is never part of the delivered remainder. No headline GMV: the order
-    file's own figures."""
-
-    def value(pairs: list[Any], buyer_paid: bool) -> Decimal:
-        return sum(((pb.buyer_paid if buyer_paid else ln.order_value) for ln, pb in pairs), ZERO)
-
-    totals = bool(getattr(view, "gmv_from_totals", False))
-    gmv = view.metrics.gmv
-    lost_orders = len({ln.order_id for ln, _ in lost})
-    if gmv is None:
-        return (
-            value(lost, False),
-            lost_orders,
-            value(pending, False),
-            value(refunds, False),
-            value(success, True),
-            value(unknown, False),
-        )
-    if not totals:  # the sale lines hold every cancelled line
-        cancelled = value(lost, False)
-    else:  # THE cancelled figure: registry ids cancelled_gmv / cancelled_orders (metrics layer)
-        cancelled = Decimal(getattr(view.metrics, "cancelled_gmv", ZERO))
-        lost_orders = getattr(view.metrics, "cancelled_orders", lost_orders)
-    returned = returned_total(view)
-    parts = {
-        "pending": value(pending, totals),
-        "refunds": value(refunds, totals) if totals else ZERO,
-        "success": value(success, totals),
-        "unknown": value(unknown, totals),
-    }
-    if totals and returned is not None and not refunds:  # no refund line: Shopee's total stands
-        held = min(max(returned, ZERO), max(gmv - cancelled, ZERO))
-        share = allocate(
-            gmv - cancelled - held,
-            {k: parts[k] for k in ("pending", "success", "unknown")},
-        )
-        return (
-            cancelled,
-            lost_orders,
-            share["pending"],
-            held,
-            gmv - cancelled - share["pending"] - held - share["unknown"],
-            share["unknown"],
-        )
-    share = allocate(gmv - cancelled, parts)
-    return (
-        cancelled,
-        lost_orders,
-        share["pending"],
-        share["refunds"],
-        gmv - cancelled - share["pending"] - share["refunds"] - share["unknown"],
-        share["unknown"],
-    )
-
-
-def _refund_figure(
-    view: Any, refunds: list[Any], held: Decimal, refunds_in_gmv: bool
-) -> float | None:
-    """Registry ``refund_gmv`` for the sheet: the refund-status lines first, then a positive
-    Shopee returned total; ``None`` (a dash, never 0) when neither exists."""
-    returned = returned_total(view)
-    if not refunds and returned is None:
-        return None
-    if refunds_in_gmv and view.metrics.gmv is not None:
-        # the held share is allocated from the GMV less the cancelled figure: a dash while that
-        # figure is unknown or covers under 100 % of the days (owner Q95)
-        if getattr(view.metrics, "cancelled_unknown", False) or not getattr(
-            view.metrics, "cancelled_complete", True
-        ):
-            return None
-        return float(held)
-    return float(sum((ln.order_value for ln, _ in refunds), ZERO))
-
-
-def _delivered_unknown(view: Any, refunds: list[Any], refunds_in_gmv: bool) -> bool:
-    """Everything derived from Shopee's cancelled / returned totals (Doanh thu đơn thành công,
-    the in-transit and unknown-status shares of the same remainder) is a dash when the headline
-    GMV holds the refunds and cancelled orders and either total is unknown or covers under 100 %
-    of the days (owner Q95); the cancelled / refund rows themselves show what Shopee states."""
-    if not refunds_in_gmv:
-        return False
-    if getattr(view.metrics, "cancelled_unknown", False):
-        return True
-    if not getattr(view.metrics, "cancelled_complete", True):
-        return True
-    if refunds:
-        return False
-    return returned_total(view) is None or not returned_complete(view)
-
-
 def profit_bridge(view: Any) -> ProfitBridge:
-    """The two blocks of the "Lợi nhuận" sheet for the view's window (see the module doc)."""
-    pairs = list(view.pairs)
+    """The two blocks of the "Lợi nhuận" sheet for the view's window (see the module doc). The
+    engine computes both (D673): the Doanh thu block and the ladder's lines, from gold days."""
     kp = shop_profit_raw(view)  # R1: the sheet's lines are the raw figure
     shown = shop_profit_of(view)  # the headline profit and margin: behind the gate
-    lost = [(ln, pb) for ln, pb in pairs if ln.status in LOST_STATUSES]
-    pending = [(ln, pb) for ln, pb in pairs if ln.status in PENDING_STATUSES]
-    refunds = [(ln, pb) for ln, pb in pairs if ln.status in REFUND_BRIDGE_STATUSES]
-    success = [(ln, pb) for ln, pb in pairs if ln.status is OrderStatus.DELIVERED]
-    unknown_status = [(ln, pb) for ln, pb in pairs if ln.status is OrderStatus.UNKNOWN]
-    counted = [(ln, pb) for ln, pb in pairs if pb.excluded_reason is None]
-    unknown = unknown_orders(pairs)  # the ONE rule of the ladder and the shop figure (T8-3)
-    known = [(ln, pb) for ln, pb in counted if ln.order_id not in unknown]
-    with_income = [(ln, pb) for ln, pb in counted if ln.income is not None]
-
-    revenue = sum((pb.revenue for _, pb in known), ZERO)
-    real_fees = sum((pb.revenue for _, pb in known if pb.fee_source in REAL_FEE_SOURCES), ZERO)
-    payouts = [ln.income.payout for ln, _ in with_income if ln.income.payout is not None]
-    lost_gmv, lost_orders, pending_gmv, held_refunds, success_gmv, unknown_gmv = _revenue_lines(
-        view, lost, pending, refunds, success, unknown_status
-    )
-    refunds_in_gmv = bool(getattr(view, "gmv_from_totals", False))
     coverage = view.coverage
     cogs_real = None if coverage is None else _pct(coverage.real, coverage.base)
     pack_real = (
@@ -262,50 +125,14 @@ def profit_bridge(view: Any) -> ProfitBridge:
         if coverage is None
         else _pct(coverage.base - coverage.packaging_assumed, coverage.base)
     )
-    derived_unknown = _delivered_unknown(view, refunds, refunds_in_gmv)
     return ProfitBridge(
-        gmv=_f(view.metrics.gmv),
-        orders=view.metrics.orders,
-        lost_gmv=float(lost_gmv),
-        lost_orders=lost_orders,
-        lost_unknown=refunds_in_gmv and bool(getattr(view.metrics, "cancelled_unknown", False)),
-        pending_gmv=float(pending_gmv),
-        pending_orders=len({ln.order_id for ln, _ in pending}),
-        # held in Shopee's total: its share; else the order file's (outside the sale lines)
-        refund_gmv=_refund_figure(view, refunds, held_refunds, refunds_in_gmv),
-        refund_orders=len({ln.order_id for ln, _ in refunds}),
-        refunds_in_gmv=refunds_in_gmv,
-        paid_success=None if derived_unknown else float(success_gmv),
-        derived_unknown=derived_unknown,
-        success_orders=len({ln.order_id for ln, _ in success}),
-        unknown_status_gmv=float(unknown_gmv),
-        unknown_status_orders=len({ln.order_id for ln, _ in unknown_status}),
-        offers=float(sum((pb.promo_discount + pb.voucher + pb.bundle for _, pb in counted), ZERO)),
-        payout=float(sum(payouts, ZERO)) if payouts else None,
-        payout_orders=len({ln.order_id for ln, _ in with_income}),
+        **_as_dict(revenue_lines(view)),
+        **_as_dict(ladder_lines(view)),
         known_orders=kp.orders,
         unknown_orders=kp.unknown_orders,
         known_gmv_share_pct=_f(kp.gmv_share_pct),
-        revenue=float(revenue),
-        # an accepted refund earns 0 (no VAT is taken out of a revenue it does not have)
-        vat_output=float(
-            sum(
-                (
-                    pb.vat_output
-                    for _, pb in known
-                    if pb.status is not OrderStatus.REFUNDED_ACCEPTED
-                ),
-                ZERO,
-            )
-        ),
-        fees=float(sum((pb.fees_total or ZERO for _, pb in known), ZERO)),
-        fees_real_pct=_pct(real_fees, revenue),
-        cogs=float(sum(((pb.cogs or ZERO) - pb.vat_input_credit for _, pb in known), ZERO)),
         cogs_real_pct=cogs_real,
-        packaging=float(sum((pb.packaging or ZERO for _, pb in known), ZERO)),
         packaging_real_pct=pack_real,
-        commission=float(affiliate_cost(known) or ZERO),
-        shipping_other=float(sum((a for _, pb in known for _, a in (pb.income_costs or ())), ZERO)),
         ads=_f(kp.ads_charged) if kp.profit is not None and kp.ads_known else None,
         ads_no_order_days=float(kp.ads_no_order_days),
         other_marketing=float(kp.other_marketing_charged),
@@ -313,3 +140,7 @@ def profit_bridge(view: Any) -> ProfitBridge:
         margin_pct=_f(shown.margin_pct),
         withheld=shown.withheld,
     )
+
+
+def _as_dict(lines: RevenueLines | LadderLines) -> dict[str, Any]:
+    return {f.name: getattr(lines, f.name) for f in fields(lines)}

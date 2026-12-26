@@ -276,8 +276,13 @@ ignore_importers = [
 allowed = [
   "juli_backend.core",
   "juli_backend.database",
+  # w4-r4 GAP-market-upward-imports (D646 / D655): raw market intake moved down to L0; the
+  # market models and repository re-export it and services/raw_intake.py is its sys.modules
+  # alias (the shim's ``from juli_backend.services.ingest import market_raw`` names the package).
+  "juli_backend.ingest.market_raw_model",
   "juli_backend.orm_base",
   "juli_backend.repositories",
+  "juli_backend.services.ingest",
 ]
 outbound_baseline = [
   "juli_backend.domains.market_forecast.services.forecast",
