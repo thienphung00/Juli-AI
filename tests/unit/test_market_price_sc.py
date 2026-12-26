@@ -28,6 +28,7 @@ import pytest
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from juli_backend.core.ops_access import OpsRoleMissing
 from juli_backend.features.market.facade import MarketGroupsReadRepo, MarketProductGroup
 from juli_backend.integrations.shopee.client import ShopeeClient
 from juli_backend.models.sc_advisor import ScReadLog
@@ -594,7 +595,7 @@ async def test_a_refused_shared_read_leaves_the_search_part_as_it_was(session, r
     await _stored_matches(session, reco.shop_id)
 
     async def refused(self, keys, *, until):
-        raise PermissionError("ops role refused")
+        raise OpsRoleMissing("juli_app")
 
     monkeypatch.setattr(ScCompetitorsRepo, "newest_facts_for", refused)
     out = await _service(session, reco.shop_id)
