@@ -186,6 +186,58 @@ def _attributes(raw: Mapping[str, Any]) -> list[Any]:
     return sorted(rows)
 
 
+def attribute_values_of(raw: Mapping[str, Any]) -> dict[str, list[str]] | None:
+    """The attributes as read, ``{attribute name: [value names]}`` (id when a name is missing),
+    values in TikTok's order; ``None`` when the read has none (D665)."""
+    out: dict[str, list[str]] = {}
+    for attr in raw.get("product_attributes") or []:
+        if not isinstance(attr, Mapping):
+            continue
+        key = str(attr.get("name") or attr.get("id") or "")
+        if not key:
+            continue
+        out[key] = [
+            str(v.get("name") or v.get("id") or "")
+            for v in attr.get("values") or []
+            if isinstance(v, Mapping)
+        ]
+    return out or None
+
+
+def _quantity(value: Any) -> int | None:
+    try:
+        return None if value is None or isinstance(value, bool) else int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _sku_total(inventory: Any) -> int | None:
+    """One SKU's ``inventory`` summed over its warehouses; ``None`` when no quantity was read.
+    A quantity of 0 counts (out of stock is a real value)."""
+    entries = inventory if isinstance(inventory, list) else [inventory]
+    found = [
+        q
+        for entry in entries
+        if isinstance(entry, Mapping)
+        and (q := _quantity(entry.get("quantity", entry.get("available_quantity")))) is not None
+    ]
+    return sum(found) if found else None
+
+
+def sku_stock_of(raw: Mapping[str, Any]) -> dict[str, int] | None:
+    """Each SKU's total stock over its warehouses, ``{sku_id: quantity}``; a SKU without a read
+    quantity is left out, ``None`` when none has one (D665)."""
+    out: dict[str, int] = {}
+    for sku in raw.get("skus") or []:
+        if not isinstance(sku, Mapping):
+            continue
+        sku_id = sku.get("id") or sku.get("sku_id")
+        total = _sku_total(sku.get("inventory")) if sku_id else None
+        if total is not None:
+            out[str(sku_id)] = total
+    return out or None
+
+
 def _leaf_category(raw: Mapping[str, Any]) -> str | None:
     chains = [c for c in raw.get("category_chains") or [] if isinstance(c, Mapping)]
     leaves = [c for c in chains if c.get("is_leaf")]
@@ -207,6 +259,10 @@ class NormalizedProduct:
     update_time: int | None
     content_hash: str
     state_hash: str
+    #: D665: the attribute values as read (``attributes_hash`` hashes them) and per-SKU stock;
+    #: stored on the snapshot, never part of ``state_hash`` (no new snapshot on their own).
+    attribute_values: dict[str, list[str]] | None = None
+    sku_stock: dict[str, int] | None = None
 
     @property
     def image_uris(self) -> list[str]:
@@ -252,6 +308,8 @@ def normalize_detail(raw: Mapping[str, Any], *, product_id: str | None = None) -
         update_time=update_time,
         content_hash=content_hash,
         state_hash=state_hash,
+        attribute_values=attribute_values_of(raw),
+        sku_stock=sku_stock_of(raw),
     )
 
 
@@ -493,6 +551,7 @@ __all__ = [
     "NormalizedProduct",
     "PreviousState",
     "ProductFields",
+    "attribute_values_of",
     "diff",
     "epoch_to_naive_utc",
     "field_value_hash",
@@ -503,6 +562,7 @@ __all__ = [
     "plain_decimal",
     "prices_moved",
     "sha256_text",
+    "sku_stock_of",
     "skus_of",
     "snapshot_prices",
 ]
