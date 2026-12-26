@@ -25,6 +25,7 @@ from juli_backend.services.shopee_recommendations import config, current, store
 from juli_backend.services.shopee_recommendations.env import (
     CampaignSetting,
     RecoEnv,
+    SkuFloorPrice,
     TargetDay,
     VoucherSetting,
 )
@@ -205,6 +206,32 @@ def forecast_stale(env: RecoEnv) -> StaleMarker | None:
     return forecast_base.stale_marker(forecast_base.last_days(rows), env.today)
 
 
+async def load_floor_env(
+    session: AsyncSession, shop_id: uuid.UUID, *, as_of: date | None = None
+) -> RecoEnv | None:
+    """The base of every env: the shop context and the history window's analytics view as of
+    ``as_of`` (default: the newest day the shop has data for); None when the shop has no Shopee
+    numbers. :func:`load_env` builds on it; the floor rule (``RecoEnv.floors``) reads only it."""
+    anchor = as_of or await default_as_of(session, shop_id)
+    if anchor is None:
+        return None
+    window = Window(anchor - timedelta(days=config.HISTORY_DAYS - 1), anchor)
+    ctx = await loaders.load_context(session, shop_id)
+    # P98 / ADR-122 d.2: the cards and the builder read the stored funnel, as the screens do
+    view = await service.load_view(session, shop_id, ctx, window, funnel=True)
+    return RecoEnv(ctx=ctx, view=view, as_of=anchor)
+
+
+async def floor_prices(
+    session: AsyncSession, shop_id: uuid.UUID, *, as_of: date, since: date
+) -> dict[str, tuple[SkuFloorPrice, ...]]:
+    """ETL-B3 (D688 2): per product, each SKU's price after discounts, floor price and units sold
+    since ``since``, from the env :func:`load_env` builds on (one floor rule). Empty when the shop
+    has no Shopee numbers."""
+    env = await load_floor_env(session, shop_id, as_of=as_of)
+    return {} if env is None else env.floor_prices(since)
+
+
 async def load_env(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -214,14 +241,10 @@ async def load_env(
 ) -> RecoEnv | None:
     """The environment for ``as_of`` (default: the newest day the shop has data for); None when
     the shop has no Shopee numbers."""
-    anchor = as_of or await default_as_of(session, shop_id)
-    if anchor is None:
+    env = await load_floor_env(session, shop_id, as_of=as_of)
+    if env is None:
         return None
-    window = Window(anchor - timedelta(days=config.HISTORY_DAYS - 1), anchor)
-    ctx = await loaders.load_context(session, shop_id)
-    # P98 / ADR-122 d.2: the cards and the builder read the stored funnel, as the screens do
-    view = await service.load_view(session, shop_id, ctx, window, funnel=True)
-    env = RecoEnv(ctx=ctx, view=view, as_of=anchor)
+    anchor, window, ctx, view = env.as_of, env.view.window, env.ctx, env.view
     # F2: 60 days of stored funnel rows for the builder's adaptive base window
     env.funnel_history = await funnel.load_rows(
         session, shop_id, Window(anchor - timedelta(days=FUNNEL_HISTORY_DAYS - 1), anchor)

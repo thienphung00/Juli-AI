@@ -1,7 +1,7 @@
 """ETL-G4 agent tables: five L3 day tables built from the order lines (D693, D467, D500)
 
 Revision ID: 170_g4_agent_tables
-Revises: 167_reads2_listing_history
+Revises: 168_b3_signal_inputs
 Create Date: 2026-12-26
 
 Spec G-1217-etl-two-platform v7 §6.4 / §11.4 (gaps 16, 17, 19, 26): "built as L3 tables beside
@@ -37,7 +37,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "170_g4_agent_tables"
-down_revision: str | None = "167_reads2_listing_history"
+down_revision: str | None = "168_b3_signal_inputs"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -70,6 +70,7 @@ import {
   READER_PAGE_LOAD_COST,
   SHOP_TOTALS_BACKFILL_DAYS,
   SHOP_TOTALS_REFRESH_DAYS,
+  SHOP_TOTALS_SOFT_DRIFT_TRIES_PER_DAY,
   READER_CAPTURE_JOB_TIMEOUT_MS,
   READER_DATASETS,
   READER_IDS,
@@ -94,6 +95,7 @@ import {
 import { buyerVoucherOrders, completedOrders, incomeReadIds, isBuyerOnlyAnswer, PAGE_FIX_MAX_FAILS, skuLessOrders, unsettledOrders, zeroRowsStep } from "../orders-map";
 import { viewedItemIds } from "../product-period-map";
 import { activeItemIds, adsDayAnswer, completedTrafficDays, ongoingAdsCampaigns } from "../reader-map";
+import { softTotalsDays } from "../totals-map";
 import type { CaptureOutcome } from "./connector";
 import { CATCHUP_URGENT_DAYS, catchupPlans, catchupSummary, daysLeft, earlyReadHoles, HOLE_READER_V2, mergeEarlyHoles, noteEarlyReads, isBackfillHole, parseReadDays, planCatchupTurns, shopTotalsDays, splitHoleDays, totalsFirst, trafficDaysRead, type ReadDays, withHoleDays } from "./catchup";
 import type { ReadDaysQuery, TickV2 } from "../../../core/ingest/client";
@@ -690,6 +692,18 @@ function zeroRows(job: "orders" | "order_income", outcome: string | undefined, n
  * nothing to send: "done:order_lines=empty" (0.3.26; "no_orders" stays the income page's "no
  * completed order to read"). An income read that posted nothing is "order_income:0_rows:<step>".
  */
+/** 0.3.54 (D706 (5)): today's soft tries of one dataset/day (0 on another day). */
+export function softTriesOf(tries: ReaderSchedule["softTries"], today: string, dataset: string, day: string): number {
+  return tries?.day === today ? (tries.counts[`${dataset}:${day}`] ?? 0) : 0;
+}
+
+/** 0.3.54 (D706 (5)): one more soft try for each of `days`; a new GMT+7 day starts the counts again (kept small). */
+export function softTriesAfter(tries: ReaderSchedule["softTries"], today: string, dataset: string, days: string[]): NonNullable<ReaderSchedule["softTries"]> {
+  const counts: Record<string, number> = tries?.day === today ? { ...tries.counts } : {};
+  for (const day of new Set(days)) counts[`${dataset}:${day}`] = (counts[`${dataset}:${day}`] ?? 0) + 1;
+  return { day: today, counts: Object.fromEntries(Object.entries(counts).slice(-120)) };
+}
+
 export function jobOutcome(id: ReaderId, posted: Record<string, string>, summary: string, note: string, responses: ReaderResponse[] = []): string {
   if (id === "orders") {
     const lines = posted.order_lines;
@@ -1100,11 +1114,16 @@ export class ReaderScheduler {
       if (catchupReaders.includes("shop_totals") && !skipReaders.has("shop_totals") && (failCounts.shop_totals ?? 0) < READER_FAIL_ATTEMPTS_PER_DAY && (hasTotalsJob || holeDays.length > 0)) {
         // 0.3.44 (verifier): the planned fresh job (yesterday) is kept exactly as 0.3.43 had it, charged to its own fresh
         // cap; only the EXTRA missing / re-read days ride a catch-up job, under the room and the second-pass hold.
-        const keep = jobs.filter((job) => job.id === "shop_totals" && job.lane !== "catchup" && job.lane !== "history");
+        // 0.3.54 (D706 (5)): a day that soft-drifted SHOP_TOTALS_SOFT_DRIFT_TRIES_PER_DAY times today is not asked again today
+        const capped = (day: string) => softTriesOf(sched.softTries, today, "shop_overview", day) >= SHOP_TOTALS_SOFT_DRIFT_TRIES_PER_DAY;
+        const keep = jobs
+          .filter((job) => job.id === "shop_totals" && job.lane !== "catchup" && job.lane !== "history")
+          .map((job) => (job.days ? { ...job, days: job.days.filter((day) => !capped(day)) } : job))
+          .filter((job) => !job.days || job.days.length > 0);
         const keptDays = new Set(keep.flatMap((job) => job.days ?? []));
         // a manual pass reads on the "second" lane (jobRoom), which the second pass's hold never touches
         const hold = pass !== "second" && pass !== "manual" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
-        const wanted = [...new Set([...holeDays, ...jobs.filter((job) => job.id === "shop_totals" && (job.lane === "catchup" || job.lane === "history")).flatMap((job) => job.days ?? [])])].filter((day) => !keptDays.has(day));
+        const wanted = [...new Set([...holeDays, ...jobs.filter((job) => job.id === "shop_totals" && (job.lane === "catchup" || job.lane === "history")).flatMap((job) => job.days ?? [])])].filter((day) => !keptDays.has(day) && !capped(day));
         const extra = shopTotalsDays({
           planned: [],
           holes: wanted,
@@ -2184,6 +2203,8 @@ export class ReaderScheduler {
           ...(job.historyDays ? { historyDays: job.historyDays } : {}),
           ...(job.flashRead ? { flashRead: job.flashRead } : {}),
           ...(job.flash === false ? { flash: false } : {}),
+          // 0.3.54 (D706 (4)): the catch-up lane's shop totals are asked one day per request
+          ...(job.lane === "catchup" ? { catchup: true } : {}),
           // 0.3.39 (D379): the page's second load in this run waits longer for its own calls
           ...(run.current?.reopened ? { slow: true } : {}),
           // What is left of today's shared budget for this job's own requests.
@@ -2334,6 +2355,8 @@ export class ReaderScheduler {
         ...(job.history ? { history: job.history } : {}),
         ...(job.sinceDay ? { sinceDay: job.sinceDay } : {}),
         ...(job.historyDays ? { historyDays: job.historyDays } : {}),
+        // 0.3.54 (D706): the soft-drift report names the job kind (catch-up vs scheduled)
+        ...(job.lane === "catchup" ? { catchup: true } : {}),
         // the cut day is posted incomplete (`complete: false`): the poster reads this flag
         ...(cut ? { budgetCut: true } : {}),
         // 0.3.38: the read-days answer had contract >= 2: the readers' posts say whether a day was read whole
@@ -2443,8 +2466,11 @@ export class ReaderScheduler {
       const readToday = waitingData ? undefined : this.readTodayAfter(sched, run.day, catchupRead, run.catchupRead);
       const dayCost = job.lane === "catchup" && (job.days?.length ?? 0) > 0 && replays > 0 ? { ...sched.dayCost, [job.id]: Math.max(1, Math.ceil(replays / (job.days?.length ?? 1))) } : sched.dayCost;
       const stockCost = run.kind === "stock" && job.id === "products" ? { ...(dayCost ?? {}), products: Math.max(1, (read.laneSpent?.stock ?? 0)) } : dayCost;
+      // 0.3.54 (D706 (5)): each hole day this read answered with GMV but no day points counts one soft try today
+      const softDays = job.id === "shop_totals" ? softTotalsDays(responses, job.days, this.deps.now()) : [];
+      const softTries = softDays.length > 0 ? softTriesAfter(sched.softTries, run.day, "shop_overview", softDays) : undefined;
       await this.finishJob(
-        { ...sched, adsPosted, adsHistory, itemIds, trafficDone, adsSettingsDay, adsCampaigns, adsShopCampaigns, ...(earlyReads ? { earlyReads } : {}), productsAt, trafficOverviewDone, viewedItems, ...(flashRead ? { flashRead } : {}), ...extra, ...(readToday ? { readToday } : {}), ...(stockCost ? { dayCost: stockCost } : {}) },
+        { ...sched, ...(softTries ? { softTries } : {}), adsPosted, adsHistory, itemIds, trafficDone, adsSettingsDay, adsCampaigns, adsShopCampaigns, ...(earlyReads ? { earlyReads } : {}), productsAt, trafficOverviewDone, viewedItems, ...(flashRead ? { flashRead } : {}), ...extra, ...(readToday ? { readToday } : {}), ...(stockCost ? { dayCost: stockCost } : {}) },
         read,
         outcome,
       );

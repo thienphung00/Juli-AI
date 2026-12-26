@@ -51,6 +51,13 @@ export interface Mapped {
    * Logged by the Connector; the rows are still posted and nothing is sent to the server.
    */
   notice?: string;
+  /**
+   * 0.3.54 (D706, Q270): a soft drift reported to the server (`/v1/ingest/status`, `soft_drift`): names only. The
+   * dataset is not stopped; a post with no rows posts nothing and its days stay holes.
+   */
+  softDrift?: Drift;
+  /** 0.3.54: how many answers of the read were soft (the report's `soft_drift` count; default 1). */
+  softDriftCount?: number;
 }
 
 export const L1_SOURCES = [

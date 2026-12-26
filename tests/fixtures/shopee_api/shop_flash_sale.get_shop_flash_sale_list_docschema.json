@@ -1,0 +1,26 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.shop_flash_sale.get_shop_flash_sale_list (sandbox answer empty)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "message": "PII-MARKER",
+ "request_id": "fixture",
+ "response": {
+  "total_count": 1,
+  "flash_sale_list": [
+   {
+    "timeslot_id": 1,
+    "flash_sale_id": 1,
+    "status": 1,
+    "start_time": 1,
+    "end_time": 1,
+    "enabled_item_count": 1,
+    "item_count": 1,
+    "type": 1,
+    "remindme_count": 1,
+    "click_count": 1
+   }
+  ]
+ }
+}

@@ -103,8 +103,12 @@ def test_juli_app_holds_update_on_captured_at_only(owner_engine):
 async def test_the_gateway_advance_moves_captured_at_as_juli_app(owner_engine):
     mine, other = _shop(owner_engine), _shop(owner_engine)
     raw_mine, raw_other = _raw(owner_engine, mine), _raw(owner_engine, other)
-    # the two attributes _advance_settled_read reads of the post body
-    body = SimpleNamespace(source=gateway.SOURCE_EXTENSION, captured_at=LATER.replace(tzinfo=UTC))
+    # the attributes _advance_settled_read reads of the post body (source_version: 0.3.54 M1 stamp)
+    body = SimpleNamespace(
+        source=gateway.SOURCE_EXTENSION,
+        captured_at=LATER.replace(tzinfo=UTC),
+        source_version="0.3.54",
+    )
     async with juli_app_async_sessionmaker() as factory, factory() as session:
         async with with_shop_scope(session, mine):
             await gateway._advance_settled_read(session, raw_mine, "shopee", DATASET, body)

@@ -1221,7 +1221,7 @@ export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], captur
     case "health":
       return [mapShopHealth(responses, capturedAt)];
     case "shop_totals":
-      return mapShopTotals(responses, capturedAt);
+      return mapShopTotals(responses, capturedAt, job);
     case "product_period":
       return mapProductPeriod(responses, capturedAt);
     case "ads_products":

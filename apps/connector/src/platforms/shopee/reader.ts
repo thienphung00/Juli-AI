@@ -123,6 +123,8 @@ export interface ReaderJob {
   budgetCut?: boolean;
   /** 0.3.39 (D379): the page's second load in this run (it did not answer the first): every wait is READER_SLOW_WAIT_FACTOR times longer. */
   slow?: boolean;
+  /** 0.3.54 (D706): the job is on the catch-up lane (the server's hole days): shop_totals asks one day per request. */
+  catchup?: boolean;
 }
 
 /** 0.3.39 (D379): a slow load waits this many times longer for the page's own calls before "needs_template". */
@@ -1270,35 +1272,42 @@ function rangeBounds(first: string, last: string): { start_time: string; end_tim
  * TODO(first capture): the exact `period` value for a custom range (past7days / past30days are
  * what the page's picker offers; start_time / end_time carry the real bounds).
  */
-async function readShopTotals(env: ReaderEnv, days: string[], collected: ReaderResponse[]): Promise<void> {
+async function readShopTotals(env: ReaderEnv, days: string[], collected: ReaderResponse[], perDay = false): Promise<void> {
   await waitForPage(env, ["shop_key_metrics"], collected);
-  const sorted = [...days].sort();
+  const sorted = [...new Set(days)].sort();
   const first = sorted[0];
   const last = sorted[sorted.length - 1];
   if (!first || !last) return;
   const period = { start: first, end: last };
   const label = sorted.length > 8 ? "past30days" : sorted.length > 1 ? "past7days" : "yesterday";
   const bounds = rangeBounds(first, last);
-  const metrics = buildReaderRequest(
-    env.origin,
-    "shop_key_metrics",
-    env.template("shop_key_metrics"),
-    { query: { ...bounds, period: label } },
-    env.session(),
-  );
-  await send(env, metrics, collected, { period });
-  // The cancelled / returned split is on the same page; its own call is the template when seen.
+  // 0.3.54 (D706 (4)): the catch-up job asks one day per request (the hole days are not a contiguous range, and a
+  // multi-day past7days / past30days answer with custom bounds can come back without day points): each answer is one
+  // day, its headline value that day's. Each day as the mydata pickers send it (the backfill's and item_lists'
+  // convention): yesterday as `period=yesterday` (end = start + 86 399), an older day as `period=day` (end = the next
+  // midnight). The scheduled job keeps its one range request (0.3.11).
+  const yesterday = lastFinishedDays(env.now(), 1)[0];
+  const dayQuery = (day: string) => {
+    const b = day === yesterday ? dayBounds(day) : trafficDayBounds(day);
+    return { start_time: String(b.start_time), end_time: String(b.end_time), period: day === yesterday ? "yesterday" : "day" };
+  };
+  // 0.3.54 (verify-r2 M2): a one-day job is sent the same way (yesterday as before; an older day as period=day).
+  const queries = perDay || sorted.length === 1
+    ? sorted.map((day) => ({ range: { start: day, end: day }, query: dayQuery(day) }))
+    : [{ range: period, query: { ...bounds, period: label } }];
+  for (const { range, query } of queries) {
+    const metrics = buildReaderRequest(env.origin, "shop_key_metrics", env.template("shop_key_metrics"), { query }, env.session());
+    await send(env, metrics, collected, { period: range });
+  }
+  // The cancelled / returned split is on the same page; its own call is the template when seen. 0.3.54 (verify-r2
+  // M2): asked the same way as key-metrics (one request per day for a per-day job), each answer mapped on its own range.
   await env.waitFor(() => env.template("shop_order_performance") !== undefined, 8_000);
   const learned = env.template("shop_order_performance");
   const template: Template = { query: learned?.query ?? {}, headers: learned?.headers ?? env.mydataHeaders?.() };
-  const performance = buildReaderRequest(
-    env.origin,
-    "shop_order_performance",
-    template,
-    { query: { ...bounds, period: label, order_type: "confirmed" } },
-    env.session(),
-  );
-  await send(env, performance, collected, { period }, true);
+  for (const { range, query } of queries) {
+    const performance = buildReaderRequest(env.origin, "shop_order_performance", template, { query: { ...query, order_type: "confirmed" } }, env.session());
+    await send(env, performance, collected, { period: range }, true);
+  }
 }
 
 /**
@@ -2484,7 +2493,7 @@ export async function runReaderJob(job: ReaderJob, env: ReaderEnv): Promise<Read
         await readAdsProducts(env, job.campaignIds ?? [], job.campaignNames ?? [], collected, job.days ?? []);
         break;
       case "shop_totals":
-        await readShopTotals(env, job.days ?? [], collected);
+        await readShopTotals(env, job.days ?? [], collected, job.catchup === true);
         break;
       case "orders":
         partial = await readOrders(env, collected, job.sinceDay);

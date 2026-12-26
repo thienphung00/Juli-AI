@@ -533,6 +533,11 @@ export const READER_REREAD_MAX_PER_DAY = 3;
 /** 0.3.31: a page that ends without posting waits until tomorrow after this many failed runs a day. */
 export const READER_FAIL_ATTEMPTS_PER_DAY = 2;
 /**
+ * 0.3.54 (D706 (5)): a shop_overview hole day whose key-metrics answer came back with GMV but no day points (a soft
+ * no-post) is asked at most this many times a GMT+7 day; past it, the day waits for tomorrow's handout.
+ */
+export const SHOP_TOTALS_SOFT_DRIFT_TRIES_PER_DAY = 2;
+/**
  * 0.3.39 (D379): a page whose tab did not open (Chrome had no window, or was closing) is opened again in
  * the same run after these waits (ms); only after the last one does it end "open_failed". A tab that
  * did not open is not a failed read of the page (it does not count toward READER_FAIL_ATTEMPTS_PER_DAY).
