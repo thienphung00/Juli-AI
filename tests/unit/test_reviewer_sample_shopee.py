@@ -41,7 +41,6 @@ from juli_backend.services.shopee_recommendations.model import Candidate
 from tests.support import reviewer as rv
 from tests.support.api import build_app, client_for
 from tests.support.builders import utc_now_naive
-from tests.support.decision_rows import follow_legacy
 from tests.support.sample_content import passing_titles, seed_title_spec
 from tests.support.shopee_reco import AS_OF, seed_reco_shop
 from tests.unit.test_reviewer_no_write import Tripwire, _routes, _snapshot
@@ -806,7 +805,7 @@ async def test_da_lam_off_the_sample_pin_is_recorded_with_what_the_person_typed(
     p = await session.get(ShopProposal, card_id)
     assert p is not None
     p.status = STATUS_APPROVED
-    await follow_legacy(session, [p.id])
+    await session.flush()
     await reco.mark_executed(
         session,
         sample.shop_id,

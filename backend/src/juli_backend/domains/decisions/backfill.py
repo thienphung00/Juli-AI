@@ -14,26 +14,35 @@ for every Shopee shop on demand (its read path is ``fasttrack/bin/dryrun_job.py`
   anything is written.
 - ``dry_run`` counts what a run would write (``by_status``: the cards per status, which the
   written rows then match) and writes nothing.
+- The read switch (GAP-decision-read-switch, Q278 answer A): after a complete run whose
+  ``decision_cards`` per status equal the shop's ``shop_proposals`` per status (TikTok rows
+  included, so a shop with TikTok proposals keeps the legacy read) and whose plans all have
+  their rows, this module inserts the shop's ``decision_read_switches`` row, its one writer.
+  A dry run, a raise or a count mismatch leaves it unset; a later run never moves it.
 
 Runs on the caller's session under the shop's scope; never commits.
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.domains.decisions import states, writer
 from juli_backend.domains.decisions.reader import proposed_payloads
-from juli_backend.models.decision_cards import DecisionCard, DecisionPlan
+from juli_backend.models.decision_cards import DecisionCard, DecisionPlan, DecisionReadSwitch
 from juli_backend.models.models import ActionCard, Shop
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.models.shopee_plans import ShopRecoPlan, ShopRecoPlanCard
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -46,6 +55,8 @@ class BackfillCounts:
     skipped_tiktok: int = 0
     #: the cards to copy, per legacy status
     by_status: Mapping[str, int] = field(default_factory=dict)
+    #: the shop reads ``decision_cards`` after this run (its read switch is set)
+    switched: bool = False
 
 
 @dataclass(frozen=True)
@@ -123,8 +134,75 @@ async def _plan_cards(session: AsyncSession, shop_id: uuid.UUID) -> tuple[list[_
     return planned, tiktok, shared
 
 
+async def _cards_per_status(session: AsyncSession, shop_id: uuid.UUID) -> tuple[dict, dict]:
+    """(legacy, decision): the shop's cards per status in ``shop_proposals`` and
+    ``decision_cards``."""
+    legacy = await session.execute(
+        select(ShopProposal.status, func.count())
+        .where(ShopProposal.shop_id == shop_id)
+        .group_by(ShopProposal.status)
+    )
+    mirrored = await session.execute(
+        select(DecisionCard.status, func.count())
+        .where(DecisionCard.shop_id == shop_id)
+        .group_by(DecisionCard.status)
+    )
+    return (
+        {status: int(n) for status, n in legacy.all()},
+        {status: int(n) for status, n in mirrored.all()},
+    )
+
+
+async def _plan_counts(session: AsyncSession, shop_id: uuid.UUID) -> tuple[int, int]:
+    """(legacy, decision): the shop's plans in ``shop_reco_plans`` and ``decision_plans``."""
+    plans = await session.scalar(
+        select(func.count()).select_from(ShopRecoPlan).where(ShopRecoPlan.shop_id == shop_id)
+    )
+    rows = await session.scalar(
+        select(func.count()).select_from(DecisionPlan).where(DecisionPlan.shop_id == shop_id)
+    )
+    return int(plans or 0), int(rows or 0)
+
+
+async def _switch(
+    session: AsyncSession, shop_id: uuid.UUID, business_id: uuid.UUID | None, now: datetime
+) -> bool:
+    """Set the shop's read switch when its rows match; True when it is set."""
+    if await session.get(DecisionReadSwitch, shop_id) is not None:
+        return True
+    legacy, mirrored = await _cards_per_status(session, shop_id)
+    plans, plan_rows = await _plan_counts(session, shop_id)
+    if legacy != mirrored or plans != plan_rows:
+        logger.warning(
+            "decisions_backfill_counts_differ",
+            extra={
+                "shop_id": str(shop_id),
+                "legacy": legacy,
+                "decision": mirrored,
+                "plans": plans,
+                "plan_rows": plan_rows,
+            },
+        )
+        return False
+    session.add(
+        DecisionReadSwitch(
+            shop_id=shop_id,
+            business_id=business_id,
+            switched_at=now,
+            cards=sum(legacy.values()),
+            by_status=legacy,
+        )
+    )
+    await session.flush()
+    return True
+
+
 async def backfill_shop(
-    session: AsyncSession, shop_id: uuid.UUID, *, dry_run: bool = False
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    dry_run: bool = False,
+    now: datetime | None = None,
 ) -> BackfillCounts:
     planned, tiktok, shared = await _plan_cards(session, shop_id)
     plans = list(
@@ -157,7 +235,8 @@ async def backfill_shop(
         by_status=dict(Counter(item.proposal.status for item in planned)),
     )
     if dry_run:
-        return counts
+        switched = await session.get(DecisionReadSwitch, shop_id) is not None
+        return replace(counts, switched=switched)
     business_id = await session.scalar(select(Shop.business_id).where(Shop.id == shop_id))
     for item in planned:
         await writer.mirror_existing(
@@ -172,4 +251,5 @@ async def backfill_shop(
     for plan in plans:
         await writer.mirror_plan(session, plan, plan_cards[plan.id], business_id=business_id)
     await session.flush()
-    return counts
+    moment = now if now is not None else datetime.now(UTC).replace(tzinfo=None)
+    return replace(counts, switched=await _switch(session, shop_id, business_id, moment))

@@ -46,6 +46,7 @@ def decisions_backfill(shop_id: str | None = None, dry_run: bool = False) -> dic
         "plans": got.plans,
         "shared_keys": got.shared_keys,
         "by_status": dict(sorted(got.by_status.items())),
+        "switched": got.switched,
     }
 
 

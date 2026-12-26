@@ -60,17 +60,23 @@ def test_every_move_made_today_is_named_and_allowed(name, src, dst):
 
 def test_every_other_status_move_raises():
     allowed = {(n, s, d) for n, s, d in TODAY}
+    refused = 0
     for name, rule in states.TRANSITIONS.items():
         for src, dst in itertools.product(states.STATUSES, states.STATUSES):
             if (name, src, dst) in allowed:
                 continue
-            with pytest.raises(states.IllegalTransition):
+            with pytest.raises(states.IllegalTransition) as excinfo:
                 states.target(name, src, to=dst)
+            assert excinfo.value.code == "lifecycle_illegal_transition"
+            refused += 1
+    every = len(states.TRANSITIONS) * len(states.STATUSES) ** 2
+    assert refused == every - len(allowed)
 
 
 def test_an_unknown_transition_raises():
-    with pytest.raises(states.IllegalTransition):
+    with pytest.raises(states.IllegalTransition) as excinfo:
         states.target("teleport", "draft")
+    assert "teleport" in str(excinfo.value)
 
 
 def test_a_one_target_transition_needs_no_to():
@@ -80,32 +86,39 @@ def test_a_one_target_transition_needs_no_to():
         states.target("plan_remove", "planned")
 
 
-@pytest.mark.parametrize("status", ["approved", "planned"])
-def test_overdue_marks_only_a_card_never_executed(status):
-    assert states.marker_allowed("mark_overdue", status, overdue=False, closed=False)
-    assert not states.marker_allowed("mark_overdue", status, overdue=True, closed=False)
-    assert not states.marker_allowed("mark_overdue", status, overdue=False, closed=True)
+def _allowing(name: str, *, overdue: bool, closed: bool) -> set[str]:
+    """Every stored status the marker ``name`` is allowed from, for one marker state."""
+    return {
+        s for s in states.STATUSES if states.marker_allowed(name, s, overdue=overdue, closed=closed)
+    }
 
 
-@pytest.mark.parametrize("status", ["draft", "sent", "executed", "measured", "withdrawn"])
-def test_overdue_refuses_other_statuses(status):
-    assert not states.marker_allowed("mark_overdue", status, overdue=False, closed=False)
+def test_overdue_marks_only_a_card_never_executed():
+    assert _allowing("mark_overdue", overdue=False, closed=False) == {"approved", "planned"}
+    assert _allowing("mark_overdue", overdue=True, closed=False) == set()
+    assert _allowing("mark_overdue", overdue=False, closed=True) == set()
+
+
+def test_overdue_refuses_other_statuses():
+    refused = set(states.STATUSES) - _allowing("mark_overdue", overdue=False, closed=False)
+    assert {"draft", "sent", "executed", "measured", "withdrawn"} <= refused
 
 
 def test_replan_only_from_overdue_and_close_is_final():
-    assert states.marker_allowed("replan", "approved", overdue=True, closed=False)
-    assert not states.marker_allowed("replan", "approved", overdue=False, closed=False)
-    for status in ("approved", "planned", "executed", "measured"):
-        assert states.marker_allowed("close", status, overdue=False, closed=False)
-        assert not states.marker_allowed("close", status, overdue=False, closed=True)
+    assert _allowing("replan", overdue=True, closed=False) == {"approved", "planned"}
+    assert _allowing("replan", overdue=False, closed=False) == set()
+    closable = _allowing("close", overdue=False, closed=False)
+    assert closable == {"approved", "planned", "executed", "measured"}
+    assert _allowing("close", overdue=False, closed=True) == set()
     for status in ("draft", "sent", "withdrawn", "superseded", "rejected"):
         assert not states.marker_allowed("close", status, overdue=False, closed=False)
 
 
 def test_a_closed_card_takes_no_further_status_move():
-    with pytest.raises(states.IllegalTransition):
+    with pytest.raises(states.IllegalTransition) as excinfo:
         states.check_open("execute", closed=True)
-    states.check_open("execute", closed=False)
+    assert "execute" in str(excinfo.value)
+    states.check_open("execute", closed=False)  # an open card: no raise
 
 
 def test_late_execution_of_an_overdue_card_is_allowed():
@@ -136,8 +149,9 @@ def test_origin_maps_from_the_legacy_value(raw, origin):
 
 
 def test_an_unknown_origin_fails_loudly():
-    with pytest.raises(states.UnknownOrigin):
+    with pytest.raises(states.UnknownOrigin) as excinfo:
         states.origin_of("tiktok_agent")
+    assert "tiktok_agent" in str(excinfo.value)
 
 
 @pytest.mark.parametrize(
@@ -148,8 +162,9 @@ def test_level_maps_from_the_subject_type(subject_type, level):
 
 
 def test_an_unknown_subject_type_fails_loudly():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as excinfo:
         states.level_of("order")
+    assert "order" in str(excinfo.value)
 
 
 @pytest.mark.parametrize(
@@ -157,5 +172,6 @@ def test_an_unknown_subject_type_fails_loudly():
 )
 def test_a_plan_approves_only_a_planned_card(src):
     """GAP-plan-approve-no-guard: the plan confirm approves the cards it holds, all planned."""
-    with pytest.raises(states.IllegalTransition):
+    with pytest.raises(states.IllegalTransition) as excinfo:
         states.target("plan_approve", src)
+    assert f"plan_approve: {src}" in str(excinfo.value)

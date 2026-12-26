@@ -76,12 +76,15 @@ async def test_a_tiktok_chain_never_backfills(monkeypatch):
     async def boom(*a, **k):
         raise AssertionError("TikTok must not backfill (D395)")
 
+    ran: list[object] = []
+
     async def fake_run_shop(factory, shop_id, **kw):
-        return None
+        ran.append(shop_id)
 
     monkeypatch.setattr(jobs, "run_shop", boom)
     monkeypatch.setattr(tiktok_card_lifecycle, "run_shop", fake_run_shop)
     await shop_chain.STEP_FNS["cards"](None, _ctx("tiktok"), NOW)
+    assert len(ran) == 1  # the TikTok lifecycle ran; the decisions backfill did not
 
 
 def test_the_task_is_registered_off_the_beat_and_dry_runnable():

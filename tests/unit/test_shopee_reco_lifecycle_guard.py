@@ -31,7 +31,6 @@ from juli_backend.services.shopee_recommendations import (
     service,
     store,
 )
-from tests.support.decision_rows import follow_legacy
 from tests.unit import test_p97_fill_queue as fq
 from tests.unit.test_shopee_reco_routes import NOW
 
@@ -54,7 +53,6 @@ async def _planned(session, seeded, card_id, start=START, end=END):
     await session.execute(
         update(ShopProposal).where(ShopProposal.id == card_id).values(planned_start=start)
     )
-    await follow_legacy(session, [card_id])
     meta = await store.card_meta(session, seeded.shop_id, card_id)
     block = {**(meta.get("lifecycle") or {}), "planned_end": end.isoformat()}
     await store.set_meta(session, seeded.shop_id, card_id, {"lifecycle": block})

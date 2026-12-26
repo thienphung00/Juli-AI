@@ -140,10 +140,9 @@ async def test_the_three_surfaces_show_the_same_cards_after_the_switch(session):
     sid, ids = await _seed(session)
     assert not (await card_source.source(session, sid)).decisions
     before = await _read_all(session, sid, ids)
-    codes = [
-        (await session.get(ShopProposal, i)).code  # type: ignore[union-attr]
-        for i in ids
-    ]
+    legacy = [await session.get(ShopProposal, i) for i in ids]
+    assert [p.id if p is not None else None for p in legacy] == list(ids)
+    codes = [p.code for p in legacy if p is not None]
     engine = await _chat_engine(session, sid)
     chat_before = [await engine.stored_card(c) for c in codes]
     got = await backfill.backfill_shop(session, sid)

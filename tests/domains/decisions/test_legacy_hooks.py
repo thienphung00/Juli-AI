@@ -249,3 +249,22 @@ async def test_the_plans_service_mirrors_a_plan_and_its_cards(session):
     await session.refresh(row)
     await session.refresh(pc)
     assert (row.status, row.code, pc.removed_at) == ("confirmed", "KH-9", LATER)
+
+
+async def test_a_move_the_table_refuses_leaves_the_legacy_row_as_it_was(session):
+    """The table is asked before ``_move``: a caller that widens ``from_states`` past the table
+    gets a 409 and the legacy row (in memory too) keeps its status and stamps."""
+    sid, (cid,) = await _board(session)
+    p = await _p(session, cid)
+    before = (p.status, p.updated_at, p.sent_at)
+    with pytest.raises(ProposalError) as refused:
+        await cycle.record_approval(
+            session, p, decision="approved", channel="document", decided_at=NOW, now=LATER,
+            recorded_by_staff_id=uuid.uuid4(), evidence_ref="synthetic",
+            from_states=frozenset({"draft"}),
+        )  # fmt: skip
+    assert refused.value.status == 409
+    assert (p.status, p.updated_at, p.sent_at) == before == ("draft", NOW, None)
+    n = select(func.count()).select_from(ShopProposalApproval)
+    assert await session.scalar(n.where(ShopProposalApproval.proposal_id == cid)) == 0
+    await legacy_equals(session, sid, cid)

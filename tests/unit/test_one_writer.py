@@ -171,3 +171,24 @@ def test_tables_waiting_for_their_writer_have_at_most_one() -> None:
     for table, item in PENDING_WRITER.items():
         assert ITEM.match(item)
         assert len(found[table]) <= 1, (table, found[table], item)
+
+
+def test_the_decision_tables_have_their_one_writer() -> None:
+    """ETL-R5 (D684 rule 5): ``domains.decisions.writer`` writes the card and plan tables, and
+    ``domains.decisions.backfill`` alone sets a shop's read switch (GAP-decision-read-switch)."""
+    found = real_writers(_tree()["table_access"])
+    writer, backfill = "domains/decisions/writer.py", "domains/decisions/backfill.py"
+    assert {
+        t: sorted(found.get(t, ()))
+        for t in (
+            "decision_cards",
+            "decision_plans",
+            "decision_plan_cards",
+            "decision_read_switches",
+        )
+    } == {
+        "decision_cards": [writer],
+        "decision_plans": [writer],
+        "decision_plan_cards": [writer],
+        "decision_read_switches": [backfill],
+    }

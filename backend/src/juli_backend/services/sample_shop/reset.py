@@ -114,7 +114,7 @@ REVIEWER_TABLES = frozenset(
             "shopee_connector_token_state", "shopee_fill_jobs", "shopee_reco_calibrations",
             "shopee_sim_prior_runs", "shopee_stock_alert_sends", "shopee_stock_alert_unsubscribes",
             "alert_configs", "alert_history", "decision_reasons", "decision_cards",
-            "decision_plans", "decision_plan_cards",
+            "decision_plans", "decision_plan_cards", "decision_read_switches",
             "decision_emission_novelty_ledger", "demo_execution_records", "external_changes",
             "planned_change_imports", "planned_change_refs", "lever_calibrations", "lever_plans",
             "run_baselines", "run_lever_flows", "run_lever_photos", "run_measurement_finals",

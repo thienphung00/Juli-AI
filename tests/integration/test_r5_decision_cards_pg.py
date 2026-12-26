@@ -28,6 +28,7 @@ pytestmark = [requires_postgres]
 REPO = Path(__file__).resolve().parents[2]
 MIGRATION = REPO / "backend/src/juli_backend/database/migrations/versions/169_r5_decision_cards.py"
 TABLES = ("decision_cards", "decision_plans", "decision_plan_cards")
+SWITCH = "decision_read_switches"
 CLAUSE = "(shop_id = app_current_shop_id())"
 
 
@@ -86,7 +87,7 @@ def _card(conn, shop_id, **over) -> uuid.UUID:
 
 def _state(conn) -> dict[str, tuple]:
     out: dict[str, tuple] = {}
-    for table in TABLES:
+    for table in (*TABLES, SWITCH):
         exists = conn.execute(
             text("SELECT to_regclass(:t) IS NOT NULL"), {"t": f"public.{table}"}
         ).scalar_one()
@@ -127,21 +128,27 @@ def test_head_has_the_three_tables_with_rls_and_the_round_trip_works(owner_engin
         {"SELECT": CLAUSE, "INSERT": CLAUSE, "UPDATE": CLAUSE},
         (True, True, True, False),  # SELECT, INSERT, UPDATE; no DELETE
     )
+    switch = (  # the read switch: inserted once, never updated or deleted by the app
+        True,
+        True,
+        {"SELECT": CLAUSE, "INSERT": CLAUSE},
+        (True, True, False, False),
+    )
     mod = _module(MIGRATION, "m169_db")
     with owner_engine.connect() as conn:
         outer = conn.begin()
         try:
-            assert _state(conn) == dict.fromkeys(TABLES, want)
+            assert _state(conn) == {**dict.fromkeys(TABLES, want), SWITCH: switch}
             with Operations.context(MigrationContext.configure(conn)):
                 mod.downgrade()
-            assert _state(conn) == dict.fromkeys(TABLES, (False,))
+            assert _state(conn) == dict.fromkeys((*TABLES, SWITCH), (False,))
             with Operations.context(MigrationContext.configure(conn)):
                 mod.upgrade()
-            assert _state(conn) == dict.fromkeys(TABLES, want)
+            assert _state(conn) == {**dict.fromkeys(TABLES, want), SWITCH: switch}
         finally:
             outer.rollback()
     with owner_engine.connect() as conn:
-        assert _state(conn) == dict.fromkeys(TABLES, want)
+        assert _state(conn) == {**dict.fromkeys(TABLES, want), SWITCH: switch}
 
 
 @pytest.mark.parametrize(
@@ -169,6 +176,19 @@ def test_queued_unenforced_engine_cards_on_one_key_all_stand(owner_engine):
         for status in ("sent", "sent", "approved"):
             _card(conn, shop_id, status=status)
         _card(conn, shop_id, enforced=True)
+        stood = conn.execute(
+            text(
+                "SELECT status, key_enforced FROM public.decision_cards WHERE shop_id = :s"
+                " ORDER BY status, key_enforced"
+            ),
+            {"s": str(shop_id)},
+        ).all()
+    assert [tuple(r) for r in stood] == [
+        ("approved", False),
+        ("sent", False),
+        ("sent", False),
+        ("sent", True),
+    ]
 
 
 @pytest.mark.parametrize("over", [{"origin": "manual"}, {"origin": "chat"}, {"metric": None}])
@@ -200,6 +220,11 @@ def test_the_key_never_blocks_other_cards(owner_engine, other):
         _card(conn, shop_id, **other)  # no IntegrityError
         if other.get("origin") in ("manual", "chat"):
             _card(conn, shop_id, **other)  # two of the same manual/Chat key are fine too
+        n = conn.execute(
+            text("SELECT count(*) FROM public.decision_cards WHERE shop_id = :s"),
+            {"s": str(shop_id)},
+        ).scalar_one()
+    assert n == (3 if other.get("origin") in ("manual", "chat") else 2)
 
 
 def test_rls_scopes_juli_app_to_its_shop(owner_engine):

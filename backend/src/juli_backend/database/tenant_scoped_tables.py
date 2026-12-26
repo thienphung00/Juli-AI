@@ -152,6 +152,7 @@ TABLE_CLASSIFICATION_MAP = {
     ("public", "decision_cards"): "tenant_direct",
     ("public", "decision_plans"): "tenant_direct",
     ("public", "decision_plan_cards"): "tenant_direct",
+    ("public", "decision_read_switches"): "tenant_direct",
     # P91 migration 117: the draft plan, its cards and counter, and the measurement change sets
     ("public", "shop_reco_plans"): "tenant_direct",
     ("public", "shop_reco_plan_cards"): "tenant_direct",

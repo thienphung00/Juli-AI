@@ -4824,7 +4824,7 @@
   "pages": 52,
   "routes": 372,
   "services": 75,
-  "tables": 174,
+  "tables": 175,
   "tasks": 65
  },
  "file_modules": [
@@ -31027,6 +31027,7 @@
      "decision_emission_novelty_ledger",
      "decision_plan_cards",
      "decision_plans",
+     "decision_read_switches",
      "decision_reasons",
      "demo_execution_records",
      "external_changes",
@@ -56069,6 +56070,52 @@
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
    }
   },
+  "decision_read_switches": {
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/decisions/backfill.py",
+     "function": "_switch",
+     "module": "cards"
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/backfill.py",
+     "function": "backfill_shop",
+     "module": "cards"
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/reader.py",
+     "function": "mirrored",
+     "module": "cards"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/domains/decisions/backfill.py",
+    "backend/src/juli_backend/domains/decisions/reader.py"
+   ],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/decisions/backfill.py",
+     "function": "_switch",
+     "module": "cards",
+     "op": "add",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/domains/decisions/backfill.py"
+   ],
+   "writer_kinds": {
+    "backend/src/juli_backend/domains/decisions/backfill.py": "real",
+    "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
+   }
+  },
   "decision_reasons": {
    "read_sites": [
     {
@@ -61478,11 +61525,6 @@
      "module": "cards"
     },
     {
-     "file": "backend/src/juli_backend/domains/decisions/reader.py",
-     "function": "mirrored",
-     "module": "cards"
-    },
-    {
      "file": "backend/src/juli_backend/services/analytics_agent/cards_service.py",
      "function": "ServiceCardEngine.stored_card",
      "module": "chat"
@@ -61730,7 +61772,6 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/domains/decisions/backfill.py",
-    "backend/src/juli_backend/domains/decisions/reader.py",
     "backend/src/juli_backend/services/analytics_agent/cards_service.py",
     "backend/src/juli_backend/services/analytics_agent/data_service.py",
     "backend/src/juli_backend/services/planned_changes/external.py",
@@ -66088,6 +66129,19 @@
    "touched_by": []
   },
   {
+   "file": "backend/src/juli_backend/models/decision_cards.py",
+   "model": "DecisionReadSwitch",
+   "module": "cards",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 1
+   },
+   "schema": "public",
+   "table": "decision_read_switches",
+   "touched_by": []
+  },
+  {
    "file": "backend/src/juli_backend/models/decision_reasons.py",
    "model": "DecisionReason",
    "module": "cards",
@@ -68008,7 +68062,7 @@
  ],
  "target_diff": {
   "counts": {
-   "extra": 155,
+   "extra": 156,
    "extra_writers": 9,
    "missing": 3,
    "pending": 15,
@@ -68066,6 +68120,7 @@
     "decision_emission_novelty_ledger",
     "decision_plan_cards",
     "decision_plans",
+    "decision_read_switches",
     "decision_reasons",
     "demo_execution_records",
     "external_changes",
@@ -68391,7 +68446,7 @@
    }
   ],
   "present": true,
-  "unclassified_tables": 133,
+  "unclassified_tables": 134,
   "wrong_level": []
  },
  "tasks": [

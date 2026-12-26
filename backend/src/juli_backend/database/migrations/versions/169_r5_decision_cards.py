@@ -17,13 +17,15 @@ asks 4 and 6, D690, Q271, Q273, D684 rule 5).
   closed lifecycle markers are typed columns; the ``action_cards`` fields fold in.
 - ``decision_plans`` / ``decision_plan_cards``: the Shopee plan (``shop_reco_plans``) and its
   cards (``shop_reco_plan_cards``), Q273.
-- ``business_id`` (nullable FK, as ``shops.business_id``) on all three (D684 rule 5).
+- ``decision_read_switches``: one row per shop that reads ``decision_cards`` (Q278 answer A);
+  only the backfill inserts it, after matching counts. SELECT and INSERT only.
+- ``business_id`` (nullable FK, as ``shops.business_id``) on all four (D684 rule 5).
 - RLS tenant-direct on ``shop_id = app_current_shop_id()``: SELECT, INSERT and UPDATE policies
   (the writer moves status in place, as ``shop_proposals``); ``juli_app`` gets the same verbs
   when the role exists. No DELETE.
 
-Literal SQL only. EXPAND-ONLY AND REVERSIBLE: three new tables, no existing row moves (the
-backfill is the per-shop chain step ``decisions_backfill``); downgrade drops the three.
+Literal SQL only. EXPAND-ONLY AND REVERSIBLE: four new tables, no existing row moves (the
+backfill is the per-shop chain step ``decisions_backfill``); downgrade drops the four.
 """
 
 from __future__ import annotations
@@ -82,10 +84,15 @@ def upgrade() -> None:
         CONSTRAINT ck_decision_cards_level CHECK (level IN ('shop', 'product')),
         CONSTRAINT ck_decision_cards_item CHECK ((level = 'product') = (item_id IS NOT NULL)),
         CONSTRAINT ck_decision_cards_origin CHECK (origin IN ('engine', 'manual', 'chat')),
-        CONSTRAINT ck_decision_cards_key_enforced CHECK (NOT key_enforced OR (origin = 'engine' AND metric IS NOT NULL)),
-        CONSTRAINT ck_decision_cards_status CHECK (status IN ('draft', 'sent', 'approved', 'rejected', 'changes_requested', 'executed', 'measured', 'withdrawn', 'superseded', 'planned'))
+        CONSTRAINT ck_decision_cards_key_enforced CHECK (
+            NOT key_enforced OR (origin = 'engine' AND metric IS NOT NULL)
+        ),
+        CONSTRAINT ck_decision_cards_status CHECK (status IN (
+            'draft', 'sent', 'approved', 'rejected', 'changes_requested',
+            'executed', 'measured', 'withdrawn', 'superseded', 'planned'
+        ))
     )
-    """)  # noqa: E501
+    """)
     op.execute(
         "CREATE INDEX ix_decision_cards_shop_status ON public.decision_cards (shop_id, status)"
     )
@@ -124,9 +131,11 @@ def upgrade() -> None:
         confirmed_at timestamp without time zone,
         executed_at timestamp without time zone,
         CONSTRAINT pk_decision_plans PRIMARY KEY (id),
-        CONSTRAINT ck_decision_plans_status CHECK (status IN ('draft', 'confirmed', 'executed', 'cancelled'))
+        CONSTRAINT ck_decision_plans_status CHECK (
+            status IN ('draft', 'confirmed', 'executed', 'cancelled')
+        )
     )
-    """)  # noqa: E501
+    """)
     op.execute(
         "CREATE INDEX ix_decision_plans_shop_status ON public.decision_plans (shop_id, status)"
     )
@@ -160,6 +169,16 @@ def upgrade() -> None:
         "CREATE INDEX ix_decision_plan_cards_shop_card ON public.decision_plan_cards "
         "(shop_id, card_id)"
     )
+    op.execute("""
+    CREATE TABLE public.decision_read_switches (
+        shop_id uuid NOT NULL REFERENCES public.shops (id),
+        business_id uuid REFERENCES public.businesses (id),
+        switched_at timestamp without time zone NOT NULL,
+        cards integer NOT NULL,
+        by_status jsonb NOT NULL DEFAULT '{}'::jsonb,
+        CONSTRAINT pk_decision_read_switches PRIMARY KEY (shop_id)
+    )
+    """)
     op.execute("ALTER TABLE public.decision_cards ENABLE ROW LEVEL SECURITY")
     op.execute(
         "CREATE POLICY decision_cards_select_public ON public.decision_cards "
@@ -202,6 +221,15 @@ def upgrade() -> None:
         "FOR UPDATE USING (shop_id = app_current_shop_id()) "
         "WITH CHECK (shop_id = app_current_shop_id())"
     )
+    op.execute("ALTER TABLE public.decision_read_switches ENABLE ROW LEVEL SECURITY")
+    op.execute(
+        "CREATE POLICY decision_read_switches_select_public ON public.decision_read_switches "
+        "FOR SELECT USING (shop_id = app_current_shop_id())"
+    )
+    op.execute(
+        "CREATE POLICY decision_read_switches_insert_public ON public.decision_read_switches "
+        "FOR INSERT WITH CHECK (shop_id = app_current_shop_id())"
+    )
     op.execute("""
     DO $$
     BEGIN
@@ -209,6 +237,7 @@ def upgrade() -> None:
             EXECUTE 'GRANT SELECT, INSERT, UPDATE ON public.decision_cards TO juli_app';
             EXECUTE 'GRANT SELECT, INSERT, UPDATE ON public.decision_plans TO juli_app';
             EXECUTE 'GRANT SELECT, INSERT, UPDATE ON public.decision_plan_cards TO juli_app';
+            EXECUTE 'GRANT SELECT, INSERT ON public.decision_read_switches TO juli_app';
         END IF;
     END
     $$;
@@ -216,6 +245,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("DROP TABLE IF EXISTS public.decision_read_switches")
     op.execute("DROP TABLE IF EXISTS public.decision_plan_cards")
     op.execute("DROP TABLE IF EXISTS public.decision_plans")
     op.execute("DROP TABLE IF EXISTS public.decision_cards")

@@ -1,7 +1,9 @@
-"""The one card table and the one plan state table (ETL-R5, spec v10 §6.4 L4 / L5a), migration 169.
+"""The one card table, the one plan state table and the read switch (ETL-R5, spec v10 §6.4
+L4 / L5a), migration 169.
 
-Three tenant-direct tables (``shop_id``, RLS by ``app_current_shop_id()``), each with
-``business_id`` (D684 rule 5). ``juli_backend.domains.decisions.writer`` is their one writer.
+Four tenant-direct tables (``shop_id``, RLS by ``app_current_shop_id()``), each with
+``business_id`` (D684 rule 5). ``juli_backend.domains.decisions.writer`` is the one writer of
+the first three, ``domains.decisions.backfill`` of the switch.
 
 - ``decision_cards``: one row per card. The id is the card id ``shop_proposals`` and
   ``action_cards`` share (the legacy mirror until R6 drops them), so ``card_events`` keeps
@@ -14,6 +16,8 @@ Three tenant-direct tables (``shop_id``, RLS by ``app_current_shop_id()``), each
   ``title`` and the card metadata as ``meta``).
 - ``decision_plans`` / ``decision_plan_cards``: the Shopee plan and its cards
   (``shop_reco_plans`` / ``shop_reco_plan_cards``, Q273); ``card_id`` is the decision card.
+- ``decision_read_switches``: the shop reads ``decision_cards`` (one row per shop, set by the
+  backfill only, after matching counts; GAP-decision-read-switch).
 
 ``platform`` admits ``tiktok`` but nothing writes a TikTok row in W5 (D395 fence).
 Timestamps naive UTC.
@@ -234,3 +238,21 @@ class DecisionPlanCard(Base):
     acknowledged_breaches: Mapped[dict[str, Any] | None] = mapped_column(JSONBType, nullable=True)
     added_at: Mapped[datetime] = mapped_column(server_default=func.now())
     removed_at: Mapped[datetime | None] = mapped_column(nullable=True)
+
+
+class DecisionReadSwitch(Base):
+    """A shop reads ``decision_cards`` (GAP-decision-read-switch, Q278 answer A).
+
+    One row per shop, written only by ``domains.decisions.backfill.backfill_shop`` after a
+    complete run whose ``decision_cards`` per status equal the shop's ``shop_proposals`` per
+    status (``by_status``, ``cards``). Never set by hand; no row: the legacy read."""
+
+    __tablename__ = "decision_read_switches"
+
+    shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"), primary_key=True)
+    business_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("businesses.id"), nullable=True
+    )
+    switched_at: Mapped[datetime] = mapped_column()
+    cards: Mapped[int] = mapped_column(Integer)
+    by_status: Mapped[dict[str, Any]] = mapped_column(JSONBType, default=dict)

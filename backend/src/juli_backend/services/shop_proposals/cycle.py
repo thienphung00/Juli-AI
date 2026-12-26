@@ -104,6 +104,15 @@ _DECISION_MOVE = {
 }
 
 
+def _check(name: str, src: str, to: str | None = None) -> None:
+    """ETL-R5: the ``domains.decisions`` transition table is asked before ``_move`` touches the
+    legacy row, so a move it refuses (409) leaves that row, in memory too, as it was."""
+    try:
+        decisions.states.target(name, src, to=to)
+    except decisions.states.IllegalTransition as exc:
+        raise ProposalError(ERROR_BAD_STATE, 409, str(exc)) from exc
+
+
 async def _decide(
     session: AsyncSession,
     proposal: ShopProposal,
@@ -222,6 +231,7 @@ def _move(proposal: ShopProposal, allowed: frozenset[str], to: str, now: datetim
 async def send(session: AsyncSession, proposal: ShopProposal, *, now: datetime) -> ShopProposal:
     """``draft`` → ``sent``: from here the text is frozen."""
     src = proposal.status
+    _check("send", src)
     _move(proposal, frozenset({STATUS_DRAFT}), STATUS_SENT, now)
     proposal.sent_at = now
     await _decide(session, proposal, "send", src=src, now=now)
@@ -235,10 +245,10 @@ async def withdraw(
     """An open proposal closes as ``withdrawn``; only ``reason = "reset"`` takes a planned or an
     executed one too (the caller checks the executed one's measurement is still open)."""
     src = proposal.status
+    name = "reset" if reason == REASON_RESET else "withdraw"
+    _check(name, src)
     _move(proposal, _RESETTABLE if reason == REASON_RESET else _WITHDRAWABLE, STATUS_WITHDRAWN, now)
-    await _decide(
-        session, proposal, "reset" if reason == REASON_RESET else "withdraw", src=src, now=now
-    )
+    await _decide(session, proposal, name, src=src, now=now)
     await session.flush()
     return proposal
 
@@ -256,6 +266,7 @@ async def revise(
     if draft.item_id is not None:
         await _require_item(session, proposal.shop_id, proposal.platform, draft.item_id)
     src = proposal.status
+    _check("revise", src)
     _move(proposal, _REVISABLE, STATUS_SUPERSEDED, now)
     await _decide(session, proposal, "revise", src=src, now=now)
     successor = _new(
@@ -323,6 +334,7 @@ async def record_approval(
     if decided_at > now:
         raise ProposalError(ERROR_INVALID, 422, "decided_at is in the future")
     src = proposal.status
+    _check(_DECISION_MOVE[decision], src)
     _move(proposal, from_states, decision, now)
     await _decide(session, proposal, _DECISION_MOVE[decision], src=src, now=now)
     approval = ShopProposalApproval(
@@ -365,6 +377,7 @@ async def record_execution(
     if executed_at > now:
         raise ProposalError(ERROR_INVALID, 422, "executed_at is in the future")
     src = proposal.status
+    _check("execute", src)
     _move(proposal, frozenset({STATUS_APPROVED}), STATUS_EXECUTED, now)
     await _decide(session, proposal, "execute", src=src, now=now)
     execution = ShopProposalExecution(

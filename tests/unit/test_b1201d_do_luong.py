@@ -35,7 +35,6 @@ from juli_backend.services.shopee_recommendations import (
 from juli_backend.services.shopee_recommendations import execution_state as es
 from juli_backend.services.shopee_recommendations import verification as clock
 from tests.support.builders import make_shop, make_user
-from tests.support.decision_rows import follow_legacy
 from tests.unit import test_p100_execution_state as p100
 from tests.unit import test_shopee_reco_learning as learn
 from tests.unit.test_shopee_reco_routes import NOW
@@ -64,7 +63,6 @@ async def _executed(session, seeded, card_id, *, change="daily_budget", events=(
     await session.execute(
         update(ShopProposal).where(ShopProposal.id == card_id).values(status="executed")
     )
-    await follow_legacy(session, [card_id])
     await session.commit()
     return ref
 
@@ -167,7 +165,6 @@ async def test_an_executed_card_without_an_execution_event_is_listed_unmeasured(
     await session.execute(
         update(ShopProposal).where(ShopProposal.id == ids[1]).values(status="executed")
     )
-    await follow_legacy(session, [ids[1]])
     await session.commit()
     row = await _row(session, seeded, ids[1])
     assert row is not None

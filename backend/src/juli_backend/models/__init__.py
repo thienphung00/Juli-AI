@@ -11,6 +11,7 @@ from juli_backend.models.decision_cards import (  # ETL-R5 (migration 169)
     DecisionCard,
     DecisionPlan,
     DecisionPlanCard,
+    DecisionReadSwitch,
 )
 from juli_backend.models.decision_reasons import DecisionReason
 from juli_backend.models.history import (
@@ -182,6 +183,7 @@ _REGISTERED_OUTSIDE_MODELS_PY = (
     DecisionCard,  # ETL-R5 (169)
     DecisionPlan,
     DecisionPlanCard,
+    DecisionReadSwitch,
     DecisionReason,
     RunLeverFlow,
     RunLeverPhoto,

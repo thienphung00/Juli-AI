@@ -24,7 +24,6 @@ from juli_backend.services.shopee_recommendations.loader import load_env
 from juli_backend.services.shopee_recommendations.model import Candidate
 from tests.support.api import authenticate, build_app, client_for
 from tests.support.builders import make_shop, make_user
-from tests.support.decision_rows import follow_legacy
 from tests.support.shopee_reco import AS_OF, seed_reco_shop
 from tests.support.shopee_worked import AS_OF as WORKED_AS_OF
 from tests.support.shopee_worked import ITEM, seed_worked_example
@@ -662,7 +661,6 @@ async def test_ops_marks_done_and_the_execution_is_recorded_by_staff(
     await session.execute(
         ShopProposal.__table__.update().where(ShopProposal.id == ids[2]).values(status="approved")
     )
-    await follow_legacy(session, [ids[2]])
     await session.commit()
     r = await ops.post(f"{base}/{ids[2]}/executed", json={})
     assert r.status_code == 201, r.text

@@ -34,6 +34,8 @@ class RunSummary:
     #: shops with a D690 key shared by open engine cards (reported, never refused: D714)
     shops_with_shared_keys: int = 0
     by_status: Mapping[str, int] = field(default_factory=dict)
+    #: shops reading ``decision_cards`` after the run (their read switch set)
+    shops_switched: int = 0
 
 
 async def run_shop(
@@ -59,6 +61,7 @@ async def run_shop(
                 "cards": counts.cards,
                 "plans": counts.plans,
                 "plan_cards": counts.plan_cards,
+                "switched": counts.switched,
                 "dry_run": dry_run,
             },
         )
@@ -79,7 +82,7 @@ async def run_all(factory: SessionFactory, *, dry_run: bool = False) -> RunSumma
             shops = await shopee_shops(session)
         finally:
             await session.rollback()
-    done = failed = cards = plans = shared = 0
+    done = failed = cards = plans = shared = switched = 0
     by_status: Counter[str] = Counter()
     for shop_id in shops:
         try:
@@ -95,6 +98,7 @@ async def run_all(factory: SessionFactory, *, dry_run: bool = False) -> RunSumma
         cards += got.cards
         plans += got.plans
         shared += 1 if got.shared_keys else 0
+        switched += 1 if got.switched else 0
         by_status.update(got.by_status)
     return RunSummary(
         shops=len(shops),
@@ -104,6 +108,7 @@ async def run_all(factory: SessionFactory, *, dry_run: bool = False) -> RunSumma
         plans=plans,
         shops_with_shared_keys=shared,
         by_status=dict(by_status),
+        shops_switched=switched,
     )
 
 
@@ -116,4 +121,5 @@ def summary_json(summary: RunSummary) -> dict[str, Any]:
         "plans": summary.plans,
         "shops_with_shared_keys": summary.shops_with_shared_keys,
         "by_status": dict(sorted(summary.by_status.items())),
+        "shops_switched": summary.shops_switched,
     }

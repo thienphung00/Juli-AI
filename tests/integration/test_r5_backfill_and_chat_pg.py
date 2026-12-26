@@ -146,7 +146,16 @@ async def test_queued_engine_cards_on_one_key_all_migrate_unenforced(owner_engin
                 yield s
 
         got = await jobs.run_shop(factory, shop)
+        again = await jobs.run_shop(factory, shop)
     assert (got.cards, got.shared_keys, dict(got.by_status)) == (3, 1, {"sent": 2, "approved": 1})
+    # the read switch: set as juli_app under RLS after the matched run; a second run keeps it
+    assert (got.switched, again.cards, again.switched) == (True, 0, True)
+    with owner_engine.connect() as conn:
+        switch = conn.execute(
+            text("SELECT cards, by_status FROM public.decision_read_switches WHERE shop_id = :s"),
+            {"s": shop},
+        ).all()
+    assert [tuple(r) for r in switch] == [(3, {"sent": 2, "approved": 1})]
     with owner_engine.connect() as conn:
         rows = conn.execute(
             text(

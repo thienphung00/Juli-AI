@@ -1,11 +1,12 @@
 """Reads of the one card table for the W5 surfaces (D708 ask 5): the Quyết định page, Ops
 proposals and Chat cards. Every other reader stays on the legacy tables until W6.
 
-A shop reads ``decision_cards`` only once it is **mirrored**: every ``shop_proposals`` row of
-the shop has its ``decision_cards`` row (the ``decisions_backfill`` chain step copies the old
-ones; the writer mirrors every new one). Until then the surface keeps its legacy read, so a
-deploy before the backfill reaches a shop never shows it an empty board. A shop with a legacy
-TikTok proposal (D395 fence: never mirrored in W5) stays on the legacy read.
+A shop reads ``decision_cards`` only once it is **mirrored**: its read switch
+(``decision_read_switches``) is set, which only a complete backfill whose card counts per status
+match the legacy ones does (GAP-decision-read-switch, Q278 answer A). Until then the surface
+keeps its legacy read, so a deploy before the backfill reaches a shop never shows it a partial
+board. A shop with a legacy TikTok proposal (D395 fence: never mirrored in W5) never matches,
+so it stays on the legacy read.
 """
 
 from __future__ import annotations
@@ -14,12 +15,11 @@ import uuid
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-from sqlalchemy import exists, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.card_events import EVENT_PROPOSED, CardEvent
-from juli_backend.models.decision_cards import DecisionCard
-from juli_backend.models.shop_proposals import ShopProposal
+from juli_backend.models.decision_cards import DecisionCard, DecisionReadSwitch
 
 #: newest first; cards made in one run share ``created_at`` (the legacy read left their order to
 #: the heap), so the later code, then the id, breaks the tie
@@ -33,16 +33,14 @@ EXPIRED_REASON = "expired"
 
 
 async def mirrored(session: AsyncSession, shop_id: uuid.UUID) -> bool:
-    """Every legacy card of the shop has its ``decision_cards`` row."""
-    missing = await session.scalar(
-        select(ShopProposal.id)
-        .where(
-            ShopProposal.shop_id == shop_id,
-            ~exists().where(DecisionCard.id == ShopProposal.id),
-        )
-        .limit(1)
+    """The shop reads ``decision_cards``: its read switch is set (GAP-decision-read-switch).
+
+    Only a complete, count-matched backfill sets it (``backfill.backfill_shop``); whether the
+    rows exist decides nothing (the hooks give a new card its row long before)."""
+    found = await session.scalar(
+        select(DecisionReadSwitch.shop_id).where(DecisionReadSwitch.shop_id == shop_id)
     )
-    return missing is None
+    return found is not None
 
 
 async def shopee_cards(

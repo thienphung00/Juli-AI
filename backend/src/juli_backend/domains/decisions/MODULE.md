@@ -23,10 +23,14 @@ One card table and one plan state table, one status set and one writer. Tables (
   engine's path, S4) is the one place that writes `key_enforced = true` (D714;
   `test_key_enforced_one_setter` scans for a second).
 - `reader.py`: the reads of the W5 surfaces (Quyết định, Ops proposals, Chat cards; D708 ask 5)
-  and `mirrored`: a shop reads the new tables only once every legacy card of it has its row.
+  and `mirrored`: a shop reads the new tables only once its read switch
+  (`decision_read_switches`) is set (GAP-decision-read-switch, Q278 answer A).
 - `backfill.py` / `jobs.py`: the copy of a shop's legacy cards and plans, all or nothing per
   shop; every card is kept and written `key_enforced = false` (D714), with its counts per
-  status. Triggered by the per-shop
+  status. It is the one writer of the read switch: after a complete run whose `decision_cards`
+  per status equal the shop's `shop_proposals` per status (TikTok rows included) and whose plans
+  all have their rows, it inserts the shop's switch row; a dry run, a raise or a mismatch leaves
+  it unset, and a later run never moves it. Triggered by the per-shop
   chain's Shopee `cards` step (`jobs/shop_chain._cards`) and by the off-beat task
   `juli_backend.decisions_backfill` (`workers/tasks/decisions_backfill.py`, dry run:
   `fasttrack/bin/dryrun_job.py decisions_backfill`).
@@ -36,5 +40,6 @@ only (D714): the bottleneck engine's cards. Queued reco-engine cards on one key,
 cards are not enforced; the index guards nothing until S4's path writes cards. `platform` admits `tiktok`
 but nothing writes a TikTok row in W5 (D395 fence).
 
-A card whose shop is not backfilled yet has no row: the writer checks the move and leaves the row
-to the backfill (the shop keeps the legacy read until every card has its row).
+A card whose shop is not backfilled yet may have no row: the writer checks the move and leaves
+the row to the backfill. A new card gets its row from `store.save_card`, but the shop keeps the
+legacy read until its backfill sets the switch.

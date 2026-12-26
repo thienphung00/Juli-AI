@@ -30,6 +30,8 @@ VERSIONS = REPO / "backend/src/juli_backend/database/migrations/versions"
 MIGRATION = VERSIONS / "169_r5_decision_cards.py"
 DEFERRED = MIGRATION.parents[1] / "deferred/101_write_mode_backfill.py"
 TABLES = ("decision_cards", "decision_plans", "decision_plan_cards")
+#: the read switch (GAP-decision-read-switch): inserted once by the backfill, never updated
+SWITCH = "decision_read_switches"
 F_STRING = re.compile(r"(?<![\w'])f[\"']")
 CLAUSES = {
     "SELECT": "USING (shop_id = app_current_shop_id())",
@@ -49,7 +51,9 @@ def _module(path: Path, name: str):
 
 
 def _flat(text: str) -> str:
-    return " ".join(text.replace('"\n', "").replace('"', "").split())
+    """The SQL on one line, as written: a CHECK wrapped over lines reads as its one-line form."""
+    flat = " ".join(text.replace('"\n', "").replace('"', "").split())
+    return flat.replace("( ", "(").replace(" )", ")")
 
 
 def _body(fn: str) -> str:
@@ -87,7 +91,7 @@ def test_the_additive_gate_accepts_169():
 
 def test_business_id_on_every_table():
     up = _body("upgrade")
-    for table in TABLES:
+    for table in (*TABLES, SWITCH):
         block = up.split(f"CREATE TABLE public.{table} (")[1].split("CONSTRAINT pk_")[0]
         assert "business_id uuid REFERENCES public.businesses (id)" in block, table
 
@@ -140,16 +144,27 @@ def test_rls_and_grants_are_tenant_direct_select_insert_update():
         assert wider not in up
 
 
+def test_the_read_switch_is_tenant_direct_select_and_insert_only():
+    up = _body("upgrade")
+    assert f"ALTER TABLE public.{SWITCH} ENABLE ROW LEVEL SECURITY" in up
+    for verb in ("SELECT", "INSERT"):
+        policy = f"CREATE POLICY {SWITCH}_{verb.lower()}_public ON public.{SWITCH} FOR {verb}"
+        assert f"{policy} {CLAUSES[verb]}" in up, verb
+    assert f"GRANT SELECT, INSERT ON public.{SWITCH} TO juli_app" in up
+    assert [f"{SWITCH}_update_public" in up, f"{SWITCH}_delete_public" in up] == [False, False]
+    assert "CONSTRAINT pk_decision_read_switches PRIMARY KEY (shop_id)" in up
+
+
 def test_the_tables_are_tenant_direct():
     from juli_backend.database.tenant_scoped_tables import TABLE_CLASSIFICATION_MAP
 
-    for table in TABLES:
+    for table in (*TABLES, SWITCH):
         assert TABLE_CLASSIFICATION_MAP[("public", table)] == "tenant_direct"
 
 
 def test_downgrade_drops_the_tables_children_first():
     down = _body("downgrade")
-    order = [down.index(f"DROP TABLE IF EXISTS public.{t}") for t in reversed(TABLES)]
+    order = [down.index(f"DROP TABLE IF EXISTS public.{t}") for t in (SWITCH, *reversed(TABLES))]
     assert order == sorted(order)
 
 
