@@ -62,6 +62,8 @@ REPORT_KEYS = {
     "orders_present",
     # fast track P12 (additive, contracts/p12-phan-tich.md)
     "daily_gmv",
+    "shop_gmv",
+    "remainder_gmv",
     "seller_skus",
     "promo_products",
     # fast track P16 (additive, contracts/p16-ops.md): the Ops simulation's daily counts

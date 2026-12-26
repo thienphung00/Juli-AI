@@ -35,6 +35,7 @@ from juli_backend.services.shop_diagnosis.report import (
     ChannelRow,
     HeroProfile,
     ShopDiagnosis,
+    ShopGmv,
 )
 from juli_backend.services.shop_diagnosis.timeline import ChannelTimeline, RollingPoint
 
@@ -207,6 +208,19 @@ def _gmv_row(label: str, comparison: FunnelComparison, share: float | None, css:
     )
 
 
+#: The label of the row that makes the channel rows add up to the whole-shop row (D720).
+REMAINDER_LABEL = "Chưa gắn sản phẩm"
+
+
+def _shop_gmv_row(label: str, gmv: ShopGmv, share: float | None, css: str) -> str:
+    p, q = gmv.prior, gmv.last
+    return (
+        f'<tr class="{css}"><td>{escape(label)}</td><td>{money(p)}</td><td>{money(q)}</td>'
+        f"<td>{signed_money(q - p)} {_chip(p, q)}</td><td>{pct(share, 0)}</td>"
+        f"<td>{_conf(None)}</td></tr>"
+    )
+
+
 def _stacked_bars(report: ShopDiagnosis) -> str:
     """Two horizontal stacked bars of the four additive channels, prior and last."""
     rows = [r for r in report.channels if r.additive]
@@ -247,7 +261,14 @@ def _step1(report: ShopDiagnosis) -> str:
             if channel is Channel.AFFILIATE:
                 for sub in report.affiliate_rows:
                     body.append(_gmv_row(CHANNEL_LABELS[sub.channel], sub.comparison, None, "sub"))
-    body.append(_gmv_row("Tất cả kênh (toàn shop)", report.total, 1.0, "total"))
+    if report.remainder_gmv is not None and report.shop_gmv is not None:
+        change = report.shop_gmv.change
+        share = report.remainder_gmv.change / change if change else None
+        body.append(_shop_gmv_row(REMAINDER_LABEL, report.remainder_gmv, share, ""))
+    if report.shop_gmv is not None:
+        body.append(_shop_gmv_row("Tất cả kênh (toàn shop)", report.shop_gmv, 1.0, "total"))
+    else:
+        body.append(_gmv_row("Tất cả kênh (toàn shop)", report.total, 1.0, "total"))
     return f"""
 <section class="step" id="buoc-1">
 <p class="eyebrow">Bước 1</p><h2>GMV của shop chia theo 5 kênh</h2>

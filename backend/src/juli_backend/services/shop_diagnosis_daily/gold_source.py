@@ -26,12 +26,14 @@ import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.models import Product
+from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.services.shop_diagnosis.channels import Channel, read_counts
 from juli_backend.services.shop_diagnosis.snapshot import Snapshot
 from juli_backend.services.shopee_analytics import stored
@@ -89,6 +91,29 @@ async def load_gold_window(
         if p.line_orders or p.line_gmv
     )
     return GoldWindow(days, gold.data_days, min(before.data_days, default=None))
+
+
+async def load_shop_day_components(
+    session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
+) -> dict[date, dict[str, Decimal | None]]:
+    """The shop's gold days ``first..last`` as registry day components (D681/D682).
+
+    Read like ``stored.window_gmv``: the ``shop_metrics_daily`` rows of ``ORDER_TYPE``, each
+    through ``stored.day_components``; the report sums them with ``metrics.window_sum.sum_days``.
+    A day without a row is absent. The caller holds the shop's scope.
+    """
+    s = ShopeeShopMetricsDaily
+    rows = (
+        await session.scalars(
+            select(s).where(
+                s.shop_id == shop_id,
+                s.order_type == stored.ORDER_TYPE,
+                s.day >= first,
+                s.day <= last,
+            )
+        )
+    ).all()
+    return {r.day: stored.day_components(r) for r in rows}
 
 
 async def load_product_days(

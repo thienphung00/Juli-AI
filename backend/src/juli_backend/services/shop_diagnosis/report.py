@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import dataclasses
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum
 from typing import Any
 
+from juli_backend.services.metrics.window_sum import Day, sum_days
 from juli_backend.services.optimize_product.live_video import Appearance, parse_appearances
 from juli_backend.services.shop_diagnosis.channels import (
     ADDITIVE,
@@ -123,6 +125,18 @@ class WatchItem:
 
 
 @dataclass(frozen=True)
+class ShopGmv:
+    """A GMV per day, prior and last 30 days (the whole-shop row and its remainder)."""
+
+    prior: float
+    last: float
+
+    @property
+    def change(self) -> float:
+        return self.last - self.prior
+
+
+@dataclass(frozen=True)
 class ShopDiagnosis:
     shop_name: str
     end: date
@@ -149,6 +163,11 @@ class ShopDiagnosis:
     #: Fast track P12 (additive): the shop's GMV per present day of the 60 (all
     #: channels), the seller SKU per product, and the products' promotions.
     daily_gmv: dict[date, float] = dataclasses.field(default_factory=dict)
+    #: D681/D682 shop basis: the gold shop GMV per day of each window (``None`` when the build
+    #: got no gold shop days: the product sum stands), and ``shop - product-attributed`` GMV
+    #: (``None`` when it is 0 in both windows).
+    shop_gmv: ShopGmv | None = None
+    remainder_gmv: ShopGmv | None = None
     seller_skus: dict[str, str] = dataclasses.field(default_factory=dict)
     promo_products: tuple[PromoProduct, ...] = ()
     #: Fast track P16 (additive, D25.10/11): the four seller streams' raw daily
@@ -403,12 +422,27 @@ def _watch(builder: _Builder, selection: HeroSelection) -> tuple[WatchItem, ...]
     return tuple(items)
 
 
+def _window_shop_gmv(shop_days: Mapping[date, Day], days: list[date]) -> float:
+    """Average GMV per gold shop day of the window; a day without a gold row is no day of it."""
+    rows = [shop_days[d] for d in days if d in shop_days and shop_days[d].get("orders") is not None]
+    if not rows:
+        return 0.0
+    gmv = sum_days(rows)["gmv"]
+    return float(gmv) / len(rows) if gmv is not None else 0.0
+
+
 def build_report(
     snapshot: Snapshot,
     ranking: Ranking = Ranking.COMBINED_60D,
     config: ShopDiagnosisConfig | None = None,
+    shop_days: Mapping[date, Day] | None = None,
 ) -> ShopDiagnosis:
-    """Every number of the page, the JSON and the message, from one snapshot."""
+    """Every number of the page, the JSON and the message, from one snapshot.
+
+    ``shop_days`` are the gold shop days (``day_components`` of each ``shop_metrics_daily`` row):
+    when given, the shop GMV (``daily_gmv``, ``shop_gmv``) is theirs and the product sums keep
+    every product-level line (D681/D682, D720); a day without a gold row stays empty.
+    """
     config = config or ShopDiagnosisConfig()
     builder = _Builder(snapshot, config)
     windows = builder.windows
@@ -455,6 +489,21 @@ def build_report(
     titles = {pid: snapshot.title(pid) for pid in builder.series.get(Channel.TOTAL, {})}
     present = [d for d in all_days if d in snapshot.daily]
     daily_gmv = {d: group_sum(builder.series, [Channel.TOTAL], [d]).gmv for d in present}
+    shop_gmv: ShopGmv | None = None
+    remainder_gmv: ShopGmv | None = None
+    if shop_days is not None:
+        daily_gmv = {
+            d: float(gmv)
+            for d in all_days
+            if d in shop_days
+            and shop_days[d].get("orders") is not None
+            and (gmv := sum_days([shop_days[d]])["gmv"]) is not None
+        }
+        windows_days = (windows.prior_days(), windows.last_days())
+        shop_gmv = ShopGmv(*(_window_shop_gmv(shop_days, list(w)) for w in windows_days))
+        diff = ShopGmv(shop_gmv.prior - total.prior.gmv, shop_gmv.last - total.last.gmv)
+        if round(diff.prior, 2) != 0 or round(diff.last, 2) != 0:
+            remainder_gmv = diff
     gmv_by_day = {
         pid: {d: per_day[d].gmv for d in present if d in per_day}
         for pid, per_day in builder.series.get(Channel.TOTAL, {}).items()
@@ -489,6 +538,8 @@ def build_report(
         titles=titles,
         orders_present=snapshot.orders is not None,
         daily_gmv=daily_gmv,
+        shop_gmv=shop_gmv,
+        remainder_gmv=remainder_gmv,
         seller_skus=seller_skus,
         promo_products=promo_products(activity_promos, windows, snapshot, gmv_by_day, config),
         daily_streams=daily_streams,

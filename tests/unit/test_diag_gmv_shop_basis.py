@@ -1,0 +1,138 @@
+"""D681/D682/D720: the TikTok diagnosis report's shop GMV is the gold shop GMV, not the sum of
+its per-product series; the difference is its own "unattributed" row.
+
+Each product day here is 700_000 (two products); the gold shop days state their own figure.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
+from juli_backend.services.shop_diagnosis.heroes import Ranking
+from juli_backend.services.shop_diagnosis.render import REMAINDER_LABEL, render_html
+from juli_backend.services.shop_diagnosis.report import ShopDiagnosis, build_report
+from juli_backend.services.shop_diagnosis.snapshot import load_snapshot
+from juli_backend.services.shop_diagnosis_daily import build_and_store_shop_diagnosis
+from tests.support.shop_diagnosis import (
+    END,
+    Block,
+    DayRow,
+    FakeTikTokReadResources,
+    window_days,
+    write_snapshot,
+)
+
+DAYS = window_days(END)
+PRODUCT_DAY = 700_000.0
+
+
+def _shop_day(gmv: int, orders: int | None = 5) -> dict[str, Decimal | None]:
+    return {"gmv": Decimal(gmv), "orders": None if orders is None else Decimal(orders)}
+
+
+def _report(tmp_path: Path, shop_days) -> ShopDiagnosis:
+    daily = {
+        d: [
+            DayRow("p1", card=Block(400, 40, 8, 4, 600_000)),
+            DayRow("p2", card=Block(200, 10, 2, 1, 100_000)),
+        ]
+        for d in DAYS
+    }
+    folder = write_snapshot(tmp_path / "snap", daily)
+    return build_report(load_snapshot(folder), Ranking.COMBINED_60D, shop_days=shop_days)
+
+
+def test_shop_gmv_above_the_product_sum_is_the_shop_basis(tmp_path: Path) -> None:
+    report = _report(tmp_path, {d: _shop_day(800_000) for d in DAYS})
+
+    assert set(report.daily_gmv) == set(DAYS)
+    assert all(v == pytest.approx(800_000) for v in report.daily_gmv.values())
+    assert report.shop_gmv is not None
+    assert report.shop_gmv.prior == pytest.approx(800_000)
+    assert report.shop_gmv.last == pytest.approx(800_000)
+    assert report.remainder_gmv is not None
+    assert report.remainder_gmv.prior == pytest.approx(800_000 - PRODUCT_DAY)
+    assert report.remainder_gmv.last == pytest.approx(800_000 - PRODUCT_DAY)
+    html = render_html(report)
+    assert REMAINDER_LABEL in html
+
+
+def test_a_day_without_a_gold_shop_row_stays_empty(tmp_path: Path) -> None:
+    gap = DAYS[40]
+    days = {d: _shop_day(800_000) for d in DAYS if d != gap}
+    report = _report(tmp_path, days)
+
+    assert gap not in report.daily_gmv
+    assert len(report.daily_gmv) == len(DAYS) - 1
+    # the whole-shop average is over the days that have a gold row: no product-sum fill
+    assert report.shop_gmv is not None
+    assert report.shop_gmv.last == pytest.approx(800_000)
+
+
+def test_a_day_without_order_data_is_no_day(tmp_path: Path) -> None:
+    gap = DAYS[5]
+    days = {d: _shop_day(800_000) for d in DAYS}
+    days[gap] = _shop_day(999_999, orders=None)
+    report = _report(tmp_path, days)
+
+    assert gap not in report.daily_gmv
+
+
+def test_no_remainder_when_the_shop_equals_the_product_sum(tmp_path: Path) -> None:
+    report = _report(tmp_path, {d: _shop_day(int(PRODUCT_DAY)) for d in DAYS})
+
+    assert report.remainder_gmv is None
+    assert report.to_dict()["remainder_gmv"] is None
+    assert REMAINDER_LABEL not in render_html(report)
+
+
+def test_product_level_lines_keep_the_product_sums(tmp_path: Path) -> None:
+    before = _report(tmp_path / "a", None)
+    after = _report(tmp_path / "b", {d: _shop_day(800_000) for d in DAYS})
+
+    for key in ("total", "channels", "groups", "profiles", "rest_total", "timelines", "titles"):
+        assert after.to_dict()[key] == before.to_dict()[key], key
+    assert before.shop_gmv is None and before.remainder_gmv is None
+
+
+@pytest.mark.asyncio
+async def test_the_job_passes_the_gold_shop_days_of_a_real_shop(session, engine, tmp_path):
+    from tests.unit.test_shop_diagnosis_daily import NOW, _make_shop
+
+    shop = await _make_shop(session, label="gold")
+    gap = END - timedelta(days=3)
+    session.add_all(
+        ShopeeShopMetricsDaily(
+            shop_id=shop.id, day=d, order_type="confirmed", gmv=Decimal(800_000), orders=5
+        )
+        for d in DAYS
+        if d != gap
+    )
+    await session.commit()
+
+    result = await build_and_store_shop_diagnosis(
+        session_factory=async_sessionmaker(engine, expire_on_commit=False),
+        shop_id=shop.id,
+        app_key="app-key",
+        app_secret="app-secret",
+        create_resources=lambda _config: FakeTikTokReadResources(),
+        now=NOW,
+        tmp_root=tmp_path,
+        sleep_s=0,
+        backoff_sleep=lambda _s: None,
+    )
+    assert result.built
+
+    from tests.unit.test_shop_diagnosis_daily import _rows
+
+    stored = next(r for r in await _rows(session, shop.id) if r.ranking == "60d").report
+    assert gap.isoformat() not in stored["daily_gmv"]
+    assert stored["daily_gmv"][DAYS[0].isoformat()] == pytest.approx(800_000)
+    assert stored["shop_gmv"]["last"] == pytest.approx(800_000)
+    assert stored["remainder_gmv"] is not None
