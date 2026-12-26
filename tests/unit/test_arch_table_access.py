@@ -268,3 +268,103 @@ def test_a_dynamic_delete_is_recorded_on_the_named_tables_but_is_no_writer(extra
     assert checks["dynamic_deletes"] == [f"{BE}/services/reset/reset.py:_delete"]
     assert "widgets" in checks["tables_without_static_writer"]
     assert checks["tables_with_multiple_writers"] == {}
+
+
+# w5-r5 t1 (GAP-w5-one-writer-test-missing): rows the extractor did not follow, found on the tree.
+_ONE = (
+    "async def _one(s) -> Widget | None:\n"
+    "    return (await s.execute(select(Widget))).scalar_one_or_none()\n\n\n"
+)
+_PAIR = (
+    "async def _pair(s) -> tuple[Gadget, Widget]:\n"
+    "    return (await s.execute(select(Gadget, Widget))).one()\n\n\n"
+)
+_PAIRS = (
+    "async def _pairs(s) -> list[tuple[Gadget, Widget]]:\n"
+    "    return list((await s.execute(select(Gadget, Widget))).all())\n\n\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("body", "op"),
+    [
+        # (a) a tuple unpacked from a same-file helper typed tuple[Gadget, Widget]
+        (_PAIR + "async def f(s):\n    g, w = await _pair(s)\n    w.a = 1\n", "update"),
+        (_PAIRS + "async def f(s):\n    for g, w in await _pairs(s):\n        w.a = 1\n", "update"),
+        (
+            _PAIRS + "async def f(s):\n    rows = await _pairs(s)\n    for _, w in rows:\n"
+            "        w.a = 1\n",
+            "update",
+        ),
+        # (b) a loop over a list loaded in the same function
+        (
+            "async def f(s):\n    rows = (await s.scalars(select(Widget))).all()\n"
+            "    for w in rows:\n        w.a = 1\n",
+            "update",
+        ),
+        # (d) a row returned by a same-file helper typed Widget | None
+        (_ONE + "async def f(s):\n    row = await _one(s)\n    await s.delete(row)\n", "delete"),
+        (_ONE + "async def f(s):\n    row = await _one(s)\n    row.a = 2\n", "update"),
+    ],
+)
+def test_a_row_reached_through_a_helper_or_a_loop_is_followed(extract_mod, tmp_path, body, op):
+    writes, _, _ = access(extract_mod, tmp_path, body)
+    assert ("f", op) in writes, writes
+
+
+def test_the_unpacked_neighbour_of_a_row_is_not_a_row_of_its_table(extract_mod, tmp_path):
+    body = _PAIR + "async def f(s):\n    g, w = await _pair(s)\n    w.a = 1\n"
+    writes, _, _ = access(extract_mod, tmp_path, body, table="gadgets")
+    assert writes == []
+
+
+def test_a_row_named_inside_another_models_constructor_is_not_written(extract_mod, tmp_path):
+    """(e) ``s.add(Gadget(widget_id=w.id))`` adds a gadget; the widget ``w`` is only read."""
+    body = "def f(s, w: Widget):\n    s.add(Gadget(widget_id=w.id))\n"
+    writes, _, _ = access(extract_mod, tmp_path, body)
+    assert writes == []
+    gadgets, _, _ = access(extract_mod, tmp_path / "g", body, table="gadgets")
+    assert gadgets == [("f", "add")]
+
+
+def test_a_loaded_row_put_in_a_set_or_passed_to_a_call_is_not_added(extract_mod, tmp_path):
+    body = (
+        "async def f(s, seen):\n    rows = (await s.scalars(select(Widget))).all()\n"
+        "    for w in rows:\n        seen.add(w)\n        s.add(Gadget(day=day_of(w.at)))\n"
+    )
+    writes, _, _ = access(extract_mod, tmp_path, body)
+    assert writes == []
+
+
+def test_writers_are_classified_by_kind_and_only_real_writers_count(extract_mod, tmp_path):
+    """GAP-w5-one-writer-test-missing: the sample-shop seed, a factory that only builds a row and
+    the sample-shop reset are kinds of their own; only ``real`` writers make a second writer."""
+    head = "from juli_backend.models.m import Widget, Gadget\nfrom sqlalchemy import update\n\n"
+    reset = (
+        "import sqlalchemy as sa\n\n"
+        'GENERATED = frozenset({"public.widgets", "public.gadgets"})\n\n\n'
+        "def _delete(name):\n    t = sa.table(name)\n    return sa.delete(t)\n"
+    )
+    root = build(
+        tmp_path,
+        {
+            f"{BE}/services/a/a.py": head + "def f(s):\n    s.add(Widget(a=1))\n",
+            f"{BE}/services/b/b.py": head + "def g(s):\n    s.execute(update(Widget))\n",
+            f"{BE}/services/c/c.py": head + "def h(s):\n    s.add(Gadget(a=1))\n",
+            f"{BE}/services/d/d.py": head + "def k():\n    return Gadget(a=1)\n",
+            f"{BE}/services/sample_shop/seed.py": head + "def m(s):\n    s.add(Gadget(a=2))\n",
+            f"{BE}/services/sample_shop/reset.py": reset,
+        },
+    )
+    data = extract_mod.extract(root)
+    assert data["table_access"]["gadgets"]["writer_kinds"] == {
+        f"{BE}/services/c/c.py": "real",
+        f"{BE}/services/d/d.py": "build",
+        f"{BE}/services/sample_shop/reset.py": "reset",
+        f"{BE}/services/sample_shop/seed.py": "sample_seed",
+    }
+    checks = data["checks"]
+    assert checks["tables_with_multiple_real_writers"] == {
+        "widgets": [f"{BE}/services/a/a.py", f"{BE}/services/b/b.py"]
+    }
+    assert set(checks["tables_with_multiple_writers"]) == {"gadgets", "widgets"}
