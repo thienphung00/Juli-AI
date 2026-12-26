@@ -9,10 +9,37 @@
 #
 #   fasttrack/bin/session_preflight.sh            # includes a ~$0.06 test call
 #   fasttrack/bin/session_preflight.sh --no-call
+#   fasttrack/bin/session_preflight.sh --keep-awake   # also keep the Mac awake for this session
+#
+# Sleep: a session frozen by the Mac sleeping can hold the state lock and block every other
+# session (2026-12-25, 3.5 h). The check below says whether anything keeps the Mac awake;
+# --keep-awake starts `caffeinate -i` for JULI_KEEP_AWAKE_HOURS (default 8), then it ends by
+# itself. It stops idle sleep only: closing the lid still sleeps the Mac.
 set -uo pipefail
 CLAUDE="${CLAUDE_BIN:-$(command -v claude || echo "${HOME}/.local/bin/claude")}"
-CALL=1; [ "${1:-}" = "--no-call" ] && CALL=0
+CALL=1; KEEP_AWAKE=0
+for arg in "$@"; do
+  case "${arg}" in
+    --no-call) CALL=0 ;;
+    --keep-awake) KEEP_AWAKE=1 ;;
+    *) echo "unknown argument '${arg}' (--no-call, --keep-awake)" >&2; exit 2 ;;
+  esac
+done
 FIX=""
+
+echo "== sleep"
+if ! command -v caffeinate >/dev/null 2>&1; then
+  echo "  (no caffeinate on this machine: not macOS, nothing to do)"
+elif [ "${KEEP_AWAKE}" = 1 ]; then
+  AWAKE_H="${JULI_KEEP_AWAKE_HOURS:-8}"
+  case "${AWAKE_H}" in (''|*[!0-9]*) echo "JULI_KEEP_AWAKE_HOURS must be a whole number" >&2; exit 2 ;; esac
+  nohup caffeinate -i -t "$((AWAKE_H * 3600))" >/dev/null 2>&1 &
+  echo "  caffeinate -i started (pid $!) for ${AWAKE_H} h; idle sleep only, a closed lid still sleeps"
+elif pgrep -x caffeinate >/dev/null 2>&1; then
+  echo "  a caffeinate process is running: the Mac stays awake"
+else
+  echo "  NOTE: nothing keeps the Mac awake. A sleeping Mac freezes sessions mid-write; run this with --keep-awake for a long or headless run."
+fi
 
 echo "== auth"
 AUTH="$("${CLAUDE}" auth status 2>&1)" || FIX="${FIX:-not logged in: run \`claude auth login\`}"

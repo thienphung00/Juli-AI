@@ -49,7 +49,28 @@ RO_SESSION_SETTINGS = (
     "SET tcp_keepalives_interval = 10",
     "SET tcp_keepalives_count = 3",
 )
-PY = os.environ.get("PYTHON", "/Users/macos/Juli-AI-v2/juli/.venv/bin/python")
+
+
+def _default_python() -> str:
+    """The main checkout's .venv, found through git (a worktree has none of its own); this
+    interpreter when there is no such venv. Never a fixed home path."""
+    try:
+        common = subprocess.run(
+            ["git", "-C", str(REPO), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return sys.executable
+    for root in (REPO, Path(common).parent):
+        candidate = root / ".venv" / "bin" / "python"
+        if candidate.exists():
+            return str(candidate)
+    return sys.executable
+
+
+PY = os.environ.get("PYTHON") or _default_python()
 
 #: the live_check headline metrics (key, label, unit); the worker reads them from live_check
 KINDS = {"money": "", "count": "", "pp": " pp"}
