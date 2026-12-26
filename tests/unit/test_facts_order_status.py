@@ -144,7 +144,8 @@ def test_paid_order_statuses_pinned() -> None:
 
 
 def test_profit_bridge_status_sets_pinned() -> None:
-    from juli_backend.services.exports import profit_bridge
+    # the bridge's Doanh thu block moved to the engine (D673, w4-r4)
+    from juli_backend.services.shopee_analytics import revenue_lines as profit_bridge
 
     assert profit_bridge.LOST_STATUSES == {OrderStatus.CANCELLED}
     assert profit_bridge.PENDING_STATUSES == {OrderStatus.IN_TRANSIT}
@@ -191,8 +192,8 @@ def test_facts_order_status_same_as_order_profit() -> None:
 
 
 def test_facts_import_paths_same_object() -> None:
-    from juli_backend.services.exports import profit_bridge
     from juli_backend.services.ingest import canonical
+    from juli_backend.services.shopee_analytics import revenue_lines as profit_bridge
     from juli_backend.services.shopee_profit import shop_profit
 
     assert profit_bridge.LOST_STATUSES is facts.LOST_STATUSES

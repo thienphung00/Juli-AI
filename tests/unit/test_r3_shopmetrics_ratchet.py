@@ -18,10 +18,8 @@ SRC = Path(__file__).resolve().parents[2] / "backend" / "src" / "juli_backend"
 SHIM_FILES = frozenset(
     {"services/shopee_analytics/metrics.py", "services/shopee_analytics/compute.py"}
 )
-#: the files outside R3's paths that still read ``view.metrics`` (R4: w4-r4 t3 moves them)
-SHIM_READERS = frozenset(
-    {"domains/exports/services/profit_bridge.py", "domains/exports/services/collect.py"}
-)
+#: the files outside R3's paths that still read ``view.metrics``: none since w4-r4 t3 (R4)
+SHIM_READERS: frozenset[str] = frozenset()
 #: a migration is history: its prose may name the old model
 SKIP_PREFIX = "database/migrations/"
 

@@ -239,8 +239,7 @@ def _strip_header(text: str) -> str:
 
 async def _latest(data: DataPort, as_of: date) -> date | None:
     """The newest complete day held (the freshness line); calendar windows do not depend on it."""
-    rows = await data.shop_daily(as_of)
-    return max((r["day"] for r in rows if r["complete"]), default=None)
+    return await data.last_complete_day(as_of)
 
 
 def _platform_has_analytics(platform: str) -> bool:
@@ -1150,7 +1149,13 @@ async def _answer_inner(
         await _traffic_answer(out, result, data, jev, labels, intent, dec, as_of, latest, restated)
         return
     item_id: str | None = dec.get("item_id")
-    if dec.get("scope") == "product" and not item_id and intent.get("product_phrase"):
+    # a named product keeps an affiliate question at product scope (D677), never the shop's
+    product_scope = dec.get("scope") == "product" or (
+        dec.get("scope") is None
+        and routing.entity_kind(intent) == "affiliate"
+        and routing.names_product(intent)
+    )
+    if product_scope and not item_id and intent.get("product_phrase"):
         prod, u = await routing.resolve_product(data, jev, intent)
         result.cost_usd += u.cost_usd
         if prod["status"] == "found":
@@ -1178,7 +1183,7 @@ async def _answer_inner(
             )
             result.stop_reasons.append("needs_choice")
             return
-    out.resolved_item = item_id if dec.get("scope") == "product" else None
+    out.resolved_item = item_id if product_scope else None
     if dec.get("lookup") in routing.NOW_LOOKUPS:  # B2: stock / market price, by code, no card
         await out.emit(present.status("checking_data"))
         if dec["lookup"] == "stock":

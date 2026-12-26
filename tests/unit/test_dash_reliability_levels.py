@@ -126,12 +126,13 @@ def test_export_profit_sheet_levels_are_dashes_when_withheld():
 
 
 def test_a_stored_day_with_no_costed_order_is_not_a_profit_for_the_measure():
-    from juli_backend.services.shopee_recommendations import running
+    # ETL-R4: the measure reads gold days through stored.load_gold_days, whose profit is this rule
+    from juli_backend.services.shopee_analytics import stored
 
     wrong = SimpleNamespace(profit=D(-60_000), orders=3, buyer_paid_known=None)
     fine = SimpleNamespace(profit=D(30_000), orders=3, buyer_paid_known=D(100_000))
-    assert running.stored_day_profit(wrong) is None
-    assert running.stored_day_profit(fine) == 30_000.0
+    assert stored.known_profit(wrong) is None
+    assert stored.known_profit(fine) == D(30_000)
 
 
 def test_pack_variations_sharing_one_sku_cost_3x_5x_10x():

@@ -11,8 +11,9 @@ the SAME builder the daily job uses (``build_shop_diagnosis``, ``refresh=True``)
 that shop only -- no second GMV computation.
 
 Only reports with ``metrics_source == "orders"`` are refreshed: they are the ones
-computed from the local orders. An analytics-sourced report comes from TikTok A-34
-and would not change by a rebuild from local order state.
+computed from the shop's own orders (since w4-r4 through its gold product days, which the
+materializer rebuilds from the order lines; ``gold_source``). An analytics-sourced report
+comes from TikTok A-34 and would not change by a rebuild from local order state.
 
 DEBOUNCE. The first qualifying change takes a Redis key ``ingest:diagnosis-refresh:{shop}``
 (``SET NX EX``) and enqueues one build with a countdown of the same length; further
@@ -42,10 +43,8 @@ from juli_backend.facts.order_status import (
 from juli_backend.models.shop_diagnosis import RANKING_60D
 from juli_backend.repositories import ShopDiagnosisReportsRepo
 from juli_backend.services.shop_diagnosis_daily.fetch import DAYS
-from juli_backend.services.shop_diagnosis_daily.orders_source import (
-    METRICS_SOURCE_ORDERS,
-    SHOP_UTC_OFFSET,
-)
+from juli_backend.services.shop_diagnosis_daily.gold_source import METRICS_SOURCE_ORDERS
+from juli_backend.services.shop_diagnosis_daily.orders_source import SHOP_UTC_OFFSET
 
 logger = logging.getLogger(__name__)
 
