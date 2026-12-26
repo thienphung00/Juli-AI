@@ -105,6 +105,12 @@ describe("Connector parity with the backend (contracts/parity)", () => {
     expect(checked).toContain("ads_keyword_settings");
   });
 
+  it("the Seller Centre advisor datasets (SCA-C1) are gated at exactly this release's version", () => {
+    const floors = minVersionParity.dataset_floors as Record<string, number[]>;
+    expect(floors.sc_top_keywords?.join(".")).toBe(pkg.version);
+    expect(floors.sc_competing_products?.join(".")).toBe(pkg.version);
+  });
+
   it("package.json and manifest.json are at least the backend's skip_readers gate version", () => {
     const [minMajor = 0, minMinor = 0, minPatch = 0] = minVersionParity.min_version;
     for (const [file, version] of [["package.json", pkg.version], ["manifest.json", manifest.version]] as const) {

@@ -1329,7 +1329,6 @@
    "llm_call_log",
    "market_category_bands",
    "market_keyword_demand",
-   "market_product_groups",
    "metric_windows",
    "pooled_contributor_sets",
    "sc_competitor_matches",
@@ -5406,7 +5405,15 @@
    "connector"
   ],
   [
+   "apps/connector/src/platforms/shopee/advisor.ts",
+   "connector"
+  ],
+  [
    "apps/connector/src/platforms/shopee/affiliate-map.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/src/platforms/shopee/background/advisor.ts",
    "connector"
   ],
   [
@@ -5799,6 +5806,10 @@
   ],
   [
    "apps/connector/test/envelopes-0320.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/evening-missed-0353.test.ts",
    "connector"
   ],
   [
@@ -6230,6 +6241,10 @@
    "connector"
   ],
   [
+   "apps/connector/test/orders-handout-0353.test.ts",
+   "connector"
+  ],
+  [
    "apps/connector/test/orders-paging-f410.test.ts",
    "connector"
   ],
@@ -6323,6 +6338,14 @@
   ],
   [
    "apps/connector/test/save-capture-a2.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sc-advisor-0353.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/sc-advisor-wiring-0353.test.ts",
    "connector"
   ],
   [
@@ -15842,6 +15865,10 @@
    "market"
   ],
   [
+   "backend/src/juli_backend/features/market/repositories/gold_groups.py",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
    "market"
   ],
@@ -25293,7 +25320,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 342,
+   "files": 348,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -25403,7 +25430,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 61,
+   "files": 62,
    "layer": "feature",
    "level": "L4",
    "module": "market",
@@ -51592,7 +51619,7 @@
   [
    "shopee_builder",
    "ingest",
-   2
+   3
   ],
   [
    "shopee_builder",
@@ -53234,7 +53261,7 @@
    "files": 51,
    "imports": {
     "agent": 4,
-    "ingest": 2,
+    "ingest": 3,
     "llm_gate": 1,
     "metrics": 6,
     "ops": 2,
@@ -56881,8 +56908,16 @@
    ]
   },
   "market_product_groups": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/features/market/repositories/gold_groups.py",
+     "function": "MarketGroupsReadRepo.group_keys_by_item",
+     "module": "market"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/features/market/repositories/gold_groups.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/features/market/services/market_gold.py",

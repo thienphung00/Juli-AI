@@ -42,6 +42,7 @@ import { buyerItemsIn, incomeItemsIn, pageItemsIn } from "../order-page-dom";
 import { contentEmptyIn } from "../content-dom";
 import { Pacer, pageRowCount, runDay, type DayRequest } from "../runner";
 import { type PlannedRequest, requestUrl } from "../sync";
+import { isScAdvisorRequest, type ScAdvisorRequest, scAdvisorRequestUrl } from "../advisor";
 import { gmt7Date } from "../../../core/time";
 
 interface Template {
@@ -447,6 +448,32 @@ async function runBackfillDay(day: string, plan: PlannedRequest[]): Promise<void
   replyBackfill(day, "done", results);
 }
 
+// -- Quân Sư Bán Hàng reads (SCA-C1, 0.3.53), one GET per request from the service worker ----------------
+
+function replyAdvisor(id: string, status: string, http = 0, body: unknown = null, login = false): void {
+  window.postMessage({ channel: CHANNEL, kind: "advisor-result", id, status, http, body, ...(login ? { login: true } : {}) }, SELLER_CENTRE_ORIGIN);
+}
+
+/** One advisor read, like a backfill day: only from Phân tích bán hàng with the session params the page used. */
+async function runAdvisor(request: ScAdvisorRequest): Promise<void> {
+  if (!inDatacenter() || !hasSession()) return replyAdvisor(request.id, "needs_data_page");
+  await pacer.beforeRequest();
+  // The unwrapped fetch: the service worker posts the answer itself (it is never captured passively).
+  const response = await originalFetch(scAdvisorRequestUrl(SELLER_CENTRE_ORIGIN, request, session), { method: "GET", credentials: "include" }).catch(() => undefined);
+  if (!response) return replyAdvisor(request.id, "done", 0, null);
+  // verify F2: an answer redirected off /api/ (the login page) is not logged in, never drift
+  if (response.redirected && !new URL(response.url, SELLER_CENTRE_ORIGIN).pathname.startsWith("/api/")) {
+    return replyAdvisor(request.id, "done", response.status, null, true);
+  }
+  let body: unknown = null;
+  try {
+    body = JSON.parse(await response.text());
+  } catch {
+    body = null;
+  }
+  replyAdvisor(request.id, "done", response.status, body);
+}
+
 // -- page readers, one job from the service worker -----------------------------------------
 
 /** Seller Centre's /datacenter password re-confirmation modal. Read only; never typed into. */
@@ -529,10 +556,15 @@ async function runReader(job: ReaderJob): Promise<void> {
 
 window.addEventListener("message", (event: MessageEvent) => {
   if (event.source !== window || event.origin !== SELLER_CENTRE_ORIGIN) return;
-  const data = event.data as { channel?: string; kind?: string; plan?: unknown; day?: unknown; job?: unknown };
+  const data = event.data as { channel?: string; kind?: string; plan?: unknown; day?: unknown; job?: unknown; request?: unknown };
   if (data?.channel === CHANNEL && data.kind === "reader-job" && isReaderJob(data.job)) {
     const job = data.job;
     void pacer.serial(() => runReader(job));
+    return;
+  }
+  if (data?.channel === CHANNEL && data.kind === "advisor" && isScAdvisorRequest(data.request)) {
+    const request = data.request;
+    void pacer.serial(() => runAdvisor(request));
     return;
   }
   if (data?.channel !== CHANNEL || !Array.isArray(data.plan)) return;
