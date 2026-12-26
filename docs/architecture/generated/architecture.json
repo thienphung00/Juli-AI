@@ -56317,11 +56317,6 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
-     "function": "one_day_totals_days",
-     "module": "connector"
-    },
-    {
-     "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "order_lines_backfill_days",
      "module": "connector"
     },
@@ -56338,6 +56333,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "snapshot_fresh",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "untrusted_overview_days",
      "module": "connector"
     },
     {
@@ -58475,12 +58475,12 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
-     "function": "one_day_totals_days",
+     "function": "refused_captures",
      "module": "connector"
     },
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
-     "function": "refused_captures",
+     "function": "untrusted_overview_days",
      "module": "connector"
     },
     {
