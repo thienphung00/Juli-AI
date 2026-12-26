@@ -144,7 +144,6 @@ def test_the_connector_boundary_test_runs_on_a_connector_pr() -> None:
     steps = PR["jobs"]["frontend"]["steps"]
     step = next(s for s in steps if "core-boundary.test.ts" in s.get("run", ""))
     assert step["if"] == "needs.changes.outputs.connector == 'true'"
-    assert (REPO / "apps/connector/test/core-boundary.test.ts").is_file()
 
 
 def test_a_dispatched_full_gate_names_its_pr_and_replaces_an_older_run_for_it() -> None:

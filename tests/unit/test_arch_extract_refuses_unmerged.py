@@ -61,13 +61,15 @@ def test_the_refusal_comes_before_the_config_is_read(tmp_path: Path) -> None:
     # No architecture.toml in the fixture: a FileNotFoundError here would mean the check moved
     # behind the config read and a conflicted architecture.toml could hide it.
     _repo_with_a_conflict(tmp_path)
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as stop:
         _load_extract().extract(tmp_path)
+    assert "unmerged" in str(stop.value)
 
 
 def test_a_clean_index_gets_past_the_check(tmp_path: Path) -> None:
     _git(tmp_path, "init", "-q", "-b", "trunk")
     (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
     _git(tmp_path, "add", "a.py")
-    with pytest.raises(FileNotFoundError):  # the missing architecture.toml, read after the check
+    with pytest.raises(FileNotFoundError) as missing:  # read after the check
         _load_extract().extract(tmp_path)
+    assert "architecture.toml" in str(missing.value)
