@@ -16,7 +16,7 @@ ETL-G4 (migration 170, D693): the one writer of the five agent day tables Chat r
 - Product basis (D693 Q3): paid lines, qty > 0, `counts_in_product_sales`. Channel (D693 Q4): the
   line's affiliate flag; TikTok `unknown`. An unknown pack is NULL, never 0 (Q9, D488).
 - Day grain: any window is a sum of day rows; ratios are never stored (D500).
-- The lines are built at L6 (`jobs/shop_chain.load_agent_lines`, through the profit engine's
+- The lines are built in the engine package (`services/shopee_analytics/agent_lines.load_agent_lines`, through the profit engine's
   `to_shop_lines`), so this package imports nothing above L3.
 - Read rows and the band helper live in `services/metrics/registry.py` (`AGENT_TABLE_SOURCES`,
   `AGENT_TABLE_METRICS`, `orders_at_or_above`).

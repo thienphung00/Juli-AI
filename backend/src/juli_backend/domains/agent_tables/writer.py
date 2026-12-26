@@ -2,9 +2,9 @@
 
 Called by the per-shop chain's ``windows`` step after the metric windows (the days gold
 rebuilt) and by ``scripts/rebuild_agent_tables.py`` (every day the shop has). The caller hands
-in the days and their order lines as :class:`~.compute.AgentLine` values: the lines are read at
-level L6 through the profit engine's own reading (``jobs/shop_chain.load_agent_lines``), so this
-L3 module imports nothing above it (the R3 layers ratchet).
+in the days and their order lines as :class:`~.compute.AgentLine` values: the lines are read
+in the engine package (``services/shopee_analytics/agent_lines.load_agent_lines``), so this L3
+module imports nothing above it (the R3 layers ratchet).
 
 A day whose fresh rows equal its stored rows (figures, business, platform and version) is not
 written (D602 pattern: a rerun with no changed day writes nothing); a changed day is replaced

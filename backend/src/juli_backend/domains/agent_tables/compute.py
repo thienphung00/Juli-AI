@@ -6,7 +6,8 @@ The rules, each in one place (G-ONE-CALC):
   .counts_in_product_sales`` (not cancelled, not refunded / returned; a NULL stored status is
   UNKNOWN and counts, as on the dashboard) on lines with qty > 0. The lines arrive as the profit
   engine keeps them (``shopee_analytics.engine.to_shop_lines``: paid lines, catalogue-resolved
-  item ids, the one pack reading), built by the chain step (``jobs/shop_chain.load_agent_lines``).
+  item ids, the one pack reading), built by
+  ``services/shopee_analytics/agent_lines.load_agent_lines``.
   A band total therefore equals the product table's sum, not the shop GMV headline (which keeps
   paid-then-cancelled orders, M224).
 - **Channel** (:func:`channel_of`, D693 Q4): the per-line affiliate flag is the only per-order

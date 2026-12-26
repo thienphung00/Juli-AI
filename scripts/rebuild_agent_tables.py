@@ -4,10 +4,11 @@
         (--database-url postgresql://... | --dsn-file PATH) [--dry-run]
 
 System-run after deploy (D663, Q7): for each shop, deletes its agent-table rows and writes them
-again from its order lines (``jobs/shop_chain.load_agent_lines`` -> ``domains/agent_tables
-.writer``) inside the shop's tenant scope, one transaction per shop: safe to repeat (the same
-lines give the same rows). The chain's windows step keeps them current afterwards. ``--all``
-walks the active shops that have order lines. ``--dry-run`` computes in memory and writes
+again from its order lines (``shopee_analytics/agent_lines.load_agent_lines`` ->
+``domains/agent_tables.writer``) inside the shop's tenant scope, one transaction per shop: safe
+to repeat (the same lines give the same rows). The chain's windows step keeps them current
+afterwards. ``--all`` walks the active shops (a shop with no lines writes nothing; no shop found
+exits 1). ``--dry-run`` computes in memory and writes
 nothing: the transaction is ``READ ONLY``, rolled back, and never reads the five tables, so it
 runs on the read-only DSN before migration 170. Prints counts only -- no shop id, item id or
 figure; on a failure only the error type. The DSN is never printed.
@@ -30,9 +31,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from juli_backend.core.config.runtime import async_database_url
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.domains.agent_tables import writer
-from juli_backend.jobs.shop_chain import AGENT_LINES_SPAN_DAYS, load_agent_lines
 from juli_backend.models.platform_kernel import Shop
 from juli_backend.models.shopee_profit import ShopeeOrderLine
+from juli_backend.services.shopee_analytics.agent_lines import (
+    AGENT_LINES_SPAN_DAYS,
+    load_agent_lines,
+)
 
 
 async def _days(session: AsyncSession, shop_id: uuid.UUID) -> list[date]:

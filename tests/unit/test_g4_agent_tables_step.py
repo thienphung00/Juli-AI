@@ -31,6 +31,7 @@ from juli_backend.models.agent_tables import (
 from juli_backend.models.platform_data import PlatformItem
 from juli_backend.models.run_changes import ShopRule
 from juli_backend.models.shopee_profit import ShopeeOrderLine
+from juli_backend.services.shopee_analytics import agent_lines
 from tests.support.builders import make_tenant
 
 D1 = date(2026, 12, 18)
@@ -338,7 +339,7 @@ async def test_a_failure_is_logged_and_the_chain_goes_on(session, monkeypatch, c
 
 async def test_a_dry_run_counts_and_writes_nothing(session):
     shop = await _seed(session, "shopee")
-    lines = await shop_chain.load_agent_lines(session, shop.id, shop.platform, [D1, D2])
+    lines = await agent_lines.load_agent_lines(session, shop.id, shop.platform, [D1, D2])
     report = await writer.write_days(session, shop.id, "shopee", [D1, D2], lines, write=False)
     assert report.rows["pack_prices_daily"] > 0
     for model in AGENT_TABLE_MODELS:
