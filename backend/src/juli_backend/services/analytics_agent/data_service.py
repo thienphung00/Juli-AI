@@ -509,6 +509,18 @@ class ServiceData:
         known = {r.day for r in rows if r.values["cost_ads"] is not None}
         return len(known) == (b - a).days + 1
 
+    async def agent_read(
+        self, kind: str, a: date, b: date, item: str | None = None
+    ) -> gold_reads.AgentRead:
+        """ETL-G4: one agent-table read of this shop (``gold_reads.read_agent``): typed, read-only,
+        rolled back. The scope carries the shop's platform and business."""
+        scope = await self._scope(Level.product if item else Level.shop, item)
+        async with self._f() as s:
+            try:
+                return await gold_reads.read_agent(s, kind, gold_reads.ReadWindow(a, b), scope)
+            finally:
+                await s.rollback()
+
     async def _ads_closed(self, a: date, b: date) -> bool:
         return self._tiktok and not await self.ads_known(a, b)
 

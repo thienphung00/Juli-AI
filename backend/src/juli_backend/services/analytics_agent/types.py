@@ -6,7 +6,10 @@ import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+if TYPE_CHECKING:
+    from juli_backend.services.analytics_agent.gold_reads import AgentRead
 
 AgentEvent = dict[str, Any]
 
@@ -143,6 +146,9 @@ class DataPort(Protocol):
     async def ad_lines(self, a: date, b: date) -> dict[str, dict[str, Any]] | None: ...
     async def ads_period(self, a: date, b: date) -> dict[str, Any] | None: ...
     async def ads_known(self, a: date, b: date) -> bool: ...
+    async def agent_read(self, kind: str, a: date, b: date, item: str | None = None) -> AgentRead:
+        """ETL-G4: one agent-table read (`gold_reads.AGENT_KINDS`) of the shop's stored days."""
+        ...
 
 
 class CardEnginePort(Protocol):

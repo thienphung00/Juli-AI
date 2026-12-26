@@ -86,6 +86,31 @@ KINDS_VI = {
 }
 
 
+#: ETL-G4 (D700, owner-approved 2026-12-26): registry id -> (short name, label) of the agent-table
+#: figures, used verbatim as the answer titles and legends.
+AGENT_NAMES_VI: dict[str, tuple[str, str]] = {
+    "basket_orders": ("Đơn theo giỏ", "Số đơn theo tổ hợp sản phẩm"),
+    "band_orders": ("Đơn theo mức giá trị", "Số đơn theo mức giá trị đơn (bước 50k)"),
+    "band_multi_product_orders": ("Đơn nhiều SP", "Đơn có từ 2 sản phẩm trở lên"),
+    "pair_orders": ("Mua kèm", "Số đơn mua cùng hai sản phẩm"),
+    "hour_orders": ("Đơn theo giờ", "Số đơn theo giờ đặt (GMT+7)"),
+    "pack_single_units": ("Số lẻ đã bán", "Số đơn vị lẻ (số lượng × quy cách gói)"),
+    "orders_at_or_above": ("Đơn từ ngưỡng", "Đơn có giá trị từ ngưỡng trở lên"),
+}
+#: the basis, said in every agent-table answer (written once: gold_reads' docstring is its source)
+AGENT_BASIS_VI = (
+    "Cách tính: đơn đã thanh toán, không gồm đơn hủy hoặc hoàn/trả; tổng có thể thấp hơn GMV của "
+    "shop vì GMV giữ cả đơn hủy sau khi thanh toán."
+)
+#: the channel a TikTok line cannot state (D695, D696): said, never a guess
+AGENT_CHANNEL_TIKTOK_VI = "TikTok chưa phân biệt kênh theo từng đơn."
+AGENT_CHANNEL_VI = (
+    "Kênh theo cờ tiếp thị liên kết của từng dòng đơn: {ttlk} đơn tiếp thị liên kết, "
+    "{other} đơn khác."
+)
+AGENT_NO_DATA_VI = "Chưa có dữ liệu {title} cho kỳ này."
+
+
 def shopee_labels() -> LabelTable:
     return LabelTable("shopee", dict(SHOPEE_SOURCES), dict(METRICS_VI), dict(KINDS_VI))
 

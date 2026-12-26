@@ -6,13 +6,21 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
 
+from juli_backend.models.agent_tables import (
+    BasketMixDaily,
+    OrderValueBandDaily,
+    PackPriceDaily,
+    ProductPairDaily,
+    SalesByHourDaily,
+)
 from juli_backend.models.businesses import Business
+from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.shopee_metrics import (
     ShopeeProductMetricsDaily,
     ShopeeShopMetricsDaily,
@@ -21,7 +29,7 @@ from juli_backend.models.shopee_metrics import (
 from juli_backend.services.analytics_agent import gold_reads
 from juli_backend.services.analytics_agent.data_service import ServiceData
 from juli_backend.services.analytics_agent.gold_reads import ReadScope, ReadWindow
-from juli_backend.services.metrics.registry import Level, Platform
+from juli_backend.services.metrics.registry import Level, Platform, orders_at_or_above
 from tests.support.builders import make_tenant
 
 D0 = date(2026, 11, 2)
@@ -199,3 +207,309 @@ async def test_product_rows_of_one_day_are_summed(session: Any, shop: Any) -> No
     day0 = [r.values for r in rows if r.day == DAYS[0]]
     want = {"gmv": Decimal(75), "orders": 2 + 1, "units": 1 + 3, "cost_ads": Decimal(3)}
     assert day0 == [want]
+
+
+# ---------------------------------------------------------------------------------------------
+# ETL-G4: the five agent tables (G4-R1, G4-R6, G4-R7). Invented ids and figures.
+
+
+def _common(shop: Any, day: date) -> dict[str, Any]:
+    return {
+        "shop_id": shop.id,
+        "business_id": shop.business_id,
+        "platform": shop.platform,
+        "day": day,
+        "derivation_version": "t",
+    }
+
+
+def _basket(shop: Any, day: date, key: str, **kw: Any) -> BasketMixDaily:
+    base: dict[str, Any] = {
+        "channel": "other",
+        "orders": 1,
+        "units": 1,
+        "gmv": Decimal(10),
+        "pack_units": 1,
+        "products": 1,
+    }
+    return BasketMixDaily(**_common(shop, day), basket_key=key, **(base | kw))
+
+
+def _band(shop: Any, day: date, floor: int, item: str | None = None, **kw: Any) -> Any:
+    base: dict[str, Any] = {"orders": 1, "multi_product_orders": 0, "gmv": Decimal(60_000)}
+    return OrderValueBandDaily(**_common(shop, day), item_id=item, band_floor=floor, **(base | kw))
+
+
+def _hour(shop: Any, day: date, hour: int, item: str | None = None, **kw: Any) -> Any:
+    base: dict[str, Any] = {"channel": "other", "orders": 1, "units": 1, "gmv": Decimal(10)}
+    return SalesByHourDaily(**_common(shop, day), item_id=item, hour=hour, **(base | kw))
+
+
+def _pack(shop: Any, day: date, item: str, variation: str, **kw: Any) -> PackPriceDaily:
+    base: dict[str, Any] = {
+        "orders": 1,
+        "units": 2,
+        "gmv": Decimal(100),
+        "pack_count": 3,
+        "pack_source": "name",
+        "pack_units": 6,
+    }
+    return PackPriceDaily(**_common(shop, day), item_id=item, variation_id=variation, **base | kw)
+
+
+def _ads_hour(shop: Any, day: date, hour: int, **kw: Any) -> PlatformDailyMetric:
+    now = datetime(2026, 11, 20)
+    base: dict[str, Any] = {
+        "orders": Decimal(2),
+        "gmv": Decimal(500),
+        "extra": {"cost": 50},
+        "source": "connector",
+        "source_rank": 1,
+        "source_version": "0.3.47",
+        "confidence": "high",
+        "captured_at": now,
+        "updated_at": now,
+    }
+    return PlatformDailyMetric(
+        shop_id=shop.id,
+        platform="shopee",
+        dataset="ads_hourly",
+        day=day,
+        item_id="",
+        stream="ads",
+        segment=f"ads_hour_{hour:02d}",
+        **(base | kw),
+    )
+
+
+@pytest.fixture
+async def agent_shop(session: Any, shop: Any) -> Any:
+    d0, d1, d2 = DAYS[0], DAYS[1], DAYS[2]
+    session.add_all(
+        [
+            # two variations of one product in one basket merge; another day adds up
+            _basket(shop, d0, "p1:v1×1+p2:×2", orders=3, units=9, pack_units=12, gmv=Decimal(300)),
+            _basket(shop, d0, "p1:v2×1+p2:×2", orders=1, units=3, pack_units=4, gmv=Decimal(100),
+                    channel="ttlk"),
+            _basket(shop, d1, "p1:v1×1+p2:×2", orders=2, units=6, pack_units=None,
+                    gmv=Decimal(200)),
+            _basket(shop, d1, "p3:×1", orders=5, units=5, pack_units=5, gmv=Decimal(50),
+                    products=1),
+            _band(shop, d0, 50_000, orders=4, multi_product_orders=1, gmv=Decimal(220_000)),
+            _band(shop, d1, 50_000, orders=2, multi_product_orders=1, gmv=Decimal(110_000)),
+            _band(shop, d1, 100_000, orders=2, multi_product_orders=2, gmv=Decimal(300_000)),
+            _band(shop, d0, 50_000, "p1", orders=1, gmv=Decimal(55_000)),
+            ProductPairDaily(**_common(shop, d0), item_a="p1", item_b="p2", orders=3,
+                             gmv=Decimal(90)),
+            ProductPairDaily(**_common(shop, d1), item_a="p1", item_b="p2", orders=2,
+                             gmv=Decimal(60)),
+            ProductPairDaily(**_common(shop, d1), item_a="p2", item_b="p3", orders=9,
+                             gmv=Decimal(10)),
+            _hour(shop, d0, 19, orders=3, units=4, gmv=Decimal(300)),
+            _hour(shop, d0, 19, channel="ttlk", orders=1, units=1, gmv=Decimal(50)),
+            _hour(shop, d1, 19, orders=2, units=2, gmv=Decimal(100)),
+            _hour(shop, d1, 8, orders=1, units=1, gmv=Decimal(30)),
+            _hour(shop, d0, 19, "p1", orders=2, units=2, gmv=Decimal(80)),
+            _ads_hour(shop, d0, 19),
+            _ads_hour(shop, d0, 20, orders=None, extra={}),
+            _ads_hour(shop, d1, 0),  # a day whose only row is hour 00: skipped
+            _pack(shop, d0, "p1", "v1", units=2, gmv=Decimal(100), pack_units=6),
+            _pack(shop, d1, "p1", "v1", units=4, gmv=Decimal(300), pack_units=12),
+            _pack(shop, d2, "p1", "v1", units=1, gmv=Decimal(1000), pack_units=None,
+                  pack_count=None, pack_source="unknown"),
+            _pack(shop, d0, "p2", "", units=3, gmv=Decimal(30), pack_units=None, pack_count=None,
+                  pack_source="unknown"),
+        ]
+    )  # fmt: skip
+    await session.flush()
+    return shop
+
+
+WIN = ReadWindow(DAYS[0], DAYS[2])
+
+
+async def test_basket_mix_merges_variations_and_counts_unknown_packs(
+    session: Any, agent_shop: Any
+) -> None:
+    got = await gold_reads.read_basket_mix(session, WIN, _scope(agent_shop))
+    assert got.rows[0]["items"] == [("p1", 1), ("p2", 2)]  # the most ordered basket first
+    assert got.rows[1]["items"] == [("p3", 1)] and got.rows[1]["orders"] == 5
+    mix = got.rows[0]
+    assert mix["items"] == [("p1", 1), ("p2", 2)]  # v1 and v2 of p1 are one product
+    assert (mix["orders"], mix["units"], mix["gmv"]) == (6, 18, Decimal(600))
+    assert mix["pack_units"] == 16  # the known packs only ...
+    assert mix["pack_unknown_orders"] == 2  # ... and the orders left out are counted
+    assert got.totals["orders"] == 11 and got.totals["baskets"] == 2
+    assert got.totals["channels"] == {"ttlk": 1, "other": 10, "unknown": 0}
+    assert got.scope.business_id == agent_shop.business_id
+    assert got.scope.platform is Platform.shopee
+
+
+async def test_basket_pack_units_unknown_when_every_row_is_null(
+    session: Any, agent_shop: Any
+) -> None:
+    got = await gold_reads.read_basket_mix(
+        session, ReadWindow(DAYS[1], DAYS[1]), _scope(agent_shop)
+    )
+    only = [r for r in got.rows if r["items"] == [("p1", 1), ("p2", 2)]][0]
+    assert only["pack_units"] is None and only["pack_unknown_orders"] == 2  # never 0
+
+
+async def test_bands_sum_the_days_and_the_registry_gives_the_ratios(
+    session: Any, agent_shop: Any
+) -> None:
+    got = await gold_reads.read_order_value_bands(session, WIN, _scope(agent_shop))
+    assert [r["band_floor"] for r in got.rows] == [50_000, 100_000]
+    first = got.rows[0]
+    assert (first["orders"], first["multi_product_orders"]) == (6, 2)
+    assert first["gmv"] == Decimal(330_000) and first["aov"] == Decimal(55_000)  # registry aov
+    assert first["multi_product_share"] == Decimal(2) * 100 / 6
+    assert got.totals["orders"] == 8 and got.totals["multi_product_orders"] == 4
+    assert got.totals["multi_product_share"] == Decimal(50)
+    # the threshold rounds UP to a band floor (registry helper)
+    assert gold_reads.orders_from_threshold(got, Decimal(60_000)) == (2, 100_000)
+    assert gold_reads.orders_from_threshold(got, Decimal(50_000)) == (8, 50_000)
+    assert orders_at_or_above({}, Decimal(1)) is None
+
+
+async def test_bands_of_one_product_read_that_products_rows(session: Any, agent_shop: Any) -> None:
+    got = await gold_reads.read_order_value_bands(
+        session, WIN, _scope(agent_shop, Level.product, "p1")
+    )
+    assert [(r["band_floor"], r["orders"]) for r in got.rows] == [(50_000, 1)]
+
+
+async def test_a_window_with_no_stored_row_is_unknown_not_zero(
+    session: Any, agent_shop: Any
+) -> None:
+    far = ReadWindow(date(2025, 1, 1), date(2025, 1, 31))
+    scope = _scope(agent_shop)
+    bands = await gold_reads.read_order_value_bands(session, far, scope)
+    assert bands.rows == () and bands.totals["orders"] is None
+    baskets = await gold_reads.read_basket_mix(session, far, scope)
+    assert baskets.rows == () and baskets.totals["orders"] is None
+    hours = await gold_reads.read_sales_by_hour(session, far, scope)
+    assert hours.rows == () and hours.totals["orders"] is None
+    assert (await gold_reads.read_product_pairs(session, far, scope)).rows == ()
+    assert (await gold_reads.read_pack_prices(session, far, scope)).rows == ()
+    assert await gold_reads.read_ads_by_hour(session, far, scope) is None
+
+
+async def test_pairs_rank_by_orders_and_filter_by_product(session: Any, agent_shop: Any) -> None:
+    got = await gold_reads.read_product_pairs(session, WIN, _scope(agent_shop))
+    assert [(r["item_a"], r["item_b"], r["orders"]) for r in got.rows] == [
+        ("p2", "p3", 9),
+        ("p1", "p2", 5),
+    ]
+    assert got.rows[1]["gmv"] == Decimal(150)  # the two days summed
+    one = await gold_reads.read_product_pairs(session, WIN, _scope(agent_shop, Level.product, "p3"))
+    assert [(r["item_a"], r["item_b"]) for r in one.rows] == [("p2", "p3")]
+    top1 = await gold_reads.read_product_pairs(session, WIN, _scope(agent_shop), top=1)
+    assert len(top1.rows) == 1 and top1.rows[0]["orders"] == 9
+
+
+async def test_hours_sum_channels_and_a_product_reads_its_own_rows(
+    session: Any, agent_shop: Any
+) -> None:
+    got = await gold_reads.read_sales_by_hour(session, WIN, _scope(agent_shop))
+    assert [(r["hour"], r["orders"], r["units"]) for r in got.rows] == [(8, 1, 1), (19, 6, 7)]
+    assert got.rows[1]["gmv"] == Decimal(450)
+    assert got.totals["channels"] == {"ttlk": 1, "other": 6, "unknown": 0}
+    one = await gold_reads.read_sales_by_hour(session, WIN, _scope(agent_shop, Level.product, "p1"))
+    assert [(r["hour"], r["orders"]) for r in one.rows] == [(19, 2)]
+
+
+async def test_ads_by_hour_skips_a_day_with_only_hour_zero(session: Any, agent_shop: Any) -> None:
+    ads = await gold_reads.read_ads_by_hour(session, WIN, _scope(agent_shop))
+    assert ads is not None
+    assert (ads["days"], ads["days_skipped"]) == (1, 1)
+    by_hour = {h["hour"]: h for h in ads["hours"]}
+    assert set(by_hour) == {19, 20}  # hour 00 of the skipped day is not read
+    assert (by_hour[19]["orders"], by_hour[19]["gmv"], by_hour[19]["cost"]) == (2, 500, 50)
+    assert by_hour[20]["orders"] is None and by_hour[20]["cost"] is None  # unknown, not 0
+
+
+async def test_pack_prices_leave_unknown_packs_out_of_the_price(
+    session: Any, agent_shop: Any
+) -> None:
+    got = await gold_reads.read_pack_prices(session, WIN, _scope(agent_shop))
+    top = got.rows[0]  # the largest GMV first
+    assert (top["item_id"], top["variation_id"]) == ("p1", "v1")
+    assert (top["units"], top["gmv"], top["pack_units"]) == (7, Decimal(1400), 18)
+    assert top["pack_unknown_units"] == 1  # counted ...
+    assert top["price_per_pack_unit"] == Decimal(400) / 18  # ... known GMV 100+300 over 18 units
+    assert top["pack_count"] is None  # a day with no pack figure: not one pack for the row
+    nothing = got.rows[1]
+    assert (nothing["item_id"], nothing["pack_units"]) == ("p2", None)
+    assert nothing["price_per_pack_unit"] is None  # no known pack: never priced, never 0
+
+
+async def test_tiktok_fields_the_platform_lacks_read_unknown(session: Any) -> None:
+    """E19: a TikTok shop's channel is `unknown` (never ttlk / other, never 0), and a TikTok
+    variation with no pack word is a single (pack 1, D700), so it is priced."""
+    business = Business(name="b2")
+    session.add(business)
+    await session.flush()
+    _, tt = await make_tenant(session, platform="tiktok", business_id=business.id)
+    d = DAYS[0]
+    session.add_all(
+        [
+            BasketMixDaily(**_common(tt, d), basket_key="t1:v×1", channel="unknown", orders=4,
+                           units=4, pack_units=4, gmv=Decimal(40), products=1),
+            _hour(tt, d, 10, channel="unknown", orders=4, units=4, gmv=Decimal(40)),
+            _pack(tt, d, "t1", "v", units=4, gmv=Decimal(40), pack_units=4, pack_count=1,
+                  pack_source="single"),
+        ]
+    )  # fmt: skip
+    await session.flush()
+    scope = ReadScope(tt.id, Platform.tiktok, tt.business_id)
+    win = ReadWindow(d, d)
+    baskets = await gold_reads.read_basket_mix(session, win, scope)
+    assert baskets.totals["channels"] == {"ttlk": 0, "other": 0, "unknown": 4}
+    assert baskets.scope.platform is Platform.tiktok
+    hours = await gold_reads.read_sales_by_hour(session, win, scope)
+    assert hours.totals["channels"]["unknown"] == 4
+    assert await gold_reads.read_ads_by_hour(session, win, scope) is None  # no TikTok ads by hour
+    packs = await gold_reads.read_pack_prices(session, win, scope)
+    assert packs.rows[0]["price_per_pack_unit"] == Decimal(10)
+
+
+async def test_another_shops_rows_are_never_read(session: Any, agent_shop: Any) -> None:
+    other_business = Business(name="b3")
+    session.add(other_business)
+    await session.flush()
+    _, other = await make_tenant(session, platform="shopee", business_id=other_business.id)
+    session.add(_band(other, DAYS[0], 50_000, orders=99))
+    await session.flush()
+    got = await gold_reads.read_order_value_bands(session, WIN, _scope(agent_shop))
+    assert got.totals["orders"] == 8  # not 107
+
+
+@pytest.mark.parametrize("kind", gold_reads.AGENT_KINDS)
+async def test_one_query_per_table_read(session: Any, agent_shop: Any, kind: str) -> None:
+    """G-SPEED: a read is one statement per table (the hour read of a Shopee shop is two tables:
+    its lines and Shopee's ads by hour)."""
+    from tests.support.sql_counter import SqlCounter
+
+    counter = SqlCounter.attach(session.bind)
+    try:
+        with counter.measure() as seen:
+            await gold_reads.read_agent(session, kind, WIN, _scope(agent_shop))
+    finally:
+        counter.detach()
+    assert seen.statements == (2 if kind == gold_reads.SALES_BY_HOUR else 1), seen.describe()
+
+
+async def test_a_product_hour_read_has_no_ads_part(session: Any, agent_shop: Any) -> None:
+    got = await gold_reads.read_agent(
+        session, gold_reads.SALES_BY_HOUR, WIN, _scope(agent_shop, Level.product, "p1")
+    )
+    assert got.ads is None and [r["hour"] for r in got.rows] == [19]
+    shop = await gold_reads.read_agent(session, gold_reads.SALES_BY_HOUR, WIN, _scope(agent_shop))
+    assert shop.ads is not None and shop.ads["days"] == 1
+
+
+async def test_an_unknown_kind_is_refused(session: Any, agent_shop: Any) -> None:
+    with pytest.raises(KeyError) as excinfo:
+        await gold_reads.read_agent(session, "sql_query", WIN, _scope(agent_shop))
+    assert excinfo.value.args == ("sql_query",)

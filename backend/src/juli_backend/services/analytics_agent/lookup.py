@@ -2,6 +2,12 @@
 
 Kinds: metric_total, top_products (from product rows), daily_trend, channel_breakdown (per-platform
 labels, "thiếu dữ liệu" for a source without data). Every answer carries the freshness line.
+
+ETL-G4 kinds (``gold_reads.AGENT_KINDS``: basket_mix, order_value_bands, product_pairs,
+sales_by_hour, pack_prices): rows rendered from ``DataPort.agent_read`` (the typed read of the
+stored agent day tables, D670). Each answer states the basis (``labels.AGENT_BASIS_VI``) and the
+freshness line; a window with no stored row is "Chưa có dữ liệu ..." (unknown, never 0); a TikTok
+channel is said unknown, and an unknown pack is counted and left out of the price.
 """
 
 from __future__ import annotations
@@ -9,7 +15,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from juli_backend.services.analytics_agent import fmt
+from juli_backend.services.analytics_agent import fmt, gold_reads
 from juli_backend.services.analytics_agent.chains import (
     CHAIN_METRIC,
     COST_METRIC,
@@ -20,6 +26,13 @@ from juli_backend.services.analytics_agent.chains import (
     cost_ratio_of,
     metric_value,
 )
+from juli_backend.services.analytics_agent.labels import (
+    AGENT_BASIS_VI,
+    AGENT_CHANNEL_TIKTOK_VI,
+    AGENT_CHANNEL_VI,
+    AGENT_NAMES_VI,
+    AGENT_NO_DATA_VI,
+)
 from juli_backend.services.analytics_agent.types import DataPort, LabelTable
 from juli_backend.services.analytics_agent.windows import (
     anchor_for,
@@ -29,6 +42,7 @@ from juli_backend.services.analytics_agent.windows import (
     window_meta,
     window_notes_vi,
 )
+from juli_backend.services.capabilities import reads_seller_centre
 
 MISSING = "thiếu dữ liệu"
 #: the lead of a total Chat has no figure for (a NULL column, a partial funnel, a product the
@@ -76,7 +90,7 @@ async def run_lookup(
     latest = await data.last_complete_day(as_of)
     if latest is None:
         return {"stop": "data_missing"}
-    rows = await data.shop_daily(as_of, item_id)
+    rows = [] if kind in gold_reads.AGENT_KINDS else await data.shop_daily(as_of, item_id)
     w = build_windows(
         preset,
         anchor_for(preset, as_of, latest),
@@ -96,8 +110,12 @@ async def run_lookup(
     if sale := sale_days_vi(w):
         out["sale_vi"] = sale
     out.update(window_meta(w, latest))
-    if notes := window_notes_vi(w, latest, as_of):
+    # the window shift note ("Kỳ trước đã dời ...") is about a comparison; an agent answer has none
+    if kind not in gold_reads.AGENT_KINDS and (notes := window_notes_vi(w, latest, as_of)):
         out["notes_vi"] = notes
+    if kind in gold_reads.AGENT_KINDS:
+        await agent_answer(out, data, kind, w.cur, item_id)
+        return out
     label = labels.metric(metric)
     if kind == "top_products":
         tot: dict[str, list[float]] = {}
@@ -226,6 +244,244 @@ async def run_lookup(
         out["before_vi"] = fmt.value(metric, before) if w.prev else None
         out["delta"] = fmt.delta(metric, now, before) if w.prev else None
     return out
+
+
+#: the answer title and the legend metric of each ETL-G4 kind (D700 names, verbatim)
+AGENT_TITLES: dict[str, str] = {
+    gold_reads.BASKET_MIX: "basket_orders",
+    gold_reads.ORDER_VALUE_BANDS: "band_orders",
+    gold_reads.PRODUCT_PAIRS: "pair_orders",
+    gold_reads.SALES_BY_HOUR: "hour_orders",
+    gold_reads.PACK_PRICES: "pack_single_units",
+}
+#: the rows shown of the hour read and of the band read (the busiest by orders)
+MULTI_VI = AGENT_NAMES_VI["band_multi_product_orders"][0]
+HOURS_SHOWN = 5
+BANDS_SHOWN = 8
+NO_HOUR_ADS_PRODUCT_VI = "Quảng cáo theo giờ chỉ có cho cả shop, không có cho từng sản phẩm."
+NO_HOUR_ADS_VI = "Chưa có dữ liệu quảng cáo theo giờ của shop cho kỳ này."
+NO_HOUR_ADS_TIKTOK_VI = "TikTok chưa có dữ liệu quảng cáo theo giờ."
+HOUR_ADS_VI = (
+    "Quảng cáo theo giờ là số Shopee báo cho cả shop, đứng cạnh số đơn, không trừ khỏi số đơn."
+)
+BASKET_PRODUCT_VI = "Đơn theo giỏ chỉ tính cho cả shop, không tách theo từng sản phẩm."
+PACK_UNKNOWN_VI = "{n} đơn vị bán chưa rõ quy cách gói, không tính vào giá mỗi đơn vị lẻ."
+NO_PACK_VI = "chưa rõ quy cách gói"
+
+
+def _dong(v: Any) -> str:
+    return fmt.value("gmv", float(v))
+
+
+def _hour_vi(h: int) -> str:
+    return f"{h:02d}:00–{h:02d}:59"
+
+
+def _channel_vi(platform: str, channels: dict[str, int] | None) -> str | None:
+    if not reads_seller_centre(platform):
+        return AGENT_CHANNEL_TIKTOK_VI
+    if not channels:
+        return None
+    return AGENT_CHANNEL_VI.format(
+        ttlk=fmt.count(channels.get("ttlk", 0)), other=fmt.count(channels.get("other", 0))
+    )
+
+
+async def agent_answer(
+    out: dict[str, Any],
+    data: DataPort,
+    kind: str,
+    window: tuple[date, date],
+    item_id: str | None,
+) -> None:
+    """Fills ``out`` (title, lead, rows, notes) from one typed agent-table read. Figures are the
+    read's own sums; the registry gave the ratios; a gap is said, never shown as 0."""
+    title = AGENT_NAMES_VI[AGENT_TITLES[kind]][0]
+    item = None if kind == gold_reads.BASKET_MIX else item_id
+    read = await data.agent_read(kind, window[0], window[1], item)
+    platform = read.scope.platform.value
+    out["title_vi"] = title
+    out["basis_vi"] = AGENT_BASIS_VI
+    notes: list[str] = [AGENT_BASIS_VI]
+    if kind == gold_reads.BASKET_MIX and item_id is not None:
+        notes.append(BASKET_PRODUCT_VI)
+    out["rows"] = []
+    if not read.rows:  # no stored day: unknown, never 0 orders
+        out["lead_vi"] = AGENT_NO_DATA_VI.format(title=title)
+        out["notes_vi"] = [*out.get("notes_vi", []), *notes]
+        return
+    builder = {
+        gold_reads.BASKET_MIX: _basket_rows,
+        gold_reads.ORDER_VALUE_BANDS: _band_rows,
+        gold_reads.PRODUCT_PAIRS: _pair_rows,
+        gold_reads.SALES_BY_HOUR: _hour_rows,
+        gold_reads.PACK_PRICES: _pack_rows,
+    }[kind]
+    names = await data.item_names(_items_of(read))
+    lead, extra = builder(read, names)
+    out["rows"] = lead[0]
+    if lead[1]:
+        out["lead_vi"] = lead[1]
+    out["notes_vi"] = [*out.get("notes_vi", []), *notes, *extra]
+    if kind in (gold_reads.BASKET_MIX, gold_reads.SALES_BY_HOUR):
+        if ch := _channel_vi(platform, read.totals.get("channels")):
+            out["notes_vi"].append(ch)
+    if kind == gold_reads.SALES_BY_HOUR:
+        out["notes_vi"].extend(_ads_notes(read, platform))
+
+
+def _items_of(read: gold_reads.AgentRead) -> list[str]:
+    ids: list[str] = []
+    for r in read.rows:
+        ids += [i for i, _ in r["items"]] if "items" in r else []
+        ids += [r[k] for k in ("item_a", "item_b", "item_id") if r.get(k)]
+    return list(dict.fromkeys(ids))
+
+
+def _row(label: str, value: str, detail: str | None, item: str | None = None) -> dict[str, Any]:
+    out: dict[str, Any] = {"label_vi": label, "value_vi": value, "detail_vi": detail}
+    if item:
+        out["link"] = {"kind": "product", "item_id": item}
+    return out
+
+
+def _basket_rows(
+    read: gold_reads.AgentRead, names: dict[str, str]
+) -> tuple[tuple[list[dict[str, Any]], str], list[str]]:
+    rows = []
+    for i, r in enumerate(read.rows):
+        label = " + ".join(
+            f"{names.get(it, it)}" + (f" × {n}" if n > 1 else "") for it, n in r["items"]
+        )
+        detail = f"GMV {_dong(r['gmv'])} · {fmt.count(r['units'])} sản phẩm"
+        if r["pack_units"] is not None:
+            detail += f" · {fmt.count(r['pack_units'])} đơn vị lẻ"
+        if r["pack_unknown_orders"]:
+            detail += f" · {fmt.count(r['pack_unknown_orders'])} đơn {NO_PACK_VI}"
+        rows.append(
+            {
+                "rank": i + 1,
+                **_row(label, f"{fmt.count(r['orders'])} đơn", detail, r["items"][0][0]),
+            }
+        )
+    lead = (
+        f"{fmt.count(read.totals['orders'])} đơn trong {fmt.count(read.totals['baskets'])} "
+        "tổ hợp sản phẩm khác nhau."
+    )
+    return (rows, lead), []
+
+
+def _band_rows(
+    read: gold_reads.AgentRead, names: dict[str, str]
+) -> tuple[tuple[list[dict[str, Any]], str], list[str]]:
+    busiest = sorted(read.rows, key=lambda r: (-r["orders"], r["band_floor"]))[:BANDS_SHOWN]
+    rows = []
+    for r in sorted(busiest, key=lambda r: r["band_floor"]):
+        detail = f"{MULTI_VI}: {fmt.count(r['multi_product_orders'])}"
+        if r["aov"] is not None:
+            detail = f"AOV {_dong(r['aov'])} · " + detail
+        rows.append(
+            _row(
+                f"{fmt.integer(r['band_floor'])} – {fmt.integer(r['band_ceil'])} đ",
+                f"{fmt.count(r['orders'])} đơn",
+                detail,
+            )
+        )
+    t = read.totals
+    multi = AGENT_NAMES_VI["band_multi_product_orders"]
+    lead = f"{fmt.count(t['orders'])} đơn theo mức giá trị (bước 50k)."
+    share = t["multi_product_share"]
+    extra = [
+        f"{multi[0]}: {fmt.count(t['multi_product_orders'])} đơn "
+        + (f"({fmt.decimal(float(share), 1)} %)" if share is not None else "")
+        + f" — {multi[1]}."
+    ]
+    if read.scope.item_id is not None:
+        extra.append("Giá trị tính trên các dòng của sản phẩm trong đơn.")
+    if len(read.rows) > BANDS_SHOWN:
+        extra.append(f"Chỉ hiện {BANDS_SHOWN} mức có nhiều đơn nhất.")
+    return (rows, lead), extra
+
+
+def _pair_rows(
+    read: gold_reads.AgentRead, names: dict[str, str]
+) -> tuple[tuple[list[dict[str, Any]], str], list[str]]:
+    rows = [
+        {
+            "rank": i + 1,
+            **_row(
+                f"{names.get(r['item_a'], r['item_a'])} + {names.get(r['item_b'], r['item_b'])}",
+                f"{fmt.count(r['orders'])} đơn",
+                f"GMV hai sản phẩm {_dong(r['gmv'])}",
+                r["item_a"],
+            ),
+        }
+        for i, r in enumerate(read.rows)
+    ]
+    return (rows, f"{len(rows)} cặp sản phẩm hay được mua cùng nhau nhất."), []
+
+
+def _hour_rows(
+    read: gold_reads.AgentRead, names: dict[str, str]
+) -> tuple[tuple[list[dict[str, Any]], str], list[str]]:
+    ads = {h["hour"]: h for h in (read.ads or {}).get("hours", [])}
+    busiest = sorted(read.rows, key=lambda r: (-r["orders"], r["hour"]))[:HOURS_SHOWN]
+    rows = []
+    for i, r in enumerate(busiest):
+        detail = f"GMV {_dong(r['gmv'])} · {fmt.count(r['units'])} sản phẩm"
+        if (a := ads.get(r["hour"])) is not None:
+            parts = [
+                f"{fmt.count(float(a['orders']))} đơn" if a["orders"] is not None else None,
+                f"GMV {_dong(a['gmv'])}" if a["gmv"] is not None else None,
+                f"chi phí {_dong(a['cost'])}" if a["cost"] is not None else None,
+            ]
+            detail += " · Quảng cáo Shopee: " + ", ".join(p for p in parts if p)
+        rows.append(
+            {"rank": i + 1, **_row(_hour_vi(r["hour"]), f"{fmt.count(r['orders'])} đơn", detail)}
+        )
+    lead = (
+        f"{fmt.count(read.totals['orders'])} đơn theo giờ đặt (GMT+7); "
+        f"{len(rows)} giờ nhiều đơn nhất."
+    )
+    return (rows, lead), []
+
+
+def _ads_notes(read: gold_reads.AgentRead, platform: str) -> list[str]:
+    if read.scope.item_id is not None:
+        return [NO_HOUR_ADS_PRODUCT_VI]
+    if not reads_seller_centre(platform):
+        return [NO_HOUR_ADS_TIKTOK_VI]
+    if read.ads is None:
+        return [NO_HOUR_ADS_VI]
+    notes = [HOUR_ADS_VI]
+    if read.ads["days_skipped"]:
+        notes.append(f"Bỏ {read.ads['days_skipped']} ngày quảng cáo chưa có số liệu theo từng giờ.")
+    return notes
+
+
+def _pack_rows(
+    read: gold_reads.AgentRead, names: dict[str, str]
+) -> tuple[tuple[list[dict[str, Any]], str], list[str]]:
+    rows = []
+    unknown = 0
+    for i, r in enumerate(read.rows):
+        name = names.get(r["item_id"], r["item_id"])
+        if r["variation_id"]:
+            name += f" · phân loại {r['variation_id']}"
+        price = r["price_per_pack_unit"]
+        value = f"{_dong(price)} / đơn vị lẻ" if price is not None else MISSING
+        detail = f"{fmt.count(r['units'])} bán · GMV {_dong(r['gmv'])}"
+        if r["pack_units"] is not None:
+            detail += f" · {fmt.count(r['pack_units'])} đơn vị lẻ"
+        if r["pack_unknown_units"]:
+            detail += f" · {fmt.count(r['pack_unknown_units'])} {NO_PACK_VI}"
+        unknown += r["pack_unknown_units"]
+        rows.append({"rank": i + 1, **_row(name, value, detail, r["item_id"])})
+    extra = [PACK_UNKNOWN_VI.format(n=fmt.count(unknown))] if unknown else []
+    return (
+        rows,
+        "Giá mỗi đơn vị lẻ (số lượng × quy cách gói) của các phân loại bán nhiều nhất.",
+    ), extra
 
 
 NO_ORDER_DECLINE_VI = "Không sản phẩm nào giảm đơn"

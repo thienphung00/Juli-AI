@@ -1575,6 +1575,23 @@ def orders_at_or_above(bands: Mapping[int, int], threshold: Decimal) -> tuple[in
     return sum(n for floor, n in bands.items() if floor >= floor_used), floor_used
 
 
+def multi_product_share(multi_orders: int | None, orders: int | None) -> Decimal | None:
+    """Percentage points of the orders that hold two or more products (ETL-G4 t2): ``multi /
+    orders x 100`` from summed band rows. ``None`` on an unknown part or no orders (never 0)."""
+    if multi_orders is None or not orders:
+        return None
+    return Decimal(multi_orders) * 100 / Decimal(orders)
+
+
+def price_per_pack_unit(gmv: Decimal | None, pack_units: int | None) -> Decimal | None:
+    """VND per single unit (ETL-G4 t2, D500): ``gmv / pack_units`` where ``gmv`` is the GMV of the
+    lines whose pack is known and ``pack_units`` their single units (units x pack). ``None`` when
+    either is unknown or no single unit was sold (an unknown pack is never priced as 1)."""
+    if gmv is None or not pack_units:
+        return None
+    return Decimal(gmv) / Decimal(pack_units)
+
+
 #: How a source reads on a screen / in the export ("Nguồn số liệu"): one place, by dataset.
 SOURCE_LABELS_VI: Mapping[str, str] = MappingProxyType(
     {
