@@ -150,6 +150,29 @@ def test_a_dispatched_full_gate_names_its_pr_and_replaces_an_older_run_for_it() 
     gate = yaml.safe_load((REPO / ".github/workflows/fasttrack-gate.yml").read_text())
     assert "inputs.pr" in gate["run-name"] and "'Fast-track full gate'" in gate["run-name"]
     conc = gate["concurrency"]
-    assert conc["cancel-in-progress"] is True
-    # per PR when dispatched; a train call (no pr input) is alone in its group
-    assert "format('pr-{0}', inputs.pr)" in conc["group"] and "github.run_id" in conc["group"]
+    # per PR when dispatched, and only then is an older run cancelled
+    assert "format('pr-{0}', inputs.pr)" in conc["group"]
+    assert conc["cancel-in-progress"] == "${{ inputs.pr != '' }}"
+    # a train call (no pr input) is keyed by the run AND the gated commit: see the next test
+    assert "format('{0}-{1}', github.run_id, inputs.ref)" in conc["group"]
+
+
+def test_the_trains_parallel_bisect_gates_do_not_share_a_concurrency_group() -> None:
+    """gate r1a and r1b run at once in one train run; a called workflow sees the caller's run id,
+    so a group keyed by the run alone would let one half of the bisect cancel the other."""
+    train = yaml.safe_load((REPO / ".github/workflows/fasttrack-train.yml").read_text())
+    calls = {
+        name: job
+        for name, job in train["jobs"].items()
+        if str(job.get("uses", "")).endswith("fasttrack-gate.yml")
+    }
+    parallel = [
+        (a, b) for a in calls for b in calls if a < b and calls[a]["needs"] == calls[b]["needs"]
+    ]
+    assert len(parallel) >= 1, "the train no longer gates two bisect halves at once"
+    for a, b in parallel:
+        assert calls[a]["with"]["ref"] != calls[b]["with"]["ref"], (a, b)
+    group = yaml.safe_load((REPO / ".github/workflows/fasttrack-gate.yml").read_text())[
+        "concurrency"
+    ]["group"]
+    assert "inputs.ref" in group.split("||")[1]

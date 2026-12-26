@@ -45,10 +45,12 @@ on:
         type: string
 
 # One dispatched gate per PR: a newer dispatch for the same PR replaces the older one. A train
-# call has no `pr` input; its group is its own run, so nothing is ever cancelled there.
+# call has no `pr` input. The train's bisect calls this file twice in parallel in one run
+# (gate r1a / r1b), and a called workflow sees the caller's run id, so the group of a call is
+# the run AND the commit it gates, and a call never cancels anything.
 concurrency:
-  group: fasttrack-gate-${{ inputs.pr && format('pr-{0}', inputs.pr) || github.run_id }}
-  cancel-in-progress: true
+  group: fasttrack-gate-${{ inputs.pr && format('pr-{0}', inputs.pr) || format('{0}-{1}', github.run_id, inputs.ref) }}
+  cancel-in-progress: ${{ inputs.pr != '' }}
 
 permissions:
   contents: read
