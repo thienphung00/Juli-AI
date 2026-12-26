@@ -283,3 +283,34 @@ def test_a_hidden_remainder_leaves_the_shares_raw(tmp_path: Path) -> None:
     shares = [x for x in _additive_shares(report) if x is not None]
     assert sum(shares) == pytest.approx(100_000 / 50_000)
     assert sum(shares) != pytest.approx(1.0)
+
+
+def test_a_group_share_is_the_sum_of_its_channel_shares_on_the_shop_basis(
+    tmp_path: Path,
+) -> None:
+    from juli_backend.services.shop_diagnosis.channels import ADDITIVE
+
+    report = _moving_report(tmp_path, 800_000, 800_000, 1_000_000)
+    by_channel = {r.channel: r for r in report.channels}
+    checked = 0
+    for group in report.groups:
+        # Shop Tab overlaps the other channels (not additive), so a group holding it is not the
+        # sum of its rows: the equality is asserted only for an all-additive group
+        if not all(c in ADDITIVE for c in group.channels):
+            continue
+        expected = sum(by_channel[c].share_of_change or 0.0 for c in group.channels)
+        assert group.share_of_change == pytest.approx(expected)
+        checked += 1
+    assert checked >= 1
+    # and every group shares the one base: its change over the shop change
+    assert report.shop_gmv is not None
+    for group in report.groups:
+        assert group.share_of_change == pytest.approx(
+            group.comparison.gmv_change / report.shop_gmv.change
+        )
+
+
+def test_a_group_share_is_none_when_the_shop_change_is_zero(tmp_path: Path) -> None:
+    report = _moving_report(tmp_path, 750_000, 800_000, 800_000)
+
+    assert all(g.share_of_change is None for g in report.groups)

@@ -546,8 +546,13 @@ def build_report(
             dataclasses.replace(r, share_of_change=r.comparison.gmv_change / shop_gmv.change)
             for r in rows
         )
+        groups = [
+            dataclasses.replace(g, share_of_change=g.comparison.gmv_change / shop_gmv.change)
+            for g in groups
+        ]
     elif shop_basis:
         rows = tuple(dataclasses.replace(r, share_of_change=None) for r in rows)
+        groups = [dataclasses.replace(g, share_of_change=None) for g in groups]
     gmv_by_day = {
         pid: {d: per_day[d].gmv for d in present if d in per_day}
         for pid, per_day in builder.series.get(Channel.TOTAL, {}).items()
