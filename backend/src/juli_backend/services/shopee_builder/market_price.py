@@ -10,19 +10,45 @@ older than ``STALE_AFTER_DAYS`` still shows, with its date and ``stale: true`` (
 
 The public tables are Ops-only, so the read is made in a short ``ops_role`` block (the seller's
 Demo route reads the same public rows through this service only).
+
+**Cạnh Tranh** (SCA-U1, spec C14; D671 Q1, Q2, Q4, Q5): the competitor items Shopee matched to
+the product (its newest read week of ``sc_competitor_matches``, read in the shop's own scope)
+join the SAME pool as extra cards: the same unit filter and the same median, P25, P75, average
+and own position. No word-similarity filter (Shopee's match is the similarity). A match is
+dropped when the pool already holds its item id or its gold product group
+(``market_product_groups`` read by item id), so each product counts once. Prices are the stored
+micro-units through ``core.money.micro_to_vnd``; the per-unit price uses ``price``, else the
+range's low end (``price_min``), as the gold writer does. ``units_sold`` has no period: it is
+shown as stored (``units_sold``), never as ``sold_monthly`` (Q4). The matches count without a
+keyword or a capture: 3 cards make the block available (Q5). When the product's newest Cạnh Tranh
+read (``sc_read_log``) is not ``ok`` (``empty``, ``refused``, ...), the older matches do not count
+(U1-A4): the block is then what the search part alone gives, "chưa có dữ liệu" without it. A
+product with no logged read keeps its stored matches (rows stored outside a logged read, such
+as a backfill, are still data). The block is dated by the newest
+read of either source. A product with no counted match gives exactly the search-only payload.
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import micro_to_vnd
+from juli_backend.features.market.facade import MarketGroupsReadRepo, market_gold
 from juli_backend.repositories import MarketListingsReadRepo
+from juli_backend.repositories.sc_advisor import (
+    ScCompetitorMatchesRepo,
+    ScCompetitorsRepo,
+    ScReadLogRepo,
+)
 from juli_backend.services.ingest import market as ingest_market
+from juli_backend.services.ingest.sc_advisor import COMPETING
 from juli_backend.services.market_stats import median, percentile
 from juli_backend.services.ops.access import ops_role
 from juli_backend.services.shopee_builder import service as builder
@@ -38,12 +64,44 @@ NOTE = (
     "Giá các gian hàng khác trên trang 1 kết quả tìm kiếm công khai của Shopee, quy về cùng đơn "
     "vị; chỉ là bối cảnh, không phải căn cứ tạo thẻ giá."
 )
+#: The note when at least one Cạnh Tranh card counts (owner D691); the search-only ``NOTE``
+#: stays byte-equal (U1-A3).
+NOTE_SC = (
+    "Giá các gian hàng khác trên trang 1 kết quả tìm kiếm công khai và trong mục Sản phẩm cạnh "
+    "tranh của Shopee, quy về cùng đơn vị."
+)
 REASONS = {
     "no_keyword": "Sản phẩm chưa có từ khoá chính (Ops tạo ở trang Từ khoá).",
     "no_capture": "Chưa thu thập trang tìm kiếm cho các từ khoá của sản phẩm.",
     "no_similar": "Trang tìm kiếm có ít hơn 3 sản phẩm giống để so giá.",
     "market_closed": "Không đọc được dữ liệu thị trường.",
 }
+#: Reason texts that change when Cạnh Tranh cards count.
+REASONS_SC = {
+    **REASONS,
+    "no_similar": (
+        "Có ít hơn 3 sản phẩm giống (trang 1 tìm kiếm và Sản phẩm cạnh tranh của Shopee) để so giá."
+    ),
+}
+SOURCE_SC = "sc"
+#: The one ``sc_read_log`` outcome whose matches count (U1-A4).
+READ_OK = "ok"
+PLATFORM = "shopee"
+
+
+@dataclass(frozen=True)
+class CompetitorCard:
+    """One Cạnh Tranh match of the own product, prices in VND (``None`` = not given)."""
+
+    item_id: str
+    shop_id: str
+    title: str | None
+    price: Decimal | None
+    price_min: Decimal | None
+    price_max: Decimal | None
+    units_sold: int | None
+    rank: int
+    read_on: date
 
 
 def _f(value: Any) -> float | None:
@@ -101,61 +159,39 @@ def _unit_block(unit: str) -> dict[str, Any]:
     return {"key": unit, "label": spec["label"], "per_label": spec["per_label"]}
 
 
-def compute(
-    *,
-    item_id: str,
-    name: str,
-    keywords: Sequence[str],
-    captures: Mapping[str, tuple[datetime, Sequence[Any]]],
-    variation_rows: Sequence[Mapping[str, Any]],
-    variation_id: str | None,
-    draft_price: float | None,
-    today: date,
-    closest: bool = True,
-) -> dict[str, Any]:
-    """The payload (pure). ``captures``: keyword -> (collected_at, page-1 snapshot rows)."""
-    base: dict[str, Any] = {
-        "item_id": item_id,
-        "name": name,
-        "available": False,
-        "reason": None,
-        "keyword": None,
-        "collected_on": None,
-        "age_days": None,
-        "stale": False,
-        "stale_after_days": STALE_AFTER_DAYS,
-        "keywords": [],
-        "unit": None,
-        "own": None,
-        "market": None,
-        "closest": None if closest else None,
-        "marker": None,
-        "note": NOTE,
-    }
-    if not keywords:
-        return {**base, "reason": "no_keyword"}
-    seen_kw = [k for k in keywords if k in captures]
-    if not seen_kw:
-        return {**base, "reason": "no_capture"}
-
+def _own_block(
+    name: str, variation_rows: Sequence[Mapping[str, Any]], variation_id: str | None
+) -> tuple[up.Quantity, int, dict[str, Any] | None, float | None, bool]:
+    """The own unit and quantity, pack, own price block and own price per unit."""
     own_row = _own(name, variation_rows, variation_id)
     own_q = up.parse(name, multiplier=False)
     pack = int(own_row["pack_count"]) if own_row else 1
     own_total = up.Quantity(own_q.unit, own_q.qty * pack, own_q.source)
-    own_block: dict[str, Any] | None = None
-    own_unit_price: float | None = None
-    if own_row:
-        own_unit_price = up.per_unit_price(float(own_row["selling_price"]), own_total)
-        prices = [float(r["selling_price"]) for r in variation_rows if r.get("selling_price")]
-        own_block = {
-            "variation_id": own_row["variation_id"],
-            "selling_price": own_row["selling_price"],
-            "price_min": min(prices),
-            "price_max": max(prices),
-            "pack_count": pack,
-            "price_per_unit": None if own_unit_price is None else round(own_unit_price),
-        }
+    if not own_row:
+        return own_total, pack, None, None, False
+    own_unit_price = up.per_unit_price(float(own_row["selling_price"]), own_total)
+    prices = [float(r["selling_price"]) for r in variation_rows if r.get("selling_price")]
+    block = {
+        "variation_id": own_row["variation_id"],
+        "selling_price": own_row["selling_price"],
+        "price_min": min(prices),
+        "price_max": max(prices),
+        "pack_count": pack,
+        "price_per_unit": None if own_unit_price is None else round(own_unit_price),
+    }
+    return own_total, pack, block, own_unit_price, True
 
+
+def _search_pool(
+    *,
+    item_id: str,
+    name: str,
+    seen_kw: Sequence[str],
+    captures: Mapping[str, tuple[datetime, Sequence[Any]]],
+    unit: str,
+    today: date,
+) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]], datetime | None]:
+    """The page-1 cards of the captured keywords: pool by item id, per-keyword rows, newest."""
     pool: dict[str, dict[str, Any]] = {}
     per_keyword: list[dict[str, Any]] = []
     newest: datetime | None = None
@@ -168,7 +204,7 @@ def compute(
             if card["is_ad"] or card["item_id"] == item_id or not card["price"]:
                 continue
             quantity = up.parse(card["title"])
-            if quantity.unit != own_total.unit:
+            if quantity.unit != unit:
                 continue
             sim = up.similarity(name, card["title"])
             if sim < MIN_SIMILARITY:
@@ -205,18 +241,141 @@ def compute(
             }
         )
         newest = collected_at if newest is None or collected_at > newest else newest
-    assert newest is not None
-    collected_on = _day(newest)
+    return pool, per_keyword, newest
+
+
+def _vnd(value: Decimal | None) -> float | None:
+    return None if value is None else float(value)
+
+
+def _add_competitors(
+    pool: dict[str, dict[str, Any]],
+    competitors: Sequence[CompetitorCard],
+    groups: Mapping[str, Collection[str]],
+    *,
+    item_id: str,
+    unit: str,
+) -> int:
+    """Add the Cạnh Tranh cards to ``pool`` in Shopee's rank order (D671 Q1); returns how many
+    counted. Dropped: the own item, an item or a product group the pool already holds, no
+    price, another unit."""
+    held_groups: set[str] = set()
+    for pool_item in pool:
+        held_groups |= set(groups.get(pool_item, ()))
+    added = 0
+    for c in sorted(competitors, key=lambda c: (c.rank, c.item_id)):
+        mine = set(groups.get(c.item_id, ()))
+        if c.item_id == item_id or c.item_id in pool or mine & held_groups:
+            continue
+        shown = c.price if c.price is not None else c.price_min
+        if not shown:
+            continue
+        quantity = up.parse(c.title or "")
+        if quantity.unit != unit:
+            continue
+        per_unit = up.per_unit_price(float(shown), quantity)
+        if per_unit is None:
+            continue
+        pool[c.item_id] = {
+            "item_id": c.item_id,
+            "shop_title": None,
+            "price": _vnd(c.price),
+            "price_min": _vnd(c.price_min),
+            "name": c.title or "",
+            "shop_name": None,
+            "price_max": _vnd(c.price_max),
+            "pack_count": round(quantity.qty) if quantity.unit == "hop" else 1,
+            "quantity": round(quantity.qty, 2),
+            "price_per_unit": round(per_unit),
+            "sold_monthly": None,
+            "sold_lifetime": None,
+            "position": c.rank,
+            "is_ad": False,
+            "similarity": None,
+            "units_sold": c.units_sold,
+            "source": SOURCE_SC,
+        }
+        held_groups |= mine
+        added += 1
+    return added
+
+
+def _closest_order(x: Mapping[str, Any]) -> tuple[int, float, int, str]:
+    """Cạnh Tranh rows first by Shopee's rank, then search rows by similarity (as before)."""
+    if x.get("source") == SOURCE_SC:
+        return (0, float(x["position"]), 0, x["item_id"])
+    return (1, -x["similarity"], x["position"], x["item_id"])
+
+
+def compute(
+    *,
+    item_id: str,
+    name: str,
+    keywords: Sequence[str],
+    captures: Mapping[str, tuple[datetime, Sequence[Any]]],
+    variation_rows: Sequence[Mapping[str, Any]],
+    variation_id: str | None,
+    draft_price: float | None,
+    today: date,
+    closest: bool = True,
+    competitors: Sequence[CompetitorCard] = (),
+    groups: Mapping[str, Collection[str]] | None = None,
+) -> dict[str, Any]:
+    """The payload (pure). ``captures``: keyword -> (collected_at, page-1 snapshot rows);
+    ``competitors``: the newest Cạnh Tranh matches; ``groups``: item id -> gold group keys."""
+    base: dict[str, Any] = {
+        "item_id": item_id,
+        "name": name,
+        "available": False,
+        "reason": None,
+        "keyword": None,
+        "collected_on": None,
+        "age_days": None,
+        "stale": False,
+        "stale_after_days": STALE_AFTER_DAYS,
+        "keywords": [],
+        "unit": None,
+        "own": None,
+        "market": None,
+        "closest": None,
+        "marker": None,
+        "note": NOTE,
+    }
+    seen_kw = [k for k in keywords if k in captures]
+    if not competitors:
+        if not keywords:
+            return {**base, "reason": "no_keyword"}
+        if not seen_kw:
+            return {**base, "reason": "no_capture"}
+
+    own_total, pack, own_block, own_unit_price, has_own = _own_block(
+        name, variation_rows, variation_id
+    )
+    pool, per_keyword, newest = _search_pool(
+        item_id=item_id,
+        name=name,
+        seen_kw=seen_kw,
+        captures=captures,
+        unit=own_total.unit,
+        today=today,
+    )
+    n_sc = _add_competitors(pool, competitors, groups or {}, item_id=item_id, unit=own_total.unit)
+    read_days = [_day(newest)] if newest is not None else []
+    read_days += [c.read_on for c in competitors]
+    collected_on = max(read_days)
     age = (today - collected_on).days
     out = {
         **base,
-        "keyword": max(per_keyword, key=lambda k: k["n_similar"])["keyword"],
+        "keyword": (
+            max(per_keyword, key=lambda k: k["n_similar"])["keyword"] if per_keyword else None
+        ),
         "collected_on": collected_on.isoformat(),
         "age_days": age,
         "stale": age > STALE_AFTER_DAYS,
         "keywords": per_keyword,
         "unit": _unit_block(own_total.unit),
         "own": own_block,
+        "note": NOTE_SC if n_sc else NOTE,
     }
     listings = list(pool.values())
     if len(listings) < MIN_SIMILAR:
@@ -227,7 +386,6 @@ def compute(
         percentile(unit_prices, 0.25),
         percentile(unit_prices, 0.75),
     )
-    position = _position(own_unit_price, p25, p75)
     avg = sum(unit_prices) / len(unit_prices)
     market = {
         "n_similar": len(listings),
@@ -237,10 +395,10 @@ def compute(
         "p75": None if p75 is None else round(p75),
         "own_vs_median_pct": _pct(own_unit_price, med),
         "own_vs_average_pct": _pct(own_unit_price, avg),
-        "position": position,
+        "position": _position(own_unit_price, p25, p75),
     }
     marker = None
-    if draft_price is not None and draft_price > 0 and own_row is not None:
+    if draft_price is not None and draft_price > 0 and has_own:
         draft_unit = up.per_unit_price(draft_price, own_total)
         marker = {
             "price": draft_price,
@@ -250,7 +408,7 @@ def compute(
             "vs_median_pct": _pct(draft_unit, med),
             "vs_average_pct": _pct(draft_unit, avg),
         }
-    near = sorted(listings, key=lambda x: (-x["similarity"], x["position"], x["item_id"]))[:CLOSEST]
+    near = sorted(listings, key=_closest_order)[:CLOSEST]
     return {
         **out,
         "available": True,
@@ -300,6 +458,61 @@ def seller_view(full: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _card_ids(captures: Mapping[str, tuple[datetime, Sequence[Any]]]) -> set[str]:
+    return {str(row.platform_item_id) for _, rows in captures.values() for row in rows}
+
+
+async def read_competitors(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    item_id: str,
+    *,
+    search_ids: Collection[str],
+    today: date,
+) -> tuple[list[CompetitorCard], dict[str, frozenset[str]]]:
+    """The own product's newest Cạnh Tranh matches as cards, and the gold group keys of those
+    items and of ``search_ids`` (the page-1 card ids). Stored rows only: the matches in the
+    shop's scope (RLS, one query), then, only when there are matches, the newest read's outcome
+    (shop scope, one query; not ``ok`` = no card, U1-A4), the shared facts and titles (one
+    query) and the gold groups (one query) under ``ops_role``. A refused shared read = no Cạnh
+    Tranh card, never an error (G-NOBLOCK)."""
+    matches = await ScCompetitorMatchesRepo(session).newest_week(shop_id, item_id)
+    if not matches:
+        return [], {}
+    outcome = await ScReadLogRepo(session).newest_outcome(shop_id, COMPETING, item_id)
+    if outcome is not None and outcome != READ_OK:
+        return [], {}
+    keys = [(m.competitor_shop_id, m.competitor_item_id) for m in matches]
+    try:
+        async with session.begin_nested():
+            facts = await ScCompetitorsRepo(session).newest_facts_for(keys, until=today)
+            async with ops_role(session):
+                groups = await MarketGroupsReadRepo(session).group_keys_by_item(
+                    {item for _, item in keys} | set(search_ids),
+                    platform=PLATFORM,
+                    since=today - timedelta(days=market_gold.LOOKBACK_DAYS),
+                )
+    except Exception:  # noqa: BLE001 -- shared Ops-only tables; degrade to the search pool only
+        return [], {}
+    cards = []
+    for m in matches:
+        fact = facts.get((m.competitor_shop_id, m.competitor_item_id))
+        cards.append(
+            CompetitorCard(
+                item_id=m.competitor_item_id,
+                shop_id=m.competitor_shop_id,
+                title=None if fact is None else fact.title,
+                price=None if fact is None else micro_to_vnd(fact.price),
+                price_min=None if fact is None else micro_to_vnd(fact.price_min),
+                price_max=None if fact is None else micro_to_vnd(fact.price_max),
+                units_sold=None if fact is None else fact.units_sold,
+                rank=m.rank,
+                read_on=m.collected_on,
+            )
+        )
+    return cards, groups
+
+
 async def market_price(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -311,7 +524,8 @@ async def market_price(
     now: datetime,
     closest: bool = True,
 ) -> dict[str, Any]:
-    """Load the product, its main keywords and their captures, and compute the payload."""
+    """Load the product, its main keywords, their captures and its Cạnh Tranh matches, and
+    compute the payload."""
     env = await loader.load_env(session, shop_id, as_of=as_of, now=now)
     if env is None:
         raise builder.NoShopeeData(str(shop_id))
@@ -327,6 +541,10 @@ async def market_price(
                 captures = await MarketListingsReadRepo(session).latest_page1(keywords)
         except Exception:
             closed = True
+    today = (now + PLATFORM_UTC_OFFSET).date()
+    competitors, groups = await read_competitors(
+        session, shop_id, item_id, search_ids=_card_ids(captures), today=today
+    )
     out = compute(
         item_id=item_id,
         name=env.name(item_id),
@@ -335,13 +553,26 @@ async def market_price(
         variation_rows=rows,
         variation_id=variation_id,
         draft_price=draft_price,
-        today=(now + PLATFORM_UTC_OFFSET).date(),
+        today=today,
         closest=closest,
+        competitors=competitors,
+        groups=groups,
     )
-    if closed:
+    if closed and not out["available"]:
         out["reason"] = "market_closed"
-    out["reason_text"] = REASONS.get(out["reason"]) if out["reason"] else None
+    texts = REASONS_SC if out["note"] == NOTE_SC else REASONS
+    out["reason_text"] = texts.get(out["reason"]) if out["reason"] else None
     return out
 
 
-__all__ = ["REASONS", "compute", "market_price", "seller_view"]
+__all__ = [
+    "NOTE",
+    "NOTE_SC",
+    "REASONS",
+    "REASONS_SC",
+    "CompetitorCard",
+    "compute",
+    "market_price",
+    "read_competitors",
+    "seller_view",
+]
