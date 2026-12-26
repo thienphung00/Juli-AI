@@ -36,6 +36,12 @@ tiktok = ["backend/src/juli_backend/services/ingest/tiktok_*.py"]
 repo = "juli-backend"
 layer = "contract"
 level = "X"
+# level_paths (levels-1, DEBT-levels-upward-edges): files the core module owns that are not the
+# kernel by target.md's level table. Route registration and the Ops pages are L6 surfaces
+# ("ops | X+L6": only ops access is X, in core/ops_access.py); the two package __init__ files
+# only gather every module's models and repositories for import side effects. Ownership (the
+# module) does not change; the files move out of core with the module moves of W7.
+level_paths = { "backend/src/juli_backend/api/{app,main}.py" = "L6", "backend/src/juli_backend/models/__init__.py" = "L6", "backend/src/juli_backend/api/routes/{ops_billing,ops_trial_signups,ops_contract_shops}.py" = "L6", "backend/src/juli_backend/services/ops/contract_shops.py" = "L6", "backend/src/juli_backend/services/onboarding/{quick_scan,quick_scan_orders,status}.py" = "L6" }
 description = "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs"
 paths = [
   "backend/src/juli_backend/__init__.py",
