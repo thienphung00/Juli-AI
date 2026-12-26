@@ -19,7 +19,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import delete, func, insert, select, union
+from sqlalchemy import delete, exists, func, insert, or_, select, union
 
 from juli_backend.models.metric_windows import MetricBaseline, MetricWindow
 from juli_backend.models.shopee_metrics import (
@@ -228,6 +228,20 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
                 )
             )
         return await self._insert(MetricWindow, shop_id, window_days, rows)
+
+    async def has_other_stamp(self, shop_id: uuid.UUID, stamp: str) -> bool:
+        """The shop has a window row stamped other than ``stamp`` (an older windows version, or
+        none): one indexed EXISTS on the shop's key prefix."""
+        stmt = select(
+            exists().where(
+                MetricWindow.shop_id == shop_id,
+                or_(
+                    MetricWindow.derivation_version.is_(None),
+                    MetricWindow.derivation_version != stamp,
+                ),
+            )
+        )
+        return bool((await self._session.execute(stmt)).scalar())
 
     # -- baselines ------------------------------------------------------------------------------
 

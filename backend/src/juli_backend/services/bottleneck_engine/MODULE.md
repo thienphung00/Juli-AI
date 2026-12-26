@@ -68,6 +68,14 @@ gap day in the middle of history is not partial: it keeps the registry conventio
   `affiliate_rate`; `offers_ratio` <- `margin`, `price_floor`); the new shop rows carry S-level
   strategies only.
 
+## Stored windows
+
+The windows step (`jobs/metric_windows.update_shop`) stamps every `metric_windows` row with
+`WINDOWS_STAMP` (the registry version + `WINDOWS_VERSION`). ETL-B3 bumped it (`b3.1`: the
+affiliate columns of migration 168 and the B9 ads fill): rows are rebuilt automatically by the
+windows step on the first chain run after deploy (windows version bump), baselines with them; no
+manual step.
+
 ## Rules
 
 - Unknown is not zero: a missing sum gives a `Skipped` row, never a signal or an error.

@@ -1,8 +1,10 @@
 """ETL-B18: write the L3 windows and baselines of one shop (design note §11c; shadow, D453 2).
 
-Called by the per-shop chain's ``windows`` step after gold (:func:`refresh_windows` with the
-days gold rebuilt) and by ``scripts/rebuild_metric_windows.py`` (:func:`rebuild_shop`, every
-day the shop has). Reads by key through :func:`load_engine_input` (ETL-B2).
+Called by the per-shop chain's ``windows`` step after gold through :func:`update_shop`: the days
+gold rebuilt (:func:`refresh_windows`), or every day the shop has (:func:`rebuild_shop`) when a
+row carries an older :data:`WINDOWS_STAMP`, so a windows version bump is rebuilt automatically
+on the first chain run after deploy. ``scripts/rebuild_metric_windows.py`` stays an Ops tool.
+Reads by key through :func:`load_engine_input` (ETL-B2).
 
 - Windows (``metric_windows``): for a changed gold day D, only the end days whose window holds D
   are rewritten, D … D+n-1 for each size n (at most 90 end days per size, never the whole
@@ -64,6 +66,12 @@ from juli_backend.services.shopee_analytics.stored import day_components
 from juli_backend.services.shopee_recommendations import loader as reco_loader
 
 Day = dict[str, Decimal | None]
+#: what a stored window holds, versioned: bump it when the window columns or what fills them change
+#: (b3.1: ETL-B3, migration 168's affiliate columns and the B9 ads fill). Rows with another stamp
+#: are rebuilt by :func:`update_shop` on the next chain run (automatic, no manual step).
+WINDOWS_VERSION = "b3.1"
+#: ``metric_windows.derivation_version``: the registry's version and the windows version
+WINDOWS_STAMP = f"{DERIVATION_VERSION}+w{WINDOWS_VERSION}"
 #: the B9 ads fields a product day takes when gold has none, and the affiliate fields
 ADS_FIELDS = ("ads_gmv", "ads_gmv_direct")
 #: window fields stored as integers
@@ -77,6 +85,8 @@ class WindowsReport:
 
     windows: int = 0
     baselines: int = 0
+    #: a full rebuild (every end day), not the changed-days path
+    full: bool = False
     #: window size -> end days whose windows were rewritten
     window_end_days: dict[int, int] = field(default_factory=dict)
     #: window size -> end days whose baselines were rewritten
@@ -86,6 +96,7 @@ class WindowsReport:
         return {
             "windows": self.windows,
             "baselines": self.baselines,
+            "full": self.full,
             "window_end_days": {str(k): v for k, v in self.window_end_days.items()},
             "baseline_end_days": {str(k): v for k, v in self.baseline_end_days.items()},
         }
@@ -232,7 +243,7 @@ def _window_row(
         v = sums[f]
         row[f] = int(v) if v is not None and f in _COUNT_FIELDS else v
     row["days_with_data"] = sums["days_with_data"]
-    row["derivation_version"] = DERIVATION_VERSION
+    row["derivation_version"] = WINDOWS_STAMP
     return row
 
 
@@ -381,8 +392,27 @@ async def rebuild_shop(
     if not dry_run:
         await repo.clear_shop(shop_id)
     if bounds is None:
-        return WindowsReport()
-    return await _run(session, shop_id, platform, _all_days(*bounds), full=True, write=not dry_run)
+        return WindowsReport(full=True)
+    report = await _run(
+        session, shop_id, platform, _all_days(*bounds), full=True, write=not dry_run
+    )
+    report.full = True
+    return report
+
+
+async def update_shop(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, days: Iterable[date]
+) -> WindowsReport | None:
+    """The windows step's entry (no commit): a shop with a window row an older windows version
+    wrote (:data:`WINDOWS_STAMP`) is rebuilt in full (every row ends at the current stamp, so the
+    next run takes the normal path); otherwise the changed ``days`` are refreshed. ``None`` when
+    there is nothing to do."""
+    if await MetricWindowsRepo(session).has_other_stamp(shop_id, WINDOWS_STAMP):
+        return await rebuild_shop(session, shop_id, platform)
+    changed = list(days)
+    if not changed:
+        return None
+    return await refresh_windows(session, shop_id, platform, changed)
 
 
 def _all_days(first: date, last: date) -> list[date]:
@@ -435,11 +465,14 @@ async def _sku_prices(
 
 
 __all__ = [
+    "WINDOWS_STAMP",
+    "WINDOWS_VERSION",
     "WindowsReport",
     "baseline_end_days",
     "load_engine_input",
     "rebuild_shop",
     "rebuilt_since",
     "refresh_windows",
+    "update_shop",
     "window_end_days",
 ]
