@@ -94,7 +94,9 @@ def test_the_writer_map_classifies_every_table_by_kind() -> None:
     kinds = Counter(k for body in ta.values() for k in body["writer_kinds"].values())
     print(f"tables={len(ta)} writer rows by kind={dict(sorted(kinds.items()))}")
     assert len(ta) >= 170, len(ta)
-    assert kinds["real"] >= 200, kinds
+    written = sum(1 for body in ta.values() if "real" in body["writer_kinds"].values())
+    # each table with a writer has at least one real one: moves shrink the rows, not this
+    assert written >= 125, written
     assert kinds["reset"] >= 140, kinds  # the sample-shop reset touches nearly every table
     assert set(kinds) <= {"real", "reset", "sample_seed", "build"}, kinds
 

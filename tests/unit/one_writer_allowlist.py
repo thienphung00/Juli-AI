@@ -205,30 +205,6 @@ ALLOWED: tuple[Allow, ...] = (
         "GAP-one-writer-shopee",
     ),
     Allow(
-        "shop_proposal_approvals",
-        (
-            "services/shop_proposals/cycle.py",
-            "services/shopee_recommendations/plans.py",
-        ),
-        _SCOPED,
-        "CL-T5-single-writers",
-    ),
-    Allow(
-        "shop_proposals",
-        (
-            "services/planned_changes/importer.py",
-            "services/shop_proposals/cycle.py",
-            "services/shop_proposals/measurement.py",
-            "services/shopee_recommendations/codes.py",
-            "services/shopee_recommendations/executed_plans.py",
-            "services/shopee_recommendations/plans.py",
-            "services/shopee_recommendations/service.py",
-            "services/shopee_recommendations/store.py",
-        ),
-        _SCOPED,
-        "CL-T5-single-writers",
-    ),
-    Allow(
         "shop_reco_change_sets",
         (
             "services/shopee_recommendations/change_sets.py",

@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.models.shopee_plans import PLAN_EXECUTED, ShopRecoPlan, ShopRecoPlanCard
+from juli_backend.services.shop_proposals import cycle as proposals
 from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.shopee_recommendations import (
     manual,
@@ -113,7 +114,7 @@ async def attach_executed(
             added_at=at,
         )
     )
-    p.lever_plan_id = plan.id
+    proposals.plan_attach_executed(p, plan_id=plan.id)
     await store.set_meta(
         session,
         shop_id,

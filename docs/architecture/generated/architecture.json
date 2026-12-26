@@ -1189,20 +1189,6 @@
     "backend/src/juli_backend/services/shop_keywords/roles.py",
     "backend/src/juli_backend/services/shop_keywords/seeds.py"
    ],
-   "shop_proposal_approvals": [
-    "backend/src/juli_backend/services/shop_proposals/cycle.py",
-    "backend/src/juli_backend/services/shopee_recommendations/plans.py"
-   ],
-   "shop_proposals": [
-    "backend/src/juli_backend/services/planned_changes/importer.py",
-    "backend/src/juli_backend/services/shop_proposals/cycle.py",
-    "backend/src/juli_backend/services/shop_proposals/measurement.py",
-    "backend/src/juli_backend/services/shopee_recommendations/codes.py",
-    "backend/src/juli_backend/services/shopee_recommendations/executed_plans.py",
-    "backend/src/juli_backend/services/shopee_recommendations/plans.py",
-    "backend/src/juli_backend/services/shopee_recommendations/service.py",
-    "backend/src/juli_backend/services/shopee_recommendations/store.py"
-   ],
    "shop_reco_change_sets": [
     "backend/src/juli_backend/services/shopee_recommendations/change_sets.py",
     "backend/src/juli_backend/services/shopee_recommendations/measure.py",
@@ -1374,20 +1360,6 @@
     "backend/src/juli_backend/services/sample_shop/seed.py",
     "backend/src/juli_backend/services/shop_keywords/roles.py",
     "backend/src/juli_backend/services/shop_keywords/seeds.py"
-   ],
-   "shop_proposal_approvals": [
-    "backend/src/juli_backend/services/shop_proposals/cycle.py",
-    "backend/src/juli_backend/services/shopee_recommendations/plans.py"
-   ],
-   "shop_proposals": [
-    "backend/src/juli_backend/services/planned_changes/importer.py",
-    "backend/src/juli_backend/services/shop_proposals/cycle.py",
-    "backend/src/juli_backend/services/shop_proposals/measurement.py",
-    "backend/src/juli_backend/services/shopee_recommendations/codes.py",
-    "backend/src/juli_backend/services/shopee_recommendations/executed_plans.py",
-    "backend/src/juli_backend/services/shopee_recommendations/plans.py",
-    "backend/src/juli_backend/services/shopee_recommendations/service.py",
-    "backend/src/juli_backend/services/shopee_recommendations/store.py"
    ],
    "shop_reco_change_sets": [
     "backend/src/juli_backend/services/shopee_recommendations/change_sets.py",
@@ -51682,7 +51654,7 @@
   [
    "shopee_recommendations",
    "shop_proposals",
-   29
+   32
   ],
   [
    "shopee_recommendations",
@@ -53330,7 +53302,7 @@
     "metrics": 8,
     "ops": 3,
     "shop_inputs": 3,
-    "shop_proposals": 29,
+    "shop_proposals": 32,
     "shop_rules": 1,
     "shopee_analytics": 47,
     "shopee_builder": 41,
@@ -61038,23 +61010,14 @@
      "module": "shopee",
      "op": "add",
      "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/shopee_recommendations/plans.py",
-     "function": "_approve",
-     "module": "shopee",
-     "op": "add",
-     "via_callers": []
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/services/shop_proposals/cycle.py",
-    "backend/src/juli_backend/services/shopee_recommendations/plans.py"
+    "backend/src/juli_backend/services/shop_proposals/cycle.py"
    ],
    "writer_kinds": {
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset",
-    "backend/src/juli_backend/services/shop_proposals/cycle.py": "real",
-    "backend/src/juli_backend/services/shopee_recommendations/plans.py": "real"
+    "backend/src/juli_backend/services/shop_proposals/cycle.py": "real"
    }
   },
   "shop_proposal_code_counters": {
@@ -61468,13 +61431,6 @@
    ],
    "write_sites": [
     {
-     "file": "backend/src/juli_backend/services/planned_changes/importer.py",
-     "function": "apply_import",
-     "module": "shopee",
-     "op": "update",
-     "via_callers": []
-    },
-    {
      "file": "backend/src/juli_backend/services/sample_shop/reset.py",
      "function": "_delete",
      "module": "shopee",
@@ -61592,98 +61548,14 @@
      "module": "shopee",
      "op": "update",
      "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/shop_proposals/measurement.py",
-     "function": "measure_shop_proposals",
-     "module": "shopee",
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/shopee_recommendations/codes.py",
-     "function": "backfill_codes",
-     "module": "shopee",
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/shopee_recommendations/executed_plans.py",
-     "function": "attach_executed",
-     "module": "shopee",
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/shopee_recommendations/plans.py",
-     "function": "_approve",
-     "module": "shopee",
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/shopee_recommendations/plans.py",
-     "function": "remove_card",
-     "module": "shopee",
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/shopee_recommendations/service.py",
-     "function": "_detach_from_plan",
-     "module": "shopee",
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/shopee_recommendations/service.py",
-     "function": "reopen_expired",
-     "module": "shopee",
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/shopee_recommendations/service.py",
-     "function": "replan",
-     "module": "shopee",
-     "op": "update",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
-     "function": "save_card",
-     "module": "shopee",
-     "op": "add",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
-     "function": "save_card",
-     "module": "shopee",
-     "op": "update",
-     "via_callers": []
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/services/planned_changes/importer.py",
-    "backend/src/juli_backend/services/shop_proposals/cycle.py",
-    "backend/src/juli_backend/services/shop_proposals/measurement.py",
-    "backend/src/juli_backend/services/shopee_recommendations/codes.py",
-    "backend/src/juli_backend/services/shopee_recommendations/executed_plans.py",
-    "backend/src/juli_backend/services/shopee_recommendations/plans.py",
-    "backend/src/juli_backend/services/shopee_recommendations/service.py",
-    "backend/src/juli_backend/services/shopee_recommendations/store.py"
+    "backend/src/juli_backend/services/shop_proposals/cycle.py"
    ],
    "writer_kinds": {
-    "backend/src/juli_backend/services/planned_changes/importer.py": "real",
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset",
-    "backend/src/juli_backend/services/shop_proposals/cycle.py": "real",
-    "backend/src/juli_backend/services/shop_proposals/measurement.py": "real",
-    "backend/src/juli_backend/services/shopee_recommendations/codes.py": "real",
-    "backend/src/juli_backend/services/shopee_recommendations/executed_plans.py": "real",
-    "backend/src/juli_backend/services/shopee_recommendations/plans.py": "real",
-    "backend/src/juli_backend/services/shopee_recommendations/service.py": "real",
-    "backend/src/juli_backend/services/shopee_recommendations/store.py": "real"
+    "backend/src/juli_backend/services/shop_proposals/cycle.py": "real"
    }
   },
   "shop_pseudonym_keys": {
@@ -67131,8 +67003,8 @@
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 3,
-    "total": 3
+    "tagged": 2,
+    "total": 2
    },
    "schema": "public",
    "table": "shop_proposal_approvals",
@@ -67191,8 +67063,8 @@
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 27,
-    "total": 27
+    "tagged": 16,
+    "total": 16
    },
    "schema": "public",
    "table": "shop_proposals",
