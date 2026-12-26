@@ -51,6 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.models.ingest import (
     DRIFT_DRIFT,
     ORDER_TYPE_NONE,
+    SOURCE_API,
     SOURCE_CONFIDENCE,
     SOURCE_EXTENSION,
     SOURCE_RANK,
@@ -138,6 +139,7 @@ from juli_backend.services.ingest.writers import (
     DELETED_PRODUCT_NAME as DELETED_PRODUCT_NAME,  # re-exported (P100 B.1 callers)
 )
 from juli_backend.services.ingest.writers import (
+    apply_duplicate_api_read,
     real_name,
     write_ads_log,
     write_affiliate_lines,
@@ -1305,22 +1307,31 @@ async def ingest(
     warnings: list[str] = []
     #: D416 (read speed): the cache counter moves only when a stored value changed
     changed = False
+    provenance: dict[str, Any] = {
+        "shop_id": shop_id,
+        "platform": platform,
+        "source": body.source,
+        "source_rank": SOURCE_RANK[body.source],
+        "source_version": body.source_version,
+        "mapper_version": MAPPER_VERSION,
+        "raw_payload_id": raw_id,
+        "captured_at": body.captured_at.astimezone(UTC).replace(tzinfo=None),
+        "updated_at": now,
+    }
     if duplicate:
         # batch 8 (G1): a later identical read still counts as read at its own time, so a settled
         # re-read of an unchanged closed day closes its A4 hole (nothing else is written)
         await _advance_settled_read(session, raw_id, platform, dataset, body)
+        if spec.writes == WRITE_ITEM_SNAPSHOTS and body.source == SOURCE_API:
+            # Q269 (b) / H1 / L4: the dropped API read confirms the API snapshots its rows state,
+            # and writes the rows whose latest snapshot a lower-ranked read moved
+            changed = (
+                await apply_duplicate_api_read(
+                    session, _typed(rows, ShopeeItemSnapshotRow), body, provenance
+                )
+                > 0
+            )
     if not duplicate:
-        provenance: dict[str, Any] = {
-            "shop_id": shop_id,
-            "platform": platform,
-            "source": body.source,
-            "source_rank": SOURCE_RANK[body.source],
-            "source_version": body.source_version,
-            "mapper_version": MAPPER_VERSION,
-            "raw_payload_id": raw_id,
-            "captured_at": body.captured_at.astimezone(UTC).replace(tzinfo=None),
-            "updated_at": now,
-        }
         warnings, changed = await _write(session, spec, rows, body, order_type, provenance)
     if status is not None:
         clear_superseded_drift(status, body.source_version, now)
