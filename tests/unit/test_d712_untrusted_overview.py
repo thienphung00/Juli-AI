@@ -23,6 +23,7 @@ from juli_backend.facts.channel_days import CHANNELS
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.services.shopee_analytics import channel_split, materialize
+from juli_backend.services.shopee_kpi import job as kpi_job
 from juli_backend.services.shopee_recommendations import measure
 from tests.support.shopee_analytics import CUR_END, CUR_START, seed_shopee_shop
 
@@ -167,3 +168,17 @@ async def test_a_marker_day_inside_a_week_leaves_the_channels_known_and_adding_u
     six = [d for d in days if d != DAY]
     assert len(six) == 6
     assert win == channel_split.channel_days.window_of(days, six)
+
+
+async def test_the_kpi_job_leaves_a_marker_day_out_of_the_shop_flow(session, monkeypatch):
+    """D712: the KPI job's ``ca_shop`` flow reads raw shop_overview, so it calls the same marker:
+    the day leaves that flow only; the traffic flows and the other days stay as read."""
+    seeded = await seed_shopee_shop(session, rules=True)
+    before = await kpi_job.load_series(session, seeded.shop_id)
+    assert DAY in before["ca_shop"]
+    monkeypatch.setattr(materialize, "untrusted_overview_days", _marker({DAY}))
+    after = await kpi_job.load_series(session, seeded.shop_id)
+    assert after["ca_shop"] == {d: v for d, v in before["ca_shop"].items() if d != DAY}
+    assert {f: s for f, s in after.items() if f != "ca_shop"} == {
+        f: s for f, s in before.items() if f != "ca_shop"
+    }

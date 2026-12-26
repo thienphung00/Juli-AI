@@ -246,19 +246,26 @@ def _product_break_even(p: Any) -> dict[str, Any]:
 
 
 def _ads_components(view: Any, split: dict[str, Any]) -> dict[str, Decimal | None]:
-    """The registry components `channel_profit_ads` reads, minus the ads spend: the known orders'
-    ladder components, the shop GMV (the channel split's kpi) and the two channel GMVs (the
-    channel split's Quảng cáo and Tiếp thị liên kết rows). A shop with no affiliate row has 0
-    affiliate GMV; an affiliate row whose GMV is unknown stays None (the registry returns None
-    over a None operand, and 0 would inflate the ads share)."""
+    """The registry components `channel_profit_ads` reads, minus the ads spend: the Theo kênh
+    table's own (`channel_split.channel_components` over the split's profit table: the Quảng cáo
+    share is the capped part, v10 §6.7 rule 2), so Chat, the table and the export take the ads'
+    profit on one share. No profit table (TikTok, D396): the funnel rows, which have no overlap
+    there. A shop with no affiliate row has 0 affiliate GMV; an affiliate row whose GMV is
+    unknown stays None (the registry returns None over a None operand, and 0 would inflate the
+    ads share)."""
+    from juli_backend.services.shopee_analytics.channel_split import channel_components
     from juli_backend.services.shopee_profit.ladder import components_of
-
-    by = {str(r.get("key")): r for r in split["rows"]}
 
     def dec(v: Any) -> Decimal | None:
         return None if v is None else Decimal(str(v))
 
-    comps: dict[str, Decimal | None] = dict(components_of(view.pairs))
+    table = split.get("profit_split")
+    if table is not None and {"ads", "affiliate"} <= set(table.get("rows") or {}):
+        comps = channel_components(view, table, dec(split["kpis"].get("gmv")))
+        comps.pop("ads_spend", None)
+        return comps
+    by = {str(r.get("key")): r for r in split["rows"]}
+    comps = dict(components_of(view.pairs))
     comps["gmv"] = dec(split["kpis"].get("gmv"))
     comps["ads_gmv_confirmed"] = dec((by.get("ads") or {}).get("gmv"))
     daily = getattr(getattr(view, "data", None), "ads_daily", None)
@@ -980,12 +987,24 @@ class ServiceData:
                 )
             finally:
                 await s.rollback()
+        gmv, orders = await self.affiliate_figures(a, b)
+        return {"orders": orders, "gmv": gmv, "cost": got["cost_affiliate"].value}
+
+    async def affiliate_figures(self, a: date, b: date) -> tuple[Any, Any]:
+        """TTLK (GMV, đơn) over [a, b]: the stored channel days the funnel's TTLK row reads
+        (`channel_split.channel_figures`, D696 rule 9), without building the whole channel-split
+        payload (G-SPEED); the row itself only when no day of the window is stored."""
+        from juli_backend.services.shopee_analytics.channel_split import load_channel_window
+
+        async with self._f() as s:
+            try:
+                cells = await load_channel_window(s, self.shop, a, b)
+            finally:
+                await s.rollback()
+        if cells is not None:
+            return cells.gmv.get("affiliate"), cells.orders.get("affiliate")
         row = await self.affiliate_row(a, b)
-        return {
-            "orders": None if row is None else row.get("orders"),
-            "gmv": None if row is None else row.get("gmv"),
-            "cost": got["cost_affiliate"].value,
-        }
+        return (None, None) if row is None else (row.get("gmv"), row.get("orders"))
 
     async def affiliate_row(self, a: date, b: date) -> dict[str, Any] | None:
         """The Tổng quan TTLK row over [a, b] (đơn / GMV of the flagged lines, the screen's own);

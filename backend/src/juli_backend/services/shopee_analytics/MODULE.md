@@ -223,14 +223,21 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
 - **Rule 9 at product level (D696).** A product's TTLK đơn / GMV are its flagged, kept lines
   (`channel_split.flagged_affiliate(view.pairs, item)`) on the Kênh rows (`split_rows(...,
   affiliate_lines=)`), the product picker, Phân tích (`metric_view.assemble(..., affiliate_now=,
-  affiliate_before=)`), the KOL flow cell and the overview's affiliate block; the traffic report
-  keeps the views / clicks (funnel-only). Organic child rows stay on the traffic basis.
+  affiliate_before=)`), the KOL flow cell, the Phân tích KOL cell (`rankings._cell_other("kols")`),
+  the KOL compare strip (`kol_compare.stream_strip`, basis `BASIS_LINES`) and the overview's
+  affiliate block; the traffic report keeps the views / clicks (funnel-only). Organic child rows
+  stay on the traffic basis.
 - **Untrusted overview days (D712, narrows D708 ask 7).** One handler, at the gold writer:
   `materialize.rebuild_days` asks S5's marker (`services.ingest.read_days.untrusted_overview_days`;
   a marked stub until it lands) and writes those days' gold `gmv` / `orders` / `aov` NULL,
   `complete` false (`with_unknown_overview`; line figures and the TTLK cell stay). Gold readers
   (windows, the anchor via `last_complete_day`) need no call of their own; the raw shop_overview
-  reads of `shopee_recommendations.measure` call the same function. No line-vs-overview band.
+  reads of `shopee_recommendations.measure` and `shopee_kpi.job.load_series` (`ca_shop`) call the
+  same function. `channel_split.load_channel_window` takes only days with a known gold `gmv`, so
+  the channel sums cover the headline's days and add up to it. No line-vs-overview band.
+- **Channel tables' one writer.** `materialize._write_channels` writes `shop_channel_metrics_daily`
+  and `product_channel_metrics_daily`, one statement per table model (the writer map's
+  extractor sees each; pinned in `tests/unit/test_one_writer.py`).
 - **TTLK basis (b1203; superseded by D696 above, shop and product).** TTLK GMV / đơn are Shopee's traffic-report affiliate figure everywhere: the
   channel cards, the Kênh table (`profit_split` gets them as `streams` from `_split_of`), the product rows
   and the workbook. A product with no report figure shows a dash (no order-line fallback). Commission and

@@ -243,10 +243,11 @@ def channel_figures(
     ads_orders = channel_ads_input(view)[CHANNEL_ADS_ORDERS]
     over_g = cells.overlap_gmv
     # G-ONE-CALC: the registry's channel_overlap_orders, evaluated on the window's sums
-    over_o = raw_value(
+    got = raw_value(
         "channel_overlap_orders",
         {CHANNEL_ADS_ORDERS: ads_orders, "ads_orders_capped": capped_o},
     )
+    over_o = got if isinstance(got, Decimal) else None  # a count: never a date
     ads = (
         None if capped_g is None or over_g is None else capped_g + over_g,
         None if capped_o is None or over_o is None else capped_o + over_o,
@@ -1504,12 +1505,14 @@ def _on_registry_basis(view: PeriodView, split: dict[str, Any], gmv: Decimal | N
     return True
 
 
-def _channel_components(
+def channel_components(
     view: PeriodView, split: dict[str, Any], gmv: Decimal | None
 ) -> dict[str, Decimal | None]:
     """The registry components of the shop's channel figures, from what the view and the split
     already hold (no read): the known-order lines' components, the shop GMV, the channel cards'
-    Quảng cáo / TTLK GMV, the placed ad GMV and the whole ads spend."""
+    Quảng cáo / TTLK GMV, the placed ad GMV and the whole ads spend. ONE place for the Theo kênh
+    table, the export and Chat (`analytics_agent.data_service._ads_components`): the Quảng cáo
+    share is the stored capped part (the row's platform figure less the named overlap line)."""
 
     def dec(v: Any) -> Decimal | None:
         return None if v is None else Decimal(str(v))
@@ -1556,7 +1559,7 @@ def before_discount(
     type's note is ``profit_withheld`` only when ``cost_gate`` (the D98 cost-coverage gate is the
     cause), else it has no note (no approved wording names the other causes). Computed from
     components the view already holds: no read."""
-    comps = None if split is None else _channel_components(view, split, gmv)
+    comps = None if split is None else channel_components(view, split, gmv)
     amounts = discount_amounts(comps or {})
     cells: dict[str, dict[str, Any]] = {}
     for ch in SPLIT_CHANNELS:
@@ -1597,7 +1600,7 @@ def registry_channel_rows(
     whose GMV cells are already the channel cards' (the registry reads Quảng cáo and TTLK GMV
     from them). A figure the registry cannot give is ``None``."""
 
-    comps = _channel_components(view, split, gmv)
+    comps = channel_components(view, split, gmv)
     out: dict[str, dict[str, Decimal | None]] = {}
     for ch in SPLIT_CHANNELS:
         net = raw_value(f"channel_net_revenue_{ch}", comps)

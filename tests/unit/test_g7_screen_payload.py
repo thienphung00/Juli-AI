@@ -234,3 +234,28 @@ async def test_every_surface_reads_ads_through_the_one_named_input(session, monk
         }
     )
     assert ads == ADS_PLATFORM_GMV / 2
+
+
+async def test_chat_affiliate_reads_the_stored_days_not_the_whole_split(session):
+    """G-SPEED: Chat's affiliate answer reads the window's stored channel days (the funnel TTLK
+    row's own source), not the whole channel-split payload (98 queries a call when it did)."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    fx, s = await _surfaces(session)
+    chat = ServiceData(sp.session_factory(session), fx.shop_id)
+    seen: list[str] = []
+
+    def count(_conn: Any, _cur: Any, statement: str, *_a: Any) -> None:
+        seen.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", count)
+    try:
+        got = await chat.entity_totals("affiliate", sp.CUR_START, sp.CUR_END)
+    finally:
+        event.remove(Engine, "before_cursor_execute", count)
+    assert len(seen) <= 5, len(seen)
+    assert (D(got["gmv"]), D(got["orders"])) == (
+        D(s["funnel"]["affiliate"]["gmv"]),
+        D(s["funnel"]["affiliate"]["orders"]),
+    )
