@@ -58272,6 +58272,13 @@
    "write_sites": [
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "confirm_duplicate_snapshots",
+     "module": "connector",
+     "op": "update",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
      "function": "write_item_snapshots",
      "module": "connector",
      "op": "update",
@@ -65333,8 +65340,8 @@
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 3,
-    "total": 3
+    "tagged": 4,
+    "total": 4
    },
    "schema": "public",
    "table": "platform_item_snapshots",
