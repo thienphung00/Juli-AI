@@ -32,6 +32,7 @@ from juli_backend.services.shop_diagnosis.promotions import (
     VoucherSummary,
 )
 from juli_backend.services.shop_diagnosis.report import (
+    PRODUCTS_TOTAL_LABEL,
     ChannelRow,
     HeroProfile,
     ShopDiagnosis,
@@ -225,7 +226,10 @@ def _stacked_bars(report: ShopDiagnosis) -> str:
     """Two horizontal stacked bars of the four additive channels, prior and last."""
     rows = [r for r in report.channels if r.additive]
     colors = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)"]
-    scale = max(report.total.prior.gmv, report.total.last.gmv) or 1
+    if report.shop_gmv is not None:
+        scale = max(report.shop_gmv.prior, report.shop_gmv.last) or 1
+    else:
+        scale = max(report.total.prior.gmv, report.total.last.gmv) or 1
     width, bar = 760, 26
     parts = [f'<svg viewBox="0 0 {width} 92" role="img" aria-label="GMV mỗi ngày theo kênh">']
     for i, (label, attr) in enumerate((("30 ngày trước", "prior"), ("30 ngày gần đây", "last"))):
@@ -267,7 +271,7 @@ def _step1(report: ShopDiagnosis) -> str:
         body.append(_shop_gmv_row(REMAINDER_LABEL, report.remainder_gmv, share, ""))
     if report.shop_gmv is not None:
         body.append(_shop_gmv_row("Tất cả kênh (toàn shop)", report.shop_gmv, 1.0, "total"))
-    else:
+    elif not report.shop_basis:
         body.append(_gmv_row("Tất cả kênh (toàn shop)", report.total, 1.0, "total"))
     return f"""
 <section class="step" id="buoc-1">
@@ -411,12 +415,14 @@ SUBTITLES = {
     Channel.SELLER_VIDEO: "Nhóm nội dung · CTOR chỉ để tham khảo",
     Channel.SELLER_LIVE: "Nhóm nội dung · CTOR chỉ để tham khảo",
     Channel.AFFILIATE: "Nhóm nội dung · chỉ để hiểu toàn shop",
-    Channel.TOTAL: "Toàn shop",
+    Channel.TOTAL: "Tổng các sản phẩm",
 }
 
 
 def _step2(report: ShopDiagnosis) -> str:
-    rows = [_funnel_row("Tất cả kênh", SUBTITLES[Channel.TOTAL], Channel.TOTAL, report.total)]
+    rows = [
+        _funnel_row(PRODUCTS_TOTAL_LABEL, SUBTITLES[Channel.TOTAL], Channel.TOTAL, report.total)
+    ]
     rows += [
         _funnel_row(CHANNEL_LABELS[r.channel], SUBTITLES[r.channel], r.channel, r.comparison)
         for r in report.channels
@@ -994,7 +1000,7 @@ def _shop_sections(report: ShopDiagnosis) -> str:
     return f"""
 <section class="step" id="chi-so-shop">
 <p class="eyebrow">Toàn shop</p><h2>Chỉ số trung bình của shop</h2>
-<h3>Tất cả kênh</h3>{_kpi_table(report.total)}
+<h3>{PRODUCTS_TOTAL_LABEL}</h3>{_kpi_table(report.total)}
 <h3>Nhóm khách tự tìm đến</h3>{_kpi_table(self_search.comparison, with_extras=False)}
 {_contrib_line(self_search.comparison)}
 </section>

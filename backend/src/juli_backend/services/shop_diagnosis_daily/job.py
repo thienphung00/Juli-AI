@@ -380,7 +380,7 @@ def _fetch_and_build(
         source, report_snapshot = _report_snapshot(snapshot, plan)
         reports = {
             ranking.value: json_safe(
-                build_report(report_snapshot, ranking, shop_days=plan.shop_days or None).to_dict()
+                build_report(report_snapshot, ranking, shop_days=plan.shop_days).to_dict()
             )
             for ranking in RANKINGS
         }

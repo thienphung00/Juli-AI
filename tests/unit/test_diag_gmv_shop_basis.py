@@ -6,6 +6,7 @@ Each product day here is 700_000 (two products); the gold shop days state their 
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -15,8 +16,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.services.shop_diagnosis.heroes import Ranking
+from juli_backend.services.shop_diagnosis.message import build_message
 from juli_backend.services.shop_diagnosis.render import REMAINDER_LABEL, render_html
-from juli_backend.services.shop_diagnosis.report import ShopDiagnosis, build_report
+from juli_backend.services.shop_diagnosis.report import (
+    PRODUCTS_TOTAL_LABEL,
+    ShopDiagnosis,
+    build_report,
+)
 from juli_backend.services.shop_diagnosis.snapshot import load_snapshot
 from juli_backend.services.shop_diagnosis_daily import build_and_store_shop_diagnosis
 from tests.support.shop_diagnosis import (
@@ -109,7 +115,7 @@ async def test_the_job_passes_the_gold_shop_days_of_a_real_shop(session, engine,
     gap = END - timedelta(days=3)
     session.add_all(
         ShopeeShopMetricsDaily(
-            shop_id=shop.id, day=d, order_type="confirmed", gmv=Decimal(800_000), orders=5
+            shop_id=shop.id, day=d, order_type="confirmed", gmv=Decimal(900_000_000), orders=5
         )
         for d in DAYS
         if d != gap
@@ -133,6 +139,71 @@ async def test_the_job_passes_the_gold_shop_days_of_a_real_shop(session, engine,
 
     stored = next(r for r in await _rows(session, shop.id) if r.ranking == "60d").report
     assert gap.isoformat() not in stored["daily_gmv"]
-    assert stored["daily_gmv"][DAYS[0].isoformat()] == pytest.approx(800_000)
-    assert stored["shop_gmv"]["last"] == pytest.approx(800_000)
+    assert stored["daily_gmv"][DAYS[0].isoformat()] == pytest.approx(900_000_000)
+    assert stored["shop_gmv"]["last"] == pytest.approx(900_000_000)
     assert stored["remainder_gmv"] is not None
+
+
+# --- round 2 (D721) --------------------------------------------------------
+
+
+def test_h1_message_and_bar_scale_use_the_shop_gmv_and_product_rows_are_relabelled(
+    tmp_path: Path,
+) -> None:
+    from juli_backend.services.shop_diagnosis.render import money
+
+    report = _report(
+        tmp_path, {d: _shop_day(800_000 + (100_000 if d in DAYS[30:] else 0)) for d in DAYS}
+    )
+    message = build_message(report)
+    html = render_html(report)
+
+    assert f"{money(800_000)} → {money(900_000)}" in message
+    (overall,) = [ln for ln in message.splitlines() if "GMV toàn shop" in ln]
+    assert money(700_000) not in overall
+    assert "Theo phễu toàn shop" not in message
+    # the funnel row and the KPI table carry the label and keep the product values
+    assert html.count(f">{PRODUCTS_TOTAL_LABEL}<") >= 2
+    assert report.total.last.gmv == pytest.approx(PRODUCT_DAY)
+    # the bar scale is the shop GMV: the widest bar (900_000) spans the full width
+    assert 'aria-label="GMV mỗi ngày theo kênh"' in html
+
+
+def test_l2_a_shop_without_gold_days_has_no_shop_gmv_and_no_fallback(tmp_path: Path) -> None:
+    report = _report(tmp_path, {})
+
+    assert report.daily_gmv == {}
+    assert report.shop_gmv is None
+    assert report.remainder_gmv is None
+    assert report.shop_basis is True
+    html = render_html(report)
+    assert "Tất cả kênh (toàn shop)" not in html
+    assert "GMV toàn shop" not in build_message(report)
+
+
+def test_l3_the_remainder_compares_the_days_both_bases_state(tmp_path: Path) -> None:
+    # gold states only 10 of the last-window days, at 1_000_000; the product series has all 30
+    days = {d: _shop_day(800_000) for d in DAYS[:30]}
+    days.update({d: _shop_day(1_000_000) for d in DAYS[50:]})
+    report = _report(tmp_path, days)
+
+    assert report.remainder_gmv is not None
+    assert report.remainder_gmv.prior == pytest.approx(100_000)
+    assert report.remainder_gmv.last == pytest.approx(300_000)
+
+
+def test_l3_a_non_positive_remainder_is_hidden_and_a_negative_one_logs(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        report = _report(tmp_path / "zero", {d: _shop_day(int(PRODUCT_DAY)) for d in DAYS})
+    assert report.remainder_gmv is None
+    assert not [r for r in caplog.records if r.message == "shop_diagnosis_remainder_negative"]
+
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        report = _report(tmp_path / "neg", {d: _shop_day(600_000) for d in DAYS})
+    assert report.remainder_gmv is None
+    (record,) = [r for r in caplog.records if r.message == "shop_diagnosis_remainder_negative"]
+    assert record.remainder_prior == pytest.approx(-100_000)
+    assert record.common_days_last == 30

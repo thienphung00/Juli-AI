@@ -63,6 +63,7 @@ REPORT_KEYS = {
     # fast track P12 (additive, contracts/p12-phan-tich.md)
     "daily_gmv",
     "shop_gmv",
+    "shop_basis",
     "remainder_gmv",
     "seller_skus",
     "promo_products",
