@@ -8,6 +8,7 @@ tests/unit/test_fasttrack_pr_guard_list.py
 tests/unit/test_jobs_move.py
 tests/unit/test_migration_additive_gate.py
 tests/unit/test_models_split.py
+tests/unit/test_platform_layering.py
 tests/unit/test_ratchets.py
 tests/unit/test_shopee_ops_data_schema.py
 tests/unit/test_test_quality.py
