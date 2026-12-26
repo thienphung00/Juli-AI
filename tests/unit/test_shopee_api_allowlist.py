@@ -17,10 +17,11 @@ import pytest
 
 from juli_backend.services.privacy.payload_allowlist import (
     FORBIDDEN_FRAGMENT_EXCEPTIONS,
-    FORBIDDEN_KEY_FRAGMENTS,
+    FORBIDDEN_FRAGMENT_PATH_EXCEPTIONS,
     SHOPEE,
     UnknownPayloadEndpoint,
     allowlist_payload,
+    forbidden_keys,
     shopee_api_endpoint,
     spec_for,
 )
@@ -41,6 +42,15 @@ R1_FIXTURES = {
     "/api/v2/add_on_deal/get_add_on_deal_list": "add_on_deal.get_add_on_deal_list_docschema.json",
     "/api/v2/voucher/get_voucher_list": "voucher.get_voucher_list_docschema.json",
     "/api/v2/returns/get_return_list": "returns.get_return_list_docschema.json",
+    # SAPI-R1-unhoused (D666): API reference fields (the sandbox list was empty)
+    "/api/v2/bundle_deal/get_bundle_deal_list": "bundle_deal.get_bundle_deal_list_docschema.json",
+    # Q268: API reference fields (the sandbox lists were empty)
+    "/api/v2/shop_flash_sale/get_shop_flash_sale_list": (
+        "shop_flash_sale.get_shop_flash_sale_list_docschema.json"
+    ),
+    "/api/v2/follow_prize/get_follow_prize_list": (
+        "follow_prize.get_follow_prize_list_docschema.json"
+    ),
 }
 #: the R2 ads reads (spec §6.3 ads row; API reference fields: the sandbox list was empty)
 R2_FIXTURES = {
@@ -123,11 +133,14 @@ def test_each_saved_response_keeps_zero_buyer_fields(path):
     kept = allowlist_payload(SHOPEE, shopee_api_endpoint(path), _load(ALL_FIXTURES[path]))
     assert PII_MARKER not in json.dumps(kept, ensure_ascii=False)
     keys = _keys(kept)
-    assert not keys & BUYER_KEYS, keys & BUYER_KEYS
-    for key in keys:
-        if key in FORBIDDEN_FRAGMENT_EXCEPTIONS:
-            continue
-        assert not any(fragment in key.lower() for fragment in FORBIDDEN_KEY_FRAGMENTS), key
+    buyer_keys = BUYER_KEYS
+    if path == "/api/v2/product/get_item_base_info":
+        # D666: here ``image`` is the item's own gallery (seller content), URLs and ids only;
+        # on the returns read it is the buyer's evidence photo and stays refused
+        assert set(kept["response"]["item_list"][0]["image"]) == {"image_url_list", "image_id_list"}
+        buyer_keys = BUYER_KEYS - {"image"}
+    assert not keys & buyer_keys, keys & buyer_keys
+    assert forbidden_keys(shopee_api_endpoint(path), kept) == []
     assert kept.get("response"), "the allowlist must keep the answer it is for"
 
 
@@ -302,3 +315,54 @@ def test_gmv_max_content_and_open_campaign_reads_stay_unlisted():
             spec_for(SHOPEE, shopee_api_endpoint(f"/api/v2/ams/{call}"))
     with pytest.raises(UnknownPayloadEndpoint):
         spec_for(SHOPEE, shopee_api_endpoint("/api/v2/ads/get_gms_campaign_performance"))
+
+
+def test_the_combo_name_exception_is_scoped_to_its_one_path():
+    """D666: the combo title ``name`` is allowed on the combo list at
+    ``response.bundle_deal_list.name`` only: never a global key exception, never at another path
+    of the same endpoint, never on another endpoint."""
+    combo = "api.bundle_deal.get_bundle_deal_list"
+    assert "name" not in FORBIDDEN_FRAGMENT_EXCEPTIONS
+    follow = "api.follow_prize.get_follow_prize_list"
+    assert FORBIDDEN_FRAGMENT_PATH_EXCEPTIONS == {
+        (combo, "response.bundle_deal_list.name"),
+        (follow, "response.follow_prize_list.follow_prize_name"),
+    }
+    assert "follow_prize_name" not in FORBIDDEN_FRAGMENT_EXCEPTIONS
+    assert forbidden_keys(follow, spec_for(SHOPEE, follow)) == []
+    # the follow prize title is refused on the combo list, the combo name on the follow prize list
+    assert forbidden_keys(combo, {"response": {"follow_prize_list": {"follow_prize_name": 1}}})
+    assert forbidden_keys(follow, {"response": {"bundle_deal_list": {"name": 1}}})
+    assert forbidden_keys(combo, spec_for(SHOPEE, combo)) == []
+    assert forbidden_keys(combo, {"response": {"bundle_deal_list": [{"name": "x"}]}}) == []
+    # the same key elsewhere is refused
+    assert forbidden_keys(combo, {"response": {"name": True}}) == ["response.name"]
+    assert forbidden_keys(
+        combo, {"response": {"bundle_deal_list": {"bundle_deal_rule": {"name": True}}}}
+    ) == ["response.bundle_deal_list.bundle_deal_rule.name"]
+    other = "api.discount.get_discount_list"
+    assert forbidden_keys(other, {"response": {"bundle_deal_list": {"name": True}}}) == [
+        "response.bundle_deal_list.name"
+    ]
+
+
+def test_the_gallery_lists_keep_scalars_only():
+    """D666: ``image_url_list`` / ``image_id_list`` keep their strings; an object slipped into
+    either list is dropped (``SCALAR_LIST``), and no other key of ``image`` is kept."""
+    raw = {
+        "response": {
+            "item_list": [
+                {
+                    "item_id": 1,
+                    "image": {
+                        "image_url_list": ["https://x/a", {"email": "PII-MARKER"}],
+                        "image_id_list": ["a"],
+                        "image_ratio": "1:1",
+                    },
+                }
+            ]
+        }
+    }
+    kept = allowlist_payload(SHOPEE, "api.product.get_item_base_info", raw)
+    image = kept["response"]["item_list"][0]["image"]
+    assert image == {"image_url_list": ["https://x/a"], "image_id_list": ["a"]}

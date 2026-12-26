@@ -48,6 +48,7 @@ from juli_backend.models.shopee_recommendations import (
 )
 from juli_backend.services.card_events import keys
 from juli_backend.services.card_events.writer import EventSpec, insert_event
+from juli_backend.services.shop_proposals import cycle as proposals
 from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shopee_recommendations import codes, config, result_store
 from juli_backend.services.shopee_recommendations.cards import proposal_fields
@@ -322,30 +323,20 @@ async def save_card(
         )
     )
     if existing is not None:
-        existing.code = code
+        proposals.assign_code(existing, code)
     if existing is None:
-        session.add(
-            ShopProposal(
-                id=cid,
-                shop_id=shop_id,
-                platform="shopee",
-                cycle=cycle,
-                kind=fields["kind"],
-                subject_type=fields["subject_type"],
-                item_id=fields["item_id"] if fields["subject_type"] == "item" else None,
-                subject_label=fields["subject_label"],
-                change_before=fields["change_before"],
-                change_after=fields["change_after"],
-                reason=fields["reason"],
-                status=STATUS_DRAFT,
-                revision=1,
-                supersedes_id=supersedes,
-                code=code,
-                product_queue=product_queue,
-                proposed_by_staff_id=staff_id,
-                created_at=now,
-                updated_at=now,
-            )
+        proposals.add_card_draft(
+            session,
+            proposal_id=cid,
+            shop_id=shop_id,
+            platform="shopee",
+            cycle=cycle,
+            fields=fields,
+            supersedes_id=supersedes,
+            code=code,
+            product_queue=product_queue,
+            staff_id=staff_id,
+            now=now,
         )
     await session.flush()
     await insert_event(
