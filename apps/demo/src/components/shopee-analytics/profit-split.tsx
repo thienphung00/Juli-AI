@@ -3,7 +3,7 @@
 import { METRIC_DEFS, type MetricId } from "../../lib/metrics/registry.generated";
 import { SPLIT_CHANNEL_ORDER, splitChannelName } from "../../lib/metrics/split";
 import { inMode, type ValueMode } from "../../lib/metrics";
-import { OVERLAP_KEY } from "../../lib/platform-labels";
+import { OVERLAP_KEY, UNFLAGGED_ORDERS_LABEL } from "../../lib/platform-labels";
 import { DASH } from "../../lib/shopee-analytics/format";
 import type { ProfitSplit, SplitColumn, SplitRow } from "../../lib/shopee-analytics/types";
 import { mil } from "./tong-quan";
@@ -33,7 +33,7 @@ const KHAC_LABEL = "Khác";
 
 /** E20 (rule 7): the TTLK row names the orders whose settlement commission it holds without the affiliate flag. */
 export function unflaggedTag(n: number | undefined): string | null {
-  return n ? `${n} đơn chưa gắn cờ` : null;
+  return n ? `${n} ${UNFLAGGED_ORDERS_LABEL}` : null;
 }
 
 /** The overlap line subtracts its GMV / đơn so the rows add up to the total; its other cells are "—". */

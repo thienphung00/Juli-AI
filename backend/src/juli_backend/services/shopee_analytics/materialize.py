@@ -368,6 +368,35 @@ def _ads_gmv(view: PeriodView) -> Decimal:
     return view.data.ads_daily.gmv
 
 
+try:  # D712: S5's marker (services/ingest/read_days.py)
+    from juli_backend.services.ingest.read_days import (  # type: ignore[attr-defined,unused-ignore]
+        untrusted_overview_days,
+    )
+except ImportError:  # STUB until S5 marker lands: never ships (remove with this except branch)
+
+    async def untrusted_overview_days(  # type: ignore[misc,unused-ignore]
+        session: AsyncSession, *, shop_id: uuid.UUID, platform: str, start: date, end: date
+    ) -> set[date]:
+        return set()
+
+
+#: D712: ``sources["gmv"]`` of a day whose shop_overview the marker distrusts
+OVERVIEW_UNKNOWN = "overview_unknown"
+
+
+def with_unknown_overview(rows: DayRows) -> DayRows:
+    """D712 (narrows D708 ask 7): a day whose ``shop_overview`` S5's marker distrusts (a one-day
+    Connector post before 0.3.54 stored the last hour only) is written with its overview figures
+    unknown: gold ``gmv`` / ``orders`` / ``aov`` NULL, ``complete`` false, so every gold reader
+    (windows, baselines, the anchor) treats it as a day without totals. The line figures stay.
+    The channel cells that stand on the overview total (Organic, Quảng cáo) go too; TTLK (the
+    flagged lines) stays."""
+    shop = {**rows.shop, "gmv": None, "orders": None, "aov": None, "complete": False}
+    shop["sources"] = {**(shop.get("sources") or {}), "gmv": OVERVIEW_UNKNOWN}
+    channels = [c for c in rows.channels if c["channel"] == "affiliate"]
+    return replace(rows, shop=shop, channels=channels)
+
+
 def _no_order_day_profit(view: PeriodView, day: date) -> Decimal | None:
     """A stored day without a known-cost profit (no order, orders cancelled, in transit or
     without costs, order data missing) stores ``-spend``: the window headline charges every day's
@@ -878,6 +907,13 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
     # P101 W3: a shop's daily analytics (none for a Shopee shop: nothing below changes for it)
     analytics = await tiktok_days.load_days(session, shop_id, wanted)
     analytics_known = await tiktok_days.headline_days(session, shop_id)
+    untrusted = await untrusted_overview_days(
+        session,
+        shop_id=shop_id,
+        platform=shop.platform if shop is not None else "shopee",
+        start=wanted[0],
+        end=wanted[-1],
+    )
     for day in wanted:
         ctx = replace(ctx0, rules=ctx0.rules.for_month(f"{day:%Y-%m}"))
         view = await service.load_view(session, shop_id, ctx, Window(day, day))
@@ -898,6 +934,8 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
         rows = _with_analytics(rows, analytics, analytics_known, shop_id, day)
         # the TikTok analytics overlay rebuilds the rows: the channel cells stay the day's own
         rows = replace(rows, channels=built.channels, product_channels=built.product_channels)
+        if day in untrusted:
+            rows = with_unknown_overview(rows)
         if tiktok_days.unsettled_items(view):
             rows.shop["detail"] = {
                 **(rows.shop.get("detail") or {}),

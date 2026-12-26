@@ -126,6 +126,9 @@ const CHANNEL_KEY_SOURCE: Readonly<Record<string, SourceKey>> = {
 const GAP_KEY = "chenh_lech_nguon";
 const GAP_LABEL = "Chênh lệch nguồn";
 
+/** E20 (rule 7): the TTLK row's tag for the orders whose settlement commission it holds without the affiliate flag. Owner copy review pending (D712). */
+export const UNFLAGGED_ORDERS_LABEL = "đơn chưa gắn cờ";
+
 /** v10 §6.7 rule 2: the named overlap line of the channel rows (registry `channel_overlap_gmv`). */
 export const OVERLAP_KEY = "channel_overlap";
 
