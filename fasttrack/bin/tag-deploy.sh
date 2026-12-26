@@ -69,9 +69,10 @@ echo "== shared state"
 "${PY}" fasttrack/state.py check --session "${SESSION}" >"${TMPDIR:-/tmp}/tag-deploy-check.$$" 2>&1; RC=$?
 cat "${TMPDIR:-/tmp}/tag-deploy-check.$$"; rm -f "${TMPDIR:-/tmp}/tag-deploy-check.$$"
 # Only the "tag still running" blocker matters here; branch checks don't apply to a tip sha.
-[ "${RC}" = 0 ] || "${PY}" fasttrack/state.py --json show | "${PY}" -c '
-import json,sys; t=json.load(sys.stdin)["tags"]
-sys.exit(1 if t and t[-1].get("conclusion") in (None,"pending","in_progress","queued") else 0)' \
+# The newest tag by tag time, not the last one recorded (GAP-train-does-not-record-tags).
+[ "${RC}" = 0 ] || "${PY}" -c '
+import sys; sys.path.insert(0, "fasttrack"); import state
+sys.exit(1 if state.newest_tag_pending(state.read_state()) else 0)' \
   || fail "an earlier deploy tag has no result yet"
 
 # W52 T4: the last deployed tag's LIVE result (fasttrack-deploy.yml live-check job, recorded by
