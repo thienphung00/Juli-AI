@@ -114,7 +114,8 @@ async def run_agent_tool(
     its data_answer card, and its text for the model. A period past the newest complete day, or
     one with no stored row, is the one `no_data` refusal line."""
     from juli_backend.services.analytics_agent import gold_reads
-    from juli_backend.services.analytics_agent.lookup import agent_answer, fresh_line
+    from juli_backend.services.analytics_agent.labels import AGENT_NAMES_VI
+    from juli_backend.services.analytics_agent.lookup import AGENT_TITLES, agent_answer, fresh_line
 
     kind = str(args.get("kind") or "")
     try:
@@ -125,7 +126,7 @@ async def run_agent_tool(
         return {"error": "loại số liệu không có trong danh sách"}
     if b < a or (b - a).days >= MAX_DAYS:
         return {"error": "kỳ không hợp lệ"}
-    line = f"Juli chưa có số liệu {kind} cho {period_vi(a, b)}."
+    line = f"Juli chưa có số liệu {AGENT_NAMES_VI[AGENT_TITLES[kind]][0]} cho {period_vi(a, b)}."
     if latest is None or b > latest:
         return {"no_data": True, "kind": kind, "refusal_vi": line}
     out: dict[str, Any] = {
@@ -145,7 +146,7 @@ async def run_agent_tool(
         " · ".join(str(x) for x in (r["label_vi"], r["value_vi"], r.get("detail_vi")) if x)
         for r in out["rows"]
     ]
-    text += [str(n) for n in out.get("notes_vi", [])] + [str(out["fresh_vi"])]
+    text += [str(n) for n in out.get("notes_vi", [])] + [str(out.get("fresh_vi") or "")]
     return {"kind": kind, "period_vi": period_vi(a, b), "text_vi": "\n".join(t for t in text if t)}
 
 

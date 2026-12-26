@@ -202,7 +202,12 @@ async def test_each_question_is_answered_with_names_basis_and_freshness(
     assert out.stop_reasons == ["data_answer"]
     assert answer["kind"] == kind
     assert answer["title_vi"] == TITLES[kind]  # D700 names, verbatim
-    assert answer["fresh_vi"] == "Số liệu đến hết 07/10"
+    # the day THE TABLES hold (seeded to 03/10), not the shop gold day (07/10)
+    assert answer["fresh_vi"] == "Số liệu đến hết 03/10"
+    assert answer["data_through"] == "2026-10-03"
+    # no comparison label: an agent answer compares nothing
+    assert re.fullmatch(r"\d\d/\d\d–\d\d/\d\d", answer["window_vi"]), answer["window_vi"]
+    assert "baseline_moved" not in answer and "sale_vi" not in answer
     assert (
         labels.AGENT_BASIS_VI in answer["notes_vi"] and answer["basis_vi"] == labels.AGENT_BASIS_VI
     )
@@ -404,7 +409,9 @@ def test_decide_answers_by_code_with_the_named_window_or_asks() -> None:
         {**it, "product_phrase": "áo thun A", "raw_text": "mua kèm áo thun A"}, ans()
     )
     assert prod["lookup"] == "product_pairs" and prod["scope"] == "product"
-    basket = routing.decide({**it, "product_phrase": "áo thun A", "raw_text": "giỏ hàng"}, ans())
+    basket = routing.decide(
+        {**it, "product_phrase": "áo thun A", "raw_text": "giỏ hàng nào"}, ans()
+    )
     assert basket["lookup"] == "basket_mix" and basket["scope"] == "shop"
 
 
@@ -413,7 +420,7 @@ def test_decide_answers_by_code_with_the_named_window_or_asks() -> None:
 
 def _read(kind: str, rows: tuple[dict[str, Any], ...], totals: dict[str, Any]) -> AgentRead:
     scope = ReadScope(uuid.uuid4(), Platform.shopee, None)
-    return AgentRead(kind, WINDOW, scope, rows, totals)
+    return AgentRead(kind, WINDOW, scope, rows, totals, last_day=AS_OF if rows else None)
 
 
 class AgentFake(FakeData):
@@ -499,3 +506,76 @@ async def test_existing_kinds_still_read_the_shop_rows() -> None:
     await lookup.run_lookup(data, L, "sales_by_hour", "gmv", "last_7d_vs_prev_7d", AS_OF)
     assert "shop_daily:None" not in data.calls
     assert "agent_read:sales_by_hour:None" in data.calls
+
+
+# --------------------------------------------------------- routing never takes a registry name
+
+
+def _registry_names() -> list[tuple[str, str]]:
+    from juli_backend.services.metrics.registry import METRICS
+
+    out: list[tuple[str, str]] = []
+    for mid, d in METRICS.items():
+        for name in (d.label_vi, d.short_vi, *d.aliases_vi):
+            if name:
+                out.append((mid, name))
+    return out
+
+
+def test_no_registry_name_or_alias_routes_to_an_agent_kind() -> None:
+    names = _registry_names()
+    assert len(names) > 100
+    taken = []
+    for mid, name in names:
+        for slots in (
+            {"raw_text": name},
+            {"metric_key": mid, "metric_phrase": name, "raw_text": f"{name} 7 ngày qua"},
+        ):
+            it = intent(question_type="status", time_phrase="last 7 days", **slots)
+            if routing.agent_question(it) is not None:
+                taken.append((mid, name, routing.agent_question(it)))
+    assert taken == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "giỏ hàng tăng thêm để hoà vốn",
+        "giá trị đơn hàng theo tuần",
+        "doanh thu flash sale khung giờ 12h",
+        "số giỏ hàng 7 ngày qua",
+        "bán được bao nhiêu cái, giá 1 cái trung bình",
+    ],
+)
+def test_the_reported_texts_keep_their_old_route(text: str) -> None:
+    it = intent(question_type="status", raw_text=text, time_phrase="last 7 days")
+    assert routing.agent_question(it) is None
+
+
+async def test_the_tool_refusal_names_the_question_in_vietnamese_not_the_kind_id() -> None:
+    data = AgentFake(_read("sales_by_hour", (), {"orders": None}))
+
+    async def emit(e: dict[str, Any]) -> None:
+        raise AssertionError("a refusal emits no card")
+
+    args = {"kind": "sales_by_hour", "start": "2026-11-01", "end": "2026-12-30"}
+    late = await metric_tools.run_agent_tool(data, args, AS_OF, emit)
+    assert late["refusal_vi"] == "Juli chưa có số liệu Đơn theo giờ cho 01/11 – 30/12."
+    assert "sales_by_hour" not in late["refusal_vi"]
+
+
+def test_the_basis_is_written_once_and_the_names_come_from_the_registry() -> None:
+    from juli_backend.services.metrics.registry import AGENT_TABLE_METRICS
+
+    assert (
+        labels.AGENT_NAMES_VI["orders_at_or_above"][1]
+        == AGENT_TABLE_METRICS["orders_at_or_above"].label_vi
+    )
+    assert gold_reads.__doc__ is not None and labels.AGENT_BASIS_VI not in gold_reads.__doc__
+    assert set(AGENT_TABLE_METRICS) == {
+        "orders_at_or_above",
+        "multi_product_share",
+        "price_per_pack_unit",
+    }
+    for m in AGENT_TABLE_METRICS.values():
+        assert m.label_vi and m.sources  # a catalogue entry: label, source, unit, rounding

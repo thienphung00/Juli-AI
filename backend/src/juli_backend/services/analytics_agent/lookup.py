@@ -12,6 +12,7 @@ channel is said unknown, and an unknown pack is counted and left out of the pric
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import date
 from typing import Any
 
@@ -107,9 +108,15 @@ async def run_lookup(
         "fresh_vi": fresh_line(latest),
         "stop": "data_answer",
     }
-    if sale := sale_days_vi(w):
-        out["sale_vi"] = sale
-    out.update(window_meta(w, latest))
+    if kind in gold_reads.AGENT_KINDS:
+        # an agent answer compares nothing: only the window itself is named (no "so với ...")
+        out["window_vi"] = dataclasses.replace(w, prev=None, same_weekday=[]).label()
+        out["window_days"] = w.window_days
+        out["data_through"] = latest.isoformat()
+    else:
+        if sale := sale_days_vi(w):
+            out["sale_vi"] = sale
+        out.update(window_meta(w, latest))
     # the window shift note ("Kỳ trước đã dời ...") is about a comparison; an agent answer has none
     if kind not in gold_reads.AGENT_KINDS and (notes := window_notes_vi(w, latest, as_of)):
         out["notes_vi"] = notes
@@ -299,6 +306,10 @@ async def agent_answer(
     title = AGENT_NAMES_VI[AGENT_TITLES[kind]][0]
     item = None if kind == gold_reads.BASKET_MIX else item_id
     read = await data.agent_read(kind, window[0], window[1], item)
+    if read.last_day is not None:  # the day THESE tables hold, not the shop gold day
+        out["fresh_vi"] = fresh_line(read.last_day)
+        out["data_through"] = read.last_day.isoformat()
+    # no stored day in the window: the lead says so (never 0); the line keeps the shop's own day
     platform = read.scope.platform.value
     out["title_vi"] = title
     out["basis_vi"] = AGENT_BASIS_VI

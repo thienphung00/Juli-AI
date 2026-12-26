@@ -18,8 +18,8 @@ Rules (each has a test in ``tests/unit/analytics_agent/test_gold_reads.py``):
 - No formula lives here: the database sums stored days; the registry evaluates.
 
 The five agent tables (ETL-G4, D693; ``read_agent`` and the ``read_*`` functions below) follow the
-same rules, with one status filter and basis written once (catalogue #18, D693 Q3; the registry's
-``AGENT_TABLE_BASIS_NOTE`` is the same text):
+same rules, with one status filter; the seller-facing basis sentence is written once, in
+``labels.AGENT_BASIS_VI`` (catalogue #18, D693 Q3):
 
 - Basis: the PRODUCT basis, paid sale lines that are not cancelled and not refunded or returned
   (``counts_in_product_sales``, D672). A band total therefore equals the product table's sum, not
@@ -45,6 +45,7 @@ from typing import Any
 
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from juli_backend.models.agent_tables import (
     BasketMixDaily,
@@ -69,6 +70,7 @@ from juli_backend.services.metrics.registry import (
     price_per_pack_unit,
 )
 from juli_backend.services.metrics.window_sum import window_value
+from juli_backend.services.shopee_analytics.loaders import PLACED
 
 #: ``order_type`` of the stored day rows Chat reads (the screens' confirmed basis)
 ORDER_TYPE_CONFIRMED = "confirmed"
@@ -307,6 +309,26 @@ class AgentRead:
     rows: tuple[dict[str, Any], ...]
     totals: Mapping[str, Any]
     ads: Mapping[str, Any] | None = None
+    #: the newest day this table holds for the shop (up to the window's end), whatever the window's
+    #: start: the day "Số liệu đến hết" states. None = the table holds no day (unknown)
+    last_day: date | None = None
+
+
+def _last_day_col(model: Any, window: ReadWindow, scope: ReadScope) -> Any:
+    """The table's own newest stored day of the shop, as a scalar column of the read's one
+    statement (an alias, not correlated to the outer rows): the read stays one query."""
+    a = aliased(model)
+    return (
+        select(func.max(a.day))
+        .where(a.shop_id == scope.shop_id, a.platform == scope.platform.value, a.day <= window.end)
+        .correlate(None)
+        .scalar_subquery()
+        .label("last_day")
+    )
+
+
+def _last_of(rows: Sequence[Any]) -> date | None:
+    return next((r["last_day"] for r in rows if r["last_day"] is not None), None)
 
 
 def _agent_where(model: Any, window: ReadWindow, scope: ReadScope) -> list[Any]:
@@ -356,13 +378,16 @@ async def read_basket_mix(
             func.sum(m.pack_units).label("pack_units"),
             func.sum(case((m.pack_units.is_(None), m.orders), else_=0)).label("unknown"),
             func.sum(m.gmv).label("gmv"),
+            _last_day_col(m, window, scope),
         )
         .where(*_agent_where(m, window, scope))
         .group_by(m.basket_key, m.channel)
     )
+    last: date | None = None
     merged: dict[tuple[tuple[str, int], ...], dict[str, Any]] = {}
     channels = dict.fromkeys(_CHANNELS, 0)
     for r in (await session.execute(stmt)).mappings():
+        last = r["last_day"]
         row = merged.setdefault(
             tuple(product_basket(r["basket_key"])),
             {"orders": 0, "units": 0, "pack_units": None, "pack_unknown_orders": 0, "gmv": None},
@@ -381,7 +406,7 @@ async def read_basket_mix(
         "baskets": len(merged),
         "channels": channels if merged else None,
     }
-    return AgentRead(BASKET_MIX, window, scope, rows, totals)
+    return AgentRead(BASKET_MIX, window, scope, rows, totals, last_day=last)
 
 
 async def read_order_value_bands(
@@ -397,13 +422,16 @@ async def read_order_value_bands(
             func.sum(m.orders).label("orders"),
             func.sum(m.multi_product_orders).label("multi"),
             func.sum(m.gmv).label("gmv"),
+            _last_day_col(m, window, scope),
         )
         .where(*_agent_where(m, window, scope), _item_filter(m, scope))
         .group_by(m.band_floor)
         .order_by(m.band_floor)
     )
     rows = []
+    last: date | None = None
     for r in (await session.execute(stmt)).mappings():
+        last = r["last_day"]
         rows.append(_band_row(int(r["band_floor"]), int(r["orders"]), int(r["multi"]), r["gmv"]))
     if not rows:
         return AgentRead(ORDER_VALUE_BANDS, window, scope, (), {"orders": None})
@@ -412,7 +440,7 @@ async def read_order_value_bands(
     gmv = sum((r["gmv"] for r in rows), Decimal(0))
     totals = _band_row(0, orders, multi, gmv)
     totals.pop("band_floor")
-    return AgentRead(ORDER_VALUE_BANDS, window, scope, tuple(rows), totals)
+    return AgentRead(ORDER_VALUE_BANDS, window, scope, tuple(rows), totals, last_day=last)
 
 
 def _band_row(floor: int, orders: int, multi: int, gmv: Any) -> dict[str, Any]:
@@ -449,6 +477,7 @@ async def read_product_pairs(
             m.item_b,
             func.sum(m.orders).label("orders"),
             func.sum(m.gmv).label("gmv"),
+            _last_day_col(m, window, scope),
         )
         .where(*conds)
         .group_by(m.item_a, m.item_b)
@@ -456,6 +485,7 @@ async def read_product_pairs(
     )
     if top:
         stmt = stmt.limit(top)
+    got = list((await session.execute(stmt)).mappings())
     rows = tuple(
         {
             "item_a": r["item_a"],
@@ -463,9 +493,16 @@ async def read_product_pairs(
             "orders": int(r["orders"]),
             "gmv": Decimal(str(r["gmv"])),
         }
-        for r in (await session.execute(stmt)).mappings()
+        for r in got
     )
-    return AgentRead(PRODUCT_PAIRS, window, scope, rows, {"pairs": len(rows) if rows else None})
+    return AgentRead(
+        PRODUCT_PAIRS,
+        window,
+        scope,
+        rows,
+        {"pairs": len(rows) if rows else None},
+        last_day=_last_of(got),
+    )
 
 
 async def read_sales_by_hour(
@@ -481,13 +518,16 @@ async def read_sales_by_hour(
             func.sum(m.orders).label("orders"),
             func.sum(m.units).label("units"),
             func.sum(m.gmv).label("gmv"),
+            _last_day_col(m, window, scope),
         )
         .where(*_agent_where(m, window, scope), _item_filter(m, scope))
         .group_by(m.hour, m.channel)
     )
+    last: date | None = None
     by_hour: dict[int, dict[str, Any]] = {}
     channels = dict.fromkeys(_CHANNELS, 0)
     for r in (await session.execute(stmt)).mappings():
+        last = r["last_day"]
         row = by_hour.setdefault(
             int(r["hour"]), {"hour": int(r["hour"]), "orders": 0, "units": 0, "gmv": Decimal(0)}
         )
@@ -500,7 +540,7 @@ async def read_sales_by_hour(
         "orders": sum(r["orders"] for r in rows) if rows else None,
         "channels": channels if rows else None,
     }
-    return AgentRead(SALES_BY_HOUR, window, scope, rows, totals)
+    return AgentRead(SALES_BY_HOUR, window, scope, rows, totals, last_day=last)
 
 
 async def read_ads_by_hour(
@@ -523,10 +563,17 @@ async def read_ads_by_hour(
     ]
     if window.start is not None:
         conds.append(m.day >= window.start)
-    stmt = select(m.day, m.segment, m.orders, m.gmv, m.extra).where(*conds)
-    by_day: dict[date, list[Any]] = {}
+    stmt = select(m.day, m.segment, m.order_type, m.orders, m.gmv, m.extra).where(*conds)
+    # one row per (day, hour): the placed-orders row when a day has both bases (the rule of
+    # `shopee_recommendations.measure.campaign_days_of`), so a switched setting never doubles it
+    chosen: dict[tuple[date, str], Any] = {}
     for r in (await session.execute(stmt)).mappings():
-        by_day.setdefault(r["day"], []).append(r)
+        slot = (r["day"], r["segment"])
+        if slot not in chosen or r["order_type"] == PLACED:
+            chosen[slot] = r
+    by_day: dict[date, list[Any]] = {}
+    for (day, _), r in chosen.items():
+        by_day.setdefault(day, []).append(r)
     hours: dict[int, dict[str, Any]] = {}
     used = skipped = 0
     for rows in by_day.values():
@@ -571,15 +618,18 @@ async def read_pack_prices(
             func.sum(case((m.pack_units.is_(None), 0), else_=m.gmv)).label("known_gmv"),
             func.min(m.pack_count).label("pack_min"),
             func.max(m.pack_count).label("pack_max"),
+            _last_day_col(m, window, scope),
         )
         .where(*conds)
         .group_by(m.item_id, m.variation_id)
         .order_by(func.sum(m.gmv).desc(), m.item_id, m.variation_id)
     )
-    if top:
-        stmt = stmt.limit(top)
+    # the top cut is made here, after the products of the whole window are counted
+    got = list((await session.execute(stmt)).mappings())
+    total_products = len({r["item_id"] for r in got})
     rows = []
-    for r in (await session.execute(stmt)).mappings():
+    last: date | None = _last_of(got)
+    for r in got[: top or None]:
         packs, known_gmv = _int(r["pack_units"]), Decimal(str(r["known_gmv"] or 0))
         unknown_units = int(r["unknown_units"] or 0)
         # one pack figure only when every day states the same pack (a NULL day is not a pack)
@@ -599,7 +649,9 @@ async def read_pack_prices(
                 ),
             }
         )
-    return AgentRead(PACK_PRICES, window, scope, tuple(rows), {"products": len(rows) or None})
+    return AgentRead(
+        PACK_PRICES, window, scope, tuple(rows), {"products": total_products or None}, last_day=last
+    )
 
 
 async def read_agent(
@@ -626,6 +678,7 @@ async def read_agent(
                 got.rows,
                 got.totals,
                 await read_ads_by_hour(session, window, scope),
+                got.last_day,
             )
         return got
     raise KeyError(kind)

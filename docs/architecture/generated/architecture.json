@@ -19144,6 +19144,10 @@
    "shopee"
   ],
   [
+   "backend/src/juli_backend/services/shopee_analytics/agent_lines.py",
+   "shopee"
+  ],
+  [
    "backend/src/juli_backend/services/shopee_analytics/campaign_ad_days.py",
    "shopee"
   ],
@@ -25495,7 +25499,7 @@
   },
   {
    "description": "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)",
-   "files": 466,
+   "files": 467,
    "layer": "platform",
    "level": "L4",
    "module": "shopee",
@@ -50302,7 +50306,7 @@
   [
    "analytics_agent",
    "metrics",
-   22
+   23
   ],
   [
    "analytics_agent",
@@ -50312,7 +50316,7 @@
   [
    "analytics_agent",
    "shopee_analytics",
-   16
+   17
   ],
   [
    "analytics_agent",
@@ -51352,7 +51356,7 @@
   [
    "shopee_analytics",
    "shopee_profit",
-   102
+   103
   ],
   [
    "shopee_analytics",
@@ -51812,9 +51816,9 @@
     "agent": 1,
     "capabilities": 3,
     "ingest": 1,
-    "metrics": 22,
+    "metrics": 23,
     "shop_diagnosis": 2,
-    "shopee_analytics": 16,
+    "shopee_analytics": 17,
     "shopee_builder": 17,
     "shopee_profit": 12,
     "shopee_recommendations": 25,
@@ -52984,7 +52988,7 @@
    "touched_by": []
   },
   {
-   "files": 46,
+   "files": 47,
    "imports": {
     "capabilities": 1,
     "ingest": 5,
@@ -52995,15 +52999,15 @@
     "shop_inputs": 2,
     "shopee_builder": 6,
     "shopee_kpi": 1,
-    "shopee_profit": 102,
+    "shopee_profit": 103,
     "shopee_recommendations": 6,
     "stock_alert": 1
    },
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 46,
-    "total": 46
+    "tagged": 47,
+    "total": 47
    },
    "service": "shopee_analytics",
    "tables": [

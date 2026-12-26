@@ -606,25 +606,32 @@ AGENT_PHRASES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
             "sales_by_hour",
         ),
         (
-            r"giá (mỗi|trên|theo|một|1) (đơn vị lẻ|đơn vị|hộp|cái|gói|chiếc|chai|lon|túi)|"
+            r"giá (mỗi|trên) (đơn vị lẻ|đơn vị|hộp|gói|chai|lon|túi)|"
             r"đơn vị lẻ|số lẻ|giá theo quy cách|quy cách gói|price per (unit|pack)|pack price",
             "pack_prices",
         ),
         (
-            r"mức giá trị|khoảng giá trị đơn|giá trị đơn( hàng)? theo|phân (bổ|bố) giá trị đơn|"
+            r"mức giá trị|khoảng giá trị đơn|giá trị đơn( hàng)? theo (mức|khoảng|nhóm|băng)|"
+            r"phân (bổ|bố) giá trị đơn|"
             r"đơn (có )?(từ|trên|hơn) \d+ ?(k|nghìn|ngàn|tr|triệu)\b|"
             r"đơn (có )?(từ )?(2|hai|nhiều) (sản phẩm|sp)|đơn nhiều (sản phẩm|sp)|"
             r"nhiều (sản phẩm|sp) trong (một|1) đơn|order value bands?",
             "order_value_bands",
         ),
         (
-            r"giỏ hàng|giỏ đơn|theo giỏ|tổ hợp sản phẩm|basket mix|market basket|order basket",
+            r"giỏ hàng (nào|của khách|mua)|giỏ đơn|theo giỏ|tổ hợp sản phẩm|basket mix|"
+            r"market basket|order basket",
             "basket_mix",
         ),
     )
 )
 #: a cart that is the funnel's add-to-cart, not an order's basket
-_NOT_A_BASKET = folded(r"thêm vào giỏ|bỏ (vào )?giỏ|add to cart|giỏ hàng bị bỏ")
+_NOT_A_BASKET = folded(
+    r"thêm vào giỏ|bỏ (vào )?giỏ|add to cart|giỏ hàng bị bỏ|hoà vốn|hòa vốn|break even|"
+    r"giỏ hàng tăng|số giỏ hàng"
+)
+#: an hour phrase inside a Shopee programme's own question ("khung giờ" of a flash sale)
+_NOT_AN_HOUR = folded(r"flash ?sale|khung giờ (vàng|flash)")
 
 
 def agent_question(intent: dict[str, Any]) -> str | None:
@@ -643,6 +650,8 @@ def agent_question(intent: dict[str, Any]) -> str | None:
     for rx, kind in AGENT_PHRASES:
         if rx.search(said):
             if kind == "basket_mix" and _NOT_A_BASKET.search(said):
+                return None
+            if kind == "sales_by_hour" and _NOT_AN_HOUR.search(said):
                 return None
             return kind
     return None
