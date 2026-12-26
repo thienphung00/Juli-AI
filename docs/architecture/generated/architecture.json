@@ -887,7 +887,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "162_b18_metric_windows"
+   "168_b3_signal_inputs"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -4697,7 +4697,7 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 156,
+  "migrations": 157,
   "modules": 19,
   "pages": 52,
   "routes": 372,
@@ -15479,6 +15479,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/168_b3_signal_inputs.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -25240,7 +25244,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "162_b18_metric_windows",
+  "alembic_head": "168_b3_signal_inputs",
   "levels": [
    "X",
    "L0",
@@ -25262,9 +25266,9 @@
   ]
  },
  "migrations": {
-  "count": 156,
+  "count": 157,
   "heads": [
-   "162_b18_metric_windows"
+   "168_b3_signal_inputs"
   ]
  },
  "modules": [
@@ -25300,7 +25304,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 724,
+   "files": 725,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -58538,8 +58542,16 @@
    ]
   },
   "product_channel_metrics_daily": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.channel_days",
+     "module": "metrics"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/services/sample_shop/reset.py",
@@ -59884,8 +59896,16 @@
    "writer_files": []
   },
   "shop_channel_metrics_daily": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.channel_days",
+     "module": "metrics"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/services/sample_shop/reset.py",
