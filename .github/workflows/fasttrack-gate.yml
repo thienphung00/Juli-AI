@@ -1,4 +1,7 @@
 name: Fast-track full gate
+# A dispatched run names its PR, so two sessions' runs can be told apart in the run list (a
+# session cancelled another's gate on 2026-12-26: every run showed only the deploy branch).
+run-name: ${{ inputs.pr && format('Full gate PR {0} {1}', inputs.pr, inputs.sha) || 'Fast-track full gate' }}
 
 # W52 T2 (owner D359/D360, 2026-12-08): the FULL deploy gate, the five jobs of
 # fasttrack/predeploy.sh: heads, frontend, static, unit (8 shards) and check (8 shards, each
@@ -40,6 +43,12 @@ on:
         required: false
         default: ""
         type: string
+
+# One dispatched gate per PR: a newer dispatch for the same PR replaces the older one. A train
+# call has no `pr` input; its group is its own run, so nothing is ever cancelled there.
+concurrency:
+  group: fasttrack-gate-${{ inputs.pr && format('pr-{0}', inputs.pr) || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

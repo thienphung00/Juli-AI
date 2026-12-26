@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
@@ -67,6 +68,9 @@ def test_list_is_sorted_unique_and_names_the_2467_guards() -> None:
     assert "tests/unit/test_tba_business_tables_migration.py" not in listed
 
 
+@pytest.mark.timeout(
+    180
+)  # a nested collection of every listed file: 18 s alone, over 30 s under load
 def test_every_listed_file_exists_and_collects_tests() -> None:
     listed = _listed()
     missing = [p for p in listed if not (REPO / p).is_file()]
@@ -141,3 +145,12 @@ def test_the_connector_boundary_test_runs_on_a_connector_pr() -> None:
     step = next(s for s in steps if "core-boundary.test.ts" in s.get("run", ""))
     assert step["if"] == "needs.changes.outputs.connector == 'true'"
     assert (REPO / "apps/connector/test/core-boundary.test.ts").is_file()
+
+
+def test_a_dispatched_full_gate_names_its_pr_and_replaces_an_older_run_for_it() -> None:
+    gate = yaml.safe_load((REPO / ".github/workflows/fasttrack-gate.yml").read_text())
+    assert "inputs.pr" in gate["run-name"] and "'Fast-track full gate'" in gate["run-name"]
+    conc = gate["concurrency"]
+    assert conc["cancel-in-progress"] is True
+    # per PR when dispatched; a train call (no pr input) is alone in its group
+    assert "format('pr-{0}', inputs.pr)" in conc["group"] and "github.run_id" in conc["group"]
