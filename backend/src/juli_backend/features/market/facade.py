@@ -26,6 +26,7 @@ from juli_backend.features.market.models.market import (
     MarketProductGroup,
     MarketUploadRaw,
 )
+from juli_backend.features.market.repositories.gold_groups import MarketGroupsReadRepo
 from juli_backend.features.market.services import (
     market_gold,
     market_groups,
@@ -51,6 +52,7 @@ __all__ = [
     "RAW_SOURCE_MARKET_TOOL",
     "LeverForecast",
     "MarketCategoryBand",
+    "MarketGroupsReadRepo",
     "MarketKeywordDemand",
     "MarketKeywordMetric",
     "MarketKeywordSnapshot",
