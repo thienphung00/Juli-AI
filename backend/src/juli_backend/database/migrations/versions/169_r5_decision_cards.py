@@ -1,7 +1,7 @@
 """The one card table and the one plan state table: decision_cards, decision_plans (ETL-R5)
 
 Revision ID: 169_r5_decision_cards
-Revises: 167_reads2_listing_history
+Revises: 168_b3_signal_inputs
 Create Date: 2026-12-26
 
 Spec G-1217-etl-two-platform v10 §6.4: L4 is one card table and L5a one plan state table (D708
@@ -35,8 +35,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "169_r5_decision_cards"
-# rechain on 168 at PR time
-down_revision: str | None = "167_reads2_listing_history"
+down_revision: str | None = "168_b3_signal_inputs"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

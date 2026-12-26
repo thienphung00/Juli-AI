@@ -8,9 +8,9 @@ const raw = import.meta.glob(["../scripts/build.mjs"], { query: "?raw", import: 
 const build = raw["../scripts/build.mjs"] as string;
 
 describe("the keyword half's release (A8)", () => {
-  it("is 0.3.53 in package.json and the manifest", () => {
-    expect(pkg.version).toBe("0.3.53");
-    expect(manifest.version).toBe("0.3.53");
+  it("is 0.3.54 in package.json and the manifest", () => {
+    expect(pkg.version).toBe("0.3.54");
+    expect(manifest.version).toBe("0.3.54");
   });
 
   it("adds no permission and no static content script for the SA origin", () => {

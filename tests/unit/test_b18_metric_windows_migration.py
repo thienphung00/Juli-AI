@@ -112,10 +112,16 @@ def test_the_model_declares_the_migration_columns_and_indexes():
     from juli_backend.models.metric_windows import MetricBaseline, MetricWindow
 
     up = MIGRATION.read_text("utf-8")
+    # later migrations that add a column to these tables (ETL-B3: 168)
+    added = re.findall(
+        r"ALTER TABLE public\.(\w+) ADD COLUMN IF NOT EXISTS (\w+)",
+        (VERSIONS / "168_b3_signal_inputs.py").read_text("utf-8"),
+    )
     for model in (MetricWindow, MetricBaseline):
         table = model.__table__
         block = up.split(f"CREATE TABLE public.{table.name} (")[1].split("CONSTRAINT pk_")[0]
         declared = {line.split()[0] for line in block.strip().splitlines() if line.strip()}
+        declared |= {col for name, col in added if name == table.name}
         assert declared == {c.name for c in table.columns}, table.name
         assert {i.name for i in table.indexes} <= set(re.findall(r"INDEX (\w+) ON", up))
 

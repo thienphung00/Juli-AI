@@ -97,6 +97,17 @@ REPO_MODEL = {
 }
 LOADER_MODULES = frozenset({"loaders", "stored"})
 ENGINE_LINES = frozenset({"OrderLine", "RawLine", "ProfitBreakdown", "OrderLinesLoad"})
+#: names that hand out order lines (or ``(line, breakdown)`` pairs): reading one of them makes
+#: a file a line reader. ``view.pairs`` / ``.lines`` plus the accessors built on them: the
+#: recommendation env's ``sales_pairs`` (and its cache) and ``lines_for``, the builder's
+#: ``sales_lines``, the engine's ``profit_pairs`` (W4 gate check 2026-12-26: the scan missed
+#: ``env.sales_pairs`` reads)
+LINE_ACCESSORS = frozenset(
+    {"pairs", "lines", "sales_pairs", "_sales_pairs", "lines_for", "sales_lines", "profit_pairs"}
+)
+#: of those, the functions a file may import and call by bare name (a local ``lines`` is not one)
+LINE_FUNCS = frozenset({"sales_lines", "profit_pairs"})
+
 LINE_ATTRS = frozenset(
     {
         "original_price",
@@ -355,6 +366,35 @@ ALLOWED: dict[tuple[str, str, frozenset[str]], str] = {
             }
         ),
     ): _PRICING,
+    # W4 gate check 2026-12-26: reads through ``env.sales_pairs`` / ``env.lines_for``, seen once the
+    # scan knew those accessors (D668; one ledger item per row, D702)
+    (
+        "services/shopee_builder/engine_families/__init__.py",
+        "option_for",
+        frozenset({"line.order_value"}),
+    ): _PRICING + "; W5 item GAP-r4-pairs-option-for",
+    (
+        "services/shopee_recommendations/no_order_prior.py",
+        "order_prior",
+        frozenset({"line.order_value"}),
+    ): _PRICING + "; W5 item GAP-r4-pairs-order-prior",
+    (
+        "services/shopee_recommendations/plan.py",
+        "stats_for",
+        frozenset({"line.order_value"}),
+    ): (
+        "per-order value spread and daily orders for the plan's evidence (D668 line reader); "
+        "W5 item GAP-r4-pairs-stats-for"
+    ),
+    (
+        "services/shopee_recommendations/plan_aggregate.py",
+        "_product_block",
+        frozenset({"line.order_value"}),
+    ): (
+        "displayed 30-day GMV base of a product block (base_gmv_30d) and the denominator of "
+        "predicted_rel_gmv: a money total, candidate to read gold product line_gmv; "
+        "W5 item GAP-r4-pairs-product-block"
+    ),
 }
 
 
@@ -421,8 +461,17 @@ def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
         and any(a.name in ENGINE_LINES for a in n.names)
         for n in ast.walk(tree)
     )
+    line_funcs = set(LINE_FUNCS) | {  # ``from ... import sales_lines as sl`` makes ``sl`` one too
+        a.asname
+        for n in ast.walk(tree)
+        if isinstance(n, ast.ImportFrom)
+        for a in n.names
+        if a.name in LINE_FUNCS and a.asname
+    }
     reads_lines = engine_lines or any(
-        isinstance(n, ast.Attribute) and n.attr in {"pairs", "lines"} for n in ast.walk(tree)
+        (isinstance(n, ast.Attribute) and n.attr in LINE_ACCESSORS)
+        or (isinstance(n, ast.Name) and n.id in line_funcs)
+        for n in ast.walk(tree)
     )
     attrs = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     scopes = _scopes(tree)
@@ -542,6 +591,26 @@ def test_a_planted_read_is_found_and_an_exempt_path_is_skipped() -> None:
         "class V:\n    def gmv(self, view):\n        return [p.order_value for p in view.pairs]\n"
     )
     assert scan(lines, money) == {"V.gmv": {"line.order_value"}}
+    # order-line accessors that are not literally ``.pairs`` / ``.lines`` (W4 gate check 12-26)
+    sales_pairs = "def gmv(env):\n    return sum(ln.order_value for ln, _ in env.sales_pairs)\n"
+    assert scan(sales_pairs, money) == {"gmv": {"line.order_value"}}
+    sales_lines = (
+        "from juli_backend.services.shopee_builder.engine_families.adapters import sales_lines\n"
+        "def gmv(env):\n    return sum(ln.deal_price for ln in sales_lines(env, None))\n"
+    )
+    assert scan(sales_lines, money) == {"gmv": {"line.deal_price"}}
+    aliased = (
+        "from juli_backend.services.shopee_builder.engine_families.adapters import (\n"
+        "    sales_lines as sl,\n)\n"
+        "def gmv(env):\n    return sum(ln.deal_price for ln in sl(env, None))\n"
+    )
+    assert scan(aliased, money) == {"gmv": {"line.deal_price"}}
+    lines_for = (
+        "def base(env, pid):\n    return sum(ln.order_value for ln in env.lines_for([pid]))\n"
+    )
+    assert scan(lines_for, money) == {"base": {"line.order_value"}}
+    profit_pairs = "def p(engine, v):\n    return [ln.payout for ln, _ in engine.profit_pairs(v)]\n"
+    assert scan(profit_pairs, money) == {"p": {"line.payout"}}
     sql = 'Q = "select sum(x) from order_lines where shop_id = :s"\n'
     assert scan(sql, money) == {"<module>": {"sql:order_lines"}}
     count_only = (

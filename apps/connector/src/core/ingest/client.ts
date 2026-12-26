@@ -334,4 +334,37 @@ export class IngestClient {
       token,
     );
   }
+
+  /**
+   * 0.3.54 (D706, Q270): a soft drift: the answer had an unknown part, nothing was stopped. `state: "ok"` with the
+   * `soft_drift` count (backend migration 146: ingest_dataset_status.soft_drift_count / soft_drift_at); the names
+   * (never values) go in `unexpected` / `missing`, which the server logs with the report.
+   */
+  reportSoftDrift(
+    token: string,
+    dataset: string,
+    version: string,
+    endpoint: string,
+    detail: Drift,
+    count: number,
+  ): Promise<unknown> {
+    const names = (list: string[]) => list.slice(0, 100).map((name) => name.slice(0, 120));
+    return this.call(
+      "/v1/ingest/status",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          platform: this.platform,
+          dataset,
+          state: "ok",
+          source_version: version,
+          endpoint,
+          unexpected: names(detail.unexpected),
+          missing: names(detail.missing),
+          soft_drift: Math.max(1, Math.min(100_000, Math.floor(count))),
+        }),
+      },
+      token,
+    );
+  }
 }

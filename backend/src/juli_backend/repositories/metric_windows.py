@@ -14,17 +14,28 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import delete, func, insert, select, union
+from sqlalchemy import delete, exists, func, insert, or_, select, union
 
 from juli_backend.models.metric_windows import MetricBaseline, MetricWindow
-from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, ShopeeShopMetricsDaily
+from juli_backend.models.shopee_metrics import (
+    ProductChannelMetricsDaily,
+    ShopChannelMetricsDaily,
+    ShopeeProductMetricsDaily,
+    ShopeeShopMetricsDaily,
+)
 from juli_backend.repositories._base import ShopScopedRepo
 
 #: = ``shopee_analytics.stored.ORDER_TYPE`` (checked by a test; L3 imports no L4 module)
 GOLD_ORDER_TYPE = "confirmed"
+#: the channel whose GMV and đơn the engine reads (ETL-B3; ``models.shopee_metrics.CHANNELS``)
+AFFILIATE = "affiliate"
+#: (GMV, đơn) of the affiliate channel on one day
+ChannelDay = tuple[Decimal, int]
 #: rows per INSERT and end days per ``IN (...)``: well under the driver's bind-parameter cap
 CHUNK = 500
 
@@ -32,6 +43,17 @@ CHUNK = 500
 def _chunks(values: Sequence[Any]) -> Iterable[Sequence[Any]]:
     for i in range(0, len(values), CHUNK):
         yield values[i : i + CHUNK]
+
+
+@dataclass(frozen=True)
+class ChannelDays:
+    """ETL-B3: the affiliate channel per day, of each product (``(item_id, day)``) and of the
+    shop (``day``). A day is present when the channel table has any row for it (any channel):
+    its affiliate figures are then known (0 without an affiliate cell, the table is sparse). A
+    day absent here is unknown, never 0."""
+
+    products: dict[tuple[str, date], ChannelDay]
+    shop: dict[date, ChannelDay]
 
 
 class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
@@ -110,6 +132,38 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
         prod_rows = list((await self._session.execute(prod_stmt)).scalars().all())
         return shop_rows, prod_rows
 
+    async def channel_days(self, shop_id: uuid.UUID, start: date, end: date) -> ChannelDays:
+        """ETL-B3: the affiliate GMV and đơn per day from the channel tables (silver, never order
+        lines), summed over the discount cells; one query per table."""
+        prod_stmt = select(
+            ProductChannelMetricsDaily.item_id,
+            ProductChannelMetricsDaily.day,
+            ProductChannelMetricsDaily.channel,
+            ProductChannelMetricsDaily.gmv,
+            ProductChannelMetricsDaily.orders,
+        ).where(
+            ProductChannelMetricsDaily.shop_id == shop_id,
+            ProductChannelMetricsDaily.day >= start,
+            ProductChannelMetricsDaily.day <= end,
+        )
+        shop_stmt = select(
+            ShopChannelMetricsDaily.day,
+            ShopChannelMetricsDaily.channel,
+            ShopChannelMetricsDaily.gmv,
+            ShopChannelMetricsDaily.orders,
+        ).where(
+            ShopChannelMetricsDaily.shop_id == shop_id,
+            ShopChannelMetricsDaily.day >= start,
+            ShopChannelMetricsDaily.day <= end,
+        )
+        products: dict[tuple[str, date], ChannelDay] = {}
+        for item_id, day, channel, gmv, orders in (await self._session.execute(prod_stmt)).all():
+            products[(item_id, day)] = _add_cell(products.get((item_id, day)), channel, gmv, orders)
+        shop: dict[date, ChannelDay] = {}
+        for day, channel, gmv, orders in (await self._session.execute(shop_stmt)).all():
+            shop[day] = _add_cell(shop.get(day), channel, gmv, orders)
+        return ChannelDays(products, shop)
+
     async def rebuilt_days_since(self, shop_id: uuid.UUID, since: datetime) -> list[date]:
         """The gold days (re)built at or after ``since`` (the catch-up's changed days)."""
         stmt = union(
@@ -175,6 +229,20 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
             )
         return await self._insert(MetricWindow, shop_id, window_days, rows)
 
+    async def has_other_stamp(self, shop_id: uuid.UUID, stamp: str) -> bool:
+        """The shop has a window row stamped other than ``stamp`` (an older windows version, or
+        none): one indexed EXISTS on the shop's key prefix."""
+        stmt = select(
+            exists().where(
+                MetricWindow.shop_id == shop_id,
+                or_(
+                    MetricWindow.derivation_version.is_(None),
+                    MetricWindow.derivation_version != stamp,
+                ),
+            )
+        )
+        return bool((await self._session.execute(stmt)).scalar())
+
     # -- baselines ------------------------------------------------------------------------------
 
     async def baselines(
@@ -226,4 +294,15 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
         return len(values)
 
 
-__all__ = ["CHUNK", "GOLD_ORDER_TYPE", "MetricWindowsRepo"]
+def _add_cell(
+    held: ChannelDay | None, channel: str, gmv: Decimal | None, orders: int | None
+) -> ChannelDay:
+    """One channel cell added to a day: any cell makes the day known; only affiliate counts."""
+    total_gmv, total_orders = held or (Decimal(0), 0)
+    if channel == AFFILIATE:
+        total_gmv += Decimal(gmv or 0)
+        total_orders += int(orders or 0)
+    return total_gmv, total_orders
+
+
+__all__ = ["AFFILIATE", "CHUNK", "GOLD_ORDER_TYPE", "ChannelDays", "MetricWindowsRepo"]

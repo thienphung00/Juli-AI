@@ -28,6 +28,18 @@ def ads_under_break_even(
     return value if value > 0 else None
 
 
+def channel_loss(channel_profit: float) -> float | None:
+    """A channel that loses money (registry ``channel_profit_<ch>`` < 0) is worth its loss."""
+    return -channel_profit if channel_profit < 0 else None
+
+
+def floor_shortfall(skus: list[tuple[float, float, float]]) -> float | None:
+    """Σ (floor − price after discounts) × units over the SKUs sold under their floor; each item
+    is (floor, price, units). ``None`` when no SKU is under its floor."""
+    under = [(f - p) * u for f, p, u in skus if p < f]
+    return sum(under) if under else None
+
+
 def shop_unexplained(shop_delta_profit: float, product_delta_profits: list[float]) -> float:
     """A shop cost card is worth the unexplained part (rule 3)."""
     return shop_delta_profit - sum(product_delta_profits)

@@ -145,12 +145,14 @@ describe("shop totals -> shop_overview", () => {
     expect(confirmed!.rows).toEqual([{ date: "2026-11-08", sales: 123_000, orders: 3, sales_per_order: 41_000 }]);
   });
 
-  it("no GMV metric, or no daily points, is drift (nothing posted); an error answer maps to nothing", () => {
+  it("no GMV metric is drift (nothing posted); no daily points is a soft no-post (0.3.54, Q270); an error answer maps to nothing", () => {
     const [noGmv] = mapShopTotals([reply("shop_key_metrics", { code: 0, data: { shop_uv: metric({ "2026-11-06": 1 }) } }, { period })], NOW);
     expect(noGmv!.drift).toEqual({ unexpected: [], missing: ["key_metrics.confirmed_gmv"] });
     expect(noGmv!.rows).toEqual([]);
     const [noPoints] = mapShopTotals([reply("shop_key_metrics", { code: 0, data: { confirmed_gmv: { value: 1 } } }, { period })], NOW);
-    expect(noPoints!.drift?.missing).toEqual(["key_metrics.points"]);
+    expect(noPoints!.drift).toBeNull();
+    expect(noPoints!.rows).toEqual([]);
+    expect(noPoints!.softDrift?.missing).toEqual(["key_metrics.points"]);
     expect(mapShopTotals([reply("shop_key_metrics", { code: 5, msg: "x" }, { period })], NOW)).toEqual([]);
     expect(mapShopTotals([], NOW)).toEqual([]);
   });

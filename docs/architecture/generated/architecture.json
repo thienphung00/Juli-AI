@@ -4819,7 +4819,7 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 158,
+  "migrations": 159,
   "modules": 19,
   "pages": 52,
   "routes": 372,
@@ -5846,6 +5846,10 @@
   ],
   [
    "apps/connector/test/buyer-voucher-g2.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0354-false-drift.test.ts",
    "connector"
   ],
   [
@@ -15626,6 +15630,10 @@
   ],
   [
    "backend/src/juli_backend/database/migrations/versions/167_reads2_listing_history.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/database/migrations/versions/168_b3_signal_inputs.py",
    "core"
   ],
   [
@@ -25484,7 +25492,7 @@
   ]
  },
  "migrations": {
-  "count": 158,
+  "count": 159,
   "heads": [
    "169_r5_decision_cards"
   ]
@@ -25512,7 +25520,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 350,
+   "files": 351,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -25522,7 +25530,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 726,
+   "files": 727,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -55833,6 +55841,11 @@
   "decision_cards": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/domains/decisions/backfill.py",
+     "function": "_cards_per_status",
+     "module": "cards"
+    },
+    {
      "file": "backend/src/juli_backend/domains/decisions/reader.py",
      "function": "card",
      "module": "cards"
@@ -55874,6 +55887,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/domains/decisions/backfill.py",
     "backend/src/juli_backend/domains/decisions/reader.py",
     "backend/src/juli_backend/domains/decisions/writer.py",
     "backend/src/juli_backend/services/analytics_agent/data_service.py"
@@ -56031,12 +56045,18 @@
   "decision_plans": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/domains/decisions/backfill.py",
+     "function": "_plan_counts",
+     "module": "cards"
+    },
+    {
      "file": "backend/src/juli_backend/domains/decisions/writer.py",
      "function": "mirror_plan",
      "module": "cards"
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/domains/decisions/backfill.py",
     "backend/src/juli_backend/domains/decisions/writer.py"
    ],
    "write_sites": [
@@ -56659,6 +56679,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "snapshot_fresh",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "untrusted_overview_days",
      "module": "connector"
     },
     {
@@ -58770,6 +58795,11 @@
      "module": "cards"
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/gateway.py",
+     "function": "_advance_settled_read",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "_row_days",
      "module": "connector"
@@ -58792,6 +58822,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "refused_captures",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "untrusted_overview_days",
      "module": "connector"
     },
     {
@@ -58832,6 +58867,7 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/services/card_events/verification.py",
+    "backend/src/juli_backend/services/ingest/gateway.py",
     "backend/src/juli_backend/services/ingest/read_days.py",
     "backend/src/juli_backend/services/ingest/readers.py",
     "backend/src/juli_backend/services/ops/shopee_dashboards.py",
@@ -59344,8 +59380,16 @@
    }
   },
   "product_channel_metrics_daily": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.channel_days",
+     "module": "metrics"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/services/sample_shop/reset.py",
@@ -60808,8 +60852,16 @@
    }
   },
   "shop_channel_metrics_daily": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.channel_days",
+     "module": "metrics"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/services/sample_shop/reset.py",
@@ -61519,6 +61571,11 @@
   },
   "shop_proposals": {
    "read_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/decisions/backfill.py",
+     "function": "_cards_per_status",
+     "module": "cards"
+    },
     {
      "file": "backend/src/juli_backend/domains/decisions/backfill.py",
      "function": "_plan_cards",
@@ -62320,6 +62377,11 @@
   },
   "shop_reco_plans": {
    "read_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/decisions/backfill.py",
+     "function": "_plan_counts",
+     "module": "cards"
+    },
     {
      "file": "backend/src/juli_backend/domains/decisions/backfill.py",
      "function": "backfill_shop",
