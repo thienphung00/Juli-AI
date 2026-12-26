@@ -29,9 +29,13 @@
     "has_model": false,
     "has_promotion": false,
     "image": {
-     "image_id_list": "s",
+     "image_id_list": [
+      "s"
+     ],
      "image_ratio": "s",
-     "image_url_list": "s"
+     "image_url_list": [
+      "s"
+     ]
     },
     "is_fulfillment_by_shopee": false,
     "item_dangerous": 1,

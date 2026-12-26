@@ -30,6 +30,7 @@ from juli_backend.services.optimize_product.tunables import (
     DiagTunables,
     validate_tunable,
 )
+from juli_backend.services.shop_rules import rules
 
 DIAG_TUNABLES = "diag_tunables"
 
@@ -91,27 +92,18 @@ async def set_tunable_overrides(
             current[key] = value
     if not current:
         if row is not None:
-            await session.delete(row)
-            await session.flush()
+            await rules.delete_internal_rule(session, shop_id, rule_key=DIAG_TUNABLES)
         return {}
-    now = datetime.now(UTC).replace(tzinfo=None)
-    if row is None:
-        session.add(
-            ShopRule(
-                shop_id=shop_id,
-                rule_key=DIAG_TUNABLES,
-                scope_ref="",
-                value=current,
-                set_by="team",
-                set_by_user_id=None,
-                set_at=now,
-            )
-        )
-    else:
-        row.value = current
-        row.set_by = "team"
-        row.set_at = now
-    await session.flush()
+    await rules.put_internal_rule(
+        session,
+        shop_id,
+        rule_key=DIAG_TUNABLES,
+        value=current,
+        set_by="team",
+        set_by_user_id=None,
+        set_at=datetime.now(UTC).replace(tzinfo=None),
+        update_keeps=frozenset({"set_by_user_id"}),
+    )
     return current
 
 
