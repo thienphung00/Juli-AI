@@ -384,3 +384,55 @@ describe("(7) backfill: on 0.3.54 the frozen shop_overview days are read again, 
     expect((run?.jobs ?? []).some((j) => j.id === "shop_totals")).toBe(false);
   });
 });
+
+// -- round 3 (verify H1): a one-day answer posts its headline value, never an intra-day point --------------
+
+/** 24 hourly points of one GMT+7 day (the shape of the captured flash-sale key-metrics answer), the 23:00 one = `last`. */
+const hourly = (day: string, last: number) =>
+  Array.from({ length: 24 }, (_, h) => ({ timestamp: gmt7DateStart(day) + h * 3600, value: h === 23 ? last : h + 100 }));
+
+describe("H1: a one-day range uses each metric's headline value; points only for a multi-day range", () => {
+  const oneDay = (day: string) => ({
+    code: 0,
+    data: {
+      confirmed_gmv: { value: 2307, chain_ratio: 0.1, points: hourly(day, 7) },
+      confirmed_orders: { value: 3, points: hourly(day, 1) },
+      shop_uv: { value: 40, points: hourly(day, 2) },
+    },
+  });
+
+  it("a one-day period=day answer (catch-up) with 24 hourly points posts the headline 2307, not the 23:00 point", async () => {
+    const h = harness(TEMPLATES, (request) => (request.endpoint === "shop_key_metrics" ? oneDay("2026-12-24") : { code: 0, data: {} }), Date.UTC(2026, 11, 27, 3, 0, 0));
+    const job: ReaderJob = { id: "shop_totals", days: ["2026-12-24"], catchup: true };
+    const outcome = await runReaderJob(job, h.env);
+    expect(new URL(h.sent[0]!.url).searchParams.get("period")).toBe("day");
+    const confirmed = mapReaderJob(job, outcome.responses, NOW).find((p) => p.orderType === "confirmed");
+    expect(confirmed?.rows).toEqual([{ date: "2026-12-24", sales: 2307, orders: 3, sales_per_order: 769, visitors: 40 }]);
+  });
+
+  it("the same for a one-day period=yesterday answer (the fresh one-day read)", async () => {
+    const h = harness(TEMPLATES, (request) => (request.endpoint === "shop_key_metrics" ? oneDay("2026-12-26") : { code: 0, data: {} }), Date.UTC(2026, 11, 27, 3, 0, 0));
+    const job: ReaderJob = { id: "shop_totals", days: ["2026-12-26"] };
+    const outcome = await runReaderJob(job, h.env);
+    expect(new URL(h.sent[0]!.url).searchParams.get("period")).toBe("yesterday");
+    const confirmed = mapReaderJob(job, outcome.responses, NOW).find((p) => p.orderType === "confirmed");
+    expect(confirmed?.rows).toEqual([{ date: "2026-12-26", sales: 2307, orders: 3, sales_per_order: 769, visitors: 40 }]);
+  });
+
+  it("a one-day answer whose headline is missing or '-' is soft even with points (a point is never used)", () => {
+    for (const value of [undefined, "-"]) {
+      const body = { code: 0, data: { confirmed_gmv: { ...(value !== undefined ? { value } : {}), points: hourly("2026-12-24", 7) } } };
+      const [mapped] = mapShopTotals([reply("shop_key_metrics", body, { period: { start: "2026-12-24", end: "2026-12-24" } })], NOW, { id: "shop_totals", days: ["2026-12-24"], catchup: true });
+      expect(mapped).toMatchObject({ rows: [], drift: null });
+      expect(mapped!.softDrift?.missing).toEqual(["key_metrics.points"]);
+    }
+  });
+
+  it("a 7-day fresh answer with daily points is unchanged (one row per day from the points)", () => {
+    const days = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"];
+    const daily = (base: number) => metric(Object.fromEntries(days.map((d, i) => [d, base + i])));
+    const body = { code: 0, data: { confirmed_gmv: daily(1000), confirmed_orders: daily(1) } };
+    const [confirmed] = mapShopTotals([reply("shop_key_metrics", body, { period: { start: days[0]!, end: days[6]! } })], NOW, { id: "shop_totals", days });
+    expect(confirmed?.rows.map((r) => [r.date, r.sales, r.orders])).toEqual(days.map((d, i) => [d, 1000 + i, 1 + i]));
+  });
+});

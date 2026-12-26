@@ -41,10 +41,20 @@ const PREFIXES: Record<OrderType, readonly string[]> = {
 };
 const ORDER_TYPES: readonly OrderType[] = ["confirmed", "placed", "paid"];
 
-/** A metric's daily series: GMT+7 day → value. */
+/**
+ * A metric's daily series: GMT+7 day → value. 0.3.54 (verify H1): a ONE-DAY range (`single`) takes only the
+ * headline `value` for that day: its points may be intra-day (hourly, like the captured flash-sale key-metrics
+ * answer), and collapsing them onto the day would post the last hour. No headline (missing or "-") = no value; a
+ * point is never used instead. Only a multi-day range reads its daily `points`.
+ */
 function series(metric: unknown, single?: string): Map<string, number> {
   const out = new Map<string, number>();
   if (!isRecord(metric)) return out;
+  if (single !== undefined) {
+    const v = num(metric.value);
+    if (v !== undefined) out.set(single, v);
+    return out;
+  }
   const points = Array.isArray(metric.points) ? metric.points : [];
   for (const point of points) {
     if (!isRecord(point)) continue;
@@ -52,11 +62,6 @@ function series(metric: unknown, single?: string): Map<string, number> {
     const v = num(point.value);
     if (t === undefined || v === undefined) continue;
     out.set(gmt7Date(Math.floor(t > 1e12 ? t / 1000 : t)), v);
-  }
-  // A one-day answer may carry only the headline value.
-  if (out.size === 0 && single !== undefined) {
-    const v = num(metric.value);
-    if (v !== undefined) out.set(single, v);
   }
   return out;
 }
