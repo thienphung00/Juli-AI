@@ -15,6 +15,12 @@ missing where the days sum to one (`API-NONE`), or a window value other than zer
 have none (`DAYS-NONE`). `differences=` counts all three; a window that shows nothing while its
 days add up to a figure is not equal to its days.
 
+One expected case is printed as `GATED` and not counted: net profit and its margin are a display
+rule on the whole window, not a sum (R1: shown only when the window's known-cost GMV is 70-100 %
+of its GMV). When the window's own Tổng quan read (`queries.overview`, `shop_profit`) reports no
+profit with a known-cost share outside those bounds, a missing `profit` / `margin_pct` against a
+day sum is the gate. Gross profit, contribution and their margins get no such exception.
+
 Connection: `fasttrack/bin/smoke_deploy.ro_engine` over `~/.juli-prod-ro.dsn` (never printed):
 one connection, READ ONLY transaction, rolled back.
 """
@@ -96,6 +102,27 @@ def day_sums(rows: list[Any]) -> dict[str, Decimal | None]:
     return out
 
 
+#: R1: the two compared figures the cost-coverage gate withholds on a whole-window ratio
+GATED_KEYS = frozenset({"profit", "margin_pct"})
+
+
+def cost_gated(shop_profit: dict[str, Any] | None) -> bool:
+    """The window's profit is withheld by the R1 cost-coverage gate: the overview's
+    ``shop_profit`` block has no profit and a known-cost GMV share outside the gate's bounds.
+    A block without a share (or no block) is not the gate: the missing value then counts."""
+    from juli_backend.services.shopee_profit.shop_profit import (
+        MAX_KNOWN_GMV_SHARE_PCT,
+        MIN_KNOWN_GMV_SHARE_PCT,
+    )
+
+    if not shop_profit or shop_profit.get("profit") is not None:
+        return False
+    share = _d(shop_profit.get("gmv_share_pct"))
+    if share is None:
+        return False
+    return not MIN_KNOWN_GMV_SHARE_PCT <= share <= MAX_KNOWN_GMV_SHARE_PCT
+
+
 #: statuses that make a window unequal to its days
 DIFFERENCES = frozenset({"DIFF", "API-NONE", "DAYS-NONE"})
 
@@ -105,14 +132,15 @@ def is_difference(status: str) -> bool:
 
 
 def compare(
-    api: dict[str, Any], days: dict[str, Decimal | None]
+    api: dict[str, Any], days: dict[str, Decimal | None], *, gated: bool = False
 ) -> list[tuple[str, Any, Any, str]]:
     """One ``(key, window value, day sum, status)`` per component.
 
     ``OK``: both missing, or equal within the tolerance (a window 0 with no day value included:
     the window prints 0 for a cost nobody entered). ``DIFF``: both present, apart. ``API-NONE``:
     the days sum to a value and the window has none. ``DAYS-NONE``: the window has a value other
-    than 0 and the days have none.
+    than 0 and the days have none. ``GATED``: ``API-NONE`` on a :data:`GATED_KEYS` figure while
+    the window is ``gated`` (:func:`cost_gated`); expected, not a difference.
     """
     keys = (
         "gmv", "orders", "cost_ads", "profit", "cost_cogs", "cost_packaging", "cost_fees",
@@ -126,7 +154,7 @@ def compare(
         if a is None and s is None:
             status = "OK"
         elif a is None:
-            status = "API-NONE"
+            status = "GATED" if gated and k in GATED_KEYS else "API-NONE"
         elif s is None:
             status = "OK" if abs(a) <= tol else "DAYS-NONE"
         else:
@@ -140,7 +168,7 @@ async def run(shops: list[uuid.UUID], windows: list[tuple[date, date]]) -> tuple
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily as S
-    from juli_backend.services.shopee_analytics import channel_split, shared  # noqa: F401
+    from juli_backend.services.shopee_analytics import channel_split, queries
     from juli_backend.services.shopee_analytics.stored import ORDER_TYPE
 
     smoke = _load("smoke_deploy")
@@ -164,6 +192,10 @@ async def run(shops: list[uuid.UUID], windows: list[tuple[date, date]]) -> tuple
                         platform=platform,
                     )  # fmt: skip
                     sp = json.loads(json.dumps(sp, default=str))
+                    ov = await queries.overview(
+                        s, sid, period="custom", start=start, end=end, platform=platform
+                    )
+                    gated = cost_gated(json.loads(json.dumps(ov.get("shop_profit"), default=str)))
                     rows = (
                         (
                             await s.execute(
@@ -185,8 +217,9 @@ async def run(shops: list[uuid.UUID], windows: list[tuple[date, date]]) -> tuple
                     f"-- shop {n} ({platform}) {start}..{end}: "
                     f"{int(days['days_with_data'] or 0)} days with data, "
                     f"known-cost GMV {days['known_cost_gmv']}"
+                    + (", profit withheld by the cost-coverage gate" if gated else "")
                 )
-                for k, a, sm, st in compare(kp, days):
+                for k, a, sm, st in compare(kp, days, gated=gated):
                     diff = "" if a is None or sm is None else f"{a - sm:+.2f}"
                     lines.append(f"  {k:26} api={a!s:>16} sum_days={sm!s:>16} {diff:>12}  {st}")
                     bad += is_difference(st)
