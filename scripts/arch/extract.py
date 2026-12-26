@@ -608,6 +608,21 @@ def target_diff(target: dict | None, modules: list, tables: list, table_access: 
 
 def extract(root: Path, config: Path | None = None) -> dict:
     ROOT = Path(root).resolve()
+    # A merge in progress leaves conflict markers in the files and the same path at several
+    # index stages. The output would then be built from half-merged sources and still look
+    # valid (a file that fails to parse is silently skipped), so refuse to run.
+    unmerged = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files", "--unmerged"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    if unmerged.strip():
+        paths = sorted({line.split("\t", 1)[1] for line in unmerged.splitlines() if "\t" in line})
+        raise SystemExit(
+            f"extract.py: {len(paths)} unmerged path(s) in the index ({', '.join(paths[:5])}"
+            f"{', ...' if len(paths) > 5 else ''}). Finish or abort the merge, then run again."
+        )
     CFG = tomllib.loads((config or ROOT / "architecture.toml").read_text(encoding="utf-8"))
     tracked_out = subprocess.run(
         ["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=True
