@@ -56211,6 +56211,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "_api_seen",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
      "function": "_read_names",
      "module": "connector"
     },
@@ -58232,6 +58237,11 @@
      "file": "backend/src/juli_backend/services/card_events/verification.py",
      "function": "observations_for",
      "module": "cards"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "_api_seen",
+     "module": "connector"
     },
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
