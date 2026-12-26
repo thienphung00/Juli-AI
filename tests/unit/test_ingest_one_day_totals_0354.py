@@ -92,8 +92,10 @@ async def _missing(session, shop_id, version: str) -> set[date]:
     answer = await read_days.read_days(
         session, shop_id, "shopee", now=NOW, connector_version=version
     )
-    listed = answer["datasets"].get("shop_overview", {}).get("missing", [])  # type: ignore[union-attr]
-    return {date.fromisoformat(d) for d in listed}
+    datasets = answer["datasets"]
+    assert isinstance(datasets, dict)
+    entry = datasets.get("shop_overview") or {}
+    return {date.fromisoformat(d) for d in entry.get("missing", [])}
 
 
 async def _seed(session):
