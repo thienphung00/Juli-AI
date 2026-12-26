@@ -105,10 +105,10 @@ describe("Connector parity with the backend (contracts/parity)", () => {
     expect(checked).toContain("ads_keyword_settings");
   });
 
-  it("the Seller Centre advisor datasets (SCA-C1) are gated at exactly this release's version", () => {
+  it("the Seller Centre advisor datasets (SCA-C1) are gated at 0.3.53, the release that shipped them (0.3.54 moves no floor)", () => {
     const floors = minVersionParity.dataset_floors as Record<string, number[]>;
-    expect(floors.sc_top_keywords?.join(".")).toBe(pkg.version);
-    expect(floors.sc_competing_products?.join(".")).toBe(pkg.version);
+    expect(floors.sc_top_keywords?.join(".")).toBe("0.3.53");
+    expect(floors.sc_competing_products?.join(".")).toBe("0.3.53");
   });
 
   it("package.json and manifest.json are at least the backend's skip_readers gate version", () => {

@@ -1306,7 +1306,6 @@
    "order_items",
    "platform_fee_formulas",
    "product_channel_metrics_daily",
-   "product_image_assets",
    "production_write_shops",
    "settlements",
    "shop_channel_metrics_daily",
@@ -1332,6 +1331,7 @@
    "market_product_groups",
    "metric_windows",
    "pooled_contributor_sets",
+   "product_image_assets",
    "sc_competitor_facts",
    "sc_competitor_matches",
    "sc_keyword_snapshots",
@@ -5700,6 +5700,10 @@
   ],
   [
    "apps/connector/test/buyer-voucher-g2.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0354-false-drift.test.ts",
    "connector"
   ],
   [
@@ -25322,7 +25326,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 350,
+   "files": 351,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -30873,7 +30877,6 @@
      "pooled_contributor_sets",
      "processed_events",
      "product_channel_metrics_daily",
-     "product_image_assets",
      "product_snapshots",
      "production_write_audit (touched by Shopee 1/2)",
      "production_write_authorizations",
@@ -30942,6 +30945,7 @@
      "platform_period_metrics",
      "platform_product_flags",
      "platform_promotions",
+     "product_image_assets",
      "product_metrics_daily",
      "run_lever_flows",
      "run_lever_photos",
@@ -31367,6 +31371,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -31416,6 +31421,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -31556,6 +31562,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -35561,6 +35568,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -35624,6 +35632,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38459,6 +38468,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38530,6 +38540,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -38596,6 +38607,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38659,6 +38671,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38724,6 +38737,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38789,6 +38803,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38851,6 +38866,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38897,6 +38913,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38948,6 +38965,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39014,6 +39032,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39080,6 +39099,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39144,6 +39164,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39208,6 +39229,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39272,6 +39294,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39338,6 +39361,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39404,6 +39428,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39470,6 +39495,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39537,6 +39563,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -40410,6 +40437,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -40487,6 +40515,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -40564,6 +40593,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -40853,6 +40883,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -40930,6 +40961,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -41007,6 +41039,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -41582,6 +41615,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -44924,6 +44958,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "product_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
@@ -44987,6 +45022,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "product_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
@@ -45050,6 +45086,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "product_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
@@ -48076,6 +48113,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -48135,6 +48173,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49484,6 +49523,7 @@
     "platform_product_flags",
     "platform_promotions",
     "pooled_contributor_sets",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49573,6 +49613,7 @@
     "platform_product_flags",
     "platform_promotions",
     "pooled_contributor_sets",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49647,6 +49688,7 @@
     "platform_product_flags",
     "platform_promotions",
     "pooled_contributor_sets",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49719,6 +49761,7 @@
     "platform_product_flags",
     "platform_promotions",
     "pooled_contributor_sets",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49811,6 +49854,7 @@
     "platform_product_flags",
     "platform_promotions",
     "pooled_contributor_sets",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49884,6 +49928,7 @@
     "platform_product_flags",
     "platform_promotions",
     "pooled_contributor_sets",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49971,6 +50016,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -52277,6 +52323,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -55858,6 +55905,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "one_day_totals_days",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "order_lines_backfill_days",
      "module": "connector"
     },
@@ -55884,6 +55936,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/unpaid_retry.py",
      "function": "_read_refs",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "_api_seen",
      "module": "connector"
     },
     {
@@ -57777,6 +57834,11 @@
      "module": "cards"
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/gateway.py",
+     "function": "_advance_settled_read",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "_row_days",
      "module": "connector"
@@ -57794,6 +57856,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "gms_only_posts",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "one_day_totals_days",
      "module": "connector"
     },
     {
@@ -57839,6 +57906,7 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/services/card_events/verification.py",
+    "backend/src/juli_backend/services/ingest/gateway.py",
     "backend/src/juli_backend/services/ingest/read_days.py",
     "backend/src/juli_backend/services/ingest/readers.py",
     "backend/src/juli_backend/services/ops/shopee_dashboards.py",
@@ -57912,6 +57980,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "_api_seen",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
      "function": "_latest_snapshots",
      "module": "connector"
     },
@@ -57947,6 +58020,13 @@
     "backend/src/juli_backend/services/shopee_recommendations/verification.py"
    ],
    "write_sites": [
+    {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "apply_duplicate_api_read",
+     "module": "connector",
+     "op": "update",
+     "via_callers": []
+    },
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
      "function": "write_item_snapshots",
@@ -58325,6 +58405,13 @@
    "reader_files": [],
    "write_sites": [
     {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "record_image_assets",
+     "module": "connector",
+     "op": "upsert",
+     "via_callers": []
+    },
+    {
      "file": "backend/src/juli_backend/services/sample_shop/reset.py",
      "function": "_delete",
      "module": "shopee",
@@ -58332,7 +58419,9 @@
      "via_callers": []
     }
    ],
-   "writer_files": []
+   "writer_files": [
+    "backend/src/juli_backend/services/ingest/writers.py"
+   ]
   },
   "product_metrics_daily": {
    "read_sites": [
@@ -64985,8 +65074,8 @@
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 3,
-    "total": 3
+    "tagged": 4,
+    "total": 4
    },
    "schema": "public",
    "table": "platform_item_snapshots",
@@ -65097,14 +65186,16 @@
    "file": "backend/src/juli_backend/models/shopee_profit.py",
    "model": "ProductImageAsset",
    "module": "shopee",
-   "platform": "shared",
+   "platform": "shopee",
    "platform_files": {
-    "tagged": 0,
-    "total": 0
+    "tagged": 1,
+    "total": 1
    },
    "schema": "public",
    "table": "product_image_assets",
-   "touched_by": []
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_metrics.py",

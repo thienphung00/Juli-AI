@@ -80,6 +80,12 @@ VERSION_0_3_52 = (0, 3, 52)
 #:   ``order_lines`` post clears them.
 #: 0.3.51 and 0.3.52 carry neither, so they never see these fields or datasets. No forced minimum.
 VERSION_0_3_53 = (0, 3, 53)
+#: batch-1226 (CONN-0354, D706 / D684): the first Connector whose ONE-DAY shop totals read posts
+#: the day's headline value (a one-day key-metrics answer's points are hourly; 0.3.11-0.3.53 posted
+#: the last hour). The shop_overview days an older Connector wrote from a one-day post are handed
+#: out again only to this version or newer (``read_days.one_day_totals_days``). No forced minimum,
+#: no dataset floor.
+VERSION_0_3_54 = (0, 3, 54)
 #: R0: dataset -> the first Connector version that may post it (the gateway reads this).
 DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
     "sku_performance": VERSION_0_3_43,

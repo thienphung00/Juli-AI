@@ -376,10 +376,10 @@ describe("C20: a non-zero code", () => {
   });
 });
 
-describe("VERSION: one release, 0.3.53", () => {
-  it("package.json and manifest.json are 0.3.53 (the server's floor check is in parity-backend.test.ts)", () => {
-    expect(pkg.version).toBe("0.3.53");
-    expect(manifest.version).toBe("0.3.53");
+describe("VERSION: one release, 0.3.54", () => {
+  it("package.json and manifest.json are 0.3.54 (the server's floor check is in parity-backend.test.ts)", () => {
+    expect(pkg.version).toBe("0.3.54");
+    expect(manifest.version).toBe("0.3.54");
   });
 });
 
