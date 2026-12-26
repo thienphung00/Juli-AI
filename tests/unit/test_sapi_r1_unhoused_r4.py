@@ -117,14 +117,16 @@ async def test_a_duplicate_confirms_items_an_earlier_post_wrote_when_another_ite
 
 async def test_a_duplicate_never_confirms_a_latest_snapshot_with_other_values(session):
     """A Connector snapshot after a stale API one is the latest: a duplicate of the API post
-    confirms neither (latest only, the API's only, equal values only)."""
+    confirms neither (latest only, the API's only, equal values only). Round 5 (L4): it writes
+    the API's values back as a new snapshot instead (``test_sapi_r1_unhoused_r5.py``)."""
     shop = await _shop(session)
     await _ingest(session, shop, [_api_row(price=80000, stock=25)], _at(0), "api")
     await _ingest(session, shop, [_connector_row(price=90000, stock=30)], _at(3), "extension")
     again = await _ingest(session, shop, [_api_row(price=80000, stock=25)], _at(4), "api")
     assert again.duplicate
-    api, connector = await _snaps(session, shop)
+    api, connector, retaken = await _snaps(session, shop)
     assert (api.last_confirmed_at, connector.last_confirmed_at) == (None, None)
+    assert (retaken.source, retaken.current_price) == ("api", Decimal(80000))
 
 
 # -- H2: precedence holds only the API's columns ----------------------------------------------
