@@ -506,10 +506,13 @@ def _affiliate_cell(
 ) -> Cell | None:
     """The Tiếp thị liên kết row's cell (the call keeps its Shopee-basis views rule on TikTok);
     W3.1: ``None`` when a TikTok window has no A-34 breakdown. ``lines`` (Shopee): the flagged
-    lines' (GMV, đơn), which replace the report's đơn / GMV (D696 rule 9)."""
+    lines' (GMV, đơn), which replace the report's đơn / GMV (D696 rule 9). TikTok has no flagged
+    lines, so its đơn / GMV read unknown (rule 9, coordinator ruling 2026-12-26)."""
     if channel_split.breakdown_missing(base, platform):
         return None
     cell = channel_cell(base, "lien_ket")
+    if platform != Platform.shopee and cell is not None:
+        return replace(cell, orders=None, gmv=None)
     if lines is None:
         return cell
     gmv, orders = lines

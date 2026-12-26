@@ -827,6 +827,25 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "W3.1: a TikTok day without A-34 blocks drops the source rows an earlier build stored "
         "(granted by 156)",
     ),
+    # -- GAP-channel-split-daily-writer (v10 §6.7): the channel tables' one writer ------------
+    MutationSite(
+        "public",
+        "shop_channel_metrics_daily",
+        "DELETE",
+        "backend/src/juli_backend/services/shopee_analytics/materialize.py",
+        "delete(ShopChannelMetricsDaily).where(shop_ch.shop_id == shop_id, shop_ch.day == day)",
+        "a rebuilt day replaces its channel cells (an empty or unknown cell is removed); "
+        "granted, with its FOR DELETE policy, by 140",
+    ),
+    MutationSite(
+        "public",
+        "product_channel_metrics_daily",
+        "DELETE",
+        "backend/src/juli_backend/services/shopee_analytics/materialize.py",
+        "delete(ProductChannelMetricsDaily).where(",
+        "a rebuilt day replaces its product channel cells; granted, with its FOR DELETE "
+        "policy, by 140",
+    ),
     MutationSite(
         "public",
         "shop_metrics_daily",

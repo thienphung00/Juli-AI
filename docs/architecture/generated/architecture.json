@@ -51621,13 +51621,13 @@
   ],
   [
    "shopee_kpi",
-   "ops",
-   3
+   "ingest",
+   1
   ],
   [
    "shopee_kpi",
-   "shopee_analytics",
-   1
+   "ops",
+   3
   ],
   [
    "shopee_kpi_daily",
@@ -51727,7 +51727,7 @@
   [
    "shopee_recommendations",
    "ingest",
-   12
+   13
   ],
   [
    "shopee_recommendations",
@@ -53284,8 +53284,8 @@
   {
    "files": 7,
    "imports": {
-    "ops": 3,
-    "shopee_analytics": 1
+    "ingest": 1,
+    "ops": 3
    },
    "module": "shopee",
    "platform": "shopee",
@@ -53406,7 +53406,7 @@
     "card_measure": 2,
     "content_cards": 1,
     "forecast": 3,
-    "ingest": 12,
+    "ingest": 13,
     "kpi_cache": 5,
     "metrics": 8,
     "ops": 3,

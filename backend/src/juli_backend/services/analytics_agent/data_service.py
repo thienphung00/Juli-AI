@@ -1099,7 +1099,7 @@ class ServiceData:
     async def _reco_env(self, s: AsyncSession, a: date, b: date) -> Any:
         from dataclasses import replace
 
-        from juli_backend.services.shopee_analytics import loaders, service
+        from juli_backend.services.shopee_analytics import channel_split, loaders, service
         from juli_backend.services.shopee_recommendations.env import RecoEnv
 
         window = await service.resolve(s, self.shop, period="custom", start=a, end=b)
@@ -1108,7 +1108,8 @@ class ServiceData:
         ctx = await loaders.load_context(s, self.shop)
         ctx = replace(ctx, rules=ctx.rules.for_month(f"{window.end:%Y-%m}"))
         view = await service.load_view(s, self.shop, ctx, window, funnel=True, rows="soft")
-        return RecoEnv(ctx=ctx, view=view, as_of=b)
+        cells = await channel_split.load_channel_window(s, self.shop, window.start, window.end)
+        return RecoEnv(ctx=ctx, view=view, as_of=b, channel_cells=cells)
 
     async def product_profit(self, item: str, a: date, b: date) -> dict[str, Any] | None:
         if await self._ads_closed(a, b):

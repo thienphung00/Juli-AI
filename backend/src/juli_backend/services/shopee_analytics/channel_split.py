@@ -265,6 +265,32 @@ def channel_figures(
     }
 
 
+def no_ads_figures(
+    figures: Mapping[str, tuple[Decimal | None, Decimal | None]],
+    gmv: Decimal | None,
+    orders: Decimal | None,
+) -> dict[str, tuple[Decimal | None, Decimal | None]]:
+    """b1201a: a shop that runs no ads (``cost_rules.runs_no_ads``, a window fact the per-day
+    writer cannot know) keeps Quảng cáo unknown, and its Organic is the registry's channel rule
+    with a 0 ads figure: the total less TTLK. Only an unknown Organic is filled."""
+    out = dict(figures)
+    if out.get("organic", (None, None)) != (None, None):
+        return out
+    aff_g, aff_o = out.get("affiliate", (None, None))
+    day = allocation.channel_day(
+        {
+            "gmv": gmv,
+            "orders": orders,
+            "affiliate_gmv": aff_g,
+            "affiliate_orders": aff_o,
+            CHANNEL_ADS_GMV: Decimal(0),
+            CHANNEL_ADS_ORDERS: Decimal(0),
+        }
+    )
+    out["organic"] = (day.gmv["organic"], day.orders["organic"])
+    return out
+
+
 def on_channel_days(
     rows: list[dict[str, Any]],
     figures: Mapping[str, tuple[Decimal | None, Decimal | None]] | None,
@@ -1440,7 +1466,10 @@ def _figures(
         if figures is None:  # no stored days: TTLK is still the flagged lines (rule 9)
             aff_gmv, aff_orders = flagged_affiliate(view.pairs)
             figures = {"affiliate": (aff_gmv, Decimal(aff_orders))}
-        body = on_channel_days(body, figures, total_base(base, platform).total("gmv"))
+        whole = total_base(base, platform)
+        if no_ads:
+            figures = no_ads_figures(figures, whole.total("gmv"), whole.total("orders"))
+        body = on_channel_days(body, figures, whole.total("gmv"))
     quiet = product_id is not None and cost_rules.product_without_order(view, rows, product_id)
     kpis = _kpis(view, base, product_id, platform, no_ads=no_ads, quiet=quiet)
     return with_labels(body, platform), kpis
@@ -1853,16 +1882,23 @@ def view_profit_split(
     kpi_gmv: Decimal | None = None,
     kpi_orders: Decimal | None = None,
     platform: str = "shopee",
+    cells: ChannelCells | None = None,
 ) -> dict[str, Any] | None:
     """The screen's profit split of a scope from a view alone (the plan card's ``today``): the
     same :func:`_split_of` as the Tổng quan table, on the channel cards of the view's stored
-    funnel rows. A view without them falls back to the line split (:func:`profit_split`)."""
+    funnel rows. A view without them falls back to the line split (:func:`profit_split`).
+    ``cells``: the window's stored channel days (:func:`shop_channel_cells`), the same the
+    screen's Organic / Quảng cáo / TTLK rows show (G-ONE-CALC)."""
     rows = getattr(getattr(view, "data", None), "funnel", None)
     if rows is None:
         return profit_split(view, product_id, kpi_gmv=kpi_gmv, kpi_orders=kpi_orders)
     label = uuid.UUID(int=0)  # only names the base; no figure reads it
-    body, kpis = _figures(label, view, rows, product_id, platform)
-    shop = _figures(label, view, rows, None, platform) if product_id else None
+    if product_id is None:
+        body, kpis = _figures(label, view, rows, None, platform, cells=cells)
+        shop = None
+    else:
+        body, kpis = _figures(label, view, rows, product_id, platform)
+        shop = _figures(label, view, rows, None, platform, cells=cells)
     return _split_of(view, product_id, kpis, platform, body, shop)
 
 
