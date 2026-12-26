@@ -492,6 +492,22 @@ def refresh(st: dict[str, Any]) -> list[str]:
                 b.update(remote_head=rh, pushed=bool(rh) and rh == b.get("head"))
     elif not warn:
         warn.append("origin tip unreadable (network?) — state may be stale")
+    if tip:
+        try:
+            for tag, sha in unrecorded_remote_tags(st, remote_deploy_tags()):
+                st["tags"].append(
+                    {
+                        "tag": tag,
+                        "sha": sha,
+                        "session": "refresh",
+                        "at": now(),
+                        "conclusion": "pending",
+                        "run_id": None,
+                    }
+                )
+                event("tag", tag=tag, sha=sha, session="refresh")
+        except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+            warn.append(f"could not read origin's deploy tags: {e}")
     for t in st["tags"]:
         if t.get("conclusion") in (None, "pending", "in_progress", "queued"):
             try:
@@ -572,7 +588,7 @@ def blockers(
         block.append("deploy-branch tip unknown — run `state.py refresh` with network")
     # pending / failed tags
     if st["tags"]:
-        last = st["tags"][-1]
+        last = tags_by_time(st)[-1]
         if last.get("conclusion") in (None, "pending", "in_progress", "queued"):
             block.append(
                 f"deploy tag {last['tag']} ({last['sha'][:8]}) has no result yet — do not tag or merge on top"
@@ -1091,7 +1107,7 @@ def render(st: dict[str, Any]) -> str:
     db = st["deploy_branch"]
     lines.append(f"deploy tip  {str(db.get('tip'))[:12]}  (checked {db.get('checked_at')})")
     if st["tags"]:
-        t = st["tags"][-1]
+        t = tags_by_time(st)[-1]
         lines.append(
             f"last tag    {t['tag']} {t['sha'][:8]} -> {t.get('conclusion')} (run {t.get('run_id')})"
         )
@@ -2264,7 +2280,7 @@ def _header_extras(st: dict[str, Any], batch: str) -> list[str]:
     batch's facts and global facts of the last 7 days (capped)."""
     out: list[str] = []
     if st["tags"]:
-        t = st["tags"][-1]
+        t = tags_by_time(st)[-1]
         out.append(
             f"last deploy tag: {t['tag']} {str(t.get('sha'))[:8]} -> {t.get('conclusion')} "
             f"(run {t.get('run_id')})"
@@ -3280,6 +3296,74 @@ def run_live_jobs(run_id: int, get_json: Any = None, get_text: Any = None) -> di
     return out
 
 
+_TAG_STAMP_RE = re.compile(r"(\d{8})T(\d{4})(\d{2})?Z$")
+
+
+def tag_time_key(t: dict[str, Any]) -> str:
+    """Sort key for a tag record: the UTC stamp in the tag name (fasttrack-deploy-<stamp>Z), else
+    the record time. `tags` is in RECORD order, and a tag recorded late (by hand, after newer
+    tags) must not become "the last tag" (GAP-train-does-not-record-tags)."""
+    m = _TAG_STAMP_RE.search(str(t.get("tag") or ""))
+    if m:
+        return f"{m.group(1)}T{m.group(2)}{m.group(3) or '00'}"
+    return re.sub(r"[-:Z]", "", str(t.get("at") or ""))
+
+
+def tags_by_time(st: dict[str, Any]) -> list[dict[str, Any]]:
+    """The recorded tags, oldest first by tag time (stable for equal keys)."""
+    return sorted(st["tags"], key=tag_time_key)
+
+
+def tagged_at(t: dict[str, Any]) -> dt.datetime | None:
+    """When the tag was made: its name's stamp, else its record time."""
+    key = tag_time_key(t)
+    try:
+        return dt.datetime.strptime(key, "%Y%m%dT%H%M%S").replace(tzinfo=dt.timezone.utc)
+    except ValueError:
+        return None
+
+
+def unrecorded_remote_tags(st: dict[str, Any], remote: dict[str, str]) -> list[tuple[str, str]]:
+    """(tag, sha) of the remote deploy tags that are newer than the newest recorded tag and not in
+    state, oldest first. The deploy train pushes its tag from GitHub, where there is no state, so
+    `refresh` records it here. Older unrecorded tags stay out: history is not imported, and each
+    recorded tag costs one deploy-run read."""
+    if not st["tags"]:  # nothing to be newer than: a fresh state does not import the history
+        return []
+    have = {t["tag"] for t in st["tags"]}
+    newest = max(tag_time_key(t) for t in st["tags"])
+    out = [
+        (tag, sha)
+        for tag, sha in remote.items()
+        if tag not in have
+        and _TAG_STAMP_RE.search(tag)
+        and re.fullmatch(r"[0-9a-f]{40}", sha)
+        and tag_time_key({"tag": tag}) > newest
+    ]
+    return sorted(out, key=lambda x: tag_time_key({"tag": x[0]}))
+
+
+def remote_deploy_tags() -> dict[str, str]:
+    """{tag: commit sha} of origin's fasttrack-deploy-* tags (an annotated tag's peeled sha)."""
+    r = subprocess.run(
+        ["git", "ls-remote", "origin", "refs/tags/fasttrack-deploy-*"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or "git ls-remote failed")
+    out: dict[str, str] = {}
+    for line in r.stdout.splitlines():
+        sha, _, ref = line.partition("\t")
+        name = ref.removeprefix("refs/tags/")
+        if name.endswith("^{}"):
+            out[name[:-3]] = sha
+        else:
+            out.setdefault(name, sha)
+    return out
+
+
 def deploy_succeeded(t: dict[str, Any]) -> bool:
     """The deploy itself succeeded (a failed live-check job fails the RUN, not the deploy)."""
     if t.get("deploy_conclusion"):
@@ -3300,7 +3384,9 @@ def batches_in_tag(st: dict[str, Any], tag: str) -> tuple[list[str], list[str]]:
     if i is None:
         return [], []
     sha = st["tags"][i].get("sha")
-    prev = next((t.get("sha") for t in reversed(st["tags"][:i]) if deploy_succeeded(t)), None)
+    key = tag_time_key(st["tags"][i])
+    older = [t for t in tags_by_time(st) if tag_time_key(t) < key]
+    prev = next((t.get("sha") for t in reversed(older) if deploy_succeeded(t)), None)
     contained: list[str] = []
     fresh: list[str] = []
     if not sha:
@@ -3481,7 +3567,7 @@ def live_gate(
     result with new == 0, or an owner waiver; with no live result 60 min after it was tagged the
     gate refuses. A run without the live-check job (before W52) does not need one."""
     now_ts = now_ts or dt.datetime.now(dt.timezone.utc)
-    concluded = [t for t in st["tags"] if t.get("conclusion") not in _RUNNING]
+    concluded = [t for t in tags_by_time(st) if t.get("conclusion") not in _RUNNING]
     for t in list(reversed(concluded))[:LIVE_GATE_LOOKBACK]:
         if "live_job" not in t or (t.get("live") is None and t.get("live_job") not in ("absent",)):
             _fill_from_run(st, t, fetch)
@@ -3504,12 +3590,7 @@ def live_gate(
         return [], [f"live gate: {tag} live result new 0 (metrics {live.get('metrics')})"]
     if t.get("live_job") == "absent":
         return [], [f"live gate: {tag}'s run has no live-check job (before W52): not required"]
-    try:
-        tagged = dt.datetime.strptime(t.get("at") or "", "%Y-%m-%dT%H:%M:%SZ").replace(
-            tzinfo=dt.timezone.utc
-        )
-    except ValueError:
-        tagged = None
+    tagged = tagged_at(t)
     minutes = (now_ts - tagged).total_seconds() / 60 if tagged else None
     if minutes is None or minutes >= LIVE_GATE_MINUTES:
         return [
