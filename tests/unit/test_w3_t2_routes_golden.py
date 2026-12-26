@@ -141,6 +141,17 @@ async def test_what_tiktok_lacks_is_none_with_a_reason_never_zero(client):
     assert ads["ads_product"] is None and ads["trang_shop"] is None
 
 
+async def test_e19_tiktok_rows_are_labelled_and_invent_no_overlap_line(client):
+    """ETL-G7 E19 (v10 §6.7 rule 8): on TikTok Quảng cáo stays unknown (never 0), so no overlap
+    line is invented and no row is closed against it; every row carries its backend label."""
+    split = (await client.get(f"{DEMO}/channel-split", params=PARAMS)).json()
+    rows = {r["key"]: r for r in split["rows"]}
+    assert rows["ads"]["gmv"] is None and rows["ads"]["orders"] is None
+    assert "channel_overlap" not in rows
+    assert all(r.get("label") and r["label"] != r["key"] for r in split["rows"])
+    assert not split.get("profit_split")
+
+
 async def test_a_tiktok_shop_without_any_rows_is_409_no_tiktok_data(session):
     from tests.support.builders import make_shop, make_user
 

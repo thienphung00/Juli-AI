@@ -69,7 +69,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import ZERO, rate_div
+from juli_backend.facts import channel_days
+from juli_backend.facts.channel_days import ChannelCells
 from juli_backend.models.ingest import IngestDatasetStatus
+from juli_backend.models.shopee_metrics import ShopChannelMetricsDaily, ShopeeShopMetricsDaily
 from juli_backend.services.metrics import allocation, discounts
 from juli_backend.services.metrics.compute import ratio_value, raw_value
 from juli_backend.services.metrics.discounts import (
@@ -77,6 +80,8 @@ from juli_backend.services.metrics.discounts import (
 )
 from juli_backend.services.metrics.discounts import discount_amounts
 from juli_backend.services.metrics.registry import (
+    CHANNEL_ADS_GMV,
+    CHANNEL_ADS_ORDERS,
     METRICS,
     REASON_SOURCE_BREAKDOWN_MISSING,
     Platform,
@@ -106,6 +111,7 @@ from juli_backend.services.shopee_profit.ladder import (
     covered,
     ladder_of,
     offers_cost,
+    unflagged_commission_orders,
     unknown_orders,
 )
 from juli_backend.services.shopee_profit.order_profit import counts_in_product_sales
@@ -140,6 +146,143 @@ _ROW_SOURCE = {
 }
 #: owner #99 (3): the two ad-type rows beside DVHT Sản phẩm / DVHT Shop+, shown only with spend
 AD_ROW_LABELS = {"ads_livestream": "Livestream", "ads_other": "Khác"}
+#: v10 §6.7 rule 2: the named overlap line of the channel rows (registry ``channel_overlap_gmv``)
+OVERLAP = "channel_overlap"
+#: v10 §6.7 rule 6 (GAP-ov-ads-other-label): every row's label comes from the backend, the
+#: registry's for the overlap line; per platform (TikTok has no DVHT, its Trang shop is the
+#: Tab cửa hàng and its live LIVE)
+ROW_LABELS: Mapping[str, Mapping[str, str]] = {
+    "shopee": {
+        "organic": "Organic",
+        "organic_card": "Thẻ sản phẩm",
+        "organic_shop": "Trang shop",
+        "organic_video": "Video",
+        "organic_live": "Live",
+        "ads": "Quảng cáo",
+        "ads_product": "DVHT Sản phẩm",
+        "ads_shop": "DVHT Shop+",
+        **AD_ROW_LABELS,
+        "affiliate": "Tiếp thị liên kết",
+        "chenh_lech_nguon": "Chênh lệch nguồn",
+    },
+    "tiktok": {
+        "organic": "Organic",
+        "organic_card": "Thẻ sản phẩm",
+        "organic_shop": "Tab cửa hàng",
+        "organic_video": "Video",
+        "organic_live": "LIVE",
+        "ads": "Quảng cáo",
+        "ads_product": "Quảng cáo",
+        "ads_shop": "Quảng cáo",
+        **AD_ROW_LABELS,
+        "affiliate": "Tiếp thị liên kết",
+        "chenh_lech_nguon": "Chênh lệch nguồn",
+    },
+}
+
+
+def row_label(platform: str, key: str) -> str:
+    """The Vietnamese label of a channel row (rule 6). The overlap line is the registry's own."""
+    if key == OVERLAP:
+        return METRICS["channel_overlap_gmv"].short_vi
+    table = ROW_LABELS["tiktok" if platform != Platform.shopee else "shopee"]
+    return table[key]
+
+
+def with_labels(rows: list[dict[str, Any]], platform: str) -> list[dict[str, Any]]:
+    for r in rows:
+        r["label"] = row_label(platform, r["key"])
+    return rows
+
+
+def flagged_affiliate(
+    pairs: Sequence[tuple[Any, Any]], item_id: str | None = None
+) -> tuple[Decimal, int]:
+    """(GMV, đơn) of the flagged affiliate lines (D696 rule 9: THE affiliate orders / GMV on every
+    surface), the product sales lines (cancelled out), of ``item_id`` or the whole scope."""
+    lines = [
+        ln
+        for ln, _ in pairs
+        if ln.affiliate
+        and counts_in_product_sales(ln)
+        and (item_id is None or ln.product_id == item_id)
+    ]
+    return sum((ln.order_value for ln in lines), ZERO), len({ln.order_id for ln in lines})
+
+
+def channel_ads_input(view: PeriodView) -> dict[str, Decimal | None]:
+    """Q276 (v10 Q16 open): the figures the registry's named ads input (:data:`CHANNEL_ADS_GMV`
+    / :data:`CHANNEL_ADS_ORDERS`) stands on: the ads report of the view's days (placed basis).
+    The channel-split materializer feeds the channel rule with it per day and every surface
+    reads Quảng cáo through it; ``None`` when no day of the view has an ads figure."""
+    daily = view.data.ads_daily
+    known = bool(daily.source_by_day)
+    return {
+        CHANNEL_ADS_GMV: daily.gmv if known else None,
+        CHANNEL_ADS_ORDERS: daily.orders if known else None,
+    }
+
+
+def channel_figures(
+    cells: ChannelCells | None, view: PeriodView
+) -> dict[str, tuple[Decimal | None, Decimal | None]] | None:
+    """v10 §6.7 rule 2: ``{channel: (GMV, đơn)}`` of the window from the stored channel days,
+    the ONE figure the funnel, tiles, table, export and Chat show: Organic and TTLK as stored,
+    Quảng cáo the platform figure (the stored capped part + the overlap the cap took off), and
+    :data:`OVERLAP` the named line, so organic + ads + TTLK − overlap = the shop total. The
+    đơn overlap is the platform đơn less the capped đơn (registry ``channel_overlap_orders``,
+    per day in the materializer). ``None`` without stored days (the caller keeps its rows)."""
+    if cells is None:
+        return None
+    capped_g, capped_o = cells.gmv.get("ads"), cells.orders.get("ads")
+    ads_orders = channel_ads_input(view)[CHANNEL_ADS_ORDERS]
+    over_g = cells.overlap_gmv
+    over_o = (
+        None
+        if capped_o is None or ads_orders is None
+        else max(Decimal(ads_orders) - capped_o, ZERO)
+    )
+    ads = (
+        None if capped_g is None or over_g is None else capped_g + over_g,
+        None if capped_o is None or over_o is None else capped_o + over_o,
+    )
+    return {
+        "organic": (cells.gmv.get("organic"), cells.orders.get("organic")),
+        "ads": ads,
+        "affiliate": (cells.gmv.get("affiliate"), cells.orders.get("affiliate")),
+        OVERLAP: (over_g, over_o),
+    }
+
+
+def on_channel_days(
+    rows: list[dict[str, Any]],
+    figures: Mapping[str, tuple[Decimal | None, Decimal | None]] | None,
+    total: Decimal | None,
+) -> list[dict[str, Any]]:
+    """The funnel's Organic / Quảng cáo / TTLK parent rows take :func:`channel_figures` (rule
+    2, 5, 9: one ads basis, one window from the stored days, TTLK = the flagged lines) and the
+    overlap line follows TTLK. Views / clicks stay the traffic report's (funnel-only). The
+    Quảng cáo parent is now on the ads report's basis: no % GMV (rule 3)."""
+    if figures is None:
+        return rows
+    out = []
+    for r in rows:
+        if r["parent"] is None and r["key"] in figures:
+            gmv, orders = figures[r["key"]]
+            base = "ads_report" if r["key"] == "ads" else r["ad_base"]
+            r = {
+                **_row(r["key"], None, _dec(r["views"]), _dec(r["clicks"]), orders, gmv, base),
+                **{k: v for k, v in r.items() if k not in _ROW_KEYS},
+            }
+        out.append(r)
+        if r["key"] == "affiliate" and r["parent"] is None and OVERLAP in figures:
+            gmv, orders = figures[OVERLAP]
+            out.append(_row(OVERLAP, None, None, None, orders, gmv))
+    return with_share(out, total)
+
+
+def _dec(v: Any) -> Decimal | None:
+    return None if v is None else Decimal(str(v))
 
 
 # -- pure arithmetic ------------------------------------------------------------------------
@@ -175,6 +318,9 @@ def _row(
         "orders": num(orders),
         "ad_base": ad_base,
     }
+
+
+_ROW_KEYS = frozenset(_row("k", None, None, None, None, None))
 
 
 def _as_float(value: Decimal | None) -> float | None:
@@ -865,7 +1011,8 @@ def split_scope(
     - The rest (N): s = min(1, GMV_QC ÷ GMV_N), GMV_QC = the ads report's GMV of the scope (the M
       rule); Quảng cáo = s x each of N's columns (GMV, đơn, doanh thu thực, Ưu đãi, đóng góp)
       plus the scope's ads spend; Organic = N − Quảng cáo. No ads report row: s = 0.
-    - Lợi nhuận ròng of a channel = its đóng góp − its QC − its AFF.
+    - Lợi nhuận ròng of a channel = its đóng góp − its QC − its AFF; TTLK's AFF is the scope's
+      whole settlement commission (D695 rule 1 / 7).
     Every column adds up to the scope's total exactly."""
     aff = _sums([(ln, pb) for ln, pb in pairs if ln.affiliate], basis or pairs)
     rest = _sums([(ln, pb) for ln, pb in pairs if not ln.affiliate], basis or pairs)
@@ -882,6 +1029,9 @@ def split_scope(
     # an affiliate line's commission is TTLK's cost; a non-affiliate line carries none
     out["organic"]["cost_affiliate"] = ZERO
     out["ads"]["cost_affiliate"] = ZERO
+    # D695 rule 1 / 7: TTLK's cost is the scope's whole settlement deduction, the commission of
+    # orders without the affiliate flag included (their GMV stays in the rest)
+    out["affiliate"]["cost_affiliate"] = affiliate_cost(pairs, basis=basis or pairs) or ZERO
     for row in out.values():
         row["profit"] = row["contribution"] - row["cost_ads"] - row["cost_affiliate"]
     return out
@@ -1237,7 +1387,11 @@ def _figures(
     platform: str = "shopee",
     *,
     no_ads: bool = False,
+    cells: ChannelCells | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The channel rows and KPIs of a scope. ``cells`` (the shop scope): the window's stored
+    channel days, whose figures the Organic / Quảng cáo / TTLK rows and the overlap line show
+    (:func:`on_channel_days`)."""
     ids = (product_id,) if product_id else ()
     base = funnel.base_from_rows(
         rows, str(shop_id), item_ids=ids, day_totals=platform == Platform.shopee
@@ -1253,8 +1407,24 @@ def _figures(
         platform=platform,
         ads_total=None if product_id else view.profit.total_ad_spend,
     )
+    if product_id is None and platform == Platform.shopee:
+        figures = channel_figures(cells, view)
+        if figures is None:  # no stored days: TTLK is still the flagged lines (rule 9)
+            aff_gmv, aff_orders = flagged_affiliate(view.pairs)
+            figures = {"affiliate": (aff_gmv, Decimal(aff_orders))}
+        body = on_channel_days(body, figures, total_base(base, platform).total("gmv"))
     quiet = product_id is not None and cost_rules.product_without_order(view, rows, product_id)
-    return body, _kpis(view, base, product_id, platform, no_ads=no_ads, quiet=quiet)
+    kpis = _kpis(view, base, product_id, platform, no_ads=no_ads, quiet=quiet)
+    return with_labels(body, platform), kpis
+
+
+async def shop_channel_cells(
+    session: AsyncSession, shop_id: uuid.UUID, window: Window, platform: str
+) -> ChannelCells | None:
+    """The window's stored channel days (Shopee; ``None`` elsewhere or without stored days)."""
+    if platform != Platform.shopee:
+        return None
+    return await load_channel_window(session, shop_id, window.start, window.end)
 
 
 async def split_figures(
@@ -1273,9 +1443,12 @@ async def split_figures(
     ``no_ads``: the caller's :func:`cost_rules.runs_no_ads` over the periods it reads.
     ``allocate=False``: a product's channel rows stay on #49 (a caller that never shows them)."""
     rows = await _funnel_rows(session, shop_id, view, window)
-    body_rows, kpis = _figures(shop_id, view, rows, product_id, platform, no_ads=no_ads)
+    cells = await shop_channel_cells(session, shop_id, window, platform)
+    body_rows, kpis = _figures(
+        shop_id, view, rows, product_id, platform, no_ads=no_ads, cells=cells
+    )
     shop = (
-        _figures(shop_id, view, rows, None, platform, no_ads=no_ads)
+        _figures(shop_id, view, rows, None, platform, no_ads=no_ads, cells=cells)
         if product_id and allocate
         else None
     )  # a product's channel rows are allocated from the shop's (:func:`allocate_to_products`)
@@ -1326,7 +1499,12 @@ def _channel_components(
 
     comps: dict[str, Decimal | None] = dict(components_of(view.pairs))
     comps["gmv"] = gmv
-    comps["ads_gmv_confirmed"] = dec(split["rows"]["ads"]["gmv"])
+    over = split.get(OVERLAP)
+    ads_gmv = dec(split["rows"]["ads"]["gmv"])
+    if over is not None and ads_gmv is not None:  # the capped part: the platform figure less
+        over_gmv = dec(over["gmv"])
+        ads_gmv = None if over_gmv is None else ads_gmv - over_gmv  # the overlap
+    comps["ads_gmv_confirmed"] = ads_gmv
     comps["ads_gmv_platform"] = (  # registry placed_ad_gmv: the placed basis, own source
         view.data.ads_daily.gmv if view.data.ads_daily.days_covered else None
     )
@@ -1416,6 +1594,8 @@ def registry_channel_rows(
             "net_revenue": net if isinstance(net, Decimal) else None,
             "profit": profit if isinstance(profit, Decimal) else None,
             "cost_ads": comps["ads_spend"] if ch == "ads" else ZERO,
+            # D695 rule 1: TTLK's cell is the settlement deduction its profit already takes off
+            "cost_affiliate": comps["affiliate_commission"] if ch == "affiliate" else ZERO,
             "contribution": profit + own
             if isinstance(profit, Decimal) and own is not None
             else None,
@@ -1449,6 +1629,13 @@ def _split_of(
         ch: (dec(by[ch].get("gmv")), dec(by[ch].get("orders"))) for ch in SPLIT_CHANNELS if ch in by
     }
     split = _plain_split(view, product_id, kpis, streams)
+    scope = [p for p in view.pairs if product_id is None or p[0].product_id == product_id]
+    # E20 (D695 rule 7): the orders whose settlement commission TTLK carries without the flag
+    split["rows"]["affiliate"]["unflagged_orders"] = unflagged_commission_orders(
+        scope, basis=view.pairs
+    )
+    over = by.get(OVERLAP)
+    split[OVERLAP] = None if over is None else {"gmv": over["gmv"], "orders": over["orders"]}
     on_registry = False
     if product_id is None:
         on_registry = _on_registry_basis(view, split, dec(kpis.get("gmv")))
@@ -1467,6 +1654,7 @@ def _split_of(
         split.pop(KHAC, None)
         on_registry = False
     if product_id is None:
+        close_total(split)
         split["before_discount"] = before_discount(
             view,
             split if on_registry else None,
@@ -1474,6 +1662,24 @@ def _split_of(
             cost_gate=not on_registry and cost_gate_withheld(view),
         )
     return split
+
+
+def close_total(split: dict[str, Any]) -> None:
+    """E13: the shop table's total row = the sum of its rows (and the unattributed row) for every
+    money column, and Σ rows − the overlap line for GMV and đơn (= the headline); a column one
+    row leaves unknown keeps the split's own total (never a partial sum)."""
+    rows = [*split["rows"].values(), split.get(UNATTRIBUTED) or {}]
+    total = split["total"]
+    for col in SPLIT_COLUMNS:
+        if col in ("gmv", "orders"):
+            parts: list[Any] = [r.get(col) for r in split["rows"].values()]
+            over = split.get(OVERLAP)
+            if over is not None:
+                parts.append(None if over[col] is None else -Decimal(str(over[col])))
+        else:
+            parts = [r.get(col, 0) for r in rows]
+        if all(v is not None for v in parts):
+            total[col] = num(sum(Decimal(str(v)) for v in parts))
 
 
 def _plain_split(
@@ -1676,11 +1882,17 @@ async def channel_split(
         prev = None
     # "the shop runs no ads" is one fact of the periods read: both periods' costs use it
     no_ads = cost_rules.runs_no_ads((view, rows), prev or (None, None))
-    body_rows, kpis = _figures(shop_id, view, rows, product_id, platform, no_ads=no_ads)
+    cells = await shop_channel_cells(session, shop_id, window, platform)
+    body_rows, kpis = _figures(
+        shop_id, view, rows, product_id, platform, no_ads=no_ads, cells=cells
+    )
     prev_rows: dict[str, dict[str, Any]] = {}
     prev_kpis: dict[str, Any] | None = None
     if prev is not None:
-        p_rows, prev_kpis = _figures(shop_id, *prev, product_id, platform, no_ads=no_ads)
+        prev_cells = await shop_channel_cells(session, shop_id, prev_window, platform)
+        p_rows, prev_kpis = _figures(
+            shop_id, *prev, product_id, platform, no_ads=no_ads, cells=prev_cells
+        )
         prev_rows = {r["key"]: r for r in p_rows}
     for r in body_rows:
         before = prev_rows.get(r["key"])
@@ -1719,7 +1931,9 @@ async def channel_split(
             kpis,
             platform,
             body_rows,
-            _figures(shop_id, view, rows, None, platform, no_ads=no_ads) if product_id else None,
+            _figures(shop_id, view, rows, None, platform, no_ads=no_ads, cells=cells)
+            if product_id
+            else None,
         ),
     }
     if pick is not None:  # owner #85/#94: the screen opened on the default period names it
@@ -1838,3 +2052,37 @@ async def channel_split_products(
     if pick is not None:
         out["default_period"] = pick.json()
     return out
+
+
+async def load_channel_days(
+    session: AsyncSession, shop_id: uuid.UUID, start: date, end: date
+) -> dict[date, ChannelCells]:
+    """Each stored day's channel cells in [start, end] (``shop_channel_metrics_daily``, written
+    only by the materializer): the ONE read path of the stored channel days."""
+    rows = await session.execute(
+        select(ShopChannelMetricsDaily).where(
+            ShopChannelMetricsDaily.shop_id == shop_id,
+            ShopChannelMetricsDaily.day >= start,
+            ShopChannelMetricsDaily.day <= end,
+        )
+    )
+    return channel_days.cells_by_day(rows.scalars().all())
+
+
+async def load_channel_window(
+    session: AsyncSession, shop_id: uuid.UUID, start: date, end: date
+) -> ChannelCells | None:
+    """The window's channels from the stored days; ``None`` when no day of it is stored. A data
+    day (a stored shop row) without a cell makes that channel unknown (never a partial sum)."""
+    rows = await session.execute(
+        select(ShopeeShopMetricsDaily.day).where(
+            ShopeeShopMetricsDaily.shop_id == shop_id,
+            ShopeeShopMetricsDaily.order_type == "confirmed",
+            ShopeeShopMetricsDaily.day >= start,
+            ShopeeShopMetricsDaily.day <= end,
+        )
+    )
+    days = sorted(set(rows.scalars().all()))
+    if not days:
+        return None
+    return channel_days.window_of(await load_channel_days(session, shop_id, start, end), days)

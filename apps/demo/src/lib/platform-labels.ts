@@ -8,6 +8,7 @@
  * is shown outside the total (`inTotal: false`), Quảng cáo is "—" until the Business API scope exists.
  */
 
+import { METRIC_DEFS } from "./metrics/registry.generated";
 import type { ShopPlatform as NavPlatform } from "./shop-platform";
 
 /** The source keys in the URL / layer 4 (`source_metrics_daily.source`). */
@@ -125,6 +126,14 @@ const CHANNEL_KEY_SOURCE: Readonly<Record<string, SourceKey>> = {
 const GAP_KEY = "chenh_lech_nguon";
 const GAP_LABEL = "Chênh lệch nguồn";
 
+/** v10 §6.7 rule 2: the named overlap line of the channel rows (registry `channel_overlap_gmv`). */
+export const OVERLAP_KEY = "channel_overlap";
+
+/** A row's label (rule 6): the backend's when it sends one, else this table's; never the raw key. */
+export function channelRowLabel(platform: NavPlatform, row: { readonly key: string; readonly label?: string | null }): string {
+  return row.label ? row.label : channelName(platform, row.key);
+}
+
 /** Names of the channel-split rows of Tổng quan (`ChannelKey`). TikTok has no DVHT: its ad rows read Quảng cáo. */
 export function channelName(platform: NavPlatform, key: string): string {
   if (key === GAP_KEY) return GAP_LABEL;
@@ -132,6 +141,9 @@ export function channelName(platform: NavPlatform, key: string): string {
   if (key === "ads") return "Quảng cáo";
   if (key === "ads_product") return platform === "shopee" ? "DVHT Sản phẩm" : "Quảng cáo";
   if (key === "ads_shop") return platform === "shopee" ? "DVHT Shop+" : "Quảng cáo";
+  if (key === "ads_livestream") return "Livestream";
+  if (key === "ads_other") return "Khác";
+  if (key === OVERLAP_KEY) return METRIC_DEFS.channel_overlap_gmv.label_vi;
   const source = CHANNEL_KEY_SOURCE[key];
   return source ? sourceName(platform, source) : key;
 }
@@ -157,7 +169,7 @@ const OUTSIDE_TOTAL_BLANK_CELLS: ReadonlySet<string> = new Set(["orders", "ctor"
 
 /** The source a Tổng quan channel row is (`organic_shop` is Tab cửa hàng); null for the parents. */
 export function sourceOfChannelKey(key: string): SourceKey | null {
-  if (key === "ads" || key === "ads_product" || key === "ads_shop") return "ads";
+  if (key === "ads" || key === "ads_product" || key === "ads_shop" || key === "ads_livestream" || key === "ads_other") return "ads";
   return CHANNEL_KEY_SOURCE[key] ?? null;
 }
 
@@ -173,7 +185,7 @@ export function channelOutsideTotal(platform: NavPlatform, key: string): boolean
  */
 export function channelCellBlank(platform: NavPlatform, key: string, cell: string): boolean {
   // The gap row carries only what the sources leave out: GMV, orders and share; the rate cells are "—".
-  if (key === GAP_KEY) return !["gmv", "orders", "share"].includes(cell);
+  if (key === GAP_KEY || key === OVERLAP_KEY) return !["gmv", "orders", "share"].includes(cell);
   const source = sourceOfChannelKey(key);
   if (source === null) return false;
   if (SOURCE_LABEL_TABLE[platform][source].unavailable) return true;

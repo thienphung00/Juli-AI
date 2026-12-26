@@ -205,7 +205,22 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   (picker returns them as `unmatched`, `selectable: false`). Product channel GMV partitions the product
   GMV via `channel_split.partition_channels` (ads capped at GMV as a placed-order overlay, TTLK next,
   Organic the rest); the raw ads figure stays as `ads_overlay_gmv` / `overlay_gmv`.
-- **TTLK basis (b1203).** TTLK GMV / đơn are Shopee's traffic-report affiliate figure everywhere: the
+- **One calculation per channel (batch 1224 owner-screen-1226, D695 / D696, v10 §6.7).** The
+  materializer is the ONE writer of `shop_channel_metrics_daily` / `product_channel_metrics_daily`
+  (`materialize.channel_cells`, `_write_channels`, ROWS_VERSION 23: the triggered backfill is
+  `rebuild_outdated`) and of gold `affiliate_gmv` (the flagged lines, `channel_split.flagged_affiliate`).
+  A shop day's cells: TTLK = the flagged lines, Quảng cáo = the ads report capped by the rule
+  (`metrics.allocation.channel_day`; `capped_gmv` = the overlap the cap took off), Organic the rest;
+  ads / organic cells only when known. Quảng cáo reads through the ONE named input
+  (`channel_split.channel_ads_input`, registry `CHANNEL_ADS_GMV` / `CHANNEL_ADS_ORDERS`, Q276).
+  Shop-level readers (`channel_split._figures` → funnel rows, `profit_split`, export day rows, Chat)
+  take the window from `channel_split.load_channel_window` (folded by the pure `facts.channel_days`): Quảng cáo the platform figure, the
+  `channel_overlap` row (registry `channel_overlap_gmv` / `channel_overlap_orders`) the named line,
+  so organic + ads + TTLK − overlap = the total row = the headline (`close_total`). A data day
+  without a cell makes that channel unknown for the window, never a partial sum. Rows carry
+  `label` (`ROW_LABELS`, per platform). The TTLK row's `cost_affiliate` is the settlement deduction
+  on every covered line (`ladder.affiliate_cost`, D695) and it names `unflagged_orders`.
+- **TTLK basis (b1203; shop level superseded by D696 above).** TTLK GMV / đơn are Shopee's traffic-report affiliate figure everywhere: the
   channel cards, the Kênh table (`profit_split` gets them as `streams` from `_split_of`), the product rows
   and the workbook. A product with no report figure shows a dash (no order-line fallback). Commission and
   profit stay line based; shop profit does not change. GMV / đơn of Organic and Quảng cáo are no longer blanked

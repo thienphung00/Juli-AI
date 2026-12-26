@@ -962,9 +962,10 @@ class ServiceData:
         self, kind: str, a: date, b: date, item: str | None = None
     ) -> dict[str, Any]:
         """Affiliate đơn, GMV and commission over [a, b] (D674: the only kind). The shop: đơn /
-        GMV of the Tiếp thị liên kết flow the screens show (`affiliate_flow`; None when it is
-        missing) and the commission from gold (`cost_affiliate`, the dashboard's figure, D670).
-        One product: its affiliate lines (`product_affiliate_from_lines`, D677)."""
+        GMV of the Tổng quan TTLK row (`channel_split`: the flagged order lines, D696 rule 9; the
+        traffic report is funnel-only) and the commission from gold (`cost_affiliate`, the
+        settlement deduction the dashboard shows, D670 / D695). One product: its affiliate lines
+        (`product_affiliate_from_lines`, D677)."""
         if kind not in self.ENTITY_KINDS:
             raise ValueError(f"entity kind {kind!r} is not read (D674)")
         if self._tiktok:  # no affiliate source: one explicit unknown
@@ -979,12 +980,23 @@ class ServiceData:
                 )
             finally:
                 await s.rollback()
-        flow = await self.affiliate_flow(a, b)
+        row = await self.affiliate_row(a, b)
         return {
-            "orders": None if flow is None else flow["orders"],
-            "gmv": None if flow is None else flow["gmv"],
+            "orders": None if row is None else row.get("orders"),
+            "gmv": None if row is None else row.get("gmv"),
             "cost": got["cost_affiliate"].value,
         }
+
+    async def affiliate_row(self, a: date, b: date) -> dict[str, Any] | None:
+        """The Tổng quan TTLK row over [a, b] (đơn / GMV of the flagged lines, the screen's own);
+        None when the shop has no Shopee window for it (missing is never 0)."""
+        from juli_backend.services.shopee_analytics import NoShopeeData, RowsNotMaterialized
+
+        try:
+            cs = await self._svc("channel_split", period="custom", start=a, end=b)
+        except (NoShopeeData, RowsNotMaterialized):
+            return None
+        return next((r for r in cs.get("rows") or [] if r.get("key") == "affiliate"), None)
 
     async def product_affiliate_from_lines(self, a: date, b: date, item: str) -> dict[str, Any]:
         """ONE product's affiliate đơn, GMV (deal price x qty) and commission over [a, b], from
