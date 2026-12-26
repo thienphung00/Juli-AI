@@ -123,6 +123,8 @@ export interface ReaderJob {
   budgetCut?: boolean;
   /** 0.3.39 (D379): the page's second load in this run (it did not answer the first): every wait is READER_SLOW_WAIT_FACTOR times longer. */
   slow?: boolean;
+  /** 0.3.54 (D706): the job is on the catch-up lane (the server's hole days): shop_totals asks one day per request. */
+  catchup?: boolean;
 }
 
 /** 0.3.39 (D379): a slow load waits this many times longer for the page's own calls before "needs_template". */
@@ -1270,23 +1272,29 @@ function rangeBounds(first: string, last: string): { start_time: string; end_tim
  * TODO(first capture): the exact `period` value for a custom range (past7days / past30days are
  * what the page's picker offers; start_time / end_time carry the real bounds).
  */
-async function readShopTotals(env: ReaderEnv, days: string[], collected: ReaderResponse[]): Promise<void> {
+async function readShopTotals(env: ReaderEnv, days: string[], collected: ReaderResponse[], perDay = false): Promise<void> {
   await waitForPage(env, ["shop_key_metrics"], collected);
-  const sorted = [...days].sort();
+  const sorted = [...new Set(days)].sort();
   const first = sorted[0];
   const last = sorted[sorted.length - 1];
   if (!first || !last) return;
   const period = { start: first, end: last };
   const label = sorted.length > 8 ? "past30days" : sorted.length > 1 ? "past7days" : "yesterday";
   const bounds = rangeBounds(first, last);
-  const metrics = buildReaderRequest(
-    env.origin,
-    "shop_key_metrics",
-    env.template("shop_key_metrics"),
-    { query: { ...bounds, period: label } },
-    env.session(),
-  );
-  await send(env, metrics, collected, { period });
+  // 0.3.54 (D706 (4)): the catch-up job asks one day per request (the hole days are not a contiguous range, and a
+  // multi-day answer without day points cannot be split): each answer is one day, its headline value that day's.
+  // The scheduled job keeps its one range request (0.3.11). Same one-day label as a one-day scheduled read.
+  const metricDays: { start: string; end: string }[] = perDay ? sorted.map((day) => ({ start: day, end: day })) : [period];
+  for (const range of metricDays) {
+    const metrics = buildReaderRequest(
+      env.origin,
+      "shop_key_metrics",
+      env.template("shop_key_metrics"),
+      { query: { ...rangeBounds(range.start, range.end), period: range === period ? label : "yesterday" } },
+      env.session(),
+    );
+    await send(env, metrics, collected, { period: range });
+  }
   // The cancelled / returned split is on the same page; its own call is the template when seen.
   await env.waitFor(() => env.template("shop_order_performance") !== undefined, 8_000);
   const learned = env.template("shop_order_performance");
@@ -2484,7 +2492,7 @@ export async function runReaderJob(job: ReaderJob, env: ReaderEnv): Promise<Read
         await readAdsProducts(env, job.campaignIds ?? [], job.campaignNames ?? [], collected, job.days ?? []);
         break;
       case "shop_totals":
-        await readShopTotals(env, job.days ?? [], collected);
+        await readShopTotals(env, job.days ?? [], collected, job.catchup === true);
         break;
       case "orders":
         partial = await readOrders(env, collected, job.sinceDay);
