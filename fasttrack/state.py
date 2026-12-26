@@ -2632,7 +2632,13 @@ def mark_screen_due(st: dict[str, Any], tag: str, conclusion: str) -> list[str]:
     """After a successful deploy tag, slices with an open SCREEN row become `screen-due`."""
     if conclusion != "success":
         return []
-    at = next((t.get("at") for t in st["tags"] if t["tag"] == tag), None)
+    rec = next((t for t in st["tags"] if t["tag"] == tag), None)
+    at = rec.get("at") if rec else None
+    # a tag recorded late (by `refresh`, for the train) must not pull in slices readied after it
+    # was made: take the earlier of the record time and the end of the tag's stamp minute
+    made = tagged_at(rec) if rec else None
+    if at and made:
+        at = min(str(at), (made + dt.timedelta(seconds=59)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     due = []
     for key, v in st["slices"].items():
         if v.get("screen") == "required" and (not at or str(v.get("at")) <= str(at)):
@@ -3312,6 +3318,12 @@ def tag_time_key(t: dict[str, Any]) -> str:
 def tags_by_time(st: dict[str, Any]) -> list[dict[str, Any]]:
     """The recorded tags, oldest first by tag time (stable for equal keys)."""
     return sorted(st["tags"], key=tag_time_key)
+
+
+def newest_tag_pending(st: dict[str, Any]) -> bool:
+    """True when the newest tag (by tag time) has no deploy result yet (tag-deploy.sh)."""
+    tags = tags_by_time(st)
+    return bool(tags) and tags[-1].get("conclusion") in _RUNNING
 
 
 def tagged_at(t: dict[str, Any]) -> dt.datetime | None:

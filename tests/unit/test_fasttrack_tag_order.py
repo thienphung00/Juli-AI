@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -151,3 +152,63 @@ def test_remote_deploy_tags_prefers_the_peeled_sha_of_an_annotated_tag(monkeypat
         lambda *a, **k: SimpleNamespace(returncode=0, stdout=out, stderr=""),
     )
     assert state.remote_deploy_tags() == {OLD: "1" * 40, NEW: "3" * 40}
+
+
+def test_the_tag_script_asks_about_the_newest_tag_not_the_last_recorded_one():
+    st = _late_record_state()
+    assert state.newest_tag_pending(st) is False
+    st["tags"][0]["conclusion"] = "pending"  # the newest tag, recorded first
+    assert state.newest_tag_pending(st) is True
+    assert state.newest_tag_pending({"tags": []}) is False
+    script = (REPO / "fasttrack" / "bin" / "tag-deploy.sh").read_text()
+    assert "newest_tag_pending" in script and "t[-1]" not in script
+
+
+def test_a_late_recorded_tag_does_not_make_later_slices_screen_due():
+    st = {
+        "tags": [_tag(NEW, "2026-12-26T05:30:00Z")],  # made 04:05Z, recorded 05:30Z
+        "slices": {
+            "in-the-tag": {"screen": "required", "at": "2026-12-26T03:00:00Z"},
+            "after-the-tag": {"screen": "required", "at": "2026-12-26T04:40:00Z"},
+        },
+    }
+    assert state.mark_screen_due(st, NEW, "success") == ["in-the-tag"]
+    assert st["slices"]["after-the-tag"]["screen"] == "required"
+
+
+def _refresh_box(tmp_path, monkeypatch, remote):
+    sdir = tmp_path / "state"
+    monkeypatch.setenv("JULI_FASTTRACK_STATE_DIR", str(sdir))
+    monkeypatch.setattr(state, "remote_tip", lambda: "f" * 40)
+    monkeypatch.setattr(state, "remote_deploy_tags", remote)
+    monkeypatch.setattr(state, "deploy_run_for_tag", lambda tag: None)
+    monkeypatch.setattr(
+        state.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="", stderr="")
+    )
+    return sdir
+
+
+def test_refresh_records_the_trains_tag_once_and_logs_the_event(tmp_path, monkeypatch):
+    train_tag = "fasttrack-deploy-20261226T0700Z"
+    sdir = _refresh_box(tmp_path, monkeypatch, lambda: {NEW: "2" * 40, train_tag: "4" * 40})
+    st = {**state.empty_state(), **_late_record_state()}
+    assert state.refresh(st) == []
+    assert state.refresh(st) == []  # a second refresh records nothing more
+    added = [t for t in st["tags"] if t["tag"] == train_tag]
+    assert len(added) == 1
+    assert added[0]["sha"] == "4" * 40 and added[0]["conclusion"] == "pending"
+    assert added[0]["session"] == "refresh"
+    events = [json.loads(x) for x in (sdir / "events.jsonl").read_text().splitlines()]
+    assert [e["tag"] for e in events if e["kind"] == "tag"] == [train_tag]
+    assert state.tags_by_time(st)[-1]["tag"] == train_tag
+
+
+def test_refresh_warns_and_records_nothing_when_origins_tags_cannot_be_read(tmp_path, monkeypatch):
+    def boom():
+        raise RuntimeError("no route")
+
+    _refresh_box(tmp_path, monkeypatch, boom)
+    st = {**state.empty_state(), **_late_record_state()}
+    warn = state.refresh(st)
+    assert len(st["tags"]) == 2
+    assert any("deploy tags" in w and "no route" in w for w in warn)
