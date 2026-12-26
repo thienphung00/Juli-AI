@@ -72,6 +72,8 @@ logger = logging.getLogger(__name__)
 #: The label of the funnel / KPI figures that stay on the per-product sums (D721): they are the
 #: sum of the products' own series, not the shop GMV.
 PRODUCTS_TOTAL_LABEL = "Tất cả sản phẩm"
+#: The heading of the section of per-product average figures (D721; the owner may rename it).
+PRODUCTS_AVG_HEADING = "Chỉ số trung bình của các sản phẩm"
 
 
 @dataclass(frozen=True)
@@ -537,6 +539,15 @@ def build_report(
                     "common_days_last": counts[1],
                 },
             )
+    if shop_gmv is not None and shop_gmv.change:
+        # D721: on the shop basis a channel's share is its change over the SHOP GMV change, so
+        # the channels and the remainder add up to the whole-shop row
+        rows = tuple(
+            dataclasses.replace(r, share_of_change=r.comparison.gmv_change / shop_gmv.change)
+            for r in rows
+        )
+    elif shop_basis:
+        rows = tuple(dataclasses.replace(r, share_of_change=None) for r in rows)
     gmv_by_day = {
         pid: {d: per_day[d].gmv for d in present if d in per_day}
         for pid, per_day in builder.series.get(Channel.TOTAL, {}).items()

@@ -19,6 +19,7 @@ from juli_backend.services.shop_diagnosis.heroes import Ranking
 from juli_backend.services.shop_diagnosis.message import build_message
 from juli_backend.services.shop_diagnosis.render import REMAINDER_LABEL, render_html
 from juli_backend.services.shop_diagnosis.report import (
+    PRODUCTS_AVG_HEADING,
     PRODUCTS_TOTAL_LABEL,
     ShopDiagnosis,
     build_report,
@@ -166,7 +167,9 @@ def test_h1_message_and_bar_scale_use_the_shop_gmv_and_product_rows_are_relabell
     assert html.count(f">{PRODUCTS_TOTAL_LABEL}<") >= 2
     assert report.total.last.gmv == pytest.approx(PRODUCT_DAY)
     # the bar scale is the shop GMV: the widest bar (900_000) spans the full width
-    assert 'aria-label="GMV mỗi ngày theo kênh"' in html
+    # widest card bar of the last window: 700_000 of the 900_000 shop scale over 640 px
+    assert 'width="497.8"' in html
+    assert 'width="640.0"' not in html
 
 
 def test_l2_a_shop_without_gold_days_has_no_shop_gmv_and_no_fallback(tmp_path: Path) -> None:
@@ -182,14 +185,27 @@ def test_l2_a_shop_without_gold_days_has_no_shop_gmv_and_no_fallback(tmp_path: P
 
 
 def test_l3_the_remainder_compares_the_days_both_bases_state(tmp_path: Path) -> None:
-    # gold states only 10 of the last-window days, at 1_000_000; the product series has all 30
-    days = {d: _shop_day(800_000) for d in DAYS[:30]}
-    days.update({d: _shop_day(1_000_000) for d in DAYS[50:]})
-    report = _report(tmp_path, days)
+    # last window: the product series lacks DAYS[30] (gold has it, an outlier) and gold lacks
+    # DAYS[31] (the product has it, an outlier); on every other day 800_000 vs 700_000
+    product_only, gold_only = DAYS[31], DAYS[30]
+    daily = {
+        d: [
+            DayRow("p1", card=Block(400, 40, 8, 4, 1_900_000 if d == product_only else 600_000)),
+            DayRow("p2", card=Block(200, 10, 2, 1, 100_000)),
+        ]
+        for d in DAYS
+        if d != gold_only
+    }
+    shop = {
+        d: _shop_day(5_000_000 if d == gold_only else 800_000) for d in DAYS if d != product_only
+    }
+    folder = write_snapshot(tmp_path / "snap", daily)
+    report = build_report(load_snapshot(folder), Ranking.COMBINED_60D, shop_days=shop)
 
     assert report.remainder_gmv is not None
     assert report.remainder_gmv.prior == pytest.approx(100_000)
-    assert report.remainder_gmv.last == pytest.approx(300_000)
+    # only the days both bases state: 800_000 - 700_000, outliers on either side excluded
+    assert report.remainder_gmv.last == pytest.approx(100_000)
 
 
 def test_l3_a_non_positive_remainder_is_hidden_and_a_negative_one_logs(
@@ -207,3 +223,63 @@ def test_l3_a_non_positive_remainder_is_hidden_and_a_negative_one_logs(
     (record,) = [r for r in caplog.records if r.message == "shop_diagnosis_remainder_negative"]
     assert record.remainder_prior == pytest.approx(-100_000)
     assert record.common_days_last == 30
+
+
+# --- round 3 (D721): KPI heading and shares ----------------------------------
+
+
+def _moving_report(tmp_path: Path, product_last: int, shop_prior: int, shop_last: int):
+    """Product card GMV 700_000 in the prior window and ``product_last`` in the last."""
+    daily = {
+        d: [
+            DayRow(
+                "p1",
+                card=Block(400, 40, 8, 4, 600_000 if d in DAYS[:30] else product_last - 100_000),
+            ),
+            DayRow("p2", card=Block(200, 10, 2, 1, 100_000)),
+        ]
+        for d in DAYS
+    }
+    shop = {d: _shop_day(shop_prior if d in DAYS[:30] else shop_last) for d in DAYS}
+    folder = write_snapshot(tmp_path / "snap", daily)
+    return build_report(load_snapshot(folder), Ranking.COMBINED_60D, shop_days=shop)
+
+
+def _additive_shares(report: ShopDiagnosis) -> list[float | None]:
+    return [r.share_of_change for r in report.channels if r.additive]
+
+
+def test_kpi_section_names_the_products_not_the_shop(tmp_path: Path) -> None:
+    html = render_html(_report(tmp_path, {d: _shop_day(800_000) for d in DAYS}))
+
+    assert f"<h2>{PRODUCTS_AVG_HEADING}</h2>" in html
+    assert "Chỉ số trung bình của shop" not in html
+
+
+def test_shares_over_the_shop_change_sum_to_100_with_the_remainder(tmp_path: Path) -> None:
+    # product 700k -> 800k (+100k), shop 800k -> 1_000k (+200k): remainder +100k
+    report = _moving_report(tmp_path, 800_000, 800_000, 1_000_000)
+
+    assert report.remainder_gmv is not None and report.shop_gmv is not None
+    shares = [x for x in _additive_shares(report) if x is not None]
+    remainder_share = report.remainder_gmv.change / report.shop_gmv.change
+    assert sum(shares) + remainder_share == pytest.approx(1.0)
+    assert sum(shares) == pytest.approx(0.5)
+
+
+def test_a_zero_shop_change_gives_no_share_and_no_error(tmp_path: Path) -> None:
+    report = _moving_report(tmp_path, 750_000, 800_000, 800_000)
+
+    assert report.shop_gmv is not None and report.shop_gmv.change == 0
+    assert all(r.share_of_change is None for r in report.channels)
+    assert REMAINDER_LABEL in render_html(report)  # still renders, remainder share is a dash
+
+
+def test_a_hidden_remainder_leaves_the_shares_raw(tmp_path: Path) -> None:
+    # product 700k -> 800k (+100k), shop 650k -> 700k (+50k): remainder negative, hidden
+    report = _moving_report(tmp_path, 800_000, 650_000, 700_000)
+
+    assert report.remainder_gmv is None
+    shares = [x for x in _additive_shares(report) if x is not None]
+    assert sum(shares) == pytest.approx(100_000 / 50_000)
+    assert sum(shares) != pytest.approx(1.0)

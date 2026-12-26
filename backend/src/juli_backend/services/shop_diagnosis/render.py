@@ -32,6 +32,7 @@ from juli_backend.services.shop_diagnosis.promotions import (
     VoucherSummary,
 )
 from juli_backend.services.shop_diagnosis.report import (
+    PRODUCTS_AVG_HEADING,
     PRODUCTS_TOTAL_LABEL,
     ChannelRow,
     HeroProfile,
@@ -999,7 +1000,7 @@ def _shop_sections(report: ShopDiagnosis) -> str:
     )
     return f"""
 <section class="step" id="chi-so-shop">
-<p class="eyebrow">Toàn shop</p><h2>Chỉ số trung bình của shop</h2>
+<p class="eyebrow">{PRODUCTS_TOTAL_LABEL}</p><h2>{PRODUCTS_AVG_HEADING}</h2>
 <h3>{PRODUCTS_TOTAL_LABEL}</h3>{_kpi_table(report.total)}
 <h3>Nhóm khách tự tìm đến</h3>{_kpi_table(self_search.comparison, with_extras=False)}
 {_contrib_line(self_search.comparison)}
