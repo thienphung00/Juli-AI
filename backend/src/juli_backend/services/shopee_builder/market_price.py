@@ -342,6 +342,7 @@ def compute(
         "closest": None,
         "marker": None,
         "note": NOTE,
+        "competitors_counted": False,
     }
     seen_kw = [k for k in keywords if k in captures]
     if not competitors:
@@ -378,6 +379,7 @@ def compute(
         "unit": _unit_block(own_total.unit),
         "own": own_block,
         "note": NOTE_SC if n_sc else NOTE,
+        "competitors_counted": n_sc > 0,
     }
     listings = list(pool.values())
     if len(listings) < MIN_SIMILAR:
@@ -457,6 +459,8 @@ def seller_view(full: Mapping[str, Any]) -> dict[str, Any]:
         "market": None if market is None else {k: market[k] for k in SELLER_MARKET_KEYS},
         "marker": None if marker is None else {k: marker[k] for k in SELLER_MARKER_KEYS},
         "note": full["note"],
+        # D699: a yes/no only, so the seller hint names Cạnh Tranh; no row, name or id
+        "competitors_counted": full["competitors_counted"],
     }
 
 

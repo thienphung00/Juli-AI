@@ -95,7 +95,15 @@ GOLDEN_SERVICE = "f063b5d594f7b0d052cc8b4e048729cda8da3c80ea510515f9b256db6ceef7
 
 
 def _digest(payloads: list[Any]) -> str:
-    text = json.dumps(payloads, ensure_ascii=False, default=str)
+    """The base-commit digest of the payloads without the D699 flag, which a search-only
+    payload must carry as False (the flag is the only key SCA-U1 adds to it)."""
+    plain = []
+    for payload in payloads:
+        if isinstance(payload, dict) and "competitors_counted" in payload:
+            assert payload["competitors_counted"] is False
+            payload = {k: v for k, v in payload.items() if k != "competitors_counted"}
+        plain.append(payload)
+    text = json.dumps(plain, ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -219,7 +227,7 @@ def test_u1_a1_matches_join_the_pool_with_the_same_statistics():
         75_000,
     )
     assert all("source" not in c for c in out["closest"] if c not in sc)
-    assert out["note"] == mp.NOTE_SC
+    assert out["note"] == mp.NOTE_SC and out["competitors_counted"] is True
     # the search rows keep the page-1 numbers; Cạnh Tranh adds no keyword row
     assert [k["n_similar"] for k in out["keywords"]] == [4]
 
@@ -674,3 +682,13 @@ async def test_u1_a6_the_sample_shops_matches_reach_the_demo_route_with_no_shope
     assert r.json()["market"] == mp.seller_view(full)["market"]
     assert r.json()["market"]["n_similar"] >= n_matches
     assert shopee_spy == []
+
+
+async def test_d699_the_seller_view_carries_only_the_yes_no_flag(session, reco):
+    await _capture(session)
+    await _stored_matches(session, reco.shop_id)
+    full = await _service(session, reco.shop_id)
+    seller = mp.seller_view(full)
+    assert full["competitors_counted"] is True
+    assert seller["competitors_counted"] is True
+    assert "closest" not in seller

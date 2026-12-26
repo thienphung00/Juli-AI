@@ -30,7 +30,8 @@ const HINT_SEARCH = "Giá trên một đơn vị (hộp, cái, ml…) so với t
 const HINT_SC = "Giá trên một đơn vị (hộp, cái, ml…) so với trang 1 kết quả tìm kiếm và Sản phẩm cạnh tranh của Shopee";
 
 /** True when Cạnh Tranh (source "sc") rows are in the listing table (Ops body only). */
-export const hasScRows = (data: MarketPrice | null | undefined): boolean => (data?.closest ?? []).some((l) => l.source === "sc");
+export const hasScRows = (data: MarketPrice | null | undefined): boolean =>
+  data?.competitors_counted === true || (data?.closest ?? []).some((l) => l.source === "sc");
 
 const dateOf = (iso: string | null | undefined): string => slashDate(iso ? iso.slice(0, 10) : null);
 

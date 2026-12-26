@@ -172,6 +172,14 @@ describe("Giá thị trường (P92 B-10)", () => {
       expect(screen.getByText("Giá trên một đơn vị (hộp, cái, ml…) so với trang 1 kết quả tìm kiếm và Sản phẩm cạnh tranh của Shopee")).toBeInTheDocument();
     });
 
+    it("D699: the seller body with competitors_counted gets the approved hint, still no rows", async () => {
+      const seller: MarketPrice = { item_id: "1001", name: "Găng tay", available: true, reason: null, keyword: "k", collected_on: "2026-11-03", age_days: 2, stale: false, unit: ready.unit, own: ready.own, market: { n_similar: 6, median: 82000, average: 85500, own_vs_median_pct: 9.8, own_vs_average_pct: 5.3 }, marker: null, note: null, competitors_counted: true };
+      render(<MarketPriceBlock itemId="1001" scope={{ base: "/v1/demo/shopee", token: "t", fetchImpl: json(seller) }} />);
+      await screen.findByTestId("market-ready");
+      expect(screen.getByText("Giá trên một đơn vị (hộp, cái, ml…) so với trang 1 kết quả tìm kiếm và Sản phẩm cạnh tranh của Shopee")).toBeInTheDocument();
+      expect(screen.queryByTestId("market-closest")).toBeNull();
+    });
+
     it("U1-A5: the seller body (aggregates only) renders no row, shop, title or item id", () => {
       const seller: MarketPrice = { item_id: "1001", name: "Găng tay", available: true, reason: null, keyword: "k", collected_on: "2026-11-03", age_days: 2, stale: false, unit: ready.unit, own: ready.own, market: { n_similar: 6, median: 82000, average: 85500, own_vs_median_pct: 9.8, own_vs_average_pct: 5.3 }, marker: null, note: null };
       const { container } = render(<MarketPriceView data={seller} />);
