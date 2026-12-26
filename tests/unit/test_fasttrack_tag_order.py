@@ -89,8 +89,8 @@ def test_the_live_gate_counts_its_wait_from_the_tag_time_not_the_record_time():
 
 def test_show_and_the_ledger_header_name_the_newest_tag():
     st = _late_record_state()
-    assert any(NEW in line for line in state._header_extras(st, "fasttrack/x"))
-    assert not any(OLD in line for line in state._header_extras(st, "fasttrack/x"))
+    lines = [x for x in state._header_extras(st, "fasttrack/x") if "deploy tag" in x]
+    assert [(NEW in x, OLD in x) for x in lines] == [(True, False)]
 
 
 def test_check_warns_about_a_pending_newest_tag_hidden_behind_a_later_record():
@@ -98,7 +98,7 @@ def test_check_warns_about_a_pending_newest_tag_hidden_behind_a_later_record():
     st["tags"][0]["conclusion"] = "pending"
     st["deploy_branch"] = {"tip": "b" * 40}
     block, _ = state.blockers(st, session=None, branch=None, batch=None)
-    assert any(NEW in line and "no result yet" in line for line in block)
+    assert [NEW in line for line in block if "no result yet" in line] == [True]
 
 
 def test_the_previous_deployed_tag_is_the_older_one_by_tag_time(monkeypatch):
