@@ -292,8 +292,9 @@ def _lock(lock: Any, wait_s: float | None, d: Path | None = None) -> None:
                     raise TimeoutError("state lock busy") from None
                 raise SystemExit(
                     f"state.py: the state lock is held by {lock_holder(d)}; gave up after "
-                    f"{int(waited)} s. Nothing was written. If that process is frozen (the Mac "
-                    "slept), wake it or end it, then run this again. "
+                    f"{int(waited)} s. This step wrote nothing; an earlier step of the same "
+                    "command may already be recorded, and running the command again is safe. "
+                    "If that process is frozen (the Mac slept), wake it or end it first. "
                     "JULI_STATE_LOCK_WAIT_S changes the wait."
                 ) from None
             if not quiet and d is not None and not noticed and waited >= LOCK_NOTICE_S:

@@ -13,8 +13,8 @@
 #
 # Sleep: a session frozen by the Mac sleeping can hold the state lock and block every other
 # session (2026-12-25, 3.5 h). The check below says whether anything keeps the Mac awake;
-# --keep-awake starts `caffeinate -i` tied to the calling process (JULI_KEEP_AWAKE_PID, default
-# this script's parent), so it ends with the session and nothing is left running.
+# --keep-awake starts `caffeinate -i` for JULI_KEEP_AWAKE_HOURS (default 8), then it ends by
+# itself. It stops idle sleep only: closing the lid still sleeps the Mac.
 set -uo pipefail
 CLAUDE="${CLAUDE_BIN:-$(command -v claude || echo "${HOME}/.local/bin/claude")}"
 CALL=1; KEEP_AWAKE=0
@@ -31,9 +31,10 @@ echo "== sleep"
 if ! command -v caffeinate >/dev/null 2>&1; then
   echo "  (no caffeinate on this machine: not macOS, nothing to do)"
 elif [ "${KEEP_AWAKE}" = 1 ]; then
-  AWAKE_PID="${JULI_KEEP_AWAKE_PID:-${PPID}}"
-  caffeinate -i -w "${AWAKE_PID}" >/dev/null 2>&1 &
-  echo "  caffeinate -i started (pid $!), ends when pid ${AWAKE_PID} ends"
+  AWAKE_H="${JULI_KEEP_AWAKE_HOURS:-8}"
+  case "${AWAKE_H}" in (''|*[!0-9]*) echo "JULI_KEEP_AWAKE_HOURS must be a whole number" >&2; exit 2 ;; esac
+  nohup caffeinate -i -t "$((AWAKE_H * 3600))" >/dev/null 2>&1 &
+  echo "  caffeinate -i started (pid $!) for ${AWAKE_H} h; idle sleep only, a closed lid still sleeps"
 elif pgrep -x caffeinate >/dev/null 2>&1; then
   echo "  a caffeinate process is running: the Mac stays awake"
 else
