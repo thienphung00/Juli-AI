@@ -210,6 +210,11 @@ def flagged_affiliate(
     return sum((ln.order_value for ln in lines), ZERO), len({ln.order_id for ln in lines})
 
 
+def _lines_of(view: PeriodView, item_id: str | None) -> tuple[Decimal, Decimal]:
+    gmv, orders = flagged_affiliate(view.pairs, item_id)
+    return gmv, Decimal(orders)
+
+
 def channel_ads_input(view: PeriodView) -> dict[str, Decimal | None]:
     """Q276 (v10 Q16 open): the figures the registry's named ads input (:data:`CHANNEL_ADS_GMV`
     / :data:`CHANNEL_ADS_ORDERS`) stands on: the ads report of the view's days (placed basis).
@@ -480,6 +485,7 @@ def split_rows(
     ads_known: bool = True,
     ads_fallback: Mapping[str, Decimal] | None = None,
     affiliate_fallback: Mapping[str, Decimal] | None = None,
+    affiliate_lines: tuple[Decimal, Decimal] | None = None,
     platform: str = "shopee",
     ads_total: Decimal | None = None,
 ) -> list[dict[str, Any]]:
@@ -497,6 +503,9 @@ def split_rows(
     the ads report / the order lines when the product's funnel rows carry no ad overlay or no
     Tiếp thị liên kết source (TTLK has none: no report figure, no cell); Organic then is the
     total minus both, never below 0.
+
+    ``affiliate_lines`` (product level, Shopee): (GMV, đơn) of the product's flagged lines, the
+    TTLK đơn / GMV (D696 rule 9); the report keeps only the views / clicks (funnel-only).
 
     ``ad_types``: the ads report by type (shop level only). ``ads_known`` (product level): the
     shop has ad data at all, so a product without an ad figure has 0 ads instead of "no data"."""
@@ -518,6 +527,13 @@ def split_rows(
             affiliate_fallback.get("orders") or Decimal(0),
             affiliate_fallback["gmv"],
             None,
+        )
+    if product_level and affiliate_lines is not None:
+        l_gmv, l_orders = affiliate_lines
+        aff = (
+            SourceFunnel("lien_ket", None, None, l_orders, l_gmv, None)
+            if aff is None
+            else replace(aff, orders=l_orders, gmv=l_gmv)
         )
 
     a = ads
@@ -1404,6 +1420,7 @@ def _figures(
         ad_types=None if product_id else ad_types,
         ads_known=ads_known,
         ads_fallback=_product_ads(view, product_id, ads_known),
+        affiliate_lines=_lines_of(view, product_id) if product_id else None,
         platform=platform,
         ads_total=None if product_id else view.profit.total_ad_spend,
     )
@@ -1992,7 +2009,11 @@ async def channel_split_products(
         card = src.get(CARD)
         ads = card.ads if card is not None else None
         ads_gmv = ads.gmv if ads is not None else (Decimal(0) if ads_known else None)
-        aff_gmv = aff.gmv if aff is not None else Decimal(0)
+        aff_gmv = (
+            flagged_affiliate(view.pairs, item)[0]  # D696 rule 9: the flagged lines
+            if shopee
+            else (aff.gmv if aff is not None else Decimal(0))
+        )
         if ads is None or not ads.gmv:
             fallback = _product_ads(view, item, ads_known)
             if fallback is not None:
