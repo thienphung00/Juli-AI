@@ -136,18 +136,20 @@ def main(argv: list[str] | None = None) -> int:
         print(f"FAILED {resp.get('message')} {resp.get('errors', '')}", file=sys.stderr)
         return 1
     print(f"opened PR #{resp['number']}: {resp['html_url']}")
-    state.main(
-        [
-            "batch",
-            a.head,
-            "--session",
-            a.session,
-            "--status",
-            "pr-open",
-            "--pr",
-            str(resp["number"]),
-        ]
-    )
+    record = ["batch", a.head, "--session", a.session, "--status", "pr-open", "--pr"]
+    record.append(str(resp["number"]))
+    try:
+        state.main(record)
+    except SystemExit as exc:
+        # The PR exists on GitHub whatever happens here (a busy state lock stops state.py).
+        if exc.code not in (0, None):
+            print(exc.code, file=sys.stderr)
+            print(
+                f"PR #{resp['number']} is open but NOT recorded in state. Record it: "
+                f"python3 fasttrack/state.py {' '.join(record)}",
+                file=sys.stderr,
+            )
+            return 4
     return 0
 
 
