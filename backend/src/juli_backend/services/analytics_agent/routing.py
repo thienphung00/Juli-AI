@@ -590,6 +590,64 @@ def traffic_question(intent: dict[str, Any]) -> bool:
     )
 
 
+#: ETL-G4 (D693): the five questions the agent day tables answer, by code (`lookup.run_lookup`
+#: kinds, `gold_reads.AGENT_KINDS`). First match wins, in this order; the seller's own words decide
+#: (the parser's lookup picker has no such kind).
+AGENT_PHRASES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (folded(rx), kind)
+    for rx, kind in (
+        (
+            r"mua kèm(?! deal)|mua cùng|mua chung|hay mua với|cặp sản phẩm|mua đi kèm|"
+            r"bought together|frequently bought",
+            "product_pairs",
+        ),
+        (
+            r"theo giờ|khung giờ|giờ cao điểm|giờ nào|mấy giờ|by hour|hourly|peak hours?",
+            "sales_by_hour",
+        ),
+        (
+            r"giá (mỗi|trên|theo|một|1) (đơn vị lẻ|đơn vị|hộp|cái|gói|chiếc|chai|lon|túi)|"
+            r"đơn vị lẻ|số lẻ|giá theo quy cách|quy cách gói|price per (unit|pack)|pack price",
+            "pack_prices",
+        ),
+        (
+            r"mức giá trị|khoảng giá trị đơn|giá trị đơn( hàng)? theo|phân (bổ|bố) giá trị đơn|"
+            r"đơn (có )?(từ|trên|hơn) \d+ ?(k|nghìn|ngàn|tr|triệu)\b|"
+            r"đơn (có )?(từ )?(2|hai|nhiều) (sản phẩm|sp)|đơn nhiều (sản phẩm|sp)|"
+            r"nhiều (sản phẩm|sp) trong (một|1) đơn|order value bands?",
+            "order_value_bands",
+        ),
+        (
+            r"giỏ hàng|giỏ đơn|theo giỏ|tổ hợp sản phẩm|basket mix|market basket|order basket",
+            "basket_mix",
+        ),
+    )
+)
+#: a cart that is the funnel's add-to-cart, not an order's basket
+_NOT_A_BASKET = folded(r"thêm vào giỏ|bỏ (vào )?giỏ|add to cart|giỏ hàng bị bỏ")
+
+
+def agent_question(intent: dict[str, Any]) -> str | None:
+    """The ETL-G4 lookup kind the seller asks for (basket mix, order value bands, product pairs,
+    sales by hour, pack prices), else None. A why, advice, entity (voucher, affiliate, a Shopee
+    programme) or stock / market-price question is not this route."""
+    if (
+        intent.get("question_type") not in ("status", "compare", "other")
+        or intent.get("asks_why")
+        or wants_advice(intent)
+        or entity_kind(intent) is not None
+        or now_route(intent) is not None
+    ):
+        return None
+    said = _said(intent)
+    for rx, kind in AGENT_PHRASES:
+        if rx.search(said):
+            if kind == "basket_mix" and _NOT_A_BASKET.search(said):
+                return None
+            return kind
+    return None
+
+
 def product_phrases(intent: dict[str, Any]) -> list[str]:
     """The product names the seller wrote in one slot ("A và B", "A, B"), one phrase each."""
     phrase = str(intent.get("product_phrase") or "").strip()
@@ -1287,6 +1345,15 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
         window, n_days = traffic_window(intent)
         dec.update(outcome="go", mode="lookup", lookup="traffic_table", metric=None, window=window)
         dec["scope"] = "product" if product_phrases(intent) else "shop"
+        if n_days:
+            dec["n_days"] = n_days
+        return dec if window else _ask_period(dec)
+    if (agent := agent_question(intent)) is not None:  # ETL-G4: the agent day tables, by code
+        window, n_days = traffic_window(intent)
+        if window == "custom" and not (intent.get("explicit_from") and intent.get("explicit_to")):
+            window = None  # a typed range the engine cannot read: asked, never guessed
+        dec.update(outcome="go", mode="lookup", lookup=agent, metric=None, window=window)
+        dec["scope"] = "product" if agent != "basket_mix" and names_product(intent) else "shop"
         if n_days:
             dec["n_days"] = n_days
         return dec if window else _ask_period(dec)

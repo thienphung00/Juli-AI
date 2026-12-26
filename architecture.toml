@@ -111,6 +111,9 @@ paths = [
   "backend/src/juli_backend/models/{kpi_contracts,shopee_metrics,metric_windows}.py",
   # ETL-B18: the one writer of metric_windows / metric_baselines
   "backend/src/juli_backend/repositories/metric_windows.py",
+  # ETL-G4 (migration 170): the five agent tables and their one writer (D693)
+  "backend/src/juli_backend/models/agent_tables.py",
+  "backend/src/juli_backend/domains/agent_tables/**",
   "scripts/{gen_metric_contract,load_kpi_contract,load_shopee_exports,sanitize_contract_collection}.py",
   "packages/contracts/**",
   "docs/chi-so/**",
@@ -120,7 +123,7 @@ paths = [
   "backend/src/juli_backend/facts/**",
   "backend/src/juli_backend/models/sale_calendar.py",
 ]
-level_paths = { "backend/src/juli_backend/facts/**" = "L1", "backend/src/juli_backend/models/metric_windows.py" = "X" }
+level_paths = { "backend/src/juli_backend/facts/**" = "L1", "backend/src/juli_backend/models/{metric_windows,agent_tables}.py" = "X" }
 
 [module.data]
 repo = "juli-backend"
@@ -138,7 +141,7 @@ paths = [
   "backend/src/juli_backend/workers/tasks/{shop_ingestion,processed_events_retention,product_history,businesses_backfill,card_events_backfill,material_analytics_precompute,impact_reader}.py",
   "backend/src/juli_backend/services/{product_history,order_costs,webhook}/**",
   "backend/src/juli_backend/services/product_name.py",
-  "scripts/{backfill_shopee_metrics,recompute_card_results,rebuild_metric_windows}.py",
+  "scripts/{backfill_shopee_metrics,recompute_card_results,rebuild_metric_windows,rebuild_agent_tables}.py",
   "docs/product/data-platform/**",
   "docs/integrations/tiktok_corpora/**",
   "scripts/{extract_tiktok_fixtures}.py",

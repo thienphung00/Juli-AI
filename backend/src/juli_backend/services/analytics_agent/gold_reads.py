@@ -16,6 +16,22 @@ Rules (each has a test in ``tests/unit/analytics_agent/test_gold_reads.py``):
 - A window value is the registry's (``window_sum.window_value``) over the window's summed gold
   days; a day with no order data (``orders`` NULL) is no day of the window (P100-A, D468b).
 - No formula lives here: the database sums stored days; the registry evaluates.
+
+The five agent tables (ETL-G4, D693; ``read_agent`` and the ``read_*`` functions below) follow the
+same rules, with one status filter and basis written once (catalogue #18, D693 Q3; the registry's
+``AGENT_TABLE_BASIS_NOTE`` is the same text):
+
+- Basis: the PRODUCT basis, paid sale lines that are not cancelled and not refunded or returned
+  (``counts_in_product_sales``, D672). A band total therefore equals the product table's sum, not
+  the shop GMV headline (which keeps paid-then-cancelled orders).
+- Channel: the line's own affiliate flag (Shopee ``ttlk`` / ``other``); TikTok is ``unknown``
+  (D695, D696): never a guess, never a 0.
+- Pack: the seller's rule, else the line name, else single (a TikTok variation with no pack word
+  is a single, D700); an unknown pack is NULL, counted, and left out of a price per pack unit.
+- One query per table read (G-SPEED): the database groups the stored days, Python only merges
+  the groups. A window with no stored row is "no data" (an empty result), never 0 orders.
+- Ratios (AOV of a band, price per pack unit, multi-product share) are evaluated by the registry
+  at read, never stored (D500).
 """
 
 from __future__ import annotations
@@ -27,15 +43,31 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.models.agent_tables import (
+    BasketMixDaily,
+    OrderValueBandDaily,
+    PackPriceDaily,
+    ProductPairDaily,
+    SalesByHourDaily,
+)
+from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.shopee_metrics import (
     ShopeeProductMetricsDaily,
     ShopeeShopMetricsDaily,
     ShopeeSourceMetricsDaily,
 )
-from juli_backend.services.metrics.registry import METRICS, Level, Platform
+from juli_backend.services.metrics.registry import (
+    AGENT_BAND_STEP_VND,
+    METRICS,
+    Level,
+    Platform,
+    multi_product_share,
+    orders_at_or_above,
+    price_per_pack_unit,
+)
 from juli_backend.services.metrics.window_sum import window_value
 
 #: ``order_type`` of the stored day rows Chat reads (the screens' confirmed basis)
@@ -244,13 +276,384 @@ async def read_window(
     return out
 
 
+# ---------------------------------------------------------------------------------------------
+# The five agent tables (ETL-G4): basket mix, order value bands, product pairs, sales by hour,
+# pack prices. Each read is one grouped query over the stored day rows of one shop.
+
+BASKET_MIX = "basket_mix"
+ORDER_VALUE_BANDS = "order_value_bands"
+PRODUCT_PAIRS = "product_pairs"
+SALES_BY_HOUR = "sales_by_hour"
+PACK_PRICES = "pack_prices"
+AGENT_KINDS = (BASKET_MIX, ORDER_VALUE_BANDS, PRODUCT_PAIRS, SALES_BY_HOUR, PACK_PRICES)
+#: the rows of a "top" list
+DEFAULT_TOP = 5
+#: Shopee's own ads-by-hour rows (``platform_daily_metrics``): dataset and the hour-0 segment
+ADS_HOURLY_DATASET = "ads_hourly"
+ADS_HOUR_ZERO = "ads_hour_00"
+_CHANNELS = ("ttlk", "other", "unknown")
+
+
+@dataclass(frozen=True)
+class AgentRead:
+    """One agent-table read: ``rows`` (plain dicts, shape per ``kind``), ``totals`` (the window's
+    sums across every row, before any top cut), the scope back (business and platform included,
+    D467) and, for the hour read of a Shopee shop, ``ads`` (Shopee's ads by hour, never mixed
+    into the rows). ``rows`` empty = no stored day in the window: unknown, not 0."""
+
+    kind: str
+    window: ReadWindow
+    scope: ReadScope
+    rows: tuple[dict[str, Any], ...]
+    totals: Mapping[str, Any]
+    ads: Mapping[str, Any] | None = None
+
+
+def _agent_where(model: Any, window: ReadWindow, scope: ReadScope) -> list[Any]:
+    conds = [
+        model.shop_id == scope.shop_id,
+        model.platform == scope.platform.value,
+        model.day <= window.end,
+    ]
+    if window.start is not None:
+        conds.append(model.day >= window.start)
+    return conds
+
+
+def _item_filter(model: Any, scope: ReadScope) -> Any:
+    """The shop's rows (``item_id`` NULL) or one product's."""
+    return model.item_id.is_(None) if scope.item_id is None else model.item_id == scope.item_id
+
+
+def _int(v: Any) -> int | None:
+    return None if v is None else int(v)
+
+
+def product_basket(key: str) -> list[tuple[str, int]]:
+    """A stored basket key (sorted ``item:variation×qty`` joined by ``+``) as (item, qty) pairs:
+    the variation is dropped and an item held in two variations is one item."""
+    qty: dict[str, int] = {}
+    for part in key.split("+"):
+        head, _, n = part.rpartition("×")
+        item = head.split(":", 1)[0]
+        qty[item] = qty.get(item, 0) + (int(n) if n.isdigit() else 1)
+    return sorted(qty.items())
+
+
+async def read_basket_mix(
+    session: AsyncSession, window: ReadWindow, scope: ReadScope, *, top: int | None = DEFAULT_TOP
+) -> AgentRead:
+    """What an order holds: the window's orders per product basket (variations merged), the most
+    ordered first. ``totals``: orders (all baskets), per channel, units, GMV. A basket's
+    ``pack_units`` sums the known packs only; ``pack_unknown_orders`` counts the orders left out."""
+    m = BasketMixDaily
+    stmt = (
+        select(
+            m.basket_key,
+            m.channel,
+            func.sum(m.orders).label("orders"),
+            func.sum(m.units).label("units"),
+            func.sum(m.pack_units).label("pack_units"),
+            func.sum(case((m.pack_units.is_(None), m.orders), else_=0)).label("unknown"),
+            func.sum(m.gmv).label("gmv"),
+        )
+        .where(*_agent_where(m, window, scope))
+        .group_by(m.basket_key, m.channel)
+    )
+    merged: dict[tuple[tuple[str, int], ...], dict[str, Any]] = {}
+    channels = dict.fromkeys(_CHANNELS, 0)
+    for r in (await session.execute(stmt)).mappings():
+        row = merged.setdefault(
+            tuple(product_basket(r["basket_key"])),
+            {"orders": 0, "units": 0, "pack_units": None, "pack_unknown_orders": 0, "gmv": None},
+        )
+        row["orders"] += int(r["orders"])
+        row["units"] += int(r["units"])
+        row["pack_unknown_orders"] += int(r["unknown"] or 0)
+        if r["pack_units"] is not None:
+            row["pack_units"] = (row["pack_units"] or 0) + int(r["pack_units"])
+        row["gmv"] = (row["gmv"] or Decimal(0)) + Decimal(str(r["gmv"]))
+        channels[r["channel"]] = channels.get(r["channel"], 0) + int(r["orders"])
+    ranked = sorted(merged.items(), key=lambda kv: (-kv[1]["orders"], kv[0]))
+    rows = tuple({"items": list(k), **v} for k, v in ranked[: top or None])
+    totals = {
+        "orders": sum(v["orders"] for v in merged.values()) if merged else None,
+        "baskets": len(merged),
+        "channels": channels if merged else None,
+    }
+    return AgentRead(BASKET_MIX, window, scope, rows, totals)
+
+
+async def read_order_value_bands(
+    session: AsyncSession, window: ReadWindow, scope: ReadScope
+) -> AgentRead:
+    """Orders per 50k order-value band (the shop's whole order, or one product's own lines when
+    ``scope.item_id`` is set), floor ascending. Each row: orders, multi-product orders, GMV, and
+    the registry's AOV and multi-product share. ``totals``: the same sums over all bands."""
+    m = OrderValueBandDaily
+    stmt = (
+        select(
+            m.band_floor,
+            func.sum(m.orders).label("orders"),
+            func.sum(m.multi_product_orders).label("multi"),
+            func.sum(m.gmv).label("gmv"),
+        )
+        .where(*_agent_where(m, window, scope), _item_filter(m, scope))
+        .group_by(m.band_floor)
+        .order_by(m.band_floor)
+    )
+    rows = []
+    for r in (await session.execute(stmt)).mappings():
+        rows.append(_band_row(int(r["band_floor"]), int(r["orders"]), int(r["multi"]), r["gmv"]))
+    if not rows:
+        return AgentRead(ORDER_VALUE_BANDS, window, scope, (), {"orders": None})
+    orders = sum(r["orders"] for r in rows)
+    multi = sum(r["multi_product_orders"] for r in rows)
+    gmv = sum((r["gmv"] for r in rows), Decimal(0))
+    totals = _band_row(0, orders, multi, gmv)
+    totals.pop("band_floor")
+    return AgentRead(ORDER_VALUE_BANDS, window, scope, tuple(rows), totals)
+
+
+def _band_row(floor: int, orders: int, multi: int, gmv: Any) -> dict[str, Any]:
+    value = Decimal(str(gmv))
+    return {
+        "band_floor": floor,
+        "band_ceil": floor + AGENT_BAND_STEP_VND,
+        "orders": orders,
+        "multi_product_orders": multi,
+        "gmv": value,
+        "aov": window_value("aov", {"gmv": value, "orders": Decimal(orders)}),
+        "multi_product_share": multi_product_share(multi, orders),
+    }
+
+
+def orders_from_threshold(read: AgentRead, threshold: Decimal) -> tuple[int, int] | None:
+    """``(orders, floor used)`` of the orders at or above ``threshold`` in a band read (the
+    registry's ``orders_at_or_above``: the threshold rounds UP to a band floor); None = no band."""
+    return orders_at_or_above({r["band_floor"]: r["orders"] for r in read.rows}, threshold)
+
+
+async def read_product_pairs(
+    session: AsyncSession, window: ReadWindow, scope: ReadScope, *, top: int | None = DEFAULT_TOP
+) -> AgentRead:
+    """The products bought in the same order, the most frequent pair first (pairs that never
+    occurred have no row). With ``scope.item_id``, only the pairs holding that product."""
+    m = ProductPairDaily
+    conds = _agent_where(m, window, scope)
+    if scope.item_id is not None:
+        conds.append(or_(m.item_a == scope.item_id, m.item_b == scope.item_id))
+    stmt = (
+        select(
+            m.item_a,
+            m.item_b,
+            func.sum(m.orders).label("orders"),
+            func.sum(m.gmv).label("gmv"),
+        )
+        .where(*conds)
+        .group_by(m.item_a, m.item_b)
+        .order_by(func.sum(m.orders).desc(), func.sum(m.gmv).desc(), m.item_a, m.item_b)
+    )
+    if top:
+        stmt = stmt.limit(top)
+    rows = tuple(
+        {
+            "item_a": r["item_a"],
+            "item_b": r["item_b"],
+            "orders": int(r["orders"]),
+            "gmv": Decimal(str(r["gmv"])),
+        }
+        for r in (await session.execute(stmt)).mappings()
+    )
+    return AgentRead(PRODUCT_PAIRS, window, scope, rows, {"pairs": len(rows) if rows else None})
+
+
+async def read_sales_by_hour(
+    session: AsyncSession, window: ReadWindow, scope: ReadScope
+) -> AgentRead:
+    """Orders, units and GMV per GMT+7 hour (the shop, or one product's own lines), hour
+    ascending; channels summed (``totals["channels"]`` keeps the split)."""
+    m = SalesByHourDaily
+    stmt = (
+        select(
+            m.hour,
+            m.channel,
+            func.sum(m.orders).label("orders"),
+            func.sum(m.units).label("units"),
+            func.sum(m.gmv).label("gmv"),
+        )
+        .where(*_agent_where(m, window, scope), _item_filter(m, scope))
+        .group_by(m.hour, m.channel)
+    )
+    by_hour: dict[int, dict[str, Any]] = {}
+    channels = dict.fromkeys(_CHANNELS, 0)
+    for r in (await session.execute(stmt)).mappings():
+        row = by_hour.setdefault(
+            int(r["hour"]), {"hour": int(r["hour"]), "orders": 0, "units": 0, "gmv": Decimal(0)}
+        )
+        row["orders"] += int(r["orders"])
+        row["units"] += int(r["units"])
+        row["gmv"] += Decimal(str(r["gmv"]))
+        channels[r["channel"]] = channels.get(r["channel"], 0) + int(r["orders"])
+    rows = tuple(by_hour[h] for h in sorted(by_hour))
+    totals = {
+        "orders": sum(r["orders"] for r in rows) if rows else None,
+        "channels": channels if rows else None,
+    }
+    return AgentRead(SALES_BY_HOUR, window, scope, rows, totals)
+
+
+async def read_ads_by_hour(
+    session: AsyncSession, window: ReadWindow, scope: ReadScope
+) -> dict[str, Any] | None:
+    """Shopee's own ads by GMT+7 hour, whole shop, as Shopee reports it (``platform_daily_metrics``
+    dataset ``ads_hourly``; Shopee's attributed orders and GMV, and the cost it states). Never
+    subtracted from the line totals. A day whose only row is ``ads_hour_00`` (Connector 0.3.46
+    posted a whole day as one hour) is skipped and counted. None = not a Shopee shop or no usable
+    day: unknown, not 0."""
+    if scope.platform is not Platform.shopee:
+        return None
+    m = PlatformDailyMetric
+    conds = [
+        m.shop_id == scope.shop_id,
+        m.platform == scope.platform.value,
+        m.dataset == ADS_HOURLY_DATASET,
+        m.item_id == "",
+        m.day <= window.end,
+    ]
+    if window.start is not None:
+        conds.append(m.day >= window.start)
+    stmt = select(m.day, m.segment, m.orders, m.gmv, m.extra).where(*conds)
+    by_day: dict[date, list[Any]] = {}
+    for r in (await session.execute(stmt)).mappings():
+        by_day.setdefault(r["day"], []).append(r)
+    hours: dict[int, dict[str, Any]] = {}
+    used = skipped = 0
+    for rows in by_day.values():
+        if {r["segment"] for r in rows} == {ADS_HOUR_ZERO}:
+            skipped += 1
+            continue
+        used += 1
+        for r in rows:
+            if not str(r["segment"]).startswith("ads_hour_"):
+                continue
+            h = int(str(r["segment"]).rsplit("_", 1)[1])
+            row = hours.setdefault(h, {"hour": h, "orders": None, "gmv": None, "cost": None})
+            cost = (r["extra"] or {}).get("cost")
+            for key, v in (("orders", r["orders"]), ("gmv", r["gmv"]), ("cost", cost)):
+                if v is not None:
+                    row[key] = (row[key] or Decimal(0)) + Decimal(str(v))
+    if not hours:
+        return None
+    return {"hours": [hours[h] for h in sorted(hours)], "days": used, "days_skipped": skipped}
+
+
+async def read_pack_prices(
+    session: AsyncSession, window: ReadWindow, scope: ReadScope, *, top: int | None = DEFAULT_TOP
+) -> AgentRead:
+    """Per product and variation: orders, sold units, GMV, single units (units x pack) and the
+    registry's price per single unit, the largest GMV first. A row's price uses only the sold
+    units whose pack is known: ``pack_unknown_units`` are counted and left out of it (the price is
+    None when no unit has a known pack, never 0). With ``scope.item_id``, that product only."""
+    m = PackPriceDaily
+    conds = _agent_where(m, window, scope)
+    if scope.item_id is not None:
+        conds.append(m.item_id == scope.item_id)
+    stmt = (
+        select(
+            m.item_id,
+            m.variation_id,
+            func.sum(m.orders).label("orders"),
+            func.sum(m.units).label("units"),
+            func.sum(m.gmv).label("gmv"),
+            func.sum(m.pack_units).label("pack_units"),
+            func.sum(case((m.pack_units.is_(None), m.units), else_=0)).label("unknown_units"),
+            func.sum(case((m.pack_units.is_(None), 0), else_=m.gmv)).label("known_gmv"),
+            func.min(m.pack_count).label("pack_min"),
+            func.max(m.pack_count).label("pack_max"),
+        )
+        .where(*conds)
+        .group_by(m.item_id, m.variation_id)
+        .order_by(func.sum(m.gmv).desc(), m.item_id, m.variation_id)
+    )
+    if top:
+        stmt = stmt.limit(top)
+    rows = []
+    for r in (await session.execute(stmt)).mappings():
+        packs, known_gmv = _int(r["pack_units"]), Decimal(str(r["known_gmv"] or 0))
+        unknown_units = int(r["unknown_units"] or 0)
+        # one pack figure only when every day states the same pack (a NULL day is not a pack)
+        same = r["pack_min"] is not None and r["pack_min"] == r["pack_max"] and not unknown_units
+        rows.append(
+            {
+                "item_id": r["item_id"],
+                "variation_id": r["variation_id"],
+                "orders": int(r["orders"]),
+                "units": int(r["units"]),
+                "gmv": Decimal(str(r["gmv"])),
+                "pack_units": packs,
+                "pack_unknown_units": unknown_units,
+                "pack_count": int(r["pack_min"]) if same else None,
+                "price_per_pack_unit": price_per_pack_unit(
+                    known_gmv if packs is not None else None, packs
+                ),
+            }
+        )
+    return AgentRead(PACK_PRICES, window, scope, tuple(rows), {"products": len(rows) or None})
+
+
+async def read_agent(
+    session: AsyncSession, kind: str, window: ReadWindow, scope: ReadScope
+) -> AgentRead:
+    """The read of one agent kind (the one dispatch Chat's data port calls). The hour read of a
+    Shopee shop also carries Shopee's shop-level ads by hour (``ads``): a second table, a second
+    query, never mixed into the rows, and none for a product (it has no ads part)."""
+    if kind == BASKET_MIX:
+        return await read_basket_mix(session, window, scope)
+    if kind == ORDER_VALUE_BANDS:
+        return await read_order_value_bands(session, window, scope)
+    if kind == PRODUCT_PAIRS:
+        return await read_product_pairs(session, window, scope)
+    if kind == PACK_PRICES:
+        return await read_pack_prices(session, window, scope)
+    if kind == SALES_BY_HOUR:
+        got = await read_sales_by_hour(session, window, scope)
+        if scope.item_id is None:
+            got = AgentRead(
+                got.kind,
+                got.window,
+                got.scope,
+                got.rows,
+                got.totals,
+                await read_ads_by_hour(session, window, scope),
+            )
+        return got
+    raise KeyError(kind)
+
+
 __all__ = [
+    "AGENT_KINDS",
+    "BASKET_MIX",
     "COLUMNS",
+    "ORDER_VALUE_BANDS",
+    "PACK_PRICES",
+    "PRODUCT_PAIRS",
+    "SALES_BY_HOUR",
+    "AgentRead",
     "DayValues",
     "MetricRead",
     "ReadScope",
     "ReadWindow",
     "UnreadableId",
+    "orders_from_threshold",
+    "product_basket",
+    "read_ads_by_hour",
+    "read_agent",
+    "read_basket_mix",
     "read_days",
+    "read_order_value_bands",
+    "read_pack_prices",
+    "read_product_pairs",
+    "read_sales_by_hour",
     "read_window",
 ]

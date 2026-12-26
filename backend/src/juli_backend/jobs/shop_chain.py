@@ -415,8 +415,38 @@ async def _metric_windows(factory: SessionFactory, ctx: dict[str, Any]) -> None:
         )
 
 
+async def _agent_tables(factory: SessionFactory, ctx: dict[str, Any]) -> None:
+    """ETL-G4: the five agent tables of the days gold rebuilt (the same days as the metric
+    windows), both platforms. Logged and never raised (G-NOBLOCK): no later step reads them."""
+    from juli_backend.domains.agent_tables import writer
+    from juli_backend.jobs import metric_windows
+    from juli_backend.services.shopee_analytics.agent_lines import load_agent_lines
+
+    shop_id = _shop(ctx)
+    try:
+        async with factory() as session:
+            async with with_shop_scope(session, shop_id):
+                days = {date.fromisoformat(d) for d in ctx.get("gold_days", ())}
+                if ctx["mode"] == MODE_CATCHUP and ctx.get("gold_started_at"):
+                    since = datetime.fromisoformat(ctx["gold_started_at"])
+                    days.update(await metric_windows.rebuilt_since(session, shop_id, since))
+                if not days:
+                    return
+                lines = await load_agent_lines(session, shop_id, ctx["platform"], sorted(days))
+                report = await writer.write_days(session, shop_id, ctx["platform"], days, lines)
+                await session.commit()
+        ctx["agent_tables"] = report.as_json()
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "shop_chain_agent_tables_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
+
+
 async def _windows(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
     await _metric_windows(factory, ctx)
+    await _agent_tables(factory, ctx)
     if ctx["platform"] != SHOPEE:
         return
     from juli_backend.services import shopee_kpi_daily

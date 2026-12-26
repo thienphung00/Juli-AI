@@ -26,6 +26,9 @@ from juli_backend.services.metrics import compute as metric_compute
 from juli_backend.services.metrics.registry import METRICS, Unit
 
 TOOL_NAME = "read_metric"
+#: ETL-G4 (D693): the agent day tables (basket mix, order value bands, product pairs, sales by
+#: hour, pack prices): the same typed reads as the lookup kinds, code-rendered
+AGENT_TOOL_NAME = "read_agent_table"
 MAX_DAYS = 400
 
 #: the scopes a seller names (capabilities.SCOPES ids): shop, product, channel (organic, ads,
@@ -73,6 +76,77 @@ def tool_schema() -> dict[str, Any]:
             "required": ["metric", "scope", "start", "end"],
         },
     }
+
+
+def agent_tool_schema() -> dict[str, Any]:
+    """The `read_agent_table` tool: one of `gold_reads.AGENT_KINDS` over a period (ETL-G4)."""
+    from juli_backend.services.analytics_agent import gold_reads
+    from juli_backend.services.analytics_agent.labels import AGENT_NAMES_VI
+    from juli_backend.services.analytics_agent.lookup import AGENT_TITLES
+
+    kinds = "; ".join(f"{k} = {AGENT_NAMES_VI[AGENT_TITLES[k]][1]}" for k in gold_reads.AGENT_KINDS)
+    return {
+        "name": AGENT_TOOL_NAME,
+        "description": (
+            "Đọc số liệu đơn theo giỏ, mức giá trị đơn, mua kèm, giờ đặt hoặc quy cách gói của "
+            "shop (số đã tính sẵn, đủ cách tính). Loại: " + kinds
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": list(gold_reads.AGENT_KINDS)},
+                "start": {"type": "string", "description": "YYYY-MM-DD, ngày đầu của kỳ"},
+                "end": {"type": "string", "description": "YYYY-MM-DD, ngày cuối của kỳ"},
+                "item_id": {"type": "string", "description": "mã sản phẩm (không bắt buộc)"},
+            },
+            "required": ["kind", "start", "end"],
+        },
+    }
+
+
+async def run_agent_tool(
+    data: Any,
+    args: dict[str, Any],
+    latest: date | None,
+    emit: Any,
+) -> dict[str, Any]:
+    """One `read_agent_table` call: the answer the lookup kind gives (the same code), emitted as
+    its data_answer card, and its text for the model. A period past the newest complete day, or
+    one with no stored row, is the one `no_data` refusal line."""
+    from juli_backend.services.analytics_agent import gold_reads
+    from juli_backend.services.analytics_agent.lookup import agent_answer, fresh_line
+
+    kind = str(args.get("kind") or "")
+    try:
+        a, b = date.fromisoformat(str(args["start"])), date.fromisoformat(str(args["end"]))
+    except (KeyError, ValueError):
+        return {"error": "start / end phải là YYYY-MM-DD"}
+    if kind not in gold_reads.AGENT_KINDS:
+        return {"error": "loại số liệu không có trong danh sách"}
+    if b < a or (b - a).days >= MAX_DAYS:
+        return {"error": "kỳ không hợp lệ"}
+    line = f"Juli chưa có số liệu {kind} cho {period_vi(a, b)}."
+    if latest is None or b > latest:
+        return {"no_data": True, "kind": kind, "refusal_vi": line}
+    out: dict[str, Any] = {
+        "type": "data_answer",
+        "kind": kind,
+        "window_vi": period_vi(a, b),
+        "fresh_vi": fresh_line(latest),
+    }
+    await agent_answer(
+        out, data, kind, (a, b), str(args["item_id"]) if args.get("item_id") else None
+    )
+    if not out["rows"]:
+        return {"no_data": True, "kind": kind, "refusal_vi": str(out["lead_vi"])}
+    await emit(out)
+    text = [str(out["title_vi"]), str(out.get("lead_vi") or "")]
+    text += [
+        " · ".join(str(x) for x in (r["label_vi"], r["value_vi"], r.get("detail_vi")) if x)
+        for r in out["rows"]
+    ]
+    text += [str(n) for n in out.get("notes_vi", [])] + [str(out["fresh_vi"])]
+    return {"kind": kind, "period_vi": period_vi(a, b), "text_vi": "\n".join(t for t in text if t)}
 
 
 # ------------------------------------------------------------------ reader port

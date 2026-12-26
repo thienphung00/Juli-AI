@@ -21,6 +21,7 @@ Read-only: nothing here writes.
 | `cost_rules` | pure: Chi phí marketing and its three parts, unknown vs true 0 (the Tổng quan screen and its workbook) |
 | `revenue_lines` | pure: the Tổng quan workbook's "Lợi nhuận" sheet figures (D673, w4-r4): the Doanh thu block (cancelled / in transit / refunds / delivered / unknown status / offers / payout) from the lines and Shopee's totals, and the ladder's lines from the window's gold days; the export copies them and holds no line maths |
 | `queries` | one async function per screen (the routes call these) |
+| `agent_lines` | ETL-G4: the order lines of some days as the agent tables read them (`domains/agent_tables` `AgentLine`), through `engine.to_shop_lines`; called by the chain's `windows` step and `scripts/rebuild_agent_tables.py` (here so line money stays the engine's, R4 guard) |
 
 Routes: `api/routes/demo_shopee_analytics.py` (seller scope, `/v1/demo/shopee/*`) and
 `api/routes/ops_shopee_analytics.py` (Ops viewer, `/v1/ops/shops/{id}/shopee/analytics/*`).
