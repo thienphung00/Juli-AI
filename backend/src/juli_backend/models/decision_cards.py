@@ -6,8 +6,10 @@ Three tenant-direct tables (``shop_id``, RLS by ``app_current_shop_id()``), each
 - ``decision_cards``: one row per card. The id is the card id ``shop_proposals`` and
   ``action_cards`` share (the legacy mirror until R6 drops them), so ``card_events`` keeps
   working. Card key (D690): ``shop_id + platform + level + item_id + metric``; at most one
-  open ``origin = 'engine'`` card per key (Q271). Status is one column, the ten statuses of
-  ``domains.decisions.states``; the quá hạn / closed lifecycle markers are typed columns.
+  open ``key_enforced`` card per key (D714: only the bottleneck engine's cards are
+  enforced; backfilled, queued reco-engine, manual and Chat cards are not). Status is one
+  column, the ten statuses of ``domains.decisions.states``; the quá hạn / closed lifecycle
+  markers are typed columns.
   The ``action_cards`` fields a Shopee card uses fold in (``workflow_key``, ``priority``,
   ``title`` and the card metadata as ``meta``).
 - ``decision_plans`` / ``decision_plan_cards``: the Shopee plan and its cards
@@ -24,6 +26,7 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     ForeignKey,
@@ -83,6 +86,10 @@ class DecisionCard(Base):
         ),
         CheckConstraint(f"origin IN ({_in(ORIGINS)})", name="ck_decision_cards_origin"),
         CheckConstraint(f"status IN ({_in(STATUSES)})", name="ck_decision_cards_status"),
+        CheckConstraint(
+            "NOT key_enforced OR (origin = 'engine' AND metric IS NOT NULL)",
+            name="ck_decision_cards_key_enforced",
+        ),
         Index("ix_decision_cards_shop_status", "shop_id", "status"),
         Index("ix_decision_cards_shop_item_queue", "shop_id", "item_id", "product_queue"),
         Index(
@@ -102,11 +109,11 @@ class DecisionCard(Base):
             "metric",
             unique=True,
             postgresql_where=text(
-                "origin = 'engine' AND metric IS NOT NULL AND closed_at IS NULL "
+                "key_enforced AND metric IS NOT NULL AND closed_at IS NULL "
                 f"AND status IN ({_in(OPEN_STATUSES)})"
             ),
             sqlite_where=text(
-                "origin = 'engine' AND metric IS NOT NULL AND closed_at IS NULL "
+                "key_enforced AND metric IS NOT NULL AND closed_at IS NULL "
                 f"AND status IN ({_in(OPEN_STATUSES)})"
             ),
         ),
@@ -123,6 +130,8 @@ class DecisionCard(Base):
     #: the registry metric id the card moves (``card.metric.key``); None when it names none
     metric: Mapped[str | None] = mapped_column(String(64), nullable=True)
     origin: Mapped[str] = mapped_column(String(16))
+    #: D714: the D690 key index binds this card (set only by ``writer.create_bottleneck_card``)
+    key_enforced: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     status: Mapped[str] = mapped_column(String(24))
     # --- the change (``shop_proposals``) -------------------------------------------------
     cycle: Mapped[str] = mapped_column(String(64))

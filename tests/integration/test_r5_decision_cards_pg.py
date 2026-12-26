@@ -3,9 +3,10 @@
 - at head the three tables exist with RLS on, SELECT / INSERT / UPDATE tenant policies and the
   same juli_app grants (no DELETE); the downgrade drops them and the upgrade restores them (one
   owner transaction, rolled back: the database stays at head);
-- the partial unique index keeps ONE open ``origin = 'engine'`` card per (shop, platform, level,
-  item, metric) -- a shop-level card (item NULL) included -- and never blocks a manual or Chat
-  card, a closed card, a finished one or a card with no metric (Q271);
+- D714: the partial unique index keeps ONE open ``key_enforced`` card per (shop, platform,
+  level, item, metric) -- a shop-level card (item NULL) included -- and never blocks an
+  unenforced card (the backfilled and queued reco-engine cards, manual, Chat), a closed card, a
+  finished one or a card with no metric; only an engine card with a metric may be enforced;
 - under one shop's scope juli_app reads none of another shop's cards, and cannot insert one.
 Synthetic shops only.
 """
@@ -56,9 +57,9 @@ def _shop(owner_engine) -> uuid.UUID:
 
 _INSERT = text(
     "INSERT INTO public.decision_cards (id, shop_id, platform, level, item_id, metric, origin, "
-    "status, cycle, kind, subject_type, subject_label, change_after, reason, closed_at) "
-    "VALUES (:id, :s, 'shopee', :level, :item, :metric, :origin, :status, '2026-12', 'price', "
-    ":subject, 'synthetic', '{}'::jsonb, 'synthetic', :closed)"
+    "status, cycle, kind, subject_type, subject_label, change_after, reason, closed_at, "
+    "key_enforced) VALUES (:id, :s, 'shopee', :level, :item, :metric, :origin, :status, "
+    "'2026-12', 'price', :subject, 'synthetic', '{}'::jsonb, 'synthetic', :closed, :enforced)"
 )
 
 
@@ -74,6 +75,7 @@ def _card(conn, shop_id, **over) -> uuid.UUID:
         "status": "sent",
         "subject": "item",
         "closed": None,
+        "enforced": False,
     }
     row.update(over)
     if row["level"] == "shop":
@@ -149,13 +151,32 @@ def test_head_has_the_three_tables_with_rls_and_the_round_trip_works(owner_engin
         {"level": "shop", "item": None},  # COALESCE: NULL items collide too
     ],
 )
-def test_one_open_engine_card_per_key(owner_engine, key):
+def test_a_second_open_enforced_card_on_one_key_is_refused(owner_engine, key):
+    """D714 proof 3."""
     shop_id = _shop(owner_engine)
     with owner_engine.begin() as conn:
-        _card(conn, shop_id, **key)
+        _card(conn, shop_id, **key, enforced=True)
     with pytest.raises(IntegrityError) as excinfo, owner_engine.begin() as conn:
-        _card(conn, shop_id, **key, status="approved")
+        _card(conn, shop_id, **key, status="approved", enforced=True)
     assert "uq_decision_cards_open_engine_key" in str(excinfo.value)
+
+
+def test_queued_unenforced_engine_cards_on_one_key_all_stand(owner_engine):
+    """The live shape (D714): several open engine cards on one key, backfilled unenforced, plus
+    one enforced card on the same key -- none refused."""
+    shop_id = _shop(owner_engine)
+    with owner_engine.begin() as conn:
+        for status in ("sent", "sent", "approved"):
+            _card(conn, shop_id, status=status)
+        _card(conn, shop_id, enforced=True)
+
+
+@pytest.mark.parametrize("over", [{"origin": "manual"}, {"origin": "chat"}, {"metric": None}])
+def test_only_an_engine_card_with_a_metric_may_be_enforced(owner_engine, over):
+    shop_id = _shop(owner_engine)
+    with pytest.raises(IntegrityError) as excinfo, owner_engine.begin() as conn:
+        _card(conn, shop_id, **over, enforced=True)
+    assert "ck_decision_cards_key_enforced" in str(excinfo.value)
 
 
 @pytest.mark.parametrize(
@@ -175,7 +196,7 @@ def test_one_open_engine_card_per_key(owner_engine, key):
 def test_the_key_never_blocks_other_cards(owner_engine, other):
     shop_id = _shop(owner_engine)
     with owner_engine.begin() as conn:
-        _card(conn, shop_id)
+        _card(conn, shop_id, enforced=True)
         _card(conn, shop_id, **other)  # no IntegrityError
         if other.get("origin") in ("manual", "chat"):
             _card(conn, shop_id, **other)  # two of the same manual/Chat key are fine too

@@ -7,10 +7,13 @@ for every Shopee shop on demand (its read path is ``fasttrack/bin/dryrun_job.py`
 - Shopee rows only (D395 fence): a TikTok proposal is counted and left; its shop keeps the
   legacy read (``reader.mirrored``).
 - Idempotent: only rows with no ``decision_cards`` / ``decision_plans`` row are copied.
-- All or nothing per shop. Two open ``origin = 'engine'`` cards on one D690 key raise
-  :class:`KeyConflict` before anything is written (Q271: never dropped silently); an unknown
-  origin raises ``states.UnknownOrigin`` (Q274).
-- ``dry_run`` counts what a run would write (conflicts included) and writes nothing.
+- Every card is kept (D714): a backfilled card is written ``key_enforced = false``, so open
+  engine cards queued on one D690 key (normal reco-engine output) all migrate; nothing is
+  refused, closed or merged. ``shared_keys`` only reports how many keys hold more than one.
+- All or nothing per shop: an unknown origin raises ``states.UnknownOrigin`` (Q274) before
+  anything is written.
+- ``dry_run`` counts what a run would write (``by_status``: the cards per status, which the
+  written rows then match) and writes nothing.
 
 Runs on the caller's session under the shop's scope; never commits.
 """
@@ -19,7 +22,8 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,17 +36,16 @@ from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.models.shopee_plans import ShopRecoPlan, ShopRecoPlanCard
 
 
-class KeyConflict(RuntimeError):
-    """More than one open engine card on one D690 key: the shop is not backfilled."""
-
-
 @dataclass(frozen=True)
 class BackfillCounts:
     cards: int = 0
     plans: int = 0
     plan_cards: int = 0
-    conflicts: int = 0
+    #: D690 keys holding more than one open engine card (reported, never refused: D714)
+    shared_keys: int = 0
     skipped_tiktok: int = 0
+    #: the cards to copy, per legacy status
+    by_status: Mapping[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -56,7 +59,8 @@ class _Planned:
 
 
 def _key(p: _Planned) -> tuple[str, str, str, str | None] | None:
-    """The D690 key of an open engine card with a metric; None when the index ignores it."""
+    """The D690 key of an open engine card with a metric, for the ``shared_keys`` report; None
+    otherwise. Informational only: a backfilled card is not key-enforced (D714)."""
     if p.origin != states.ENGINE or p.metric is None or p.closed:
         return None
     if p.proposal.status not in states.OPEN_STATUSES:
@@ -66,7 +70,7 @@ def _key(p: _Planned) -> tuple[str, str, str, str | None] | None:
 
 async def _plan_cards(session: AsyncSession, shop_id: uuid.UUID) -> tuple[list[_Planned], int, int]:
     """The shop's unmirrored legacy cards, oldest first, with their key facts; the TikTok
-    proposals left; the conflicting keys (against each other and the mirrored open cards)."""
+    proposals left; the D690 keys more than one of them shares while open (a report)."""
     rows = list(
         (
             await session.scalars(
@@ -115,29 +119,14 @@ async def _plan_cards(session: AsyncSession, shop_id: uuid.UUID) -> tuple[list[_
         k = _key(item)
         if k is not None:
             keys[k] += 1
-    open_now = await session.execute(
-        select(
-            DecisionCard.platform, DecisionCard.level, DecisionCard.item_id, DecisionCard.metric
-        ).where(
-            DecisionCard.shop_id == shop_id,
-            DecisionCard.origin == states.ENGINE,
-            DecisionCard.metric.is_not(None),
-            DecisionCard.closed_at.is_(None),
-            DecisionCard.status.in_(list(states.OPEN_STATUSES)),
-        )
-    )
-    for platform, level, item, metric in open_now.all():
-        k = (platform, level, item or "", metric)
-        if k in keys:
-            keys[k] += 1
-    conflicts = sum(1 for n in keys.values() if n > 1)
-    return planned, tiktok, conflicts
+    shared = sum(1 for n in keys.values() if n > 1)
+    return planned, tiktok, shared
 
 
 async def backfill_shop(
     session: AsyncSession, shop_id: uuid.UUID, *, dry_run: bool = False
 ) -> BackfillCounts:
-    planned, tiktok, conflicts = await _plan_cards(session, shop_id)
+    planned, tiktok, shared = await _plan_cards(session, shop_id)
     plans = list(
         (
             await session.scalars(
@@ -163,13 +152,12 @@ async def backfill_shop(
         cards=len(planned),
         plans=len(plans),
         plan_cards=sum(len(v) for v in plan_cards.values()),
-        conflicts=conflicts,
+        shared_keys=shared,
         skipped_tiktok=tiktok,
+        by_status=dict(Counter(item.proposal.status for item in planned)),
     )
     if dry_run:
         return counts
-    if conflicts:
-        raise KeyConflict(f"{conflicts} D690 key(s) with more than one open engine card")
     business_id = await session.scalar(select(Shop.business_id).where(Shop.id == shop_id))
     for item in planned:
         await writer.mirror_existing(

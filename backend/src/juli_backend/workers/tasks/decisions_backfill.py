@@ -40,7 +40,13 @@ def decisions_backfill(shop_id: str | None = None, dry_run: bool = False) -> dic
             extra={"shop_id": shop_id, "error_type": type(exc).__name__},
         )
         return {"status": "failed", "failed": 1}
-    return {"status": "done", "cards": got.cards, "plans": got.plans, "conflicts": got.conflicts}
+    return {
+        "status": "done",
+        "cards": got.cards,
+        "plans": got.plans,
+        "shared_keys": got.shared_keys,
+        "by_status": dict(sorted(got.by_status.items())),
+    }
 
 
 __all__ = ["DECISIONS_BACKFILL_TASK", "decisions_backfill"]

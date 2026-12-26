@@ -121,6 +121,37 @@ async def test_origin_is_mapped_and_the_raw_value_stays_in_meta(session, shop, r
     assert row.origin == origin and row.meta["origin"] == raw
 
 
+async def test_every_card_but_the_bottleneck_engines_is_written_unenforced(session, shop):
+    """D714: reco-engine, manual and Chat cards write ``key_enforced = false``."""
+    rows = [
+        await writer.create_card(session, _new(shop.id, origin=raw))
+        for raw in (None, "manual", "agent")
+    ]
+    assert [r.key_enforced for r in rows] == [False, False, False]
+
+
+async def test_the_bottleneck_entry_point_writes_an_enforced_engine_card(session, shop):
+    new = _new(shop.id)
+    row = await writer.create_bottleneck_card(session, new)
+    assert (row.key_enforced, row.origin, row.metric, row.status) == (
+        True,
+        "engine",
+        "gmv",
+        "draft",
+    )
+    await legacy_equals(session, shop.id, new.id)
+
+
+@pytest.mark.parametrize("over", [{"origin": "manual"}, {"origin": "agent"}, {"metric": None}])
+async def test_the_bottleneck_entry_point_takes_only_an_engine_card_with_a_metric(
+    session, shop, over
+):
+    new = _new(shop.id, **over)
+    with pytest.raises(ValueError):
+        await writer.create_bottleneck_card(session, new)
+    assert await session.get(DecisionCard, new.id) is None
+
+
 async def test_an_unknown_origin_writes_nothing(session, shop):
     new = _new(shop.id, origin="robot")
     with pytest.raises(states.UnknownOrigin):

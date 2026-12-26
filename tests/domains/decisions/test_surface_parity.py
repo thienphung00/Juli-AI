@@ -21,8 +21,11 @@ from datetime import datetime
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.orm.attributes import flag_modified
 
 from juli_backend.domains.decisions import backfill, reader
+from juli_backend.models.card_events import CardEvent
+from juli_backend.models.decision_cards import DecisionCard
 from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.services.shop_proposals import cycle
@@ -78,6 +81,14 @@ async def _seed(session):
         (ids[3], {"lifecycle": {"closed_at": "2026-10-07T00:00:00", "closed_reason": "finished"}}),
     ):
         await store.set_meta(session, sid, cid, patch)
+    # an open engine card whose proposed payload names no metric (3 such cards live): its
+    # decision row has metric NULL, and every surface must show it as the legacy read did
+    ev = await session.scalar(
+        select(CardEvent).where(CardEvent.card_id == ids[0], CardEvent.event_type == "proposed")
+    )
+    assert ev is not None
+    ev.payload = {**ev.payload, "metric": {**(ev.payload.get("metric") or {}), "key": "none"}}
+    flag_modified(ev, "payload")
     await session.commit()
     return sid, ids
 
@@ -133,7 +144,7 @@ async def test_the_three_surfaces_show_the_same_cards_after_the_switch(session):
     chat_before = [await engine.stored_card(c) for c in codes]
     got = await backfill.backfill_shop(session, sid)
     await session.commit()
-    assert (got.cards, got.conflicts) == (len(ids), 0)
+    assert got.cards == len(ids)
     assert (await card_source.source(session, sid)).decisions  # the switch happened
     after = await _read_all(session, sid, ids)
     chat_after = [await engine.stored_card(c) for c in codes]
@@ -141,6 +152,10 @@ async def test_the_three_surfaces_show_the_same_cards_after_the_switch(session):
     for key in before:
         assert after[key] == before[key], key
     assert chat_after == chat_before
+    no_metric = await session.get(DecisionCard, ids[0])
+    assert no_metric is not None and (no_metric.metric, no_metric.status) == (None, "sent")
+    listed = json.loads(after["list:ops:all"])
+    assert str(ids[0]) in {c["id"] for c in listed["cards"]}  # shown, as before
     assert [c["ok"] for c in chat_after] == [True, True, True, True]
     assert chat_after[2]["status"] == "expired"
 
@@ -151,8 +166,6 @@ async def test_after_the_switch_the_surfaces_read_the_new_table(session):
     sid, ids = await _seed(session)
     await backfill.backfill_shop(session, sid)
     await session.commit()
-    from juli_backend.models.decision_cards import DecisionCard
-
     row = await session.get(DecisionCard, ids[0])
     assert row is not None
     row.status = "rejected"  # direct edit, test only

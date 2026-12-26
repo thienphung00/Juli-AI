@@ -1,7 +1,7 @@
 """ETL-R5 A5: the backfill is triggered, never manual (D684 rule 4).
 
 - the per-shop chain's Shopee ``cards`` step backfills the shop before it generates, and a
-  failed backfill (a D690 conflict) never stops the generation;
+  failed backfill never stops the generation;
 - a TikTok chain never runs it (D395 fence);
 - ``juli_backend.decisions_backfill`` is a registered task, off the beat, with a dry-run read
   path in ``fasttrack/bin/dryrun_job.py``;
@@ -50,13 +50,13 @@ async def test_the_shopee_cards_step_backfills_then_generates(monkeypatch):
 
 
 async def test_a_failed_backfill_never_stops_the_generation(monkeypatch, caplog):
-    from juli_backend.domains.decisions import backfill, jobs
+    from juli_backend.domains.decisions import jobs
     from juli_backend.services.shopee_recommendations import daily_generation
 
     calls: list[str] = []
 
     async def failing(factory, shop_id, **kw):
-        raise backfill.KeyConflict("1 key")
+        raise RuntimeError("one shop failed")
 
     async def fake_generate(factory, shop_id, trigger, **kw):
         calls.append("generate")

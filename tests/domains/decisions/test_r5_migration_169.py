@@ -92,7 +92,9 @@ def test_business_id_on_every_table():
         assert "business_id uuid REFERENCES public.businesses (id)" in block, table
 
 
-def test_the_d690_key_is_unique_per_open_engine_card_only():
+def test_the_d690_key_is_unique_per_open_enforced_card_only():
+    """D714: the index binds ``key_enforced`` cards only (the bottleneck engine's), and only an
+    engine card with a metric may be enforced."""
     from juli_backend.domains.decisions import states
 
     up = _body("upgrade")
@@ -100,8 +102,13 @@ def test_the_d690_key_is_unique_per_open_engine_card_only():
     assert (
         "CREATE UNIQUE INDEX uq_decision_cards_open_engine_key ON public.decision_cards "
         "(shop_id, platform, level, (COALESCE(item_id, '')), metric) "
-        f"WHERE origin = 'engine' AND metric IS NOT NULL AND closed_at IS NULL "
+        f"WHERE key_enforced AND metric IS NOT NULL AND closed_at IS NULL "
         f"AND status IN ({opens})"
+    ) in up
+    assert "key_enforced boolean NOT NULL DEFAULT false," in up
+    assert (
+        "CONSTRAINT ck_decision_cards_key_enforced CHECK "
+        "(NOT key_enforced OR (origin = 'engine' AND metric IS NOT NULL))"
     ) in up
 
 

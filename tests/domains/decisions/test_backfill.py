@@ -10,8 +10,12 @@ case they report:
 - ``metadata_json`` NULL; a withdrawn card whose reason is ``expired``; quá hạn / closed markers;
 - a revision chain (``supersedes_id``); manual / import / agent origins in the metadata;
 - a plan (draft and executed) with a card removed and ``prior_status`` sent / approved;
-- two open ENGINE cards on one D690 key: the backfill refuses the shop and writes nothing
-  (Q271: never silently dropped), while two open MANUAL cards on one key pass.
+- two open ENGINE cards queued on one product with the same metric (one D690 key): normal
+  engine output (the product queue), so both migrate with ``key_enforced = false`` (D714: the
+  key index binds only the bottleneck engine's cards; the backfill never refuses or merges).
+
+Every card is kept: the legacy statuses and the ``decision_cards`` statuses count the same per
+status, and the dry run's ``by_status`` says so before anything is written (D714 proof 2).
 
 A dry run counts and writes nothing; a second run writes nothing more (idempotent); after it,
 every mirrored card equals its legacy row (the writer test's ``legacy_equals``).
@@ -21,6 +25,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections import Counter
 from datetime import date, datetime
 
 import pytest
@@ -50,6 +55,7 @@ async def _legacy(
     action=True,
     supersedes=None,
     created=NOW,
+    queue=None,
 ) -> uuid.UUID:
     cid = uuid.uuid4()
     session.add(
@@ -69,6 +75,7 @@ async def _legacy(
             revision=1,
             supersedes_id=supersedes,
             code=f"JC-2612-{cid.hex[:6]}",
+            product_queue=queue,
             created_at=created,
             updated_at=created,
         )
@@ -158,6 +165,9 @@ async def _seed_probe_shapes(session, shop_id) -> dict[str, uuid.UUID]:
     ids["import"] = await _legacy(session, shop_id, item="item-9", meta={"origin": "import"})
     ids["manual_twin"] = await _legacy(session, shop_id, item="item-9", meta={"origin": "manual"})
     ids["ops_cycle"] = await _legacy(session, shop_id, status="sent", item="item-10", action=False)
+    # the live shape behind D714: engine cards queued on one product, one target metric
+    ids["queued_1"] = await _legacy(session, shop_id, item="item-11", metric="ctor", queue=1)
+    ids["queued_2"] = await _legacy(session, shop_id, item="item-11", metric="ctor", queue=2)
     plan = ShopRecoPlan(
         id=uuid.uuid4(),
         shop_id=shop_id,
@@ -203,10 +213,23 @@ async def _seed_probe_shapes(session, shop_id) -> dict[str, uuid.UUID]:
     return ids
 
 
-async def test_dry_run_counts_and_writes_nothing(session, shop):
+async def _legacy_statuses(session, shop_id) -> Counter[str]:
+    return Counter(
+        await session.scalars(select(ShopProposal.status).where(ShopProposal.shop_id == shop_id))
+    )
+
+
+async def _card_statuses(session, shop_id) -> Counter[str]:
+    return Counter(
+        await session.scalars(select(DecisionCard.status).where(DecisionCard.shop_id == shop_id))
+    )
+
+
+async def test_dry_run_counts_every_card_per_status_and_writes_nothing(session, shop):
     await _seed_probe_shapes(session, shop.id)
     got = await backfill.backfill_shop(session, shop.id, dry_run=True)
-    assert (got.cards, got.plans, got.plan_cards, got.conflicts) == (15, 2, 3, 0)
+    assert (got.cards, got.plans, got.plan_cards, got.shared_keys) == (17, 2, 3, 1)
+    assert Counter(got.by_status) == await _legacy_statuses(session, shop.id)
     assert await _count(session, DecisionCard, shop.id) == 0
     assert await _count(session, DecisionPlan, shop.id) == 0
 
@@ -216,9 +239,11 @@ async def test_backfill_mirrors_every_probe_shape_and_is_idempotent(session, sho
 
     ids = await _seed_probe_shapes(session, shop.id)
     assert not await reader.mirrored(session, shop.id)
+    before = await _legacy_statuses(session, shop.id)
     got = await backfill.backfill_shop(session, shop.id)
-    assert (got.cards, got.plans, got.plan_cards, got.conflicts) == (15, 2, 3, 0)
+    assert (got.cards, got.plans, got.plan_cards) == (17, 2, 3)
     assert await reader.mirrored(session, shop.id)
+    assert await _card_statuses(session, shop.id) == before == Counter(got.by_status)
     for name, cid in ids.items():
         if name in ("plan", "draft_plan", "ops_cycle"):
             continue
@@ -248,18 +273,34 @@ async def test_backfill_mirrors_every_probe_shape_and_is_idempotent(session, sho
     }
     again = await backfill.backfill_shop(session, shop.id)
     assert (again.cards, again.plans, again.plan_cards) == (0, 0, 0)
-    assert await _count(session, DecisionCard, shop.id) == 15
+    assert await _count(session, DecisionCard, shop.id) == 17
+    assert not any(r.key_enforced for r in rows.values())  # D714: the backfill writes false
+    queued = (rows[ids["queued_1"]], rows[ids["queued_2"]])
+    assert [(r.origin, r.status, r.metric, r.product_queue) for r in queued] == [
+        ("engine", "sent", "ctor", 1),
+        ("engine", "sent", "ctor", 2),
+    ]
 
 
-async def test_two_open_engine_cards_on_one_key_refuse_the_shop(session, shop):
-    await _legacy(session, shop.id, status="sent", item="item-1", metric="gmv")
-    await _legacy(session, shop.id, status="executed", item="item-1", metric="gmv")
+async def test_open_engine_cards_on_one_key_all_migrate_unenforced(session, shop):
+    """D714: the live shape (several open engine cards on one key: 7 keys, 15 cards on two
+    shops) migrates whole; nothing is refused, closed or merged."""
+    ids = [
+        await _legacy(session, shop.id, status="sent", item="item-1", metric="gmv", queue=1),
+        await _legacy(session, shop.id, status="sent", item="item-1", metric="gmv", queue=2),
+        await _legacy(session, shop.id, status="approved", item="item-1", metric="gmv", queue=3),
+        await _legacy(session, shop.id, status="sent", subject_type="shop", item=None),
+        await _legacy(session, shop.id, status="sent", subject_type="shop", item=None),
+    ]
+    before = await _legacy_statuses(session, shop.id)
     dry = await backfill.backfill_shop(session, shop.id, dry_run=True)
-    assert dry.conflicts == 1
-    with pytest.raises(backfill.KeyConflict):
-        await backfill.backfill_shop(session, shop.id)
-    assert await _count(session, DecisionCard, shop.id) == 0
-    assert not await reader.mirrored(session, shop.id)
+    assert (dry.cards, dry.shared_keys, Counter(dry.by_status)) == (5, 2, before)
+    got = await backfill.backfill_shop(session, shop.id)
+    assert got.cards == 5
+    rows = list(await session.scalars(select(DecisionCard).where(DecisionCard.id.in_(ids))))
+    assert len(rows) == 5 and not any(r.key_enforced for r in rows)
+    assert await _card_statuses(session, shop.id) == before
+    assert await reader.mirrored(session, shop.id)
 
 
 async def test_a_closed_or_finished_twin_is_no_conflict(session, shop):
@@ -274,7 +315,7 @@ async def test_a_closed_or_finished_twin_is_no_conflict(session, shop):
     )
     await _legacy(session, shop.id, status="measured", item="item-1", metric="gmv")
     got = await backfill.backfill_shop(session, shop.id)
-    assert (got.cards, got.conflicts) == (3, 0)
+    assert (got.cards, got.shared_keys) == (3, 0)
 
 
 async def test_an_unknown_origin_fails_the_shop_loudly(session, shop):

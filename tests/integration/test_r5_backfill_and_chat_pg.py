@@ -7,7 +7,7 @@
 - ``_OPEN_CARDS_LEGACY`` and ``_OPEN_CARDS_DECISIONS`` return the same rows (``card_meta``
   compared as parsed JSON: jsonb renders its text differently), and ``_OPEN_CARDS_MIRRORED``
   flips to true;
-- a second shop with two open engine cards on one key is refused, and nothing of it is written.
+- a second shop with several open engine cards on one key migrates whole, unenforced (D714).
 Synthetic shops only.
 """
 
@@ -20,7 +20,7 @@ from contextlib import asynccontextmanager
 import pytest
 from sqlalchemy import text
 
-from juli_backend.domains.decisions import backfill, jobs
+from juli_backend.domains.decisions import jobs
 from juli_backend.services.analytics_agent import data_service
 from tests.support.postgres import juli_app_async_sessionmaker, requires_postgres
 
@@ -121,7 +121,7 @@ async def test_backfill_as_juli_app_and_chat_open_cards_parity(owner_engine):
                 yield s
 
         got = await jobs.run_shop(factory, mine)
-    assert (got.cards, got.conflicts) == (5, 0)
+    assert got.cards == 5
     after = _query(owner_engine, data_service._OPEN_CARDS_DECISIONS, mine)
     assert after == before
     assert _query(owner_engine, data_service._OPEN_CARDS_MIRRORED, mine) == [{"mirrored": True}]
@@ -134,10 +134,10 @@ async def test_backfill_as_juli_app_and_chat_open_cards_parity(owner_engine):
         )
 
 
-async def test_an_engine_key_conflict_writes_nothing_for_the_shop(owner_engine):
+async def test_queued_engine_cards_on_one_key_all_migrate_unenforced(owner_engine):
     shop = _shop(owner_engine)
-    _legacy(owner_engine, shop, status="sent", item="i1", metric="gmv", meta={})
-    _legacy(owner_engine, shop, status="executed", item="i1", metric="gmv", meta={})
+    for status in ("sent", "sent", "approved"):
+        _legacy(owner_engine, shop, status=status, item="i1", metric="gmv", meta={})
     async with juli_app_async_sessionmaker() as factory_:
 
         @asynccontextmanager
@@ -145,12 +145,14 @@ async def test_an_engine_key_conflict_writes_nothing_for_the_shop(owner_engine):
             async with factory_() as s:
                 yield s
 
-        with pytest.raises(backfill.KeyConflict):
-            await jobs.run_shop(factory, shop)
+        got = await jobs.run_shop(factory, shop)
+    assert (got.cards, got.shared_keys, dict(got.by_status)) == (3, 1, {"sent": 2, "approved": 1})
     with owner_engine.connect() as conn:
-        assert (
-            conn.execute(
-                text("SELECT count(*) FROM public.decision_cards WHERE shop_id = :s"), {"s": shop}
-            ).scalar_one()
-            == 0
-        )
+        rows = conn.execute(
+            text(
+                "SELECT status, key_enforced FROM public.decision_cards WHERE shop_id = :s "
+                "ORDER BY status"
+            ),
+            {"s": shop},
+        ).all()
+    assert [tuple(r) for r in rows] == [("approved", False), ("sent", False), ("sent", False)]

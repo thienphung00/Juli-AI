@@ -7,7 +7,9 @@ mirror follows the authoritative ``decision_cards`` row and never leads it
 (``test_writer_mirror`` checks the legacy rows equal the authoritative row after every
 transition).
 
-* :func:`create_card` -- a new card (``store.save_card``).
+* :func:`create_card` -- a new card (``store.save_card``), not key-enforced.
+* :func:`create_bottleneck_card` -- the bottleneck engine's new card: the ONLY path that writes
+  ``key_enforced = true`` (D714), so the D690 key index binds it.
 * :func:`transition` -- one named status move of ``states.TRANSITIONS``.
 * :func:`mark` -- the lifecycle markers (``mark_overdue`` / ``replan`` / ``close``).
 * :func:`set_meta` -- a card-metadata patch; the typed marker columns are read from it.
@@ -113,7 +115,27 @@ async def create_card(
 ) -> DecisionCard:
     """Write a new ``draft`` card: the ``decision_cards`` row and its legacy mirror (the
     ``action_cards`` row; the ``shop_proposals`` row unless ``existing`` -- the proposal
-    ADR-118's ``revise`` already created with this id -- takes the code)."""
+    ADR-118's ``revise`` already created with this id -- takes the code). Reco-engine,
+    manual and Chat cards: never key-enforced (D714)."""
+    return await _create(session, new, existing=existing, key_enforced=False)
+
+
+async def create_bottleneck_card(session: AsyncSession, new: NewCard) -> DecisionCard:
+    """The bottleneck engine's new card (S4's creation path, D714): key-enforced, so a second
+    open card on its D690 key is refused by ``uq_decision_cards_open_engine_key``. Only an
+    engine card with a metric qualifies (``ck_decision_cards_key_enforced``)."""
+    if states.origin_of(new.origin) != states.ENGINE or new.metric is None:
+        raise ValueError("a key-enforced card is an engine card with a metric")
+    return await _create(session, new, existing=None, key_enforced=True)
+
+
+async def _create(
+    session: AsyncSession,
+    new: NewCard,
+    *,
+    existing: ShopProposal | None,
+    key_enforced: bool,
+) -> DecisionCard:
     level = states.level_of(new.subject_type)
     item = new.item_id if level == states.LEVEL_PRODUCT else None
     row = DecisionCard(
@@ -125,6 +147,7 @@ async def create_card(
         item_id=item,
         metric=new.metric,
         origin=states.origin_of(new.origin),
+        key_enforced=key_enforced,
         status=existing.status if existing is not None else states.DRAFT,
         cycle=new.cycle,
         kind=new.kind,
@@ -325,6 +348,7 @@ async def mirror_existing(
         item_id=proposal.item_id,
         metric=metric,
         origin=origin,
+        key_enforced=False,  # D714: a backfilled card is never key-enforced
         status=proposal.status,
         cycle=proposal.cycle,
         kind=proposal.kind,

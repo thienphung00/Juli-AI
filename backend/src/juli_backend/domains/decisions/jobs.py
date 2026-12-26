@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,7 +31,9 @@ class RunSummary:
     failed: int = 0
     cards: int = 0
     plans: int = 0
-    conflicts: int = 0
+    #: shops with a D690 key shared by open engine cards (reported, never refused: D714)
+    shops_with_shared_keys: int = 0
+    by_status: Mapping[str, int] = field(default_factory=dict)
 
 
 async def run_shop(
@@ -76,14 +79,13 @@ async def run_all(factory: SessionFactory, *, dry_run: bool = False) -> RunSumma
             shops = await shopee_shops(session)
         finally:
             await session.rollback()
-    done = failed = cards = plans = conflicts = 0
+    done = failed = cards = plans = shared = 0
+    by_status: Counter[str] = Counter()
     for shop_id in shops:
         try:
             got = await run_shop(factory, shop_id, dry_run=dry_run)
         except Exception as exc:  # one shop never stops the others
             failed += 1
-            if isinstance(exc, backfill.KeyConflict):
-                conflicts += 1
             logger.error(
                 "decisions_backfill_shop_failed",
                 extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
@@ -92,9 +94,16 @@ async def run_all(factory: SessionFactory, *, dry_run: bool = False) -> RunSumma
         done += 1
         cards += got.cards
         plans += got.plans
-        conflicts += 1 if got.conflicts else 0
+        shared += 1 if got.shared_keys else 0
+        by_status.update(got.by_status)
     return RunSummary(
-        shops=len(shops), done=done, failed=failed, cards=cards, plans=plans, conflicts=conflicts
+        shops=len(shops),
+        done=done,
+        failed=failed,
+        cards=cards,
+        plans=plans,
+        shops_with_shared_keys=shared,
+        by_status=dict(by_status),
     )
 
 
@@ -105,5 +114,6 @@ def summary_json(summary: RunSummary) -> dict[str, Any]:
         "failed": summary.failed,
         "cards": summary.cards,
         "plans": summary.plans,
-        "conflicts": summary.conflicts,
+        "shops_with_shared_keys": summary.shops_with_shared_keys,
+        "by_status": dict(sorted(summary.by_status.items())),
     }
