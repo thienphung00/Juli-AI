@@ -175,3 +175,13 @@ def test_a_plan_approves_only_a_planned_card(src):
     with pytest.raises(states.IllegalTransition) as excinfo:
         states.target("plan_approve", src)
     assert f"plan_approve: {src}" in str(excinfo.value)
+
+
+def test_the_mirrored_platforms_come_from_the_capability_registry():
+    """D395: a decision card mirrors a recommendation-engine proposal, and those stand on the
+    Seller Centre pages a platform is read from (``can(platform, "read_orders")`` connector):
+    Shopee today, TikTok (open API) none. No platform name is compared in the domain."""
+    from juli_backend.services.capabilities import seller_centre_platforms
+
+    assert states.mirrored_platforms() == seller_centre_platforms() == ("shopee",)
+    assert [states.mirrors(p) for p in ("shopee", "tiktok", "")] == [True, False, False]

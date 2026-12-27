@@ -17,7 +17,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.database.tenant_context import with_shop_scope
-from juli_backend.domains.decisions import backfill
+from juli_backend.domains.decisions import backfill, states
 
 logger = logging.getLogger(__name__)
 
@@ -69,11 +69,13 @@ async def run_shop(
 
 
 async def shopee_shops(session: AsyncSession) -> list[uuid.UUID]:
-    """Every Shopee shop through the Ops listing (SECURITY DEFINER: the worker role sees no shop
-    outside a scope), the dry run's read path too."""
+    """Every shop whose proposals are mirrored (``states.mirrors``: Shopee) through the Ops
+    listing (SECURITY DEFINER: the worker role sees no shop outside a scope), the dry run's read
+    path too."""
     from juli_backend.services.ops.overview import list_shops
 
-    return sorted((s.shop_id for s in await list_shops(session) if s.platform == "shopee"), key=str)
+    shops = await list_shops(session)
+    return sorted((s.shop_id for s in shops if states.mirrors(s.platform)), key=str)
 
 
 async def run_all(factory: SessionFactory, *, dry_run: bool = False) -> RunSummary:

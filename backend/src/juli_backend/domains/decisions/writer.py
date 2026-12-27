@@ -195,7 +195,7 @@ async def mirror_new(session: AsyncSession, proposal: ShopProposal) -> DecisionC
     """A card made outside the board (``cycle.create``, ``cycle.revise``'s successor): its row,
     as a manual card with no metric. A board revision's ``store.save_card`` then fills the
     card's fields (:func:`create_card` with ``existing``). TikTok: nothing (D395)."""
-    if proposal.platform != PLATFORM_SHOPEE:
+    if not states.mirrors(proposal.platform):
         return None
     if await _row(session, proposal.shop_id, proposal.id) is not None:
         return None
@@ -227,7 +227,7 @@ async def transition(
     card then takes the status (and ``fields``, :data:`MOVABLE_FIELDS`); ``now`` None leaves
     ``updated_at`` as the legacy writer does. Returns the target status."""
     dst = states.target(name, src, to=to)
-    if proposal.platform != PLATFORM_SHOPEE:
+    if not states.mirrors(proposal.platform):
         return dst
     row = await _row(session, proposal.shop_id, proposal.id)
     if row is None:
@@ -264,7 +264,7 @@ async def set_fields(
 ) -> DecisionCard | None:
     """The non-status fields the legacy writer just set (``now`` None: ``updated_at`` stays)."""
     _check_fields(fields)
-    if proposal.platform != PLATFORM_SHOPEE:
+    if not states.mirrors(proposal.platform):
         return None
     row = await _row(session, proposal.shop_id, proposal.id)
     if row is None:

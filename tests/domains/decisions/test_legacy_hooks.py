@@ -264,6 +264,11 @@ async def test_a_move_the_table_refuses_leaves_the_legacy_row_as_it_was(session)
             from_states=frozenset({"draft"}),
         )  # fmt: skip
     assert refused.value.status == 409
+    # the 409 body's message (``refused``) keeps the API's wording, not the transition table's
+    assert (refused.value.code, refused.value.detail) == (
+        "proposal_bad_state",
+        "cannot move a draft proposal to approved",
+    )
     assert (p.status, p.updated_at, p.sent_at) == before == ("draft", NOW, None)
     n = select(func.count()).select_from(ShopProposalApproval)
     assert await session.scalar(n.where(ShopProposalApproval.proposal_id == cid)) == 0

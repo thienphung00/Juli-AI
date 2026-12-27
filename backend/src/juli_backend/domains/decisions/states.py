@@ -20,6 +20,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from juli_backend.services.capabilities import reads_seller_centre, seller_centre_platforms
+
 DRAFT = "draft"
 SENT = "sent"
 APPROVED = "approved"
@@ -165,3 +167,15 @@ def level_of(subject_type: str) -> str:
         return _LEVEL_MAP[subject_type]
     except KeyError:
         raise ValueError(f"no decision level for subject type {subject_type!r}") from None
+
+
+def mirrors(platform: str) -> bool:
+    """A proposal of this platform has a decision card: the recommendation engine's cards stand
+    on the Seller Centre pages Juli reads the platform from (``services/capabilities``,
+    ``reads_seller_centre``). Shopee today; TikTok (open API) none (D395)."""
+    return reads_seller_centre(platform)
+
+
+def mirrored_platforms() -> tuple[str, ...]:
+    """The platforms :func:`mirrors` is true for (a read filter)."""
+    return seller_centre_platforms()

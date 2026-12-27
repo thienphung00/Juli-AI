@@ -18,6 +18,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.domains.decisions import states
 from juli_backend.models.card_events import EVENT_PROPOSED, CardEvent
 from juli_backend.models.decision_cards import DecisionCard, DecisionReadSwitch
 
@@ -54,7 +55,7 @@ async def shopee_cards(
     ``action_cards`` row (``workflow_key`` set), as ``store.list_cards`` joined on it."""
     stmt = select(DecisionCard).where(
         DecisionCard.shop_id == shop_id,
-        DecisionCard.platform == "shopee",
+        DecisionCard.platform.in_(states.mirrored_platforms()),
         DecisionCard.workflow_key.is_not(None),
     )
     if statuses:

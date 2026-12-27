@@ -94,8 +94,8 @@ async def _plan_cards(session: AsyncSession, shop_id: uuid.UUID) -> tuple[list[_
             )
         ).all()
     )
-    tiktok = sum(1 for p in rows if p.platform != writer.PLATFORM_SHOPEE)
-    rows = [p for p in rows if p.platform == writer.PLATFORM_SHOPEE]
+    tiktok = sum(1 for p in rows if not states.mirrors(p.platform))
+    rows = [p for p in rows if states.mirrors(p.platform)]
     ids = [p.id for p in rows]
     actions = (
         {

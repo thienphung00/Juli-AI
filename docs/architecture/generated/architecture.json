@@ -3533,22 +3533,6 @@
     "imported": "backend/src/juli_backend/jobs/celery_app.py",
     "imported_level": "L6",
     "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/decisions_backfill.py",
-    "importer_level": "L4",
-    "importer_module": "cards"
-   },
-   {
-    "imported": "backend/src/juli_backend/jobs/tasks/database.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/workers/tasks/decisions_backfill.py",
-    "importer_level": "L4",
-    "importer_module": "cards"
-   },
-   {
-    "imported": "backend/src/juli_backend/jobs/celery_app.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
     "importer": "backend/src/juli_backend/workers/tasks/impact_reader.py",
     "importer_level": "L2",
     "importer_module": "data"
@@ -19730,7 +19714,7 @@
   ],
   [
    "backend/src/juli_backend/workers/tasks/decisions_backfill.py",
-   "cards"
+   "jobs"
   ],
   [
    "backend/src/juli_backend/workers/tasks/impact_reader.py",
@@ -24668,7 +24652,7 @@
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 353,
+   "files": 352,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -24778,7 +24762,7 @@
   },
   {
    "description": "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)",
-   "files": 45,
+   "files": 46,
    "layer": "feature",
    "level": "L6",
    "module": "jobs",
@@ -67780,7 +67764,7 @@
   {
    "file": "backend/src/juli_backend/workers/tasks/decisions_backfill.py",
    "fn": "decisions_backfill",
-   "module": "cards",
+   "module": "jobs",
    "platform": "shared",
    "task": "juli_backend.decisions_backfill"
   },
