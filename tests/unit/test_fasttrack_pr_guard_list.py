@@ -7,6 +7,7 @@ gate). `fasttrack/guard_tests.txt` names them and `fasttrack-pr.yml` runs that l
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -16,8 +17,20 @@ import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "fasttrack"))
-import guard_list  # noqa: E402  (fasttrack/guard_list.py, the one reader of the list)
+
+
+def _load_guard_list():
+    """fasttrack/guard_list.py, the one reader of the list (not an importable package)."""
+    spec = importlib.util.spec_from_file_location(
+        "guard_list_under_test", REPO / "fasttrack" / "guard_list.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+guard_list = _load_guard_list()
 
 LIST = REPO / "fasttrack" / "guard_tests.txt"
 PR_TEXT = (REPO / ".github" / "workflows" / "fasttrack-pr.yml").read_text(encoding="utf-8")
@@ -237,7 +250,7 @@ def test_the_named_static_guards_are_in_the_one_list() -> None:
 
 
 def test_a_left_out_guard_stays_out_on_purpose() -> None:
-    assert not LEFT_OUT_2026_12_27 & set(_listed())
+    assert LEFT_OUT_2026_12_27 & set(_listed()) == set()
 
 
 def _job(name: str) -> dict:
@@ -343,12 +356,15 @@ def test_guard_list_reader_splits_at_the_marker(tmp_path) -> None:
 
 def test_guard_list_reader_rejects_a_second_marker(tmp_path) -> None:
     lst = _write_list(tmp_path, "t.py\n# [db]\n# [db]\n")
-    with pytest.raises(ValueError, match="second"):
+    with pytest.raises(ValueError, match="second") as excinfo:
         guard_list.read(lst, tmp_path)
+    assert "'# [db]' marker" in str(excinfo.value)
 
 
 def test_guard_list_reader_rejects_a_missing_file_and_whitespace(tmp_path) -> None:
-    with pytest.raises(ValueError, match="does not exist"):
+    with pytest.raises(ValueError, match="does not exist") as missing:
         guard_list.read(_write_list(tmp_path, "gone.py\n"), tmp_path)
-    with pytest.raises(ValueError, match="whitespace"):
+    assert "gone.py" in str(missing.value)
+    with pytest.raises(ValueError, match="whitespace") as spaced:
         guard_list.read(_write_list(tmp_path, "t.py::a b\n"), tmp_path)
+    assert "t.py::a b" in str(spaced.value)

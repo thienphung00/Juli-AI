@@ -198,7 +198,9 @@ def test_day_sums_add_views_and_clicks_of_the_days_with_order_data():
     class Row:
         orders = 1
         net_revenue_known = None
-        detail: dict = {}  # noqa: RUF012
+
+        def __init__(self):
+            self.detail: dict = {}
 
         def __getattr__(self, name):
             return None
