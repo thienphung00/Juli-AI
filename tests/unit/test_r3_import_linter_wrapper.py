@@ -31,7 +31,8 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 CONFIG = REPO / ".importlinter.layers.ini"
-BASELINE_IGNORES = 304  # D646 + D655 (303 + 4), less the 3 ingest moves (w4-r4)
+# 304 (D646 + D655, less the 3 ingest moves, w4-r4), less 70 from levels-1 ``level_paths``.
+BASELINE_IGNORES = 234
 
 pytestmark = pytest.mark.timeout(300)
 
