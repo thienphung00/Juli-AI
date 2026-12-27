@@ -1541,6 +1541,27 @@ AGENT_TABLE_SOURCES: Mapping[str, SourceSpec] = MappingProxyType(
 )
 
 
+#: G4-hourly-ads (D711, D715, D722): Shopee's own ads by GMT+7 hour (Chat's hour answer), read live
+#: from ``platform_daily_metrics`` dataset ``ads_hourly`` by ONE typed loader in ``facts``, named by
+#: :data:`ADS_HOUR_SOURCE`. Outside ``METRICS`` (no screen shows it) and the generated contract.
+#: One basis per shop-day (placed, else paid), then a day with only ``ads_hour_00`` is skipped.
+_ADS_HOUR_BASIS = (
+    "placed, else paid, one basis per shop-day; days with only ads_hour_00 skipped; "
+    "Shopee-attributed (broad), never subtracted from line totals"
+)
+ADS_HOUR_SOURCES: Mapping[str, SourceSpec] = MappingProxyType(
+    {
+        metric_id: SourceSpec("ads_hourly", OrderBasis.placed, field_, note, _SHOPEE_ONLY)
+        for metric_id, field_, note in (
+            ("ads_hour_orders", "orders", _ADS_HOUR_BASIS),
+            ("ads_hour_gmv", "gmv", _ADS_HOUR_BASIS),
+            ("ads_hour_cost", "extra.cost", f"{_ADS_HOUR_BASIS}; absent = unknown, never 0"),
+        )
+    }
+)
+ADS_HOUR_SOURCE = MappingProxyType({"ads_by_hour": "facts.ads_hours.load_ads_by_hour"})
+
+
 #: ETL-G4 Q5: "orders >= X" from the band rows (a helper, outside ``METRICS`` until a reader
 #: shows it; the Vietnamese copy waits for the owner, D604).
 def _agent_helper(

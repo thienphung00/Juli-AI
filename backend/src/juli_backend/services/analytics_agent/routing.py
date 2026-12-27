@@ -598,15 +598,18 @@ AGENT_PHRASES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     for rx, kind in (
         (
             r"mua kèm(?! deal)|mua cùng|mua chung|hay mua với|cặp sản phẩm|mua đi kèm|"
-            r"bought together|frequently bought",
+            r"hay mua gì (cùng|chung)|bought together|frequently bought|"
+            r"hay đi (cùng|chung) nhau|đi cùng nhau|thường mua thêm gì|mua thêm gì",
             "product_pairs",
         ),
         (
-            r"theo giờ|khung giờ|giờ cao điểm|giờ nào|mấy giờ|by hour|hourly|peak hours?",
+            r"theo giờ|khung giờ|giờ cao điểm|giờ nào|mấy giờ|by hour|hourly|peak hours?|"
+            r"(doanh thu|số lượng bán|số đơn|đơn hàng|(tiền|chi phí) quảng cáo) (mỗi|từng) giờ",
             "sales_by_hour",
         ),
         (
-            r"giá (mỗi|trên) (đơn vị lẻ|đơn vị|hộp|gói|chai|lon|túi)|"
+            r"giá (bán )?(mỗi|trên) (đơn vị lẻ|đơn vị|hộp|gói|chai|lon|túi)|"
+            r"giá (bán )?(một|1) (hộp|gói|chai|lon|túi)|giá (bán )?trên mỗi (hộp|gói|chai|lon|túi)|"
             r"đơn vị lẻ|số lẻ|giá theo quy cách|quy cách gói|price per (unit|pack)|pack price",
             "pack_prices",
         ),
@@ -620,7 +623,10 @@ AGENT_PHRASES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         ),
         (
             r"giỏ hàng (nào|của khách|mua)|giỏ đơn|theo giỏ|tổ hợp sản phẩm|basket mix|"
-            r"market basket|order basket",
+            r"market basket|order basket|"
+            r"đơn (thường )?(có )?mấy (sản phẩm|sp|món)|"
+            r"mỗi đơn (khách )?(mua|có) (bao nhiêu|mấy) (sản phẩm|sp|món)|"
+            r"số (sản phẩm|sp) (trên |mỗi |một )+đơn",
             "basket_mix",
         ),
     )
@@ -632,6 +638,40 @@ _NOT_A_BASKET = folded(
 )
 #: an hour phrase inside a Shopee programme's own question ("khung giờ" of a flash sale)
 _NOT_AN_HOUR = folded(r"flash ?sale|khung giờ (vàng|flash)")
+#: t3 N1: the hour table holds orders, units, GMV and Shopee's ads by hour, nothing else: a ratio,
+#: traffic, profit, cancel or stock figure "theo giờ" has no hourly split and keeps its old route
+#: (``channel_gmv_ads`` / ``placed_ad_gmv`` are ads GMV; ads orders have no id; no campaign split)
+_HOUR_REGISTRY_IDS = frozenset(
+    {"orders", "gmv", "units", "cost_ads", "channel_gmv_ads", "placed_ad_gmv"}
+)
+_NO_HOURLY_SPLIT = folded(
+    r"\bctr\b|\bctor\b|chuyển đổi|conversion|lượt xem|\bviews?\b|lượt (click|nhấp)|\bclicks?\b|"
+    r"nhấp chuột|\broas\b|\baov\b|giá trị đơn (hàng )?trung bình|đơn trung bình|thêm vào giỏ|"
+    r"add to cart|lợi nhuận|\bprofit\b|biên (lợi nhuận|gộp|đóng góp)|margin|tồn kho|\bstock\b|"
+    r"đơn (bị )?(hủy|huỷ)|hủy đơn|hoàn (đơn|hàng|tiền)|refund|lượt truy cập|traffic|\bcpa\b|"
+    r"\broi\b|người xem|số khách|lượng khách|(số|lượng) người mua|người mua mới|\bbuyers?\b|"
+    r"\bviewers?\b|\bvisitors?\b|"
+    r"khách (mới|truy cập)"
+)
+#: the hour table is paid, not cancelled, not refunded: a seller who says so asks its own question
+_EXCLUDES_CANCELLED = folded(
+    r"(không (tính|gồm|kể|bao gồm)|chưa (tính|gồm|kể)|trừ( đi)?|bỏ|loại( trừ| bỏ)?|ngoại trừ|"
+    r"không|sau|đã trừ|without|excluding|minus)"
+    r" (các |những )?(đơn )?(bị )?((hủy|huỷ|hoàn)( đơn| hàng| tiền)?|refunds?)"
+    r"|(đơn )?(bị )?(hủy|huỷ|hoàn)( đơn| hàng| tiền)? (không|chưa) (tính|gồm|kể)"
+)
+#: t3 N1: a traffic-source channel (the hour table's channel is only the affiliate flag)
+_HOUR_CHANNEL = folded(r"livestream|\blive\b|video|thẻ sản phẩm|product card|organic|trang shop")
+
+
+def _hour_split_missing(intent: dict[str, Any], said: str) -> bool:
+    """The seller asks the hours of a metric the hour table does not split, or of a channel it
+    does not hold (the answer would be all-channel orders by hour under another name)."""
+    key = intent.get("metric_key")
+    if key and key != "none" and key not in _HOUR_REGISTRY_IDS:
+        return True
+    kept = _EXCLUDES_CANCELLED.sub(" ", said)
+    return bool(_NO_HOURLY_SPLIT.search(kept) or _HOUR_CHANNEL.search(said))
 
 
 def agent_question(intent: dict[str, Any]) -> str | None:
@@ -651,7 +691,9 @@ def agent_question(intent: dict[str, Any]) -> str | None:
         if rx.search(said):
             if kind == "basket_mix" and _NOT_A_BASKET.search(said):
                 return None
-            if kind == "sales_by_hour" and _NOT_AN_HOUR.search(said):
+            if kind == "sales_by_hour" and (
+                _NOT_AN_HOUR.search(said) or _hour_split_missing(intent, said)
+            ):
                 return None
             return kind
     return None
