@@ -21,6 +21,9 @@ from pathlib import Path
 
 import pytest
 
+# a whole-tree AST scan: the 30 s default timed out under load (GitHub runners are slower)
+pytestmark = pytest.mark.timeout(300)
+
 REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / "backend/src"
 WRITER = "juli_backend/domains/decisions/writer.py"
@@ -41,8 +44,11 @@ def _docstrings(tree: ast.AST) -> set[int]:
     return out
 
 
-def _scan() -> dict[str, list[str]]:
-    """Every place that touches the column, by kind, as ``file:function:line``."""
+def _scan(*, prefilter: bool = True) -> dict[str, list[str]]:
+    """Every place that touches the column, by kind, as ``file:function:line``.
+
+    ``prefilter`` skips files whose text names neither the column nor ``_create``;
+    ``test_the_prefilter_hides_no_site`` proves it changes nothing."""
     found: dict[str, list[str]] = {
         "true": [],
         "false": [],
@@ -55,7 +61,13 @@ def _scan() -> dict[str, list[str]]:
     }
     for path in sorted(SRC.rglob("*.py")):
         rel = str(path.relative_to(SRC))
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        # every site this scan records names the column or `_create` in the source text, so a
+        # file with neither cannot add one; skipping it keeps the scan well under the 30 s test
+        # timeout (parsing all of backend/src took ~25 s and timed out under load)
+        if prefilter and COLUMN not in text and "_create" not in text:
+            continue
+        tree = ast.parse(text)
         docs = _docstrings(tree)
         parents: dict[int, str] = {}
         for fn in ast.walk(tree):
@@ -142,3 +154,9 @@ def test_the_scan_is_not_vacuous(found):
         f"{WRITER}:create_card",
         f"{WRITER}:mirror_existing",
     }
+
+
+def test_the_prefilter_hides_no_site(found):
+    """The text prefilter that keeps the scan fast skips no file with a site: the full,
+    unfiltered parse of backend/src finds exactly the same sites."""
+    assert _scan(prefilter=False) == found
