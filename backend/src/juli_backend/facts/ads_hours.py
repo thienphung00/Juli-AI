@@ -3,11 +3,13 @@
 The only place the hourly ads dataset is read for Chat. The rows are
 ``platform_daily_metrics`` dataset ``ads_hourly`` (stream ``ads``, segment ``ads_hour_00`` ..
 ``ads_hour_23``), read through :class:`PlatformDailyMetricsRepo` (shop-scoped, own platform) and
-shaped here in Python; this module holds no SQL. The registry names it (``ADS_HOUR_SOURCE``)
-and the R4 guard flags any other read of the dataset key in L4-L6 code.
+shaped here in Python; this module holds no SQL and imports nothing above L1: the reader is a
+Protocol (the caller passes ``PlatformDailyMetricsRepo(session)``), as ``facts.stock_history``
+does. The registry names it (``ADS_HOUR_SOURCE``) and the R4 guard flags any other read of the
+dataset key in L4-L6 code.
 
 Basis (D715), per shop-day: the day's ``placed`` rows when it has any, else its ``paid`` rows; the
-two never mix inside a day (a day whose rows state neither is read as stored). Then a day whose
+two never mix inside a day. Then a day whose
 kept rows are only ``ads_hour_00`` (Connector 0.3.46 posted a whole day as one hour) is skipped and
 counted, with no fallback to the paid rows.
 Orders and GMV are Shopee's attributed figures as reported (never subtracted from line totals);
@@ -18,14 +20,11 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from juli_backend.models.ingest import PlatformDailyMetric
-from juli_backend.repositories import PlatformDailyMetricsRepo
+from typing import Any, Protocol
 
 #: the dataset of Shopee's ads-by-hour rows, their stream, and the segment prefix / hour-0 segment
 ADS_HOURLY = "ads_hourly"
@@ -34,8 +33,40 @@ ADS_HOUR_PREFIX = "ads_hour_"
 ADS_HOUR_ZERO = "ads_hour_00"
 PLACED = "placed"
 PAID = "paid"
-#: the basis noted for a day whose rows state neither (``none``): read as stored, never mixed in
-UNSTATED = "unstated"
+
+
+class AdsRow(Protocol):
+    """The fields of a ``platform_daily_metrics`` row this loader reads; a Protocol, so the facts
+    library never imports the model (L1 imports nothing above L1)."""
+
+    @property
+    def day(self) -> date: ...
+    @property
+    def platform(self) -> str: ...
+    @property
+    def segment(self) -> str: ...
+    @property
+    def order_type(self) -> str: ...
+    @property
+    def orders(self) -> Decimal | None: ...
+    @property
+    def gmv(self) -> Decimal | None: ...
+    @property
+    def extra(self) -> Mapping[str, Any] | None: ...
+
+
+class AdsReader(Protocol):
+    """The day-row reader (``PlatformDailyMetricsRepo`` has this method); holds the SQL."""
+
+    async def window(
+        self,
+        shop_id: uuid.UUID,
+        *,
+        datasets: Collection[str],
+        start: date,
+        end: date,
+        streams: Collection[str] | None = None,
+    ) -> Sequence[AdsRow]: ...
 
 
 @dataclass(frozen=True)
@@ -64,8 +95,8 @@ def _add(total: Decimal | None, value: object) -> Decimal | None:
     return (total or Decimal(0)) + Decimal(str(value))
 
 
-def _shape(rows: list[PlatformDailyMetric]) -> AdsHours | None:
-    by_day: dict[date, list[PlatformDailyMetric]] = defaultdict(list)
+def _shape(rows: Sequence[AdsRow]) -> AdsHours | None:
+    by_day: dict[date, list[AdsRow]] = defaultdict(list)
     for r in rows:
         if str(r.segment).startswith(ADS_HOUR_PREFIX):
             by_day[r.day].append(r)
@@ -74,12 +105,12 @@ def _shape(rows: list[PlatformDailyMetric]) -> AdsHours | None:
     skipped = 0
     for day, day_rows in sorted(by_day.items()):
         types = {r.order_type for r in day_rows}
-        basis = PLACED if PLACED in types else PAID if PAID in types else None
-        kept = [r for r in day_rows if basis is None or r.order_type == basis]
+        basis = PLACED if PLACED in types else PAID
+        kept = [r for r in day_rows if r.order_type == basis]
         if {r.segment for r in kept} == {ADS_HOUR_ZERO}:
             skipped += 1
             continue
-        basis_by_day[day] = basis or UNSTATED
+        basis_by_day[day] = basis
         for r in kept:
             hour = int(str(r.segment).rsplit("_", 1)[1])
             acc = sums.setdefault(hour, [None, None, None])
@@ -93,11 +124,11 @@ def _shape(rows: list[PlatformDailyMetric]) -> AdsHours | None:
 
 
 async def load_ads_by_hour(
-    session: AsyncSession, shop_id: uuid.UUID, start: date | None, end: date
+    reader: AdsReader, shop_id: uuid.UUID, start: date | None, end: date
 ) -> AdsHours | None:
     """Shopee's ads by hour over ``[start, end]`` (``start`` None = from the first stored day), one
     query. None = no usable day (a TikTok shop, no rows, or only skipped days): unknown, not 0."""
-    found = await PlatformDailyMetricsRepo(session).window(
+    found = await reader.window(
         shop_id,
         datasets=[ADS_HOURLY],
         streams=[ADS_HOUR_STREAM],
@@ -107,4 +138,12 @@ async def load_ads_by_hour(
     return _shape([r for r in found if r.platform == "shopee"])
 
 
-__all__ = ["ADS_HOURLY", "ADS_HOUR_ZERO", "AdsHour", "AdsHours", "load_ads_by_hour"]
+__all__ = [
+    "ADS_HOURLY",
+    "ADS_HOUR_ZERO",
+    "AdsHour",
+    "AdsHours",
+    "AdsReader",
+    "AdsRow",
+    "load_ads_by_hour",
+]

@@ -109,7 +109,8 @@ def ads_hour_rows(shop_id: Any) -> list[Any]:
     return [
         PlatformDailyMetric(
             shop_id=shop_id, platform="shopee", dataset="ads_hourly", day=D, item_id="",
-            stream="ads", segment="ads_hour_19", orders=Decimal(2), gmv=Decimal(400_000),
+            stream="ads", segment="ads_hour_19", order_type="placed", orders=Decimal(2),
+            gmv=Decimal(400_000),
             extra={"cost": 40_000}, **base,
         ),
     ]  # fmt: skip
@@ -427,7 +428,9 @@ def test_a_typed_metric_without_an_hourly_split_does_not_take_the_hour_route(key
     assert routing.agent_question(it) is None
 
 
-@pytest.mark.parametrize("key", ["orders", "gmv", "units", "cost_ads"])
+@pytest.mark.parametrize(
+    "key", ["orders", "gmv", "units", "cost_ads", "channel_gmv_ads", "placed_ad_gmv"]
+)
 def test_a_typed_hour_metric_still_takes_the_hour_route(key: str) -> None:
     it = intent(question_type="status", raw_text="theo giờ", metric_key=key)
     assert routing.agent_question(it) == "sales_by_hour"
@@ -453,6 +456,66 @@ def test_a_typed_hour_metric_still_takes_the_hour_route(key: str) -> None:
 def test_the_common_seller_phrasings_reach_their_kind(text: str, kind: str) -> None:
     """t3 N2."""
     assert routing.agent_question(intent(question_type="status", raw_text=text)) == kind
+
+
+@pytest.mark.parametrize(
+    "text, kind",
+    [
+        ("giá bán một hộp", "pack_prices"),
+        ("giá trên mỗi túi", "pack_prices"),
+        ("tiền quảng cáo mỗi giờ", "sales_by_hour"),
+        ("sản phẩm nào hay đi cùng nhau", "product_pairs"),
+        ("khách mua A thường mua thêm gì", "product_pairs"),
+    ],
+)
+def test_the_second_round_phrasings_reach_their_kind(text: str, kind: str) -> None:
+    """t3 round 2 (verify LOW-2)."""
+    assert routing.agent_question(intent(question_type="status", raw_text=text)) == kind
+
+
+@pytest.mark.parametrize(
+    "text", ["số người xem theo giờ", "số khách theo giờ", "người mua mới theo giờ"]
+)
+def test_a_viewer_or_buyer_count_has_no_hourly_split(text: str) -> None:
+    it = intent(question_type="status", raw_text=text)
+    assert routing.agent_question(it) is None
+
+
+@pytest.mark.parametrize(
+    "text, key",
+    [
+        ("GMV quảng cáo theo giờ", "channel_gmv_ads"),
+        ("doanh số từ quảng cáo theo giờ", "channel_gmv_ads"),
+        ("đơn theo giờ không tính đơn hủy", "orders"),
+        ("đơn theo giờ không tính đơn hủy", None),
+        ("doanh thu theo giờ trừ hoàn tiền", "gmv"),
+        ("đơn hàng theo giờ, bỏ đơn hủy", None),
+        ("số lượng bán theo giờ không gồm đơn hoàn hàng", "units"),
+        ("chi phí quảng cáo theo giờ", "cost_ads"),
+    ],
+)
+def test_the_hour_table_answers_these_hour_questions(text: str, key: str | None) -> None:
+    """Paid, not cancelled, not refunded: orders, GMV, units and Shopee's ads by hour."""
+    slots = {"metric_key": key} if key else {}
+    it = intent(question_type="status", raw_text=text, **slots)
+    assert routing.agent_question(it) == "sales_by_hour", (text, key)
+
+
+@pytest.mark.parametrize(
+    "text, key",
+    [
+        ("chi phí chiến dịch theo giờ", "cost_ads_campaign"),  # no campaign split by hour
+        ("số đơn hủy theo giờ", None),  # cancelled orders are not in the hour table
+        ("hoàn tiền theo giờ", None),
+        ("CTR quảng cáo theo giờ", "ctr_ads"),
+        ("doanh thu livestream theo giờ", "gmv"),
+        ("doanh thu video theo giờ", "gmv"),
+    ],
+)
+def test_the_hour_table_does_not_answer_these_hour_questions(text: str, key: str | None) -> None:
+    slots = {"metric_key": key} if key else {}
+    it = intent(question_type="status", raw_text=text, **slots)
+    assert routing.agent_question(it) is None, (text, key)
 
 
 @pytest.mark.parametrize("text", ["số món mỗi đơn", "sản phẩm mỗi đơn", "giá 1 cái trung bình"])

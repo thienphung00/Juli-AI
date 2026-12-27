@@ -12,6 +12,7 @@ import pytest
 from juli_backend.facts import ads_hours
 from juli_backend.models.businesses import Business
 from juli_backend.models.ingest import PlatformDailyMetric
+from juli_backend.repositories import PlatformDailyMetricsRepo
 from tests.support.builders import make_tenant
 
 D0 = date(2026, 11, 2)
@@ -55,7 +56,7 @@ async def shop(session: Any) -> Any:
 
 
 async def _load(session: Any, shop: Any) -> ads_hours.AdsHours | None:
-    return await ads_hours.load_ads_by_hour(session, shop.id, *WIN)
+    return await ads_hours.load_ads_by_hour(PlatformDailyMetricsRepo(session), shop.id, *WIN)
 
 
 def _by_hour(got: ads_hours.AdsHours) -> dict[int, ads_hours.AdsHour]:
@@ -140,7 +141,7 @@ async def test_only_skipped_days_or_no_rows_is_none(session: Any, shop: Any) -> 
 async def test_an_open_start_reads_from_the_first_stored_day(session: Any, shop: Any) -> None:
     session.add_all([_row(shop, D0, 19)])
     await session.flush()
-    got = await ads_hours.load_ads_by_hour(session, shop.id, None, WIN[1])
+    got = await ads_hours.load_ads_by_hour(PlatformDailyMetricsRepo(session), shop.id, None, WIN[1])
     assert got is not None and got.days == 1
 
 
@@ -149,18 +150,10 @@ async def test_a_tiktok_shop_has_no_ads_by_hour(session: Any) -> None:
     session.add(business)
     await session.flush()
     _, tt = await make_tenant(session, platform="tiktok", business_id=business.id)
-    assert await ads_hours.load_ads_by_hour(session, tt.id, *WIN) is None
+    assert await ads_hours.load_ads_by_hour(PlatformDailyMetricsRepo(session), tt.id, *WIN) is None
     session.add(_row(tt, D0, 19, platform="tiktok"))  # the shop's own platform rows: not Shopee's
     await session.flush()
-    assert await ads_hours.load_ads_by_hour(session, tt.id, *WIN) is None
-
-
-async def test_a_day_that_states_no_order_type_is_read_as_stored(session: Any, shop: Any) -> None:
-    session.add_all([_row(shop, D0, 19, order_type="none"), _row(shop, D0, 20, order_type="none")])
-    await session.flush()
-    got = await _load(session, shop)
-    assert got is not None and set(_by_hour(got)) == {19, 20}
-    assert got.basis_by_day == {D0: "unstated"}
+    assert await ads_hours.load_ads_by_hour(PlatformDailyMetricsRepo(session), tt.id, *WIN) is None
 
 
 async def test_one_query_per_call(session: Any, shop: Any) -> None:

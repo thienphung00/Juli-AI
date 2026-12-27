@@ -60,6 +60,7 @@ from juli_backend.models.shopee_metrics import (
     ShopeeShopMetricsDaily,
     ShopeeSourceMetricsDaily,
 )
+from juli_backend.repositories import PlatformDailyMetricsRepo
 from juli_backend.services.metrics.registry import (
     AGENT_BAND_STEP_VND,
     METRICS,
@@ -548,7 +549,9 @@ async def read_ads_by_hour(
     unknown, not 0."""
     if scope.platform is not Platform.shopee:
         return None
-    got = await load_ads_by_hour(session, scope.shop_id, window.start, window.end)
+    got = await load_ads_by_hour(
+        PlatformDailyMetricsRepo(session), scope.shop_id, window.start, window.end
+    )
     if got is None:
         return None
     hours = [{"hour": h.hour, "orders": h.orders, "gmv": h.gmv, "cost": h.cost} for h in got.hours]

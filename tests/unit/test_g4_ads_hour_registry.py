@@ -31,4 +31,5 @@ def test_the_registry_names_the_loader_and_it_exists() -> None:
 
 
 def test_nothing_enters_metrics() -> None:
-    assert not set(registry.ADS_HOUR_SOURCES) & set(registry.METRICS)
+    for key in registry.ADS_HOUR_SOURCES:
+        assert key not in registry.METRICS, f"{key} must stay outside METRICS"
