@@ -492,6 +492,11 @@ def test_a_viewer_or_buyer_count_has_no_hourly_split(text: str) -> None:
         ("đơn hàng theo giờ, bỏ đơn hủy", None),
         ("số lượng bán theo giờ không gồm đơn hoàn hàng", "units"),
         ("chi phí quảng cáo theo giờ", "cost_ads"),
+        ("số đơn theo giờ chưa tính đơn hủy", "orders"),
+        ("đơn theo giờ, đơn hủy không tính", "orders"),
+        ("doanh thu theo giờ không hoàn tiền", "gmv"),
+        ("doanh thu theo giờ sau hoàn tiền", "gmv"),
+        ("giờ nào có nhiều người mua nhất", None),
     ],
 )
 def test_the_hour_table_answers_these_hour_questions(text: str, key: str | None) -> None:

@@ -107,6 +107,8 @@ def _shape(rows: Sequence[AdsRow]) -> AdsHours | None:
         types = {r.order_type for r in day_rows}
         basis = PLACED if PLACED in types else PAID
         kept = [r for r in day_rows if r.order_type == basis]
+        if not kept:  # neither placed nor paid rows: not a day of either basis
+            continue
         if {r.segment for r in kept} == {ADS_HOUR_ZERO}:
             skipped += 1
             continue

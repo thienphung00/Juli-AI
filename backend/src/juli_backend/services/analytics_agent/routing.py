@@ -649,13 +649,16 @@ _NO_HOURLY_SPLIT = folded(
     r"nhấp chuột|\broas\b|\baov\b|giá trị đơn (hàng )?trung bình|đơn trung bình|thêm vào giỏ|"
     r"add to cart|lợi nhuận|\bprofit\b|biên (lợi nhuận|gộp|đóng góp)|margin|tồn kho|\bstock\b|"
     r"đơn (bị )?(hủy|huỷ)|hủy đơn|hoàn (đơn|hàng|tiền)|refund|lượt truy cập|traffic|\bcpa\b|"
-    r"\broi\b|người xem|số khách|lượng khách|người mua|\bbuyers?\b|\bviewers?\b|\bvisitors?\b|"
+    r"\broi\b|người xem|số khách|lượng khách|(số|lượng) người mua|người mua mới|\bbuyers?\b|"
+    r"\bviewers?\b|\bvisitors?\b|"
     r"khách (mới|truy cập)"
 )
 #: the hour table is paid, not cancelled, not refunded: a seller who says so asks its own question
 _EXCLUDES_CANCELLED = folded(
-    r"(không (tính|gồm|kể|bao gồm)|trừ( đi)?|bỏ|loại( trừ| bỏ)?|ngoại trừ|without|excluding|minus)"
+    r"(không (tính|gồm|kể|bao gồm)|chưa (tính|gồm|kể)|trừ( đi)?|bỏ|loại( trừ| bỏ)?|ngoại trừ|"
+    r"không|sau|đã trừ|without|excluding|minus)"
     r" (các |những )?(đơn )?(bị )?((hủy|huỷ|hoàn)( đơn| hàng| tiền)?|refunds?)"
+    r"|(đơn )?(bị )?(hủy|huỷ|hoàn)( đơn| hàng| tiền)? (không|chưa) (tính|gồm|kể)"
 )
 #: t3 N1: a traffic-source channel (the hour table's channel is only the affiliate flag)
 _HOUR_CHANNEL = folded(r"livestream|\blive\b|video|thẻ sản phẩm|product card|organic|trang shop")

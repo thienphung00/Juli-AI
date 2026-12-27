@@ -421,6 +421,15 @@ def _scopes(tree: ast.AST) -> dict[ast.AST, str]:
 def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
     """The money reads of one file, by enclosing function."""
     tree = ast.parse(source)
+    docstrings = {  # prose about the dataset is not a read of it
+        id(body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        and (body := node.body)
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    }
     alias: dict[str, str] = {}
     known = set(money) | set(REPO_MODEL)
     for node in ast.walk(tree):
@@ -479,7 +488,8 @@ def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
             if money[REPO_MODEL[alias[n.id]]] & attrs:
                 add(n, alias[n.id])
         elif isinstance(n, ast.Constant) and isinstance(n.value, str):
-            if DATASET_KEY in n.value or n.value.startswith(DATASET_PREFIX):  # also inside SQL text
+            in_text = DATASET_KEY in n.value or n.value.startswith(DATASET_PREFIX)
+            if in_text and id(n) not in docstrings:  # also inside SQL text, never a docstring
                 add(n, f"dataset:{DATASET_KEY}")
             for m in SQL_RX.finditer(n.value):
                 add(n, f"sql:{m.group(1).lower()}")
@@ -659,3 +669,20 @@ def test_the_dataset_key_rule_catches_the_attribute_the_ingest_constant_and_sql_
         scoped = reads_of({BE + "services/planted.py": ("L4", planted)}, money)
         assert _new_and_gone(scoped)[0] != []
         assert reads_of({BE + "facts/planted.py": ("L1", planted)}, money) == set()
+
+
+def test_a_docstring_that_names_the_dataset_is_not_a_read() -> None:
+    """t3 LOW-C: prose about ``ads_hourly`` in a module, class or function docstring is not a read;
+    the same text as a value still is."""
+    money = _money()
+    prose = (
+        '"""Reads Shopee ads by hour (the ads_hourly dataset) through the loader."""\n'
+        "class C:\n"
+        '    """ads_hourly rows, shaped by facts.ads_hours."""\n'
+        "def f():\n"
+        '    """Never reads ads_hourly itself."""\n'
+        "    return 1\n"
+    )
+    assert scan(prose, money) == {}
+    value = 'def f():\n    """Doc."""\n    return "ads_hourly"\n'
+    assert scan(value, money) == {"f": {"dataset:ads_hourly"}}

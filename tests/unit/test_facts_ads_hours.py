@@ -3,7 +3,7 @@ Synthetic rows on the unit SQLite. One order_type per shop-day, then the hour-00
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -136,6 +136,19 @@ async def test_only_skipped_days_or_no_rows_is_none(session: Any, shop: Any) -> 
     session.add_all([_row(shop, D0, 0)])
     await session.flush()
     assert await _load(session, shop) is None  # the only day is hour-00-only: unknown, not 0
+
+
+async def test_a_day_with_neither_placed_nor_paid_rows_is_not_counted(
+    session: Any, shop: Any
+) -> None:
+    """t3 LOW-B: a day holding only another order_type keeps nothing, so it is no day of either
+    basis and is not counted in ``days``."""
+    session.add_all([_row(shop, D0, 19), _row(shop, D0 + timedelta(days=1), 20, order_type="none")])
+    await session.flush()
+    got = await _load(session, shop)
+    assert got is not None
+    assert (got.days, got.days_skipped) == (1, 0)
+    assert list(got.basis_by_day) == [D0]
 
 
 async def test_an_open_start_reads_from_the_first_stored_day(session: Any, shop: Any) -> None:
