@@ -131,6 +131,22 @@ def test_per_unit_median_quartiles_closest_and_what_is_left_out():
     assert all(c["similarity"] >= 0.25 for c in out["closest"])
 
 
+def test_a_page_flagged_all_ads_says_so_and_the_same_page_unflagged_prices():
+    """60 cards all flagged as ads: no similar card, and n_ads says why (not silently empty)."""
+    titles = ["Nước rửa chén hương chanh 500ml", "Nước rửa chén diệt khuẩn 500ml"]
+    page = [_row(p, titles[p % 2], 80_000 + p * 100, ad=True) for p in range(1, 61)]
+    out = _compute(cards=page)
+    assert (out["available"], out["reason"], out["market"]) == (False, "no_similar", None)
+    (kw,) = out["keywords"]
+    assert (kw["n_cards"], kw["n_ads"], kw["n_similar"]) == (60, 60, 0)
+    for row in page:
+        row.extra["is_ad"] = False
+    out = _compute(cards=page)
+    assert out["available"] is True and out["market"]["n_similar"] == 60
+    (kw,) = out["keywords"]
+    assert (kw["n_cards"], kw["n_ads"], kw["n_similar"]) == (60, 0, 60)
+
+
 def test_a_pack_variation_is_priced_per_unit_and_the_marker_sits_in_the_range():
     out = _compute(variation_rows=_variations(price=250_000, pack=3), draft_price=240_000)
     assert out["own"]["pack_count"] == 3 and out["own"]["price_per_unit"] == 83_333

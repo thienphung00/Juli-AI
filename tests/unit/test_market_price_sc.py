@@ -96,12 +96,19 @@ GOLDEN_SERVICE = "f063b5d594f7b0d052cc8b4e048729cda8da3c80ea510515f9b256db6ceef7
 
 def _digest(payloads: list[Any]) -> str:
     """The base-commit digest of the payloads without the D699 flag, which a search-only
-    payload must carry as False (the flag is the only key SCA-U1 adds to it)."""
+    payload must carry as False, and without each keyword row's ad count (S1 2026-12-27; its
+    value is pinned in test_shopee_market_price.py): the two keys added since the base."""
     plain = []
     for payload in payloads:
         if isinstance(payload, dict) and "competitors_counted" in payload:
             assert payload["competitors_counted"] is False
             payload = {k: v for k, v in payload.items() if k != "competitors_counted"}
+        if isinstance(payload, dict) and payload.get("keywords"):
+            rows = []
+            for row in payload["keywords"]:
+                assert 0 <= row["n_ads"] <= row["n_cards"]
+                rows.append({k: v for k, v in row.items() if k != "n_ads"})
+            payload = {**payload, "keywords": rows}
         plain.append(payload)
     text = json.dumps(plain, ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode()).hexdigest()

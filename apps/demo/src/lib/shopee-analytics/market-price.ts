@@ -24,6 +24,7 @@ export interface MarketKeywordRow {
   readonly age_days: N;
   readonly stale: boolean;
   readonly n_cards: N;
+  readonly n_ads?: N;
   readonly n_similar: N;
 }
 

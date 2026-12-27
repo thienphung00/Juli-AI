@@ -242,6 +242,9 @@ def _search_pool(
                 "age_days": age,
                 "stale": age > STALE_AFTER_DAYS,
                 "n_cards": len(cards),
+                # ads are left out first; this says how many, so a page the Connector flags as all
+                # ads shows why it has no similar cards (S1 2026-12-27; the ad rule is S5's)
+                "n_ads": sum(1 for row in cards if (row.extra or {}).get("is_ad")),
                 "n_similar": similar_here,
             }
         )
