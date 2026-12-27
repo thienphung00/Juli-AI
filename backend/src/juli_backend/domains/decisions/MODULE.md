@@ -38,7 +38,9 @@ One card table and one plan state table, one status set and one writer. Tables (
 The D690 key `(shop, platform, level, item, metric)` is unique among open `key_enforced` cards
 only (D714): the bottleneck engine's cards. Queued reco-engine cards on one key, manual and Chat
 cards are not enforced; the index guards nothing until S4's path writes cards. `platform` admits `tiktok`
-but nothing writes a TikTok row in W5 (D395 fence).
+but nothing writes a TikTok row in W5 (D395 fence). Which platforms are mirrored is asked of the
+capability registry (`states.mirrors` / `mirrored_platforms`: `reads_seller_centre`), never a
+platform-name comparison (`tests/unit/test_platform_layering.py`).
 
 A card whose shop is not backfilled yet may have no row: the writer checks the move and leaves
 the row to the backfill. A new card gets its row from `store.save_card`, but the shop keeps the
