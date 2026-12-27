@@ -87,6 +87,10 @@ class StoredProduct:
     line_orders: int = 0
     source: str = "order_lines"
     scaled: bool = False
+    #: GAP-walk-n3: the product's settlement commission over its stored days (the gold rows'
+    #: ``affiliate_commission``), the one figure its TTLK tile and column show; ``None`` = no
+    #: stored day of the product states it
+    affiliate_commission: Decimal | None = None
 
 
 #: B5-3: Shopee's cancelled / returned day totals, as the stored day detail names them
@@ -244,6 +248,8 @@ async def load_stored(
         acc.line_orders += p.line_orders
         acc.source = p.source
         acc.scaled = acc.scaled or p.scaled_to_totals
+        if p.affiliate_commission is not None:
+            acc.affiliate_commission = (acc.affiliate_commission or ZERO) + p.affiliate_commission
     by_col: dict[str, set[str]] = defaultdict(set)
     for r in rows:
         for col, tag in (r.sources or {}).items():

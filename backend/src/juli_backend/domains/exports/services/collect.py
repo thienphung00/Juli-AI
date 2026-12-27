@@ -596,8 +596,13 @@ async def collect_tong_quan(
         if cells is not None:
             gmv_by = {key: _f(cells.gmv.get(key)) for key in tq.CHANNELS}
             orders_by = {key: _f(cells.orders.get(key)) for key in tq.CHANNELS}
+        aff_day = _aff_cost_day(view, d, product_id)
+        if cells is not None and (cells.affiliate_commission or 0) > 0:
+            # GAP-walk-e3: the day's gold commission, the cell the screen's window sums (a 0
+            # states nothing: unknown vs 0 stays the lines', ``channel_split.gold_commission``)
+            aff_day = float(cells.affiliate_commission or 0)
         ads, affiliate, offers = cost_rules.true_zero_costs(
-            ads, _aff_cost_day(view, d, product_id),
+            ads, aff_day,
             _offer_cost(view, product_id, d) if pairs else None, pairs,
             zero=0.0, no_ads=no_ads, quiet=quiet,
         )  # fmt: skip

@@ -244,6 +244,18 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   (additive; `gmv` stays the platform figure) and `channel_components` reads it: the table,
   the export, the product allocation and Chat take the ads' profit on one share, no
   platform − overlap arithmetic.
+- **One commission (GAP-walk-n1..n3, e2/e3).** `channel_split.gold_commission(view, product_id)`
+  is the affiliate cost of a stored window: the shop's gold days' `affiliate_commission`, a
+  product's own `product_metrics_daily` rows (`StoredProduct.affiliate_commission`). The TTLK
+  tile (`_kpis`), the table's Hoa hồng TTLK column and its total (`_on_gold_commission`), the
+  registry channel profit (`channel_components`), the product allocation's own cost and the
+  export's Theo ngày days (the stored channel cell's commission) all read it; the lines' figure
+  stands only on a view without gold days.
+- **Late ads report (GAP-walk-n5, K2).** Stored days built before their ads report leave
+  Organic / Quảng cáo unknown for the window; while the ads report covers every day today,
+  `channel_split.ads_report_figures` runs the registry channel rule once on the window sums
+  with that report's figure, so the card, the table and the export show one Quảng cáo and
+  organic + ads + TTLK − overlap = the total.
 - **Channel tables' one writer.** `materialize._write_channels` writes `shop_channel_metrics_daily`
   and `product_channel_metrics_daily`, one statement per table model (the writer map's
   extractor sees each; pinned in `tests/unit/test_one_writer.py`).

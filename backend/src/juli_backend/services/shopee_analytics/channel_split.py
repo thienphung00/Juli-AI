@@ -291,6 +291,49 @@ def no_ads_figures(
     return out
 
 
+def ads_report_figures(
+    figures: Mapping[str, tuple[Decimal | None, Decimal | None]],
+    gmv: Decimal | None,
+    orders: Decimal | None,
+    view: PeriodView,
+) -> dict[str, tuple[Decimal | None, Decimal | None]]:
+    """GAP-walk-n5 / K2: stored days without a Quảng cáo cell (the ads report of the day came
+    after the day was built) leave Organic and Quảng cáo unknown for the window, while the ads
+    report today covers every day (:func:`_shop_ads_gmv`, the figure the table falls back to).
+    Then the registry's channel rule runs once on the window's sums with that report's figure,
+    so the card, the table and the export show one Quảng cáo and the rows add up to the total.
+    Only an unknown Organic and Quảng cáo with a known TTLK are filled."""
+    out = dict(figures)
+    if (
+        out.get("organic", (None, None))[0] is not None
+        or out.get("ads", (None, None))[0] is not None
+    ):
+        return out
+    ads_gmv = _shop_ads_gmv(view)
+    ads_orders = channel_ads_input(view)[CHANNEL_ADS_ORDERS]
+    aff_g, aff_o = out.get("affiliate", (None, None))
+    if ads_gmv is None or ads_orders is None or aff_g is None or aff_o is None:
+        return out
+    day = allocation.channel_day(
+        {
+            "gmv": gmv,
+            "orders": orders,
+            "affiliate_gmv": aff_g,
+            "affiliate_orders": aff_o,
+            CHANNEL_ADS_GMV: ads_gmv,
+            CHANNEL_ADS_ORDERS: ads_orders,
+        }
+    )
+    capped = (day.gmv.get("ads"), day.orders.get("ads"))
+    if None in capped or day.gmv.get("organic") is None:
+        return out
+    out["organic"] = (day.gmv["organic"], day.orders["organic"])
+    out["ads"] = (ads_gmv, ads_orders)
+    out[OVERLAP] = (day.overlap_gmv, day.overlap_orders)
+    out[ADS_CAPPED] = capped
+    return out
+
+
 def on_channel_days(
     rows: list[dict[str, Any]],
     figures: Mapping[str, tuple[Decimal | None, Decimal | None]] | None,
@@ -1300,6 +1343,46 @@ def kpis_of(
     return out
 
 
+def gold_commission(view: PeriodView, product_id: str | None = None) -> Decimal | None:
+    """THE affiliate cost of a scope on a stored window (GAP-walk-n1..n3, D695 rule 1): the
+    settlement commission of its gold days (the shop's ``shop_metrics_daily`` sum, a product's
+    own ``product_metrics_daily`` rows), the one figure the TTLK tile, the channel table's Hoa
+    hồng TTLK column and the profit take. ``None`` when the view keeps the line computation
+    (:func:`gold_window` is ``None``) or no stored day states it: the caller's line figure then
+    stands. A stored 0 states nothing either (a day or product with no known order stores 0
+    everywhere, ``materialize.product_components``): unknown vs 0 stays the lines' fact
+    (``cost_rules``). A view without loaded data (an allocation over bare lines) has no gold
+    days."""
+    if getattr(view, "data", None) is None:
+        return None
+    gold = gold_window(view)
+    if gold is None:
+        return None
+    if product_id is None:
+        got = gold.get("affiliate_commission")
+    else:
+        stored = view.data.stored
+        row = None if stored is None else stored.products.get(product_id)
+        got = None if row is None else row.affiliate_commission
+    return got if got is not None and got > 0 else None
+
+
+def _on_gold_commission(split: dict[str, Any], commission: Decimal | None) -> None:
+    """The split's TTLK row (and its total) take the scope's gold commission
+    (:func:`gold_commission`); its profit moves by the same difference, so the rows still add
+    up to the total."""
+    if commission is None:
+        return
+    for row in (split["rows"]["affiliate"], split["total"]):
+        old = row.get("cost_affiliate")
+        if old is None:
+            continue
+        delta = commission - Decimal(str(old))
+        row["cost_affiliate"] = num(commission)
+        if row.get("profit") is not None:
+            row["profit"] = num(Decimal(str(row["profit"])) - delta)
+
+
 #: R1: every profit level of a KPI block that is "—" outside the 70-100 % known share
 WITHHELD_KPIS = (
     "profit", "gross_profit", "contribution", "margin_gross_pct", "margin_contribution_pct",
@@ -1347,12 +1430,12 @@ def _kpis(
     shown_ads = cost_rules.read_ads_cost(view, ads_cost)
     shown_affiliate = affiliate_cost(pairs, basis=view.pairs)
     shown_offers = _offers_cost(view, product_id)
-    if gold is not None:
+    settled = gold_commission(view, product_id)
+    if settled is not None:  # GAP-walk-n1 / n3: the gold days' commission, never the lines'
+        shown_affiliate = settled
+    if gold is not None and shown_offers is not None:
         # the amounts are the gold days'; unknown vs 0 stays the lines' fact (cost_rules)
-        if shown_affiliate is not None:
-            shown_affiliate = gold.get("affiliate_commission")
-        if shown_offers is not None:
-            shown_offers = offers_of(gold)
+        shown_offers = offers_of(gold)
     if platform == Platform.shopee:  # the zeros stand on Shopee's affiliate mark and ads report
         shown_ads, shown_affiliate, shown_offers = cost_rules.true_zero_costs(
             shown_ads, shown_affiliate, shown_offers, pairs,
@@ -1469,6 +1552,8 @@ def _figures(
         whole = total_base(base, platform)
         if no_ads:
             figures = no_ads_figures(figures, whole.total("gmv"), whole.total("orders"))
+        else:
+            figures = ads_report_figures(figures, whole.total("gmv"), whole.total("orders"), view)
         body = on_channel_days(body, figures, whole.total("gmv"))
     quiet = product_id is not None and cost_rules.product_without_order(view, rows, product_id)
     kpis = _kpis(view, base, product_id, platform, no_ads=no_ads, quiet=quiet)
@@ -1557,6 +1642,9 @@ def channel_components(
         return None if v is None else Decimal(str(v))
 
     comps: dict[str, Decimal | None] = dict(components_of(view.pairs))
+    settled = gold_commission(view)
+    if settled is not None:  # GAP-walk-n2: the column and the profit take the tile's figure
+        comps["affiliate_commission"] = settled
     comps["gmv"] = gmv
     ads_row = split["rows"]["ads"]
     # the stored capped cell when the window has stored days (:data:`CAPPED_GMV`); else the row
@@ -1688,6 +1776,7 @@ def _split_of(
         ch: (dec(by[ch].get("gmv")), dec(by[ch].get("orders"))) for ch in SPLIT_CHANNELS if ch in by
     }
     split = _with_capped(_plain_split(view, product_id, kpis, streams), by)
+    _on_gold_commission(split, gold_commission(view, product_id))
     scope = [p for p in view.pairs if product_id is None or p[0].product_id == product_id]
     # E20 (D695 rule 7): the orders whose settlement commission TTLK carries without the flag
     split["rows"]["affiliate"]["unflagged_orders"] = unflagged_commission_orders(
@@ -1781,6 +1870,7 @@ def _shop_registry_split(
         ch: (dec(by[ch].get("gmv")), dec(by[ch].get("orders"))) for ch in SPLIT_CHANNELS if ch in by
     }
     split = _with_capped(_plain_split(view, None, kpis, streams), by)
+    _on_gold_commission(split, gold_commission(view))
     return split if _on_registry_basis(view, split, dec(kpis.get("gmv"))) else None
 
 
@@ -1809,6 +1899,9 @@ def _product_weights(
             ads_spend=None if pp is None else pp.ad_spend,
             basis=view.pairs,
         )
+        settled = gold_commission(view, pid)
+        if settled is not None:  # GAP-walk-n3: a product's TTLK cost is its gold commission
+            scope["affiliate"]["cost_affiliate"] = settled
         out[pid] = {
             ch: (max(scope[ch]["gmv"], ZERO), scope[ch]["cost_ads"] + scope[ch]["cost_affiliate"])
             for ch in SPLIT_CHANNELS
