@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum
 from typing import Any
 
+from juli_backend.services.metrics.window_sum import Day, sum_days
 from juli_backend.services.optimize_product.live_video import Appearance, parse_appearances
 from juli_backend.services.shop_diagnosis.channels import (
     ADDITIVE,
@@ -63,6 +66,14 @@ from juli_backend.services.shop_diagnosis.timeline import (
     build_timelines,
     sale_days,
 )
+
+logger = logging.getLogger(__name__)
+
+#: The label of the funnel / KPI figures that stay on the per-product sums (D721): they are the
+#: sum of the products' own series, not the shop GMV.
+PRODUCTS_TOTAL_LABEL = "Tất cả sản phẩm"
+#: The heading of the section of per-product average figures (D721; the owner may rename it).
+PRODUCTS_AVG_HEADING = "Chỉ số trung bình của các sản phẩm"
 
 
 @dataclass(frozen=True)
@@ -123,6 +134,18 @@ class WatchItem:
 
 
 @dataclass(frozen=True)
+class ShopGmv:
+    """A GMV per day, prior and last 30 days (the whole-shop row and its remainder)."""
+
+    prior: float
+    last: float
+
+    @property
+    def change(self) -> float:
+        return self.last - self.prior
+
+
+@dataclass(frozen=True)
 class ShopDiagnosis:
     shop_name: str
     end: date
@@ -149,6 +172,14 @@ class ShopDiagnosis:
     #: Fast track P12 (additive): the shop's GMV per present day of the 60 (all
     #: channels), the seller SKU per product, and the products' promotions.
     daily_gmv: dict[date, float] = dataclasses.field(default_factory=dict)
+    #: D681/D682 shop basis: the gold shop GMV per day of each window (``None`` when the build
+    #: got no gold shop days: the product sum stands), and ``shop - product-attributed`` GMV
+    #: (``None`` when it is 0 in both windows).
+    shop_gmv: ShopGmv | None = None
+    #: ``True`` when the build was given gold shop days (even none): the shop GMV is theirs, and
+    #: ``shop_gmv`` ``None`` then means "no figure", never the product sum (D721 L2).
+    shop_basis: bool = False
+    remainder_gmv: ShopGmv | None = None
     seller_skus: dict[str, str] = dataclasses.field(default_factory=dict)
     promo_products: tuple[PromoProduct, ...] = ()
     #: Fast track P16 (additive, D25.10/11): the four seller streams' raw daily
@@ -403,12 +434,31 @@ def _watch(builder: _Builder, selection: HeroSelection) -> tuple[WatchItem, ...]
     return tuple(items)
 
 
+def _gold_days(shop_days: Mapping[date, Day], days: list[date]) -> list[date]:
+    """The days of ``days`` the gold shop days state (a day without order data is no day)."""
+    return [d for d in days if d in shop_days and shop_days[d].get("orders") is not None]
+
+
+def _avg_gmv(shop_days: Mapping[date, Day], days: list[date]) -> float:
+    """Average GMV per day over ``days`` (all gold days), summed by the registry."""
+    if not days:
+        return 0.0
+    gmv = sum_days(shop_days[d] for d in days)["gmv"]
+    return float(gmv) / len(days) if gmv is not None else 0.0
+
+
 def build_report(
     snapshot: Snapshot,
     ranking: Ranking = Ranking.COMBINED_60D,
     config: ShopDiagnosisConfig | None = None,
+    shop_days: Mapping[date, Day] | None = None,
 ) -> ShopDiagnosis:
-    """Every number of the page, the JSON and the message, from one snapshot."""
+    """Every number of the page, the JSON and the message, from one snapshot.
+
+    ``shop_days`` are the gold shop days (``day_components`` of each ``shop_metrics_daily`` row):
+    when given, the shop GMV (``daily_gmv``, ``shop_gmv``) is theirs and the product sums keep
+    every product-level line (D681/D682, D720); a day without a gold row stays empty.
+    """
     config = config or ShopDiagnosisConfig()
     builder = _Builder(snapshot, config)
     windows = builder.windows
@@ -455,6 +505,54 @@ def build_report(
     titles = {pid: snapshot.title(pid) for pid in builder.series.get(Channel.TOTAL, {})}
     present = [d for d in all_days if d in snapshot.daily]
     daily_gmv = {d: group_sum(builder.series, [Channel.TOTAL], [d]).gmv for d in present}
+    shop_gmv: ShopGmv | None = None
+    remainder_gmv: ShopGmv | None = None
+    shop_basis = shop_days is not None
+    if shop_days is not None:
+        gold_all = _gold_days(shop_days, all_days)
+        daily_gmv = {d: _avg_gmv(shop_days, [d]) for d in gold_all}
+        gold_windows = [
+            _gold_days(shop_days, list(w)) for w in (windows.prior_days(), windows.last_days())
+        ]
+        if gold_all:
+            shop_gmv = ShopGmv(*(_avg_gmv(shop_days, g) for g in gold_windows))
+        # D721 L3: the remainder compares the two bases over the days both state, per window
+        diffs: list[float] = []
+        counts: list[int] = []
+        for gold, product_days in zip(gold_windows, (builder.prior_days, builder.last_days)):
+            common = [d for d in gold if d in set(product_days)]
+            counts.append(len(common))
+            if not common:
+                diffs.append(0.0)
+                continue
+            product = group_sum(builder.series, [Channel.TOTAL], common).gmv / len(common)
+            diffs.append(_avg_gmv(shop_days, common) - product)
+        if any(round(x, 2) > 0 for x in diffs):
+            remainder_gmv = ShopGmv(diffs[0], diffs[1])
+        if any(round(x, 2) < 0 for x in diffs):
+            logger.warning(
+                "shop_diagnosis_remainder_negative",
+                extra={
+                    "remainder_prior": round(diffs[0], 2),
+                    "remainder_last": round(diffs[1], 2),
+                    "common_days_prior": counts[0],
+                    "common_days_last": counts[1],
+                },
+            )
+    if shop_gmv is not None and shop_gmv.change:
+        # D721: on the shop basis a channel's share is its change over the SHOP GMV change, so
+        # the channels and the remainder add up to the whole-shop row
+        rows = tuple(
+            dataclasses.replace(r, share_of_change=r.comparison.gmv_change / shop_gmv.change)
+            for r in rows
+        )
+        groups = [
+            dataclasses.replace(g, share_of_change=g.comparison.gmv_change / shop_gmv.change)
+            for g in groups
+        ]
+    elif shop_basis:
+        rows = tuple(dataclasses.replace(r, share_of_change=None) for r in rows)
+        groups = [dataclasses.replace(g, share_of_change=None) for g in groups]
     gmv_by_day = {
         pid: {d: per_day[d].gmv for d in present if d in per_day}
         for pid, per_day in builder.series.get(Channel.TOTAL, {}).items()
@@ -489,6 +587,9 @@ def build_report(
         titles=titles,
         orders_present=snapshot.orders is not None,
         daily_gmv=daily_gmv,
+        shop_gmv=shop_gmv,
+        shop_basis=shop_basis,
+        remainder_gmv=remainder_gmv,
         seller_skus=seller_skus,
         promo_products=promo_products(activity_promos, windows, snapshot, gmv_by_day, config),
         daily_streams=daily_streams,

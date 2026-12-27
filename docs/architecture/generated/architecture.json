@@ -51230,6 +51230,11 @@
   ],
   [
    "shop_diagnosis",
+   "metrics",
+   1
+  ],
+  [
+   "shop_diagnosis",
    "optimize_product",
    3
   ],
@@ -52883,6 +52888,7 @@
   {
    "files": 13,
    "imports": {
+    "metrics": 1,
     "optimize_product": 3,
     "shopee_profit": 1
    },
