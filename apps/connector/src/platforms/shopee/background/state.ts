@@ -371,6 +371,8 @@ export interface MarketRun {
   outcomes: Record<string, string>;
   /** What the run read and saved so far, for its report (absent in a run an older version began). */
   tally?: MarketTally;
+  /** 0.3.56: per plan index (never the keyword): `cards/tagged/total_ads_count` (-1 = the answer had none). */
+  ads?: Record<string, string>;
 }
 
 /** Counts only: keywords whose answer was read, their cards, cards Juli accepted, cards queued. */

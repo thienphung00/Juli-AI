@@ -319,18 +319,47 @@ export function marketCardCount(body: unknown): number {
   return Math.min(cardsOf(body)?.length ?? 0, MARKET_MAX_CARDS);
 }
 
-/**
- * An ad card carries an ad id / campaign / keyword next to (not inside) the item. The current answer
- * has the keys `adsid`, `campaignid`, `ads_keyword`, all null on the capture: no ad card observed yet.
- */
-function isAd(card: Record<string, unknown>): boolean {
-  const basic = basicOf(card);
-  const marked = (v: unknown) => v !== undefined && v !== null && v !== 0 && v !== "" && v !== false && !(isRecord(v) && Object.keys(v).length === 0);
-  // F4: the other markers Shopee puts on a promoted card (the tag, the deduction info, an ad id inside the item data)
+/** The ad tag a card carries: `display_ad_tag` on the card, its item_data or its displayed asset (first non-zero one, as is). */
+function adTagOf(card: Record<string, unknown>): unknown {
   const data = isRecord(card.item_data) ? card.item_data : {};
   const asset = isRecord(card.item_card_displayed_asset) ? card.item_card_displayed_asset : {};
-  const others = [card.display_ad_tag, card.deduction_info, data.adsid, data.display_ad_tag, data.deduction_info, asset.display_ad_tag];
-  return [card.adsid, card.campaignid, card.ads_keyword, card.ad_keyword, basic.adsid, basic.is_ad, ...others].some(marked);
+  const marked = (v: unknown) => v !== undefined && v !== null && v !== 0 && v !== "" && v !== false && !(isRecord(v) && Object.keys(v).length === 0);
+  return [card.display_ad_tag, data.display_ad_tag, asset.display_ad_tag].find(marked);
+}
+
+/** The answer's own count of ads (`total_ads_count`), or undefined when it has none. */
+function totalAdsOf(body: unknown): number | undefined {
+  if (!isRecord(body)) return undefined;
+  const n = body.total_ads_count ?? (isRecord(body.data) ? body.data.total_ads_count : undefined);
+  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+/**
+ * A card is an ad when it carries a non-zero `display_ad_tag` (capture 2026-12-27: `adsid`, `campaignid`
+ * and `deduction_info` are filled on organic cards of a body with `total_ads_count` 0 and no on-screen
+ * label, so they mark nothing). A body whose `total_ads_count` is 0 marks no card.
+ * INFERRED, not observed: a real ad card has the tag set and is counted in `total_ads_count`.
+ */
+function isAd(card: Record<string, unknown>, totalAds?: number): boolean {
+  if (totalAds === 0) return false;
+  return adTagOf(card) !== undefined;
+}
+
+/** Per keyword, for the run report: cards read, cards carrying the ad tag, the answer's `total_ads_count` (absent = -1). */
+export interface MarketAdStats {
+  cards: number;
+  tagged: number;
+  total: number;
+}
+
+export function marketAdStats(body: unknown): MarketAdStats {
+  const cards = (cardsOf(body) ?? []).slice(0, MARKET_MAX_CARDS);
+  return { cards: cards.length, tagged: cards.filter((card) => adTagOf(card) !== undefined).length, total: totalAdsOf(body) ?? -1 };
+}
+
+/** The answer says it holds ads, and no card carries the tag: the rule and the page disagree. */
+export function marketAdMismatch(stats: MarketAdStats): boolean {
+  return stats.total > 0 && stats.tagged === 0;
 }
 
 const BASIC_KEYS = [
@@ -357,9 +386,13 @@ export function trimSearchBody(body: unknown): unknown {
   if (!isRecord(body)) return null;
   const cards = cardsOf(body);
   const out: Record<string, unknown> = { error: body.error ?? null };
+  const total = totalAdsOf(body);
+  if (total !== undefined) out.total_ads_count = total;
   if (cards === null) return out;
   out.items = cards.slice(0, MARKET_MAX_CARDS).map((card) => {
-    const ad = isAd(card) ? { adsid: 1 } : {};
+    // the tag as is (never a made-up marker): the mapper reads the trimmed card as it reads the full one
+    const tag = adTagOf(card);
+    const ad = tag !== undefined ? { display_ad_tag: tag } : {};
     if (isCurrentCard(card)) return { ...trimCurrent(card), ...ad };
     const basic = basicOf(card);
     const kept: Record<string, unknown> = {};
@@ -397,6 +430,7 @@ export function mapMarketSearch(keyword: string, body: unknown, capturedAt: numb
   const unexpected: string[] = [];
   const rows: Row[] = [];
   const cards = cardsOf(body);
+  const totalAds = totalAdsOf(body);
   if (cards === null) missing.push("items");
   /** Names the required fields a card lacks (once each). */
   const need = (fields: Record<string, unknown>) => {
@@ -412,7 +446,7 @@ export function mapMarketSearch(keyword: string, body: unknown, capturedAt: numb
       need({ itemid: item_id, name: title });
       if (price === undefined) unpriced += 1; // this card only: never a price of an unverified shape
       if (item_id === undefined || title === undefined || price === undefined) continue;
-      const row: Row = { keyword, sort: MARKET_SORT, page: 1, pos: index + 1, is_ad: isAd(card), item_id, title, price };
+      const row: Row = { keyword, sort: MARKET_SORT, page: 1, pos: index + 1, is_ad: isAd(card, totalAds), item_id, title, price };
       for (const [key, value] of Object.entries(optional)) if (value !== undefined) row[key] = value;
       rows.push(row);
       continue;
@@ -423,7 +457,7 @@ export function mapMarketSearch(keyword: string, body: unknown, capturedAt: numb
     const price = vnd(basic.price) ?? vnd(basic.price_min);
     need({ itemid: itemId, name, price });
     if (itemId === undefined || name === undefined || price === undefined) continue;
-    const row: Row = { keyword, sort: MARKET_SORT, page: 1, pos: index + 1, is_ad: isAd(card), item_id: itemId, title: name, price };
+    const row: Row = { keyword, sort: MARKET_SORT, page: 1, pos: index + 1, is_ad: isAd(card, totalAds), item_id: itemId, title: name, price };
     const put = (key: string, value: unknown) => {
       if (value !== undefined) row[key] = value;
     };

@@ -21,7 +21,7 @@ import {
   READER_PAGE_GAP_MS,
   READER_WATCHDOG_ALARM_MINUTES,
 } from "../config";
-import { classifyAnswer, marketBlockedPath, marketCardCount, type MarketPlan, pickKeywords, sameKeyword, searchPageUrl } from "../market";
+import { classifyAnswer, marketAdMismatch, marketAdStats, marketBlockedPath, marketCardCount, type MarketPlan, pickKeywords, sameKeyword, searchPageUrl } from "../market";
 import { gmt7Date } from "../../../core/time";
 import { loadState, type MarketRun, type MarketSchedule, type MarketTally, type ReaderBlockReason, saveState, type State, stoppedFor } from "./state";
 import type { CaptureOutcome } from "./connector";
@@ -47,12 +47,17 @@ function stopReason(outcome: CaptureOutcome, unexpected: readonly string[]): str
  * error), then what it read and saved. Counts and reasons only, never a keyword. The wall reasons
  * carry `market_` so a public-search wall never shows as a blocked Seller Centre section.
  */
-function runNote(run: MarketRun, stop: string | undefined, blocked?: ReaderBlockReason): { result: string; note: string } {
+function runNote(run: MarketRun, stop: string | undefined, blocked?: ReaderBlockReason): { result: string; note: string; ads: string } {
   const tally = run.tally ?? NO_TALLY;
   const jobs = Object.values(run.outcomes);
   const failed = jobs.filter((job) => FAILED_JOB.test(job)).length;
   const kept = ["posted", "queued", "ignored"].find((job) => jobs.includes(job));
   const wall = blocked ? `blocked:market_${blocked}` : undefined;
+  // 0.3.56: the plan indexes whose answer counts ads while no card carries the tag (cards/tagged/total is in `market_ads`)
+  const mismatched = Object.entries(run.ads ?? {}).filter(([, v]) => {
+    const [cards = 0, tagged = 0, total = -1] = v.split("/").map(Number);
+    return marketAdMismatch({ cards, tagged, total });
+  }).map(([i]) => i);
   const head = wall ?? (stop ? `error:market:${stop}` : kept ? `done:market_search=${kept}` : "error:market:nothing_saved");
   const counts = [
     `keywords=${tally.read}/${run.keywords.length}`,
@@ -61,8 +66,9 @@ function runNote(run: MarketRun, stop: string | undefined, blocked?: ReaderBlock
     `stopped=${stop ?? "none"}`,
     ...(tally.queued ? [`queued=${tally.queued}`] : []),
     ...(failed ? [`failed=${failed}`] : []),
+    ...(mismatched.length ? [`ad_mismatch=${mismatched.join("+")}`] : []),
   ];
-  return { result: wall ?? stop ?? "finished", note: `${head}|${counts.join(",")}` };
+  return { result: wall ?? stop ?? "finished", note: `${head}|${counts.join(",")}`, ads: Object.entries(run.ads ?? {}).map(([i, v]) => `${i}=${v}`).join(",") };
 }
 
 export interface MarketDeps {
@@ -231,10 +237,10 @@ export class MarketScheduler {
       lastRun: { day: run.day, at: this.iso(), outcomes: run.outcomes, ...(blocked ? { blocked } : {}) },
     });
     await this.deps.alarms.clear(MARKET_WATCHDOG_ALARM).catch(() => undefined);
-    const { result, note } = runNote(run, stop, blocked);
+    const { result, note, ads } = runNote(run, stop, blocked);
     // best effort, after the run is saved as ended: a report that cannot be sent changes nothing
     await this.deps.sink
-      .reportTick({ kind: "run", trigger: "market", result, day: run.day, at: this.iso(), outcomes: { market_search: note } })
+      .reportTick({ kind: "run", trigger: "market", result, day: run.day, at: this.iso(), outcomes: { market_search: note, ...(ads ? { market_ads: ads } : {}) } })
       .catch(() => undefined);
     return blocked ? `blocked:${blocked}` : outcome;
   }
@@ -309,6 +315,7 @@ export class MarketScheduler {
           saved: before.saved + (outcome === "posted" ? (state.lastPosts.market_search?.rows ?? 0) : 0),
           queued: before.queued + (outcome === "queued" ? cards : 0),
         },
+        ads: { ...(run.ads ?? {}), [String(run.index)]: ((s) => `${s.cards}/${s.tagged}/${s.total}`)(marketAdStats(message.body)) },
       };
       // The dataset was paused (drift), the shop is unpaired or refused: the rest of the run is pointless.
       if (outcome === "drift" || outcome === "stopped" || outcome === "unpaired" || outcome === "refused") {

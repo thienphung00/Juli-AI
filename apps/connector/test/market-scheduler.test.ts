@@ -274,7 +274,7 @@ describe("the market run report (outcomes.market_search of the Connector tick)",
         result: "finished",
         day: "2026-11-05",
         at: new Date(s.clock.now).toISOString(),
-        outcomes: { market_search: "done:market_search=posted|keywords=3/3,cards_read=9,cards_saved=9,stopped=none" },
+        outcomes: { market_ads: "0=3/0/-1,1=3/0/-1,2=3/0/-1", market_search: "done:market_search=posted|keywords=3/3,cards_read=9,cards_saved=9,stopped=none" },
       },
     ]);
     expectAccepted(ticksOf(s)[0]!);
@@ -315,6 +315,7 @@ describe("the market run report (outcomes.market_search of the Connector tick)",
     expect(s.client.drifts).toEqual([]);
     expect(s.client.posts[0]?.body.rows).toHaveLength(2);
     expect(ticksOf(s)[0]?.outcomes).toEqual({
+      market_ads: "0=3/0/0",
       market_search: "done:market_search=posted|keywords=1/1,cards_read=3,cards_saved=2,stopped=none",
     });
     expectAccepted(ticksOf(s)[0]!);
@@ -344,6 +345,7 @@ describe("the market run report (outcomes.market_search of the Connector tick)",
     await s.market.tick();
     await s.market.onResult(50, answer("gang tay", { body: { error: null, nothing: true } }));
     expect(ticksOf(s)[0]?.outcomes).toEqual({
+      market_ads: "0=0/0/-1",
       market_search: "error:market:drift|keywords=1/3,cards_read=0,cards_saved=0,stopped=drift",
     });
   });
@@ -367,6 +369,7 @@ describe("the market run report (outcomes.market_search of the Connector tick)",
     await s.market.tick();
     await s.market.onResult(50, answer("hop dung", { body: { error: null, items: [] } }));
     expect(ticksOf(s)[0]?.outcomes).toEqual({
+      market_ads: "0=0/0/-1",
       market_search: "done:market_search=ignored|keywords=1/1,cards_read=0,cards_saved=0,stopped=none",
     });
   });
@@ -379,6 +382,7 @@ describe("the market run report (outcomes.market_search of the Connector tick)",
     await s.market.tick();
     await s.market.onResult(50, answer("hop dung"));
     expect(ticksOf(s)[0]?.outcomes).toEqual({
+      market_ads: "0=3/0/-1",
       market_search: "done:market_search=queued|keywords=1/1,cards_read=3,cards_saved=0,stopped=none,queued=3",
     });
   });
