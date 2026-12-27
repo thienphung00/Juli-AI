@@ -8,7 +8,11 @@ ETL-I3 (D495, D568, D602, D659):
 - the step, from a ``juli_app`` login as production runs it (seeds in the shop's scope, the gold
   through ``ops_role``): two shops' chains AT ONCE over the same day write each key once, and
   the rows equal a single run's; a rerun on the same input writes nothing (A3, A4);
-- ``write_market_search`` merges ``extra`` key by key on a same-key repost (t2 F1, A6).
+- ``write_market_search`` merges ``extra`` key by key on a same-key repost (t2 F1, A6);
+- SCA-M1 (D671): Cạnh Tranh posted through the SCA-B1 ingest function as ``juli_app`` in each
+  shop's scope; two shops with DIFFERENT matches, chains at once, give the same gold as one
+  shop alone (the step reads no per-shop table, M1-A3); the item in both sources is one seller;
+  a rerun writes nothing (M1-A4).
 
 Each test works on its own far-future day, so no other test's listings share it. Every keyword,
 title, id and price is invented.
@@ -124,6 +128,54 @@ def _listing(conn, keyword: str, day: date, pos: int, **over: Any) -> None:
         ),
         values,
     )
+
+
+def _shop_without_seed(conn) -> uuid.UUID:
+    from sqlalchemy.orm import Session
+
+    from juli_backend.models.models import Shop, User
+
+    session = Session(bind=conn)
+    user = User(id=uuid.uuid4(), phone=f"+8495{uuid.uuid4().int % 10_000_000:07d}")
+    session.add(user)
+    session.flush()
+    shop = Shop(id=uuid.uuid4(), user_id=user.id, shop_name="Market SC PG shop", platform="shopee")
+    session.add(shop)
+    session.flush()
+    return shop.id
+
+
+async def _post_sc(factory, shop_id: uuid.UUID, rows: list[Any], day: date) -> None:
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.services.ingest.sc_advisor import store_competing
+
+    read_at = datetime.combine(day, datetime.min.time()) + timedelta(hours=3)
+    async with factory() as session:
+        async with with_shop_scope(session, shop_id):
+            await store_competing(
+                session,
+                shop_id,
+                rows,
+                read_on=day,
+                read_at=read_at,
+                source_version="0.3.53",
+                now=read_at,
+            )
+        await session.commit()
+
+
+def _cleanup_sc(items: list[str], shops: list[uuid.UUID]) -> None:
+    with owner_sync_engine() as engine, engine.begin() as conn:
+        for table in ("sc_competitor_facts", "sc_competitor_products"):
+            conn.execute(
+                text(f"DELETE FROM public.{table} WHERE competitor_item_id = ANY(:i)"),  # nosec B608
+                {"i": items},
+            )
+        for table in ("sc_competitor_matches", "sc_read_log"):
+            conn.execute(
+                text(f"DELETE FROM public.{table} WHERE shop_id = ANY(:s)"),  # nosec B608
+                {"s": shops},
+            )
 
 
 def _gold(day: date) -> dict[str, list[tuple[Any, ...]]]:
@@ -370,3 +422,70 @@ async def test_a_repost_keeps_the_stored_extra_keys_on_postgres():
         assert (flag, path) == ("OFFICIAL_SHOP", ["300001"])
     finally:
         _cleanup(day, [])
+
+
+# =========================================================================== SCA-M1: Cạnh Tranh
+
+
+async def test_two_shops_with_different_matches_at_once_merge_cạnh_tranh_identically():
+    from juli_backend.services.ingest.schemas import ShopeeScCompetingProductRow
+
+    day = _own_day()
+    both, only_a, only_b = (f"{day:%y%m%d}{n}" for n in ("901", "902", "903"))
+    kw = f"nước rửa chén sc {uuid.uuid4().hex[:6]}"
+    now = datetime.combine(day, datetime.min.time(), tzinfo=UTC) + timedelta(hours=12)
+
+    def match(own: str, shop: str, item: str, **over: Any) -> ShopeeScCompetingProductRow:
+        values: dict[str, Any] = {
+            "own_itemid": own,
+            "shopid": shop,
+            "itemid": item,
+            "title": f"Sản phẩm tương tự mẫu {item}",
+            "price": 45_000 * 100_000,
+            "price_min": 45_000 * 100_000,
+            "price_max": 55_000 * 100_000,
+            "units_sold": 120,
+        }
+        values.update(over)
+        return ShopeeScCompetingProductRow(**values)
+
+    with owner_sync_engine() as engine, engine.begin() as conn:
+        shop_a, shop_b = _shop_with_seed(conn, kw), _shop_without_seed(conn)
+        _listing(conn, kw, day, 1, item=both, shop="7901", shop_type="official")
+    try:
+        async with juli_app_async_sessionmaker() as factory:
+            await _post_sc(factory, shop_a, [match("1001", "7901", both),
+                                             match("1001", "7902", only_a)], day)  # fmt: skip
+            await _post_sc(factory, shop_b, [match("2002", "7903", only_b, price=None)], day)
+            runs = await asyncio.gather(_step(factory, shop_a, now), _step(factory, shop_b, now))
+            assert sum(not r["market"]["skipped"] for r in runs) >= 1
+            first = _gold(day)
+            stamps = _built_at(day)
+            again = await asyncio.gather(_step(factory, shop_a, now), _step(factory, shop_b, now))
+            assert all(r["market"]["skipped"] for r in again)
+            assert _gold(day) == first and _built_at(day) == stamps
+
+        with owner_sync_engine() as engine, engine.connect() as conn:
+            sellers = conn.execute(
+                text(
+                    "SELECT s->>'shop_id', s->>'shop_type', s->>'source', s->>'price' FROM "
+                    "public.market_product_groups g, jsonb_array_elements(g.sellers) s "
+                    "WHERE g.day = :d ORDER BY 1"
+                ),
+                {"d": day},
+            ).fetchall()
+        assert [tuple(r) for r in sellers] == [
+            ("7901", "official", "both", "50000.0000"),  # the I2 card's values win
+            ("7902", None, "sc", "45000.0000"),
+            ("7903", None, "sc", "45000.0000"),  # price NULL: the range's low end
+        ]
+
+        with owner_sync_engine() as engine, engine.begin() as conn:  # shop B alone, from empty
+            for table in TABLES:
+                conn.execute(_delete_day(table), {"d": day})
+        async with juli_app_async_sessionmaker() as factory:
+            await _step(factory, shop_b, now)
+        assert _gold(day) == first
+    finally:
+        _cleanup(day, [shop_a, shop_b])
+        _cleanup_sc([both, only_a, only_b], [shop_a, shop_b])
