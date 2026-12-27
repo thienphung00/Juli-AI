@@ -57,6 +57,18 @@ DAY_COMPONENTS = (
     "known_cost_gmv",
 )
 
+#: GAP-known-cost-gmv-above-gmv: the profit gate's line figures (``detail`` of a gold day,
+#: ROWS_VERSION 24): the delivered lines' net and the three terms of the line completeness
+#: (``shop_profit.day_completeness``). Summed with the day components but NOT stored-window fields
+#: (``WINDOW_FIELDS``: no ``metric_windows`` column, no migration). A window holding a day without
+#: one states ``None`` for it, never a partial sum: the gate then keeps today's rule.
+GATE_DAY_COMPONENTS = (
+    "delivered_line_net",
+    "completeness_kept_net",
+    "completeness_base",
+    "completeness_days",
+)
+
 Day = Mapping[str, Decimal | None]
 
 
@@ -69,6 +81,13 @@ def sum_days(days: Iterable[Day]) -> dict[str, Decimal | None]:
     for comp in DAY_COMPONENTS:
         stated = [v for d in rows if (v := d.get(comp)) is not None]
         out[comp] = sum(stated, ZERO) if stated else None
+    for comp in GATE_DAY_COMPONENTS:
+        figures = [d.get(comp) for d in rows]
+        out[comp] = (
+            sum((v for v in figures if v is not None), ZERO)
+            if all(v is not None for v in figures) and figures
+            else None
+        )
     if not any((d.get("net_revenue_known") or ZERO) > 0 for d in rows):
         out["profit"] = None
     return out
@@ -149,6 +168,7 @@ def window_value(
 
 __all__ = [
     "DAY_COMPONENTS",
+    "GATE_DAY_COMPONENTS",
     "METRIC_WINDOW_DAYS",
     "WINDOW_FIELDS",
     "days_with_data",

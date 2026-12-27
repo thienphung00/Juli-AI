@@ -33,6 +33,11 @@ no clock; `Decimal` VND; frozen dataclasses.
   other_marketing_costs=, export_gmv=)` -> `ShopProfit` (contribution, total / unattributed ad
   spend, profit, margin, cost coverage, GMV reconciliation, break-even ROAS per product);
   `pools_from_product_spend` reconciles the display line ad split to the ads report.
+  The R1 profit gate (D747, `profit_is_reliable`): `profit_reliability(...)` -> `Reliability` (cost
+  coverage = known / delivered lines >= 70 %; line completeness = kept lines / (headline GMV -
+  cancelled GMV) over the days whose headline is Seller Centre's total, >= `MIN_LINE_COMPLETENESS_PCT`
+  95 %); `delivered_line_net` / `day_completeness` are the day-row figures (ROWS_VERSION 24); a
+  window without them keeps `share_passes` (70-100 % of known / headline).
 - `floor`: `FloorInputs`, `compute_floor(...)` -> `FloorResult`.
 - `five_numbers`: `snapshot_from(pairs, ad_spend, ...)`, `five_numbers(before, after,
   spend_cap=)` -> discount, dGMV / dchi (+ `giam_chi`), margin, orders, AOV, spend/day vs cap.

@@ -11,6 +11,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
+from juli_backend.services.metrics.window_sum import GATE_DAY_COMPONENTS
 from juli_backend.services.shopee_analytics import channel_split, materialize, metric_view, queries
 from juli_backend.services.shopee_analytics.default_period import (
     AUTO,
@@ -96,8 +97,12 @@ async def test_screens_open_on_the_default_window_and_a_chosen_period_stays(sess
     await materialize.backfill_shop(session, seeded.shop_id)
     rows = await _rows(session, seeded.shop_id)
     # the newest week is unsettled: no known cost from 1/10 on; the week before is all known
+    # rows as built before ROWS_VERSION 24 (no line figures): the default period reads today's
+    # known / headline rule for them (D747 fallback); the two-ratio path is in
+    # ``test_known_cost_two_ratio_gate``
     for d, r in rows.items():
-        r.detail = {**r.detail, "known_cost_gmv": str(r.gmv if d <= PREV_END else 0)}
+        kept = {k: v for k, v in r.detail.items() if k not in GATE_DAY_COMPONENTS}
+        r.detail = {**kept, "known_cost_gmv": str(r.gmv if d <= PREV_END else 0)}
     await session.flush()
     gmv = {d: r.gmv for d, r in rows.items() if r.orders is not None}
     assert len(set(gmv.values())) == 1  # equal days: 7 known of 7 + k days passes for k <= 3

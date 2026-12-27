@@ -334,7 +334,9 @@ Thẻ sản phẩm + Video + LIVE, Quảng cáo is `None`, and a row / luồng w
 
 - `default_period`: a request with `period=auto` (what the seller / Ops routes get when no
   `period` is sent) opens on the newest 30-day window whose known-cost share of GMV passes the
-  profit gate (`shop_profit.share_passes`, 70-100 %), stepping the end back one day at a time, at
+  profit gate (D747: `shop_profit.profit_reliability`, cost coverage >= 70 % and line completeness >= 95 %
+  on the day rows' line figures; a window with a day built before ROWS_VERSION 24 keeps
+  `shop_profit.share_passes`, 70-100 %), stepping the end back one day at a time, at
   most `MAX_STEP_BACK_DAYS` = 30; none passing keeps the newest window. One stored-row query
   (`shop_metrics_daily.gmv` + `detail.known_cost_gmv`, ROWS_VERSION 5); a row without the key
   makes its windows unknown. `queries.resolve_screen_window` is the one entry point; overview,

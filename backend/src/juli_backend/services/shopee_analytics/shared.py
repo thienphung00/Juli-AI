@@ -10,6 +10,7 @@ from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_analytics.fmt import num, pct, pct_of, ratio
 from juli_backend.services.shopee_analytics.funnel import CTOR_NOTE
 from juli_backend.services.shopee_analytics.gold_window import gold_window, on_gold_days
+from juli_backend.services.shopee_analytics.metrics import BASIS_SHOP_TOTALS
 from juli_backend.services.shopee_profit.five_numbers import (
     FiveNumbers,
     Snapshot,
@@ -47,6 +48,9 @@ def shop_profit_raw(view: PeriodView) -> KnownCostProfit:
         view.window_totals.gmv,
         view.data.ads_daily.spend_by_day,
         ads_known=view.ads.known_spend is not None,
+        cancelled_gmv=getattr(view.window_totals, "cancelled_gmv", None),
+        headline_checkable=getattr(view.window_totals, "gmv_basis", BASIS_SHOP_TOTALS)
+        == BASIS_SHOP_TOTALS,
     )
     gold = gold_window(view)
     return kp if gold is None else on_gold_days(kp, gold, view.window_totals.gmv)

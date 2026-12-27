@@ -28,7 +28,9 @@ from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_profit.ladder import LADDER_METRICS, Ladder
 from juli_backend.services.shopee_profit.shop_profit import (
     KnownCostProfit,
+    Reliability,
     gate_profit,
+    profit_reliability,
     stored_day_profit_trusted,
 )
 
@@ -77,6 +79,7 @@ def on_gold_days(
         share = (known * 100 / shop_gmv).quantize(Decimal("0.1"))
     return replace(
         kp,
+        reliability=gold_reliability(gold),
         profit=profit,
         margin_pct=pct_points(margin if isinstance(margin, Decimal) else None),
         buyer_paid=gold.get("net_revenue_known") or ZERO,
@@ -85,6 +88,18 @@ def on_gold_days(
         if profit is None
         else profit + kp.ads_unattributed_charged + kp.other_marketing_charged,
     )
+
+
+def gold_reliability(gold: Components) -> Reliability | None:
+    """The two-ratio verdict of the summed gold days, or ``None`` (today's known / headline rule)
+    when a day of the window predates ROWS_VERSION 24 and lacks the line figures: a missing figure
+    never withholds."""
+    known = gold.get("known_cost_gmv")
+    delivered, kept = gold.get("delivered_line_net"), gold.get("completeness_kept_net")
+    base, days = gold.get("completeness_base"), gold.get("completeness_days")
+    if known is None or delivered is None or kept is None or base is None or days is None:
+        return None
+    return profit_reliability(known, delivered, kept_net=kept, base=base, checkable_days=int(days))
 
 
 def offers_of(gold: Components) -> Decimal | None:

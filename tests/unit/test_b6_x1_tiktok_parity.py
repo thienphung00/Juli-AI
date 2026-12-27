@@ -24,6 +24,7 @@ from juli_backend.services.metrics.registry import (
     Platform,
     source_for,
 )
+from juli_backend.services.metrics.window_sum import GATE_DAY_COMPONENTS
 from juli_backend.services.shopee_analytics import (
     ads_gate,
     channel_split,
@@ -278,15 +279,23 @@ async def test_the_stored_and_the_live_tiktok_profit_of_a_day_are_equal(session)
 #: re-pinned on owner-screen-1226 (ROWS_VERSION 23, D696 rule 9): `affiliate_gmv` is the flagged
 #: lines' GMV, so a day whose lines carry no flag stores 0.00 (was NULL: the traffic report the
 #: fixture lacks); no other column moved
-SHOPEE_ROWS_DIGEST = "1e7da306b65f0ba170706844965c254ce8fcc2725634a456f7a941746e652bcf"
+#: re-pinned on batch-1227 (ROWS_VERSION 24, D747): a day stores the gate's four line figures
+#: (``detail.delivered_line_net``, ``completeness_*``); with them left out the digest is the
+#: previous pin below, so nothing else moved
+SHOPEE_ROWS_DIGEST = "8f4701e5fd5a3c519755e2c5df24cd3cdbd725a9770d100718ed757918483f1c"
+PREVIOUS_ROWS_DIGEST = "1e7da306b65f0ba170706844965c254ce8fcc2725634a456f7a941746e652bcf"
 
 
-def _digest(rows) -> str:
+def _digest(rows, drop_detail: frozenset[str] = frozenset()) -> str:
     skip = {"id", "built_at", "shop_id"}
     out = []
     for r in sorted(rows, key=lambda r: r.day):
         cols = {c.name: getattr(r, c.name) for c in r.__table__.columns if c.name not in skip}
-        cols["detail"] = {k: v for k, v in (cols["detail"] or {}).items() if k != "rows_v"}
+        cols["detail"] = {
+            k: v
+            for k, v in (cols["detail"] or {}).items()
+            if k != "rows_v" and k not in drop_detail
+        }
         out.append(cols)
     return hashlib.sha256(json.dumps(out, sort_keys=True, default=str).encode()).hexdigest()
 
@@ -308,15 +317,18 @@ async def test_shopee_stored_rows_are_byte_identical_to_the_deploy_tip(session):
     rows = [await _day(session, shop.id, d) for d in days]
     assert len(rows) == len(days)
     assert _digest(rows) == SHOPEE_ROWS_DIGEST
+    gate_keys = frozenset(GATE_DAY_COMPONENTS)  # the only keys version 24 added
+    assert _digest(rows, gate_keys) == PREVIOUS_ROWS_DIGEST
 
 
 def test_the_old_rows_version_is_outdated_so_the_re_pin_is_proven():
-    assert materialize.ROWS_VERSION == 23  # D490 (20), G3 (21), ETL-B8 (22), then §6.7 / D696
+    assert materialize.ROWS_VERSION == 24  # D490 (20), G3 (21), ETL-B8 (22), §6.7 (23), D747
     old = {materialize.ROWS_VERSION_KEY: 20}
     assert materialize._is_outdated(old, "none")
     assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 21}, "none")  # ETL-B8, D663
     assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 22}, "none")  # §6.7 channels
-    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 23}, "none")
+    assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 23}, "none")  # D747 gate keys
+    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 24}, "none")
 
 
 async def test_the_stored_and_the_live_profit_of_a_no_rate_day_are_both_unknown(session):

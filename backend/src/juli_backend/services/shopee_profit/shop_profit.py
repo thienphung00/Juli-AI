@@ -61,6 +61,16 @@ GMV_WARN_RATE = Decimal("0.02")
 #: shown only when the known-cost share of the period's GMV lies in this closed range
 MIN_KNOWN_GMV_SHARE_PCT = Decimal("70")
 MAX_KNOWN_GMV_SHARE_PCT = Decimal("100")
+#: GAP-known-cost-gmv-above-gmv: the floor of the line completeness (kept order lines / (headline
+#: GMV - cancelled GMV)); the one number, 95 by the owner (D747, batch-1227-known-cost-gate).
+#: No ceiling.
+MIN_LINE_COMPLETENESS_PCT = Decimal("95")
+#: the day-row ``detail`` keys of the gate's line figures (ROWS_VERSION 24); they are also the
+#: gold-day components of ``metrics.window_sum.GATE_DAY_COMPONENTS``
+DELIVERED_LINE_NET_KEY = "delivered_line_net"
+COMPLETENESS_KEPT_NET_KEY = "completeness_kept_net"
+COMPLETENESS_BASE_KEY = "completeness_base"
+COMPLETENESS_DAYS_KEY = "completeness_days"
 
 Pairs = Sequence[tuple[OrderLine, ProfitBreakdown]]
 
@@ -328,8 +338,91 @@ def known_cost_net_gmv(pairs: Pairs) -> Decimal:
     )
 
 
+def delivered_line_net(pairs: Pairs) -> Decimal:
+    """The denominator of the cost coverage: the net GMV of the DELIVERED sale lines (the lines
+    that carry profit: ``excluded_reason is None``, ``counts_in_sales``), the pool
+    :func:`known_cost_net_gmv` is a part of, so the coverage cannot pass 100 %. Additive over days
+    (stored in the day row, :data:`DELIVERED_LINE_NET_KEY`)."""
+    return sum(
+        (_net_value(ln) for ln, pb in pairs if pb.excluded_reason is None and counts_in_sales(ln)),
+        ZERO,
+    )
+
+
+def kept_line_net(pairs: Pairs) -> Decimal:
+    """The numerator of the line completeness: the net GMV of the sale lines Seller Centre keeps
+    (``counts_in_product_sales``: unshipped and in-transit lines in, cancelled and refunds out),
+    after the seller voucher. Additive over days (:data:`KEPT_LINE_NET_KEY`)."""
+    return sum((_net_value(ln) for ln, _ in pairs if counts_in_product_sales(ln)), ZERO)
+
+
+@dataclass(frozen=True)
+class Reliability:
+    """The two ratios of the profit gate and their verdict (1 decimal, like the figure)."""
+
+    cost_coverage_pct: Decimal | None  # known-cost lines / delivered lines
+    #: kept lines / (headline GMV - cancelled GMV) over the checkable days; ``None`` = no checkable
+    #: day (or no base), nothing to detect
+    line_completeness_pct: Decimal | None
+    passes: bool
+    #: the days whose headline is an independent total (internal, never shown on a screen)
+    checkable_days: int = 0
+
+
+def day_completeness(
+    pairs: Pairs,
+    *,
+    checkable: bool,
+    headline_gmv: Decimal | None,
+    cancelled_gmv: Decimal | None,
+) -> tuple[Decimal, Decimal, int]:
+    """One day's terms of the line completeness: (kept lines' net, base = headline GMV -
+    cancelled GMV, checkable day count 0 or 1). A day is checkable only when its headline GMV is
+    an independent total (``sources.gmv == "shop_totals"``, whatever the platform): a headline
+    built from the order lines cannot show missing lines, and it keeps cancelled orders the kept
+    lines leave out, so such a day is out of BOTH terms (0, 0, 0), never "100 %". Additive over
+    days (stored in the day row, ROWS_VERSION 24)."""
+    if not checkable or headline_gmv is None:
+        return ZERO, ZERO, 0
+    base = max(headline_gmv - (cancelled_gmv or ZERO), ZERO)
+    return kept_line_net(pairs), base, 1
+
+
+def profit_reliability(
+    known_net: Decimal,
+    delivered_net: Decimal,
+    *,
+    kept_net: Decimal,
+    base: Decimal,
+    checkable_days: int,
+) -> Reliability:
+    """THE two-ratio gate (GAP-known-cost-gmv-above-gmv): both ratios must pass.
+
+    - cost coverage = known-cost lines / delivered lines, on the same lines and the same day, so
+      it is at most 100 %; rule: at least :data:`MIN_KNOWN_GMV_SHARE_PCT`. No delivered line:
+      ``None``, fails.
+    - line completeness = kept lines / (headline GMV - Shopee's cancelled GMV), summed over the
+      checkable days only (:func:`day_completeness`): do the order lines hold what Seller Centre
+      counted? Floor :data:`MIN_LINE_COMPLETENESS_PCT`, no ceiling (lines above the headline are
+      not missing data: another source, another day basis). A window with ZERO checkable days
+      passes this ratio: there is no independent total to detect missing lines against, so the
+      gate leaves it to the coverage. A mixed window is judged on its checkable days only."""
+    coverage = None
+    if delivered_net > 0:
+        coverage = (known_net * 100 / delivered_net).quantize(Decimal("0.1"))
+    completeness = None
+    complete_ok = True
+    if checkable_days > 0 and base > 0:
+        completeness = (kept_net * 100 / base).quantize(Decimal("0.1"))
+        complete_ok = completeness >= MIN_LINE_COMPLETENESS_PCT
+    passes = coverage is not None and coverage >= MIN_KNOWN_GMV_SHARE_PCT and complete_ok
+    return Reliability(coverage, completeness, passes, checkable_days)
+
+
 def share_passes(known: Decimal, shop_gmv: Decimal | None) -> bool:
-    """THE 70-100 % rule on a (known-cost GMV, shop GMV) pair, rounded like the figure."""
+    """The 70-100 % rule on a (known-cost GMV, shop GMV) pair, rounded like the figure. Today's
+    rule: the fallback of :func:`profit_is_reliable` for a window without the two line figures
+    (day rows built before ROWS_VERSION 24)."""
     if shop_gmv is None or shop_gmv <= 0:
         return False
     share = (known * 100 / shop_gmv).quantize(Decimal("0.1"))
@@ -575,6 +668,9 @@ class KnownCostProfit:
     #: B10-profit-gate-r1: a shop GMV was given (the response shows one, 0 included); with it a
     #: share that cannot be computed withholds the profit instead of passing on known orders
     shop_gmv_shown: bool = False
+    #: the two-ratio verdict (:func:`profit_reliability`); ``None`` = the window's days lack the
+    #: line figures (rows before ROWS_VERSION 24), so :func:`profit_is_reliable` keeps today's rule
+    reliability: Reliability | None = None
 
     @property
     def label(self) -> str:
@@ -627,7 +723,9 @@ NO_ADS_DATA_REASON = "chưa có dữ liệu quảng cáo"
 
 
 def profit_is_reliable(kp: KnownCostProfit) -> bool:
-    """THE reliability rule. Share known: ``70 <= share <= 100``. Share unknown: withheld when
+    """THE reliability rule. Share known: the two-ratio verdict (:func:`profit_reliability`) when
+    the window has the line figures, else today's ``70 <= share <= 100`` (a missing figure never
+    withholds). The share shown ("X % GMV") stays known / headline. Share unknown: withheld when
     a shop GMV is shown (0 or less, e.g. stored totals of 0 -- B10-profit-gate-r1); with no shop
     GMV at all, reliable only when there are known-cost orders (today's behaviour, reported to the
     owner)."""
@@ -635,6 +733,8 @@ def profit_is_reliable(kp: KnownCostProfit) -> bool:
         return False
     if kp.gmv_share_pct is None:
         return not kp.shop_gmv_shown and kp.orders > 0
+    if kp.reliability is not None:
+        return kp.reliability.passes
     return MIN_KNOWN_GMV_SHARE_PCT <= kp.gmv_share_pct <= MAX_KNOWN_GMV_SHARE_PCT
 
 
@@ -696,6 +796,8 @@ def known_cost_profit(
     shop_gmv: Decimal | None,
     daily_spend: Mapping[date, Decimal] | None = None,
     ads_known: bool = True,
+    cancelled_gmv: Decimal | None = None,
+    headline_checkable: bool = True,
 ) -> KnownCostProfit:
     """The one shop profit (P100 B.5), ORDER-based. An order is "có chi phí" only when every one
     of its counted lines (cancelled / undelivered ones are outside the profit base) has its
@@ -747,6 +849,10 @@ def known_cost_profit(
     gmv_share = None
     if shop_gmv is not None and shop_gmv > 0:
         gmv_share = (gmv_net * 100 / shop_gmv).quantize(Decimal("0.1"))
+    # headline_checkable: the window's GMV is Seller Centre's total, not the lines themselves
+    completeness = day_completeness(
+        pairs, checkable=headline_checkable, headline_gmv=shop_gmv, cancelled_gmv=cancelled_gmv
+    )
     return KnownCostProfit(
         profit=value,
         margin_pct=None if margin is None else margin.quantize(Decimal("0.1")),
@@ -754,6 +860,13 @@ def known_cost_profit(
         gmv=gmv,
         gmv_share_pct=gmv_share,
         shop_gmv_shown=shop_gmv is not None,
+        reliability=profit_reliability(
+            gmv_net,
+            delivered_line_net(pairs),
+            kept_net=completeness[0],
+            base=completeness[1],
+            checkable_days=completeness[2],
+        ),
         buyer_paid=paid_known,
         ads_charged=ads,
         ads_basis=basis,

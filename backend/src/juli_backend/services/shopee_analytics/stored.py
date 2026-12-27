@@ -29,7 +29,11 @@ from juli_backend.models.shopee_metrics import (
     ShopeeShopMetricsDaily,
 )
 from juli_backend.models.shopee_profit import ShopeeOrderLine
-from juli_backend.services.metrics.window_sum import DAY_COMPONENTS, sum_days
+from juli_backend.services.metrics.window_sum import (
+    DAY_COMPONENTS,
+    GATE_DAY_COMPONENTS,
+    sum_days,
+)
 from juli_backend.services.shopee_analytics import tiktok_days
 from juli_backend.services.shopee_analytics.windows import Window
 
@@ -313,6 +317,9 @@ def day_components(row: ShopeeShopMetricsDaily) -> dict[str, Decimal | None]:
     out: dict[str, Decimal | None] = {c: getattr(row, c, None) for c in DAY_COMPONENTS}
     out["orders"] = None if row.orders is None else Decimal(row.orders)
     out["known_cost_gmv"] = None if known is None else Decimal(str(known))
+    for comp in GATE_DAY_COMPONENTS:  # absent on a row built before ROWS_VERSION 24
+        raw = detail.get(comp)
+        out[comp] = None if raw is None else Decimal(str(raw))
     if out["other_marketing"] is None and row.orders is not None:
         out["other_marketing"] = ZERO
     return out
