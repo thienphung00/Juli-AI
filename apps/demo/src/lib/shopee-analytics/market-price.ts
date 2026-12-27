@@ -25,6 +25,8 @@ export interface MarketKeywordRow {
   readonly stale: boolean;
   readonly n_cards: N;
   readonly n_similar: N;
+  /** Ops only: cards of the capture flagged as ads (left out before any other filter). */
+  readonly n_ads?: N;
 }
 
 export interface MarketListing {
@@ -44,6 +46,12 @@ export interface MarketListing {
   readonly source?: "sc";
   /** Cạnh Tranh rows only: units sold as stored, no period (never a monthly figure). */
   readonly units_sold?: N;
+  /** Ops only. "pin" = a competitor the seller pinned; "top" = one of the best-ranked products. */
+  readonly why?: "top" | "pin" | null;
+  /** Ops only. Day (GMT+7, YYYY-MM-DD) of the capture this card's price comes from. */
+  readonly collected_on?: string | null;
+  /** Ops only. The keyword whose capture this card comes from (search rows). */
+  readonly keyword?: string | null;
 }
 
 export interface MarketMarker {
