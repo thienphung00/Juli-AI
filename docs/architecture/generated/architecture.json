@@ -1450,11 +1450,9 @@
    "llm_call_log",
    "market_category_bands",
    "market_keyword_demand",
-   "market_product_groups",
    "metric_windows",
    "pooled_contributor_sets",
    "product_image_assets",
-   "sc_competitor_facts",
    "sc_competitor_matches",
    "sc_keyword_snapshots",
    "sc_read_log",
@@ -4657,6 +4655,10 @@
    "connector"
   ],
   [
+   "apps/connector/src/core/session-stop.ts",
+   "connector"
+  ],
+  [
    "apps/connector/src/core/state.ts",
    "connector"
   ],
@@ -5002,6 +5004,14 @@
   ],
   [
    "apps/connector/test/c0354-false-drift.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0355-budget.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0355-relay.test.ts",
    "connector"
   ],
   [
@@ -7442,6 +7452,10 @@
   ],
   [
    "apps/demo/src/components/shopee-decisions/__tests__/p99b-ui.test.tsx",
+   "demo"
+  ],
+  [
+   "apps/demo/src/components/shopee-decisions/__tests__/plan-refusal-d738.test.tsx",
    "demo"
   ],
   [
@@ -15185,6 +15199,10 @@
    "market"
   ],
   [
+   "backend/src/juli_backend/features/market/repositories/gold_groups.py",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
    "market"
   ],
@@ -22441,6 +22459,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/freeze_check.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/live_check.py",
    "pipeline"
   ],
@@ -24672,7 +24694,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 351,
+   "files": 354,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -24712,7 +24734,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)",
-   "files": 890,
+   "files": 891,
    "layer": "surface",
    "level": "L6",
    "module": "demo",
@@ -24782,7 +24804,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 62,
+   "files": 63,
    "layer": "feature",
    "level": "L4",
    "module": "market",
@@ -24802,7 +24824,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 269,
+   "files": 270,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
@@ -37766,6 +37788,7 @@
    "path": "/v1/ingest/connector-events",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38263,6 +38286,7 @@
    "path": "/v1/ingest/pair",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38330,6 +38354,7 @@
    "path": "/v1/ingest/pairing-codes",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38397,6 +38422,7 @@
    "path": "/v1/ingest/shop-status",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38462,6 +38488,7 @@
    "path": "/v1/ingest/status",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38527,6 +38554,7 @@
    "path": "/v1/ingest/status",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38592,6 +38620,7 @@
    "path": "/v1/ingest/token/rotate",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38659,6 +38688,7 @@
    "path": "/v1/ingest/tokens",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38726,6 +38756,7 @@
    "path": "/v1/ingest/tokens/revoke-inactive",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38793,6 +38824,7 @@
    "path": "/v1/ingest/tokens/{token_id}",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38861,6 +38893,7 @@
    "path": "/v1/ingest/{platform}/{dataset}",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -50723,7 +50756,7 @@
   [
    "shopee_builder",
    "ingest",
-   2
+   3
   ],
   [
    "shopee_builder",
@@ -52379,7 +52412,7 @@
    "files": 51,
    "imports": {
     "agent": 4,
-    "ingest": 2,
+    "ingest": 3,
     "llm_gate": 1,
     "metrics": 6,
     "ops": 2,
@@ -56607,6 +56640,11 @@
    "read_sites": [
     {
      "file": "backend/src/juli_backend/features/market/services/market_gold.py",
+     "function": "_latest_listings",
+     "module": "market"
+    },
+    {
+     "file": "backend/src/juli_backend/features/market/services/market_gold.py",
      "function": "rebuild_day",
      "module": "market"
     },
@@ -56648,8 +56686,16 @@
    }
   },
   "market_product_groups": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/features/market/repositories/gold_groups.py",
+     "function": "MarketGroupsReadRepo.group_keys_by_item",
+     "module": "market"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/features/market/repositories/gold_groups.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/features/market/services/market_gold.py",
@@ -59830,8 +59876,16 @@
    }
   },
   "sc_competitor_facts": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
+     "function": "ScCompetitorsRepo.fact_read_days",
+     "module": "connector"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/sc_advisor.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/repositories/sc_advisor.py",

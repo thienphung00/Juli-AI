@@ -10,9 +10,12 @@ export {
   addRequests,
   backfillRequestsLeft,
   type FillJobsState,
+  holeRereadHold,
   noteOthersUsed,
+  refundRequests,
   type RequestBudget,
   requestsLeft,
+  spenderRequestsLeft,
   sharedRequestsLeft,
   type Storage,
 } from "../../../core/state";
@@ -186,6 +189,8 @@ export interface ReaderRun {
   pass?: "main" | "second" | "evening" | "reread" | "manual" | "readback" | "stock";
   /** 0.3.38: requests this run charged, per lane and per reader (`budget.lanes`, `req_<reader>`). */
   laneSpent?: Partial<Record<Lane, number>>;
+  /** 0.3.55: what the CURRENT job charged for its page loads (and the ads estimate): given back when the job never answered. */
+  loadCharged?: number;
   reqs?: Record<string, number>;
   /** 0.3.38: the part of `reqs` spent in the fresh lane (what the reader's fresh cap counts). */
   freshReqs?: Record<string, number>;
@@ -224,6 +229,8 @@ export interface AdsHistory {
 
 /** The tab-opening schedule's bookkeeping. */
 export interface ReaderSchedule {
+  /** 0.3.55: when a run in progress last told Juli about a finished job (throttled). */
+  progressAt?: { day: string; at: number };
   /** 0.3.19: the last tick from rest and the last few (every skip reason is kept, newest last). */
   lastTick?: TickRecord;
   tickLog?: TickRecord[];
@@ -391,6 +398,8 @@ export interface State {
   budget?: RequestBudget;
   /** Fill jobs (P97 D85.6): the page being worked on and the poll bookkeeping. */
   fill?: FillJobsState;
+  /** 0.3.55: the VN day the hole-day re-read ran (its reserve is released). */
+  holeReread?: { day: string };
 }
 
 
@@ -428,6 +437,7 @@ export async function loadState(storage: Storage): Promise<State> {
     "market",
     "budget",
     "fill",
+    "holeReread",
   ])) as Partial<State>;
   return {
     token: raw.token,
@@ -443,6 +453,7 @@ export async function loadState(storage: Storage): Promise<State> {
     market: raw.market,
     budget: raw.budget,
     fill: raw.fill,
+    holeReread: raw.holeReread,
   };
 }
 
