@@ -50360,6 +50360,11 @@
   ],
   [
    "shop_diagnosis",
+   "metrics",
+   1
+  ],
+  [
+   "shop_diagnosis",
    "optimize_product",
    3
   ],
@@ -52007,6 +52012,7 @@
   {
    "files": 13,
    "imports": {
+    "metrics": 1,
     "optimize_product": 3,
     "shopee_profit": 1
    },
@@ -55081,11 +55087,6 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
-     "function": "one_day_totals_days",
-     "module": "connector"
-    },
-    {
-     "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "order_lines_backfill_days",
      "module": "connector"
     },
@@ -55102,6 +55103,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "snapshot_fresh",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "untrusted_overview_days",
      "module": "connector"
     },
     {
@@ -57036,12 +57042,12 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
-     "function": "one_day_totals_days",
+     "function": "refused_captures",
      "module": "connector"
     },
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
-     "function": "refused_captures",
+     "function": "untrusted_overview_days",
      "module": "connector"
     },
     {

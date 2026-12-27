@@ -788,18 +788,44 @@ _ZERO_TOTALS_DATASET = "shop_overview"
 async def one_day_totals_days(
     session: AsyncSession, shop_id: uuid.UUID, platform: str, today: date
 ) -> set[date]:
-    """CONN-0354 (8), D684: the shop totals days whose stored Connector rows came from a ONE-DAY
-    post (``period_start == period_end``) of a Connector older than 0.3.54, and that no 0.3.54+
-    post wrote since. A one-day key-metrics answer's points are hourly and those Connectors posted
-    the last hour, so the day is read again (a 0.3.54 one-day read posts the headline value). Once
-    any 0.3.54+ post wrote the day it is never selected again (idempotent). Only the shop_overview
-    window (:func:`window_of`, 30 days: the days Shopee's key-metrics answers for) is looked at;
-    an older day cannot be repaired by a re-read. A row with no raw payload is not selected (its
-    post is unknown). One query."""
+    """CONN-0354 (8), D684: the shop totals days a Connector >= 0.3.54 reads again: the
+    :func:`untrusted_overview_days` of the shop_overview window (:func:`window_of`, 30 days: the
+    days Shopee's key-metrics answers for). A one-day key-metrics answer's points are hourly and
+    the older Connectors posted the last hour; a 0.3.54 one-day read posts the headline value.
+    Once any 0.3.54+ post wrote or confirmed the day it is never selected again (idempotent); an
+    older day cannot be repaired by a re-read and stays unknown."""
     first = today - timedelta(days=window_of(_ZERO_TOTALS_DATASET, long=True))
+    return await untrusted_overview_days(
+        session, shop_id=shop_id, platform=platform, start=first, end=today - timedelta(days=1)
+    )
+
+
+#: D713 (verify-r2 M2): the shop totals order types the gold shop day is built from
+#: (``shopee_analytics.materialize``: placed and confirmed). A stale ``paid`` row alone does not
+#: make a day unknown: 0.3.54 skips an order type whose one-day headline is missing, so such a
+#: row could never be replaced and the day would be re-read for ever.
+_GOLD_TOTALS_ORDER_TYPES = ("placed", "confirmed")
+
+
+async def untrusted_overview_days(
+    session: AsyncSession, *, shop_id: uuid.UUID, platform: str, start: date, end: date
+) -> set[date]:
+    """D712/D713: the shop totals (``shop_overview``) days in ``start``..``end`` whose stored
+    figures are untrusted: a Connector row whose raw payload is a ONE-DAY post
+    (``period_start == period_end``) and whose own ``source_version`` is older than 0.3.54 (those
+    Connectors posted the last hour of a one-day answer's hourly points), with no 0.3.54+ row of
+    the same order type that day. Each order type is its own post, so a 0.3.54 run that re-posted
+    one order type and stopped leaves the day untrusted (verify M1). Only the order types gold
+    reads count (:data:`_GOLD_TOTALS_ORDER_TYPES`, verify-r2 M2). A 0.3.54+ row comes from a
+    0.3.54 post, or from an identical 0.3.54 re-read that stamped its version on the rows
+    (``gateway._advance_settled_read``). A multi-day
+    post's days (daily points), a row with no raw payload and a file or API row are never marked.
+    No window: the gold writer (an unknown day) and :func:`one_day_totals_days` (the re-read)
+    share this one rule. One query."""
     rows = await session.execute(
         select(
             PlatformDailyMetric.day,
+            PlatformDailyMetric.order_type,
             PlatformDailyMetric.source_version,
             IngestRawPayload.period_start,
             IngestRawPayload.period_end,
@@ -810,18 +836,19 @@ async def one_day_totals_days(
             PlatformDailyMetric.platform == platform,
             PlatformDailyMetric.dataset == _ZERO_TOTALS_DATASET,
             PlatformDailyMetric.source == SOURCE_EXTENSION,
-            PlatformDailyMetric.day >= first,
-            PlatformDailyMetric.day < today,
+            PlatformDailyMetric.order_type.in_(_GOLD_TOTALS_ORDER_TYPES),
+            PlatformDailyMetric.day >= start,
+            PlatformDailyMetric.day <= end,
         )
     )
-    stale: set[date] = set()
-    fixed: set[date] = set()
-    for day, version, start, end in rows:
+    stale: set[tuple[date, str | None]] = set()
+    fixed: set[tuple[date, str | None]] = set()
+    for day, order_type, version, period_start, period_end in rows:
         if min_version.at_least(version, min_version.VERSION_0_3_54):
-            fixed.add(day)
-        elif start is not None and start == end:
-            stale.add(day)
-    return stale - fixed
+            fixed.add((day, order_type))
+        elif period_start is not None and period_start == period_end:
+            stale.add((day, order_type))
+    return {day for day, _ in stale - fixed}
 
 
 async def _zero_totals_with_orders(

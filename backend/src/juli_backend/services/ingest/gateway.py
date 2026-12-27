@@ -496,7 +496,7 @@ async def _advance_settled_read(
     platform: str,
     dataset: str,
     body: IngestBody,
-) -> None:
+) -> bool:
     """batch 8 (G1): a duplicate Connector post of a settling dataset (the A4 closed-day rule,
     ``read_days.SETTLING_DATASETS``) moves ``captured_at`` forward on its raw payload and on the
     rows that still come from it. Only the stamp moves: no value is written twice, and a row a
@@ -506,9 +506,13 @@ async def _advance_settled_read(
     ``source_version`` forward: the newer Connector re-read and confirmed the same values
     (``read_days.one_day_totals_days`` then counts the day as re-read). Never backwards; the raw
     payload keeps its own version. Precedence (``rank_guard``) reads ``source_rank`` and
-    ``captured_at``, not ``source_version``."""
+    ``captured_at``, not ``source_version``.
+
+    D713 (GAP-unknown-overview-reread): returns whether a version moved forward. The stamp can
+    turn an untrusted shop totals day (``read_days.untrusted_overview_days``) trusted, so the
+    caller marks the post as changed and its days are rebuilt in gold."""
     if body.source != SOURCE_EXTENSION or dataset not in SETTLING_DATASETS:
-        return
+        return False
     captured = body.captured_at.astimezone(UTC).replace(tzinfo=None)
     await session.execute(
         update(IngestRawPayload)
@@ -540,17 +544,19 @@ async def _advance_settled_read(
         for (version,) in owned
         if newer is not None and (got := min_version.parse(version)) is not None and got < newer
     ]
-    if older:
-        await session.execute(
-            update(PlatformDailyMetric)
-            .where(
-                PlatformDailyMetric.raw_payload_id == raw_id,
-                PlatformDailyMetric.platform == platform,
-                PlatformDailyMetric.dataset == dataset,
-                PlatformDailyMetric.source_version.in_(older),
-            )
-            .values(source_version=body.source_version)
+    if not older:
+        return False
+    await session.execute(
+        update(PlatformDailyMetric)
+        .where(
+            PlatformDailyMetric.raw_payload_id == raw_id,
+            PlatformDailyMetric.platform == platform,
+            PlatformDailyMetric.dataset == dataset,
+            PlatformDailyMetric.source_version.in_(older),
         )
+        .values(source_version=body.source_version)
+    )
+    return True
 
 
 def _raw_copy(platform: str, dataset: str, body: IngestBody) -> dict[str, Any]:
@@ -1320,8 +1326,9 @@ async def ingest(
     }
     if duplicate:
         # batch 8 (G1): a later identical read still counts as read at its own time, so a settled
-        # re-read of an unchanged closed day closes its A4 hole (nothing else is written)
-        await _advance_settled_read(session, raw_id, platform, dataset, body)
+        # re-read of an unchanged closed day closes its A4 hole (nothing else is written).
+        # D713: a newer Connector's stamp counts as a change, so the stamped days are rebuilt
+        changed = await _advance_settled_read(session, raw_id, platform, dataset, body)
         if spec.writes == WRITE_ITEM_SNAPSHOTS and body.source == SOURCE_API:
             # Q269 (b) / H1 / L4: the dropped API read confirms the API snapshots its rows state,
             # and writes the rows whose latest snapshot a lower-ranked read moved
