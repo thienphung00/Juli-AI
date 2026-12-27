@@ -144,8 +144,21 @@ export class Connector {
       consentBlocked: undefined,
       // One backfill per shop: pairing the same shop again resumes it (done days stay done).
       backfill: previous.backfill?.shopId === token.shop_id ? previous.backfill : undefined,
+      // 0.3.56 (t2 item 8): the market lane's first tick after a pairing reads nothing (a fresh install knows no block)
+      market: { ...(previous.market ?? { lastRead: {} }), pairedAt: this.deps.now() },
     });
     return token;
+  }
+
+  /**
+   * 0.3.56 (t2 row i): the daily sync has not been asked for yesterday yet (the boot catch-up runs the daily-sync
+   * alarm's work then: an update clears that alarm and a recreated one may never come due in a short session).
+   */
+  async syncDue(): Promise<boolean> {
+    const state = await this.state();
+    // a pending sync already waits for a Seller Centre tab (tabReady sends it): nothing to catch up
+    if (!state.token || state.consentBlocked || state.pendingSync) return false;
+    return state.lastSync?.day !== yesterdayRange(this.deps.now()).date;
   }
 
   async unpair(): Promise<void> {

@@ -20,6 +20,7 @@
 import {
   READER_BLOCK_CAPTCHA_MS,
   READER_BLOCK_LOGIN_MS,
+  MARKET_RETRY_MINUTES,
   READER_LOAD_GRACE_MS,
   READER_PAGE_GAP_JITTER_MS,
   READER_PAGE_GAP_MS,
@@ -65,6 +66,10 @@ export interface SaKeywordSchedule {
   lastRead: Record<string, string>;
   /** Keyword pages opened on this GMT+7 day (each spends an anonymous lookup). */
   pages?: { day: string; count: number };
+  /** 0.3.56 (row ii): the skip results already told to Juli on this GMT+7 day (once per day each). */
+  skipReported?: { day: string; keys: string[] };
+  /** 0.3.56: a failed plan: the boot / heartbeat catch-up asks again after this time (ms). */
+  retryAt?: number;
 }
 
 export interface SaKeywordDeps extends Omit<SaMarketDeps, "plan" | "sink"> {
@@ -131,6 +136,55 @@ export class SaKeywordScheduler {
     return !!run && this.deps.now() - run.startedAt < RUN_MAX_AGE_MS;
   }
 
+  /** 0.3.56 (row ii): tell Juli a skip once per GMT+7 day per result. Returns the schedule as saved. */
+  private async reportSkip(sched: SaKeywordSchedule, today: string, result: string): Promise<SaKeywordSchedule> {
+    const keys = sched.skipReported?.day === today ? sched.skipReported.keys : [];
+    if (keys.includes(result) || !this.deps.reportTick) return sched;
+    const next: SaKeywordSchedule = { ...sched, skipReported: { day: today, keys: [...keys, result] } };
+    await this.save(next);
+    await this.deps.reportTick({ kind: "skip", trigger: "sa_keyword", result, day: today, at: this.iso() }).catch(() => undefined);
+    return next;
+  }
+
+  /**
+   * 0.3.56 (row i): a run is due now (the boot / heartbeat catch-up ticks then; an update clears every alarm).
+   * Also true for a block not yet told today. No network beyond the permission check.
+   */
+  due(): Promise<boolean> {
+    return this.exclusive(async () => {
+      const sched = await this.load();
+      if (sched.run) return false;
+      const now = this.deps.now();
+      const state = await loadState(this.deps.storage);
+      if (!state.token || state.consentBlocked || sched.stopped?.version === this.deps.version) return false;
+      if (!(await this.deps.granted().catch(() => false))) return false;
+      const today = gmt7Date(Math.floor(now / 1000));
+      if (sched.blocked && sched.blocked.until > now) {
+        return !(sched.skipReported?.day === today && sched.skipReported.keys.includes(`blocked:${sched.blocked.reason}`));
+      }
+      if (sched.lastRunDay === today) return false;
+      return (sched.retryAt ?? 0) <= now;
+    });
+  }
+
+  /** 0.3.56 (GAP-update-loses-run-watchdog): a run that lost its watchdog gets it back; one past 3 h is finished as expired. */
+  heal(): Promise<string> {
+    return this.exclusive(async () => {
+      const sched = await this.load();
+      const run = sched.run;
+      if (!run) return "idle";
+      if (this.deps.now() - run.startedAt >= RUN_MAX_AGE_MS) return `expired:${await this.finishRun(sched, run, undefined, "expired")}`;
+      if (this.deps.alarms.get && !(await this.deps.alarms.get(SA_KEYWORD_WATCHDOG_ALARM).catch(() => true))) {
+        await this.deps.alarms.create(SA_KEYWORD_WATCHDOG_ALARM, {
+          delayInMinutes: READER_WATCHDOG_ALARM_MINUTES,
+          periodInMinutes: READER_WATCHDOG_ALARM_MINUTES,
+        });
+        return "watchdog_restored";
+      }
+      return "running";
+    });
+  }
+
   tick(): Promise<string> {
     return this.exclusive(async () => {
       const sched = await this.load();
@@ -144,7 +198,10 @@ export class SaKeywordScheduler {
       if (!(await this.deps.granted().catch(() => false))) return "no_permission";
       if (state.consentBlocked) return "consent_required";
       if (sched.stopped?.version === this.deps.version) return "stopped";
-      if (sched.blocked && sched.blocked.until > now) return "blocked";
+      if (sched.blocked && sched.blocked.until > now) {
+        await this.reportSkip(sched, gmt7Date(Math.floor(now / 1000)), `blocked:${sched.blocked.reason}`);
+        return "blocked";
+      }
       const today = this.today();
       if (sched.lastRunDay === today) return "done_today";
       const room = SA_KEYWORD_MAX_PER_DAY - this.pagesToday(sched);
@@ -157,10 +214,12 @@ export class SaKeywordScheduler {
       try {
         plan = await this.deps.plan(state.token.token);
       } catch {
+        await this.save({ ...sched, retryAt: now + MARKET_RETRY_MINUTES * 60_000 });
         return "plan_failed";
       }
       if (!plan || !saKeywordEnabled(plan)) {
-        await this.save({ ...sched, lastRunDay: today });
+        const told = await this.reportSkip(sched, today, "disabled");
+        await this.save({ ...told, lastRunDay: today, retryAt: undefined });
         return "disabled";
       }
       const keywords = pickSaKeywordDue(plan, room);
@@ -169,7 +228,7 @@ export class SaKeywordScheduler {
         return "nothing_to_do";
       }
       const run: SaKeywordRun = { day: today, startedAt: now, keywords, index: 0, outcomes: {} };
-      const started: SaKeywordSchedule = { ...sched, blocked: undefined, run };
+      const started: SaKeywordSchedule = { ...sched, blocked: undefined, retryAt: undefined, run };
       await this.save(started);
       await this.deps.alarms.create(SA_KEYWORD_WATCHDOG_ALARM, {
         delayInMinutes: READER_WATCHDOG_ALARM_MINUTES,
@@ -330,7 +389,10 @@ export class SaKeywordScheduler {
   clearBlock(): Promise<void> {
     return this.exclusive(async () => {
       const sched = await this.load();
-      if (sched.blocked) await this.save({ ...sched, blocked: undefined, lastRunDay: sched.lastRun?.blocked ? undefined : sched.lastRunDay });
+      if (!sched.blocked) return;
+      // 0.3.56 (item 5): a manual sync leaves a CAPTCHA block until its time is up (a login block is lifted)
+      if (sched.blocked.reason === "captcha" && sched.blocked.until > this.deps.now()) return;
+      await this.save({ ...sched, blocked: undefined, lastRunDay: sched.lastRun?.blocked ? undefined : sched.lastRunDay });
     });
   }
 }

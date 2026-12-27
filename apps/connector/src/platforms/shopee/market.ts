@@ -61,6 +61,10 @@ export interface MarketPlan {
   products?: { item_id?: string; keywords?: string[] }[];
   due_keywords?: string[];
   last_collected?: Record<string, string>;
+  /** 0.3.56 (t4): the server's due period in days (a keyword collected more recently is not due). */
+  due_after_days?: number;
+  /** 0.3.56 (t4): the server could not read last_collected (its class name); `due_keywords` is then empty. */
+  last_collected_error?: string | null;
 }
 
 const fold = (keyword: string) => keyword.normalize("NFC").trim().toLowerCase();
@@ -71,28 +75,47 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * The keywords to read today: each product's first 1-3 keywords (de-duplicated across products),
- * only those the server says are due (when it says) and that this browser has not read in the
- * last MARKET_MIN_DAYS_BETWEEN_READS days, at most MARKET_MAX_KEYWORDS_PER_RUN.
+ * only those the server says are due (when it says, and then in the server's order: never collected
+ * first, then the oldest snapshot), never one the server collected less than `due_after_days` ago
+ * (`last_collected`, a client-side floor) and none this browser read in the last
+ * MARKET_MIN_DAYS_BETWEEN_READS days, at most MARKET_MAX_KEYWORDS_PER_RUN.
  */
 export function pickKeywords(plan: MarketPlan, lastRead: Record<string, string>, today: string): string[] {
   if (plan.enabled !== true) return [];
   const perProduct = Math.max(1, Math.min(Number(plan.max_per_product) || MARKET_MAX_PER_PRODUCT, MARKET_MAX_PER_PRODUCT));
-  const due = Array.isArray(plan.due_keywords) ? new Set(plan.due_keywords.map(fold)) : null;
   const local = new Map(Object.entries(lastRead).map(([k, day]) => [fold(k), day]));
-  const picked: string[] = [];
-  const seen = new Set<string>();
+  const collected = new Map(
+    Object.entries(isRecord(plan.last_collected) ? plan.last_collected : {})
+      .filter((entry): entry is [string, string] => typeof entry[1] === "string" && /^\d{4}-\d{2}-\d{2}/.test(entry[1]))
+      .map(([k, day]) => [fold(k), day.slice(0, 10)]),
+  );
+  const floorDays = Number.isInteger(plan.due_after_days) && (plan.due_after_days as number) > 0 ? (plan.due_after_days as number) : MARKET_MIN_DAYS_BETWEEN_READS;
+  // the products' keywords, in plan order, de-duplicated by fold (first spelling wins)
+  const candidates = new Map<string, string>();
   for (const product of plan.products ?? []) {
     for (const raw of (product.keywords ?? []).slice(0, perProduct)) {
       const keyword = typeof raw === "string" ? raw.trim() : "";
       const key = fold(keyword);
-      if (!keyword || keyword.length > 200 || seen.has(key)) continue;
-      seen.add(key);
-      if (due && !due.has(key)) continue;
-      const read = local.get(key);
-      if (read !== undefined && daysBetween(read, today) < MARKET_MIN_DAYS_BETWEEN_READS) continue;
-      picked.push(keyword);
-      if (picked.length >= MARKET_MAX_KEYWORDS_PER_RUN) return picked;
+      if (!keyword || keyword.length > 200 || candidates.has(key)) continue;
+      candidates.set(key, keyword);
     }
+  }
+  // 0.3.56: the server's due list sets the order when it is there (it ranks by need); else plan order
+  const order = Array.isArray(plan.due_keywords)
+    ? plan.due_keywords.filter((k): k is string => typeof k === "string").map(fold)
+    : [...candidates.keys()];
+  const picked: string[] = [];
+  const seen = new Set<string>();
+  for (const key of order) {
+    const keyword = candidates.get(key);
+    if (keyword === undefined || seen.has(key)) continue;
+    seen.add(key);
+    const server = collected.get(key);
+    if (server !== undefined && daysBetween(server, today) < floorDays) continue;
+    const read = local.get(key);
+    if (read !== undefined && daysBetween(read, today) < MARKET_MIN_DAYS_BETWEEN_READS) continue;
+    picked.push(keyword);
+    if (picked.length >= MARKET_MAX_KEYWORDS_PER_RUN) return picked;
   }
   return picked;
 }
@@ -323,7 +346,9 @@ export function marketCardCount(body: unknown): number {
 function adTagOf(card: Record<string, unknown>): unknown {
   const data = isRecord(card.item_data) ? card.item_data : {};
   const asset = isRecord(card.item_card_displayed_asset) ? card.item_card_displayed_asset : {};
-  const marked = (v: unknown) => v !== undefined && v !== null && v !== 0 && v !== "" && v !== false && !(isRecord(v) && Object.keys(v).length === 0);
+  // 0.3.56 (t3 verify note): a numeric-string zero ("0", " 0 ") or a blank string marks nothing, like the number 0
+  const marked = (v: unknown) =>
+    v !== undefined && v !== null && v !== 0 && v !== false && !(typeof v === "string" && /^\s*(0+(\.0*)?)?\s*$/.test(v)) && !(isRecord(v) && Object.keys(v).length === 0);
   return [card.display_ad_tag, data.display_ad_tag, asset.display_ad_tag].find(marked);
 }
 

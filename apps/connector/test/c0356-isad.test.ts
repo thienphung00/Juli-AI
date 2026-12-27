@@ -89,6 +89,13 @@ describe("isAd: display_ad_tag only", () => {
     expect(flags(taggedBody())).toEqual([false, true, true, true, false]);
   });
 
+  it("t3 verify note: a numeric-string zero tag (\"0\", \" 0 \") marks nothing, like the number 0; \"1\" still marks", () => {
+    const items = [card(1, { display_ad_tag: "0" }), card(2, {}, { display_ad_tag: " 0 " }), card(3, {}, {}, { display_ad_tag: "0" }), card(4, { display_ad_tag: "1" })];
+    const body = { error: null, total_ads_count: 1, items };
+    expect(flags(body)).toEqual([false, false, false, true]);
+    expect(marketAdStats(body)).toMatchObject({ cards: 4, tagged: 1 });
+  });
+
   it("a body with total_ads_count 0 marks no card, even a tagged one", () => {
     const body = { ...taggedBody(), total_ads_count: 0 };
     expect(flags(body).filter(Boolean)).toHaveLength(0);

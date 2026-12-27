@@ -141,7 +141,10 @@ describe("MarketScheduler", () => {
 
   it("weekly: skips keywords read in the last 6 days; the server's due list gates too", async () => {
     const s = setup();
-    await saveState(s.storage, { market: { lastRead: { "gang tay": "2026-11-01", "hop dung": "2026-10-20" } } });
+    // 0.3.56: only a read this version (or newer) made holds a keyword back (lastReadBy)
+    await saveState(s.storage, {
+      market: { lastRead: { "gang tay": "2026-11-01", "hop dung": "2026-10-20" }, lastReadBy: { "gang tay": "0.3.56", "hop dung": "0.3.56" } },
+    });
     await s.market.tick();
     expect(s.opened.map((o) => o.url)).toEqual(["https://shopee.vn/search?keyword=gang%20y%20te"]);
     const due = setup({ plan: { ...PLAN, due_keywords: ["hop dung"] } });
@@ -177,6 +180,10 @@ describe("MarketScheduler", () => {
     expect(s.opened).toHaveLength(1);
     s.clock.now += GAP;
     expect(await s.market.tick()).toBe("blocked");
+    // 0.3.56 (item 5): "Đồng bộ" leaves a CAPTCHA block until its time is up
+    await s.market.clearBlock();
+    expect((await loadState(s.storage)).market?.blocked?.reason).toBe("captcha");
+    s.clock.now = T0 + READER_BLOCK_CAPTCHA_MS + 1;
     await s.market.clearBlock();
     expect((await loadState(s.storage)).market?.blocked).toBeUndefined();
   });
@@ -294,7 +301,9 @@ describe("the market run report (outcomes.market_search of the Connector tick)",
     expectAccepted(ticksOf(s)[0]!);
     for (let i = 0; i < 3; i++) await next(s);
     expect(s.opened).toHaveLength(2);
-    expect(ticksOf(s)).toHaveLength(1);
+    // 0.3.56 (row ii): the blocked lane is told once that day as a skip (never a run, never twice)
+    expect(ticksOf(s)).toHaveLength(2);
+    expect(ticksOf(s)[1]).toMatchObject({ kind: "skip", trigger: "market", result: "blocked:captcha" });
   });
 
   it("a login wall is reported as its own stop reason", async () => {
@@ -404,12 +413,15 @@ describe("the market run report (outcomes.market_search of the Connector tick)",
     expect((await loadState(down.storage)).market?.run).toBeUndefined();
   });
 
-  it("no run, no report", async () => {
-    for (const opts of [{ otherBusy: true }, { plan: { ...PLAN, enabled: false } }, { plan: { ...PLAN, due_keywords: [] } }]) {
+  it("no run, no report (busy, nothing due); 0.3.56: a disabled lane is told once as a skip", async () => {
+    for (const opts of [{ otherBusy: true }, { plan: { ...PLAN, due_keywords: [] } }]) {
       const s = setup(opts);
       await s.market.tick();
       expect(ticksOf(s)).toEqual([]);
     }
+    const off = setup({ plan: { ...PLAN, enabled: false } });
+    await off.market.tick();
+    expect(ticksOf(off)).toEqual([expect.objectContaining({ kind: "skip", trigger: "market", result: "disabled" })]);
   });
 });
 

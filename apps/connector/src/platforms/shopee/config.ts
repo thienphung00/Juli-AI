@@ -784,6 +784,17 @@ export const MARKET_MIN_DAYS_BETWEEN_READS = 6;
 /** The market run's own daily alarm starts after the Seller Centre readers (minutes, plus jitter). */
 export const MARKET_RUN_START_MIN_MINUTES = 150;
 export const MARKET_RUN_START_JITTER_MINUTES = 120;
+/**
+ * 0.3.56 (t2-alarms, row iv): the market lane's own daily cap of search tabs (one run a day). Its own count,
+ * never charged to the shop's Seller Centre request budget (the public search page is not Seller Centre).
+ */
+export const MARKET_DAILY_CAP = 12;
+/** 0.3.56 (row iv): no market run starts before 08:00 GMT+7 (the readers' main pass is 06:35); minutes of the GMT+7 day. */
+export const MARKET_START_MINUTE_GMT7 = 8 * 60;
+/** 0.3.56: after a plan that failed or named last_collected_error, the catch-up asks again after this long (the alarm tick is not held). */
+export const MARKET_RETRY_MINUTES = 30;
+/** 0.3.56: a local read made by an older Connector holds nothing back (its capture is re-collected server-side). */
+export const MARKET_FIXED_CAPTURE_VERSION = "0.3.56";
 /** A search tab with no answer after this long is closed and counted as a timeout. */
 export const MARKET_JOB_TIMEOUT_MS = 90_000;
 export const MARKET_SORT = "relevancy";

@@ -359,6 +359,16 @@ export interface MarketSchedule {
   blocked?: { at: string; reason: ReaderBlockReason; until: number };
   /** keyword -> the GMT+7 day it was last read and accepted (trimmed). */
   lastRead: Record<string, string>;
+  /** 0.3.56: keyword -> the Connector version that made that read (absent = an older Connector: it holds nothing back). */
+  lastReadBy?: Record<string, string>;
+  /** 0.3.56 (row iv): search tabs opened on this GMT+7 day, against MARKET_DAILY_CAP. */
+  tabs?: { day: string; count: number };
+  /** 0.3.56 (row ii): the skip results already told to Juli on this GMT+7 day (once per day each). */
+  skipReported?: { day: string; keys: string[] };
+  /** 0.3.56: a failed plan or a server last_collected_error: the catch-up asks again after this time (ms). */
+  retryAt?: number;
+  /** 0.3.56 (item 8): set by a pairing; the first tick after it reads nothing and closes the day. */
+  pairedAt?: number;
 }
 
 export interface MarketRun {
