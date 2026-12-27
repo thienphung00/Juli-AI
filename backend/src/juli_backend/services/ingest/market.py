@@ -38,7 +38,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, func, or_, select, true
+from sqlalchemy import and_, case, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.ingest.market_raw_model import (
@@ -549,10 +549,14 @@ async def write_market_search(
                         )
                     },
                 },
-                where=or_(
-                    MarketKeywordSnapshot.extra["collected_at"].as_string().is_(None),
-                    MarketKeywordSnapshot.extra["collected_at"].as_string()
-                    <= stmt.excluded.extra["collected_at"].as_string(),
+                where=and_(
+                    or_(
+                        MarketKeywordSnapshot.extra["collected_at"].as_string().is_(None),
+                        MarketKeywordSnapshot.extra["collected_at"].as_string()
+                        <= stmt.excluded.extra["collected_at"].as_string(),
+                    ),
+                    # c0356 t4: a no-usable-cards record never replaces a day's real read
+                    or_(stmt.excluded.n_cards > 0, MarketKeywordSnapshot.n_cards == 0),
                 ),
             )
             await session.execute(stmt)

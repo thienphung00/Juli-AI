@@ -103,6 +103,27 @@ async def test_a_later_organic_read_of_the_same_day_replaces_the_record(session)
     assert "reason" not in row.extra
 
 
+async def test_a_later_all_ad_post_of_the_same_day_keeps_the_real_read(session):
+    """A no-usable-cards record never replaces a real read of the same keyword and day."""
+    shop = await _shop(session)
+    await _seed(session, shop)
+    real = {
+        **_body([_card(1, 1000), _card(2, 3000)]),
+        "source_version": FIXED,
+        "captured_at": "2026-10-30T09:15:00+07:00",
+    }
+    await _ingest(session, shop, "market_search", real)
+    later_ads = {
+        **_body([_card(1, 1000, is_ad=True)]),
+        "source_version": FIXED,
+        "captured_at": "2026-10-30T09:45:00+07:00",
+    }
+    await _ingest(session, shop, "market_search", later_ads)
+    row = (await session.execute(select(MarketKeywordSnapshot))).scalar_one()
+    assert row.n_cards == 2
+    assert "reason" not in row.extra
+
+
 async def test_a_failed_last_collected_read_is_logged_and_returned(caplog):
     class Broken:
         def begin_nested(self):
