@@ -10,6 +10,7 @@ numeric) are converted as the SQLite unit tests assume.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date
 from decimal import Decimal
 
@@ -38,6 +39,12 @@ _LINES = "SELECT * FROM public.order_lines WHERE shop_id = :s AND " + BASIS
 _ORDERS = "SELECT order_ref, sum(deal_price * qty) AS v FROM (" + _LINES + ") l GROUP BY order_ref"
 
 
+async def _rebuild(shop_id) -> int:
+    """The one writer, through its CLI entry point; ``main`` calls ``asyncio.run``, so it runs in a
+    worker thread (no event loop there) instead of inside this test's loop."""
+    return await asyncio.to_thread(_main(), ["--shop", str(shop_id), "--database-url", _url()])
+
+
 def _scalar(owner_engine, sql: str, shop_id) -> Decimal:
     with owner_engine.connect() as conn:
         return Decimal(conn.execute(text(sql), {"s": shop_id}).scalar_one())  # nosec B608 - fixed
@@ -47,7 +54,7 @@ def _scalar(owner_engine, sql: str, shop_id) -> Decimal:
 async def test_g4_r3_the_typed_reads_equal_the_direct_sql(owner_engine, platform):
     shop_id = _shop(owner_engine, platform)
     _seed_lines(owner_engine, shop_id, platform)
-    assert _main()(["--shop", str(shop_id), "--database-url", _url()]) == 0
+    assert await _rebuild(shop_id) == 0
     orders = _scalar(owner_engine, "SELECT count(*) FROM (" + _ORDERS + ") o", shop_id)
     gmv = _scalar(owner_engine, "SELECT sum(v) FROM (" + _ORDERS + ") o", shop_id)
     units = _scalar(owner_engine, "SELECT sum(qty) FROM (" + _LINES + ") l", shop_id)
@@ -82,7 +89,7 @@ async def test_g4_r3_the_reads_of_one_shop_never_see_another_shops_rows(owner_en
     mine, other = _shop(owner_engine), _shop(owner_engine)
     for shop_id in (mine, other):
         _seed_lines(owner_engine, shop_id, "shopee")
-        assert _main()(["--shop", str(shop_id), "--database-url", _url()]) == 0
+        assert await _rebuild(shop_id) == 0
     orders = _scalar(owner_engine, "SELECT count(*) FROM (" + _ORDERS + ") o", mine)
     async with juli_app_async_sessionmaker() as factory, factory() as session:
         async with with_shop_scope(session, mine):
