@@ -45,7 +45,8 @@ import { registerSaKeywordContentScripts, SA_KEYWORD_RUN_ALARM, SA_KEYWORD_WATCH
 import type { SaKeywordPlan } from "../platforms/shopee/sa-keyword";
 import { type ScAdvisorReply, ScAdvisorRelay, ScAdvisorScheduler } from "../platforms/shopee/background/advisor";
 import type { ScAdvisorPlan } from "../platforms/shopee/advisor";
-import { addRequests, loadState as loadShopeeState, readerRequestsLeft } from "../platforms/shopee/background/state";
+import { addRequests, holeRereadHold, loadState as loadShopeeState, readerRequestsLeft } from "../platforms/shopee/background/state";
+import { noteNoResponse, stoppedToday } from "../core/session-stop";
 import { gmt7Date } from "../core/time";
 import { Connector } from "../platforms/shopee/background/connector";
 import { fillRequest, senderMatches } from "../platforms/shopee/background/fill";
@@ -245,7 +246,12 @@ const advisorRelay = new ScAdvisorRelay({
     return tabs.map((t) => t.id).filter((id): id is number => typeof id === "number" && !held.has(id));
   },
   send: (tabId, message) => chrome.tabs.sendMessage(tabId, message),
-  charge: () => addRequests(chrome.storage.local, gmt7Date(Math.floor(Date.now() / 1000)), 1),
+  charge: () => addRequests(chrome.storage.local, gmt7Date(Math.floor(Date.now() / 1000)), 1, "advisor"),
+  // 0.3.55: a call with no HTTP response is free; the second one stops the advisor for the VN day and tells Juli
+  noResponse: async () => {
+    const verdict = await noteNoResponse(chrome.storage.local, "advisor", gmt7Date(Math.floor(Date.now() / 1000)), new Date().toISOString());
+    if (verdict === "stopped") await connector.reportSessionDead("advisor");
+  },
   later: (ms, fn) => void setTimeout(fn, ms),
   newId: () => crypto.randomUUID(),
 });
@@ -263,7 +269,12 @@ const advisor: ScAdvisorScheduler = new ScAdvisorScheduler({
     reportTick: (report) => connector.reportTick(report),
   },
   // verify F5: no Seller Centre call without room in the shop's daily budget for reads
-  budgetLeft: async () => readerRequestsLeft(await loadShopeeState(chrome.storage.local), gmt7Date(Math.floor(Date.now() / 1000))),
+  budgetLeft: async () => {
+    const state = await loadShopeeState(chrome.storage.local);
+    const day = gmt7Date(Math.floor(Date.now() / 1000));
+    return Math.max(0, readerRequestsLeft(state, day) - holeRereadHold(state, day)); // 0.3.55: the hole-day re-read's reserve stays
+  },
+  stopped: (day) => stoppedToday(chrome.storage.local, "advisor", day),
   // one Shopee automation at a time: the Seller Centre readers, the backfill and the market run (verify F7)
   otherBusy: async () => (await scheduler.isBusy()) || (await connector.backfillInFlight()) || (await market.isBusy()),
   pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -785,7 +796,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // contract D: the rows a fill / read-back page showed (validated again in postCurrent)
       return respond(connector.postCurrent(msg.rows));
     }
-    if (msg.type === "sync-result") return respond(connector.syncResult(String(msg.status), Number(msg.sent) || 0));
+    if (msg.type === "sync-result") return respond(connector.syncResult(String(msg.status), Number(msg.sent) || 0, Number(msg.failed) || 0));
     if (msg.type === "advisor-result") return respond(Promise.resolve(advisorRelay.onResult(msg as ScAdvisorReply)));
     if (msg.type === "backfill-result") {
       const results = Array.isArray(msg.results) ? (msg.results as RequestResult[]) : [];
