@@ -899,11 +899,13 @@ async def test_d524_a_later_read_raw_equal_to_the_read_back_is_juli(owner_engine
     _juli_write(tenant, run, tt, "description", "cũ", "mới", "intended")
     clock = _db_clock(owner_engine)
     labels = []
-    # the third read the next day: a state already stored today is not stored twice
+    # the third read two days later: a state already stored that shop day is not stored twice,
+    # and at +1 day it is the same shop day as the +5 minute read when the write lands in the
+    # 5 minutes before midnight UTC+7 (the database clock, 16:55-17:00Z); +2 days never is
     steps = (
         (timedelta(minutes=5), "<p>mới</p>"),
         (timedelta(minutes=10), "<p>khác</p>"),
-        (timedelta(days=1), "<p>mới</p>"),
+        (timedelta(days=2), "<p>mới</p>"),
     )
     for offset, value in steps:
         [(attribution, _, _, _)] = await _read_raw(

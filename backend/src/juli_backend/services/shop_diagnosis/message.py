@@ -18,7 +18,7 @@ from juli_backend.services.shop_diagnosis.decomposition import (
     Verdict,
 )
 from juli_backend.services.shop_diagnosis.render import money, pct
-from juli_backend.services.shop_diagnosis.report import ShopDiagnosis
+from juli_backend.services.shop_diagnosis.report import PRODUCTS_TOTAL_LABEL, ShopDiagnosis
 
 HINT = "dấu hiệu"
 
@@ -44,6 +44,24 @@ def _gmv_sentence(subject: str, comparison: FunnelComparison) -> str | None:
         f"({money(comparison.prior.gmv)} → {money(comparison.last.gmv)} mỗi ngày)"
     )
     return _qualified(text, comparison.gmv_confidence)
+
+
+def _shop_gmv_sentence(report: ShopDiagnosis) -> str | None:
+    """The whole-shop GMV sentence on the shop basis (D721); no figure when the shop has none."""
+    gmv = report.shop_gmv
+    if gmv is None:
+        if report.shop_basis:
+            return None
+        return _gmv_sentence("toàn shop", report.total)
+    if gmv.prior <= 0:
+        return None
+    change = gmv.last / gmv.prior - 1
+    verb = "tăng" if change >= 0 else "giảm"
+    text = (
+        f"GMV toàn shop {verb} {pct(abs(change), 1)} "
+        f"({money(gmv.prior)} → {money(gmv.last)} mỗi ngày)"
+    )
+    return _qualified(text, report.total.gmv_confidence)
 
 
 def _factor_sentence(comparison: FunnelComparison, config: ShopDiagnosisConfig) -> str | None:
@@ -75,12 +93,12 @@ def build_message(report: ShopDiagnosis, config: ShopDiagnosisConfig | None = No
         "số trung bình mỗi ngày.",
         "",
     ]
-    overall = _gmv_sentence("toàn shop", report.total)
+    overall = _shop_gmv_sentence(report)
     if overall:
         lines.append(f"- {overall[0].upper()}{overall[1:]}.")
     factors = _factor_sentence(report.total, config)
     if factors:
-        lines.append(f"- Theo phễu toàn shop: {factors}.")
+        lines.append(f"- Theo phễu {PRODUCTS_TOTAL_LABEL.lower()}: {factors}.")
     for row in report.channels:
         sentence = _gmv_sentence(f"kênh {CHANNEL_LABELS[row.channel]}", row.comparison)
         if sentence:
