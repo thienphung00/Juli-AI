@@ -259,3 +259,35 @@ async def test_chat_affiliate_reads_the_stored_days_not_the_whole_split(session)
         D(s["funnel"]["affiliate"]["gmv"]),
         D(s["funnel"]["affiliate"]["orders"]),
     )
+
+
+async def test_the_total_row_is_the_rows_plus_unattributed_on_the_screen_and_the_file(session):
+    """GAP-overview-channel-total-profit-mismatch (w4-gate-1226): on the registry basis the
+    channel rows are the registry's ``channel_profit_*``; the total row is their sum plus the
+    unattributed row (``close_total``), never the old line split, and it is the card's figure.
+    The file's Tổng row is the same total."""
+    _, s = await _surfaces(session)
+    t, kpis, now = s["table"], s["body"]["kpis"], s["export"].now
+    rows = [*t["rows"].values(), t["unattributed"]]
+    for col in ("net_revenue", "contribution", "profit", "cost_ads"):
+        parts = sum(D(r.get(col)) or Decimal(0) for r in rows)
+        assert parts == D(t["total"][col]), (col, parts, t["total"][col])
+    assert D(t["total"]["profit"]) == D(kpis["profit"])  # the profit card
+    channels = [now.channel(ch) for ch in ("organic", "ads", "affiliate")]
+    file_profit = sum(Decimal(str(c.profit)) for c in channels) + Decimal(str(now.rest_profit))
+    assert file_profit == D(now.split_profit) == D(t["total"]["profit"]) == D(now.profit)
+    file_cost = sum(Decimal(str(c.cost)) for c in channels) + Decimal(str(now.rest_cost))
+    assert file_cost == D(now.split_cost)
+
+
+async def test_the_gmv_rows_add_up_and_organic_is_known_when_the_total_is(session):
+    """GAP-overview-channel-gmv-rows-below-total (w4-gate-1226): organic + ads + TTLK − overlap
+    = the shop total on the funnel and the table, and Organic is never "—" while the total is
+    known (the window has a day without the ads card)."""
+    _, s = await _surfaces(session)
+    total = D(s["body"]["kpis"]["gmv"])
+    assert total is not None
+    for rows in (s["funnel"], s["table"]["rows"]):
+        organic, ads, aff = (D(rows[ch]["gmv"]) for ch in ("organic", "ads", "affiliate"))
+        assert organic == ORGANIC_GMV
+        assert organic + ads + aff - D(s["funnel"]["channel_overlap"]["gmv"]) == total
