@@ -17,10 +17,6 @@
     "count": 326,
     "hash": "ba720a4e1a4b54b3"
    },
-   "entity_ignores_metric": {
-    "count": 0,
-    "hash": "e3b0c44298fc1c14"
-   },
    "entity_ignores_output": {
     "count": 244,
     "hash": "9c2c7c403f88cfdf"
@@ -92,10 +88,6 @@
    "create_discount_error": {
     "count": 1,
     "hash": "74bddf1123052223"
-   },
-   "card_explain": {
-    "count": 0,
-    "hash": "e3b0c44298fc1c14"
    }
   },
   "mismatch": {
@@ -604,10 +596,6 @@
     "count": 2600,
     "hash": "5af3217418c3282a"
    },
-   "entity_ignores_metric": {
-    "count": 0,
-    "hash": "e3b0c44298fc1c14"
-   },
    "entity_ignores_output": {
     "count": 1940,
     "hash": "cb7bcdf780ac8c1b"
@@ -679,10 +667,6 @@
    "create_discount_error": {
     "count": 1,
     "hash": "74bddf1123052223"
-   },
-   "card_explain": {
-    "count": 0,
-    "hash": "e3b0c44298fc1c14"
    }
   },
   "mismatch": {
