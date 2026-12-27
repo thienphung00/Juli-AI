@@ -147,3 +147,9 @@ async def test_latest_page1_still_returns_prefix_captures_when_that_is_all_there
     out = await MarketListingsReadRepo(session).latest_page1(["k", "absent"])
     assert out["k"][0] == new
     assert "absent" not in out
+
+
+@pytest.mark.parametrize("stored", [356, ["0.3.56"], {"v": "0.3.56"}, 0.356, True])
+def test_a_non_string_stored_version_counts_as_older_and_never_raises(stored):
+    """A stored ``extra.source_version`` that is not a string is malformed: older, not a crash."""
+    assert market.is_fixed_capture(stored) is False

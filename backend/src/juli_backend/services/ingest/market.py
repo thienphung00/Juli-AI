@@ -95,7 +95,7 @@ def reads_market(connector_version: str | None) -> bool:
     return min_version.at_least(connector_version, min_version.VERSION_0_3_38)
 
 
-def is_fixed_capture(version: str | None) -> bool:
+def is_fixed_capture(version: object) -> bool:
     """True for a capture posted by Connector 0.3.56 or newer (numeric compare, never a string
     one): older ones flagged organic cards as ads, so their snapshots count as not collected. A
     missing or malformed version counts as older."""
