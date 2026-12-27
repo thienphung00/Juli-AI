@@ -217,7 +217,10 @@ async def test_a_gold_type_left_at_0353_keeps_the_day_unknown(session, stale, fr
     seeded = await seed_shopee_shop(session, rules=True)
     await connector_day(session, seeded.shop_id, DAY, order_types=(stale,))
     await connector_day(session, seeded.shop_id, DAY, version="0.3.54", order_types=(fresh,))
-    assert not await _known(session, seeded.shop_id)
+    await materialize.rebuild_days(session, seeded.shop_id, [DAY])
+    row = await _gold(session, seeded.shop_id, DAY)
+    assert (row.gmv, row.orders, row.complete) == (None, None, False)
+    assert row.sources["gmv"] == materialize.OVERVIEW_UNKNOWN
 
 
 async def test_a_stale_paid_row_alone_leaves_the_day_trusted(session):
