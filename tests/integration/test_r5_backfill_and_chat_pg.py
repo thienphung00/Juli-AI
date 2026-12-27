@@ -24,7 +24,8 @@ from juli_backend.domains.decisions import jobs
 from juli_backend.services.analytics_agent import data_service
 from tests.support.postgres import juli_app_async_sessionmaker, requires_postgres
 
-pytestmark = [requires_postgres, pytest.mark.anyio]
+# alembic upgrade in module setup; the 30 s default fails under load
+pytestmark = [requires_postgres, pytest.mark.anyio, pytest.mark.timeout(300)]
 
 
 def _shop(owner_engine) -> uuid.UUID:

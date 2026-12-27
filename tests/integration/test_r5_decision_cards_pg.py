@@ -23,7 +23,8 @@ from sqlalchemy.exc import IntegrityError
 
 from tests.support.postgres import requires_postgres
 
-pytestmark = [requires_postgres]
+# alembic upgrade in module setup; the 30 s default fails under load
+pytestmark = [requires_postgres, pytest.mark.timeout(300)]
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATION = REPO / "backend/src/juli_backend/database/migrations/versions/169_r5_decision_cards.py"
