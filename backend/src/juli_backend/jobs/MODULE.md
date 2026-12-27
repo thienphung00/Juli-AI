@@ -31,7 +31,7 @@ active but still has open cards (R1, owner 2026-12-20) gets the close rules only
 catch-up (`catchup_plan` mode `close_rules`, `shop_chain.run_close_rules`: TikTok the sweep (quá
 hạn, không kết luận, the overdue close) and the stored fields; Shopee the 7-day card expiry and
 the lifecycle sweep), no data rebuild and no other step; a failure is logged by type and stops no
-other shop. The `alerts` step logs a failed stock compute and goes on (measurement and record
+other shop. The `alerts` step logs a failed stock compute and goes on (market and record
 still run) and writes the ready mark once per shop per GMT+7 day. The Connector's
 daily-run tick and the sample-shop load hand the shop's chain an event instead of calling a
 job. `shop_chain.OFF_BEAT_JOBS` lists the tasks the chain replaced on the beat; they stay
