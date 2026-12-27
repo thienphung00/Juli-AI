@@ -1,6 +1,7 @@
 """Celery beat task: read-back verification of executed card changes (P90 assisted execution).
 
-``juli_backend.card_change_verification`` (default queue, 01:17 / 07:17 / 13:17 / 19:17 UTC)
+``juli_backend.card_change_verification`` (default queue, 18:17 / 00:17 / 06:17 / 12:17 UTC =
+01:17 / 07:17 / 13:17 / 19:17 GMT+7)
     ``services/card_change_verification.run_verification``: for each Shopee shop, compare the
     Connector's readings after each ``executed`` change with its expected value and write
     ``verified`` / ``mismatch`` / ``not_seen`` to ``card_events``. DB only, idempotent.

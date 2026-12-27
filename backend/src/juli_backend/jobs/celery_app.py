@@ -212,10 +212,12 @@ celery_app.conf.update(
         },
         # P90 assisted execution: compare the Connector's readings with each executed card
         # change (verified / mismatch / not_seen after 48 h). Four times a day so a saved change
-        # is verified within hours; minute 17 at 01/07/13/19 UTC. Default queue.
+        # is verified within hours; minute 17 at 18/00/06/12 UTC = 01:17 / 07:17 / 13:17 / 19:17
+        # UTC+7, so the first run writes `card_events` before the 02:00 catch-up reads them
+        # (V4 read before write). Default queue.
         "card-change-verification": {
             "task": "juli_backend.card_change_verification",
-            "schedule": crontab(hour="1,7,13,19", minute=17),
+            "schedule": crontab(hour="18,0,6,12", minute=17),
         },
         # P100 Part S: the stock e-mail of every Shopee shop whose stock_alert_status is on /
         # preview, once per local day (send log unique per shop and day). 00:00 UTC = 07:00
@@ -244,10 +246,11 @@ celery_app.conf.update(
         },
         # R1-S1 (D470): seed missing sale-calendar years, log GMV spikes on days the
         # calendar misses.
-        # 01:33 UTC = 08:33 GMT+7; minute 33 is used by no slot above. Default queue.
+        # 23:33 UTC = 06:33 GMT+7, before `stock-alert-daily` (07:00 GMT+7) reads the calendar;
+        # minute 33 is used by no slot above. Default queue.
         "sale-calendar-check": {
             "task": "juli_backend.sale_calendar_check",
-            "schedule": crontab(hour=1, minute=33),
+            "schedule": crontab(hour=23, minute=33),
         },
         # b5 (owner #335): the reviewer sample shop's window moves to end yesterday (GMT+7), no
         # CLI. 17:30 UTC = 00:30 GMT+7, after the VN day closes; hour 17 is used by no slot above.
