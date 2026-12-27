@@ -4589,6 +4589,10 @@
    "connector"
   ],
   [
+   "apps/connector/src/platforms/shopee/background/lane-alarms.ts",
+   "connector"
+  ],
+  [
    "apps/connector/src/platforms/shopee/background/market.ts",
    "connector"
   ],
@@ -4890,6 +4894,18 @@
   ],
   [
    "apps/connector/test/c0355-relay.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0356-alarms.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0356-isad.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0356-lane.test.ts",
    "connector"
   ],
   [
@@ -24520,7 +24536,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 354,
+   "files": 358,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
