@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from juli_backend.features.market.services import competitors as comp
 from juli_backend.models.market import MarketListingSnapshot
 from juli_backend.models.shop_keywords import ShopKeywordSeed
 from juli_backend.services.shopee_builder import market_price as mp
@@ -142,7 +143,8 @@ def test_a_page_flagged_all_ads_says_so_and_the_same_page_unflagged_prices():
     for row in page:
         row.extra["is_ad"] = False
     out = _compute(cards=page)
-    assert out["available"] is True and out["market"]["n_similar"] == 60
+    # the market is the top-10 competitor set (D494, D735); the keyword row still counts all 60
+    assert out["available"] is True and out["market"]["n_similar"] == comp.TOP_N
     (kw,) = out["keywords"]
     assert (kw["n_cards"], kw["n_ads"], kw["n_similar"]) == (60, 0, 60)
 
