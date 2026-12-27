@@ -15804,6 +15804,10 @@
    "metrics"
   ],
   [
+   "backend/src/juli_backend/facts/ads_hours.py",
+   "metrics"
+  ],
+  [
    "backend/src/juli_backend/facts/anchor.py",
    "metrics"
   ],
@@ -25479,7 +25483,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 95,
+   "files": 96,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
