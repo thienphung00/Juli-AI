@@ -138,6 +138,24 @@ def test_u1_a3_a_search_only_compute_is_byte_equal_to_before():
     assert _digest(_search_only_payloads()) == GOLDEN_COMPUTE
 
 
+def test_the_golden_strip_drops_only_the_ad_count_key():
+    """The strip is the exact key ``n_ads``: its value may change, any other field of the same
+    keyword row still breaks the digest (a strip must not loosen the guard)."""
+    payloads = _search_only_payloads()
+    rows = payloads[0]["keywords"]
+    assert rows and "n_ads" in rows[0]
+    rows[0]["n_ads"] = rows[0]["n_cards"]
+    assert _digest(payloads) == GOLDEN_COMPUTE
+    for key in [k for k in rows[0] if k != "n_ads"]:
+        changed = _search_only_payloads()
+        row = changed[0]["keywords"][0]
+        row[key] = (row[key] + 1) if isinstance(row[key], int) else f"{row[key]}x"
+        assert _digest(changed) != GOLDEN_COMPUTE, key
+    extra = _search_only_payloads()
+    extra[0]["keywords"][0]["n_ads_shown"] = 0  # a look-alike key is not stripped
+    assert _digest(extra) != GOLDEN_COMPUTE
+
+
 @pytest.fixture
 async def reco(session):
     seeded = await seed_reco_shop(session)
