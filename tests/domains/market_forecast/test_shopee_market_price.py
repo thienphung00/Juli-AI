@@ -145,6 +145,8 @@ def test_a_page_flagged_all_ads_says_so_and_the_same_page_unflagged_prices():
     out = _compute(cards=page)
     # the market is the top-10 competitor set (D494, D735); the keyword row still counts all 60
     assert out["available"] is True and out["market"]["n_similar"] == comp.TOP_N
+    # the figures come from the 10 kept cards (80_100..81_000), not the whole page (83_050)
+    assert (out["market"]["median"], out["market"]["average"]) == (80_550, 80_550)
     (kw,) = out["keywords"]
     assert (kw["n_cards"], kw["n_ads"], kw["n_similar"]) == (60, 0, 60)
 
