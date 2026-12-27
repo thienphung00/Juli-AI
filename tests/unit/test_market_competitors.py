@@ -139,9 +139,31 @@ def test_p3_a_removed_shop_and_item_are_gone_from_pool_closest_and_matches():
     assert all(c.get("source") != "sc" for c in pinned["closest"])
 
 
-def test_p3_the_cut_ranks_before_removals_and_an_item_entry_beats_a_shop_entry():
-    out = _compute(_page(12), overrides=_ov(_pin(COMPETITOR_REMOVE, "s1")))
-    assert out["market"]["n_similar"] == 9  # rank 1 leaves; the 11th does not take its place
+def test_p3_removals_come_before_the_cut_and_an_item_entry_beats_a_shop_entry():
+    # owner D739/D740: the next-ranked product takes a removed one's place
+    out = _compute(_page(11), overrides=_ov(_pin(COMPETITOR_REMOVE, "s1")))
+    assert out["market"]["n_similar"] == 10
+    chosen = comp.competitors_for(
+        [
+            comp.Candidate(KW, c.platform_item_id, c.platform_shop_id, c.pos, date(2026, 11, 3), {})
+            for c in _page(11)
+        ],
+        groups={},
+        overrides=_ov(_pin(COMPETITOR_REMOVE, "s1")),
+        page_ids={KW: {str(7000 + i) for i in range(1, 12)}},
+        today=TODAY,
+        pin_max_age_days=14,
+    )
+    assert {c.candidate.item_id for c in chosen} == {str(7000 + i) for i in range(2, 12)}
+    # with only 10 ranked, a removal leaves 9: nothing is invented
+    assert (
+        _compute(_page(10), overrides=_ov(_pin(COMPETITOR_REMOVE, "s1")))["market"]["n_similar"]
+        == 9
+    )
+    # a pin inside the top 10 sits on top of the 10: rank 11 still comes in
+    assert (
+        _compute(_page(12), overrides=_ov(_pin(COMPETITOR_PIN, "s1")))["market"]["n_similar"] == 11
+    )
     both = _ov(_pin(COMPETITOR_REMOVE, "s4"), _pin(COMPETITOR_PIN, "s4", "7004"))
     assert comp.stance(both, "s4", "7004") == "pin" and comp.stance(both, "s4", "7005") == "remove"
 

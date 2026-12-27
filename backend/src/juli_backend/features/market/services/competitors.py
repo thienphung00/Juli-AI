@@ -8,9 +8,10 @@ the cards, the group keys (``gold_groups``) and the overrides (``competitor_pins
 passes them in, and keeps the unit and similarity filters (they need ``unit_price``).
 
 Rank of a group = the best ``pos`` of its cards on that capture; a card with no group key is
-its own group. The cut ranks before removals (D494: top N, then minus removals): a removed
-card leaves the pool and does not make room for the 11th. Narrower wins between overrides: an
-item entry beats a whole-shop entry.
+its own group. Removals apply before the cut (owner D739/D740): a removed card leaves the
+candidates, so the next-ranked group takes its place and the list stays at N while N remain.
+Pinned cards are added on top of the N and do not take one of its places. Narrower wins between
+overrides: an item entry beats a whole-shop entry.
 """
 
 from __future__ import annotations
@@ -111,13 +112,16 @@ def competitors_for(
             picked[chosen.candidate.item_id] = chosen
 
     for cards in by_keyword.values():
+        stances = {card.item_id: stance(overrides, card.shop_id, card.item_id) for card in cards}
         best: dict[str, int] = {}
         for card in cards:
+            if stances[card.item_id] is not None:  # removed: out; pinned: on top of the N
+                continue
             key = _group(card.item_id, groups)
             best[key] = min(card.pos, best.get(key, card.pos))
         kept = set(sorted(best, key=lambda g: (best[g], g))[:top_n])
         for card in cards:
-            mine = stance(overrides, card.shop_id, card.item_id)
+            mine = stances[card.item_id]
             if mine == "remove":
                 continue
             if mine == WHY_PIN:
