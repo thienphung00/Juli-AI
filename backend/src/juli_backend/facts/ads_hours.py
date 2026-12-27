@@ -129,7 +129,11 @@ async def load_ads_by_hour(
     reader: AdsReader, shop_id: uuid.UUID, start: date | None, end: date
 ) -> AdsHours | None:
     """Shopee's ads by hour over ``[start, end]`` (``start`` None = from the first stored day), one
-    query. None = no usable day (a TikTok shop, no rows, or only skipped days): unknown, not 0."""
+    query. None = no usable day (a TikTok shop, no rows, or only skipped days): unknown, not 0.
+
+    No platform check here: the reader reads the shop's own platform, and ``ads_hourly`` is a
+    Shopee-only ingest dataset, so a TikTok shop has no such rows (ratchet: no new platform
+    literal)."""
     found = await reader.window(
         shop_id,
         datasets=[ADS_HOURLY],
@@ -137,7 +141,7 @@ async def load_ads_by_hour(
         start=start or date.min,
         end=end,
     )
-    return _shape([r for r in found if r.platform == "shopee"])
+    return _shape(found)
 
 
 __all__ = [

@@ -164,9 +164,14 @@ async def test_a_tiktok_shop_has_no_ads_by_hour(session: Any) -> None:
     await session.flush()
     _, tt = await make_tenant(session, platform="tiktok", business_id=business.id)
     assert await ads_hours.load_ads_by_hour(PlatformDailyMetricsRepo(session), tt.id, *WIN) is None
-    session.add(_row(tt, D0, 19, platform="tiktok"))  # the shop's own platform rows: not Shopee's
-    await session.flush()
-    assert await ads_hours.load_ads_by_hour(PlatformDailyMetricsRepo(session), tt.id, *WIN) is None
+
+
+def test_ads_by_hour_is_a_shopee_only_ingest_dataset() -> None:
+    """Why the loader needs no platform check: TikTok has no ``ads_hourly`` dataset to post."""
+    from juli_backend.services.ingest.mapping import DATASETS
+
+    assert ("shopee", ads_hours.ADS_HOURLY) in DATASETS
+    assert ("tiktok", ads_hours.ADS_HOURLY) not in DATASETS
 
 
 async def test_one_query_per_call(session: Any, shop: Any) -> None:
