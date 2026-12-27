@@ -86,6 +86,10 @@ VERSION_0_3_53 = (0, 3, 53)
 #: out again only to this version or newer (``read_days.one_day_totals_days``). No forced minimum,
 #: no dataset floor.
 VERSION_0_3_54 = (0, 3, 54)
+#: batch-1227-c0356: the first Connector whose market ``isAd`` marks a card an ad only when Shopee's
+#: own ad tag says so (``display_ad_tag``). Market captures from an older one flag organic cards
+#: as ads, so the server counts them as not collected and re-collects them (t4).
+VERSION_0_3_56 = (0, 3, 56)
 #: R0: dataset -> the first Connector version that may post it (the gateway reads this).
 DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
     "sku_performance": VERSION_0_3_43,

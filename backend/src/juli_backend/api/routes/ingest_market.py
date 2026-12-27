@@ -86,8 +86,13 @@ async def get_market_keywords(
         "max_per_product": market.MAX_KEYWORDS_PER_PRODUCT,
         "due_after_days": market.DUE_AFTER_DAYS,
         "products": [{"item_id": i, "keywords": ks} for i, ks in per_item.items() if ks],
-        "due_keywords": market.due(every, last, today),
-        "last_collected": {k: d.isoformat() for k, d in sorted(last.items())},
+        # a failed last-collected read lists nothing as due (the error is named below), so it
+        # cannot hand the run a list of every keyword (c0356 t4 (b))
+        "due_keywords": []
+        if last.error
+        else market.due_ordered(every, last.days, today, last.prefix_days),
+        "last_collected": {k: d.isoformat() for k, d in sorted(last.days.items())},
+        "last_collected_error": last.error,
         "as_of": today.isoformat(),
         "sa_enabled": sa_on,
         "sa_due_keywords": market.sa_due(every, sa_last, today) if sa_on else [],
