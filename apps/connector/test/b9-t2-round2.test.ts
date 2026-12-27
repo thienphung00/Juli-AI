@@ -310,13 +310,13 @@ describe("R2-4: the shop's read lease", () => {
     await ctx.scheduler.tick();
     const state = await loadState(ctx.storage);
     const opened = READER_PAGE_LOAD_COST; // the run's first page is open
-    expect(state.budget).toEqual({ day: DAY, used: opened, others: 300 });
+    expect(state.budget).toEqual({ day: DAY, used: opened, others: 300, bySpender: { readers: opened } }); // 0.3.55: the spender is tallied
     expect(requestsLeft(state, DAY)).toBe(800 - opened); // fills
     expect(readerRequestsLeft(state, DAY)).toBe(800 - opened - 300 - FILL_REQUEST_RESERVE);
     expect(backfillRequestsLeft(state, DAY)).toBe(800 - opened - 300 - 250);
     // a request charged later keeps the others' count; the run report says this computer's own spend only
     await addRequests(ctx.storage, DAY, 15);
-    expect((await loadState(ctx.storage)).budget).toEqual({ day: DAY, used: opened + 15, others: 300 });
+    expect((await loadState(ctx.storage)).budget).toEqual({ day: DAY, used: opened + 15, others: 300, bySpender: { readers: opened } });
     await drive(ctx);
     const tick = ctx.ticks.find((t) => t.kind === "run");
     expect(tick?.v2?.budget?.used).toBe((await loadState(ctx.storage)).budget?.used);

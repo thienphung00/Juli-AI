@@ -159,7 +159,9 @@ describe("verify round 3: the drift report, the budget, the busy check and the l
   });
 
   it("F5: the advisor asks the shop's daily read budget (readerRequestsLeft) before a call", () => {
-    expect(swSource).toMatch(/budgetLeft: async \(\) => readerRequestsLeft\(await loadShopeeState\(chrome\.storage\.local\), gmt7Date\(/);
+    // 0.3.55: the same budget, minus the hole-day re-read's reserve (holeRereadHold)
+    expect(swSource).toMatch(/budgetLeft: async \(\) => \{[^}]*readerRequestsLeft\(state, day\) - holeRereadHold\(state, day\)/s);
+    expect(swSource).toMatch(/const state = await loadShopeeState\(chrome\.storage\.local\)/);
   });
 
   it("F7: a market run in flight holds the advisor too", () => {

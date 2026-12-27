@@ -404,7 +404,11 @@ async def post_connector_event(
     await _rate_limited(f"connector-event:{principal.shop_id}", (10, 3600))
     async with with_shop_scope(session, principal.shop_id):
         await ingest_service.record_connector_event(
-            session, shop_id=principal.shop_id, event=event, now=utc_now_naive()
+            session,
+            shop_id=principal.shop_id,
+            event=event,
+            now=utc_now_naive(),
+            token_id=principal.token_id,
         )
     await session.commit()
     return {"recorded": True}

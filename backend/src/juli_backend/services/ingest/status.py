@@ -258,9 +258,17 @@ ACTION_CONNECTOR_STOP = "system_connector_stop"
 
 
 async def record_connector_event(
-    session: AsyncSession, *, shop_id: uuid.UUID, event: ConnectorEvent, now: datetime
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    event: ConnectorEvent,
+    now: datetime,
+    token_id: uuid.UUID | None = None,
 ) -> None:
-    """Keep a Connector stop where Ops looks: the audit log, no table of its own (P97 T1).
+    """Keep a Connector stop where Ops looks: the audit log (P97 T1). 0.3.55: a per-page wall event
+    (password re-check, login, CAPTCHA, no permission on ONE page) also joins the computer's
+    ``reader_blocks`` the way a non-daily run report does, so a block is visible while the run
+    that met it is still going, not only when that run ends.
 
     Metadata only; the caller commits."""
     await audit.record(
@@ -279,6 +287,15 @@ async def record_connector_event(
         },
         at=now,
     )
+    if event.platform == "shopee":
+        # lazy: connector_state imports this package (connector_readers)
+        from juli_backend.services.shopee_recommendations import connector_state
+
+        outcomes = connector_state.block_outcomes_of_event(event.reader, event.status, event.code)
+        if outcomes:
+            await connector_state.record_reader_blocks(
+                session, shop_id, outcomes, now=now, daily=False, token_id=token_id
+            )
     logger.warning(
         "connector_stop",
         extra={
