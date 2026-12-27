@@ -1,17 +1,33 @@
-tests/unit/test_alembic_autogenerate_guard.py
+# Tree-wide guard tests: ONE definition, read by fasttrack/guard_list.py (CI and the local loop).
+# Whole-line comments only; one pytest node id per line; no spaces in an entry.
+# Entries above "# [db]" are STATIC (no database): the unconditional `guards` job of
+# fasttrack-pr.yml runs them on every PR, with no skip allowed. Entries below "# [db]" need
+# Postgres: the python job's guard step runs them (shard 1) where it runs today.
+# A new tree-wide guard test goes here; a new *ratchet* test file must be listed (pinned by
+# tests/unit/test_fasttrack_pr_guard_list.py).
+tests/integration/test_jobs_run_as_app_role.py::test_every_registered_job_is_classified
+tests/unit/analytics_agent/bank/test_bank_ratchet.py
+tests/unit/test_architecture_ownership.py
 tests/unit/test_backend_no_web_reads.py
 tests/unit/test_brief_rules_w50.py
 tests/unit/test_card_reactivation.py
 tests/unit/test_components_map.py
-tests/unit/test_dryrun_job.py
 tests/unit/test_fasttrack_pr_guard_list.py
+tests/unit/test_forbidden_import_contracts.py
 tests/unit/test_jobs_move.py
 tests/unit/test_migration_additive_gate.py
 tests/unit/test_models_split.py
 tests/unit/test_platform_layering.py
+tests/unit/test_r3_import_linter_wrapper.py
+tests/unit/test_r3_layers_ratchet.py
+tests/unit/test_r3_shopmetrics_ratchet.py
 tests/unit/test_ratchets.py
 tests/unit/test_shopee_ops_data_schema.py
+tests/unit/test_shopee_platform_literal_ratchet.py
 tests/unit/test_test_quality.py
 tests/unit/test_threat_model_inventory.py
 tests/unit/test_workflow_run_reaper.py
 tests/web_owned/test_phase_2_5_deployment_docs.py
+# [db]
+tests/unit/test_alembic_autogenerate_guard.py
+tests/unit/test_dryrun_job.py
