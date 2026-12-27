@@ -30,8 +30,9 @@ rates                 overview shop_metrics aov/ctr/ctor/roas;    Σ components 
                       channel_split rows ctr/ctor/aov
 ====================  ==========================================  ================================
 
-Not covered, no stored day path at this tip (evidence in the ledger report): the 3 KOL ids, the
-10 Flash Sale ids and the 5 voucher ids have no gold day column and no window read from a table;
+Not covered, no stored day path at this tip (ledger GAP-freeze-coverage-22-uncoverable): the 3
+KOL ids, the 10 Flash Sale ids and the 5 voucher ids have no gold day column and no window read
+from a table;
 ``metrics/promo_rows.py`` is a pure helper no service calls, and ``discounts.py`` line 16 says no
 window view reads ``voucher_daily``. Cancelled / refund / in-transit / delivered_revenue / payout
 have no read path that returns the window figure (the stored detail keys feed ``outcomes`` only).
@@ -73,13 +74,16 @@ pytestmark = [pytest.mark.usefixtures("ungated_profit"), pytest.mark.timeout(180
 #: case id -> why the product's window value differs from the sum of its stored days
 KNOWN_GAPS: dict[str, str] = {
     "channel_organic_live_views": (
+        "ledger GAP-freeze-organic-live-zero-vs-null: "
         "the stored LIVE source day rows state views NULL (no traffic table row); the dashboard's "
         "organic_live row shows 0 (7 days stored NULL, window shows 0)"
     ),
     "channel_organic_live_clicks": (
+        "ledger GAP-freeze-organic-live-zero-vs-null: "
         "as organic_live views: the stored clicks are NULL on all 7 days, the row shows 0"
     ),
     "tiktok_kpi_cost_affiliate": (
+        "ledger GAP-freeze-tiktok-cost-affiliate-none: "
         "TikTok: the 4 stored days state affiliate_commission 0.00 (sum 0); the window kpi is None"
     ),
     "tiktok_kpi_gross_profit": (
@@ -92,18 +96,22 @@ KNOWN_GAPS: dict[str, str] = {
         "(same R1 blanking as gross_profit; ledger GAP-gross-contribution-withheld-untraced)"
     ),
     "tiktok_overview_views": (
+        "ledger GAP-freeze-tiktok-overview-views-clicks: "
         "TikTok: the 4 stored shop days sum views 8000 (A-34 totals; the totals-only day has no "
         "source rows); the overview window shows 4600 (the source rows' sum)"
     ),
     "tiktok_overview_clicks": (
+        "ledger GAP-freeze-tiktok-overview-views-clicks: "
         "TikTok: the stored shop days sum product_clicks 400; the overview window shows 230 "
         "(the source rows' sum)"
     ),
     "tiktok_product_p1_gmv": (
+        "ledger GAP-freeze-tiktok-product-gmv: "
         "TikTok product p1: the stored product days sum gmv 1200000 (A-34 totals); the product "
         "scope kpi shows 570000 (the whole shop's order-line GMV)"
     ),
     "tiktok_product_p2_gmv": (
+        "ledger GAP-freeze-tiktok-product-gmv: "
         "TikTok product p2: the stored product days sum gmv 900000; the product scope kpi shows "
         "270000 (order-line GMV)"
     ),
@@ -111,13 +119,16 @@ KNOWN_GAPS: dict[str, str] = {
 
 ONE = D(1)
 PCT = D("0.01")
+#: TikTok kpi cases whose window figure AND day sum are both ``None`` on the seed (the seeded
+#: days state no ads spend and no profit): they pin "absent on both sides", not a sum
+TIKTOK_KPI_NONE_BY_SEED = frozenset({"tiktok_kpi_cost_ads", "tiktok_kpi_profit"})
 RATE = D("0.00001")
 
 
 def _case(case_id: str, *args: Any) -> Any:
     """One parametrized case; a case named in ``KNOWN_GAPS`` is a strict xfail."""
     marks = (
-        [pytest.mark.xfail(strict=True, reason=KNOWN_GAPS[case_id])]
+        [pytest.mark.xfail(strict=True, raises=AssertionError, reason=KNOWN_GAPS[case_id])]
         if case_id in KNOWN_GAPS
         else []
     )
@@ -128,11 +139,14 @@ def _dec(value: Any) -> D | None:
     return None if value is None else D(str(value))
 
 
-def _off(actual: Any, expected: D | None) -> D:
-    """How far the window figure is from the sum of its days: 0 when both are absent, infinite
-    when only one side is (a number against None never passes), else the absolute difference."""
+def _off(actual: Any, expected: D | None, *, both_none_ok: bool = False) -> D:
+    """How far the window figure is from the sum of its days: infinite when either side is
+    absent (a number against None never passes, and neither does None against None, which
+    proves nothing, unless the case says ``both_none_ok``), else the absolute difference."""
+    if actual is None and expected is None and both_none_ok:
+        return D(0)
     if actual is None or expected is None:
-        return D(0) if actual is None and expected is None else D("Infinity")
+        return D("Infinity")
     return abs(D(str(actual)) - expected)
 
 
@@ -597,7 +611,8 @@ async def test_tiktok_kpi_of_the_window_is_the_sum_of_its_stored_days(session, c
     rows = await _shop_days(session, shop.id, TT_SPAN)
     assert len(rows) == 4
     expected = _total(rows, *TIKTOK_KPI[key])
-    assert _off(kpis[key], expected) <= ONE, (key, kpis[key], expected)
+    none_ok = case_id in TIKTOK_KPI_NONE_BY_SEED
+    assert _off(kpis[key], expected, both_none_ok=none_ok) <= ONE, (key, kpis[key], expected)
 
 
 @pytest.mark.parametrize(

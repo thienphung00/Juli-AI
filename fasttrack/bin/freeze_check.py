@@ -109,13 +109,18 @@ GATED_KEYS = frozenset({"profit", "margin_pct"})
 def cost_gated(shop_profit: dict[str, Any] | None) -> bool:
     """The window's profit is withheld by the R1 cost-coverage gate: the overview's
     ``shop_profit`` block has no profit and a known-cost GMV share outside the gate's bounds.
-    A block without a share (or no block) is not the gate: the missing value then counts."""
+    Not the gate, so the missing value counts: no block, no share, a window withheld for
+    missing ads data (``KnownCostProfit.json`` gives ``ads_charged`` ``None`` exactly when
+    ``ads_known`` is false), and a window with no known-cost order (``orders`` 0: the profit is
+    natively ``None`` and the share 0, nothing was gated)."""
     from juli_backend.services.shopee_profit.shop_profit import (
         MAX_KNOWN_GMV_SHARE_PCT,
         MIN_KNOWN_GMV_SHARE_PCT,
     )
 
     if not shop_profit or shop_profit.get("profit") is not None:
+        return False
+    if shop_profit.get("ads_charged") is None or not shop_profit.get("orders"):
         return False
     share = _d(shop_profit.get("gmv_share_pct"))
     if share is None:
@@ -163,6 +168,20 @@ def compare(
     return out
 
 
+async def read_cost_gate(session: Any, read_overview: Any) -> tuple[bool, str]:
+    """``(gated, header note)`` from the window's overview. Never raises: when the overview
+    cannot be read nothing is excused and the note says the gate was not read. The read runs in
+    a savepoint (allowed in a READ ONLY transaction, it writes nothing), so a failed statement
+    leaves the session usable for the day-row read that follows."""
+    try:
+        async with session.begin_nested():
+            ov = await read_overview()
+        gated = cost_gated(json.loads(json.dumps(ov.get("shop_profit"), default=str)))
+    except Exception as exc:  # noqa: BLE001
+        return False, f", cost gate not read ({type(exc).__name__})"
+    return gated, (", profit withheld by the cost-coverage gate" if gated else "")
+
+
 async def run(shops: list[uuid.UUID], windows: list[tuple[date, date]]) -> tuple[str, int]:
     from sqlalchemy import select, text
     from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -192,10 +211,12 @@ async def run(shops: list[uuid.UUID], windows: list[tuple[date, date]]) -> tuple
                         platform=platform,
                     )  # fmt: skip
                     sp = json.loads(json.dumps(sp, default=str))
-                    ov = await queries.overview(
-                        s, sid, period="custom", start=start, end=end, platform=platform
+                    gated, gate_note = await read_cost_gate(
+                        s,
+                        lambda: queries.overview(
+                            s, sid, period="custom", start=start, end=end, platform=platform
+                        ),
                     )
-                    gated = cost_gated(json.loads(json.dumps(ov.get("shop_profit"), default=str)))
                     rows = (
                         (
                             await s.execute(
@@ -216,8 +237,7 @@ async def run(shops: list[uuid.UUID], windows: list[tuple[date, date]]) -> tuple
                 lines.append(
                     f"-- shop {n} ({platform}) {start}..{end}: "
                     f"{int(days['days_with_data'] or 0)} days with data, "
-                    f"known-cost GMV {days['known_cost_gmv']}"
-                    + (", profit withheld by the cost-coverage gate" if gated else "")
+                    f"known-cost GMV {days['known_cost_gmv']}" + gate_note
                 )
                 for k, a, sm, st in compare(kp, days, gated=gated):
                     diff = "" if a is None or sm is None else f"{a - sm:+.2f}"

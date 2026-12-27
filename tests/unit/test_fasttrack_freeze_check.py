@@ -7,10 +7,13 @@ while their days summed to values, each line printed ``API-NONE``, and the summa
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import sys
 from decimal import Decimal as D
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -72,20 +75,82 @@ def test_the_summary_line_counts_through_is_difference():
     assert 'st == "DIFF"' not in source
 
 
-def test_the_cost_gate_is_read_from_the_windows_own_profit_block():
+GATE = {"profit": None, "gmv_share_pct": 15.6, "ads_charged": 0, "orders": 4}
+
+
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [
+        (GATE, True),  # share under 70
+        ({**GATE, "gmv_share_pct": 110.0, "ads_charged": 5000}, True),  # share over 100
+        ({**GATE, "gmv_share_pct": 0.0}, True),  # shop GMV shown, nothing covered
+        ({**GATE, "gmv_share_pct": 70.0}, False),  # in bounds, lower edge
+        ({**GATE, "gmv_share_pct": 100.0}, False),  # in bounds, upper edge
+        ({**GATE, "gmv_share_pct": None}, False),  # no share: the missing value counts
+        ({**GATE, "profit": 1000}, False),  # profit present
+        ({**GATE, "ads_charged": None}, False),  # withheld for missing ads data
+        ({**GATE, "ads_charged": None, "gmv_share_pct": 110.0}, False),
+        ({**GATE, "orders": 0, "gmv_share_pct": 0.0}, False),  # no known-cost order: native None
+        ({"profit": None}, False),  # block without ads or share
+        ({}, False),
+        (None, False),
+    ],
+)
+def test_the_cost_gate_is_read_from_the_windows_own_profit_block(block, expected):
+    assert _mod().cost_gated(block) is expected
+
+
+class _Savepoint:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _Session:
+    def begin_nested(self):
+        return _Savepoint()
+
+
+def test_a_gate_read_that_works_excuses_and_says_so():
     fc = _mod()
-    gated = [
-        fc.cost_gated(block)
-        for block in (
-            {"profit": None, "gmv_share_pct": 15.6},
-            {"profit": None, "gmv_share_pct": 110.0},
-            {"profit": None, "gmv_share_pct": 70.0},
-            {"profit": None, "gmv_share_pct": None},
-            {"profit": 1000, "gmv_share_pct": 15.6},
-            None,
-        )
-    ]
-    assert gated == [True, True, False, False, False, False]
+
+    async def overview():
+        return {"shop_profit": GATE}
+
+    got = asyncio.run(fc.read_cost_gate(_Session(), overview))
+    assert got == (True, ", profit withheld by the cost-coverage gate")
+    ok = {"shop_profit": {**GATE, "profit": 5}}
+
+    async def overview_ok():
+        return ok
+
+    assert asyncio.run(fc.read_cost_gate(_Session(), overview_ok)) == (False, "")
+
+
+def test_a_gate_read_that_raises_excuses_nothing_and_is_noted():
+    fc = _mod()
+
+    async def overview():
+        raise RuntimeError("boom")
+
+    got = asyncio.run(fc.read_cost_gate(_Session(), overview))
+    assert got == (False, ", cost gate not read (RuntimeError)")
+
+
+def test_a_failing_savepoint_also_excuses_nothing():
+    fc = _mod()
+
+    class Broken:
+        def begin_nested(self):
+            raise ValueError("no savepoint")
+
+    async def overview():
+        return {"shop_profit": GATE}
+
+    got = asyncio.run(fc.read_cost_gate(Broken(), overview))
+    assert got == (False, ", cost gate not read (ValueError)")
 
 
 def test_a_gated_window_excuses_net_profit_and_its_margin_only():
