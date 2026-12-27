@@ -424,14 +424,16 @@ def test_registry_rows_read_the_three_gold_tables():
         assert metric_id not in registry.METRICS  # declared, not shown: no consumer yet
 
 
-def test_no_consumer_reads_the_gold_tables_yet():
-    """G-LINKED: only the writer, the models, the migration and the registry name them."""
+def test_only_the_known_readers_name_the_gold_tables():
+    """G-LINKED: the writer, the models, the migration, the registry and the one reader (SCA-U1
+    dedupe by gold group, D671 Q1) name them; a new reader is added here on purpose."""
     allowed = {
         WRITER,
         "backend/src/juli_backend/features/market/models/market.py",
         "backend/src/juli_backend/database/migrations/versions/166_etl_i3_market_job.py",
         "backend/src/juli_backend/database/tenant_scoped_tables.py",
         "backend/src/juli_backend/services/metrics/registry.py",
+        "backend/src/juli_backend/features/market/repositories/gold_groups.py",
     }
     found = set()
     for path in (REPO / "backend/src").rglob("*.py"):

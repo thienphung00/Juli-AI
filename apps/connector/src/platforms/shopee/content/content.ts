@@ -24,7 +24,7 @@ window.addEventListener("message", (event: MessageEvent) => {
       .catch(() => undefined);
   } else if (data.kind === "sync-result") {
     void chrome.runtime
-      .sendMessage({ type: "sync-result", status: data.status, sent: data.sent })
+      .sendMessage({ type: "sync-result", status: data.status, sent: data.sent, failed: data.failed })
       .catch(() => undefined);
   } else if (data.kind === "backfill-result") {
     void chrome.runtime

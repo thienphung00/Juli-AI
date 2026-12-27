@@ -75,6 +75,8 @@ export interface ScAdvisorDeps {
   };
   /** Requests left of the shop's daily Seller Centre budget for reads; no call is sent without one. */
   budgetLeft: () => Promise<number>;
+  /** 0.3.55: the advisor's second no-response today stopped it for the VN day (a data call lifts it). */
+  stopped?: (day: string) => Promise<boolean>;
   /** The Seller Centre readers, the backfill or another market run hold the pace budget: do not start. */
   otherBusy: () => Promise<boolean>;
   version: string;
@@ -123,6 +125,7 @@ export class ScAdvisorScheduler {
       if (sched.lastRunDay === today) return "done_today";
       const halted = sched.halted?.day === today ? sched.halted.datasets : {};
       if (halted[SC_TOP_KEYWORDS_DATASET] && halted[SC_COMPETING_DATASET]) return "stopped_today";
+      if (await this.deps.stopped?.(today)) return "session_dead";
       if (await this.deps.otherBusy()) return "busy";
       if ((await this.deps.budgetLeft()) < 1) return "budget_spent"; // before the plan: no call to Juli for nothing
       let plan: ScAdvisorPlan | null = null;
@@ -250,6 +253,8 @@ export interface ScAdvisorRelayDeps {
   send: (tabId: number, message: unknown) => Promise<unknown>;
   /** Counts one request against the shop's daily Seller Centre budget. */
   charge: () => Promise<void>;
+  /** 0.3.55: a call that got no HTTP response is free; this tells the session stop (first = probe, second = stopped). */
+  noResponse?: () => Promise<void>;
   later: (ms: number, fn: () => void) => void;
   newId: () => string;
 }
@@ -279,8 +284,11 @@ export class ScAdvisorRelay {
       }
       const reply = await answer;
       if (!reply || reply.status !== "done") continue; // this tab cannot read (not a data page, no session): try the next
-      await this.deps.charge().catch(() => undefined);
-      return { status: typeof reply.http === "number" ? reply.http : 0, body: reply.body ?? null, ...(reply.login === true ? { login: true } : {}) };
+      const http = typeof reply.http === "number" ? reply.http : 0;
+      // 0.3.55: a call with no HTTP response (status 0) is free
+      if (http === 0) await this.deps.noResponse?.().catch(() => undefined);
+      else await this.deps.charge().catch(() => undefined);
+      return { status: http, body: reply.body ?? null, ...(reply.login === true ? { login: true } : {}) };
     }
     return "not_logged_in";
   }

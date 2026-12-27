@@ -519,6 +519,8 @@ export const READER_KICK_RETRY_MINUTES = 5;
  * day whose pass simply ran late never counts as a stall.
  */
 export const READER_STALL_MS = 26 * 3_600_000;
+/** 0.3.55: a run in progress tells Juli after a job at most this often (the server takes 30 ticks an hour per shop). */
+export const READER_PROGRESS_TICK_MS = 10 * 60_000;
 /**
  * batch 8 (G6): heartbeats closer than this form one unbroken chain (the poll is every 3 min; Chrome
  * may delay alarms). A longer gap means the computer was off or asleep: the stall clock starts again.
