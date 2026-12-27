@@ -136,7 +136,7 @@ export function MarketPriceView({ data }: { readonly data: MarketPrice }) {
                   ) : null}
                 </td>
                 <td>{l.shop_name ?? DASH}</td>
-                <td>{l.price_min !== null && l.price_max !== null && l.price_min !== l.price_max ? `${vnd(l.price_min)} – ${vnd(l.price_max)}` : vnd(l.price)}</td>
+                <td>{l.price_min !== null && l.price_max !== null && l.price_min !== l.price_max ? `${vnd(l.price_min)} – ${vnd(l.price_max)}` : vnd(l.price ?? l.price_min)}</td>
                 <td>{vnd(l.price_per_unit)}</td>
                 <td>{l.sold_monthly === null ? DASH : count(l.sold_monthly)}</td>
                 {showSold ? <td>{l.units_sold == null ? DASH : count(l.units_sold)}</td> : null}

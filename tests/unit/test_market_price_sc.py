@@ -98,8 +98,8 @@ GOLDEN_COMPUTE = "1ff1a2d78e8e88a103c13a8da442d6db741f781c6fbe289623fe62648e7f80
 GOLDEN_SERVICE = "f063b5d594f7b0d052cc8b4e048729cda8da3c80ea510515f9b256db6ceef750"
 
 
-#: Keys the pins batch (D735, D737, P10) adds to a card and to a per-keyword row; everything else
-#: of a search-only payload stays byte-equal to the base commit.
+#: Keys the pins batch (D735, D737) adds to a pool card (exact names; the keyword row's n_ads is
+#: stripped in _digest); everything else of a search-only payload stays byte-equal to the base.
 _NEW_CARD_KEYS = ("why", "collected_on", "keyword")
 
 
@@ -108,8 +108,6 @@ def _strip_pins_keys(value: Any) -> Any:
         out = {k: _strip_pins_keys(v) for k, v in value.items()}
         if "item_id" in out and "price_per_unit" in out and "position" in out:  # a pool card
             out = {k: v for k, v in out.items() if k not in _NEW_CARD_KEYS}
-        if "n_cards" in out:  # a per-keyword row
-            out.pop("n_ads", None)
         return out
     if isinstance(value, list):
         return [_strip_pins_keys(v) for v in value]
@@ -118,12 +116,19 @@ def _strip_pins_keys(value: Any) -> Any:
 
 def _digest(payloads: list[Any]) -> str:
     """The base-commit digest of the payloads without the D699 flag, which a search-only
-    payload must carry as False (the flag is the only key SCA-U1 adds to it)."""
+    payload must carry as False, and without each keyword row's ad count (S1 2026-12-27; its
+    value is pinned in test_shopee_market_price.py): the two keys added since the base."""
     plain = []
     for payload in payloads:
         if isinstance(payload, dict) and "competitors_counted" in payload:
             assert payload["competitors_counted"] is False
             payload = {k: v for k, v in payload.items() if k != "competitors_counted"}
+        if isinstance(payload, dict) and payload.get("keywords"):
+            rows = []
+            for row in payload["keywords"]:
+                assert 0 <= row["n_ads"] <= row["n_cards"]
+                rows.append({k: v for k, v in row.items() if k != "n_ads"})
+            payload = {**payload, "keywords": rows}
         plain.append(payload)
     text = json.dumps(_strip_pins_keys(plain), ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode()).hexdigest()
@@ -151,6 +156,24 @@ def _search_only_payloads() -> list[dict[str, Any]]:
 
 def test_u1_a3_a_search_only_compute_is_byte_equal_to_before():
     assert _digest(_search_only_payloads()) == GOLDEN_COMPUTE
+
+
+def test_the_golden_strip_drops_only_the_ad_count_key():
+    """The strip is the exact key ``n_ads``: its value may change, any other field of the same
+    keyword row still breaks the digest (a strip must not loosen the guard)."""
+    payloads = _search_only_payloads()
+    rows = payloads[0]["keywords"]
+    assert rows and "n_ads" in rows[0]
+    rows[0]["n_ads"] = rows[0]["n_cards"]
+    assert _digest(payloads) == GOLDEN_COMPUTE
+    for key in [k for k in rows[0] if k != "n_ads"]:
+        changed = _search_only_payloads()
+        row = changed[0]["keywords"][0]
+        row[key] = (row[key] + 1) if isinstance(row[key], int) else f"{row[key]}x"
+        assert _digest(changed) != GOLDEN_COMPUTE, key
+    extra = _search_only_payloads()
+    extra[0]["keywords"][0]["n_ads_shown"] = 0  # a look-alike key is not stripped
+    assert _digest(extra) != GOLDEN_COMPUTE
 
 
 @pytest.fixture

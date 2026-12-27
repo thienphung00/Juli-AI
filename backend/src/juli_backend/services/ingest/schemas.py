@@ -54,6 +54,8 @@ MAX_PERIOD_DAYS = 31
 MAX_ADS_PERIOD_DAYS = 100
 MAX_EXTRA_KEYS = 60
 MAX_EXTRA_STRING = 200
+#: The most gallery images an ``item_snapshot`` row carries (Shopee allows 9; margin kept).
+GALLERY_MAX = 12
 
 _BIG = Decimal("1e15")
 
@@ -1725,6 +1727,23 @@ class ShopeeItemSnapshotRow(PeriodRowBase):
     model_id: Annotated[str, StringConstraints(pattern=r"^[0-9]{0,32}$")] = ""
     #: Cover image (item row) or the model's image: Seller Centre's image id / URL.
     image: Annotated[str, StringConstraints(max_length=300)] | None = None
+    #: D666 (SAPI-R1-unhoused): the item's gallery as the Shopee API reads it, in gallery order:
+    #: the URLs and Shopee's own image id of each (the id is the snapshot's image hash; no image
+    #: is fetched). Item row only; ``None`` = not sent (the Connector sends the cover only).
+    image_urls: (
+        Annotated[
+            list[Annotated[str, StringConstraints(pattern=r"^https://\S{1,292}$")]],
+            Field(max_length=GALLERY_MAX),
+        ]
+        | None
+    ) = None
+    image_ids: (
+        Annotated[
+            list[Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,128}$")]],
+            Field(max_length=GALLERY_MAX),
+        ]
+        | None
+    ) = None
     create_time: datetime | None = None
     modify_time: datetime | None = None
     price_min: Money | None = None

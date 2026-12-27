@@ -30,6 +30,9 @@ class PeriodSums:
     ads_spend: Num = None
     ads_gmv_direct: Num = None
     affiliate_commission: Num = None
+    #: ETL-B3: the affiliate channel's GMV and orders (channel tables, never order lines)
+    affiliate_gmv: Num = None
+    affiliate_orders: Num = None
     offers_cost: Num = None  # promo + voucher + combo cost (registry ``cost_offers``)
     net_revenue: Num = None
     net_revenue_known: Num = None
@@ -38,6 +41,18 @@ class PeriodSums:
     #: last day of this window; set it on baseline windows so an overlap with the current
     #: window is caught (``baseline_overlaps_window``). ``None`` = not checked.
     end_day: date | None = None
+
+
+@dataclass(frozen=True)
+class SkuPrice:
+    """ETL-B3 (D688 2): one SKU's price after discounts and floor price, from the existing floor
+    rule (``shopee_recommendations``, handed in by the caller), and its units sold in the window
+    (``None`` = unknown). A current-state input, never a window sum."""
+
+    sku: str
+    price: Decimal
+    floor: Decimal
+    units: Decimal | None
 
 
 @dataclass(frozen=True)
@@ -54,6 +69,9 @@ class ItemSeries:
     item_id: str | None
     window: PeriodSums
     baseline_windows: tuple[PeriodSums, ...] = ()
+    #: ETL-B3: the product's SKUs with a price and a floor (current window only); ``None`` = not
+    #: read or no SKU has both (unknown)
+    sku_prices: tuple[SkuPrice, ...] | None = None
 
 
 @dataclass(frozen=True)

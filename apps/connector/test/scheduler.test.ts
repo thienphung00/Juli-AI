@@ -953,7 +953,7 @@ describe("P97: shared daily request budget", () => {
     expect(ctx.tabs.sent.at(-1)?.message).toMatchObject({ job: { id: "shop_totals", budget: 15 } }); // 0.3.39: page load outside the cap
     const replay = (n: number) => Array.from({ length: n }, () => ({ endpoint: "shop_key_metrics", url: "u", status: 200, capturedAt: T0, source: "replay", body: { code: 0, data: {} } }));
     await ctx.scheduler.onResult(tab.id, { job: "shop_totals", status: "done", responses: [...replay(2), { ...replay(1)[0], source: "page" }] });
-    expect(((await loadState(ctx.storage as never)).budget)).toEqual({ day: "2026-11-03", used: 12 });
+    expect(((await loadState(ctx.storage as never)).budget)).toEqual({ day: "2026-11-03", used: 12, bySpender: { readers: 12 } });
   });
 
   it("when the budget is spent no page is opened and the remaining jobs wait for tomorrow", async () => {
@@ -1225,7 +1225,7 @@ describe("0.3.19: ticks are recorded, retried and told to Juli", () => {
     await ctx.scheduler.tick({ trigger: "pair" });
     await finishPage(ctx);
     expect(ctx.reports).toEqual([
-      { kind: "run", trigger: "daily", result: "finished", day: "2026-11-03", at: expect.any(String), outcomes: { vouchers: "done:vouchers=posted", req_vouchers: "10" } },
+      { kind: "run", trigger: "daily", result: "finished", day: "2026-11-03", at: expect.any(String), outcomes: { vouchers: "done:vouchers=posted", req_vouchers: "10", req_lane_readers: "10" } }, // 0.3.55: the spender tally rides every run report
     ]);
   });
 
@@ -1745,7 +1745,7 @@ describe("0.3.25: the password re-check dialog is its own block reason, and its 
     expect(state?.lastRun?.outcomes).toMatchObject({ shop_totals: expect.stringMatching(/^done/), traffic: expect.stringMatching(/^done/) });
     const reread = ticksOf(ctx).filter((t) => t.kind === "run").at(-1);
     expect(reread).toMatchObject({ trigger: "reread", result: "finished", outcomes: { shop_totals: expect.stringMatching(/^done/) } });
-    expect(Object.keys(reread?.outcomes ?? {})).toEqual(["shop_totals", "req_shop_totals"]);
+    expect(Object.keys(reread?.outcomes ?? {})).toEqual(["shop_totals", "req_shop_totals", "req_lane_readers"]);
   });
 
   it("C4: the re-read fires once per clear: more data calls, or the dialog again, never loop", async () => {

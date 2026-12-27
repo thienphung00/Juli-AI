@@ -24,9 +24,8 @@ export interface MarketKeywordRow {
   readonly age_days: N;
   readonly stale: boolean;
   readonly n_cards: N;
-  readonly n_similar: N;
-  /** Ops only: cards of the capture flagged as ads (left out before any other filter). */
   readonly n_ads?: N;
+  readonly n_similar: N;
 }
 
 export interface MarketListing {

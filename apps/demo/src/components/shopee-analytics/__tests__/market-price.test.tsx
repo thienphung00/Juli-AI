@@ -161,6 +161,14 @@ describe("Giá thị trường (P92 B-10)", () => {
       expect(cells(b)[2]).toBe("60,000 đ – 90,000 đ");
     });
 
+    it("a row with only price_min (no price, or min = max) shows that price in Giá, as its per-unit price does", () => {
+      render(<MarketPriceView data={withSc([sc({ item_id: "a", price: null, price_min: 65000 }), sc({ item_id: "b", price: null, price_min: 72000, price_max: 72000, price_per_unit: 72000, position: 2 })])} />);
+      const [a, b] = Array.from(screen.getByTestId("market-closest").querySelectorAll("tbody tr"));
+      expect(cells(a)[2]).toBe("65,000 đ");
+      expect(cells(b)[2]).toBe("72,000 đ");
+      expect(cells(b)[3]).toBe("72,000 đ");
+    });
+
     it("search-only body: no 'Đã bán' column, old hint; with Cạnh Tranh rows: the approved hint", async () => {
       const { unmount } = render(<MarketPriceBlock itemId="1001" scope={{ base: "/v1/demo/shopee", token: "t", fetchImpl: json(ready) }} />);
       await screen.findByTestId("market-ready");
