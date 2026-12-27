@@ -756,6 +756,11 @@ export function noResponseOutcome(outcome: string): boolean {
   return /^error:[a-z_]+:http_0$/.test(outcome);
 }
 
+/** 0.3.55 (F4): the job ended on a silence (timeout, tab closed, tab never opened), not on a wall: no answer, so no HTTP response either. */
+export function silentOutcome(outcome: string): boolean {
+  return /^(timeout|closed|open_failed)(:|\||$)/.test(outcome) && !outcome.includes("blocked:");
+}
+
 export function readerFailureOutcome(outcome: string): boolean {
   if (outcome.startsWith("done")) return false;
   if (READER_FAIL_SKIP.has(outcome)) return false;
@@ -1840,7 +1845,10 @@ export class ReaderScheduler {
     const spender = run.kind === "stock" ? "stock" : "readers";
     if (job?.id === "shop_totals" && job.lane === "catchup") await this.releaseHoleReserve(run.day);
     let dead = false;
-    if (job && noResponseOutcome(outcome)) {
+    // a timeout / closed tab / tab that never opened with no request answered (its page load was given back above, so
+    // `reqs` holds only requests that were answered) is the same silence as an http_0
+    const silent = job !== undefined && silentOutcome(outcome) && (run.reqs?.[job.id] ?? 0) === 0;
+    if (job && (noResponseOutcome(outcome) || silent)) {
       // no HTTP response at all: the first is the probe (the next job), the second stops the readers for the VN day
       dead = (await noteNoResponse(this.deps.storage, spender, run.day, this.iso())) === "stopped";
     } else if (job && outcome.startsWith("done")) {

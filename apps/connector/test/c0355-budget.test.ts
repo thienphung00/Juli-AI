@@ -370,6 +370,35 @@ describe("A2 readers: one probe, then stopped for the VN day, and a dead session
   });
 });
 
+describe("F4 every no-answer kind feeds the stop, not only http_0", () => {
+  it("the second timed-out job stops the readers for the VN day: the third page and the next trigger open no tab", async () => {
+    const ctx = schedSetup({ readers: ["products", "vouchers", "health"] });
+    expect(await ctx.scheduler.tick({ trigger: "pair" })).toBe("opened");
+    ctx.clock.now += READER_JOB_TIMEOUT_MS + 1_000;
+    await ctx.scheduler.tick(); // the first page timed out: the probe, the next page opens
+    ctx.clock.now += GAP;
+    expect(await ctx.scheduler.tick()).toBe("opened");
+    const before = ctx.tabs.opened.length;
+    ctx.clock.now += READER_JOB_TIMEOUT_MS + 1_000;
+    await ctx.scheduler.tick(); // the second timed out: stopped
+    expect((await ctx.read())?.run).toBeUndefined(); // base: the run goes on to the third page
+    expect(ctx.reports.filter((r) => r.result === "session_dead")).toHaveLength(1);
+    expect((await loadState(ctx.storage as never)).budget?.used ?? 0).toBe(0); // free
+    ctx.clock.now += GAP;
+    expect(await ctx.scheduler.tick({ trigger: "kick" })).toBe("session_dead");
+    expect(ctx.tabs.opened.length).toBe(before); // no further page opens that day
+  });
+
+  it("the first timed-out job is only the probe: it is counted once and the run goes on", async () => {
+    const ctx = schedSetup({ readers: ["products", "vouchers", "health"] });
+    await ctx.scheduler.tick({ trigger: "pair" });
+    ctx.clock.now += READER_JOB_TIMEOUT_MS + 1_000;
+    await ctx.scheduler.tick();
+    const stops = (await ctx.storage.get(["spenderStops"])) as { spenderStops?: { readers?: { failures: number } } };
+    expect(stops.spenderStops?.readers?.failures).toBe(1);
+  });
+});
+
 // -- the re-read after a password wall, the hole-day reserve, the progress tick --------------------------
 
 const TODAY = "2026-12-27";

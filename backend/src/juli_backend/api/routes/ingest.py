@@ -403,13 +403,28 @@ async def post_connector_event(
     # A stuck client must not flood the audit log: a few stops an hour are all a real one makes.
     await _rate_limited(f"connector-event:{principal.shop_id}", (10, 3600))
     async with with_shop_scope(session, principal.shop_id):
+        now = utc_now_naive()
         await ingest_service.record_connector_event(
-            session,
-            shop_id=principal.shop_id,
-            event=event,
-            now=utc_now_naive(),
-            token_id=principal.token_id,
+            session, shop_id=principal.shop_id, event=event, now=now
         )
+        # 0.3.55: a per-page wall (password re-check, login, CAPTCHA, no permission on ONE page)
+        # also joins the computer's reader_blocks like a non-daily run report, so it shows while
+        # the run that met it still goes (here, not in services.ingest: it may not import
+        # shopee_recommendations)
+        outcomes = (
+            connector_state.block_outcomes_of_event(event.reader, event.status, event.code)
+            if event.platform == "shopee"
+            else {}
+        )
+        if outcomes:
+            await connector_state.record_reader_blocks(
+                session,
+                principal.shop_id,
+                outcomes,
+                now=now,
+                daily=False,
+                token_id=principal.token_id,
+            )
     await session.commit()
     return {"recorded": True}
 
