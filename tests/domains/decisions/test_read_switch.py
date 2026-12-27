@@ -11,19 +11,20 @@ The sample-shop reset removes it with the rows. Synthetic shop, no client data.
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import func, select
 
 from juli_backend.domains.decisions import backfill, reader
-from juli_backend.models.decision_cards import DecisionCard, DecisionReadSwitch
+from juli_backend.models.decision_cards import DecisionCard, DecisionPlan, DecisionReadSwitch
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.services.shopee_recommendations import card_source, service, store, versions
 from juli_backend.services.shopee_recommendations.cards import build_card
 from juli_backend.services.shopee_recommendations.loader import load_env
 from juli_backend.services.shopee_recommendations.model import Candidate
-from tests.domains.decisions.test_legacy_hooks import _board
+from tests.domains.decisions.test_legacy_hooks import _board, _plan
 from tests.domains.decisions.test_surface_parity import NOW, _read_all, _seed
 from tests.support.shopee_reco import AS_OF
 
@@ -87,6 +88,26 @@ async def test_a_count_mismatch_leaves_the_switch_unset(session):
     assert counts.switched is False
     assert await _switch(session, sid) is None
     assert (await card_source.source(session, sid)).decisions is False
+
+
+async def test_a_plan_without_its_row_leaves_the_switch_unset(session, monkeypatch, caplog):
+    """The cards match but a legacy plan has no ``decision_plans`` row (its mirror wrote
+    nothing): the plan half of the count check refuses the switch and says why."""
+    sid, (a, b) = await _board(session, 2)
+    plan = await _plan(session, sid)
+
+    async def writes_nothing(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(backfill.writer, "mirror_plan", writes_nothing)
+    with caplog.at_level(logging.WARNING, logger=backfill.logger.name):
+        counts = await backfill.backfill_shop(session, sid, now=NOW)
+    assert (counts.plans, counts.switched) == (1, False)
+    assert await session.get(DecisionPlan, plan.id) is None
+    assert await _switch(session, sid) is None
+    [record] = [r for r in caplog.records if r.getMessage() == "decisions_backfill_counts_differ"]
+    assert (record.legacy, record.decision) == ({"draft": 2}, {"draft": 2})  # the cards match
+    assert (record.plans, record.plan_rows) == (1, 0)
 
 
 async def test_a_dry_run_never_sets_the_switch(session):
