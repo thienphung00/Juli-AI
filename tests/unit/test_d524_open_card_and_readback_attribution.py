@@ -11,10 +11,12 @@ Juli's only when its raw value equals that read-back: a seller edit of wording O
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy import select
 
+from juli_backend.models.run_changes import RunWriteValue
 from juli_backend.services.agent.runner.write_capture import FieldWrite
 from juli_backend.services.product_history import store
 from tests.unit.test_own_write_attribution_producer import _baseline, _juli_writes, _read, _setup
@@ -138,15 +140,23 @@ async def test_a_seller_wording_edit_after_the_read_back_is_a_seller_change(sess
 
 
 @pytest.mark.asyncio
-async def test_a_later_read_identical_to_the_read_back_is_juli(session):
+@pytest.mark.parametrize("written_at", [None, datetime(2026, 12, 26, 16, 56, 30)])
+async def test_a_later_read_identical_to_the_read_back_is_juli(session, written_at):
+    """``written_at`` pins the write 3.5 minutes before midnight UTC+7, where the +5 minute read
+    falls on the next shop day; ``None`` keeps the database clock."""
     shop, product, prev, rec = await _written(session, sent="mới")
+    if written_at is not None:
+        row = (await session.execute(select(RunWriteValue))).scalars().one()
+        row.recorded_at = rec = written_at
+        await session.flush()
     labels = await _seq(session, shop, product, prev, rec, ["<p>mới</p>", "<p>khác</p>"])
-    # the next day (a state already stored today is not stored twice), inside the 72 h look-back
+    # two days later: always a later shop day than the first reads (a state already stored that
+    # day is not stored twice, whatever the time of the write), and inside the 72 h look-back
     prev = (await store.latest_snapshots(session, shop.id, [product.tiktok_product_id]))[
         product.tiktok_product_id
     ]
     out = await _read(
-        session, shop, product, prev, rec + timedelta(days=1), description="<p>mới</p>"
+        session, shop, product, prev, rec + timedelta(days=2), description="<p>mới</p>"
     )
     [row] = out.changes
     assert [*labels, row.field_attribution["description"]] == ["juli", "seller_change", "juli"]
