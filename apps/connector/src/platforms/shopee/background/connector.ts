@@ -68,6 +68,8 @@ export type CaptureOutcome =
   | "unpaired"
   | "stopped"
   | "drift"
+  /** 0.3.54 (D706): an answer with an unknown part, nothing posted, the dataset NOT stopped (reported as a soft drift). */
+  | "soft_drift"
   | "posted"
   | "queued"
   /**
@@ -211,6 +213,18 @@ export class Connector {
     }
     // batch-1205 T7-2: a soft drift is only logged (dataset + field names); the rows below are still posted
     if (mapped.notice) console.warn(`[juli-connector] ${mapped.notice}`);
+    if (mapped.softDrift) {
+      // 0.3.54 (D706, Q270): logged (names only) and counted on the server; never a stop. No rows: nothing is posted.
+      const names = [...mapped.softDrift.missing, ...mapped.softDrift.unexpected];
+      console.warn(`[juli-connector] soft_drift:${mapped.dataset}:${names.join(",")}`);
+      try {
+        await this.deps.client.reportSoftDrift(token, mapped.dataset, version, mapped.endpoint, mapped.softDrift, mapped.softDriftCount ?? 1);
+      } catch (error) {
+        if (await this.onAuthError(error)) return "unpaired";
+        if (await this.onRefusal(error)) return "refused";
+      }
+      if (mapped.rows.length === 0) return "soft_drift";
+    }
     if (mapped.rows.length === 0) {
       // 0.3.32: a real zero day of these datasets is posted with 0 rows so Juli counts the day as read
       if (!(mapped.answeredEmpty && POST_EMPTY_DATASETS.has(mapped.dataset))) return mapped.answeredEmpty ? "empty" : "ignored";

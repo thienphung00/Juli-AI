@@ -1,0 +1,23 @@
+{
+ "_fixture": {
+  "fields_from": "Shopee API reference https://open.shopee.com/documents/v2/v2.follow_prize.get_follow_prize_list (sandbox answer empty)",
+  "values": "synthetic"
+ },
+ "error": "",
+ "message": "PII-MARKER",
+ "request_id": "fixture",
+ "response": {
+  "more": false,
+  "follow_prize_list": [
+   {
+    "campaign_id": 1,
+    "campaign_status": "s",
+    "follow_prize_name": "s",
+    "start_time": 1,
+    "end_time": 1,
+    "usage_quantity": 1,
+    "claimed": 1
+   }
+  ]
+ }
+}

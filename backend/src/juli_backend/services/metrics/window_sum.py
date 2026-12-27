@@ -76,7 +76,17 @@ def sum_days(days: Iterable[Day]) -> dict[str, Decimal | None]:
 
 #: ETL-B18: the fields a stored window (``metric_windows``) holds: the day components plus the
 #: funnel and ads counts the bottleneck engine reads. Same rule as :func:`sum_days` for each.
-WINDOW_FIELDS = (*DAY_COMPONENTS, "views", "clicks", "ads_gmv", "ads_gmv_direct", "net_revenue")
+#: ETL-B3 adds the affiliate channel's GMV and đơn (from the channel tables).
+WINDOW_FIELDS = (
+    *DAY_COMPONENTS,
+    "views",
+    "clicks",
+    "ads_gmv",
+    "ads_gmv_direct",
+    "net_revenue",
+    "affiliate_gmv",
+    "affiliate_orders",
+)
 
 
 def windows_for_end_days(

@@ -61,6 +61,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -200,6 +201,8 @@ class _Plan:
     #: its gold shop days with order data (the history bounds, D682)
     gold: GoldWindow | None = None
     titles: dict[str, str] = field(default_factory=dict)
+    #: gold shop days of the 60 (registry day components): the report's shop GMV (D681/D682)
+    shop_days: dict[date, dict[str, Decimal | None]] = field(default_factory=dict)
 
 
 async def _plan(
@@ -227,13 +230,15 @@ async def _plan(
         through = None if sandbox else (state.analytics_through_date if state else None)
         end = report_end_date(through, now=now)
         existing = await ShopDiagnosisReportsRepo(session).find(shop_id, end, DEFAULT_RANKING)
-        gold: GoldWindow | None = None
         gold_days: tuple[ProductDay, ...] = ()
         titles: dict[str, str] = {}
+        first = end - timedelta(days=DAYS - 1)
+        # the shop GMV of the report (D681/D682): the gold shop days of every shop, one read
+        gold = await load_gold_window(session, shop_id, first, end, products=sandbox)
         if sandbox:
-            gold = await load_gold_window(session, shop_id, end - timedelta(days=DAYS - 1), end)
             gold_days = gold.days
             titles = await product_titles(session, shop_id, (p.product_id for p in gold_days))
+        shop_days = gold.shop_days([first + timedelta(days=n) for n in range(DAYS)])
         config = ClientFactoryConfig(
             app_key=app_key,
             app_secret=app_secret,
@@ -258,6 +263,7 @@ async def _plan(
         gold_days=gold_days,
         gold=gold,
         titles=titles,
+        shop_days=shop_days,
     )
 
 
@@ -371,7 +377,9 @@ def _fetch_and_build(
         snapshot = load_snapshot(folder, plan.end)
         source, report_snapshot = _report_snapshot(snapshot, plan)
         reports = {
-            ranking.value: json_safe(build_report(report_snapshot, ranking).to_dict())
+            ranking.value: json_safe(
+                build_report(report_snapshot, ranking, shop_days=plan.shop_days).to_dict()
+            )
             for ranking in RANKINGS
         }
         if source is not None:

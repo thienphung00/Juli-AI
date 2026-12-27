@@ -887,7 +887,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "167_reads2_listing_history"
+   "168_b3_signal_inputs"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1306,7 +1306,6 @@
    "order_items",
    "platform_fee_formulas",
    "product_channel_metrics_daily",
-   "product_image_assets",
    "production_write_shops",
    "settlements",
    "shop_channel_metrics_daily",
@@ -1329,8 +1328,11 @@
    "llm_call_log",
    "market_category_bands",
    "market_keyword_demand",
+   "market_product_groups",
    "metric_windows",
    "pooled_contributor_sets",
+   "product_image_assets",
+   "sc_competitor_facts",
    "sc_competitor_matches",
    "sc_keyword_snapshots",
    "sc_read_log",
@@ -1345,519 +1347,7 @@
     "imported": "backend/src/juli_backend/api/reviewer.py",
     "imported_level": "L4",
     "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/agent_runs.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/auth_shopee.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/auth_tiktok.py",
-    "imported_level": "L0",
-    "imported_module": "tiktok",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/auth_tiktok_business_account_holder.py",
-    "imported_level": "L0",
-    "imported_module": "tiktok",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/auth_tiktok_business_advertiser.py",
-    "imported_level": "L0",
-    "imported_module": "tiktok",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/connector_fill_flag.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/connector_read_days.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_analysis.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_content_analysis.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_content_runs.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_decisions.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_execution.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_planned_changes.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_rules.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_run_changes.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_run_flows.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_shop_inputs.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_shopee_analytics.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_shopee_board.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_shopee_builder.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_shopee_builder_p98.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_shopee_pages.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_shopee_reco_execution.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_shopee_reco_manual.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_shopee_reco_plan.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/demo_shopee_recommendations.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/executions.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ingest.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ingest_connector_ticks.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ingest_fill.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ingest_market.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ingest_order_ref.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/juli_agent.py",
-    "imported_level": "L4",
-    "imported_module": "chat",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_competitor_pins.py",
-    "imported_level": "L4",
-    "imported_module": "market",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_planned_changes.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_proposals.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_shop_inputs.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_shopee_analytics.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_shopee_builder.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_shopee_dashboards.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_shopee_funnel.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_shopee_keywords.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_shopee_kpi.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_shopee_orders.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_shopee_reco_execution.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_shopee_reco_manual.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_shopee_reco_plan.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/ops_shopee_recommendations.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/orders.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/products.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/recommendations.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/reviewer.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/shopee_analytics_common.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/tiktok_ads.py",
-    "imported_level": "L0",
-    "imported_module": "tiktok",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/routes/tiktok_sync_status.py",
-    "imported_level": "L0",
-    "imported_module": "tiktok",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/domains/stock_alert/api/demo_stock_alert.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/domains/stock_alert/api/ops_stock_alert.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/features/market/api/demo_shopee_market.py",
-    "imported_level": "L4",
-    "imported_module": "market",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/features/market/api/ops_shopee_market.py",
-    "imported_level": "L4",
-    "imported_module": "market",
-    "importer": "backend/src/juli_backend/api/app.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/api/reviewer.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
     "importer": "backend/src/juli_backend/api/dependencies.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/jobs/agent_runtime_boot.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/api/main.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/jobs/dispatch_binding.py",
-    "imported_level": "L6",
-    "imported_module": "jobs",
-    "importer": "backend/src/juli_backend/api/main.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/services/agent/abuse_limits.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/main.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/services/analytics_kpi_cache/__init__.py",
-    "imported_level": "L2",
-    "imported_module": "data",
-    "importer": "backend/src/juli_backend/api/main.py",
     "importer_level": "X",
     "importer_module": "core"
    },
@@ -2070,54 +1560,6 @@
     "importer_module": "core"
    },
    {
-    "imported": "backend/src/juli_backend/services/shop_rules/openai_cap.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/routes/ops_billing.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/run_changes.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/routes/ops_contract_shops.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/services/ingest/__init__.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/api/routes/ops_contract_shops.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/services/ingest/freshness.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/api/routes/ops_contract_shops.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/services/shop_rules/rules.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/routes/ops_contract_shops.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/services/shopee_recommendations/reader_problems.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/routes/ops_contract_shops.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
     "imported": "backend/src/juli_backend/domains/exports/services/collect.py",
     "imported_level": "L6",
     "imported_module": "exports",
@@ -2316,254 +1758,6 @@
     "importer": "backend/src/juli_backend/integrations/tiktok/mapping.py",
     "importer_level": "L0",
     "importer_module": "tiktok"
-   },
-   {
-    "imported": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/features/market/models/market.py",
-    "imported_level": "L4",
-    "imported_module": "market",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/agent_chat.py",
-    "imported_level": "L4",
-    "imported_module": "chat",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/card_content_specs.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/card_groups.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/content_analysis.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/decision_reasons.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/history.py",
-    "imported_level": "L2",
-    "imported_module": "data",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/ingest.py",
-    "imported_level": "L2",
-    "imported_module": "data",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/ingestion.py",
-    "imported_level": "L2",
-    "imported_module": "data",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/kpi_contracts.py",
-    "imported_level": "L3",
-    "imported_module": "metrics",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/lever_flows.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/order_costs.py",
-    "imported_level": "L2",
-    "imported_module": "data",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/planned_changes.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/platform_data.py",
-    "imported_level": "L2",
-    "imported_module": "data",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/run_changes.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/sale_calendar.py",
-    "imported_level": "L3",
-    "imported_module": "metrics",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/sc_advisor.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/shop_diagnosis.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/shop_keywords.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/shop_proposals.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/shopee_connector.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/shopee_credentials.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/shopee_fill.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/shopee_metrics.py",
-    "imported_level": "L3",
-    "imported_module": "metrics",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/shopee_opportunities.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/shopee_plans.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/shopee_profit.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/shopee_recommendations.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/sku_keyword_daily.py",
-    "imported_level": "L2",
-    "imported_module": "data",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/tiktok_business.py",
-    "imported_level": "L0",
-    "imported_module": "tiktok",
-    "importer": "backend/src/juli_backend/models/__init__.py",
-    "importer_level": "X",
-    "importer_module": "core"
    },
    {
     "imported": "backend/src/juli_backend/services/etl/persistence/ingest/__init__.py",
@@ -3490,22 +2684,6 @@
     "imported_level": "L4",
     "imported_module": "cards",
     "importer": "backend/src/juli_backend/services/operations/quality_metrics.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/ingest.py",
-    "imported_level": "L2",
-    "imported_module": "data",
-    "importer": "backend/src/juli_backend/services/ops/contract_shops.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/services/ingest/__init__.py",
-    "imported_level": "L0",
-    "imported_module": "connector",
-    "importer": "backend/src/juli_backend/services/ops/contract_shops.py",
     "importer_level": "X",
     "importer_module": "core"
    },
@@ -4671,7 +3849,7 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 157,
+  "migrations": 158,
   "modules": 19,
   "pages": 52,
   "routes": 372,
@@ -5698,6 +4876,10 @@
   ],
   [
    "apps/connector/test/buyer-voucher-g2.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0354-false-drift.test.ts",
    "connector"
   ],
   [
@@ -15481,6 +14663,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/168_b3_signal_inputs.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -15838,10 +15024,6 @@
   ],
   [
    "backend/src/juli_backend/features/market/repositories/competitor_pins.py",
-   "market"
-  ],
-  [
-   "backend/src/juli_backend/features/market/repositories/gold_groups.py",
    "market"
   ],
   [
@@ -23089,6 +22271,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/freeze_check.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/live_check.py",
    "pipeline"
   ],
@@ -25270,7 +24456,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "167_reads2_listing_history",
+  "alembic_head": "168_b3_signal_inputs",
   "levels": [
    "X",
    "L0",
@@ -25292,9 +24478,9 @@
   ]
  },
  "migrations": {
-  "count": 157,
+  "count": 158,
   "heads": [
-   "167_reads2_listing_history"
+   "168_b3_signal_inputs"
   ]
  },
  "modules": [
@@ -25320,7 +24506,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 350,
+   "files": 351,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -25330,7 +24516,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 725,
+   "files": 726,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -25430,7 +24616,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 63,
+   "files": 62,
    "layer": "feature",
    "level": "L4",
    "module": "market",
@@ -25450,7 +24636,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 269,
+   "files": 270,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
@@ -30871,7 +30057,6 @@
      "pooled_contributor_sets",
      "processed_events",
      "product_channel_metrics_daily",
-     "product_image_assets",
      "product_snapshots",
      "production_write_audit (touched by Shopee 1/2)",
      "production_write_authorizations",
@@ -30940,6 +30125,7 @@
      "platform_period_metrics",
      "platform_product_flags",
      "platform_promotions",
+     "product_image_assets",
      "product_metrics_daily",
      "run_lever_flows",
      "run_lever_photos",
@@ -31365,6 +30551,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -31414,6 +30601,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -31554,6 +30742,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -35559,6 +34748,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -35622,6 +34812,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38457,6 +37648,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38528,6 +37720,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -38594,6 +37787,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38657,6 +37851,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38722,6 +37917,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38787,6 +37983,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38849,6 +38046,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38895,6 +38093,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -38946,6 +38145,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39012,6 +38212,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39078,6 +38279,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39142,6 +38344,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39206,6 +38409,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39270,6 +38474,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39336,6 +38541,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39402,6 +38608,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39468,6 +38675,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -39535,6 +38743,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -40408,6 +39617,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -40485,6 +39695,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -40562,6 +39773,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -40851,6 +40063,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -40928,6 +40141,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -41005,6 +40219,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -41580,6 +40795,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -44922,6 +44138,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "product_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
@@ -44985,6 +44202,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "product_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
@@ -45048,6 +44266,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "product_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
@@ -48074,6 +47293,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -48133,6 +47353,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49482,6 +48703,7 @@
     "platform_product_flags",
     "platform_promotions",
     "pooled_contributor_sets",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49571,6 +48793,7 @@
     "platform_product_flags",
     "platform_promotions",
     "pooled_contributor_sets",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49645,6 +48868,7 @@
     "platform_product_flags",
     "platform_promotions",
     "pooled_contributor_sets",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49717,6 +48941,7 @@
     "platform_product_flags",
     "platform_promotions",
     "pooled_contributor_sets",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49809,6 +49034,7 @@
     "platform_product_flags",
     "platform_promotions",
     "pooled_contributor_sets",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49882,6 +49108,7 @@
     "platform_product_flags",
     "platform_promotions",
     "pooled_contributor_sets",
+    "product_image_assets",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49969,6 +49196,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -51136,6 +50364,11 @@
   ],
   [
    "shop_diagnosis",
+   "metrics",
+   1
+  ],
+  [
+   "shop_diagnosis",
    "optimize_product",
    3
   ],
@@ -51332,7 +50565,7 @@
   [
    "shopee_builder",
    "ingest",
-   3
+   2
   ],
   [
    "shopee_builder",
@@ -52275,6 +51508,7 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_image_assets",
     "shop_health_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
@@ -52782,6 +52016,7 @@
   {
    "files": 13,
    "imports": {
+    "metrics": 1,
     "optimize_product": 3,
     "shopee_profit": 1
    },
@@ -52979,7 +52214,7 @@
    "files": 51,
    "imports": {
     "agent": 4,
-    "ingest": 3,
+    "ingest": 2,
     "llm_gate": 1,
     "metrics": 6,
     "ops": 2,
@@ -55875,6 +55110,11 @@
      "module": "connector"
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "untrusted_overview_days",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/tiktok_canonical.py",
      "function": "record_captures",
      "module": "tiktok"
@@ -55882,6 +55122,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/unpaid_retry.py",
      "function": "_read_refs",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "_api_seen",
      "module": "connector"
     },
     {
@@ -56581,11 +55826,6 @@
    "read_sites": [
     {
      "file": "backend/src/juli_backend/features/market/services/market_gold.py",
-     "function": "_latest_listings",
-     "module": "market"
-    },
-    {
-     "file": "backend/src/juli_backend/features/market/services/market_gold.py",
      "function": "rebuild_day",
      "module": "market"
     },
@@ -56624,16 +55864,8 @@
    ]
   },
   "market_product_groups": {
-   "read_sites": [
-    {
-     "file": "backend/src/juli_backend/features/market/repositories/gold_groups.py",
-     "function": "MarketGroupsReadRepo.group_keys_by_item",
-     "module": "market"
-    }
-   ],
-   "reader_files": [
-    "backend/src/juli_backend/features/market/repositories/gold_groups.py"
-   ],
+   "read_sites": [],
+   "reader_files": [],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/features/market/services/market_gold.py",
@@ -57788,6 +57020,11 @@
      "module": "cards"
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/gateway.py",
+     "function": "_advance_settled_read",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "_row_days",
      "module": "connector"
@@ -57810,6 +57047,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/read_days.py",
      "function": "refused_captures",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/read_days.py",
+     "function": "untrusted_overview_days",
      "module": "connector"
     },
     {
@@ -57850,6 +57092,7 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/services/card_events/verification.py",
+    "backend/src/juli_backend/services/ingest/gateway.py",
     "backend/src/juli_backend/services/ingest/read_days.py",
     "backend/src/juli_backend/services/ingest/readers.py",
     "backend/src/juli_backend/services/ops/shopee_dashboards.py",
@@ -57923,6 +57166,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "_api_seen",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
      "function": "_latest_snapshots",
      "module": "connector"
     },
@@ -57958,6 +57206,13 @@
     "backend/src/juli_backend/services/shopee_recommendations/verification.py"
    ],
    "write_sites": [
+    {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "apply_duplicate_api_read",
+     "module": "connector",
+     "op": "update",
+     "via_callers": []
+    },
     {
      "file": "backend/src/juli_backend/services/ingest/writers.py",
      "function": "write_item_snapshots",
@@ -58310,8 +57565,16 @@
    ]
   },
   "product_channel_metrics_daily": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.channel_days",
+     "module": "metrics"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/services/sample_shop/reset.py",
@@ -58328,6 +57591,13 @@
    "reader_files": [],
    "write_sites": [
     {
+     "file": "backend/src/juli_backend/services/ingest/writers.py",
+     "function": "record_image_assets",
+     "module": "connector",
+     "op": "upsert",
+     "via_callers": []
+    },
+    {
      "file": "backend/src/juli_backend/services/sample_shop/reset.py",
      "function": "_delete",
      "module": "shopee",
@@ -58335,7 +57605,9 @@
      "via_callers": []
     }
    ],
-   "writer_files": []
+   "writer_files": [
+    "backend/src/juli_backend/services/ingest/writers.py"
+   ]
   },
   "product_metrics_daily": {
    "read_sites": [
@@ -59485,16 +58757,8 @@
    ]
   },
   "sc_competitor_facts": {
-   "read_sites": [
-    {
-     "file": "backend/src/juli_backend/repositories/sc_advisor.py",
-     "function": "ScCompetitorsRepo.fact_read_days",
-     "module": "connector"
-    }
-   ],
-   "reader_files": [
-    "backend/src/juli_backend/repositories/sc_advisor.py"
-   ],
+   "read_sites": [],
+   "reader_files": [],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/repositories/sc_advisor.py",
@@ -59652,8 +58916,16 @@
    "writer_files": []
   },
   "shop_channel_metrics_daily": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.channel_days",
+     "module": "metrics"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/services/sample_shop/reset.py",
@@ -64988,8 +64260,8 @@
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 3,
-    "total": 3
+    "tagged": 4,
+    "total": 4
    },
    "schema": "public",
    "table": "platform_item_snapshots",
@@ -65100,14 +64372,16 @@
    "file": "backend/src/juli_backend/models/shopee_profit.py",
    "model": "ProductImageAsset",
    "module": "shopee",
-   "platform": "shared",
+   "platform": "shopee",
    "platform_files": {
-    "tagged": 0,
-    "total": 0
+    "tagged": 1,
+    "total": 1
    },
    "schema": "public",
    "table": "product_image_assets",
-   "touched_by": []
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_metrics.py",
