@@ -150,6 +150,9 @@ def test_the_package_imports_nothing_outside_itself() -> None:
                 names = [a.name for a in node.names]
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 names = [node.module]
+            elif isinstance(node, ast.ImportFrom) and node.level > 1:
+                # `from .. import x` climbs out of the package (into services/)
+                outside.append(f"{path.name}: relative import, level {node.level}")
             outside += [
                 f"{path.name}: {n}"
                 for n in names
