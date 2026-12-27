@@ -20,6 +20,7 @@ old one, so every approval points at the exact text the client saw.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -56,6 +57,8 @@ from juli_backend.models.shop_proposals import (
     ShopProposalResult,
 )
 from juli_backend.repositories.shopee_analytics import PlatformItemsRepo
+
+logger = logging.getLogger(__name__)
 
 ERROR_NOT_FOUND = "proposal_not_found"
 ERROR_BAD_STATE = "proposal_bad_state"
@@ -104,6 +107,16 @@ _DECISION_MOVE = {
 }
 
 
+#: D738: the 409 message of a refused plan move (``plan_approve`` / ``plan_add`` / ``plan_remove``
+#: / ``plan_detach`` / ``reopen_expired``); the demo plan screen shows it as is
+PLAN_CHANGED_MESSAGE = "Kế hoạch đã thay đổi, vui lòng tải lại trang."
+
+
+def _plan_refusal() -> ProposalError:
+    """The 409 of a refused plan move (D738): the seller reloads; no transition token."""
+    return ProposalError(ERROR_BAD_STATE, 409, PLAN_CHANGED_MESSAGE)
+
+
 def _refusal(src: str, to: str) -> ProposalError:
     """The 409 of a refused move; its message is the API's (the route's ``refused`` body)."""
     return ProposalError(ERROR_BAD_STATE, 409, f"cannot move a {src} proposal to {to}")
@@ -130,13 +143,19 @@ async def _decide(
     fields: Mapping[str, Any] | None = None,
 ) -> None:
     """ETL-R5: the ``domains.decisions`` move of this legacy move (its card row follows, D684
-    rule 5). The transition table refuses a move it does not name: 409, like ``_move``."""
+    rule 5). The transition table refuses a move it does not name: 409. Only the plan moves can
+    be refused here (the others ask :func:`_check` first, with the same table), so the refusal is
+    :func:`_plan_refusal`; the table's token goes to the log, never to the 409 body."""
     try:
         await decisions.writer.transition(
             session, proposal, name, src=src, now=now, to=to, fields=fields
         )
     except decisions.states.IllegalTransition as exc:
-        raise ProposalError(ERROR_BAD_STATE, 409, str(exc)) from exc
+        logger.info(
+            "proposal_move_refused",
+            extra={"proposal_id": str(proposal.id), "transition": str(exc)},
+        )
+        raise _plan_refusal() from exc
 
 
 def _check_draft(draft: ProposalDraft) -> None:
