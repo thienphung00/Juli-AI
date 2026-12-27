@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 
 from juli_backend.services.capabilities import CAPABILITIES, Capability, Route, can
@@ -131,3 +134,27 @@ def test_unsettled_orders_is_read_on_both_platforms() -> None:
     both (queries.unsettled_freshness)."""
     assert can("shopee", "unsettled_orders").route is Route.connector
     assert can("tiktok", "unsettled_orders").route is Route.api
+
+
+def test_the_package_imports_nothing_outside_itself() -> None:
+    """``[forbidden.decisions]`` (``.importlinter.toml``) allows ``services.capabilities``
+    because the registry is a leaf: it imports nothing from ``juli_backend`` outside its own
+    package. A new import here would turn that allowance into a door into ``services/``."""
+    package = Path(__file__).resolve().parents[2] / "backend/src/juli_backend/services/capabilities"
+    files = sorted(package.rglob("*.py"))
+    outside = []
+    for path in files:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                names = [node.module]
+            outside += [
+                f"{path.name}: {n}"
+                for n in names
+                if n.split(".")[0] == "juli_backend"
+                and not n.startswith("juli_backend.services.capabilities")
+            ]
+    assert files, "the scan read no file"
+    assert outside == []

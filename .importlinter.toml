@@ -139,6 +139,12 @@ allowed = [
   "juli_backend.core",
   "juli_backend.database",
   "juli_backend.orm_base",
+  # contract change (#2506, S1 2026-12-27): the platform rule (which platforms have a decision
+  # card) is asked of the capability registry, as test_platform_layering requires of a feature
+  # component; the package imports nothing from juli_backend outside itself
+  # (tests/unit/test_capabilities_registry.py::test_the_package_imports_nothing_outside_itself),
+  # so this entry is not a door into services/
+  "juli_backend.services.capabilities",
 ]
 outbound_baseline = [
   "juli_backend.models.card_events",
