@@ -29,9 +29,12 @@ REPO = Path(__file__).resolve().parents[2]
 #: D646 did): SCA-B1's one new upward import, ``models/__init__.py`` (core) ->
 #: ``models/sc_advisor.py`` (connector), the side-effect import that registers the five advisor
 #: tables on ``Base.metadata``; then 417 -> 414: w4-r4 moves the 3 ingest -> features.market.facade
-#: imports down (D646, D655).
-BASELINE_IMPORTS = 414
-BASELINE_PAIRS = 31
+#: imports down (D646, D655); then 414 -> 311 (levels-1, DEBT-levels-upward-edges): ``level_paths``
+#: in ``architecture.toml`` puts the core module's surface files that nothing lower imports at L6
+#: (app wiring, the models package ``__init__``, three Ops routes, one Ops service). No import
+#: changed and no upward import is new; 103 stop being counted as kernel -> product.
+BASELINE_IMPORTS = 311
+BASELINE_PAIRS = 29
 
 pytestmark = pytest.mark.timeout(300)
 
