@@ -37625,6 +37625,7 @@
    "path": "/v1/ingest/connector-events",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38122,6 +38123,7 @@
    "path": "/v1/ingest/pair",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38189,6 +38191,7 @@
    "path": "/v1/ingest/pairing-codes",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38256,6 +38259,7 @@
    "path": "/v1/ingest/shop-status",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38321,6 +38325,7 @@
    "path": "/v1/ingest/status",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38386,6 +38391,7 @@
    "path": "/v1/ingest/status",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38451,6 +38457,7 @@
    "path": "/v1/ingest/token/rotate",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38518,6 +38525,7 @@
    "path": "/v1/ingest/tokens",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38585,6 +38593,7 @@
    "path": "/v1/ingest/tokens/revoke-inactive",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38652,6 +38661,7 @@
    "path": "/v1/ingest/tokens/{token_id}",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38720,6 +38730,7 @@
    "path": "/v1/ingest/{platform}/{dataset}",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],

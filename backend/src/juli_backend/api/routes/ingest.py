@@ -37,6 +37,7 @@ from juli_backend.models.ingest import PLATFORM_SHOPEE
 from juli_backend.models.shopee_connector import ShopeeConnectorState, ShopeeConnectorTokenState
 from juli_backend.repositories import utc_now_naive
 from juli_backend.services import ingest as ingest_service
+from juli_backend.services.capabilities import reads_seller_centre
 from juli_backend.services.ingest import read_days
 from juli_backend.services.ingest import shopeeanalytics_keyword as sa_keyword
 from juli_backend.services.ingest import shopeeanalytics_market as sa_market
@@ -413,7 +414,7 @@ async def post_connector_event(
         # shopee_recommendations)
         outcomes = (
             connector_state.block_outcomes_of_event(event.reader, event.status, event.code)
-            if event.platform == "shopee"
+            if reads_seller_centre(event.platform)
             else {}
         )
         if outcomes:
