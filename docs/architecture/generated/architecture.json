@@ -4535,6 +4535,10 @@
    "connector"
   ],
   [
+   "apps/connector/src/core/session-stop.ts",
+   "connector"
+  ],
+  [
    "apps/connector/src/core/state.ts",
    "connector"
   ],
@@ -4880,6 +4884,14 @@
   ],
   [
    "apps/connector/test/c0354-false-drift.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0355-budget.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0355-relay.test.ts",
    "connector"
   ],
   [
@@ -24506,7 +24518,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 351,
+   "files": 354,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -37617,6 +37629,7 @@
    "path": "/v1/ingest/connector-events",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38114,6 +38127,7 @@
    "path": "/v1/ingest/pair",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38181,6 +38195,7 @@
    "path": "/v1/ingest/pairing-codes",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38248,6 +38263,7 @@
    "path": "/v1/ingest/shop-status",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38313,6 +38329,7 @@
    "path": "/v1/ingest/status",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38378,6 +38395,7 @@
    "path": "/v1/ingest/status",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38443,6 +38461,7 @@
    "path": "/v1/ingest/token/rotate",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38510,6 +38529,7 @@
    "path": "/v1/ingest/tokens",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38577,6 +38597,7 @@
    "path": "/v1/ingest/tokens/revoke-inactive",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38644,6 +38665,7 @@
    "path": "/v1/ingest/tokens/{token_id}",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],
@@ -38712,6 +38734,7 @@
    "path": "/v1/ingest/{platform}/{dataset}",
    "platform": "shopee",
    "services": [
+    "capabilities",
     "ingest",
     "shopee_recommendations"
    ],

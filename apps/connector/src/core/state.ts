@@ -2,7 +2,7 @@
 // shape, the shared daily request budget and the fill-job runner's bookkeeping. A platform's own
 // bookkeeping (its readers, backfill, ...) is the platform pack's (platforms/<id>/background/state).
 
-import { DAILY_REQUEST_BUDGET, TODAY_REQUEST_RESERVE } from "./config";
+import { DAILY_REQUEST_BUDGET, HOLE_REREAD_RESERVE, TODAY_REQUEST_RESERVE } from "./config";
 import type { TokenInfo } from "./ingest/client";
 
 export interface Storage {
@@ -36,6 +36,8 @@ export interface RequestBudget {
    * `others_used`). Reads (readers, backfill) count it against the one shop budget; fills never do.
    */
   others?: number;
+  /** 0.3.55: what each spender charged today (sync, backfill, readers, stock, advisor, fill): a burn is attributable. */
+  bySpender?: Record<string, number>;
 }
 
 /** Requests this computer may still send today (the budget resets with the GMT+7 day). Fills use this one. */
@@ -50,19 +52,50 @@ export function sharedRequestsLeft(state: Pick<CoreState, "budget">, day: string
   return Math.max(0, requestsLeft(state, day) - others);
 }
 
+/**
+ * 0.3.55: the hole-day re-read's own reserve. Held back from the lower-value spenders until today's catch-up
+ * `shop_totals` job has run (`holeReread.day === day`); the catch-up job itself never subtracts it.
+ */
+export function holeRereadHold(state: Pick<CoreState, "holeReread">, day: string): number {
+  return state.holeReread?.day === day ? 0 : HOLE_REREAD_RESERVE;
+}
+
+/** What a lower-value spender (sync, stock, advisor, fills) may still spend: its left minus the hole-day reserve. */
+export function spenderRequestsLeft(state: Pick<CoreState, "budget" | "holeReread">, day: string): number {
+  return Math.max(0, requestsLeft(state, day) - holeRereadHold(state, day));
+}
+
 /** What the 30-day backfill may still spend today: the budget minus the share reserved for today's readers. */
 export function backfillRequestsLeft(state: Pick<CoreState, "budget">, day: string): number {
   return Math.max(0, sharedRequestsLeft(state, day) - TODAY_REQUEST_RESERVE);
 }
 
 /** Count `count` more requests today. Read-modify-write: sync, backfill and the scheduler never overlap. */
-export async function addRequests(storage: Storage, day: string, count: number): Promise<void> {
+export async function addRequests(storage: Storage, day: string, count: number, spender?: string): Promise<void> {
   if (count <= 0) return;
   const raw = (await storage.get(["budget"])) as Partial<CoreState>;
   const same = raw.budget?.day === day;
   const used = same ? (raw.budget as RequestBudget).used : 0;
   const others = same ? raw.budget?.others : undefined;
-  await saveState(storage, { budget: { day, used: used + count, ...(others ? { others } : {}) } });
+  const by = { ...(same ? raw.budget?.bySpender : undefined) };
+  if (spender) by[spender] = (by[spender] ?? 0) + count;
+  await saveState(storage, { budget: { day, used: used + count, ...(others ? { others } : {}), ...(Object.keys(by).length > 0 ? { bySpender: by } : {}) } });
+}
+
+/**
+ * 0.3.55: give back requests charged before their answer was known (a page load that never answered, a request with no
+ * HTTP response). Never below 0; the spender's tally goes down with it.
+ */
+export async function refundRequests(storage: Storage, day: string, count: number, spender?: string): Promise<void> {
+  if (count <= 0) return;
+  const raw = (await storage.get(["budget"])) as Partial<CoreState>;
+  if (raw.budget?.day !== day) return;
+  const used = Math.max(0, raw.budget.used - count);
+  const by = { ...raw.budget.bySpender };
+  if (spender && by[spender] !== undefined) by[spender] = Math.max(0, (by[spender] as number) - count);
+  await saveState(storage, {
+    budget: { day, used, ...(raw.budget.others ? { others: raw.budget.others } : {}), ...(Object.keys(by).length > 0 ? { bySpender: by } : {}) },
+  });
 }
 
 /** 0.3.42 (D417): keep the others' spend the read-days answer named for `day` (0..DAILY_REQUEST_BUDGET). */
@@ -70,7 +103,8 @@ export async function noteOthersUsed(storage: Storage, day: string, others: numb
   const raw = (await storage.get(["budget"])) as Partial<CoreState>;
   const used = raw.budget?.day === day ? raw.budget.used : 0;
   const clean = Math.max(0, Math.min(DAILY_REQUEST_BUDGET, Math.floor(others)));
-  await saveState(storage, { budget: { day, used, ...(clean > 0 ? { others: clean } : {}) } });
+  const by = raw.budget?.day === day ? raw.budget.bySpender : undefined;
+  await saveState(storage, { budget: { day, used, ...(clean > 0 ? { others: clean } : {}), ...(by ? { bySpender: by } : {}) } });
 }
 
 export async function saveState(storage: Storage, patch: Record<string, unknown>): Promise<void> {
@@ -88,9 +122,11 @@ export interface CoreState {
   readers?: { blocked?: { until: number } };
   budget?: RequestBudget;
   fill?: FillJobsState;
+  /** 0.3.55: the VN day on which the hole-day re-read ran (or had nothing to read): its reserve is released. */
+  holeReread?: { day: string };
 }
 
 export async function loadCoreState(storage: Storage): Promise<CoreState> {
-  const raw = (await storage.get(["token", "consentBlocked", "readers", "budget", "fill"])) as Partial<CoreState>;
-  return { token: raw.token, consentBlocked: raw.consentBlocked, readers: raw.readers, budget: raw.budget, fill: raw.fill };
+  const raw = (await storage.get(["token", "consentBlocked", "readers", "budget", "fill", "holeReread"])) as Partial<CoreState>;
+  return { token: raw.token, consentBlocked: raw.consentBlocked, readers: raw.readers, budget: raw.budget, fill: raw.fill, holeReread: raw.holeReread };
 }

@@ -233,7 +233,7 @@ export class FillJobs<J extends CoreJob = CoreJob> {
     if (requestsLeft(state, this.today()) < READER_PAGE_LOAD_COST) return this.noted("budget_spent");
     const tabId = await this.deps.tabs.openPage(jobUrl(this.deps.pack.origin, next));
     if (tabId === undefined) return this.noted("no_tab");
-    await addRequests(this.deps.storage, this.today(), READER_PAGE_LOAD_COST);
+    await addRequests(this.deps.storage, this.today(), READER_PAGE_LOAD_COST, "fill");
     await this.setFill({
       active: { id: next.id, tabId, openedAt: now, counted: true, ...(this.deps.pack.closeWhenDone?.(next) ? { closeWhenDone: true } : {}) },
       autoOpened: [...(fill.autoOpened ?? []), next.id].slice(-50),
@@ -312,7 +312,7 @@ export class FillJobs<J extends CoreJob = CoreJob> {
     // A page the person opened with the Demo button counts like one the poll opened.
     if (fill.active?.id !== jobId || !fill.active.counted) {
       if (requestsLeft(state, this.today()) < READER_PAGE_LOAD_COST) return { ok: false, reason: "budget" };
-      await addRequests(this.deps.storage, this.today(), READER_PAGE_LOAD_COST);
+      await addRequests(this.deps.storage, this.today(), READER_PAGE_LOAD_COST, "fill");
       await this.setFill({ active: { id: jobId, ...(fill.active?.id === jobId && fill.active.tabId !== undefined ? { tabId: fill.active.tabId } : {}), openedAt: this.deps.now(), counted: true } });
     }
     return { ok: true, value: job };

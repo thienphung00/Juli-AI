@@ -153,7 +153,8 @@ describe("one request budget for every Seller Centre request", () => {
     const { storage, connector, sent } = setup();
     expect(await connector.dailySync()).toBe("requested");
     await connector.syncResult("done", 2);
-    expect((await loadState(storage)).budget).toEqual({ day: "2026-11-09", used: 2 });
+    // 0.3.55: the spender is tallied beside the count (a burn is attributable)
+    expect((await loadState(storage)).budget).toEqual({ day: "2026-11-09", used: 2, bySpender: { sync: 2 } });
     await addRequests(storage, "2026-11-09", DAILY_REQUEST_BUDGET);
     storage.data.lastSync = { day: "2026-11-07", at: "x", status: "done" };
     sent.length = 0;

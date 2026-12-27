@@ -41,7 +41,7 @@ import { moreOrderPagesIn, orderLinksIn, orderListEmptyIn } from "../order-dom";
 import { buyerItemsIn, incomeItemsIn, pageItemsIn } from "../order-page-dom";
 import { contentEmptyIn } from "../content-dom";
 import { Pacer, pageRowCount, runDay, type DayRequest } from "../runner";
-import { type PlannedRequest, requestUrl } from "../sync";
+import { type PlannedRequest, requestUrl, tallyReplay } from "../sync";
 import { isScAdvisorRequest, type ScAdvisorRequest, scAdvisorRequestUrl } from "../advisor";
 import { gmt7Date } from "../../../core/time";
 
@@ -390,6 +390,7 @@ async function runPlan(plan: PlannedRequest[]): Promise<void> {
     return reply("needs_data_page");
   }
   let sent = 0;
+  let failed = 0;
   const exhausted = new Set<string>();
   for (const request of plan) {
     if (!WATCHED_PATHS.has(request.path)) continue;
@@ -405,14 +406,15 @@ async function runPlan(plan: PlannedRequest[]): Promise<void> {
     await pacer.beforeRequest();
     // Through the wrapped fetch: the response is captured like the page's own.
     const response = await window.fetch(url, { method: "GET", credentials: "include" }).catch(() => undefined);
-    sent += 1;
+    // 0.3.55: a request with no HTTP response is free (not counted as sent)
+    ({ sent, failed } = tallyReplay({ sent, failed }, response !== undefined));
     if (request.page) {
       // F4.4: a short page ends its group (the page's own capture of this answer is unaffected).
       const body: unknown = await response?.clone().json().catch(() => null);
       if (pageRowCount(body) < request.page.pageSize) exhausted.add(request.page.group);
     }
   }
-  reply("done", { sent });
+  reply("done", { sent, failed });
 }
 
 // -- backfill, one day per request from the service worker ----------------------------
