@@ -101,7 +101,16 @@ async def test_one_profit_function_over_a_partial_window(session, built):
     fig = shop_profit_of(view)
     daily = view.data.ads_daily.spend_by_day
     assert daily, "the seed has daily ads rows"
-    assert fig == known_cost_profit(view.profit, view.pairs, view.metrics.gmv, daily)
+    totals = view.window_totals  # the same cancelled total and headline basis the wrapper passes
+    expected = known_cost_profit(
+        view.profit,
+        view.pairs,
+        view.metrics.gmv,
+        daily,
+        cancelled_gmv=None if totals.cancelled_unknown else totals.cancelled_gmv,
+        headline_checkable=totals.gmv_basis == "shop_totals",
+    )
+    assert fig == expected
     assert fig.ads_basis == "daily"
 
 

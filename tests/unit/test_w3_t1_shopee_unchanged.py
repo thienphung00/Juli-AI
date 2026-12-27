@@ -90,9 +90,10 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: Re-pinned on batch-1227 (GAP-known-cost-gmv-above-gmv, D747): ROWS_VERSION 23 -> 24. The shop
 #: row's ``detail`` gains the gate's four line figures. With the version forced back to 23 and
 #: those four ``detail`` keys left out the digest is the previous pin (566efd85...): only
-#: ``detail.rows_v`` and those keys moved.
+#: ``detail.rows_v`` and those keys moved. (Verifier F1: a day without a stated cancelled total
+#: is not checkable, so this fixture's completeness figures are 0.)
 PREVIOUS_DIGEST = "566efd85b5459575f1d4856ffd4078775ba3a4222235f3537311018811110ae7"  # at 23
-BASE_DIGEST = "6c46cd37ae28e78cd4d201aecfc4375cb1d5ffce09a6256b6203345e816100d9"  # D747
+BASE_DIGEST = "c3cc4bce01e67bff12d2d590d73841cd78495f32c026b4f9fc819ab5e653d553"  # D747 + F1
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it

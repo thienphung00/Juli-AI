@@ -217,3 +217,93 @@ def test_default_period_uses_the_two_ratio_gate_with_fallback():
     assert not pick_window(anchor, days).passed  # no line figures: today's rule
     old = {**gates, anchor: None}  # one day built before ROWS_VERSION 24: fallback for the window
     assert pick_window(anchor, days, gates=old, max_back=0).passed is False
+
+
+# -- verifier findings F1 / F3: the cancelled total must be stated; the real day writer -----------
+
+
+def test_a_day_with_no_stated_cancelled_total_is_not_checkable():
+    """F1: kept lines already leave cancelled orders out, so an unstated cancelled total would
+    read the cancelled share (here 8 %) as missing lines: the day is out of both terms."""
+    pairs = [_known("o1", 92_000), _pair("o2", 8_000, 4, status=OrderStatus.CANCELLED)]
+    assert day_completeness(pairs, checkable=True, headline_gmv=D(100_000), cancelled_gmv=None) == (
+        ZERO,
+        ZERO,
+        0,
+    )
+    stated = day_completeness(
+        pairs, checkable=True, headline_gmv=D(100_000), cancelled_gmv=D(8_000)
+    )
+    assert stated == (D(92_000), D(92_000), 1)  # a stated cancelled total: 100 % complete
+    # and a stated 0 stays checkable (nothing cancelled)
+    zero = day_completeness(pairs, checkable=True, headline_gmv=D(100_000), cancelled_gmv=ZERO)
+    assert zero == (D(92_000), D(100_000), 1)
+
+
+def test_live_window_with_unstated_cancelled_total_passes_instead_of_a_false_withhold():
+    pairs = [_known("o1", 92_000), _pair("o2", 8_000, 4, status=OrderStatus.CANCELLED)]
+    kp = _kp(pairs, 100_000, cancelled_gmv=None)
+    assert kp.reliability.checkable_days == 0 and kp.reliability.passes
+    assert _kp(pairs, 100_000, cancelled_gmv=ZERO).reliability.line_completeness_pct == D("92.0")
+
+
+async def test_the_real_day_writer_zeroes_an_order_lines_headline_day(session):
+    from juli_backend.services.shopee_analytics import materialize
+    from tests.unit.test_b6_x1_tiktok_parity import DAY, _day, _tiktok_shop
+
+    shop = await _tiktok_shop(session, settled=2)
+    await materialize.rebuild_days(session, shop.id, [DAY])
+    row = await _day(session, shop.id, DAY)
+    assert row.sources["gmv"] == "order_lines"
+    detail = row.detail
+    assert detail["completeness_kept_net"] == detail["completeness_base"] == "0.00"
+    assert detail["completeness_days"] == "0"
+    assert D(detail["delivered_line_net"]) > 0  # the coverage term is still written
+
+
+async def test_the_real_day_writer_writes_the_terms_of_a_shop_totals_day(session):
+    from sqlalchemy import select, update
+
+    from juli_backend.models.ingest import PlatformDailyMetric
+    from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily as Day
+    from juli_backend.services.shopee_analytics import materialize
+    from juli_backend.services.shopee_analytics.stored import ORDER_TYPE
+    from tests.support.shopee_analytics import seed_shopee_shop
+
+    seeded = await seed_shopee_shop(session, materialized=False)
+    overview = select(PlatformDailyMetric).where(
+        PlatformDailyMetric.shop_id == seeded.shop_id,
+        PlatformDailyMetric.dataset == "shop_overview",
+        PlatformDailyMetric.stream == "total",
+    )
+    days = sorted({r.day for r in (await session.execute(overview)).scalars()})
+    stated = set(days[::2])  # Seller Centre states a cancelled total on every other day
+    for day in stated:
+        await session.execute(
+            update(PlatformDailyMetric)
+            .where(
+                PlatformDailyMetric.shop_id == seeded.shop_id,
+                PlatformDailyMetric.dataset == "shop_overview",
+                PlatformDailyMetric.day == day,
+            )
+            .values(extra={"cancelled_sales": 50_000, "cancelled_orders": 1})
+        )
+    await session.flush()
+    session.expunge_all()
+    await materialize.backfill_shop(session, seeded.shop_id)
+    rows = (
+        await session.execute(
+            select(Day).where(Day.shop_id == seeded.shop_id, Day.order_type == ORDER_TYPE)
+        )
+    ).scalars()
+    totals = [r for r in rows if r.orders is not None and r.sources["gmv"] == "shop_totals"]
+    assert {r.day for r in totals} >= stated and len(stated) > 1
+    for r in totals:
+        d = r.detail
+        if r.day in stated:
+            assert d["completeness_days"] == "1"
+            assert D(d["completeness_base"]) == r.gmv - D(50_000)
+            assert D(d["completeness_kept_net"]) > 0
+        else:  # F1: no stated cancelled total: out of both terms
+            assert (d["completeness_days"], d["completeness_base"]) == ("0", "0.00")
+            assert d["completeness_kept_net"] == "0.00"

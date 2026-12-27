@@ -154,12 +154,27 @@ def test_theo_ngay_wrong_day_shows_dash():
 async def test_seeded_shop_below_70_is_dash_on_every_screen(session, monkeypatch):
     """The seeded shop knows 57 % of its 7-day GMV: Tổng quan, Sản phẩm and Kế hoạch all show
     "—" for the profit and the margin while GMV and đơn stay."""
+    from sqlalchemy import update
+
+    from juli_backend.models.ingest import PlatformDailyMetric
     from juli_backend.services.shopee_analytics import materialize, queries
     from juli_backend.services.shopee_recommendations import config, plan_aggregate, plan_base
     from juli_backend.services.shopee_recommendations.loader import load_env
     from tests.support.shopee_analytics import CUR_END, seed_shopee_shop
 
-    seeded = await seed_shopee_shop(session, rules=True)
+    seeded = await seed_shopee_shop(session, rules=True, materialized=False)
+    # D747: line completeness is judged only where Seller Centre states a cancelled total (F1);
+    # the seed states 0, so its lines (57 % of the headline) are missing lines on every day
+    await session.execute(
+        update(PlatformDailyMetric)
+        .where(
+            PlatformDailyMetric.shop_id == seeded.shop_id,
+            PlatformDailyMetric.dataset == "shop_overview",
+        )
+        .values(extra={"cancelled_sales": 0, "cancelled_orders": 0})
+    )
+    await session.flush()
+    session.expunge_all()
     await materialize.backfill_shop(session, seeded.shop_id)
     monkeypatch.setattr(config, "HISTORY_DAYS", 7)
     kw = {"period": "7d", "as_of": CUR_END}

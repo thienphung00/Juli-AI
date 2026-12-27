@@ -352,7 +352,7 @@ def delivered_line_net(pairs: Pairs) -> Decimal:
 def kept_line_net(pairs: Pairs) -> Decimal:
     """The numerator of the line completeness: the net GMV of the sale lines Seller Centre keeps
     (``counts_in_product_sales``: unshipped and in-transit lines in, cancelled and refunds out),
-    after the seller voucher. Additive over days (:data:`KEPT_LINE_NET_KEY`)."""
+    after the seller voucher. Additive over days (:data:`COMPLETENESS_KEPT_NET_KEY`)."""
     return sum((_net_value(ln) for ln, _ in pairs if counts_in_product_sales(ln)), ZERO)
 
 
@@ -380,11 +380,14 @@ def day_completeness(
     cancelled GMV, checkable day count 0 or 1). A day is checkable only when its headline GMV is
     an independent total (``sources.gmv == "shop_totals"``, whatever the platform): a headline
     built from the order lines cannot show missing lines, and it keeps cancelled orders the kept
-    lines leave out, so such a day is out of BOTH terms (0, 0, 0), never "100 %". Additive over
-    days (stored in the day row, ROWS_VERSION 24)."""
-    if not checkable or headline_gmv is None:
+    lines leave out, so such a day is out of BOTH terms (0, 0, 0), never "100 %". So is a day
+    whose Seller Centre cancelled total is not stated (``cancelled_gmv`` None, not a stated 0): the
+    kept lines already leave the cancelled orders out, so dividing by the whole headline would
+    read the cancelled share as missing lines. Additive over days (stored in the day row,
+    ROWS_VERSION 24)."""
+    if not checkable or headline_gmv is None or cancelled_gmv is None:
         return ZERO, ZERO, 0
-    base = max(headline_gmv - (cancelled_gmv or ZERO), ZERO)
+    base = max(headline_gmv - cancelled_gmv, ZERO)
     return kept_line_net(pairs), base, 1
 
 
@@ -796,7 +799,7 @@ def known_cost_profit(
     shop_gmv: Decimal | None,
     daily_spend: Mapping[date, Decimal] | None = None,
     ads_known: bool = True,
-    cancelled_gmv: Decimal | None = None,
+    cancelled_gmv: Decimal | None = ZERO,
     headline_checkable: bool = True,
 ) -> KnownCostProfit:
     """The one shop profit (P100 B.5), ORDER-based. An order is "có chi phí" only when every one

@@ -48,7 +48,10 @@ def shop_profit_raw(view: PeriodView) -> KnownCostProfit:
         view.window_totals.gmv,
         view.data.ads_daily.spend_by_day,
         ads_known=view.ads.known_spend is not None,
-        cancelled_gmv=getattr(view.window_totals, "cancelled_gmv", None),
+        # an unstated cancelled total (not a stated 0) leaves the window not checkable
+        cancelled_gmv=None
+        if getattr(view.window_totals, "cancelled_unknown", False)
+        else getattr(view.window_totals, "cancelled_gmv", ZERO),
         headline_checkable=getattr(view.window_totals, "gmv_basis", BASIS_SHOP_TOTALS)
         == BASIS_SHOP_TOTALS,
     )

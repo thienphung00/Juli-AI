@@ -498,7 +498,7 @@ def shop_metrics(
                 gmv,
                 daily.spend_by_day,
                 ads_known=view.ads.known_spend is not None,
-                cancelled_gmv=cancelled[0],
+                cancelled_gmv=None if cancelled[2] else cancelled[0],
                 headline_checkable=view.data.totals.gmv is not None and gmv == view.data.totals.gmv,
             )
         ).profit
