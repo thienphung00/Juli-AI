@@ -16,6 +16,9 @@ import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "fasttrack"))
+import guard_list  # noqa: E402  (fasttrack/guard_list.py, the one reader of the list)
+
 LIST = REPO / "fasttrack" / "guard_tests.txt"
 PR_TEXT = (REPO / ".github" / "workflows" / "fasttrack-pr.yml").read_text(encoding="utf-8")
 PR = yaml.safe_load(PR_TEXT)
@@ -57,13 +60,29 @@ DRYRUN_SKIP_REASON = "DATABASE_URL is not set to a Postgres instance"
 
 
 def _listed() -> list[str]:
-    return [ln.strip() for ln in LIST.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    static, db = guard_list.read(LIST)
+    return static + db
+
+
+def _static() -> list[str]:
+    return guard_list.read(LIST)[0]
+
+
+#: The only entries that need Postgres. The db section cannot grow (or shrink) without this
+#: test changing: every other entry must run in the unconditional `guards` job.
+DB_ENTRIES = [
+    "tests/unit/test_alembic_autogenerate_guard.py",
+    "tests/unit/test_dryrun_job.py",
+]
 
 
 def test_list_is_sorted_unique_and_names_the_2467_guards() -> None:
-    listed = _listed()
-    assert listed == sorted(set(listed))
-    assert NAMED_BY_2467 <= set(listed)
+    static, db = guard_list.read(LIST)
+    listed = static + db
+    assert static == sorted(set(static)) and db == sorted(set(db))
+    assert not set(static) & set(db)
+    assert NAMED_BY_2467 - set(DB_ENTRIES) <= set(static)
+    assert db == DB_ENTRIES
     # a DB-behaviour test belongs to the full gate, not to this tree-wide list
     assert "tests/unit/test_tba_business_tables_migration.py" not in listed
 
@@ -73,7 +92,7 @@ def test_list_is_sorted_unique_and_names_the_2467_guards() -> None:
 )  # a nested collection of every listed file: 18 s alone, over 30 s under load
 def test_every_listed_file_exists_and_collects_tests() -> None:
     listed = _listed()
-    missing = [p for p in listed if not (REPO / p).is_file()]
+    missing = [p for p in listed if not (REPO / p.split("::")[0]).is_file()]
     assert missing == []
     env = {**os.environ, "PYTHONPATH": f"{REPO / 'backend' / 'src'}{os.pathsep}{REPO}"}
     out = subprocess.run(
@@ -86,13 +105,15 @@ def test_every_listed_file_exists_and_collects_tests() -> None:
     )
     assert out.returncode == 0, out.stdout[-800:] + out.stderr[-800:]
     for path in listed:
-        collected = [ln for ln in out.stdout.splitlines() if ln.startswith(f"{path}::")]
+        # a node id (file::test) collects as itself; a file collects as file::test lines
+        prefix = path if "::" in path else f"{path}::"
+        collected = [ln for ln in out.stdout.splitlines() if ln.startswith(prefix)]
         assert len(collected) > 0, f"{path} collects 0 tests"
 
 
 def test_pr_python_job_runs_the_list_in_shard_one_and_fails_on_a_skip() -> None:
     steps = PR["jobs"]["python"]["steps"]
-    step = next(s for s in steps if "guard_tests.txt" in s.get("run", ""))
+    step = next(s for s in steps if "guard_list.py db" in s.get("run", ""))
     assert step["if"] == "matrix.shard == 1"
     assert "pytest" in step["run"]
     assert "skipped" in step["run"]  # a skipped guard (no merge base) is a failure, not a pass
@@ -107,14 +128,14 @@ def test_guard_step_also_fires_for_fasttrack_and_workflow_only_changes() -> None
 
 
 def test_the_three_gate_failure_files_each_have_a_decision() -> None:
-    listed = set(_listed())
+    listed = set(_static())
     assert TREE_GUARDS_ADDED_2026_12_24 <= listed
     assert not LEFT_OUT_2026_12_24 & listed
 
 
 def test_the_database_url_skip_tolerance_matches_the_skip_message() -> None:
     steps = PR["jobs"]["python"]["steps"]
-    run = next(s for s in steps if "guard_tests.txt" in s.get("run", ""))["run"]
+    run = next(s for s in steps if "guard_list.py db" in s.get("run", ""))["run"]
     assert f"grep -v '{SKIP_TOLERANCE}'" in run
     dryrun = (REPO / "tests" / "unit" / "test_dryrun_job.py").read_text(encoding="utf-8")
     assert f'reason="{DRYRUN_SKIP_REASON}"' in dryrun
@@ -122,7 +143,7 @@ def test_the_database_url_skip_tolerance_matches_the_skip_message() -> None:
 
 
 def test_the_2486_gate_failures_each_have_a_decision() -> None:
-    listed = set(_listed())
+    listed = set(_static())
     assert TREE_GUARDS_ADDED_2026_12_26 <= listed
     assert SELECTED_BY_CHECK_SH_2026_12_26 not in listed
     assert not LEFT_TO_THE_FULL_GATE_2026_12_26 & listed
@@ -176,3 +197,158 @@ def test_the_trains_parallel_bisect_gates_do_not_share_a_concurrency_group() -> 
         "concurrency"
     ]["group"]
     assert "inputs.ref" in group.split("||")[1]
+
+
+#: GAP-fast-check-skips-ratchets-r1: static guards (no database, cheap) the full gate failed on
+#: after the fast check passed, because check.sh runs only the tests a PR touches. Rule: a static
+#: guard runs on every PR, so each is named here and must be in the one list.
+STATIC_GUARDS_2026_12_27 = {
+    "tests/unit/analytics_agent/bank/test_bank_ratchet.py",
+    "tests/unit/test_architecture_ownership.py",  # committed architecture.json / index.html fresh
+    "tests/unit/test_forbidden_import_contracts.py",
+    "tests/unit/test_platform_layering.py",
+    "tests/unit/test_r3_import_linter_wrapper.py",  # the L0-L6 layers contract (lint-imports)
+    "tests/unit/test_r3_layers_ratchet.py",
+    "tests/unit/test_shopee_platform_literal_ratchet.py",
+    "tests/unit/test_test_quality.py",  # merge-base mode: the step sets GITHUB_BASE_REF
+    # the module's DB cases skip without DATABASE_URL; only the classification test is static
+    "tests/integration/test_jobs_run_as_app_role.py::test_every_registered_job_is_classified",
+}
+#: Left out on purpose (recorded earlier decisions): test_runtime_env_report, test_real_shop_gaps
+#: (see LEFT_OUT_2026_12_24 and LEFT_TO_THE_FULL_GATE_2026_12_26), and every database-only case.
+#: test_forbidden_import_contracts is IN: its two heavy tests need the guards job's --timeout=120.
+LEFT_OUT_2026_12_27 = {"tests/unit/test_runtime_env_report.py"}
+#: A static guard whose file is not named *ratchet* is added to the set above by hand; a ratchet
+#: is found by name below, so a new one cannot be forgotten.
+
+
+def test_every_ratchet_test_file_is_in_the_one_list() -> None:
+    listed = {entry.split("::")[0] for entry in _static()}
+    ratchets = {
+        str(p.relative_to(REPO)) for p in (REPO / "tests").rglob("test_*ratchet*.py") if p.is_file()
+    }
+    assert ratchets, "found no ratchet test files: the glob is wrong"
+    assert sorted(ratchets - listed) == []
+
+
+def test_the_named_static_guards_are_in_the_one_list() -> None:
+    assert sorted(STATIC_GUARDS_2026_12_27 - set(_static())) == []
+    assert guard_list.read(LIST)[1] == DB_ENTRIES
+
+
+def test_a_left_out_guard_stays_out_on_purpose() -> None:
+    assert not LEFT_OUT_2026_12_27 & set(_listed())
+
+
+def _job(name: str) -> dict:
+    return PR["jobs"][name]
+
+
+def test_the_guards_job_runs_on_every_pr_with_no_database() -> None:
+    job = _job("guards")
+    assert "if" not in job and "needs" not in job  # nothing can skip it or hold it back
+    assert "services" not in job  # no Postgres
+    assert all("DATABASE_URL" not in str(step.get("env", {})) for step in job["steps"])
+    assert any(s.get("with", {}).get("fetch-depth") == 0 for s in job["steps"])  # merge base
+    trigger = PR.get("on", PR.get(True))  # YAML 1.1 reads the key `on` as True
+    assert not [k for k in trigger["pull_request"] if k in ("paths", "paths-ignore")]
+    # a deletion-only or any-path PR still reaches it: it is not behind the changes job
+    assert PR["jobs"]["python"]["needs"] == "changes"
+
+
+def test_the_guards_job_runs_every_static_entry_in_some_shard_and_fails_on_a_skip() -> None:
+    job = _job("guards")
+    shards = job["strategy"]["matrix"]["shard"]
+    step = next(s for s in job["steps"] if "guard_list.py static" in s.get("run", ""))
+    assert f'static "${{SHARD}}" {len(shards)}' in step["run"]
+    assert "--timeout=120" in step["run"]  # a runner-sized per-test timeout, not pytest.ini's 30 s
+    assert "grep '^SKIPPED'" in step["run"] and "exit 1" in step["run"]
+    static, _db = guard_list.read(LIST)
+    got = [e for n in shards for e in guard_list.static_shards(static, len(shards))[n - 1]]
+    assert sorted(got) == sorted(static)  # every static entry in exactly one shard
+
+
+def test_every_entry_of_the_list_runs_in_at_least_one_job() -> None:
+    static, db = guard_list.read(LIST)
+    guards_run = "\n".join(s.get("run", "") for s in _job("guards")["steps"])
+    python_run = "\n".join(s.get("run", "") for s in _job("python")["steps"])
+    assert "guard_list.py static" in guards_run
+    assert "guard_list.py db" in python_run
+    assert static and db and not set(static) & set(db)
+    assert "guard_list.py static" not in python_run  # no static entry runs only behind the filter
+
+
+def test_the_verdict_requires_the_guards_job_to_succeed() -> None:
+    fast = _job("fast")
+    assert fast["needs"].count("guards") == 1
+    assert len(fast["needs"]) == len(set(fast["needs"]))
+    env = next(s for s in fast["steps"] if "Verdict" in s.get("name", ""))
+    assert env["env"]["GUARDS_RESULT"] == "${{ needs.guards.result }}"
+    run = env["run"]
+    assert '[ "${GUARDS_RESULT}" = success ]' in run  # skipped, cancelled or empty fail
+
+
+def test_the_python_job_is_still_behind_the_changed_area_filter() -> None:
+    job = _job("python")
+    assert job["if"] == "needs.changes.outputs.python == 'true'"
+
+
+def test_the_local_fast_loop_stays_quick_and_the_guards_flag_is_opt_in() -> None:
+    pre = (REPO / "fasttrack" / "predeploy.sh").read_text(encoding="utf-8")
+    job = pre[pre.index("job_unit_fast()") :]
+    job = job[: job.index("\n}\n")]
+    assert 'if [ "${GUARDS}" = 1 ]' in job and "guard_list.py static" in job
+    assert "--guards" in pre.split("set -")[0]  # named in the header
+    assert "GUARDS=0" in pre
+
+
+def test_a_reader_failure_or_an_empty_list_fails_the_step_not_runs_everything() -> None:
+    steps = [
+        next(s for s in _job("guards")["steps"] if "guard_list.py static" in s.get("run", "")),
+        next(s for s in _job("python")["steps"] if "guard_list.py db" in s.get("run", "")),
+    ]
+    for step in steps:
+        run = step["run"]
+        # `mapfile < <(cmd)` hides cmd's exit status from `set -e`: it must not be used
+        assert "< <(" not in run
+        assert 'GUARDS_OUT="$(python fasttrack/guard_list.py' in run
+        assert '[ -n "${GUARDS_OUT}" ] ||' in run and "exit 1" in run
+        assert 'mapfile -t GUARDS <<<"${GUARDS_OUT}"' in run
+        assert "set -euo pipefail" in run
+    pre = (REPO / "fasttrack" / "predeploy.sh").read_text(encoding="utf-8")
+    job = pre[pre.index("job_unit_fast()") :]
+    job = job[: job.index("\n}\n")]
+    assert 'out="$("${PYTHON}" fasttrack/guard_list.py static)" || return 1' in job
+    assert '[ -n "${out}" ]' in job
+
+
+def test_the_verdict_runs_even_when_a_job_failed_and_bandit_is_in_guards() -> None:
+    assert _job("fast")["if"] in ("${{ !cancelled() }}", "${{ always() }}")
+    bandit = next(s for s in _job("guards")["steps"] if "bandit" in s.get("run", ""))
+    assert bandit["run"].strip() == "bandit -r backend/src/juli_backend -ll"
+    assert bandit["if"] == "matrix.shard == 2"
+
+
+def _write_list(tmp_path, text: str):
+    (tmp_path / "t.py").write_text("", encoding="utf-8")
+    lst = tmp_path / "list.txt"
+    lst.write_text(text, encoding="utf-8")
+    return lst
+
+
+def test_guard_list_reader_splits_at_the_marker(tmp_path) -> None:
+    lst = _write_list(tmp_path, "# c\nt.py\nt.py::a\n# [db]\nt.py::b\n")
+    assert guard_list.read(lst, tmp_path) == (["t.py", "t.py::a"], ["t.py::b"])
+
+
+def test_guard_list_reader_rejects_a_second_marker(tmp_path) -> None:
+    lst = _write_list(tmp_path, "t.py\n# [db]\n# [db]\n")
+    with pytest.raises(ValueError, match="second"):
+        guard_list.read(lst, tmp_path)
+
+
+def test_guard_list_reader_rejects_a_missing_file_and_whitespace(tmp_path) -> None:
+    with pytest.raises(ValueError, match="does not exist"):
+        guard_list.read(_write_list(tmp_path, "gone.py\n"), tmp_path)
+    with pytest.raises(ValueError, match="whitespace"):
+        guard_list.read(_write_list(tmp_path, "t.py::a b\n"), tmp_path)

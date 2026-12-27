@@ -49,6 +49,7 @@ no explanatory captions or "ước tính" badges; Shop = all products (the defau
 
 ## 5. Rules
 - TDD: write the failing test from the acceptance row, then make it pass. Never weaken, skip or xfail a test.
+- Local test runs: every local pytest and vitest run is prefixed with `lockf -k -t 1800 /Users/macos/Juli-AI-v2/work/_tools/pytest.lock <command>` (-k always); one test process per session, touched tests only; whole sets run on GitHub.
 - Run targeted tests and `fasttrack/predeploy.sh --fast`. Never run whole suites (only the coordinator's `predeploy.sh` does, and it takes the `state.py suite-lock`; whole suites normally run on GitHub).
 - Postgres tests: `fasttrack/bin/pg-test.sh <path>`. Any command for the owner goes through `fasttrack/bin/cmdlint.py` first.
 - Wait for background jobs with Monitor; don't end your turn on a running job.
