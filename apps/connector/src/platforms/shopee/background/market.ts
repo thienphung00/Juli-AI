@@ -10,10 +10,15 @@
 
 import {
   marketActive,
+  MARKET_DAILY_CAP,
+  MARKET_FIXED_CAPTURE_VERSION,
   MARKET_JOB_TIMEOUT_MS,
+  MARKET_LATE_CUTOFF_MINUTE_GMT7,
   MARKET_MAX_KEYWORDS_PER_RUN,
   MARKET_ORIGIN,
   MARKET_PAGE_PATH,
+  MARKET_RETRY_MINUTES,
+  MARKET_START_MINUTE_GMT7,
   READER_BLOCK_CAPTCHA_MS,
   READER_BLOCK_LOGIN_MS,
   READER_LOAD_GRACE_MS,
@@ -21,9 +26,11 @@ import {
   READER_PAGE_GAP_MS,
   READER_WATCHDOG_ALARM_MINUTES,
 } from "../config";
-import { classifyAnswer, marketBlockedPath, marketCardCount, type MarketPlan, pickKeywords, sameKeyword, searchPageUrl } from "../market";
-import { gmt7Date } from "../../../core/time";
-import { loadState, type MarketRun, type MarketSchedule, type MarketTally, type ReaderBlockReason, saveState, type State, stoppedFor } from "./state";
+import { classifyAnswer, marketAdMismatch, marketAdStats, marketBlockedPath, marketCardCount, type MarketPlan, pickKeywords, sameKeyword, searchPageUrl } from "../market";
+import { isBelow } from "../../../core/min-version";
+import { stoppedToday } from "../../../core/session-stop";
+import { gmt7Date, gmt7DateStart } from "../../../core/time";
+import { loadState, type MarketRun, type MarketSchedule, type MarketTally, type ReaderBlockReason, readsSkipped, saveState, type State, stoppedFor } from "./state";
 import type { CaptureOutcome } from "./connector";
 import type { SchedulerAlarms, SchedulerTabs, TickReport } from "./scheduler";
 
@@ -34,6 +41,20 @@ const LAST_READ_KEPT = 200;
 const NO_TALLY: MarketTally = { read: 0, cards: 0, saved: 0, queued: 0 };
 /** Job outcomes of a keyword that gave nothing to keep (not a stop of the whole run). */
 const FAILED_JOB = /^(timeout|closed|open_failed|redirected|error_|rejected)/;
+
+/** 0.3.56: the lastRead entries a Connector at or above the fixed-capture version made (older reads hold nothing back). */
+export function freshReads(sched: Pick<MarketSchedule, "lastRead" | "lastReadBy">): Record<string, string> {
+  const by = sched.lastReadBy ?? {};
+  return Object.fromEntries(
+    Object.entries(sched.lastRead).filter(([k]) => typeof by[k] === "string" && !isBelow(by[k] as string, MARKET_FIXED_CAPTURE_VERSION)),
+  );
+}
+
+/** A server error class, cut to a safe note token. */
+function errorToken(value: unknown): string {
+  const text = typeof value === "string" ? value.replace(/[^A-Za-z0-9_.]/g, "").slice(0, 48) : "";
+  return text || "unknown";
+}
 
 /** Why a post ended the run, in the report's words. */
 function stopReason(outcome: CaptureOutcome, unexpected: readonly string[]): string {
@@ -47,12 +68,17 @@ function stopReason(outcome: CaptureOutcome, unexpected: readonly string[]): str
  * error), then what it read and saved. Counts and reasons only, never a keyword. The wall reasons
  * carry `market_` so a public-search wall never shows as a blocked Seller Centre section.
  */
-function runNote(run: MarketRun, stop: string | undefined, blocked?: ReaderBlockReason): { result: string; note: string } {
+function runNote(run: MarketRun, stop: string | undefined, blocked?: ReaderBlockReason): { result: string; note: string; ads: string } {
   const tally = run.tally ?? NO_TALLY;
   const jobs = Object.values(run.outcomes);
   const failed = jobs.filter((job) => FAILED_JOB.test(job)).length;
   const kept = ["posted", "queued", "ignored"].find((job) => jobs.includes(job));
   const wall = blocked ? `blocked:market_${blocked}` : undefined;
+  // 0.3.56: the plan indexes whose answer counts ads while no card carries the tag (cards/tagged/total is in `market_ads`)
+  const mismatched = Object.entries(run.ads ?? {}).filter(([, v]) => {
+    const [cards = 0, tagged = 0, total = -1] = v.split("/").map(Number);
+    return marketAdMismatch({ cards, tagged, total });
+  }).map(([i]) => i);
   const head = wall ?? (stop ? `error:market:${stop}` : kept ? `done:market_search=${kept}` : "error:market:nothing_saved");
   const counts = [
     `keywords=${tally.read}/${run.keywords.length}`,
@@ -61,8 +87,9 @@ function runNote(run: MarketRun, stop: string | undefined, blocked?: ReaderBlock
     `stopped=${stop ?? "none"}`,
     ...(tally.queued ? [`queued=${tally.queued}`] : []),
     ...(failed ? [`failed=${failed}`] : []),
+    ...(mismatched.length ? [`ad_mismatch=${mismatched.join("+")}`] : []),
   ];
-  return { result: wall ?? stop ?? "finished", note: `${head}|${counts.join(",")}` };
+  return { result: wall ?? stop ?? "finished", note: `${head}|${counts.join(",")}`, ads: Object.entries(run.ads ?? {}).map(([i, v]) => `${i}=${v}`).join(",") };
 }
 
 export interface MarketDeps {
@@ -123,6 +150,110 @@ export class MarketScheduler {
     return !!sched.run && this.deps.now() - sched.run.startedAt < RUN_MAX_AGE_MS;
   }
 
+  /** Tabs opened today (against MARKET_DAILY_CAP). */
+  private tabsToday(sched: MarketSchedule, today: string): number {
+    return sched.tabs?.day === today ? sched.tabs.count : 0;
+  }
+
+  /**
+   * Why no run may start now, from what is stored (no network); undefined when one may.
+   * 0.3.56 (row iv): the readers' rules: only the computer that holds the shop's reads today (lease, role), not
+   * before the start window, not again on a day a captcha stopped it, never past the lane's own daily cap.
+   */
+  private gate(state: State, sched: MarketSchedule, now: number, today: string, readersStopped: boolean): string | undefined {
+    const shopId = state.token?.shop_id;
+    if (!state.token) return "unpaired";
+    if (!marketActive(shopId)) return "off";
+    if (state.consentBlocked) return "consent_required";
+    if (stoppedFor(state, this.deps.version).has("market_search")) return "stopped";
+    if (sched.pairedAt !== undefined) return "fresh_pairing";
+    if (sched.blocked && sched.blocked.until > now) return "blocked";
+    if (sched.lastRunDay === today) return "done_today";
+    if (sched.lastRun?.day === today && sched.lastRun.blocked === "captcha") return "stopped_today";
+    if (this.tabsToday(sched, today) >= MARKET_DAILY_CAP) return "cap_reached";
+    if (now < (gmt7DateStart(today) + MARKET_START_MINUTE_GMT7 * 60) * 1000) return "too_early";
+    if (readsSkipped(state, today, now)) return "skip_reads";
+    const readers = state.readers;
+    // t2 F4 / round 4: who reads the shop today must be known first (yesterday's role says nothing about today, and an
+    // old primary that boots late must not run market a second time). Known: today's lease, role or reader pass; the
+    // readers blocked right now or stopped for the day (no reader tick comes then); a start that ended blocked or
+    // session_dead today. From MARKET_LATE_CUTOFF_MINUTE_GMT7 the stored role decides anyway (a read-days call that
+    // never answers, a fresh install).
+    const known =
+      readers?.lease?.day === today ||
+      readers?.role?.day === today ||
+      readers?.lastRunDay === today ||
+      (!!readers?.blocked && readers.blocked.until > now) ||
+      readersStopped ||
+      readers?.lastOutcomeDay === today;
+    const late = now >= (gmt7DateStart(today) + MARKET_LATE_CUTOFF_MINUTE_GMT7 * 60) * 1000;
+    if (!known && !late) return "awaiting_readers";
+    const yesterday = gmt7Date(Math.floor(now / 1000) - 86_400);
+    if (readers?.role?.role === "standby" && (readers.role.day === today || readers.role.day === yesterday)) return "standby";
+    return undefined;
+  }
+
+  /** 0.3.56 (row ii): tell Juli a skip once per GMT+7 day per result. Returns the schedule as saved. */
+  private async reportSkip(sched: MarketSchedule, today: string, result: string, note: string): Promise<MarketSchedule> {
+    const keys = sched.skipReported?.day === today ? sched.skipReported.keys : [];
+    if (keys.includes(result)) return sched;
+    const next: MarketSchedule = { ...sched, skipReported: { day: today, keys: [...keys, result] } };
+    await this.save(next);
+    await this.deps.sink
+      .reportTick({ kind: "skip", trigger: "market", result, day: today, at: this.iso(), outcomes: { market_search: note } })
+      .catch(() => undefined);
+    return next;
+  }
+
+  private blockedResult(sched: MarketSchedule): string {
+    return `blocked:${sched.blocked?.reason ?? "unknown"}`;
+  }
+
+  /**
+   * 0.3.56 (row i): a run is due now: the boot / heartbeat catch-up ticks then (an update clears every alarm, so
+   * the daily alarm alone can miss whole weeks of short Chrome sessions). Also true for a block not told today.
+   */
+  due(): Promise<boolean> {
+    return this.exclusive(async () => {
+      const { state, sched } = await this.load();
+      if (sched.run) return false;
+      const now = this.deps.now();
+      const today = gmt7Date(Math.floor(now / 1000));
+      const gate = this.gate(state, sched, now, today, await stoppedToday(this.deps.storage, "readers", today));
+      if (gate === "fresh_pairing") return true;
+      if (gate === "blocked") return !(sched.skipReported?.day === today && sched.skipReported.keys.includes(this.blockedResult(sched)));
+      if (gate !== undefined) return false;
+      return (sched.retryAt ?? 0) <= now;
+    });
+  }
+
+  /** 0.3.56 (t2 F3): today's run is over (the catch-up then moves the lane's stored due time to the next day). */
+  async doneToday(): Promise<boolean> {
+    const sched = (await this.load()).sched;
+    return !sched.run && sched.lastRunDay === gmt7Date(Math.floor(this.deps.now() / 1000));
+  }
+
+  /**
+   * 0.3.56 (GAP-update-loses-run-watchdog): on every service-worker start and heartbeat, a run that lost its
+   * watchdog (an update clears every alarm) gets it back; a run past its 3 h limit is finished as expired.
+   */
+  heal(): Promise<string> {
+    return this.exclusive(async () => {
+      const { sched } = await this.load();
+      const run = sched.run;
+      if (!run) return "idle";
+      if (this.deps.now() - run.startedAt >= RUN_MAX_AGE_MS) return `expired:${await this.finishRun(sched, run, undefined, "expired")}`;
+      if (this.deps.alarms.get && !(await this.deps.alarms.get(MARKET_WATCHDOG_ALARM).catch(() => true))) {
+        await this.deps.alarms.create(MARKET_WATCHDOG_ALARM, {
+          delayInMinutes: READER_WATCHDOG_ALARM_MINUTES,
+          periodInMinutes: READER_WATCHDOG_ALARM_MINUTES,
+        });
+        return "watchdog_restored";
+      }
+      return "running";
+    });
+  }
+
   tick(): Promise<string> {
     return this.exclusive(async () => {
       const { state, sched } = await this.load();
@@ -131,37 +262,54 @@ export class MarketScheduler {
         if (now - sched.run.startedAt >= RUN_MAX_AGE_MS) return this.finishRun(sched, sched.run, undefined, "expired");
         return this.advance(sched, sched.run);
       }
-      const shopId = state.token?.shop_id;
-      if (!state.token) return "unpaired";
-      if (!marketActive(shopId)) return "off";
-      if (state.consentBlocked) return "consent_required";
-      if (stoppedFor(state, this.deps.version).has("market_search")) return "stopped";
-      if (sched.blocked && sched.blocked.until > now) return "blocked";
       const today = gmt7Date(Math.floor(now / 1000));
-      if (sched.lastRunDay === today) return "done_today";
+      const gate = this.gate(state, sched, now, today, await stoppedToday(this.deps.storage, "readers", today));
+      if (gate === "fresh_pairing") {
+        // 0.3.56 (item 8): never a run on the first tick after a pairing (fresh storage knows no block): the day is closed
+        const { pairedAt: _paired, ...rest } = sched;
+        await this.save({ ...rest, lastRunDay: today });
+        return "fresh_pairing";
+      }
+      if (gate === "blocked") {
+        const until = new Date(sched.blocked?.until ?? now).toISOString();
+        await this.reportSkip(sched, today, this.blockedResult(sched), `skip:blocked:market_${sched.blocked?.reason ?? "unknown"}|until=${until}`);
+        return "blocked";
+      }
+      if (gate !== undefined) return gate;
       if (await this.deps.otherBusy()) return "busy";
+      const token = state.token?.token as string;
       let plan: MarketPlan | null = null;
       try {
-        plan = await this.deps.plan(state.token.token);
+        plan = await this.deps.plan(token);
       } catch {
-        return "plan_failed"; // tried again at the next alarm
+        await this.save({ ...sched, retryAt: now + MARKET_RETRY_MINUTES * 60_000 });
+        return "plan_failed"; // tried again at the next alarm / catch-up
       }
       if (!plan || plan.enabled !== true) {
-        await this.save({ ...sched, lastRunDay: today });
+        const told = await this.reportSkip(sched, today, "disabled", "skip:disabled");
+        await this.save({ ...told, lastRunDay: today, retryAt: undefined });
         return "disabled";
       }
-      const keywords = pickKeywords(plan, sched.lastRead, today).slice(0, MARKET_MAX_KEYWORDS_PER_RUN);
+      if (plan.last_collected_error) {
+        // 0.3.56 (7b): the server could not say what is due: no day is closed, the next tick asks again
+        const told = await this.reportSkip(sched, today, "server_due_error", `skip:server_due_error|error=${errorToken(plan.last_collected_error)}`);
+        await this.save({ ...told, retryAt: now + MARKET_RETRY_MINUTES * 60_000 });
+        return "server_due_error";
+      }
+      const room = Math.min(MARKET_MAX_KEYWORDS_PER_RUN, MARKET_DAILY_CAP - this.tabsToday(sched, today));
+      const keywords = pickKeywords(plan, freshReads(sched), today).slice(0, room);
       if (keywords.length === 0) {
-        await this.save({ ...sched, lastRunDay: today });
+        await this.save({ ...sched, lastRunDay: today, retryAt: undefined });
         return "nothing_to_do";
       }
       const run: MarketRun = { day: today, startedAt: now, keywords, index: 0, outcomes: {} };
-      await this.save({ ...sched, blocked: undefined, run });
+      const started: MarketSchedule = { ...sched, blocked: undefined, retryAt: undefined, run };
+      await this.save(started);
       await this.deps.alarms.create(MARKET_WATCHDOG_ALARM, {
         delayInMinutes: READER_WATCHDOG_ALARM_MINUTES,
         periodInMinutes: READER_WATCHDOG_ALARM_MINUTES,
       });
-      return this.startNext({ ...sched, blocked: undefined, run }, run);
+      return this.startNext(started, run);
     });
   }
 
@@ -196,7 +344,10 @@ export class MarketScheduler {
     if (keyword === undefined) return this.finishRun(sched, run);
     const tabId = await this.deps.tabs.open(searchPageUrl(keyword));
     if (tabId === undefined) return this.finishJob(sched, run, "open_failed", false);
-    await this.save({ ...sched, run: { ...run, current: { tabId, openedAt: this.deps.now() } } });
+    // 0.3.56 (row iv): every tab opened counts against the lane's own daily cap
+    const day = gmt7Date(Math.floor(this.deps.now() / 1000));
+    const tabs = { day, count: this.tabsToday(sched, day) + 1 };
+    await this.save({ ...sched, tabs, run: { ...run, current: { tabId, openedAt: this.deps.now() } } });
     return "opened";
   }
 
@@ -231,10 +382,10 @@ export class MarketScheduler {
       lastRun: { day: run.day, at: this.iso(), outcomes: run.outcomes, ...(blocked ? { blocked } : {}) },
     });
     await this.deps.alarms.clear(MARKET_WATCHDOG_ALARM).catch(() => undefined);
-    const { result, note } = runNote(run, stop, blocked);
+    const { result, note, ads } = runNote(run, stop, blocked);
     // best effort, after the run is saved as ended: a report that cannot be sent changes nothing
     await this.deps.sink
-      .reportTick({ kind: "run", trigger: "market", result, day: run.day, at: this.iso(), outcomes: { market_search: note } })
+      .reportTick({ kind: "run", trigger: "market", result, day: run.day, at: this.iso(), outcomes: { market_search: note, ...(ads ? { market_ads: ads } : {}) } })
       .catch(() => undefined);
     return blocked ? `blocked:${blocked}` : outcome;
   }
@@ -309,6 +460,7 @@ export class MarketScheduler {
           saved: before.saved + (outcome === "posted" ? (state.lastPosts.market_search?.rows ?? 0) : 0),
           queued: before.queued + (outcome === "queued" ? cards : 0),
         },
+        ads: { ...(run.ads ?? {}), [String(run.index)]: ((s) => `${s.cards}/${s.tagged}/${s.total}`)(marketAdStats(message.body)) },
       };
       // The dataset was paused (drift), the shop is unpaired or refused: the rest of the run is pointless.
       if (outcome === "drift" || outcome === "stopped" || outcome === "unpaired" || outcome === "refused") {
@@ -319,7 +471,10 @@ export class MarketScheduler {
       const read = outcome === "posted" || outcome === "queued" || outcome === "ignored";
       const lastRead = read ? { ...sched.lastRead, [keyword]: run.day } : sched.lastRead;
       const trimmed = Object.fromEntries(Object.entries(lastRead).slice(-LAST_READ_KEPT));
-      await this.finishJob({ ...sched, lastRead: trimmed }, counted, outcome);
+      // 0.3.56: which Connector made each read (a pre-0.3.56 read holds nothing back locally)
+      const by = read ? { ...(sched.lastReadBy ?? {}), [keyword]: this.deps.version } : (sched.lastReadBy ?? {});
+      const lastReadBy = Object.fromEntries(Object.entries(by).filter(([k]) => k in trimmed));
+      await this.finishJob({ ...sched, lastRead: trimmed, lastReadBy }, counted, outcome);
       return true;
     });
   }
@@ -331,11 +486,16 @@ export class MarketScheduler {
     });
   }
 
-  /** "Đồng bộ" pressed: lift a block (they may have solved the CAPTCHA). */
+  /**
+   * "Đồng bộ" pressed: lift a login block (they may have logged in). 0.3.56 (item 5): a CAPTCHA block stays until
+   * its time is up: a press must not reopen 12 search tabs on the page that just showed a CAPTCHA.
+   */
   clearBlock(): Promise<void> {
     return this.exclusive(async () => {
       const { sched } = await this.load();
-      if (sched.blocked) await this.save({ ...sched, blocked: undefined, lastRunDay: sched.lastRun?.blocked ? undefined : sched.lastRunDay });
+      if (!sched.blocked) return;
+      if (sched.blocked.reason === "captcha" && sched.blocked.until > this.deps.now()) return;
+      await this.save({ ...sched, blocked: undefined, lastRunDay: sched.lastRun?.blocked ? undefined : sched.lastRunDay });
     });
   }
 }

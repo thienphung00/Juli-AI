@@ -23,7 +23,12 @@ from sqlalchemy import ColumnElement, and_, case, func, select
 
 from juli_backend.database import Shop
 from juli_backend.models.ingest import PlatformDailyMetric
-from juli_backend.models.market import MarketKeywordMetric, MarketListingSnapshot
+from juli_backend.models.market import (
+    CAPTURE_CATEGORY,
+    CAPTURE_KEYWORD,
+    MarketKeywordMetric,
+    MarketListingSnapshot,
+)
 from juli_backend.models.models import InventoryItem, Product
 from juli_backend.models.platform_data import (
     ITEM_LEVEL_VARIATION,
@@ -544,6 +549,7 @@ class MarketListingsReadRepo(SessionRepo):
         rows = await self._all(
             select(MarketListingSnapshot)
             .where(
+                MarketListingSnapshot.capture_kind == CAPTURE_KEYWORD,
                 MarketListingSnapshot.keyword.in_(list(keywords)),
                 MarketListingSnapshot.title.is_not(None),
             )
@@ -568,23 +574,40 @@ class MarketListingsReadRepo(SessionRepo):
         self, keywords: Collection[str]
     ) -> dict[str, tuple[datetime, list[MarketListingSnapshot]]]:
         """P92 B-10: per keyword the cards of its newest page-1 collection (relevancy sort), best
-        position first. A keyword never collected is absent."""
+        position first. A keyword never collected is absent. c0356 t4: a collection whose cards
+        were all posted by Connector 0.3.56 or newer is preferred over a newer older-version one
+        (its ``isAd`` flagged organic cards); with none, the newest of any version is returned."""
+        # imported here: the ingest package imports this module's package (a cycle at load time)
+        from juli_backend.services.ingest import min_version
+
         out: dict[str, tuple[datetime, list[MarketListingSnapshot]]] = {}
         for keyword in dict.fromkeys(keywords):
-            newest = await self._session.scalar(
-                select(func.max(MarketListingSnapshot.collected_at)).where(
-                    MarketListingSnapshot.platform == "shopee",
-                    MarketListingSnapshot.keyword == keyword,
-                    MarketListingSnapshot.sort == "relevancy",
-                    MarketListingSnapshot.page == 1,
+            captures = (
+                await self._session.execute(
+                    select(MarketListingSnapshot.collected_at, MarketListingSnapshot.extra).where(
+                        MarketListingSnapshot.platform == "shopee",
+                        MarketListingSnapshot.capture_kind == CAPTURE_KEYWORD,
+                        MarketListingSnapshot.keyword == keyword,
+                        MarketListingSnapshot.sort == "relevancy",
+                        MarketListingSnapshot.page == 1,
+                    )
                 )
-            )
-            if newest is None:
+            ).all()
+            if not captures:
                 continue
+            fixed: dict[datetime, bool] = {}
+            for at, extra in captures:
+                # numeric compare in Python (never a string one); one older card spoils its capture
+                ok = min_version.at_least(
+                    (extra or {}).get("source_version"), min_version.VERSION_0_3_56
+                )
+                fixed[at] = fixed.get(at, True) and ok
+            newest = max((at for at, ok in fixed.items() if ok), default=max(fixed))
             cards = await self._all(
                 select(MarketListingSnapshot)
                 .where(
                     MarketListingSnapshot.platform == "shopee",
+                    MarketListingSnapshot.capture_kind == CAPTURE_KEYWORD,
                     MarketListingSnapshot.keyword == keyword,
                     MarketListingSnapshot.sort == "relevancy",
                     MarketListingSnapshot.page == 1,
@@ -593,6 +616,34 @@ class MarketListingsReadRepo(SessionRepo):
                 .order_by(MarketListingSnapshot.pos)
             )
             out[keyword] = (newest, list(cards))
+        return out
+
+    async def latest_page1_category(
+        self, category_ids: Collection[str], *, platform: str
+    ) -> dict[str, tuple[datetime, list[MarketListingSnapshot]]]:
+        """ETL-I2 category half (migration 173): per Shopee leaf ``catid`` the cards of its newest
+        category page 1 (relevancy sort), best position first; the category twin of
+        :meth:`latest_page1`, one statement per category (the newest capture is a subquery). A
+        category never collected is absent."""
+        out: dict[str, tuple[datetime, list[MarketListingSnapshot]]] = {}
+        for category_id in dict.fromkeys(category_ids):
+            page = (
+                MarketListingSnapshot.platform == platform,
+                MarketListingSnapshot.capture_kind == CAPTURE_CATEGORY,
+                MarketListingSnapshot.category_id == category_id,
+                MarketListingSnapshot.sort == "relevancy",
+                MarketListingSnapshot.page == 1,
+            )
+            newest = select(func.max(MarketListingSnapshot.collected_at)).where(*page)
+            cards = list(
+                await self._all(
+                    select(MarketListingSnapshot)
+                    .where(*page, MarketListingSnapshot.collected_at == newest.scalar_subquery())
+                    .order_by(MarketListingSnapshot.pos)
+                )
+            )
+            if cards:
+                out[category_id] = (cards[0].collected_at, cards)
         return out
 
 

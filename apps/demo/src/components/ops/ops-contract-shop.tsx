@@ -59,12 +59,16 @@ const BLOCKED: Readonly<Record<string, string>> = {
   traffic_check: "Shopee yêu cầu xác minh lưu lượng",
 };
 
+/** D736: the Ops label of a reader stopped on its lane / job cap: the popup's words (the day's budget keeps "Chờ hạn mức"). */
+export const WAITING_LANE_LABEL = "Đủ lượt hôm nay";
+
 const HEADS: Readonly<Record<string, string>> = {
   error: "Lỗi",
   timeout: "Quá thời gian",
   needs_template: "Chưa có mẫu",
   open_failed: "Không mở được trang",
   waiting_budget: "Chờ hạn mức",
+  waiting_lane: WAITING_LANE_LABEL,
   waiting_data: "Dữ liệu chưa sẵn sàng",
   partial: "Đọc chưa đủ",
   no_campaigns: "Chưa có chiến dịch",
