@@ -479,6 +479,39 @@ def _campaign_may_run(change_after: Any, executed: date | None, today: date) -> 
     return True
 
 
+#: ETL-R5: the shop reads decision_cards once every shop_proposals row has its row there
+_OPEN_CARDS_MIRRORED = """select not exists (
+      select 1 from shop_proposals p
+       where p.shop_id = :s
+         and not exists (select 1 from decision_cards d where d.id = p.id)) as mirrored"""
+#: ``open_cards`` on decision_cards: the same columns and rule as the legacy read below
+_OPEN_CARDS_DECISIONS = """select kind, change_after->>'change_kind' as change_kind, item_id,
+              status, planned_start, subject_label, change_after::text as change_after,
+              code, updated_at,
+              (updated_at > now() - interval '28 days') as recent,
+              meta::text as card_meta
+         from decision_cards
+        where shop_id = :s and platform = 'shopee'
+          and (status in ('draft','sent','changes_requested','approved','planned')
+               or (status = 'executed'
+                   and (updated_at > now() - interval '28 days'
+                        or change_after->>'change_kind' = 'ads_new_campaign')))"""
+
+#: ``open_cards`` on the legacy rows (a shop not mirrored yet)
+_OPEN_CARDS_LEGACY = """select kind, change_after->>'change_kind' as change_kind, item_id, status,
+              planned_start, subject_label, change_after::text as change_after,
+              code, updated_at,
+              (updated_at > now() - interval '28 days') as recent,
+              (select c.metadata_json from action_cards c
+                where c.id = shop_proposals.id) as card_meta
+         from shop_proposals
+        where shop_id = :s and platform = 'shopee'
+          and (status in ('draft','sent','changes_requested','approved','planned')
+               or (status = 'executed'
+                   and (updated_at > now() - interval '28 days'
+                        or change_after->>'change_kind' = 'ads_new_campaign')))"""
+
+
 class ServiceData:
     def __init__(
         self,
@@ -844,19 +877,10 @@ class ServiceData:
         "other", ...); `change_kind` is the card's own kind id (ads_budget, ...)."""
         if self._tiktok:  # TikTok cards are not in this path (T3)
             return []
+        # ETL-R5 (D708 ask 5): decision_cards once the shop is mirrored, the legacy rows before
+        mirrored = await self._q(_OPEN_CARDS_MIRRORED)
         rows = await self._q(
-            """select kind, change_after->>'change_kind' as change_kind, item_id, status,
-                      planned_start, subject_label, change_after::text as change_after,
-                      code, updated_at,
-                      (updated_at > now() - interval '28 days') as recent,
-                      (select c.metadata_json from action_cards c
-                        where c.id = shop_proposals.id) as card_meta
-                 from shop_proposals
-                where shop_id = :s and platform = 'shopee'
-                  and (status in ('draft','sent','changes_requested','approved','planned')
-                       or (status = 'executed'
-                           and (updated_at > now() - interval '28 days'
-                                or change_after->>'change_kind' = 'ads_new_campaign')))"""
+            _OPEN_CARDS_DECISIONS if mirrored and mirrored[0]["mirrored"] else _OPEN_CARDS_LEGACY
         )
         today = datetime.now(UTC).date()
         out = []

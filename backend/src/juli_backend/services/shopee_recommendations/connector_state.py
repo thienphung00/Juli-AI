@@ -328,8 +328,11 @@ def _block_of(reader: str, outcome: object) -> tuple[str, str] | None:
     only; ``blocked_<reason>`` is the page that stopped the whole run (a session-wide logout)."""
     if not isinstance(outcome, str):
         return None
+    # 0.3.55: a page that timed out and THEN met the wall reads "timeout|blocked:password_recheck":
+    # the wall is any "|"-separated part, not only the head.
+    parts = outcome.split("|")
     for reason in _BLOCK_REASONS:
-        if outcome == f"blocked:{reason}" or outcome.startswith(f"blocked:{reason}|"):
+        if any(part == f"blocked:{reason}" for part in parts):
             datacenter = reader in DATACENTER_READERS and reason != "traffic_check"
             return (SECTION_DATACENTER if datacenter else SECTION_SELLER_CENTRE), reason
         if outcome == f"blocked_{reason}":
@@ -464,6 +467,21 @@ def merge_reader_blocks(
         else:
             merged.append(block)
     return merged
+
+
+#: 0.3.55: a per-page wall event (``POST /v1/ingest/connector-events``) names its reader;
+#: these statuses block ONE page (a ``rate_limit`` halts every reader and has no per-page block).
+EVENT_BLOCK_STATUSES = ("password_recheck", "login", "captcha", "no_permission")
+#: The Connector's per-page wall events carry this code prefix (``reader_only[:<detail>]``).
+EVENT_PAGE_CODE_PREFIX = "reader_only"
+
+
+def block_outcomes_of_event(reader: str, status: str, code: str | None) -> dict[str, str]:
+    """The run-report outcome a per-page wall event stands for (``{}`` for an event that is not
+    one: a rate limit, or a stop without the page-only code)."""
+    if status not in EVENT_BLOCK_STATUSES or not (code or "").startswith(EVENT_PAGE_CODE_PREFIX):
+        return {}
+    return {reader: f"blocked:{status}"}
 
 
 async def record_reader_blocks(

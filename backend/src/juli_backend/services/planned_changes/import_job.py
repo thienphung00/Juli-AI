@@ -25,6 +25,7 @@ from juli_backend.models.models import Shop
 from juli_backend.models.run_changes import ShopRule
 from juli_backend.services.planned_changes import external
 from juli_backend.services.shop_proposals import ProposalError
+from juli_backend.services.shop_rules import rules
 
 logger = logging.getLogger(__name__)
 
@@ -83,24 +84,16 @@ async def _store(
     value: dict[str, Any],
     now: datetime,
 ) -> None:
-    row = await _row(session, shop_id)
-    if row is None:
-        session.add(
-            ShopRule(
-                shop_id=shop_id,
-                rule_key=RULE_KEY,
-                scope_ref="",
-                value=value,
-                set_by="seller",
-                set_by_user_id=user_id,
-                set_at=_naive(now),
-            )
-        )
-    else:
-        row.value = value
-        row.set_by_user_id = user_id
-        row.set_at = _naive(now)
-    await session.flush()
+    await rules.put_internal_rule(
+        session,
+        shop_id,
+        rule_key=RULE_KEY,
+        value=value,
+        set_by="seller",
+        set_by_user_id=user_id,
+        set_at=_naive(now),
+        update_keeps=frozenset({"set_by"}),
+    )
 
 
 async def create(

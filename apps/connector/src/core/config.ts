@@ -22,6 +22,13 @@ export const DAILY_REQUEST_BUDGET = 800;
 export const TODAY_REQUEST_RESERVE = 250;
 /** 0.3.30: requests readers (incl. catch-up) never touch, so a fill or a read-back always has room for its page loads. */
 export const FILL_REQUEST_RESERVE = 60;
+/**
+ * 0.3.55 (GAP-failed-page-loads-charged): requests the hole-day re-read (the catch-up `shop_totals` job) keeps back from
+ * the lower-value spenders (sync, backfill, stock, advisor, fills) until it has run today, so a busy night cannot starve it.
+ */
+export const HOLE_REREAD_RESERVE = 40;
+/** 0.3.55: how often a data call may lift a spender's no-response stop in one VN day (then a probe is sent again). */
+export const SPENDER_LIFT_MAX_PER_DAY = 3;
 /** A report page makes a handful of calls of its own when it loads: each opened tab is counted as this many. */
 export const READER_PAGE_LOAD_COST = 10;
 

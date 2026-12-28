@@ -258,7 +258,11 @@ ACTION_CONNECTOR_STOP = "system_connector_stop"
 
 
 async def record_connector_event(
-    session: AsyncSession, *, shop_id: uuid.UUID, event: ConnectorEvent, now: datetime
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    event: ConnectorEvent,
+    now: datetime,
 ) -> None:
     """Keep a Connector stop where Ops looks: the audit log, no table of its own (P97 T1).
 

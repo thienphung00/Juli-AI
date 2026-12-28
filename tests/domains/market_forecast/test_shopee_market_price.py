@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from juli_backend.features.market.services import competitors as comp
 from juli_backend.models.market import MarketListingSnapshot
 from juli_backend.models.shop_keywords import ShopKeywordSeed
 from juli_backend.services.shopee_builder import market_price as mp
@@ -129,6 +130,25 @@ def test_per_unit_median_quartiles_closest_and_what_is_left_out():
     assert len(out["closest"]) == 4 and out["keyword"] == KW
     assert out["collected_on"] == "2026-11-03" and out["age_days"] == 2 and out["stale"] is False
     assert all(c["similarity"] >= 0.25 for c in out["closest"])
+
+
+def test_a_page_flagged_all_ads_says_so_and_the_same_page_unflagged_prices():
+    """60 cards all flagged as ads: no similar card, and n_ads says why (not silently empty)."""
+    titles = ["Nước rửa chén hương chanh 500ml", "Nước rửa chén diệt khuẩn 500ml"]
+    page = [_row(p, titles[p % 2], 80_000 + p * 100, ad=True) for p in range(1, 61)]
+    out = _compute(cards=page)
+    assert (out["available"], out["reason"], out["market"]) == (False, "no_similar", None)
+    (kw,) = out["keywords"]
+    assert (kw["n_cards"], kw["n_ads"], kw["n_similar"]) == (60, 60, 0)
+    for row in page:
+        row.extra["is_ad"] = False
+    out = _compute(cards=page)
+    # the market is the top-10 competitor set (D494, D735); the keyword row still counts all 60
+    assert out["available"] is True and out["market"]["n_similar"] == comp.TOP_N
+    # the figures come from the 10 kept cards (80_100..81_000), not the whole page (83_050)
+    assert (out["market"]["median"], out["market"]["average"]) == (80_550, 80_550)
+    (kw,) = out["keywords"]
+    assert (kw["n_cards"], kw["n_ads"], kw["n_similar"]) == (60, 0, 60)
 
 
 def test_a_pack_variation_is_priced_per_unit_and_the_marker_sits_in_the_range():

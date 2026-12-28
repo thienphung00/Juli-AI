@@ -258,7 +258,8 @@ paths = [
   "backend/src/juli_backend/services/card_change_verification.py",
   "backend/src/juli_backend/api/routes/{action_cards,agent_runs,executions,outcomes,recommendations,workflow_outcomes,products,orders,creators,demo_execution,demo_decisions,demo_planned_changes,demo_run_changes,demo_run_flows,demo_rules}.py",
   "backend/src/juli_backend/api/agent_run_sse.py",
-  "backend/src/juli_backend/models/{card_groups,card_content_specs,decision_reasons}.py",
+  "backend/src/juli_backend/models/{card_groups,card_content_specs,decision_reasons,decision_cards}.py",
+  "backend/src/juli_backend/domains/decisions/**",
   "backend/src/juli_backend/workers/tasks/{action_card_refresh,agent_workflow,card_change_verification,tool_execution}.py",
   "docs/product/agent-workflow-execution/**",
   "backend/src/juli_backend/ai/**",
@@ -317,6 +318,8 @@ paths = [
   "backend/src/juli_backend/jobs/**",
   "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper,shop_chain}.py{,i}",
   "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper,shop_chain}.py{,i}",
+  # the ETL-R5 backfill task: Celery glue over the decisions facade (L6 -> L4, downward)
+  "backend/src/juli_backend/workers/tasks/decisions_backfill.py",
 ]
 
 [module.forecast]

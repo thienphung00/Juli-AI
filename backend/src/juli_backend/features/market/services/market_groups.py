@@ -18,7 +18,12 @@ shop type. Keyword demand, rank and the category price band count groups, not li
 - a listing **without a brand** is its own group (keyed on its item id): never dropped, never
   merged on a guess (G-NOBLOCK);
 - the **category leaf** is the last id of the card's ``extra.category_path`` (Q3); a group with
-  none is left out of every band and counted, never guessed.
+  none is left out of every band and counted, never guessed;
+- **Cạnh Tranh** listings (SCA-M1, D671) come with ``source = "sc"`` and no keyword: they add no
+  keyword demand and no rank. :func:`merge_competitors` keeps ONE listing per (shop id, item id):
+  when the day's search cards hold the item, the card wins (shop type, brand, price, rank) and
+  is tagged ``"both"``. A seller's JSON names its source only when Cạnh Tranh touched it
+  (``"sc"`` / ``"both"``): an I2-only row stays byte-equal to what ETL-I3 wrote (A6).
 """
 
 from __future__ import annotations
@@ -27,7 +32,7 @@ import hashlib
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any
 
@@ -44,13 +49,18 @@ _NOISE: tuple[tuple[str, ...], ...] = tuple(
     sorted({tuple(net_size.name_keys(entry)) for entry in NOISE}, key=len, reverse=True)
 )
 _Q = Decimal("0.0001")
+#: Where a listing came from: the Market Search page (I2), Cạnh Tranh, or both (D671).
+SOURCE_I2 = "i2"
+SOURCE_SC = "sc"
+SOURCE_BOTH = "both"
 
 
 @dataclass(frozen=True)
 class Listing:
-    """One search card, as the grouping reads it (the gold writer maps a stored row to it)."""
+    """One search card, as the grouping reads it (the gold writer maps a stored row to it). A
+    Cạnh Tranh listing has no keyword (``None``) and ``source`` :data:`SOURCE_SC`."""
 
-    keyword: str
+    keyword: str | None
     item_id: str
     shop_id: str | None
     shop_type: str | None
@@ -61,6 +71,7 @@ class Listing:
     category_leaf: str | None
     page: int
     pos: int
+    source: str = SOURCE_I2
 
 
 @dataclass(frozen=True)
@@ -70,15 +81,20 @@ class Seller:
     items: tuple[str, ...]
     price: Decimal | None
     sold_monthly: Decimal | None
+    #: ``None`` = I2 only (the key is not written); else :data:`SOURCE_SC` / :data:`SOURCE_BOTH`
+    source: str | None = None
 
     def as_json(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "shop_id": self.shop_id,
             "shop_type": self.shop_type,
             "items": list(self.items),
             "price": None if self.price is None else str(self.price),
             "sold_monthly": None if self.sold_monthly is None else str(self.sold_monthly),
         }
+        if self.source is not None:
+            out["source"] = self.source
+        return out
 
 
 @dataclass(frozen=True)
@@ -249,6 +265,29 @@ def _seller_key(listing: Listing) -> str:
     return listing.shop_id or f"item:{listing.item_id}"
 
 
+def _seller_source(rows: Sequence[Listing]) -> str | None:
+    sources = {r.source for r in rows}
+    if sources == {SOURCE_I2}:
+        return None
+    return SOURCE_SC if sources == {SOURCE_SC} else SOURCE_BOTH
+
+
+def merge_competitors(cards: Iterable[Listing], competitors: Iterable[Listing]) -> list[Listing]:
+    """The day's search cards plus the Cạnh Tranh listings they do not hold, one listing per
+    (shop id, item id) (D671 Q2): a card the competitors also hold keeps its own values and is
+    tagged :data:`SOURCE_BOTH`."""
+    rivals = {(c.shop_id, c.item_id): c for c in competitors}
+    out: list[Listing] = []
+    for card in cards:
+        if (card.shop_id, card.item_id) in rivals:
+            out.append(replace(card, source=SOURCE_BOTH))
+        else:
+            out.append(card)
+    held = {(c.shop_id, c.item_id) for c in out}
+    out.extend(c for key, c in sorted(rivals.items(), key=lambda kv: kv[0][1]) if key not in held)
+    return out
+
+
 def _sellers(items: Mapping[str, Listing]) -> tuple[Seller, ...]:
     per_shop: dict[str, list[Listing]] = {}
     for listing in items.values():
@@ -265,6 +304,7 @@ def _sellers(items: Mapping[str, Listing]) -> tuple[Seller, ...]:
                 items=tuple(r.item_id for r in rows),
                 price=min(prices) if prices else None,
                 sold_monthly=sum(sold, Decimal(0)) if sold else None,
+                source=_seller_source(rows),
             )
         )
     return tuple(out)
@@ -286,10 +326,10 @@ def build_groups(listings: Iterable[Listing], platform: str = "shopee") -> list[
     members: dict[str, dict[str, Listing]] = {}
     keywords: dict[str, set[str]] = {}
     for item_id, seen in by_item.items():
-        first = min(seen, key=lambda r: (r.keyword, r.page, r.pos))
+        first = min(seen, key=lambda r: (r.keyword is None, r.keyword or "", r.page, r.pos))
         key = item_group_key(first, platform)
         members.setdefault(key, {})[item_id] = first
-        keywords.setdefault(key, set()).update(r.keyword for r in seen)
+        keywords.setdefault(key, set()).update(r.keyword for r in seen if r.keyword is not None)
     groups: list[ProductGroup] = []
     for key in sorted(members):
         items = members[key]
@@ -376,6 +416,9 @@ def category_bands(groups: Sequence[ProductGroup]) -> tuple[list[CategoryBand], 
 
 
 __all__ = [
+    "SOURCE_BOTH",
+    "SOURCE_I2",
+    "SOURCE_SC",
     "CategoryBand",
     "KeywordDemand",
     "Listing",
@@ -386,6 +429,7 @@ __all__ = [
     "category_leaf_of",
     "item_group_key",
     "keyword_demand",
+    "merge_competitors",
     "model_key",
     "pack_count_of",
 ]

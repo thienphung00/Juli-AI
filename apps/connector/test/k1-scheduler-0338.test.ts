@@ -469,7 +469,8 @@ describe("a budget stop against a v1 backend (0.3.37 behaviour)", () => {
     await ctx.scheduler.onTabReady(tab.id, tab.url);
     await ctx.scheduler.onResult(tab.id, { job: "vouchers", status: "budget_spent", responses: [reply] });
     expect(ctx.posted).toHaveLength(0);
-    expect(ctx.ticks.at(-1)?.result).toBe("budget_spent");
+    // 0.3.55: the page stopped on its JOB budget while the day had room: a lane cap, named so (not the day's budget)
+    expect(ctx.ticks.at(-1)?.result).toBe("lane_cap");
     expect((await ctx.read())?.run).toBeUndefined();
   });
 

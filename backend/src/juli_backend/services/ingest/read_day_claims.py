@@ -62,6 +62,12 @@ _KEY_PREFIX = "juli:ingest:readday:"
 UNSETTLED = "order_income_unsettled"
 #: The run result of a Connector that stopped because its day's request budget was spent.
 BUDGET_SPENT = "budget_spent"
+#: Connector 0.3.55: run results that say the computer cannot read the shop's pages for the rest
+#: of the day, like a spent budget: its stock lane's cap was hit (``lane_cap``) or a session that
+#: answers nothing stopped it (``session_dead``). The standby takes the day over.
+SESSION_DEAD = "session_dead"
+LANE_CAP = "lane_cap"
+CANNOT_READ = frozenset({BUDGET_SPENT, SESSION_DEAD, LANE_CAP})
 #: The tick audit action (``connector_state.ACTION_CONNECTOR_TICK``; not imported: that module
 #: imports the ingest package).
 _TICK_ACTION = "system_connector_tick"
@@ -354,7 +360,7 @@ async def computers(
             if owner is None:
                 continue
             reports.setdefault(owner, []).append((at, after))
-            if after.get("result") == BUDGET_SPENT and after.get("day") == run_day:
+            if after.get("result") in CANNOT_READ and after.get("day") == run_day:
                 unavailable[owner] = EVERYTHING
     return Computers(released=released, unavailable=unavailable, reports=reports)
 
@@ -598,7 +604,7 @@ def decide_role(
     if not today_runs:
         return RoleDecision(ROLE_ACTING)
     result = str(today_runs[-1].get("result") or "")
-    if result == BUDGET_SPENT or result.startswith("blocked:") or primary_blocked == EVERYTHING:
+    if result in CANNOT_READ or result.startswith("blocked:") or primary_blocked == EVERYTHING:
         return RoleDecision(ROLE_ACTING)
     tomorrow = _takeover(today + timedelta(days=1))
     if primary_blocked:
