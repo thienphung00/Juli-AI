@@ -56,6 +56,7 @@ from juli_backend.models.market import (
 from juli_backend.models.shop_keywords import ShopKeywordSeed
 from juli_backend.services.ingest import min_version, read_days
 from juli_backend.services.ingest.rank_guard import merged_json_set
+from juli_backend.services.ingest.top_categories import MAX_CATEGORIES
 from juli_backend.services.market_stats import median, percentile
 from juli_backend.services.ops.access import ops_role
 
@@ -93,8 +94,9 @@ def enabled(shop_id: uuid.UUID | str | None = None) -> bool:
 CATEGORY_MIN_VERSION = (0, 3, 57)
 #: "Any age" for :func:`own_item_leaves` (a product's category does not expire).
 _EVER = datetime(2000, 1, 1)
-#: D754: at most this many category pages per run (read last, inside the daily tab cap).
-MAX_CATEGORIES = 3
+#: D754: the Connector's Market Search day is at most this many pages (``MARKET_DAILY_CAP``);
+#: category pages take the last ones, so keywords drop to ``MARKET_DAILY_PAGES - n_categories``.
+MARKET_DAILY_PAGES = 12
 
 
 def reads_categories(connector_version: str | None) -> bool:
@@ -180,6 +182,14 @@ async def own_leaf_categories(session: AsyncSession, shop_id: uuid.UUID) -> set[
     accepts a category page only for one of these; the plan's main categories are always among
     them."""
     return set((await own_item_leaves(session, shop_id)).values())
+
+
+def capped_due(due_keywords: list[str], n_categories: int) -> list[str]:
+    """D754: the due keywords that fit the 12-page day beside ``n_categories`` category pages
+    (read last). With no category the list is unchanged."""
+    if n_categories <= 0:
+        return due_keywords
+    return due_keywords[: max(MARKET_DAILY_PAGES - n_categories, 0)]
 
 
 def main_categories(
@@ -580,12 +590,14 @@ async def write_market_search(
 __all__ = [
     "CATEGORY_MIN_VERSION",
     "ENV_FLAG",
+    "MARKET_DAILY_PAGES",
     "MAX_CATEGORIES",
     "SA_KEYWORD_MAX_PER_DAY",
     "SA_KEYWORD_RAW_SOURCE",
     "SA_MAX_KEYWORDS_PER_RUN",
     "allowed_keywords",
     "capture_kind",
+    "capped_due",
     "category_of_item",
     "due",
     "enabled",
