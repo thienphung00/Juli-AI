@@ -22,6 +22,7 @@
 "tests/unit/test_no_role_scoping_via_connect_event.py" = "core"
 "tests/unit/test_repositories_base.py" = "core"
 "tests/unit/test_users_get_or_create_call_site.py" = "core"
+"tests/unit/test_arch_read_before_write_gate.py" = "core"
 "tests/unit/_impact_gate_support.py" = "metrics"
 "tests/unit/income_workbooks.py" = "shopee"
 "tests/unit/test_agent_llm_sdk_containment.py" = "cards"

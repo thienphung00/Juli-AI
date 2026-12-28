@@ -170,3 +170,46 @@ async def test_u1_a9_matches_are_read_in_the_shops_own_scope_and_the_shared_read
         assert groups == {"5550001": frozenset({"g-pg-dish"}), a2: frozenset({"g-pg-dish"})}
     finally:
         _cleanup(day, [a1, a2, b1], [shop_a, shop_b])
+
+
+async def test_p9_a_shops_pins_are_read_in_its_own_scope_and_never_another_shops():
+    """D599: ``shop_competitor_pins`` is tenant-direct (RLS 161): the pins read behind the
+    market price pool come back for the scope's shop only, as ``juli_app``."""
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.features.market.facade import CompetitorPinsRepo
+
+    with owner_sync_engine() as engine, engine.begin() as conn:
+        shop_a, shop_b = _shop(conn), _shop(conn)
+    try:
+        async with juli_app_async_sessionmaker() as factory:
+            async with factory() as session:
+                async with with_shop_scope(session, shop_a):
+                    await CompetitorPinsRepo(session).set_action(
+                        shop_id=shop_a, platform="shopee", platform_shop_id="pg-a-pin",
+                        platform_item_id=None, action="pin", set_by=None,
+                    )  # fmt: skip
+                await session.commit()
+            async with factory() as session:
+                async with with_shop_scope(session, shop_b):
+                    await CompetitorPinsRepo(session).set_action(
+                        shop_id=shop_b, platform="shopee", platform_shop_id="pg-b-remove",
+                        platform_item_id="pg-b-item", action="remove", set_by=None,
+                    )  # fmt: skip
+                await session.commit()
+            async with factory() as session:
+                async with with_shop_scope(session, shop_a):
+                    repo = CompetitorPinsRepo(session)
+                    mine = await repo.competitor_overrides(shop_a)
+                    theirs = await repo.competitor_overrides(shop_b)  # RLS: not visible
+                    pins = [p.platform_shop_id for p in mine.pins]
+                    removals = [r.platform_shop_id for r in mine.removals]
+                    foreign = (len(theirs.pins), len(theirs.removals))
+                await session.rollback()
+        assert pins == ["pg-a-pin"] and removals == []
+        assert foreign == (0, 0)
+    finally:
+        with owner_sync_engine() as engine, engine.begin() as conn:
+            conn.execute(
+                text("DELETE FROM public.shop_competitor_pins WHERE shop_id = ANY(:s)"),
+                {"s": [shop_a, shop_b]},
+            )
