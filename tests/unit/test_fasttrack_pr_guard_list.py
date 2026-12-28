@@ -60,6 +60,11 @@ def _listed() -> list[str]:
     return [ln.strip() for ln in LIST.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
 
+def _files() -> list[str]:
+    """The listed paths without a ``::node`` suffix (a line may name one test of a file)."""
+    return sorted({entry.split("::", 1)[0] for entry in _listed()})
+
+
 def test_list_is_sorted_unique_and_names_the_2467_guards() -> None:
     listed = _listed()
     assert listed == sorted(set(listed))
@@ -72,7 +77,7 @@ def test_list_is_sorted_unique_and_names_the_2467_guards() -> None:
     180
 )  # a nested collection of every listed file: 18 s alone, over 30 s under load
 def test_every_listed_file_exists_and_collects_tests() -> None:
-    listed = _listed()
+    listed = _files()
     missing = [p for p in listed if not (REPO / p).is_file()]
     assert missing == []
     env = {**os.environ, "PYTHONPATH": f"{REPO / 'backend' / 'src'}{os.pathsep}{REPO}"}
@@ -176,3 +181,70 @@ def test_the_trains_parallel_bisect_gates_do_not_share_a_concurrency_group() -> 
         "concurrency"
     ]["group"]
     assert "inputs.ref" in group.split("||")[1]
+
+
+#: CF-2 (batch-1228-egress): pins that failed only in the full gate (ci-failure-causes.md,
+#: 14 days to 2026-12-28), cheap, no database. Each is listed, so the fast check runs it.
+GATE_ONLY_PINS_LISTED_2026_12_28 = {
+    "tests/unit/test_architecture_ownership.py",  # architecture.json fresh (4 gate runs)
+    "tests/unit/test_core_money.py",  # kernel shim importers do not grow (2)
+    "tests/unit/test_shopee_platform_literal_ratchet.py",  # platform-literal count ratchet
+    "tests/unit/test_r3_layers_ratchet.py",  # upward imports never grow
+    "tests/unit/analytics_agent/test_chat_numbers_check.py",  # no SQL query tool
+    "tests/domains/stock_alert/test_stock_alert_email_split.py",  # email contract pin
+    "tests/unit/test_fasttrack_w52_train.py",  # pins the PR workflow job list
+    "tests/unit/test_sample_shop_reset.py",  # new tables classified (8 runs)
+    "tests/unit/test_ingest_reader_block_clear.py",
+    "tests/unit/test_w3_t1_shopee_unchanged.py",
+    "tests/unit/test_campaign_metrics_daily_readers.py",  # every module naming the table
+    "tests/unit/test_test_durations_paths.py",  # every durations entry names a file
+    "tests/unit/test_contract_parity_producers.py",
+    "tests/unit/test_shop_chain_market_step.py",
+    "tests/unit/test_data_use_consents.py",  # cross-PR deferred-tail pin
+    "tests/unit/test_llm_gate.py",
+    "tests/unit/test_reviewer_no_write.py",  # every route as reviewer writes nothing
+    "tests/web_owned/test_issue_397_demo_workspace_contract.py",  # demo source reads only
+}
+#: One test of a file whose other cases need a database at head: only the no-DB case is listed.
+GATE_ONLY_NODE_PINS_2026_12_28 = {
+    "tests/integration/test_jobs_run_as_app_role.py::test_every_registered_job_is_classified"
+}
+#: Named in the evidence and left out on purpose, each with the reason.
+GATE_ONLY_PINS_EXCLUDED_2026_12_28 = {
+    "tests/domains/market_forecast/test_shopee_market_search.py": "131 s alone, a connector test",
+    "tests/unit/test_reviewer_seller_routes.py": "100 s alone, a consumer test of changed routes",
+    "tests/unit/test_forbidden_import_contracts.py": (
+        "AST-walks the tree; passes its 30 s timeout only unloaded"
+    ),
+    "tests/unit/test_tba_business_tables_migration.py": (
+        "mixes database cases with its pins; kept in the full gate"
+    ),
+    "tests/integration/test_two_tenant_isolation_proof.py": (
+        "needs the database at head; the DB gate owns it"
+    ),
+    "tests/integration/test_source_daily_delete_grant_db.py": "database behaviour",
+    "tests/integration/test_b10_ingest_captured_at_grant_db.py": "database behaviour",
+    "tests/integration/test_change_attribution_db.py": "database behaviour",
+    "tests/integration/test_shopee_reco_db.py": "database behaviour",
+    "tests/integration/test_agent_events_streaming_matrix.py": "flaky redis-loss timing",
+    "tests/unit/test_b10_measure_frontend_a1.py": "consumer test of changed code",
+}
+
+
+def test_every_gate_only_pin_from_the_evidence_is_listed_or_excluded_with_a_reason() -> None:
+    listed = set(_listed())
+    assert GATE_ONLY_PINS_LISTED_2026_12_28 <= listed
+    assert GATE_ONLY_NODE_PINS_2026_12_28 <= listed
+    excluded = set(GATE_ONLY_PINS_EXCLUDED_2026_12_28)
+    assert not excluded & set(_files())
+    assert all(reason.strip() for reason in GATE_ONLY_PINS_EXCLUDED_2026_12_28.values())
+    for path in excluded | GATE_ONLY_PINS_LISTED_2026_12_28:
+        assert (REPO / path).is_file(), path
+
+
+def test_a_node_pin_names_a_test_that_exists_and_never_the_whole_database_file() -> None:
+    for entry in GATE_ONLY_NODE_PINS_2026_12_28:
+        path, name = entry.split("::")
+        assert f"def {name}(" in (REPO / path).read_text(encoding="utf-8")
+        # the whole file is not also listed: its database cases would run (and are not measured)
+        assert path not in _listed()
