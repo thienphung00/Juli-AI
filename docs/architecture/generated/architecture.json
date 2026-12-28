@@ -22499,6 +22499,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/prepush.sh",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/session_preflight.sh",
    "pipeline"
   ],
@@ -24844,7 +24848,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 270,
+   "files": 271,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",

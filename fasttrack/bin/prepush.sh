@@ -18,6 +18,12 @@
 #   fasttrack/bin/prepush.sh [--since <ref>] [--only guards,arch,contracts,ratchets,components,lint]
 #   --since <ref>   base for "changed" (default: origin/fasttrack/optimize-product)
 #   --only <list>   run just those steps (used by the test of this script)
+#   --jobs <n>      xdist worker count (same as GUARD_JOBS)
+#   --serial        run the guard step in one process (default: pytest-xdist, --dist loadfile)
+#   --guards <file> read the guard list from <file> (default: fasttrack/guard_tests.txt; env GUARD_LIST)
+#   --serial-tail <file>  tests listed there run serially after the parallel pass (env GUARD_SERIAL_LIST;
+#                   default fasttrack/guard_serial_tests.txt when it exists); for a guard that is not xdist-safe
+# Env: GUARD_JOBS = xdist worker count (default: min(cpu count, 8)); GUARD_JOBS=1 or --serial = no xdist.
 # Env: PYTHON (default: ./.venv, the main checkout's .venv, else python3).
 # A Postgres guard (alembic autogenerate) needs DATABASE_URL + JULI_TEST_DATABASE_DISPOSABLE=1
 # on a throwaway database; without it that guard skips and is reported, the fast check runs it.
@@ -28,11 +34,18 @@ cd "${REPO_ROOT}" || exit 2
 
 SINCE="origin/fasttrack/optimize-product"
 ONLY="guards,arch,contracts,ratchets,components,lint"
+GUARD_LIST="${GUARD_LIST:-fasttrack/guard_tests.txt}"
+GUARD_SERIAL_LIST="${GUARD_SERIAL_LIST:-fasttrack/guard_serial_tests.txt}"
+GUARD_JOBS="${GUARD_JOBS:-}"
 while [ $# -gt 0 ]; do
     case "$1" in
         --since) [ $# -ge 2 ] || { echo "--since needs a ref" >&2; exit 2; }; SINCE="$2"; shift 2 ;;
         --only) [ $# -ge 2 ] || { echo "--only needs a list" >&2; exit 2; }; ONLY="$2"; shift 2 ;;
-        -h|--help) sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --serial) GUARD_JOBS=1; shift ;;
+        --jobs) [ $# -ge 2 ] || { echo "--jobs needs a number" >&2; exit 2; }; GUARD_JOBS="$2"; shift 2 ;;
+        --guards) [ $# -ge 2 ] || { echo "--guards needs a file" >&2; exit 2; }; GUARD_LIST="$2"; shift 2 ;;
+        --serial-tail) [ $# -ge 2 ] || { echo "--serial-tail needs a file" >&2; exit 2; }; GUARD_SERIAL_LIST="$2"; shift 2 ;;
+        -h|--help) sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown argument: $1 (see --help)" >&2; exit 2 ;;
     esac
 done
@@ -53,9 +66,9 @@ FAILED=0
 T0=$SECONDS
 
 wants() { case ",${ONLY}," in (*",$1,"*) return 0 ;; (*) return 1 ;; esac; }
-section() { printf '\n==================== %s ====================\n' "$*"; }
+section() { printf '\n==================== %s ====================\n' "$*"; STEP_T0=$SECONDS; }
 record() {  # record <step> <PASS|FAIL> <detail> [hint command]
-    SUMMARY+=("$(printf '%-11s %-5s %s' "$1" "$2" "$3")")
+    SUMMARY+=("$(printf '%-11s %-5s %s [%ss]' "$1" "$2" "$3" "$((SECONDS - ${STEP_T0:-$T0}))")")
     printf '>>> %s: %s - %s\n' "$1" "$2" "$3"
     if [ "$2" = "FAIL" ]; then
         FAILED=1
@@ -72,18 +85,47 @@ echo "prepush.sh: python ${PYTHON} ($("${PYTHON}" --version 2>&1)); base ${SINCE
 # ---- guards: fasttrack/guard_tests.txt -------------------------------------------------
 if wants guards; then
     section "guards (fasttrack/guard_tests.txt)"
-    declare -a GUARDS=()
-    if [ -f fasttrack/guard_tests.txt ]; then
-        while IFS= read -r g; do if [ -n "${g}" ]; then GUARDS+=("${g}"); fi; done \
-            < <(grep -v '^[[:space:]]*#' fasttrack/guard_tests.txt | grep -v '^[[:space:]]*$')
-    fi
+    read_list() {  # read_list <file>: non-comment, non-blank lines
+        if [ -f "$1" ]; then grep -v '^[[:space:]]*#' "$1" | grep -v '^[[:space:]]*$' || true; fi
+    }
+    declare -a GUARDS=() SERIAL_TAIL=()
+    while IFS= read -r g; do if [ -n "${g}" ]; then GUARDS+=("${g}"); fi; done < <(read_list "${GUARD_LIST}")
+    while IFS= read -r g; do if [ -n "${g}" ]; then SERIAL_TAIL+=("${g}"); fi; done < <(read_list "${GUARD_SERIAL_LIST}")
     if [ "${#GUARDS[@]}" -eq 0 ]; then
-        record guards FAIL "no guard tests listed (0 tests is a failure)" "restore fasttrack/guard_tests.txt"
+        record guards FAIL "no guard tests listed in ${GUARD_LIST} (0 tests is a failure)" "restore fasttrack/guard_tests.txt"
     else
+        if [ -z "${GUARD_JOBS}" ]; then
+            GUARD_JOBS="$("${PYTHON}" -c 'import os; print(min(os.cpu_count() or 1, 8))')"
+        fi
         base_ref="${SINCE#origin/}"
-        GITHUB_BASE_REF="${base_ref}" "${PYTHON}" -m pytest "${GUARDS[@]}" -q -p no:cacheprovider \
-            -rs --tb=short -o timeout=300 -o timeout_method=thread >"${TMP}/guards.txt" 2>&1
-        rc=$?
+        # xdist: --dist loadfile keeps one file on one worker (module state, tmp files). The summary and
+        # the -rs SKIPPED lines have the same shape as a serial run, so the parsing below is unchanged.
+        declare -a XD=()
+        if [ "${GUARD_JOBS}" -gt 1 ] && "${PYTHON}" -c 'import xdist' 2>/dev/null; then
+            XD=(-n "${GUARD_JOBS}" --dist loadfile)
+            echo "guards: pytest-xdist, ${GUARD_JOBS} workers (--serial disables)"
+        else
+            echo "guards: serial (one process)"
+        fi
+        # A serial-tail test is excluded from the parallel pass and run alone afterwards.
+        declare -a DESELECT=()
+        for t in ${SERIAL_TAIL[@]+"${SERIAL_TAIL[@]}"}; do DESELECT+=(--deselect "${t}"); done
+        GITHUB_BASE_REF="${base_ref}" "${PYTHON}" -m pytest "${GUARDS[@]}" ${XD[@]+"${XD[@]}"} ${DESELECT[@]+"${DESELECT[@]}"} \
+            ${GUARD_PYTEST_ARGS:-} -q -p no:cacheprovider -rs --tb=short -o timeout=300 -o timeout_method=thread \
+            >"${TMP}/guards.txt" 2>&1 &
+        gpid=$!
+        # GUARD_LOG=<file>: follow the pytest output live (survives a hung or killed run; use with GUARD_PYTEST_ARGS=-v)
+        if [ -n "${GUARD_LOG:-}" ]; then tail -f "${TMP}/guards.txt" >"${GUARD_LOG}" 2>&1 & tpid=$!; fi
+        wait "${gpid}"; rc=$?
+        if [ -n "${tpid:-}" ]; then sleep 1; kill "${tpid}" 2>/dev/null || true; fi
+        if [ "${#SERIAL_TAIL[@]}" -gt 0 ]; then
+            echo "guards: serial tail (${#SERIAL_TAIL[@]} test(s) from ${GUARD_SERIAL_LIST})"
+            GITHUB_BASE_REF="${base_ref}" "${PYTHON}" -m pytest "${SERIAL_TAIL[@]}" \
+                -q -p no:cacheprovider -rs --tb=short -o timeout=300 -o timeout_method=thread >"${TMP}/guards_tail.txt" 2>&1
+            rc_tail=$?
+            [ "${rc_tail}" -eq 0 ] || rc="${rc_tail}"
+            cat "${TMP}/guards_tail.txt" >>"${TMP}/guards.txt"
+        fi
         tail -n 40 "${TMP}/guards.txt"
         # A guard that skipped did not run. Tolerated (as in fasttrack-pr.yml): no database.
         skipped="$(grep '^SKIPPED' "${TMP}/guards.txt" | grep -v 'DATABASE_URL is not set' || true)"
@@ -98,7 +140,7 @@ if wants guards; then
             record guards FAIL "a guard test skipped (a skip is not a pass; the base ref ${SINCE} may be unfetched)" \
                 "git fetch origin && fasttrack/bin/prepush.sh --since ${SINCE}"
         else
-            record guards PASS "${#GUARDS[@]} file(s): $(grep -E '[0-9]+ passed' "${TMP}/guards.txt" | tail -n 1)"
+            record guards PASS "${#GUARDS[@]} entr(ies), ${GUARD_JOBS} job(s): $(grep -E '[0-9]+ passed' "${TMP}/guards.txt" | tail -n 1)"
             if grep -q 'SKIPPED.*DATABASE_URL is not set' "${TMP}/guards.txt"; then
                 echo "note: the database-backed guards skipped (no DATABASE_URL); the fast check runs them"
             fi

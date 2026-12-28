@@ -22,9 +22,9 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _run(root: Path, only: str) -> subprocess.CompletedProcess[str]:
+def _run(root: Path, only: str, *extra: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["bash", str(root / "fasttrack/bin/prepush.sh"), "--only", only],
+        ["bash", str(root / "fasttrack/bin/prepush.sh"), "--only", only, *extra],
         cwd=root,
         capture_output=True,
         text=True,
@@ -139,6 +139,73 @@ def test_a_skipped_guard_is_a_failure_except_for_a_missing_database(repo: Path) 
         "def test_b():\n    pytest.skip('DATABASE_URL is not set')\n",
     )
     assert _run(repo, "guards").returncode == 0
+
+
+def test_guards_run_in_parallel_with_xdist_and_serial_turns_it_off(repo: Path) -> None:
+    pytest.importorskip("xdist")
+    _write(repo / "tests/test_a.py", "def test_a():\n    assert True\n")
+    _write(repo / "tests/test_b.py", "def test_b():\n    assert True\n")
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_a.py\ntests/test_b.py\n")
+    fast = _run(repo, "guards", "--jobs", "2")
+    assert fast.returncode == 0
+    assert "pytest-xdist, 2 workers" in fast.stdout
+    assert "2 passed" in fast.stdout
+    slow = _run(repo, "guards", "--serial")
+    assert slow.returncode == 0
+    assert "guards: serial (one process)" in slow.stdout
+    assert "2 passed" in slow.stdout
+
+
+def test_the_safeties_still_hold_under_xdist(repo: Path) -> None:
+    pytest.importorskip("xdist")
+    _write(repo / "tests/test_ok.py", "def test_ok():\n    assert True\n")
+    _write(repo / "tests/test_bad.py", "def test_bad():\n    assert 1 == 2\n")
+    _write(
+        repo / "tests/test_skip.py",
+        "import pytest\n\n\ndef test_s():\n    pytest.skip('the base ref is not fetched')\n",
+    )
+    _write(
+        repo / "tests/test_db.py",
+        "import pytest\n\n\ndef test_d():\n    pytest.skip('DATABASE_URL is not set')\n",
+    )
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_ok.py\ntests/test_bad.py\n")
+    assert _run(repo, "guards", "--jobs", "2").returncode == 1
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_ok.py\ntests/test_skip.py\n")
+    skipped = _run(repo, "guards", "--jobs", "2")
+    assert skipped.returncode == 1
+    assert "a guard test skipped" in skipped.stdout
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_ok.py\ntests/test_db.py\n")
+    assert _run(repo, "guards", "--jobs", "2").returncode == 0
+    _write(repo / "fasttrack/guard_tests.txt", "# empty\n")
+    assert _run(repo, "guards", "--jobs", "2").returncode == 1
+
+
+def test_the_guard_list_can_come_from_another_path(repo: Path) -> None:
+    _write(repo / "tests/test_x.py", "def test_x():\n    assert True\n")
+    other = repo / "elsewhere" / "list.txt"
+    _write(other, "tests/test_x.py\n")
+    done = _run(repo, "guards", "--guards", str(other), "--serial")
+    assert done.returncode == 0
+    assert "1 passed" in done.stdout
+
+
+def test_a_serial_tail_test_runs_alone_after_the_parallel_pass(repo: Path) -> None:
+    pytest.importorskip("xdist")
+    _write(
+        repo / "tests/test_a.py",
+        "def test_a():\n    assert True\n\n\ndef test_t():\n    assert True\n",
+    )
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_a.py\n")
+    _write(repo / "fasttrack/guard_serial_tests.txt", "tests/test_a.py::test_t\n")
+    done = _run(repo, "guards", "--jobs", "2")
+    assert done.returncode == 0
+    assert "serial tail (1 test(s)" in done.stdout
+    assert "1 passed" in done.stdout
+    _write(
+        repo / "tests/test_a.py",
+        "def test_a():\n    assert True\n\n\ndef test_t():\n    assert 1 == 2\n",
+    )
+    assert _run(repo, "guards", "--jobs", "2").returncode == 1
 
 
 def test_the_real_script_reads_the_guard_list_instead_of_copying_it() -> None:
