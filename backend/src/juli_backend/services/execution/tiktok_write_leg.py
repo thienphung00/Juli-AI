@@ -37,11 +37,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.config import is_production_write_kill_switch_active, require_env
-from juli_backend.core.security import NoWriteCredentialForShop
+from juli_backend.core.security import find_write_credential_for_shop
 from juli_backend.models.models import WRITE_MODE_LIVE, WRITE_MODE_SIMULATED, ProductionWriteAudit
 from juli_backend.services.execution import write_kinds
 from juli_backend.services.execution.production_write import (
-    ProductionWriteBindingError,
     is_production_capability,
     load_production_read_resources,
     load_production_write_resources,
@@ -179,6 +178,24 @@ async def open_write_leg(
     )
     if not is_production_capability(resolved):
         return TikTokWriteLeg(shop_id=shop_id, run_id=run_id, resources=resolved, capability=None)
+    # R2-5: the release gate again, after the resolver: a flag flipped on between the
+    # pre-resolver check (sandbox then, so the gate was skipped) and the resolver must not let
+    # an unreleased kind through. The authorization is spent by now; the refusal is audited.
+    if tool_name in write_kinds.KINDS_NOT_RELEASED_FOR_PRODUCTION:
+        if run_id is not None:
+            await record_refused_attempt(
+                session,
+                run_id=run_id,
+                shop_id=shop_id,
+                tiktok_product_id=_audited_product(tool_name, product_id),
+                mutation_kind=tool_name,
+                precondition=PreconditionName.KIND_NOT_RELEASED,
+                target_id=target_id,
+            )
+        raise _refuse(
+            PreconditionName.KIND_NOT_RELEASED,
+            f"{tool_name} is not released for a seller's shop yet (sandbox only)",
+        )
     resources = await load_production_write_resources(
         session,
         shop_id=shop_id,
@@ -232,6 +249,15 @@ async def _refuse_before_resolver(
                 PreconditionName.KIND_NOT_RELEASED,
                 f"{tool_name} is not released for a seller's shop yet (sandbox only)",
             )
+        # ONE check for every kind (ruling 2026-12-28 (2), R2-2): the shop's own production
+        # write credential exists, read from the database only. No token refresh and no network
+        # call here; the refresh stays in the post-resolver load. A shop without one (the shop
+        # holding the sandbox credential, say) is refused with nothing consumed and nothing sent.
+        if await find_write_credential_for_shop(session, shop_id) is None:
+            raise _refuse(
+                PreconditionName.NO_PRODUCTION_CREDENTIAL,
+                "The shop has no production write credential of its own",
+            )
     if before_resolve is None:
         return
     reader = None
@@ -247,20 +273,15 @@ async def _refuse_before_resolver(
 
 
 async def _production_reader(session: AsyncSession, shop_id: uuid.UUID) -> Any:
-    """Read-only resources on the shop's own write credential; a shop without one (the shop
-    holding the sandbox credential, say) is refused by name, before the resolver (F11)."""
-    try:
-        return await load_production_read_resources(
-            session,
-            shop_id=shop_id,
-            app_key=require_env("TIKTOK_APP_KEY"),
-            app_secret=require_env("TIKTOK_APP_SECRET"),
-        )
-    except (NoWriteCredentialForShop, ProductionWriteBindingError) as exc:
-        raise _refuse(
-            PreconditionName.NO_PRODUCTION_CREDENTIAL,
-            "The shop has no production write credential of its own",
-        ) from exc
+    """Read-only resources on the shop's own write credential (its existence was checked
+    above). Known order (R2-3b): ``resolve_write_credential_for_shop`` may refresh the token
+    over the network here, before the authorization is consumed, after the kill switch."""
+    return await load_production_read_resources(
+        session,
+        shop_id=shop_id,
+        app_key=require_env("TIKTOK_APP_KEY"),
+        app_secret=require_env("TIKTOK_APP_SECRET"),
+    )
 
 
 def _id_refusal(product_id: str | None, target_id: str | None) -> str | None:

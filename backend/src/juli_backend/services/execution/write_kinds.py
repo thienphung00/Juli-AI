@@ -123,12 +123,15 @@ PARTIAL_EDIT_SKU_FIELDS: frozenset[str] = frozenset(
         "sku_unit_count",
     }
 )
-#: SKU fields Get Product (202309) returns that Partial Edit does not accept at all (read-only
-#: per the OAS): not sent, by name. Any OTHER field the read returns and the builder does not
-#: carry refuses the write (``variation_field_not_carried``), it is never dropped silently.
-READ_ONLY_SKU_FIELDS: frozenset[str] = frozenset(
-    {"combined_skus", "global_listing_policy", "status_info"}
-)
+#: SKU fields Get Product (202309) returns that Partial Edit does not accept, and that may be
+#: left out: the SKU's status (read-only). Any OTHER field the read returns and the builder
+#: does not carry refuses the write (``variation_field_not_carried``), never dropped silently.
+READ_ONLY_SKU_FIELDS: frozenset[str] = frozenset({"status_info"})
+#: Read fields Partial Edit cannot send back and that describe the SKU itself: a bundle
+#: (``combined_skus``) or a GPR-synced SKU (``global_listing_policy``). Left out only when
+#: absent or empty; a non-empty one refuses the write (``bundle_not_released``, R2-1) until
+#: A5's sandbox diff shows it unchanged, on the sandbox path too.
+SYNC_SKU_FIELDS: frozenset[str] = frozenset({"combined_skus", "global_listing_policy"})
 
 
 __all__ = [
@@ -137,6 +140,7 @@ __all__ = [
     "KINDS_NOT_RELEASED_FOR_PRODUCTION",
     "PARTIAL_EDIT_SKU_FIELDS",
     "READ_ONLY_SKU_FIELDS",
+    "SYNC_SKU_FIELDS",
     "CREATE_ACTIVITY_TOOL",
     "CREATE_COUPON_TOOL",
     "CREATE_SHIPPING_DISCOUNT_TOOL",
@@ -205,9 +209,13 @@ def activity_refusal(kind: str, payload: Mapping[str, Any]) -> str | None:
 #: images, video, category, brand, attributes and every other listing field stay closed (§8,
 #: D499); they ride along only as the product's current values, read back, never from the call.
 VARIATION_EDIT_KEYS: frozenset[str] = frozenset({"skus"})
-#: The SKU keys a variation set may send. ``price`` is for a NEW SKU only: an existing SKU's price
-#: must equal its current one (a price change is ``product.update_price``, recorded, revertible).
-VARIATION_SKU_KEYS: frozenset[str] = frozenset({"id", "sales_attributes", "price", "inventory"})
+#: The SKU keys a variation set may send. Every SKU is an EXISTING one (``id``; the set of ids
+#: must equal the read's: no SKU is added or deleted). Only ``sales_attributes`` may change;
+#: ``price``, ``inventory`` and ``seller_sku`` may be named only with their current value (a
+#: price change is ``product.update_price``, recorded, revertible).
+VARIATION_SKU_KEYS: frozenset[str] = frozenset(
+    {"id", "sales_attributes", "price", "inventory", "seller_sku"}
+)
 
 
 def variation_edit_refusal(edit: Mapping[str, Any] | None) -> str | None:

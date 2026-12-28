@@ -18,6 +18,7 @@ from juli_backend.integrations.tiktok.constants import (
     PROMOTION_CREATE_PATH,
     promotion_activity_path,
     promotion_activity_products_path,
+    promotion_activity_write_path,
     promotion_coupon_deactivate_path,
     promotion_coupon_path,
     promotion_deactivate_path,
@@ -130,7 +131,7 @@ class PromotionResource:
 
     def update_activity(self, *, activity_id: str, body: dict[str, Any]) -> dict:
         """Update activity metadata/schedule (contract-collection.md §B-6)."""
-        return self._client.put(promotion_activity_path(activity_id), body=body)
+        return self._client.put(promotion_activity_write_path(activity_id), body=body)
 
     def update_activity_products(
         self,

@@ -27,8 +27,10 @@ is copied in full from the current read (``PARTIAL_EDIT_SKU_FIELDS``; the read-o
 ``READ_ONLY_SKU_FIELDS`` are not sent; any other read field refuses with
 ``variation_field_not_carried``), with only ``sales_attributes`` taken from the call. An existing
 SKU keeps its price and inventory (a price change is ``product.update_price``, recorded and
-revertible); a new SKU must carry its price; no current SKU may be dropped and no unknown SKU id
-may appear (verify F2). The kind is NOT released for a seller's shop yet
+revertible). ``skus`` is a full replacement list (docv2): a SKU left out is deleted and cannot
+come back under its id, so the SKU ids sent must EQUAL the read's (no missing, new, unknown or
+duplicate id: ``sku_set_changed``), checked again on the outgoing body; a read with no SKU
+refuses. New-SKU support is out of B15. The kind is NOT released for a seller's shop yet
 (``write_kinds.KINDS_NOT_RELEASED_FOR_PRODUCTION``, ``kind_not_released``): only the sandbox
 path performs it until A5's read-back. The SKUs it replaces are recorded first (field ``skus``).
 The amendment names no closing write for it (§4 names activity, coupon and price), so none is
@@ -66,6 +68,7 @@ from juli_backend.services.execution.write_kinds import (
     PARTIAL_EDIT_SKU_FIELDS,
     READ_ONLY_SKU_FIELDS,
     SET_VARIATIONS_TOOL,
+    SYNC_SKU_FIELDS,
     UPDATE_PRICE_TOOL,
     price_update_refusal,
     variation_edit_refusal,
@@ -83,15 +86,29 @@ def _require_product(product_id: str | None) -> str:
     return product_id
 
 
-def _sku_price(sku: dict[str, Any]) -> dict[str, Any] | None:
-    """A detail SKU's current price in the Update Price shape (``amount``, ``currency``)."""
+def _price_of(sku: dict[str, Any], key: str) -> dict[str, Any] | None:
     price = sku.get("price")
     if not isinstance(price, dict):
         return None
-    amount = price.get("sale_price") or price.get("tax_exclusive_price") or price.get("amount")
+    amount = price.get(key)
     if amount is None or str(amount).strip() == "":
         return None
     return {"amount": str(amount), "currency": price.get("currency")}
+
+
+def _sku_price(sku: dict[str, Any]) -> dict[str, Any] | None:
+    """A Get Product SKU's current price in the write shape (``amount``, ``currency``).
+
+    ``sale_price`` only (R2-3): the write's ``amount`` is the local display price, which the
+    read calls ``sale_price``. ``tax_exclusive_price`` is a different figure, never a fallback;
+    a SKU without ``sale_price`` has an unreadable price and refuses the write.
+    """
+    return _price_of(sku, "sale_price")
+
+
+def _sent_price(sku: dict[str, Any]) -> dict[str, Any] | None:
+    """A price the call sends (``amount``, ``currency``)."""
+    return _price_of(sku, "amount")
 
 
 def _unreadable(message: str) -> PreconditionFailure:
@@ -297,7 +314,7 @@ async def update_price_handler(session: AsyncSession, payload: dict[str, Any]) -
 
 
 def _same_price(sent: Any, current: dict[str, Any]) -> bool:
-    price = _sku_price({"price": sent})
+    price = _sent_price({"price": sent})
     if price is None or price["amount"] != current["amount"]:
         return False
     return price["currency"] in (None, current["currency"])
@@ -309,7 +326,15 @@ def _copy_existing_sku(
     """An existing SKU, whole, as Partial Edit needs it: every field the read returned (an
     omitted nested property would be blanked), the read price in the write shape, and only
     ``sales_attributes`` taken from the call. A read field the builder does not carry refuses."""
-    not_carried = sorted(set(existing) - PARTIAL_EDIT_SKU_FIELDS - READ_ONLY_SKU_FIELDS)
+    uncarriable = sorted(field for field in SYNC_SKU_FIELDS if existing.get(field))
+    if uncarriable:
+        raise PreconditionFailure(
+            PreconditionName.BUNDLE_NOT_RELEASED,
+            f"sku {sku_id} carries {uncarriable}: a bundle / synced SKU is not released",
+        )
+    not_carried = sorted(
+        set(existing) - PARTIAL_EDIT_SKU_FIELDS - READ_ONLY_SKU_FIELDS - SYNC_SKU_FIELDS
+    )
     if not_carried:
         raise PreconditionFailure(
             PreconditionName.VARIATION_FIELD_NOT_CARRIED,
@@ -320,8 +345,9 @@ def _copy_existing_sku(
         raise _unreadable(f"the current price of sku {sku_id} cannot be read")
     if "price" in sent and not _same_price(sent["price"], price):
         raise _shape(f"sku {sku_id}: a price change is product.update_price, not a variation")
-    if "inventory" in sent and sent["inventory"] != existing.get("inventory"):
-        raise _shape(f"sku {sku_id}: a variation set does not change inventory")
+    for field in ("inventory", "seller_sku"):
+        if field in sent and sent[field] != existing.get(field):
+            raise _shape(f"sku {sku_id}: a variation set does not change {field}")
     kept = {
         field: value
         for field, value in existing.items()
@@ -334,26 +360,35 @@ def _copy_existing_sku(
     return kept
 
 
+def _sku_set_changed(message: str) -> PreconditionFailure:
+    return PreconditionFailure(PreconditionName.SKU_SET_CHANGED, message)
+
+
 def _variation_skus(
     skus: list[dict[str, Any]], current: dict[str, dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """The SKU list to send: existing SKUs copied in full, new SKUs as the call gives them."""
-    sent_ids = [str(sku["id"]) for sku in skus if sku.get("id")]
-    unknown = sorted(set(sent_ids) - set(current))
+    """The SKU list to send: EVERY SKU of the read, by id, each copied whole.
+
+    Partial Edit's ``skus`` replaces the list (docv2): a SKU left out is deleted, and a deleted
+    SKU cannot come back under its id, so the write would not be revertible. The call's SKU ids
+    must equal the read's exactly: no missing, new (no id), unknown or duplicate id
+    (``sku_set_changed``). New-SKU support is out of B15.
+    """
+    if not current:
+        raise _unreadable("the read returned no sku: an empty sku list is never sent")
+    sent_ids = [str(sku["id"]) if sku.get("id") else None for sku in skus]
+    if None in sent_ids:
+        raise _sku_set_changed("a variation set adds no sku (every sku names a current id)")
+    duplicates = sorted({i for i in sent_ids if sent_ids.count(i) > 1 and i is not None})
+    if duplicates:
+        raise _sku_set_changed(f"sku {duplicates} named more than once")
+    unknown = sorted({i for i in sent_ids if i is not None} - set(current))
     if unknown:
-        raise _shape(f"the product has no sku {unknown}")
-    dropped = sorted(set(current) - set(sent_ids))
-    if dropped:
-        raise _shape(f"a variation set keeps every current sku; it drops {dropped}")
-    out: list[dict[str, Any]] = []
-    for sku in skus:
-        if sku.get("id"):
-            out.append(_copy_existing_sku(str(sku["id"]), current[str(sku["id"])], sku))
-        elif _sku_price(sku) is None:
-            raise _shape("a new sku must carry its price")
-        else:
-            out.append(dict(sku))
-    return out
+        raise _sku_set_changed(f"the product has no sku {unknown}")
+    missing = sorted(set(current) - {i for i in sent_ids if i is not None})
+    if missing:
+        raise _sku_set_changed(f"a variation set keeps every current sku; it leaves out {missing}")
+    return [_copy_existing_sku(str(sku["id"]), current[str(sku["id"])], sku) for sku in skus]
 
 
 def _variation_edit(
@@ -362,7 +397,12 @@ def _variation_edit(
     """The Partial Edit body (``skus`` only: every other top-level property stays as it is on
     the shop) and the SKUs it replaces."""
     current_skus = _current_skus(_read_details(resources, product_id))
-    return {"skus": _variation_skus(skus, current_skus)}, list(current_skus.values())
+    body = {"skus": _variation_skus(skus, current_skus)}
+    # The builder-level invariant, checked on the body itself just before it can be sent.
+    out_ids = [str(sku["id"]) for sku in body["skus"]]
+    if not out_ids or len(out_ids) != len(set(out_ids)) or set(out_ids) != set(current_skus):
+        raise _sku_set_changed("the outgoing sku ids differ from the read's")
+    return body, list(current_skus.values())
 
 
 async def set_variations_handler(session: AsyncSession, payload: dict[str, Any]) -> dict:

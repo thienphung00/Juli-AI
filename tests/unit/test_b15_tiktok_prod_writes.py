@@ -385,10 +385,6 @@ def _payload(shop, kind, *, run=None, **extra) -> dict:
             "product_edit": {
                 "skus": [
                     {"id": SKU, "sales_attributes": [{"name": "Combo", "value_name": "1"}]},
-                    {
-                        "sales_attributes": [{"name": "Combo", "value_name": "2"}],
-                        "price": {"amount": "230000", "currency": "VND"},
-                    },
                 ],
             }
         },
@@ -924,17 +920,11 @@ async def test_f2_a_variation_set_refuses_every_field_outside_the_skus(
     [
         # an existing SKU's price changes: price writes go through product.update_price
         [{"id": SKU, "price": {"amount": "1000", "currency": "VND"}}],
-        # an existing SKU is dropped (the PUT replaces the SKU list)
-        [{"sales_attributes": [{"name": "Combo", "value_name": "2"}], "price": {"amount": "1"}}],
-        # a SKU id the product does not have
-        [{"id": SKU}, {"id": "9999", "price": {"amount": "1", "currency": "VND"}}],
-        # a new SKU without a price
-        [{"id": SKU}, {"sales_attributes": [{"name": "Combo", "value_name": "2"}]}],
         # a SKU key outside the variation fields
         [{"id": SKU, "external_sku_id": "x"}],
     ],
 )
-async def test_f2_a_variation_set_never_changes_prices_or_drops_skus(
+async def test_f2_a_variation_set_never_changes_a_price_or_another_sku_field(
     session, shop, sandbox, transport, monkeypatch, tmp_path, skus
 ):
     _arm(monkeypatch, tmp_path)
@@ -964,14 +954,13 @@ async def test_f2_the_partial_edit_carries_only_skus_each_existing_one_copied_in
     assert (edit["method"], edit["path"]) == ("POST", PARTIAL_EDIT)
     body = json.loads(edit["body"])
     assert set(body) == {"skus"}  # an omitted top-level property stays unchanged
-    existing, added = body["skus"]
+    (existing,) = body["skus"]
     assert existing == {
         "id": SKU,
         "price": {"amount": "120000", "currency": "VND"},  # unchanged
         "sales_attributes": [{"name": "Combo", "value_name": "1x"}],  # the one change
         "inventory": [{"warehouse_id": "w1", "quantity": 5}],
     }
-    assert added["price"] == {"amount": "230000", "currency": "VND"}
 
 
 async def test_f2_read_only_sku_fields_are_not_sent_and_any_other_unknown_field_refuses(
@@ -1354,3 +1343,249 @@ async def test_f11_flag_on_and_no_row_on_the_sandbox_holder_fails_closed(
     sandbox.assert_not_awaited()
     (audit,) = await _audits(session)
     assert (audit.shop_id, audit.precondition_name) == (holder.id, expected)
+
+
+# --- rulings 2026-12-28 (2): bundles, the production credential before the resolver ------------
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("combined_skus", [{"product_id": "1", "sku_id": "2"}]),
+        ("global_listing_policy", {"replicate_source": {"product_id": "1"}}),
+    ],
+)
+async def test_a_bundle_or_synced_sku_is_refused_on_the_shop_and_on_the_sandbox(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, field, value
+):
+    """R2-1: Partial Edit cannot send these back, so a non-empty one refuses the write (it is
+    not dropped), until A5's sandbox diff shows it unchanged."""
+    _arm(monkeypatch, tmp_path)  # the not-released gate opened: this test is the bundle rule
+    transport.listings[PRODUCT]["skus"][0][field] = value
+    run = await _run(session, shop)
+    authorization = await _authorize(session, shop, SET_VARIATIONS)
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, SET_VARIATIONS, _payload(shop, SET_VARIATIONS, run=run))
+    assert refused.value.precondition.value == "bundle_not_released"
+    assert field in str(refused.value)
+    assert not await _consumed(session, authorization)
+    assert transport.writes() == []
+    (audit,) = await _audits(session)
+    assert audit.precondition_name == "bundle_not_released"
+
+    monkeypatch.setenv("PRODUCTION_WRITE_ENABLED", "false")
+    sandbox.return_value = _sandbox_resources(transport)
+    with pytest.raises(PreconditionFailure) as on_sandbox:
+        await run_tool_async(session, SET_VARIATIONS, _payload(shop, SET_VARIATIONS, run=run))
+    assert on_sandbox.value.precondition.value == "bundle_not_released"
+    assert transport.writes() == []
+
+
+@pytest.mark.parametrize("field", ["combined_skus", "global_listing_policy", "status_info"])
+async def test_an_empty_sync_field_or_the_status_is_left_out_of_the_edit(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, field
+):
+    _arm(monkeypatch, tmp_path)
+    transport.listings[PRODUCT]["skus"][0][field] = (
+        {"status": "NORMAL"} if field == "status_info" else []
+    )
+    run = await _run(session, shop)
+    await _authorize(session, shop, SET_VARIATIONS)
+    await run_tool_async(session, SET_VARIATIONS, _payload(shop, SET_VARIATIONS, run=run))
+    (edit,) = transport.writes()
+    assert field not in json.loads(edit["body"])["skus"][0]
+
+
+@pytest.mark.parametrize("kind", [UPDATE_PRICE, SET_VARIATIONS])
+async def test_a_tax_exclusive_price_is_never_read_as_the_price(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, kind
+):
+    """R2-3: the write's amount is the read's sale_price; tax_exclusive_price is no fallback."""
+    _arm(monkeypatch, tmp_path)
+    transport.listings[PRODUCT]["skus"][0]["price"] = {
+        "tax_exclusive_price": "100000",
+        "currency": "VND",
+    }
+    run = await _run(session, shop)
+    authorization = await _authorize(session, shop, kind)
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, kind, _payload(shop, kind, run=run))
+    assert refused.value.precondition is PreconditionName.BEFORE_VALUE_UNREADABLE
+    assert not await _consumed(session, authorization)
+    assert transport.writes() == []
+
+
+async def test_an_existing_sku_keeps_its_seller_sku(
+    session, shop, sandbox, transport, monkeypatch, tmp_path
+):
+    _arm(monkeypatch, tmp_path)
+    transport.listings[PRODUCT]["skus"][0]["seller_sku"] = "SKU-A"
+    run = await _run(session, shop)
+    await _authorize(session, shop, SET_VARIATIONS)
+    payload = _payload(shop, SET_VARIATIONS, run=run)
+    await run_tool_async(session, SET_VARIATIONS, payload)
+    (existing,) = json.loads(transport.writes()[0]["body"])["skus"]
+    assert existing["seller_sku"] == "SKU-A"
+
+    authorization = await _authorize(session, shop, SET_VARIATIONS)
+    payload["product_edit"]["skus"][0]["seller_sku"] = "SKU-RENAMED"
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, SET_VARIATIONS, payload)
+    assert refused.value.precondition is PreconditionName.MUTATION_SHAPE_NOT_OPENED
+    assert not await _consumed(session, authorization)
+
+
+SECOND_SKU = "4005"
+
+
+def _two_sku_listing(transport) -> None:
+    transport.listings[PRODUCT]["skus"].append(
+        {
+            "id": SECOND_SKU,
+            "price": {"sale_price": "130000", "currency": "VND"},
+            "sales_attributes": [{"name": "Combo", "value_name": "2"}],
+            "inventory": [{"warehouse_id": "w1", "quantity": 3}],
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "skus",
+    [
+        pytest.param([{"id": SKU}], id="missing"),
+        pytest.param([{"id": SKU}, {"id": SECOND_SKU}, {"sales_attributes": []}], id="new"),
+        pytest.param([{"id": SKU}, {"id": SECOND_SKU}, {"id": "9999"}], id="unknown"),
+        pytest.param([{"id": SKU}, {"id": SECOND_SKU}, {"id": SKU}], id="duplicate"),
+    ],
+)
+async def test_a_variation_set_never_adds_or_deletes_a_sku(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, skus
+):
+    """Partial Edit's skus is a full replacement list: a SKU left out is deleted and cannot
+    come back under its id. The ids sent must equal the read's, or the write is refused."""
+    _arm(monkeypatch, tmp_path)
+    _two_sku_listing(transport)
+    run = await _run(session, shop)
+    authorization = await _authorize(session, shop, SET_VARIATIONS)
+    payload = _payload(shop, SET_VARIATIONS, run=run)
+    payload["product_edit"] = {"skus": skus}
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, SET_VARIATIONS, payload)
+    assert refused.value.precondition.value == "sku_set_changed"
+    assert not await _consumed(session, authorization)
+    assert transport.writes() == []
+    (audit,) = await _audits(session)
+    assert audit.precondition_name == "sku_set_changed"
+
+
+async def test_the_equal_sku_set_sends_every_sku_whole(
+    session, shop, sandbox, transport, monkeypatch, tmp_path
+):
+    _arm(monkeypatch, tmp_path)
+    _two_sku_listing(transport)
+    run = await _run(session, shop)
+    await _authorize(session, shop, SET_VARIATIONS)
+    payload = _payload(shop, SET_VARIATIONS, run=run)
+    payload["product_edit"] = {
+        "skus": [
+            {"id": SECOND_SKU},
+            {"id": SKU, "sales_attributes": [{"name": "Combo", "value_name": "1x"}]},
+        ]
+    }
+    await run_tool_async(session, SET_VARIATIONS, payload)
+    (edit,) = transport.writes()
+    sent = {sku["id"]: sku for sku in json.loads(edit["body"])["skus"]}
+    assert set(sent) == {SKU, SECOND_SKU}
+    assert sent[SECOND_SKU] == {
+        "id": SECOND_SKU,
+        "price": {"amount": "130000", "currency": "VND"},
+        "sales_attributes": [{"name": "Combo", "value_name": "2"}],
+        "inventory": [{"warehouse_id": "w1", "quantity": 3}],
+    }
+    assert sent[SKU]["sales_attributes"] == [{"name": "Combo", "value_name": "1x"}]
+
+
+async def test_a_read_with_no_sku_never_sends_an_empty_list(
+    session, shop, sandbox, transport, monkeypatch, tmp_path
+):
+    _arm(monkeypatch, tmp_path)
+    transport.listings[PRODUCT]["skus"] = []
+    run = await _run(session, shop)
+    authorization = await _authorize(session, shop, SET_VARIATIONS)
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, SET_VARIATIONS, _payload(shop, SET_VARIATIONS, run=run))
+    assert refused.value.precondition is PreconditionName.BEFORE_VALUE_UNREADABLE
+    assert not await _consumed(session, authorization)
+    assert transport.writes() == []
+
+
+async def test_the_release_gate_holds_after_the_resolver_too(
+    session, shop, sandbox, transport, monkeypatch, tmp_path
+):
+    """R2-5: the flag flipped on between the pre-resolver check (sandbox then) and the
+    resolver: the unreleased kind is still refused, and nothing is sent."""
+    from juli_backend.services.execution import tiktok_write_leg
+
+    _arm(monkeypatch, tmp_path, release_all=False)
+
+    async def sandbox_at_first(*args, **kwargs):
+        return False
+
+    monkeypatch.setattr(tiktok_write_leg, "production_write_possible", sandbox_at_first)
+    run = await _run(session, shop)
+    await _authorize(session, shop, SET_VARIATIONS)
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, SET_VARIATIONS, _payload(shop, SET_VARIATIONS, run=run))
+    assert refused.value.precondition is PreconditionName.KIND_NOT_RELEASED
+    assert transport.calls == []
+    assert [a.precondition_name for a in await _audits(session)] == [None, "kind_not_released"]
+
+
+@pytest.mark.parametrize("bad", ["9001\n", "\u0669\u0660\u0660\u0661", " 9001", "x"])
+def test_every_b15_write_path_builder_refuses_a_non_ascii_digit_id(bad):
+    from juli_backend.integrations.tiktok import constants
+
+    builders = [
+        constants.promotion_activity_write_path,
+        constants.promotion_activity_products_path,
+        constants.promotion_deactivate_path,
+        constants.promotion_coupon_path,
+        constants.promotion_coupon_deactivate_path,
+        constants.product_prices_update_path,
+        constants.product_partial_edit_path,
+    ]
+    for build in builders:
+        with pytest.raises(ValueError, match="ASCII digits"):
+            build(bad)
+        assert build("9001").count("9001") == 1
+
+
+@pytest.mark.parametrize("kind", [UPDATE_PRICE, SET_VARIATIONS, UPDATE_ACTIVITY, CREATE_COUPON])
+async def test_no_production_credential_refuses_every_kind_before_the_resolver(
+    session, sandbox, transport, monkeypatch, tmp_path, kind
+):
+    """One per family (price, variation, promotion, coupon): flag on, no production write
+    credential on the shop, nothing consumed, nothing sent, audited."""
+    _arm(monkeypatch, tmp_path)  # set_variations released here, so it reaches this check
+    holder = await _sandbox_credential_shop(session)
+    run = await _run(session, holder)
+    authorization = await _authorize(session, holder, kind)
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, kind, _payload(holder, kind, run=run))
+    assert refused.value.precondition.value == "no_production_credential"
+    assert not await _consumed(session, authorization)
+    assert transport.calls == []
+    sandbox.assert_not_awaited()
+    (audit,) = await _audits(session)
+    assert (audit.mutation_kind, audit.precondition_name) == (kind, "no_production_credential")
+
+
+async def test_the_credential_check_makes_no_network_call(session, shop, monkeypatch):
+    from juli_backend.core.security import credential_resolver
+
+    async def no_refresh(*args, **kwargs):
+        raise AssertionError("the pre-resolver credential check must not refresh a token")
+
+    monkeypatch.setattr(credential_resolver, "_lazy_refresh", no_refresh)
+    found = await credential_resolver.find_write_credential_for_shop(session, shop.id)
+    assert found is not None and found.shop_id == shop.id

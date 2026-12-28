@@ -97,6 +97,16 @@ sandbox write guard contract, idempotency key threading, and error taxonomy.
   not sent; anything else `variation_field_not_carried`). The before-read is skipped under the
   kill switch, and a shop with no production write credential is refused
   `no_production_credential` before the resolver
+- ETL-B15 rulings 2026-12-28 (2) / Re-verify 2. One DB-only credential predicate for every kind
+  before the resolver (`core.security.find_write_credential_for_shop`: the same eligibility as
+  `resolve_write_credential_for_shop`, no `_lazy_refresh`, no network): none ⇒
+  `no_production_credential`, audited. A variation set refuses a SKU with a non-empty
+  `combined_skus` or `global_listing_policy` (`SYNC_SKU_FIELDS`; `bundle_not_released`, the
+  sandbox path too); `status_info` is left out. Read prices are `sale_price` only (no
+  `tax_exclusive_price` fallback). The SKU ids sent equal the read's exactly (`sku_set_changed`
+  for a missing, new, unknown or duplicate id; no new-SKU path in B15); only `sales_attributes`
+  change. `kind_not_released` is checked again after the resolver (a flag flip between the two).
+  Every B15 write path builder takes ASCII-digit ids only (`constants._strict_tiktok_id`)
 - `build_sandbox_write_resources(config)` — lower-level guard entry when config is already resolved
 - `is_noop_tool(tool_name)` — smoke-test tools that skip TikTok write guards
 - `screen_and_reencode_image(image_bytes, filename)` — `file_screening.py`'s

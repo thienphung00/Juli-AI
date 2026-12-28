@@ -99,6 +99,15 @@ class PreconditionName(str, Enum):
     # Ruling B (F11): the write would go live but the shop has no production write credential
     # of its own (e.g. the shop holding the sandbox credential); refused before the resolver.
     NO_PRODUCTION_CREDENTIAL = "no_production_credential"
+    # Ruling 2026-12-28 (1) / R2-1: a variation set on a SKU whose read carries a non-empty
+    # ``combined_skus`` (a bundle) or ``global_listing_policy`` (GPR sync): Partial Edit cannot
+    # send either back, so the write is refused instead of dropping them.
+    BUNDLE_NOT_RELEASED = "bundle_not_released"
+    # Ruling 2026-12-28 (docv2 + SKU rule): Partial Edit's ``skus`` is a full replacement list,
+    # so a SKU left out is DELETED and cannot be restored under its id. A variation set never
+    # adds or deletes: the SKU ids sent must equal the read's exactly (no missing, new, unknown
+    # or duplicate id).
+    SKU_SET_CHANGED = "sku_set_changed"
 
 
 @dataclass
