@@ -53,7 +53,8 @@ describe("mapMarketSearch", () => {
       sold_text: "Đã bán 95/tháng",
       image_id: "vn-11134207-synthetic-1",
     });
-    expect(post.rows[2]).toMatchObject({ pos: 3, is_ad: true });
+    // 0.3.56: the fixture's third card has an adsid but no display_ad_tag: a tracking field, not an ad (capture 2026-12-27)
+    expect(post.rows[2]).toMatchObject({ pos: 3, is_ad: false });
     // no range when min == max (here 0 / 0 is not a range) and sold falls back to `sold`
     expect(post.rows[1]).not.toHaveProperty("price_min");
     expect(post.rows[1]).toMatchObject({ sold_monthly: 82 });
@@ -164,13 +165,18 @@ describe("mapMarketSearch: Shopee's current answer (item_basic null)", () => {
     });
   });
 
-  it("marks an ad on the existing markers among the captured keys", () => {
-    for (const key of ["adsid", "campaignid", "ads_keyword"]) {
+  it("marks an ad on a non-zero display_ad_tag only; the tracking keys mark nothing (0.3.56)", () => {
+    for (const key of ["adsid", "campaignid", "ads_keyword", "deduction_info"]) {
       const body = cloneCurrent();
-      body.items[1][key] = key === "ads_keyword" ? "x" : 7;
-      expect(mapMarketSearch("k", body, NOW).rows.map((r) => r.is_ad)).toEqual([false, true, false]);
-      expect(mapMarketSearch("k", trimSearchBody(body), NOW).rows.map((r) => r.is_ad)).toEqual([false, true, false]);
+      body.items[1][key] = key === "ads_keyword" || key === "deduction_info" ? "x" : 7;
+      expect(mapMarketSearch("k", body, NOW).rows.map((r) => r.is_ad)).toEqual([false, false, false]);
+      expect(mapMarketSearch("k", trimSearchBody(body), NOW).rows.map((r) => r.is_ad)).toEqual([false, false, false]);
     }
+    const body = cloneCurrent();
+    body.total_ads_count = 1; // INFERRED shape, see c0356-isad.test.ts
+    body.items[1].display_ad_tag = 1;
+    expect(mapMarketSearch("k", body, NOW).rows.map((r) => r.is_ad)).toEqual([false, true, false]);
+    expect(mapMarketSearch("k", trimSearchBody(body), NOW).rows.map((r) => r.is_ad)).toEqual([false, true, false]);
   });
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -302,7 +308,8 @@ describe("T3-1: the card's category (catid) stays on the row", () => {
 
   it("an ad card keeps its own catid", () => {
     const body = cloneCurrent();
-    body.items[1].adsid = 7;
+    body.total_ads_count = 1;
+    body.items[1].display_ad_tag = 1;
     body.items[1].item_data.catid = 100009;
     const rows = mapMarketSearch("k", trimSearchBody(body), NOW).rows;
     expect(rows[1]).toMatchObject({ is_ad: true, category: "100009" });
