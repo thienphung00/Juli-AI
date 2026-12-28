@@ -9,6 +9,9 @@ seller-facing reader exists.
   feature (D61.9). The platform's shop id is ``platform_shop_id`` so the tenant sweep
   never reads it as Juli's ``shop_id``.
 - ``market_keyword_snapshots`` -- one row per keyword x sort x collection day.
+- Migration 173 (ETL-I2 category half): both tables carry ``capture_kind`` ('keyword' /
+  'category') and ``category_id``; a category page's rows have no keyword. Each table has one
+  partial unique key per kind (the writer's ``ON CONFLICT`` names it by columns + ``WHERE``).
 - ``market_upload_raw`` (ETL-I1, migration 161) -- raw (L0): one row per uploaded file, the
   market-tool CSV or the keyword collection, as parsed, with its source, collected day, keyword,
   uploader and file hash. Nothing is computed from it here (ETL-I3 cleans it).
@@ -49,29 +52,68 @@ import juli_backend.ingest.market_raw_model as _raw
 from juli_backend.models.ingest import JSONBType
 from juli_backend.orm_base import Base
 
+#: Migration 173 (ETL-I2 category half, S1 Q2): what a market snapshot row was read from.
+CAPTURE_KEYWORD = "keyword"
+CAPTURE_CATEGORY = "category"
+CAPTURE_KINDS: tuple[str, ...] = (CAPTURE_KEYWORD, CAPTURE_CATEGORY)
+CAPTURE_WHERE_KEYWORD = "capture_kind = 'keyword'"
+CAPTURE_WHERE_CATEGORY = "capture_kind = 'category'"
+CAPTURE_KIND_CHECK = "capture_kind IN ('keyword', 'category')"
+CAPTURE_SUBJECT_CHECK = (
+    "(capture_kind = 'keyword' AND keyword IS NOT NULL AND category_id IS NULL) OR "
+    "(capture_kind = 'category' AND category_id IS NOT NULL AND keyword IS NULL)"
+)
+
 
 class MarketListingSnapshot(Base):
     __tablename__ = "market_listing_snapshots"
     __table_args__ = (
-        UniqueConstraint(
+        # migration 173 (ETL-I2 category half): one partial unique key per capture kind
+        Index(
+            "uq_market_listing_snapshots_keyword_card",
             "platform",
             "keyword",
             "sort",
             "page",
             "pos",
             "collected_at",
-            name="uq_market_listing_snapshots_card",
+            unique=True,
+            postgresql_where=text(CAPTURE_WHERE_KEYWORD),
+            sqlite_where=text(CAPTURE_WHERE_KEYWORD),
+        ),
+        Index(
+            "uq_market_listing_snapshots_category_card",
+            "platform",
+            "category_id",
+            "sort",
+            "page",
+            "pos",
+            "collected_at",
+            unique=True,
+            postgresql_where=text(CAPTURE_WHERE_CATEGORY),
+            sqlite_where=text(CAPTURE_WHERE_CATEGORY),
         ),
         CheckConstraint(
             "platform IN ('tiktok', 'shopee')", name="ck_market_listing_snapshots_platform"
         ),
+        CheckConstraint(CAPTURE_KIND_CHECK, name="ck_market_listing_snapshots_capture_kind"),
+        CheckConstraint(CAPTURE_SUBJECT_CHECK, name="ck_market_listing_snapshots_capture_subject"),
         Index("ix_market_listing_snapshots_item", "platform", "platform_item_id", "collected_at"),
         Index("ix_market_listing_snapshots_shop", "platform", "platform_shop_id", "collected_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     platform: Mapped[str] = mapped_column(String(16))
-    keyword: Mapped[str] = mapped_column(String(200))
+    #: NULL only on a category capture (``ck_..._capture_subject``, migration 173). Typed ``str``
+    #: until the category intake opens: no category row can be posted before it, and every
+    #: keyword reader then filters ``capture_kind = 'keyword'`` (ETL-I2 category half, t2 report).
+    keyword: Mapped[str] = mapped_column(String(200), nullable=True)
+    #: migration 173: ``keyword`` (a keyword search page) or ``category`` (a category page)
+    capture_kind: Mapped[str] = mapped_column(
+        String(16), default=CAPTURE_KEYWORD, server_default=CAPTURE_KEYWORD
+    )
+    #: the category page's Shopee leaf ``catid``; NULL on a keyword capture
+    category_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     category: Mapped[str | None] = mapped_column(String(64), nullable=True)
     sort: Mapped[str] = mapped_column(String(16))
     page: Mapped[int] = mapped_column(SmallInteger)
@@ -98,17 +140,45 @@ class MarketListingSnapshot(Base):
 class MarketKeywordSnapshot(Base):
     __tablename__ = "market_keyword_snapshots"
     __table_args__ = (
-        UniqueConstraint(
-            "platform", "keyword", "sort", "collected_on", name="uq_market_keyword_snapshots_key"
+        Index(
+            "uq_market_keyword_snapshots_keyword_key",
+            "platform",
+            "keyword",
+            "sort",
+            "collected_on",
+            unique=True,
+            postgresql_where=text(CAPTURE_WHERE_KEYWORD),
+            sqlite_where=text(CAPTURE_WHERE_KEYWORD),
+        ),
+        Index(
+            "uq_market_keyword_snapshots_category_key",
+            "platform",
+            "category_id",
+            "sort",
+            "collected_on",
+            unique=True,
+            postgresql_where=text(CAPTURE_WHERE_CATEGORY),
+            sqlite_where=text(CAPTURE_WHERE_CATEGORY),
         ),
         CheckConstraint(
             "platform IN ('tiktok', 'shopee')", name="ck_market_keyword_snapshots_platform"
         ),
+        CheckConstraint(CAPTURE_KIND_CHECK, name="ck_market_keyword_snapshots_capture_kind"),
+        CheckConstraint(CAPTURE_SUBJECT_CHECK, name="ck_market_keyword_snapshots_capture_subject"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     platform: Mapped[str] = mapped_column(String(16))
-    keyword: Mapped[str] = mapped_column(String(200))
+    #: NULL only on a category capture (``ck_..._capture_subject``, migration 173). Typed ``str``
+    #: until the category intake opens: no category row can be posted before it, and every
+    #: keyword reader then filters ``capture_kind = 'keyword'`` (ETL-I2 category half, t2 report).
+    keyword: Mapped[str] = mapped_column(String(200), nullable=True)
+    #: migration 173: ``keyword`` (a keyword search page) or ``category`` (a category page)
+    capture_kind: Mapped[str] = mapped_column(
+        String(16), default=CAPTURE_KEYWORD, server_default=CAPTURE_KEYWORD
+    )
+    #: the category page's Shopee leaf ``catid``; NULL on a keyword capture
+    category_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     category: Mapped[str | None] = mapped_column(String(64), nullable=True)
     sort: Mapped[str] = mapped_column(String(16))
     collected_on: Mapped[date] = mapped_column(Date)

@@ -36,7 +36,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, func, or_, select, true
+from sqlalchemy import case, func, or_, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.ingest.market_raw_model import (
@@ -45,7 +45,14 @@ from juli_backend.ingest.market_raw_model import (
     MarketUploadRaw,
 )
 from juli_backend.models.ingest import SOURCE_RANK
-from juli_backend.models.market import MarketKeywordSnapshot, MarketListingSnapshot
+from juli_backend.models.market import (
+    CAPTURE_CATEGORY,
+    CAPTURE_KEYWORD,
+    CAPTURE_WHERE_CATEGORY,
+    CAPTURE_WHERE_KEYWORD,
+    MarketKeywordSnapshot,
+    MarketListingSnapshot,
+)
 from juli_backend.models.shop_keywords import ShopKeywordSeed
 from juli_backend.services.ingest import min_version
 from juli_backend.services.ingest.rank_guard import merged_json_set
@@ -249,6 +256,35 @@ def _discounted(row: Any) -> bool:
     )
 
 
+def capture_kind(row: Any) -> str:
+    """``category`` for a card of a category page (Connector 0.3.57+), else ``keyword``: a row
+    that states no kind is a keyword page (older Connectors unchanged)."""
+    if getattr(row, "capture_kind", None) == CAPTURE_CATEGORY:
+        return CAPTURE_CATEGORY
+    return CAPTURE_KEYWORD
+
+
+#: The ``ON CONFLICT`` target of each kind: migration 173's partial unique indexes, named by
+#: their columns and their ``WHERE`` (Postgres infers a partial index only with its predicate).
+_LISTING_KEY = {
+    CAPTURE_KEYWORD: (
+        ["platform", "keyword", "sort", "page", "pos", "collected_at"],
+        CAPTURE_WHERE_KEYWORD,
+    ),
+    CAPTURE_CATEGORY: (
+        ["platform", "category_id", "sort", "page", "pos", "collected_at"],
+        CAPTURE_WHERE_CATEGORY,
+    ),
+}
+_SUMMARY_KEY = {
+    CAPTURE_KEYWORD: (["platform", "keyword", "sort", "collected_on"], CAPTURE_WHERE_KEYWORD),
+    CAPTURE_CATEGORY: (
+        ["platform", "category_id", "sort", "collected_on"],
+        CAPTURE_WHERE_CATEGORY,
+    ),
+}
+
+
 def card_values(row: Any, *, collected_at: datetime, source: str, source_version: str) -> dict:
     extra: dict[str, Any] = {
         "is_ad": bool(row.is_ad),
@@ -267,10 +303,13 @@ def card_values(row: Any, *, collected_at: datetime, source: str, source_version
         extra["seller_flag"] = row.seller_flag
     if row.category_path:
         extra["category_path"] = list(row.category_path)
+    kind = capture_kind(row)
     return {
         "id": uuid.uuid4(),
         "platform": PLATFORM,
-        "keyword": row.keyword,
+        "keyword": row.keyword if kind == CAPTURE_KEYWORD else None,
+        "capture_kind": kind,
+        "category_id": row.category_id if kind == CAPTURE_CATEGORY else None,
         "category": row.category,
         "sort": row.sort,
         "page": row.page,
@@ -310,25 +349,34 @@ def _keyword_category(cards: list[Any]) -> str | None:
 
 
 def keyword_summaries(rows: list[Any], collected_on: date) -> list[dict[str, Any]]:
-    """One ``market_keyword_snapshots`` value set per keyword x sort; ads cards are left out of
-    every statistic (they are placements, not the market's price)."""
-    groups: dict[tuple[str, str], list[Any]] = defaultdict(list)
+    """One ``market_keyword_snapshots`` value set per page (keyword, or category id for a
+    category capture) x sort; ads cards are left out of every statistic (they are placements,
+    not the market's price). A keyword page's value set is the same as before migration 173; a
+    category page's carries ``capture_kind`` / ``category_id`` and no keyword."""
+    groups: dict[tuple[str, str, str], list[Any]] = defaultdict(list)
     for row in rows:
         if not row.is_ad:
-            groups[(row.keyword, row.sort)].append(row)
+            kind = capture_kind(row)
+            subject = row.keyword if kind == CAPTURE_KEYWORD else row.category_id
+            groups[(kind, subject, row.sort)].append(row)
     out: list[dict[str, Any]] = []
-    for (keyword, sort), cards in sorted(groups.items()):
+    for (kind, subject, sort), cards in sorted(groups.items()):
         prices = [float(c.price) for c in cards if c.price is not None]
         sold = [float(c.sold_monthly) for c in cards if c.sold_monthly is not None]
         shops = {c.shop_id for c in cards if c.shop_id}
         med, p75 = median(sold), percentile(sold, 0.75)
         # Q224: no price on the page is NULL, never a 0 median
         med_price = median(prices)
+        who: dict[str, Any] = (
+            {"keyword": subject}
+            if kind == CAPTURE_KEYWORD
+            else {"keyword": None, "capture_kind": kind, "category_id": subject}
+        )
         out.append(
             {
                 "id": uuid.uuid4(),
                 "platform": PLATFORM,
-                "keyword": keyword,
+                **who,
                 "category": _keyword_category(cards),
                 "sort": sort,
                 "collected_on": collected_on,
@@ -379,15 +427,24 @@ async def write_market_search(
     summaries = keyword_summaries(rows, body.period.end)
     insert = _insert(session)
     dialect = session.get_bind().dialect.name
-    key = ["platform", "keyword", "sort", "page", "pos", "collected_at"]
+    by_kind: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for value in values:
+        by_kind[value["capture_kind"]].append(value)
     rank = case(
         *[(MarketListingSnapshot.collector == s, r) for s, r in SOURCE_RANK.items()], else_=0
     )
+    batches = [
+        (kind, kept[start : start + 200])
+        for kind, kept in sorted(by_kind.items())
+        for start in range(0, len(kept), 200)
+    ]
     async with ops_role(session):
-        for start in range(0, len(values), 200):
-            stmt = insert(MarketListingSnapshot).values(values[start : start + 200])
+        for kind, batch in batches:
+            key, where = _LISTING_KEY[kind]
+            stmt = insert(MarketListingSnapshot).values(batch)
             stmt = stmt.on_conflict_do_update(
                 index_elements=key,
+                index_where=text(where),
                 set_={
                     # a post that states no category (an older Connector) never clears a stored one
                     "category": func.coalesce(
@@ -431,9 +488,11 @@ async def write_market_search(
             # C5d: the day's summary keeps the newest read; an older one uploaded later by
             # another computer is ignored (the capture time lives in ``extra``, no migration).
             summary["extra"] = {**summary["extra"], "collected_at": collected_at.isoformat()}
+            key, where = _SUMMARY_KEY[summary.get("capture_kind", CAPTURE_KEYWORD)]
             stmt = insert(MarketKeywordSnapshot).values(summary)
             stmt = stmt.on_conflict_do_update(
-                index_elements=["platform", "keyword", "sort", "collected_on"],
+                index_elements=key,
+                index_where=text(where),
                 set_={
                     "category": func.coalesce(
                         stmt.excluded.category, MarketKeywordSnapshot.category
@@ -467,6 +526,7 @@ __all__ = [
     "SA_KEYWORD_RAW_SOURCE",
     "SA_MAX_KEYWORDS_PER_RUN",
     "allowed_keywords",
+    "capture_kind",
     "category_of_item",
     "due",
     "enabled",
