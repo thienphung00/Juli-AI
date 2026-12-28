@@ -887,7 +887,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "168_b3_signal_inputs"
+   "172_b4_bottleneck_signals"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1354,10 +1354,10 @@
    "ads_keyword_metrics_daily",
    "ads_keyword_settings",
    "analytics_kpi_envelopes",
+   "bottleneck_signals",
    "llm_call_log",
    "market_category_bands",
    "market_keyword_demand",
-   "metric_windows",
    "pooled_contributor_sets",
    "product_image_assets",
    "sc_competitor_matches",
@@ -3876,13 +3876,13 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 158,
+  "migrations": 159,
   "modules": 19,
   "pages": 52,
   "routes": 372,
   "services": 75,
-  "tables": 171,
-  "tasks": 64
+  "tables": 172,
+  "tasks": 65
  },
  "file_modules": [
   [
@@ -14706,6 +14706,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/172_b4_bottleneck_signals.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -15394,6 +15398,10 @@
    "jobs"
   ],
   [
+   "backend/src/juli_backend/jobs/bottleneck_signals.py",
+   "jobs"
+  ],
+  [
    "backend/src/juli_backend/jobs/celery_app.py",
    "jobs"
   ],
@@ -15452,6 +15460,10 @@
   [
    "backend/src/juli_backend/models/agent_chat.py",
    "chat"
+  ],
+  [
+   "backend/src/juli_backend/models/bottleneck_signals.py",
+   "cards"
   ],
   [
    "backend/src/juli_backend/models/businesses.py",
@@ -15672,6 +15684,10 @@
   [
    "backend/src/juli_backend/repositories/backfill.py",
    "data"
+  ],
+  [
+   "backend/src/juli_backend/repositories/bottleneck_signals.py",
+   "cards"
   ],
   [
    "backend/src/juli_backend/repositories/bronze.py",
@@ -19552,6 +19568,10 @@
   [
    "backend/src/juli_backend/workers/tasks/agent_workflow.py",
    "cards"
+  ],
+  [
+   "backend/src/juli_backend/workers/tasks/bottleneck_signals_backfill.py",
+   "jobs"
   ],
   [
    "backend/src/juli_backend/workers/tasks/businesses_backfill.py",
@@ -24499,7 +24519,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "168_b3_signal_inputs",
+  "alembic_head": "172_b4_bottleneck_signals",
   "levels": [
    "X",
    "L0",
@@ -24521,15 +24541,15 @@
   ]
  },
  "migrations": {
-  "count": 158,
+  "count": 159,
   "heads": [
-   "168_b3_signal_inputs"
+   "172_b4_bottleneck_signals"
   ]
  },
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 343,
+   "files": 345,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -24559,7 +24579,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 726,
+   "files": 727,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -24639,7 +24659,7 @@
   },
   {
    "description": "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)",
-   "files": 45,
+   "files": 47,
    "layer": "feature",
    "level": "L6",
    "module": "jobs",
@@ -30048,6 +30068,7 @@
      "alert_history",
      "analytics_kpi_envelopes",
      "analytics_performance_intervals",
+     "bottleneck_signals",
      "bronze.ctor_performance_raw_payloads",
      "bronze.live_hours_raw_payloads",
      "bronze.order_raw_payloads",
@@ -30218,6 +30239,7 @@
     "shared": [
      "juli_backend.analyze_content_upload",
      "juli_backend.bootstrap_shop",
+     "juli_backend.bottleneck_signals_backfill",
      "juli_backend.build_shop_diagnosis",
      "juli_backend.businesses_backfill",
      "juli_backend.capture_run_baseline",
@@ -53837,6 +53859,40 @@
    ],
    "writer_files": []
   },
+  "bottleneck_signals": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/bottleneck_signals.py",
+     "function": "BottleneckSignalsRepo.replace",
+     "module": "cards",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/bottleneck_signals.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/bottleneck_signals.py",
+     "function": "BottleneckSignalsRepo.replace",
+     "module": "cards",
+     "op": "insert",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/bottleneck_signals.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/repositories/bottleneck_signals.py"
+   ]
+  },
   "bronze.ctor_performance_raw_payloads": {
    "read_sites": [
     {
@@ -56035,8 +56091,16 @@
    ]
   },
   "metric_windows": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.newest_end_days",
+     "module": "metrics"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/repositories/metric_windows.py",
@@ -63515,6 +63579,19 @@
    "touched_by": []
   },
   {
+   "file": "backend/src/juli_backend/models/bottleneck_signals.py",
+   "model": "BottleneckSignal",
+   "module": "cards",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "bottleneck_signals",
+   "touched_by": []
+  },
+  {
    "file": "backend/src/juli_backend/models/businesses.py",
    "model": "BusinessInvite",
    "module": "core",
@@ -65609,7 +65686,7 @@
  ],
  "target_diff": {
   "counts": {
-   "extra": 152,
+   "extra": 153,
    "extra_writers": 9,
    "missing": 3,
    "pending": 15,
@@ -65653,6 +65730,7 @@
     "alert_configs",
     "alert_history",
     "analytics_performance_intervals",
+    "bottleneck_signals",
     "business_invites",
     "business_members",
     "businesses",
@@ -66012,7 +66090,7 @@
    }
   ],
   "present": true,
-  "unclassified_tables": 130,
+  "unclassified_tables": 131,
   "wrong_level": []
  },
  "tasks": [
@@ -66029,6 +66107,13 @@
    "module": "data",
    "platform": "shared",
    "task": "juli_backend.bootstrap_shop"
+  },
+  {
+   "file": "backend/src/juli_backend/workers/tasks/bottleneck_signals_backfill.py",
+   "fn": "bottleneck_signals_backfill",
+   "module": "jobs",
+   "platform": "shared",
+   "task": "juli_backend.bottleneck_signals_backfill"
   },
   {
    "file": "backend/src/juli_backend/workers/tasks/shop_diagnosis.py",
