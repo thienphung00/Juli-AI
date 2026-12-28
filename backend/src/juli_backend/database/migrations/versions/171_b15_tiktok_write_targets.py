@@ -1,7 +1,7 @@
 """ETL-B15: shop-level production-write rows and the per-shop off row (ADR-085, D626)
 
 Revision ID: 171_b15_tiktok_write_targets
-Revises: 168_b3_signal_inputs
+Revises: 169_r5_decision_cards
 Create Date: 2026-12-27
 
 ADR-085 amendment 2026-12-24 §3: a coupon or a shipping discount covers the whole shop, so its
@@ -42,7 +42,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "171_b15_tiktok_write_targets"
-down_revision: str | None = "168_b3_signal_inputs"
+down_revision: str | None = "169_r5_decision_cards"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

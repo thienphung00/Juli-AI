@@ -48,7 +48,7 @@ def test_171_fits_alembic_is_in_the_one_chain_and_the_tail_follows_the_head():
 
     mig = _module(MIGRATION, "m171")
     assert mig.revision == "171_b15_tiktok_write_targets" and len(mig.revision) <= 32
-    assert mig.down_revision == "168_b3_signal_inputs"
+    assert mig.down_revision == "169_r5_decision_cards"
     script = ScriptDirectory.from_config(Config(str(REPO / "alembic.ini")))
     assert len(script.get_heads()) == 1
     assert mig.revision in {r.revision for r in script.walk_revisions()}
