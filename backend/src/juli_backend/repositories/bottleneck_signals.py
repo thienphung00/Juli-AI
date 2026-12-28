@@ -1,0 +1,110 @@
+"""ETL-B4: the one writer of ``bottleneck_signals`` (module cards, L4).
+
+Thin, per ``_base.py``: it borrows the caller's session, never commits, and every read and
+write is scoped to one shop. What a row holds is decided by the caller
+(``jobs/bottleneck_signals``: the rows are ``run_engine``'s output, nothing recomputed); this
+module replaces the rows of one (shop, window, end day) and reads them back.
+
+- :meth:`BottleneckSignalsRepo.replace` is the ONLY write path to the table (a test scans the
+  tree for a second): DELETE the key's rows, then INSERT the new set, in the caller's
+  transaction. A Postgres transaction-scoped advisory lock on the key serialises two writers of
+  the same key (the chain step and the deploy backfill on the newest end day), so the second
+  one's DELETE sees the first one's committed rows instead of failing on the unique key.
+- No UPDATE path (no UPDATE grant or policy, migration 172).
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Mapping, Sequence
+from datetime import date
+from typing import Any
+
+from sqlalchemy import delete, insert, text
+
+from juli_backend.models.bottleneck_signals import BottleneckSignal
+from juli_backend.repositories._base import ShopScopedRepo
+
+#: the advisory-lock name of one (shop, window, end day) (``hashtext`` of it)
+LOCK_PREFIX = "bottleneck_signals:"
+#: rows per INSERT: well under the driver's bind-parameter cap
+CHUNK = 500
+
+
+class BottleneckSignalsRepo(ShopScopedRepo[BottleneckSignal]):
+    _model = BottleneckSignal
+
+    # ``replace``'s DELETE carries a literal ``BottleneckSignal.shop_id == shop_id`` filter (a
+    # bulk DELETE is not ``select(self._model)``); it is listed in
+    # ``tests/unit/test_code_standard_exemplars.py`` (SANCTIONED_HAND_WRITTEN_FILTERS).
+
+    async def rows(
+        self, shop_id: uuid.UUID, window_days: int, end_day: date
+    ) -> list[BottleneckSignal]:
+        """The stored rows of one (shop, window, end day), signals by rank first."""
+        stmt = self._scoped(
+            shop_id,
+            BottleneckSignal.window_days == window_days,
+            BottleneckSignal.end_day == end_day,
+        ).order_by(
+            BottleneckSignal.rank.is_(None),
+            BottleneckSignal.rank,
+            BottleneckSignal.level,
+            BottleneckSignal.item_id,
+            BottleneckSignal.metric,
+        )
+        return await self._all(stmt)
+
+    async def has_version(
+        self, shop_id: uuid.UUID, window_days: int, end_day: date, engine_version: str
+    ) -> bool:
+        """The key holds a row this engine version wrote (the backfill's stamp)."""
+        return await self._exists(
+            self._scoped(
+                shop_id,
+                BottleneckSignal.window_days == window_days,
+                BottleneckSignal.end_day == end_day,
+                BottleneckSignal.engine_version == engine_version,
+            )
+        )
+
+    async def replace(
+        self,
+        shop_id: uuid.UUID,
+        window_days: int,
+        end_day: date,
+        rows: Sequence[Mapping[str, Any]],
+    ) -> int:
+        """Delete the rows of (shop, window, end day) and insert ``rows`` (no commit). Returns
+        the rows written."""
+        await self._lock(shop_id, window_days, end_day)
+        await self._session.execute(
+            delete(BottleneckSignal).where(
+                BottleneckSignal.shop_id == shop_id,
+                BottleneckSignal.window_days == window_days,
+                BottleneckSignal.end_day == end_day,
+            )
+        )
+        values = [
+            {
+                **r,
+                "id": uuid.uuid4(),
+                "shop_id": shop_id,
+                "window_days": window_days,
+                "end_day": end_day,
+            }
+            for r in rows
+        ]
+        for i in range(0, len(values), CHUNK):
+            await self._session.execute(insert(BottleneckSignal), values[i : i + CHUNK])
+        return len(values)
+
+    async def _lock(self, shop_id: uuid.UUID, window_days: int, end_day: date) -> None:
+        """Hold the key's lock until the transaction ends (Postgres; SQLite has one writer)."""
+        if self._session.get_bind().dialect.name != "postgresql":
+            return
+        key = f"{LOCK_PREFIX}{shop_id}:{window_days}:{end_day.isoformat()}"
+        await self._session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": key})
+
+
+__all__ = ["CHUNK", "LOCK_PREFIX", "BottleneckSignalsRepo"]

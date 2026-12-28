@@ -229,6 +229,18 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
             )
         return await self._insert(MetricWindow, shop_id, window_days, rows)
 
+    async def newest_end_days(self, shop_id: uuid.UUID, window_days: int, count: int) -> list[date]:
+        """ETL-B4: the ``count`` newest end days holding a stored window of this size, newest
+        first (the bottleneck step's end day and the deploy backfill's)."""
+        stmt = (
+            select(MetricWindow.end_day)
+            .where(MetricWindow.shop_id == shop_id, MetricWindow.window_days == window_days)
+            .distinct()
+            .order_by(MetricWindow.end_day.desc())
+            .limit(count)
+        )
+        return list((await self._session.execute(stmt)).scalars().all())
+
     async def has_other_stamp(self, shop_id: uuid.UUID, stamp: str) -> bool:
         """The shop has a window row stamped other than ``stamp`` (an older windows version, or
         none): one indexed EXISTS on the shop's key prefix."""

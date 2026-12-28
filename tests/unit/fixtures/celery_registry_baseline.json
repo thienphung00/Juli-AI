@@ -193,6 +193,7 @@
  "tasks": [
   "juli_backend.analyze_content_upload",
   "juli_backend.bootstrap_shop",
+  "juli_backend.bottleneck_signals_backfill",
   "juli_backend.build_shop_diagnosis",
   "juli_backend.businesses_backfill",
   "juli_backend.capture_run_baseline",

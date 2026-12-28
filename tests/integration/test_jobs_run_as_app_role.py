@@ -293,6 +293,15 @@ async def _tiktok_order_ref_rekey(ctx: Ctx) -> set[uuid.UUID]:
     return ctx.factory.scoped
 
 
+async def _bottleneck_signals_backfill(ctx: Ctx) -> set[uuid.UUID]:
+    """ETL-B4: the deploy backfill lists the active shops (Ops listing) and reads each one's
+    stored end days in its scope (nothing to write without windows: the reach is the scope)."""
+    from juli_backend.jobs.bottleneck_signals import run_backfill
+
+    await run_backfill(ctx.factory)
+    return ctx.factory.scoped
+
+
 SAPI_C1_GRANTS: tuple[tuple[str, bool], ...] = (("erp", False), ("ams", True))
 
 
@@ -426,6 +435,11 @@ ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
         _businesses,
         BOTH,
     ),
+    "juli_backend.bottleneck_signals_backfill": (_bottleneck_signals_backfill, BOTH),
+    (
+        "worker_ready:juli_backend.workers.tasks.bottleneck_signals_backfill."
+        "_backfill_at_worker_start"
+    ): (_bottleneck_signals_backfill, BOTH),
 }
 
 # job name -> why it is not run here (each reason names what covers it instead, if anything)
