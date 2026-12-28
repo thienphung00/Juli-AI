@@ -15041,11 +15041,19 @@
    "market"
   ],
   [
+   "backend/src/juli_backend/features/market/repositories/pinned_cards.py",
+   "market"
+  ],
+  [
    "backend/src/juli_backend/features/market/repositories/raw_uploads.py",
    "market"
   ],
   [
    "backend/src/juli_backend/features/market/services/__init__.py",
+   "market"
+  ],
+  [
+   "backend/src/juli_backend/features/market/services/competitors.py",
    "market"
   ],
   [
@@ -24630,7 +24638,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 63,
+   "files": 65,
    "layer": "feature",
    "level": "L4",
    "module": "market",
@@ -55850,6 +55858,11 @@
   "market_listing_snapshots": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/features/market/repositories/pinned_cards.py",
+     "function": "PinnedCardsReadRepo.earlier_cards",
+     "module": "market"
+    },
+    {
      "file": "backend/src/juli_backend/features/market/services/market_gold.py",
      "function": "_latest_listings",
      "module": "market"
@@ -55876,6 +55889,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/features/market/repositories/pinned_cards.py",
     "backend/src/juli_backend/features/market/services/market_gold.py",
     "backend/src/juli_backend/repositories/shopee_analytics.py",
     "backend/src/juli_backend/services/ingest/market.py"
