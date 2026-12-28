@@ -43,7 +43,6 @@ from juli_backend.models.shopee_profit import (
 from juli_backend.repositories._base import SessionRepo, ShopScopedRepo
 from juli_backend.repositories.combo_lines import counted_lines
 from juli_backend.repositories.commerce import is_placeholder_product_name
-from juli_backend.services.ingest import min_version
 
 PLATFORM_SHOPEE = "shopee"
 PLATFORM_TIKTOK = "tiktok"
@@ -572,6 +571,9 @@ class MarketListingsReadRepo(SessionRepo):
         position first. A keyword never collected is absent. c0356 t4: a collection whose cards
         were all posted by Connector 0.3.56 or newer is preferred over a newer older-version one
         (its ``isAd`` flagged organic cards); with none, the newest of any version is returned."""
+        # imported here: the ingest package imports this module's package (a cycle at load time)
+        from juli_backend.services.ingest import min_version
+
         out: dict[str, tuple[datetime, list[MarketListingSnapshot]]] = {}
         for keyword in dict.fromkeys(keywords):
             captures = (
