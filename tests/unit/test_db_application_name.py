@@ -102,3 +102,17 @@ def test_an_unsafe_name_installs_no_listener(monkeypatch):
     monkeypatch.setenv("DB_APPLICATION_NAME", "x'; drop table t; --")
     engine = db.create_api_engine(PG_URL)
     assert all(fn.__name__ != "_set_name" for fn in engine.sync_engine.pool.dispatch.connect)
+
+
+@pytest.mark.parametrize(("port", "installed"), [(5432, True), (6543, False)])
+def test_set_is_skipped_on_the_transaction_pooler_port(port, installed):
+    engine = db.create_api_engine(f"postgresql+asyncpg://u:p@localhost:{port}/testdb")
+    names = [fn.__name__ for fn in engine.sync_engine.pool.dispatch.connect]
+    assert ("_set_name" in names) is installed
+
+
+def test_an_invalid_name_logs_a_warning_without_the_url(monkeypatch, caplog):
+    monkeypatch.setenv("DB_APPLICATION_NAME", "bad name!")
+    with caplog.at_level("WARNING", logger=db.logger.name):
+        db.create_api_engine(PG_URL)
+    assert [r.getMessage() for r in caplog.records] == ["db_application_name_invalid_skipped"]

@@ -56,6 +56,7 @@ def _with_application_name(database_url: str, role: str, kwargs: dict[str, Any])
     return {**kwargs, "connect_args": connect_args}
 
 
+_TRANSACTION_POOLER_PORT = 6543
 _NAME_OK = re.compile(r"[A-Za-z0-9_.:-]+")
 
 
@@ -67,6 +68,10 @@ def _install_application_name(engine: AsyncEngine, name: str) -> None:
     transaction is lost when the pool's reset rolls it back.
     """
     if not _NAME_OK.fullmatch(name):
+        logger.warning("db_application_name_invalid_skipped")
+        return
+    if engine.url.port == _TRANSACTION_POOLER_PORT:
+        # Transaction mode shares the server connection between clients: a session SET leaks.
         return
 
     @event.listens_for(engine.sync_engine, "connect")
