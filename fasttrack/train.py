@@ -829,6 +829,16 @@ def cmd_next(a: argparse.Namespace) -> int:
         good = final_state(needs)["good"] if plan_go else []
     except ValueError:
         good = []
+    stop = ""
+    if plan_go and (needs.get("gate0") or {}).get("result") != "success":
+        stop = "gate0 was red"  # even when the bisect shipped a green subset
+    elif plan_go and (needs.get("ship") or {}).get("result") != "success":
+        stop = "ship or deploy failed"
+    if stop:
+        left = " ".join(f"#{n}" for n in a.left_out.split()) or "none"
+        print(f"left for the next train: {left}; chain stopped: {stop}; relabel to restart")
+        _out(a.github_output, dispatch="false", depth=str(a.depth + 1))
+        return 0
     # plan_go false with PRs left out = every merged PR conflicted and was unlabeled: progress too
     ok, why = decide_next_train(a.left_out, bool(good) or not plan_go, a.depth)
     left = " ".join(f"#{n}" for n in a.left_out.split()) or "none"

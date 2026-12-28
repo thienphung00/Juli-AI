@@ -187,13 +187,33 @@ def test_cmd_plan_with_room_left_flags_nothing_for_a_next_train(monkeypatch, tmp
     assert kv["left_out"] == ""
 
 
-def _needs(good_ok: bool = True) -> str:
+def _needs(good_ok: bool = True, ship: str = "success") -> str:
     st = train.initial_state([1, 2], "sha")
     st.update(base="b", stamp="s", conflicts=[])
     return json.dumps(
         {
             "plan": {"outputs": {"go": "true", "state": json.dumps(st)}},
             "gate0": {"result": "success" if good_ok else "failure"},
+            "ship": {"result": ship},
+        }
+    )
+
+
+def _red_gate0_then_green_subset() -> str:
+    """gate0 red; round1 split [1,2] into [1] and [2]; half a green, half b red: ships #1."""
+    st = train.initial_state([1, 2], "sha")
+    st.update(base="b", stamp="s", conflicts=[])
+    r1 = train.plan_round(train.apply_results(st, {"0": "failure"}), 1)
+    for t in r1["tested"]:
+        t["sha"] = f"sha-{t['id']}"
+    return json.dumps(
+        {
+            "plan": {"outputs": {"go": "true", "state": json.dumps(st)}},
+            "gate0": {"result": "failure"},
+            "round1": {"result": "success", "outputs": {"state": json.dumps(r1)}},
+            "gate1a": {"result": "success"},
+            "gate1b": {"result": "failure"},
+            "ship": {"result": "success"},
         }
     )
 
@@ -211,6 +231,28 @@ def test_progress_below_depth_five_dispatches_and_counts_the_depth(tmp_path):
     assert kv == {"dispatch": "true", "depth": "5"}
 
 
+def test_a_red_gate0_stops_the_chain_even_when_bisect_shipped_a_subset(tmp_path, capsys):
+    needs = _red_gate0_then_green_subset()
+    assert train.final_state(json.loads(needs))["good"] == [1]  # the subset really shipped
+    kv = _next("24", 0, needs, tmp_path)
+    assert kv["dispatch"] == "false"
+    out = capsys.readouterr().out
+    assert "chain stopped: gate0 was red" in out and "relabel to restart" in out
+
+
+def test_a_failed_ship_stops_the_chain(tmp_path, capsys):
+    kv = _next("24", 0, _needs(ship="failure"), tmp_path)
+    assert kv["dispatch"] == "false"
+    out = capsys.readouterr().out
+    assert "chain stopped: ship or deploy failed" in out and "relabel to restart" in out
+
+
+def test_green_gate0_and_ship_with_left_out_prs_dispatches(tmp_path, capsys):
+    kv = _next("24 25", 2, _needs(), tmp_path)
+    assert kv == {"dispatch": "true", "depth": "3"}
+    assert "chain stopped" not in capsys.readouterr().out
+
+
 def test_depth_five_stops_even_with_progress(tmp_path, capsys):
     kv = _next("24 25", 5, _needs(), tmp_path)
     assert kv["dispatch"] == "false"
@@ -219,7 +261,12 @@ def test_depth_five_stops_even_with_progress(tmp_path, capsys):
 
 
 def test_no_progress_stops_and_names_the_reason(tmp_path, capsys):
-    kv = _next("24", 0, _needs(good_ok=False), tmp_path)
+    needs = json.loads(_needs())
+    needs["plan"]["outputs"]["go"] = "true"
+    st = json.loads(needs["plan"]["outputs"]["state"])
+    st["tested"][0]["sha"] = None  # the train commit never got a sha: nothing can ship
+    needs["plan"]["outputs"]["state"] = json.dumps(st)
+    kv = _next("24", 0, json.dumps(needs), tmp_path)
     assert kv["dispatch"] == "false"
     out = capsys.readouterr().out
     assert "#24" in out and "no progress" in out
