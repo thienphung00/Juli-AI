@@ -7,7 +7,8 @@ name: Fast-track deploy train
 #            `state.py ready` / `state.py autotag approve` only when every slice is ready AND the owner
 #            approved auto-tag; fasttrack-train-label.yml removes it on any new push). Order: the
 #            `batches` input order, else PR number. Merge them onto the tip (--no-ff) as
-#            fasttrack/train-<UTC stamp>; a PR that conflicts is skipped, commented and unlabeled.
+#            fasttrack/train-<UTC stamp> (TP-1: at most `max_batch` PRs, default 3, and at most one that
+#            adds or changes a migration; the rest wait for the next train); a PR that conflicts is skipped, commented and unlabeled.
 #   gate0    the FULL gate (fasttrack-gate.yml, workflow_call) on the train commit.
 #   round1-3 only when red: bisect. Each round re-gates good+A and good+B (the halves of the
 #            suspects) in parallel; at most 3 extra rounds (fasttrack/train.py has the rules).
@@ -40,6 +41,10 @@ on:
         description: "optional: PR numbers or batch branch names, in merge order (space or comma separated)"
         type: string
         default: ""
+      max_batch:
+        description: "most PRs one train takes (default 3; at most one of them adds or changes a migration); the rest wait for the next train"
+        type: string
+        default: "3"
 
 concurrency:
   group: fasttrack-train
@@ -82,9 +87,11 @@ jobs:
           TRAIN_TOKEN: ${{ secrets.FASTTRACK_TRAIN_TOKEN }}
           SHIP_NOW: ${{ inputs.ship_now }}
           BATCHES: ${{ inputs.batches }}
+          MAX_BATCH: ${{ inputs.max_batch }}
         run: |
           set -o pipefail
           python3 fasttrack/train.py plan --ship-now "${SHIP_NOW}" --batches "${BATCHES}" \
+            --max-batch "${MAX_BATCH:-3}" \
             --github-output "${GITHUB_OUTPUT}" | tee -a "${GITHUB_STEP_SUMMARY}"
 
   gate0:
