@@ -11,6 +11,15 @@ The five preconditions, each with its own distinct refusal:
 5. The kill switch is OFF (read per call, not at boot)
 
 All production-write attempts are recorded in production_write_audit.
+
+ETL-B15 (ADR-085 amendment 2026-12-24, D626): the same resolver serves the TikTok promotion,
+coupon, price and variation kinds (``write_kinds.B15_KINDS``). Three things are new, and none
+of the five preconditions or the kill switch changes:
+- a shop-level kind (coupon, shipping discount) names no product and a ``target_id``; its
+  authorization is matched on shop + kind + target;
+- a kind whose payload names a ``target_id`` only consumes a row for that target;
+- for the B15 kinds the per-shop enable is ON by default (no ``production_write_shops`` row
+  counts as on, an ``enabled = false`` row is off) -- which by itself still writes nothing.
 """
 
 from __future__ import annotations
@@ -71,6 +80,12 @@ class PreconditionName(str, Enum):
     APPROVAL_EXPIRED = "approval_expired"
     APPROVAL_SNAPSHOT_MISMATCH = "approval_snapshot_mismatch"
     READ_BACK_CHANGED = "read_back_changed"
+    # ETL-B15 (ADR-085 amendment 2026-12-24 §3): a product-level kind with no product, and a
+    # request shape the amendment does not open (a coupon display type, an activity type, an
+    # activity touching a product the authorization does not name). Both are raised BEFORE the
+    # resolver by ``services/execution/tiktok_write_leg.py``, so nothing is consumed.
+    PRODUCT_LEVEL_WITHOUT_PRODUCT = "product_level_without_product"
+    MUTATION_SHAPE_NOT_OPENED = "mutation_shape_not_opened"
 
 
 @dataclass
@@ -170,8 +185,10 @@ async def resolve_write_capability(
     from juli_backend.services.execution.production_write import (
         is_shop_production_write_enabled,
     )
+    from juli_backend.services.execution.write_kinds import SHOP_LEVEL_KINDS
 
-    if not await is_shop_production_write_enabled(session, shop_id):
+    mutation_kind = payload.get("mutation_kind", tool_name)
+    if not await is_shop_production_write_enabled(session, shop_id, mutation_kind=mutation_kind):
         logger.info(
             "production_write_shop_not_enabled",
             extra={"tool_name": tool_name, "shop_id": str(shop_id)},
@@ -199,11 +216,13 @@ async def resolve_write_capability(
         extra={"tool_name": tool_name, "shop_id": str(shop_id)},
     )
 
-    # Extract mutation details from payload
-    tiktok_product_id = payload.get("tiktok_product_id")
-    mutation_kind = payload.get("mutation_kind", tool_name)
+    # Extract mutation details from payload. A shop-level kind names no product (ETL-B15).
+    is_shop_level = mutation_kind in SHOP_LEVEL_KINDS
+    tiktok_product_id = None if is_shop_level else payload.get("tiktok_product_id")
+    target_id = payload.get("target_id")
+    target_id = str(target_id) if target_id else None
 
-    if not tiktok_product_id:
+    if not is_shop_level and not tiktok_product_id:
         raise PreconditionFailure(
             PreconditionName.NO_MATCHING_AUTHORIZATION,
             "Payload missing tiktok_product_id; cannot lookup authorization",
@@ -219,9 +238,16 @@ async def resolve_write_capability(
     release_sha = _get_deployed_release_sha()
 
     try:
+        if is_shop_level and not target_id:
+            raise PreconditionFailure(
+                PreconditionName.NO_MATCHING_AUTHORIZATION,
+                f"{mutation_kind} is shop-level: its authorization is keyed by a target",
+            )
         # Precondition 2: Matching authorization exists and is valid
         auth_repo = ProductionWriteAuthorizationsRepo(session)
-        authorization = await auth_repo.lookup(shop_id, tiktok_product_id, mutation_kind)
+        authorization = await auth_repo.lookup(
+            shop_id, tiktok_product_id, mutation_kind, target_id=target_id
+        )
 
         if authorization is None:
             logger.warning(
@@ -230,6 +256,7 @@ async def resolve_write_capability(
                     "shop_id": str(shop_id),
                     "tiktok_product_id": tiktok_product_id,
                     "mutation_kind": mutation_kind,
+                    "target_id": target_id,
                 },
             )
             raise PreconditionFailure(
@@ -294,6 +321,7 @@ async def resolve_write_capability(
             authorization_id=consumed_auth.id,
             precondition_name=None,
             release_sha=release_sha,
+            target_id=target_id,
         )
 
         # Return a marker indicating production capability is authorized.
@@ -304,7 +332,8 @@ async def resolve_write_capability(
             "authorization_id": str(consumed_auth.id),
             "shop_id": str(shop_id),
             "mutation_kind": mutation_kind,
-            "tiktok_product_id": str(tiktok_product_id),
+            "tiktok_product_id": str(tiktok_product_id) if tiktok_product_id else None,
+            "target_id": target_id,
         }
 
     except PreconditionFailure as e:
@@ -320,6 +349,7 @@ async def resolve_write_capability(
                 authorization_id=None,
                 precondition_name=e.precondition.value,
                 release_sha=release_sha,
+                target_id=target_id,
             )
         except Exception as audit_error:
             # Log audit failure but don't suppress the original exception
@@ -357,9 +387,10 @@ async def record_refused_attempt(
     *,
     run_id,
     shop_id,
-    tiktok_product_id: str,
+    tiktok_product_id: str | None,
     mutation_kind: str,
     precondition: PreconditionName,
+    target_id: str | None = None,
 ) -> None:
     """Audit a production write that a caller refused BEFORE the resolver ran.
 
@@ -379,6 +410,7 @@ async def record_refused_attempt(
             authorization_id=None,
             precondition_name=precondition.value,
             release_sha=_get_deployed_release_sha(),
+            target_id=target_id,
         )
     except Exception:
         logger.error(
@@ -481,11 +513,12 @@ async def _record_production_write_audit(
     *,
     run_id,
     shop_id,
-    tiktok_product_id: str,
+    tiktok_product_id: str | None,
     mutation_kind: str,
     authorization_id=None,
     precondition_name: str | None = None,
     release_sha: str,
+    target_id: str | None = None,
 ) -> None:
     """Record a production write attempt in the append-only audit table.
 
@@ -499,7 +532,7 @@ async def _record_production_write_audit(
         session: AsyncSession for database writes
         run_id: UUID of the workflow run
         shop_id: UUID of the tenant (shop)
-        tiktok_product_id: product identifier
+        tiktok_product_id: product identifier (None for a shop-level kind, ETL-B15)
         mutation_kind: operation type (e.g., "listing.create_hero_product")
         authorization_id: UUID if allowed, NULL if refused
         precondition_name: name of failing precondition if refused, NULL if allowed
@@ -516,6 +549,7 @@ async def _record_production_write_audit(
         platform=WRITE_PLATFORM_TIKTOK,
         platform_product_id=tiktok_product_id,
         mutation_kind=mutation_kind,
+        target_id=target_id,
         authorization_id=authorization_id,
         precondition_name=precondition_name,
         release_sha=release_sha,

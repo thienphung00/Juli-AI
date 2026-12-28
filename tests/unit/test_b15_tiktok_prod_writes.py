@@ -1,0 +1,803 @@
+"""ETL-B15 (ADR-085 amendment 2026-12-24, D626): TikTok promotion, coupon, price and
+variation production writes, behind the same gates as the listing edit.
+
+What these prove, on the SQLite unit substrate:
+
+- transport: every request family of amendment §1 is on the sandbox allowlist and on the
+  production allowlist at its exact version; production stays a strict subset; the
+  202607 republish, other versions, affiliate and the other coupon reads stay refused;
+- per kind: refused by name without each ADR-085 precondition (authorization, RLS boot
+  check, attestation) and with the kill switch on; the flag off is the sandbox; allowed with
+  every gate; an audit row on both the allowed and the refused attempt;
+- default-on per-shop enable (D626): a shop with no ``production_write_shops`` row is enabled
+  for these kinds but, without an authorization row, nothing is written; an explicit off row
+  sends the call to the sandbox; the listing edit keeps its opt-in row;
+- every opening write has its closing write, each under its own authorization row, and a
+  price revert restores the price recorded before the write;
+- shop-level rows (coupon, shipping discount) carry no product and a target; a product-level
+  kind with an empty product is refused, by the handler and by the table's CHECK;
+- the coupon display types and activity types the amendment does not open are refused, and
+  the strategies that stay recommend-only have no write kind.
+
+Kind names are string literals here on purpose: the red-on-base run must fail on behaviour
+(unknown tool, refused request), not only on an import.
+No test reaches TikTok: the HTTP session behind the REAL guarded client is a fake.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
+
+import pytest
+import pytest_asyncio
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from juli_backend.integrations.tiktok import ProductionWriteClientFactory, TikTokCapability
+from juli_backend.integrations.tiktok.capabilities import (
+    PRODUCTION_WRITE_ALLOWED_REQUESTS,
+    SANDBOX_ALLOWED_REQUESTS,
+    is_production_write_allowed,
+    is_sandbox_write_allowed,
+)
+from juli_backend.models.models import (
+    Product,
+    ProductionWriteAudit,
+    ProductionWriteAuthorization,
+    ProductionWriteShop,
+    Shop,
+    TikTokCredential,
+    User,
+    WorkflowRun,
+)
+from juli_backend.models.run_changes import RunWriteValue
+from juli_backend.services.execution import production_write as production_write_module
+from juli_backend.services.execution.production_write_resolver import (
+    PreconditionFailure,
+    PreconditionName,
+    record_rls_boot_check_passed,
+)
+from juli_backend.services.execution.runner import run_tool_async
+from tests.support.fakes import FakeTikTokResponse, FakeTikTokTransport
+
+PRODUCT = "3003"
+SKU = "4004"
+ACTIVITY_ID = "9001"
+COUPON_ID = "8001"
+SANDBOX = object()
+
+CREATE_ACTIVITY = "promotion.create_activity"
+UPDATE_ACTIVITY = "promotion.update_activity"
+DELETE_ACTIVITY = "promotion.delete_activity"
+CREATE_SHIPPING = "promotion.create_shipping_discount"
+UPDATE_SHIPPING = "promotion.update_shipping_discount"
+DEACTIVATE_SHIPPING = "promotion.deactivate_shipping_discount"
+CREATE_COUPON = "promotion.create_coupon"
+UPDATE_COUPON = "promotion.update_coupon"
+DEACTIVATE_COUPON = "promotion.deactivate_coupon"
+UPDATE_PRICE = "product.update_price"
+SET_VARIATIONS = "product.set_variations"
+
+SHOP_LEVEL = {
+    CREATE_SHIPPING,
+    UPDATE_SHIPPING,
+    DEACTIVATE_SHIPPING,
+    CREATE_COUPON,
+    UPDATE_COUPON,
+    DEACTIVATE_COUPON,
+}
+ALL_KINDS = [
+    CREATE_ACTIVITY,
+    UPDATE_ACTIVITY,
+    DELETE_ACTIVITY,
+    CREATE_SHIPPING,
+    UPDATE_SHIPPING,
+    DEACTIVATE_SHIPPING,
+    CREATE_COUPON,
+    UPDATE_COUPON,
+    DEACTIVATE_COUPON,
+    UPDATE_PRICE,
+    SET_VARIATIONS,
+]
+
+
+def teardown_function():
+    from juli_backend.services.execution import production_write_resolver
+
+    production_write_resolver._RLS_BOOT_CHECK_PASSED = False
+
+
+# --- transport ----------------------------------------------------------------------------
+
+AMENDMENT_REQUESTS = [
+    ("POST", "/promotion/202309/activities"),
+    ("PUT", f"/promotion/202309/activities/{ACTIVITY_ID}"),
+    ("PUT", f"/promotion/202309/activities/{ACTIVITY_ID}/products"),
+    ("POST", f"/promotion/202309/activities/{ACTIVITY_ID}/deactivate"),
+    ("POST", "/promotion/202611/coupons"),
+    ("PUT", f"/promotion/202611/coupons/{COUPON_ID}"),
+    ("POST", f"/promotion/202611/coupons/{COUPON_ID}/deactivate"),
+    ("POST", f"/product/202309/products/{PRODUCT}/prices/update"),
+    ("PUT", f"/product/202309/products/{PRODUCT}"),
+]
+
+
+@pytest.mark.parametrize(("method", "path"), AMENDMENT_REQUESTS)
+def test_each_amendment_request_is_on_sandbox_and_production(method, path):
+    assert is_sandbox_write_allowed(method, path)
+    assert is_production_write_allowed(method, path)
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/promotion/202607/activities/1/republish"),
+        ("POST", "/promotion/202607/activities"),  # only the 202309 activity version
+        ("POST", "/promotion/202406/coupons"),  # only the 202611 coupon writes
+        ("PUT", "/promotion/202406/coupons/1"),
+        ("POST", "/promotion/202611/coupons/abc/deactivate"),
+        ("POST", "/product/202405/products/1/prices/update"),
+        ("POST", "/promotion/202309/activities/search"),  # a read, not a production write
+        ("GET", "/promotion/202309/activities/1"),
+        ("POST", "/affiliate_seller/202406/open_collaborations"),  # D513
+        ("POST", "/product/202309/products"),  # product create stays closed
+        ("POST", "/product/202309/products/1/inventory/update"),
+        ("DELETE", "/promotion/202309/activities/1"),
+    ],
+)
+def test_what_the_amendment_does_not_open_stays_refused_in_production(method, path):
+    assert not is_production_write_allowed(method, path)
+
+
+def test_production_stays_a_strict_subset_and_its_size_is_pinned():
+    production = {(m, p.pattern) for m, p in PRODUCTION_WRITE_ALLOWED_REQUESTS}
+    sandbox = {(m, p.pattern) for m, p in SANDBOX_ALLOWED_REQUESTS}
+    assert production < sandbox
+    # 6 listing entries (P61-B, P101 W2a) + 8 from the amendment §1 table.
+    assert len(PRODUCTION_WRITE_ALLOWED_REQUESTS) == 14
+    assert len(production) == 14
+
+
+# --- fixtures -------------------------------------------------------------------------------
+
+
+class PromoTransport(FakeTikTokTransport):
+    """The listing fake plus the promotion and price answers the B15 chains read."""
+
+    def post(self, url, params=None, data=None, files=None, headers=None, timeout=None):
+        path = self._record("POST", url, headers, data)
+        body = json.loads(data or "{}")
+        if path.endswith("/activities"):
+            return FakeTikTokResponse({"activity_id": ACTIVITY_ID})
+        if path.endswith("/coupons"):
+            return FakeTikTokResponse({"coupon_id": COUPON_ID})
+        if path.endswith("/prices/update"):
+            product_id = path.split("/products/", 1)[1].split("/", 1)[0]
+            listing = self.listings.setdefault(product_id, {"id": product_id, "skus": []})
+            sent = {str(s["id"]): s["price"] for s in body.get("skus") or []}
+            for sku in listing.get("skus") or []:
+                if str(sku["id"]) in sent:
+                    price = sent[str(sku["id"])]
+                    sku["price"] = {"sale_price": price["amount"], "currency": price["currency"]}
+            return FakeTikTokResponse({})
+        return FakeTikTokResponse({})
+
+
+@pytest_asyncio.fixture
+async def shop(session: AsyncSession):
+    user = User(id=uuid.uuid4(), phone=f"+8491{uuid.uuid4().int % 10**7:07d}")
+    shop = Shop(id=uuid.uuid4(), user_id=user.id, shop_name="B15 test shop")
+    session.add_all([user, shop])
+    await session.flush()
+    session.add(
+        TikTokCredential(
+            shop_id=shop.id,
+            merchant_authorization_id="merchant-b15",
+            capability=TikTokCapability.SELLER_CONNECT.value,
+            shop_cipher="cipher-b15",
+            access_token="token-b15",
+            refresh_token="refresh-b15",
+            token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=30),
+        )
+    )
+    product = Product(
+        id=uuid.uuid4(),
+        shop_id=shop.id,
+        tiktok_product_id=PRODUCT,
+        name="B15 product",
+        status="ACTIVE",
+        update_time=datetime.now(UTC).replace(tzinfo=None),
+    )
+    session.add(product)
+    await session.flush()
+    shop.product_row = product  # type: ignore[attr-defined]
+    return shop
+
+
+async def _run(session, shop) -> WorkflowRun:
+    run = WorkflowRun(
+        shop_id=shop.id,
+        product_id=shop.product_row.id,
+        status="running",
+        prompt_version="b15.v1",
+        prompt_sha256="0" * 64,
+        state={},
+    )
+    session.add(run)
+    await session.flush()
+    return run
+
+
+def _target(kind: str, *, closing_target: str = ACTIVITY_ID) -> str | None:
+    if kind in (CREATE_ACTIVITY, CREATE_SHIPPING, CREATE_COUPON):
+        return "new"
+    if kind in (UPDATE_COUPON, DEACTIVATE_COUPON):
+        return COUPON_ID
+    if kind in (UPDATE_ACTIVITY, DELETE_ACTIVITY, UPDATE_SHIPPING, DEACTIVATE_SHIPPING):
+        return closing_target
+    return None
+
+
+async def _authorize(session, shop, kind, *, product: str | None = PRODUCT, target=...):
+    row = ProductionWriteAuthorization(
+        id=uuid.uuid4(),
+        shop_id=shop.id,
+        tiktok_product_id=None if kind in SHOP_LEVEL else product,
+        platform_product_id=None if kind in SHOP_LEVEL else product,
+        target_id=_target(kind) if target is ... else target,
+        mutation_kind=kind,
+        authorized_by="owner",
+        expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
+    )
+    session.add(row)
+    await session.flush()
+    return row
+
+
+def _arm(monkeypatch, tmp_path, *, attest: bool = True, rls: bool = True) -> None:
+    monkeypatch.setenv("PRODUCTION_WRITE_ENABLED", "true")
+    monkeypatch.setenv("PRODUCTION_WRITE_KILL_SWITCH", "false")
+    sha = "b" * 40
+    monkeypatch.setenv("RELEASE_SHA", sha)
+    attestations = tmp_path / "attestations"
+    attestations.mkdir(exist_ok=True)
+    if attest:
+        (attestations / f"{sha}.json").write_text(
+            json.dumps({"release_sha": sha, "outcome": "pass", "performed_by": "test"})
+        )
+    monkeypatch.setenv("PRODUCTION_WRITE_ATTESTATION_DIR", str(attestations))
+    if rls:
+        record_rls_boot_check_passed()
+
+
+@pytest.fixture
+def sandbox(monkeypatch):
+    monkeypatch.setenv("TIKTOK_APP_KEY", "app-key")
+    monkeypatch.setenv("TIKTOK_APP_SECRET", "app-secret")
+    loader = AsyncMock(return_value=SANDBOX)
+    monkeypatch.setattr(
+        "juli_backend.services.execution.sandbox_guard.load_sandbox_write_resources", loader
+    )
+    return loader
+
+
+@pytest.fixture
+def transport(monkeypatch):
+    fake = PromoTransport(
+        {
+            PRODUCT: {
+                "id": PRODUCT,
+                "title": "t",
+                "skus": [{"id": SKU, "price": {"sale_price": "120000", "currency": "VND"}}],
+            }
+        }
+    )
+
+    class _Factory(ProductionWriteClientFactory):
+        def create(self, config):
+            client = super().create(config)
+            client._session = fake
+            return client
+
+    monkeypatch.setattr(production_write_module, "ProductionWriteClientFactory", _Factory)
+    monkeypatch.setenv("TIKTOK_APP_KEY", "app-key")
+    monkeypatch.setenv("TIKTOK_APP_SECRET", "app-secret")
+    return fake
+
+
+def _payload(shop, kind, *, run=None, **extra) -> dict:
+    payload: dict = {"_execution_shop_id": str(shop.id), "_execution_id": str(uuid.uuid4())}
+    if run is not None:
+        payload["_execution_workflow_run_id"] = str(run.id)
+    if kind not in SHOP_LEVEL:
+        payload["tiktok_product_id"] = PRODUCT
+    product_line = [{"id": PRODUCT, "discount": "10", "skus": []}]
+    body = {
+        CREATE_ACTIVITY: {
+            "activity": {"title": "Giảm giá", "activity_type": "DIRECT_DISCOUNT"},
+            "products": product_line,
+        },
+        UPDATE_ACTIVITY: {"activity_id": ACTIVITY_ID, "products": product_line},
+        DELETE_ACTIVITY: {"activity_id": ACTIVITY_ID},
+        CREATE_SHIPPING: {"activity": {"title": "Freeship", "activity_type": "SHIPPING_DISCOUNT"}},
+        UPDATE_SHIPPING: {"activity_id": ACTIVITY_ID, "activity": {"title": "Freeship 2"}},
+        DEACTIVATE_SHIPPING: {"activity_id": ACTIVITY_ID},
+        CREATE_COUPON: {
+            "coupon": {
+                "title": "Voucher",
+                "display_type": "REGULAR",
+                "threshold": {"type": "MIN_SPEND", "min_spend": {"amount": "100000"}},
+            }
+        },
+        UPDATE_COUPON: {"coupon_id": COUPON_ID, "coupon": {"title": "Voucher nhỏ hơn"}},
+        DEACTIVATE_COUPON: {"coupon_id": COUPON_ID},
+        UPDATE_PRICE: {
+            "price_update": {"skus": [{"id": SKU, "price": {"amount": "99000", "currency": "VND"}}]}
+        },
+        SET_VARIATIONS: {
+            "product_edit": {
+                "title": "t",
+                "skus": [
+                    {"id": SKU, "sales_attributes": [{"name": "Combo", "value_name": "1"}]},
+                    {"sales_attributes": [{"name": "Combo", "value_name": "2"}]},
+                ],
+            }
+        },
+    }[kind]
+    return {**payload, **body, **extra}
+
+
+async def _audits(session) -> list[ProductionWriteAudit]:
+    return list((await session.execute(select(ProductionWriteAudit))).scalars().all())
+
+
+async def _consumed(session, authorization) -> bool:
+    await session.refresh(authorization)
+    return authorization.consumed_at is not None
+
+
+# --- the gates, per kind --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ALL_KINDS)
+async def test_flag_off_is_the_sandbox_and_spends_nothing(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, kind
+):
+    _arm(monkeypatch, tmp_path)
+    monkeypatch.setenv("PRODUCTION_WRITE_ENABLED", "false")
+    authorization = await _authorize(session, shop, kind)
+    run = await _run(session, shop)
+    with pytest.raises(Exception):  # noqa: B017 -- the sandbox stand-in has no resources
+        await run_tool_async(session, kind, _payload(shop, kind, run=run))
+    sandbox.assert_awaited()
+    assert not await _consumed(session, authorization)
+    assert transport.calls == []
+    assert await _audits(session) == []
+
+
+@pytest.mark.parametrize("kind", ALL_KINDS)
+@pytest.mark.parametrize(
+    ("gate", "expected"),
+    [
+        ("authorization", PreconditionName.NO_MATCHING_AUTHORIZATION),
+        ("rls", PreconditionName.RLS_BOOT_CHECK_FAILED),
+        ("attestation", PreconditionName.NO_ATTESTATION_FOR_RELEASE_SHA),
+        ("kill_switch", PreconditionName.PRODUCTION_WRITE_KILL_SWITCH_ACTIVE),
+    ],
+)
+async def test_each_gate_refuses_by_name_and_is_audited(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, kind, gate, expected
+):
+    _arm(monkeypatch, tmp_path, attest=gate != "attestation", rls=gate != "rls")
+    if gate == "kill_switch":
+        monkeypatch.setenv("PRODUCTION_WRITE_KILL_SWITCH", "true")
+    authorization = None if gate == "authorization" else await _authorize(session, shop, kind)
+    run = await _run(session, shop)
+
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, kind, _payload(shop, kind, run=run))
+
+    assert refused.value.precondition is expected
+    if authorization is not None:
+        assert not await _consumed(session, authorization)
+    (audit,) = await _audits(session)
+    assert (audit.mutation_kind, audit.precondition_name) == (kind, expected.value)
+    assert audit.authorization_id is None
+    assert audit.tiktok_product_id == (None if kind in SHOP_LEVEL else PRODUCT)
+    assert audit.target_id == _target(kind)
+    assert transport.calls == []
+    sandbox.assert_not_awaited()
+
+
+@pytest.mark.parametrize("kind", ALL_KINDS)
+async def test_default_on_without_an_authorization_writes_nothing(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, kind
+):
+    """D626: no production_write_shops row = enabled, and "on" alone writes nothing."""
+    _arm(monkeypatch, tmp_path)
+    run = await _run(session, shop)
+    assert (await session.execute(select(ProductionWriteShop))).scalars().all() == []
+
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, kind, _payload(shop, kind, run=run))
+
+    assert refused.value.precondition is PreconditionName.NO_MATCHING_AUTHORIZATION
+    assert transport.calls == []
+    sandbox.assert_not_awaited()
+    (audit,) = await _audits(session)
+    assert audit.precondition_name == PreconditionName.NO_MATCHING_AUTHORIZATION.value
+
+
+@pytest.mark.parametrize("kind", ALL_KINDS)
+async def test_an_explicit_off_row_sends_the_write_to_the_sandbox(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, kind
+):
+    _arm(monkeypatch, tmp_path)
+    session.add(ProductionWriteShop(shop_id=shop.id, enabled_by="owner", enabled=False))
+    await session.flush()
+    authorization = await _authorize(session, shop, kind)
+    run = await _run(session, shop)
+    with pytest.raises(Exception):  # noqa: B017 -- the sandbox stand-in has no resources
+        await run_tool_async(session, kind, _payload(shop, kind, run=run))
+    sandbox.assert_awaited()
+    assert not await _consumed(session, authorization)
+    assert transport.calls == []
+
+
+async def test_the_listing_edit_keeps_its_opt_in_row(session, shop, sandbox, monkeypatch, tmp_path):
+    """Default-on is for the B15 kinds: the listing edit (D71.2) still needs the shop's row."""
+    from juli_backend.services.execution.production_write import (
+        is_shop_production_write_enabled,
+    )
+
+    assert not await is_shop_production_write_enabled(session, shop.id)
+    assert await is_shop_production_write_enabled(session, shop.id, mutation_kind=CREATE_COUPON)
+    session.add(ProductionWriteShop(shop_id=shop.id, enabled_by="owner", enabled=False))
+    await session.flush()
+    assert not await is_shop_production_write_enabled(session, shop.id, mutation_kind=CREATE_COUPON)
+
+
+@pytest.mark.parametrize("kind", ALL_KINDS)
+async def test_every_gate_on_writes_live_once_and_audits_the_allowed_attempt(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, kind
+):
+    _arm(monkeypatch, tmp_path)
+    authorization = await _authorize(session, shop, kind)
+    run = await _run(session, shop)
+
+    outcome = await run_tool_async(session, kind, _payload(shop, kind, run=run))
+
+    assert outcome["write_mode"] == "live"
+    assert outcome["authorization_id"] == str(authorization.id)
+    assert await _consumed(session, authorization)
+    assert transport.writes(), "a live write reached the (fake) shop"
+    assert {call["access_token"] for call in transport.calls} == {"token-b15"}
+    (audit,) = await _audits(session)
+    assert (audit.authorization_id, audit.precondition_name) == (authorization.id, None)
+    assert audit.target_id == _target(kind)
+    sandbox.assert_not_awaited()
+
+    # Single-use: the same call again has no authorization left.
+    with pytest.raises(PreconditionFailure) as again:
+        await run_tool_async(session, kind, _payload(shop, kind, run=run))
+    assert again.value.precondition is PreconditionName.NO_MATCHING_AUTHORIZATION
+
+
+async def test_a_target_authorization_does_not_open_another_target(
+    session, shop, sandbox, transport, monkeypatch, tmp_path
+):
+    _arm(monkeypatch, tmp_path)
+    other = await _authorize(session, shop, DEACTIVATE_COUPON, target="7777")
+    run = await _run(session, shop)
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, DEACTIVATE_COUPON, _payload(shop, DEACTIVATE_COUPON, run=run))
+    assert refused.value.precondition is PreconditionName.NO_MATCHING_AUTHORIZATION
+    assert not await _consumed(session, other)
+
+
+async def test_the_payload_cannot_choose_the_mutation_kind(
+    session, shop, sandbox, transport, monkeypatch, tmp_path
+):
+    _arm(monkeypatch, tmp_path)
+    other = await _authorize(session, shop, DEACTIVATE_COUPON)
+    run = await _run(session, shop)
+    with pytest.raises(PreconditionFailure):
+        await run_tool_async(
+            session,
+            CREATE_COUPON,
+            _payload(shop, CREATE_COUPON, run=run, mutation_kind=DEACTIVATE_COUPON),
+        )
+    assert not await _consumed(session, other)
+
+
+# --- opening and closing writes -------------------------------------------------------------
+
+OPEN_CLOSE = [
+    (CREATE_ACTIVITY, DELETE_ACTIVITY, f"/promotion/202309/activities/{ACTIVITY_ID}/deactivate"),
+    (
+        CREATE_SHIPPING,
+        DEACTIVATE_SHIPPING,
+        f"/promotion/202309/activities/{ACTIVITY_ID}/deactivate",
+    ),
+    (CREATE_COUPON, DEACTIVATE_COUPON, f"/promotion/202611/coupons/{COUPON_ID}/deactivate"),
+]
+
+
+@pytest.mark.parametrize(("opening", "closing", "closing_path"), OPEN_CLOSE)
+async def test_every_opening_write_has_its_closing_write_under_its_own_row(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, opening, closing, closing_path
+):
+    _arm(monkeypatch, tmp_path)
+    run = await _run(session, shop)
+    await _authorize(session, shop, opening)
+    opened = await run_tool_async(session, opening, _payload(shop, opening, run=run))
+    assert opened["closing"]["tool_name"] == closing
+    target = opened["closing"]["target_id"]
+    assert target in (ACTIVITY_ID, COUPON_ID)
+
+    # The opening row does not close it: the deactivate needs its own row.
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, closing, _payload(shop, closing, run=run))
+    assert refused.value.precondition is PreconditionName.NO_MATCHING_AUTHORIZATION
+
+    closing_row = await _authorize(session, shop, closing, target=target)
+    closed = await run_tool_async(session, closing, _payload(shop, closing, run=run))
+    assert closed["write_mode"] == "live"
+    assert closed["authorization_id"] == str(closing_row.id)
+    assert transport.writes()[-1]["path"] == closing_path
+
+
+async def test_a_price_write_records_the_replaced_price_and_the_revert_restores_it(
+    session, shop, sandbox, transport, monkeypatch, tmp_path
+):
+    _arm(monkeypatch, tmp_path)
+    run = await _run(session, shop)
+    await _authorize(session, shop, UPDATE_PRICE)
+    outcome = await run_tool_async(session, UPDATE_PRICE, _payload(shop, UPDATE_PRICE, run=run))
+    assert outcome["write_mode"] == "live"
+    (recorded,) = (await session.execute(select(RunWriteValue))).scalars().all()
+    assert recorded.field == f"price:{SKU}"
+    assert recorded.before_value == {"amount": "120000", "currency": "VND"}
+    assert recorded.after_value == {"amount": "99000", "currency": "VND"}
+    assert recorded.production_write_audit_id is not None
+    sku = transport.listings[PRODUCT]["skus"][0]
+    assert sku["price"]["sale_price"] == "99000"
+
+    # The revert needs a new authorization row, and restores the RECORDED price.
+    revert = _payload(shop, UPDATE_PRICE, run=run, revert_of_run_id=str(run.id))
+    revert.pop("price_update")
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, UPDATE_PRICE, revert)
+    assert refused.value.precondition is PreconditionName.NO_MATCHING_AUTHORIZATION
+    await _authorize(session, shop, UPDATE_PRICE)
+    reverted = await run_tool_async(session, UPDATE_PRICE, revert)
+    assert reverted["write_mode"] == "live"
+    assert transport.listings[PRODUCT]["skus"][0]["price"]["sale_price"] == "120000"
+    (last,) = [c for c in transport.writes() if c["path"].endswith("/prices/update")][-1:]
+    assert json.loads(last["body"])["skus"] == [
+        {"id": SKU, "price": {"amount": "120000", "currency": "VND"}}
+    ]
+
+
+async def test_a_price_revert_never_restores_a_sandbox_write_onto_the_shop(
+    session, shop, sandbox, transport, monkeypatch, tmp_path
+):
+    _arm(monkeypatch, tmp_path)
+    run = await _run(session, shop)
+    session.add(
+        RunWriteValue(
+            shop_id=shop.id,
+            workflow_run_id=run.id,
+            tool_call_id="sandbox-call",
+            tool_name=UPDATE_PRICE,
+            tiktok_product_id=PRODUCT,
+            field=f"price:{SKU}",
+            before_value={"amount": "1", "currency": "VND"},
+            after_value={"amount": "2", "currency": "VND"},
+            after_source="intended",
+        )
+    )
+    await session.flush()
+    authorization = await _authorize(session, shop, UPDATE_PRICE)
+    revert = _payload(shop, UPDATE_PRICE, run=run, revert_of_run_id=str(run.id))
+    revert.pop("price_update")
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, UPDATE_PRICE, revert)
+    assert refused.value.precondition is PreconditionName.REVERT_OF_SIMULATED_RUN
+    assert not await _consumed(session, authorization)
+    assert transport.calls == []
+
+
+async def test_a_variation_set_records_the_skus_it_replaces(
+    session, shop, sandbox, transport, monkeypatch, tmp_path
+):
+    _arm(monkeypatch, tmp_path)
+    run = await _run(session, shop)
+    await _authorize(session, shop, SET_VARIATIONS)
+    await run_tool_async(session, SET_VARIATIONS, _payload(shop, SET_VARIATIONS, run=run))
+    (recorded,) = (await session.execute(select(RunWriteValue))).scalars().all()
+    assert recorded.field == "skus"
+    assert recorded.before_value[0]["id"] == SKU
+    (put,) = transport.writes()
+    assert put["method"] == "PUT" and put["path"] == f"/product/202309/products/{PRODUCT}"
+
+
+# --- shop-level rows and product-level refusals ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "kind", [CREATE_ACTIVITY, UPDATE_ACTIVITY, DELETE_ACTIVITY, UPDATE_PRICE, SET_VARIATIONS]
+)
+async def test_a_product_level_kind_with_an_empty_product_is_refused(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, kind
+):
+    _arm(monkeypatch, tmp_path)
+    run = await _run(session, shop)
+    payload = _payload(shop, kind, run=run)
+    payload.pop("tiktok_product_id")
+    payload.pop("products", None)
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, kind, payload)
+    assert refused.value.precondition is PreconditionName.PRODUCT_LEVEL_WITHOUT_PRODUCT
+    assert transport.calls == []
+
+
+@pytest.mark.parametrize("kind", [CREATE_ACTIVITY, UPDATE_PRICE, SET_VARIATIONS, "x.listing"])
+async def test_the_table_refuses_an_empty_product_for_a_product_level_kind(session, shop, kind):
+    session.add(
+        ProductionWriteAuthorization(
+            shop_id=shop.id,
+            tiktok_product_id=None,
+            mutation_kind=kind,
+            authorized_by="owner",
+            expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
+        )
+    )
+    with pytest.raises(IntegrityError):
+        await session.flush()
+
+
+@pytest.mark.parametrize("kind", sorted(SHOP_LEVEL))
+async def test_the_table_takes_an_empty_product_for_a_shop_level_kind(session, shop, kind):
+    row = await _authorize(session, shop, kind)
+    assert row.tiktok_product_id is None and row.target_id is not None
+
+
+async def test_the_repo_issues_and_looks_up_a_shop_level_row_by_target(session, shop):
+    from juli_backend.repositories.repos import ProductionWriteAuthorizationsRepo
+
+    repo = ProductionWriteAuthorizationsRepo(session)
+    expires = datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1)
+    row = await repo.issue(shop.id, None, CREATE_COUPON, "owner", expires, target_id="new")
+    assert await repo.lookup(shop.id, None, CREATE_COUPON, target_id="new") == row
+    assert await repo.lookup(shop.id, None, CREATE_COUPON, target_id="other") is None
+    with pytest.raises(ValueError):
+        await repo.issue(shop.id, None, UPDATE_PRICE, "owner", expires)
+
+
+async def test_an_activity_on_another_product_is_refused(
+    session, shop, sandbox, transport, monkeypatch, tmp_path
+):
+    _arm(monkeypatch, tmp_path)
+    run = await _run(session, shop)
+    authorization = await _authorize(session, shop, CREATE_ACTIVITY)
+    payload = _payload(shop, CREATE_ACTIVITY, run=run, products=[{"id": PRODUCT}, {"id": "5555"}])
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, CREATE_ACTIVITY, payload)
+    assert refused.value.precondition is PreconditionName.MUTATION_SHAPE_NOT_OPENED
+    assert not await _consumed(session, authorization)
+    assert transport.calls == []
+
+
+# --- what stays closed ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("display_type", ["REVIEW", "CREATOR_EXCLUSIVE", "LIVE", "PROMO_CODE"])
+@pytest.mark.parametrize("kind", [CREATE_COUPON, UPDATE_COUPON])
+async def test_the_unopened_coupon_display_types_are_refused(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, display_type, kind
+):
+    _arm(monkeypatch, tmp_path)
+    run = await _run(session, shop)
+    authorization = await _authorize(session, shop, kind)
+    payload = _payload(shop, kind, run=run)
+    payload["coupon"] = {**payload["coupon"], "display_type": display_type}
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, kind, payload)
+    assert refused.value.precondition is PreconditionName.MUTATION_SHAPE_NOT_OPENED
+    assert not await _consumed(session, authorization)
+    assert transport.calls == []
+
+
+async def test_a_coupon_threshold_other_than_min_spend_is_refused(
+    session, shop, sandbox, transport, monkeypatch, tmp_path
+):
+    _arm(monkeypatch, tmp_path)
+    run = await _run(session, shop)
+    payload = _payload(shop, CREATE_COUPON, run=run)
+    payload["coupon"] = {**payload["coupon"], "threshold": {"type": "MIN_QUANTITY"}}
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, CREATE_COUPON, payload)
+    assert refused.value.precondition is PreconditionName.MUTATION_SHAPE_NOT_OPENED
+
+
+@pytest.mark.parametrize(
+    ("kind", "activity_type"),
+    [
+        (CREATE_ACTIVITY, "SHIPPING_DISCOUNT"),  # shop-level: its own kinds
+        (CREATE_ACTIVITY, "GIFT_WITH_PURCHASE"),
+        (CREATE_ACTIVITY, "ADD_ON_DEAL"),
+        (CREATE_SHIPPING, "DIRECT_DISCOUNT"),
+        (UPDATE_ACTIVITY, "SHIPPING_DISCOUNT"),
+    ],
+)
+async def test_an_activity_type_outside_its_kind_is_refused(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, kind, activity_type
+):
+    _arm(monkeypatch, tmp_path)
+    run = await _run(session, shop)
+    payload = _payload(shop, kind, run=run)
+    payload["activity"] = {**(payload.get("activity") or {}), "activity_type": activity_type}
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, kind, payload)
+    assert refused.value.precondition is PreconditionName.MUTATION_SHAPE_NOT_OPENED
+    assert transport.calls == []
+
+
+@pytest.mark.parametrize(
+    "activity_type", ["DIRECT_DISCOUNT", "FIXED_PRICE", "FLASHSALE", "BUY_MORE_SAVE_MORE"]
+)
+async def test_the_four_product_activity_types_are_open(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, activity_type
+):
+    _arm(monkeypatch, tmp_path)
+    run = await _run(session, shop)
+    await _authorize(session, shop, CREATE_ACTIVITY)
+    payload = _payload(shop, CREATE_ACTIVITY, run=run)
+    payload["activity"] = {**payload["activity"], "activity_type": activity_type}
+    outcome = await run_tool_async(session, CREATE_ACTIVITY, payload)
+    assert outcome["write_mode"] == "live"
+
+
+# --- strategy -> kind ---------------------------------------------------------------------------
+
+
+def test_every_w_star_strategy_maps_to_an_opened_kind_and_its_closing_write():
+    from juli_backend.services.execution.runner import is_tool_registered
+    from juli_backend.services.execution.tool_routing import (
+        TIKTOK_RECOMMEND_ONLY_STRATEGIES,
+        TIKTOK_STRATEGY_WRITES,
+        resolve_tiktok_strategy_write,
+    )
+
+    expected = {
+        "product_discount": (CREATE_ACTIVITY, DELETE_ACTIVITY),
+        "discount_shrink": (UPDATE_ACTIVITY, None),
+        "discount_end": (DELETE_ACTIVITY, None),
+        "flash_sale": (CREATE_ACTIVITY, DELETE_ACTIVITY),
+        "combo": (CREATE_ACTIVITY, DELETE_ACTIVITY),
+        "combo_end": (DELETE_ACTIVITY, None),
+        "shipping_discount": (CREATE_SHIPPING, DEACTIVATE_SHIPPING),
+        "voucher": (CREATE_COUPON, DEACTIVATE_COUPON),
+        "min_spend_voucher": (CREATE_COUPON, DEACTIVATE_COUPON),
+        "follower_voucher": (CREATE_COUPON, DEACTIVATE_COUPON),
+        "voucher_shrink": (UPDATE_COUPON, None),
+        "voucher_end": (DEACTIVATE_COUPON, None),
+        "price_down": (UPDATE_PRICE, UPDATE_PRICE),
+        "price_up": (UPDATE_PRICE, UPDATE_PRICE),
+        "variation_set": (SET_VARIATIONS, None),
+    }
+    assert {k: (v.tool_name, v.closing_tool_name) for k, v in TIKTOK_STRATEGY_WRITES.items()} == (
+        expected
+    )
+    for strategy, write in TIKTOK_STRATEGY_WRITES.items():
+        assert is_tool_registered(write.tool_name), strategy
+        assert resolve_tiktok_strategy_write(strategy) is write
+    for strategy in ("affiliate_commission", "gift", "add_on", "cover_image", "cover_video"):
+        assert strategy in TIKTOK_RECOMMEND_ONLY_STRATEGIES
+        assert resolve_tiktok_strategy_write(strategy) is None
+    assert "description" in TIKTOK_RECOMMEND_ONLY_STRATEGIES

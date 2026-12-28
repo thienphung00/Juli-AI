@@ -1,14 +1,20 @@
-"""Promotion leakage workflow chains — P2-B7 (#380)."""
+"""Promotion leakage workflow chains — P2-B7 (#380).
+
+ETL-B15: the same chains run on the sandbox merchant's resources or, behind every ADR-085
+gate, on a shop's own ``ProductionWriteResources`` (``promotion_handlers.py``).
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
-from juli_backend.integrations.tiktok import SandboxWriteResources
+from juli_backend.integrations.tiktok import ProductionWriteResources, SandboxWriteResources
+
+PromotionWriteResources = SandboxWriteResources | ProductionWriteResources
 
 
 def run_create_activity_chain(
-    resources: SandboxWriteResources,
+    resources: PromotionWriteResources,
     payload: dict[str, Any],
 ) -> dict[str, Any]:
     """Workflow 7a: Create Activity → Update Activity Product."""
@@ -35,7 +41,7 @@ def run_create_activity_chain(
 
 
 def run_update_activity_chain(
-    resources: SandboxWriteResources,
+    resources: PromotionWriteResources,
     payload: dict[str, Any],
 ) -> dict[str, Any]:
     """Workflow 7c: Update Activity metadata and/or attached products."""
@@ -58,7 +64,7 @@ def run_update_activity_chain(
 
 
 def run_delete_activity_chain(
-    resources: SandboxWriteResources,
+    resources: PromotionWriteResources,
     payload: dict[str, Any],
 ) -> dict[str, Any]:
     """Workflow 7b: Get Activity (optional) → Deactivate Activity."""

@@ -54,6 +54,25 @@ sandbox write guard contract, idempotency key threading, and error taxonomy.
   shop but Juli's writable TikTok sandbox; `resolve_write_capability` calls it first (so the
   sample shop never falls back to the sandbox merchant) and the agent worker calls it before
   building a runner. No-op for a seller
+- ETL-B15 (ADR-085 amendment 2026-12-24, D626): TikTok promotion, coupon, price and
+  variation production writes. `write_kinds.py` is the vocabulary (the eleven tool names, which
+  are the mutation kinds; `B15_KINDS`, `PRODUCT_LEVEL_KINDS`, `SHOP_LEVEL_KINDS`,
+  `activity_type_refusal`, `coupon_refusal`). `tiktok_write_leg.open_write_leg` is the listing
+  edit's production leg generalised: pre-resolver refusals (`mutation_shape_not_opened` always;
+  `product_level_without_product`, an activity on another product and `no_workflow_run` when
+  the write would go live), then `resolve_write_capability` with the tool's own name and the
+  call's `target_id`, then `load_production_write_resources`; `TikTokWriteLeg.outcome` stamps
+  `write_mode`. `promotion_handlers.py` registers `promotion.{create,update,delete}_activity`
+  (product-level), `promotion.{create,update,deactivate}_shipping_discount` and
+  `promotion.{create,update,deactivate}_coupon` (shop-level: no product, a target);
+  `price_handlers.py` registers `product.update_price` (records each SKU's price before the
+  write; `revert_of_run_id` restores the recorded price under a new authorization) and
+  `product.set_variations` (product PUT; records the SKUs it replaces). Every opening write
+  names its `closing` write in the outcome. `is_shop_production_write_enabled(...,
+  mutation_kind=)` / `production_write_possible(..., mutation_kind=)`: a `production_write_shops`
+  row decides (`enabled`); without one only the B15 kinds are on. `tool_routing.TIKTOK_STRATEGY_WRITES`
+  / `resolve_tiktok_strategy_write` map the engine v3 W* strategies to kinds;
+  `TIKTOK_RECOMMEND_ONLY_STRATEGIES` lists those with no write
 - `build_sandbox_write_resources(config)` — lower-level guard entry when config is already resolved
 - `is_noop_tool(tool_name)` — smoke-test tools that skip TikTok write guards
 - `screen_and_reencode_image(image_bytes, filename)` — `file_screening.py`'s
@@ -177,6 +196,9 @@ Registered async tools in `leakage_handlers.py`:
 - `promotion.create_activity` — Create Activity → Update Activity Product (7a)
 - `promotion.update_activity` — Update Activity metadata/products (7c)
 - `promotion.delete_activity` — Get Activity → Deactivate (7b)
+
+ETL-B15 moved the three promotion tools to `promotion_handlers.py` (production writes behind
+ADR-085; the live deactivate skips the Get Activity read, which is not on the production list).
 
 Chain logic lives in `inventory_leakage.py` and `promotion_leakage.py`. Returns workflows
 (8a/8b/8c) and `replenish_inventory_3b` (FBT) are deferred to follow-up work — see

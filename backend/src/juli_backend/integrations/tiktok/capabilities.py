@@ -162,6 +162,8 @@ WRITE_PATH_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^/promotion/\d+/activities/\d+/products$"),
     re.compile(r"/products/\d+/partial_edit$"),
     re.compile(r"/activities/\d+/republish$"),
+    re.compile(r"^/promotion/\d+/coupons$"),
+    re.compile(r"/prices/update$"),
 )
 
 # Layer 2 sandbox write-validation allowlist (method, path regex).
@@ -194,6 +196,18 @@ SANDBOX_ALLOWED_REQUESTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     # republish of an expired (< 7 days) promotion activity. Exact versions.
     ("POST", re.compile(r"^/product/202509/products/\d+/partial_edit$")),
     ("POST", re.compile(r"^/promotion/202607/activities/\d+/republish$")),
+    # ETL-B15 (ADR-085 amendment 2026-12-24 §1, §6): the coupon writes, sandbox first. The
+    # exact 202611 version; display types are checked by the executor, not the path.
+    ("POST", re.compile(r"^/promotion/202611/coupons$")),
+    ("PUT", re.compile(r"^/promotion/202611/coupons/\d+$")),
+    ("POST", re.compile(r"^/promotion/202611/coupons/\d+/deactivate$")),
+    # Exact-version twins of the general activity entries above, so that every production
+    # entry below is literally on this list (production is a strict subset, pinned by test).
+    ("POST", re.compile(r"^/promotion/202309/activities$")),
+    ("PUT", re.compile(r"^/promotion/202309/activities/\d+$")),
+    ("PUT", re.compile(r"^/promotion/202309/activities/\d+/products$")),
+    ("POST", re.compile(r"^/promotion/202309/activities/\d+/deactivate$")),
+    ("POST", re.compile(r"^/product/202309/products/\d+/prices/update$")),
     # Identity read (issue #1200). A sandbox credential must be able to ask the
     # vendor which shop it actually reaches, otherwise capability binding can
     # only be verified for production-read -- and the sandbox side is precisely
@@ -238,6 +252,22 @@ PRODUCTION_WRITE_ALLOWED_REQUESTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     # The promotion republish (202607) is deliberately NOT here: production has no promotion
     # write at all, so it stays sandbox-only until an ADR-085 amendment opens promotions.
     ("POST", re.compile(r"^/product/202509/products/\d+/partial_edit$")),
+    # ETL-B15 (ADR-085 amendment 2026-12-24 §1, accepted D626): the TikTok promotion, coupon
+    # and price writes engine v3 marks W*, exact versions only, each also on the sandbox list.
+    # Each is a mutation kind of its own behind the same resolver, kill switch and audit
+    # (``services/execution/promotion_handlers.py``, ``price_handlers.py``); the variation
+    # set rides the product PUT above. Still closed (§8): the 202607 republish, the coupon
+    # display types REVIEW / CREATOR_EXCLUSIVE / LIVE / PROMO_CODE (refused by the executor),
+    # affiliate (D513), gift with purchase / add-on deal, and every inventory, fulfillment
+    # and return write. D13's "price is a recommendation only" no longer holds for TikTok (§5).
+    ("POST", re.compile(r"^/promotion/202309/activities$")),
+    ("PUT", re.compile(r"^/promotion/202309/activities/\d+$")),
+    ("PUT", re.compile(r"^/promotion/202309/activities/\d+/products$")),
+    ("POST", re.compile(r"^/promotion/202309/activities/\d+/deactivate$")),
+    ("POST", re.compile(r"^/promotion/202611/coupons$")),
+    ("PUT", re.compile(r"^/promotion/202611/coupons/\d+$")),
+    ("POST", re.compile(r"^/promotion/202611/coupons/\d+/deactivate$")),
+    ("POST", re.compile(r"^/product/202309/products/\d+/prices/update$")),
 )
 
 

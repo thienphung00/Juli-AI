@@ -13,7 +13,13 @@ The credential is the shop's OWN (``resolve_write_credential_for_shop``), and it
 is checked again here against the shop the capability was issued for: a
 credential that belongs to any other shop is refused before a client exists.
 The client carries ``ProductionWriteGuard``: the listing edit, the cover upload
-and the reads around them, nothing else (no price, D13).
+and the reads around them, and -- ETL-B15 (ADR-085 amendment 2026-12-24) -- the
+TikTok promotion activity, coupon and price writes; nothing else.
+
+Per-shop enable (``production_write_shops``): a row turns the shop on unless it is
+the explicit off row (``enabled = false``). Without a row the listing edit stays
+off (D71.2 opt-in) and the B15 kinds are ON by default (D626); either way "on" writes
+nothing without the mutation's own authorization row.
 """
 
 from __future__ import annotations
@@ -34,6 +40,7 @@ from juli_backend.integrations.tiktok import (
     refuse_reviewer_production_write,
 )
 from juli_backend.models.models import ProductionWriteShop
+from juli_backend.services.execution.write_kinds import B15_KINDS
 
 #: The ``capability`` value of the resolver's production marker.
 PRODUCTION_WRITE_CAPABILITY = "production_write"
@@ -48,15 +55,26 @@ def is_production_capability(value: object) -> bool:
     return isinstance(value, Mapping) and value.get("capability") == PRODUCTION_WRITE_CAPABILITY
 
 
-async def is_shop_production_write_enabled(session: AsyncSession, shop_id: uuid.UUID) -> bool:
-    """Whether the owner turned production writes on for this shop (``production_write_shops``)."""
+async def is_shop_production_write_enabled(
+    session: AsyncSession, shop_id: uuid.UUID, *, mutation_kind: str | None = None
+) -> bool:
+    """Whether this shop's writes of ``mutation_kind`` go to its own shop (module docstring).
+
+    The shop's row decides when there is one (``enabled``); without one, only the B15 kinds
+    are on (D626).
+    """
     found = await session.execute(
-        select(ProductionWriteShop.shop_id).where(ProductionWriteShop.shop_id == shop_id)
+        select(ProductionWriteShop.enabled).where(ProductionWriteShop.shop_id == shop_id)
     )
-    return found.scalar_one_or_none() is not None
+    enabled = found.scalar_one_or_none()
+    if enabled is not None:
+        return bool(enabled)
+    return mutation_kind in B15_KINDS
 
 
-async def production_write_possible(session: AsyncSession, shop_id: uuid.UUID) -> bool:
+async def production_write_possible(
+    session: AsyncSession, shop_id: uuid.UUID, *, mutation_kind: str | None = None
+) -> bool:
     """Whether this shop's writes are routed to its own shop rather than the sandbox.
 
     The routing half of the gate set only (global flag AND the shop's enable
@@ -66,7 +84,7 @@ async def production_write_possible(session: AsyncSession, shop_id: uuid.UUID) -
     """
     if not is_production_write_enabled():
         return False
-    return await is_shop_production_write_enabled(session, shop_id)
+    return await is_shop_production_write_enabled(session, shop_id, mutation_kind=mutation_kind)
 
 
 async def load_production_write_resources(

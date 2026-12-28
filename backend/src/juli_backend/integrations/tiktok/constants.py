@@ -21,6 +21,9 @@ FINANCE_API_VERSION = "202309"
 FINANCE_ORDER_TRANSACTIONS_API_VERSION = "202501"
 PROMOTION_API_VERSION = "202309"
 PROMOTION_COUPON_API_VERSION = "202406"
+#: The coupon writes (create / update / deactivate) exist only at 202611 (ETL-B15, D511);
+#: reads stay on 202406.
+PROMOTION_COUPON_WRITE_API_VERSION = "202611"
 ANALYTICS_LIVE_PRODUCTS_API_VERSION = "202512"
 ANALYTICS_API_VERSION = "202509"
 ANALYTICS_SHOP_PERFORMANCE_PER_HOUR_API_VERSION = "202510"
@@ -94,6 +97,7 @@ PROMOTION_CREATE_PATH = f"/promotion/{PROMOTION_API_VERSION}/activities"
 # Read-only searches (both are POSTs, neither mutates anything).
 PROMOTION_ACTIVITIES_SEARCH_PATH = f"/promotion/{PROMOTION_API_VERSION}/activities/search"
 PROMOTION_COUPONS_SEARCH_PATH = f"/promotion/{PROMOTION_COUPON_API_VERSION}/coupons/search"
+PROMOTION_COUPON_CREATE_PATH = f"/promotion/{PROMOTION_COUPON_WRITE_API_VERSION}/coupons"
 
 # Analytics GET paths — contract-collection.md §A-31–A-39 (wire set for #424).
 ANALYTICS_SHOP_SKUS_PERFORMANCE_PATH = f"/analytics/{ANALYTICS_API_VERSION}/shop_skus/performance"
@@ -178,6 +182,14 @@ def promotion_activity_products_path(activity_id: str) -> str:
 
 def promotion_deactivate_path(activity_id: str) -> str:
     return f"/promotion/{PROMOTION_API_VERSION}/activities/{activity_id}/deactivate"
+
+
+def promotion_coupon_path(coupon_id: str) -> str:
+    return f"/promotion/{PROMOTION_COUPON_WRITE_API_VERSION}/coupons/{coupon_id}"
+
+
+def promotion_coupon_deactivate_path(coupon_id: str) -> str:
+    return f"/promotion/{PROMOTION_COUPON_WRITE_API_VERSION}/coupons/{coupon_id}/deactivate"
 
 
 def _numeric_id(value: str, *, name: str) -> str:
