@@ -56,6 +56,13 @@ SKIP_TOLERANCE = "DATABASE_URL is not set"
 DRYRUN_SKIP_REASON = "DATABASE_URL is not set to a Postgres instance"
 
 
+#: B15 re-verify F9: the migration 171 Postgres round trip skips (requires_postgres) when it has
+#: no database, and check.sh's lenient runner passes a skip. Listed, so the guard step (DATABASE_URL
+#: set, skips fail unless the reason starts with SKIP_TOLERANCE) fails if it does not run.
+PG_ROUND_TRIPS_ADDED_2026_12_28 = {"tests/integration/test_b15_write_targets_db.py"}
+PG_SKIP_REASON = "DATABASE_URL does not point at a Postgres database"
+
+
 def _listed() -> list[str]:
     return [ln.strip() for ln in LIST.read_text(encoding="utf-8").splitlines() if ln.strip()]
 
@@ -176,3 +183,10 @@ def test_the_trains_parallel_bisect_gates_do_not_share_a_concurrency_group() -> 
         "concurrency"
     ]["group"]
     assert "inputs.ref" in group.split("||")[1]
+
+
+def test_the_171_round_trip_is_a_guard_whose_skip_fails_the_step() -> None:
+    assert PG_ROUND_TRIPS_ADDED_2026_12_28 <= set(_listed())
+    support = (REPO / "tests" / "support" / "postgres.py").read_text(encoding="utf-8")
+    assert f'reason="{PG_SKIP_REASON}"' in support
+    assert not PG_SKIP_REASON.startswith(SKIP_TOLERANCE)  # so the step does not tolerate it

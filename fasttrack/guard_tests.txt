@@ -1,3 +1,4 @@
+tests/integration/test_b15_write_targets_db.py
 tests/unit/test_alembic_autogenerate_guard.py
 tests/unit/test_backend_no_web_reads.py
 tests/unit/test_brief_rules_w50.py
