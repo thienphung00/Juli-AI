@@ -78,7 +78,7 @@ from juli_backend.models.ingest import ORDER_TYPE_NONE, SOURCE_API, IngestRawPay
 from juli_backend.models.models import BronzeOrderRawPayload, Order, Return
 from juli_backend.models.order_costs import ORDER_LEVEL, OrderFinanceTransaction
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
-from juli_backend.services.ingest import events
+from juli_backend.services.ingest import events, gateway
 from juli_backend.services.ingest.canonical import DAY_ZONE, OrderLine, OrderSettlement, day_of
 from juli_backend.services.ingest.canonical_writer import DbCanonicalWriter, WriteResult
 from juli_backend.services.ingest.order_ref import OrderRefKeyUnavailable, tiktok_ref_fn
@@ -542,16 +542,6 @@ def _naive(at: datetime) -> datetime:
     return at.astimezone(UTC).replace(tzinfo=None) if at.tzinfo else at
 
 
-def _insert(session: AsyncSession) -> Any:
-    if session.get_bind().dialect.name == "postgresql":
-        from sqlalchemy.dialects.postgresql import insert as pg_insert
-
-        return pg_insert
-    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-
-    return sqlite_insert
-
-
 def capture_hash(dataset: str, ref: str, content: Any) -> str:
     """Per content: the same payload of the same order is the same capture row."""
     body = json.dumps(content, sort_keys=True, default=str, separators=(",", ":"))
@@ -596,13 +586,7 @@ async def record_captures(
                 "payload": {"order_ref": ref},
             }
         )
-    insert = _insert(session)
-    for rows_part in _chunks(values, _READ_CHUNK):
-        await session.execute(
-            insert(IngestRawPayload)
-            .values(rows_part)
-            .on_conflict_do_nothing(index_elements=["shop_id", "content_hash"])
-        )
+    await gateway.insert_raw_captures(session, values, chunk=_READ_CHUNK)
     by_hash: dict[str, uuid.UUID] = {}
     for part in _chunks(sorted(set(hashes.values())), _READ_CHUNK):
         rows = await session.execute(

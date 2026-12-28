@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -27,6 +27,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.shop_proposals import STATUS_APPROVED, STATUS_EXECUTED, STATUS_MEASURED
 from juli_backend.models.shopee_fill import OPEN_STATUSES, ShopeeFillJob
 from juli_backend.services.shop_proposals import lifecycle
@@ -99,8 +100,11 @@ async def card_facts(
     session: AsyncSession,
     shop_id: uuid.UUID,
     rows: Sequence[tuple[Any, dict[str, Any]]],
+    *,
+    metas: Mapping[uuid.UUID, dict[str, Any]] | None = None,
 ) -> dict[uuid.UUID, tuple[lifecycle.CardFacts, dict[str, Any]]]:
-    """Facts (and raw metadata) for the lifecycle cards among ``rows`` (``store.list_cards``)."""
+    """Facts (and raw metadata) for the lifecycle cards among ``rows`` (``store.list_cards``).
+    ``metas``: the rows' metadata when the caller read it with them (ETL-R5 card source)."""
     from juli_backend.services.shopee_recommendations import service, store, verification
 
     mine = [(p, c) for p, c in rows if p.status in LIFECYCLE_STATUSES]
@@ -109,10 +113,11 @@ async def card_facts(
     executed = [p.id for p, _ in mine if p.status != STATUS_APPROVED]
     clocks = await verification.clocks(session, shop_id, executed) if executed else {}
     measured = await service.measurement_states(session, shop_id, executed)
-    metas = await store.card_metas(session, shop_id, [p.id for p, _ in mine])  # one query (G7)
+    if metas is None:
+        metas = await store.card_metas(session, shop_id, [p.id for p, _ in mine])  # one query (G7)
     out: dict[uuid.UUID, tuple[lifecycle.CardFacts, dict[str, Any]]] = {}
     for p, card in mine:
-        meta = metas[p.id]
+        meta = metas.get(p.id, {})
         clock = clocks.get(p.id)
         out[p.id] = (
             facts_of(
@@ -232,16 +237,26 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
     moment = lifecycle.utc_naive(now)
     today = lifecycle.vn_day(moment)
     due = await _due(session, shop_id, moment)
+    done: list[str] = []
     for cid, meta, action in due:
         if action == lifecycle.STATE_OVERDUE:
-            patch = lifecycle.mark_overdue(meta, today)
+            marker, patch = "mark_overdue", lifecycle.mark_overdue(meta, today)
         else:
             reason = lifecycle.CLOSED_OVERDUE if action == _CLOSE_OVERDUE else action
-            patch = lifecycle.mark_closed(meta, reason, moment)
+            marker, patch = "close", lifecycle.mark_closed(meta, reason, moment)
+        # ETL-R5: the marker move on the decision row first (``states.MARKERS``); a refusal
+        # skips the card as a refused lifecycle move does, and writes nothing
+        try:
+            await decisions.writer.mark(session, shop_id, cid, marker, patch=patch)
+        except decisions.states.IllegalTransition as exc:
+            logger.warning("lifecycle_sweep_refused", extra={"card_id": str(cid), "why": str(exc)})
+            continue
+        if marker == "close":
             await fill_queue.cancel_queued_jobs(session, shop_id, cid, now=moment)
         await store.set_meta(session, shop_id, cid, patch)
+        done.append(action)
     await session.flush()
-    return _count([a for _, _, a in due])
+    return _count(done)
 
 
 #: the L11 fields of a card outside the lifecycle (draft, sent, withdrawn, expired, ...)
