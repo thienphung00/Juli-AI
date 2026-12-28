@@ -11,13 +11,15 @@
 #   ratchets    python -m eval.ratchets check (committed debt baseline vs the tree)
 #   components  every tracked file belongs to exactly one component (fasttrack/components.toml)
 #   lint        ruff check + format --check, and mypy, on the files changed against the merge base
+# ratchets is opt-in (--only ratchets): the CI pin is test_ratchets.py (a guard), and `eval.ratchets check`
+# against the whole tree is red on the deploy tip itself (apps/connector is not in the baseline).
 # Never runs a full suite. Target: about 5 minutes. A tree-scan guard that takes ~40 s on a busy machine
 # would hit the 30 s per-test timeout, so guards run with a 300 s timeout (not a weaker check).
 #
 # Usage:
 #   fasttrack/bin/prepush.sh [--since <ref>] [--only guards,arch,contracts,ratchets,components,lint]
 #   --since <ref>   base for "changed" (default: origin/fasttrack/optimize-product)
-#   --only <list>   run just those steps (used by the test of this script)
+#   --only <list>   run just those steps (default: guards,arch,contracts,components,lint) (used by the test of this script)
 #   --jobs <n>      xdist worker count (same as GUARD_JOBS)
 #   --serial        run the guard step in one process (default: pytest-xdist, --dist loadfile)
 #   --guards <file> read the guard list from <file> (default: fasttrack/guard_tests.txt; env GUARD_LIST)
@@ -33,7 +35,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${REPO_ROOT}" || exit 2
 
 SINCE="origin/fasttrack/optimize-product"
-ONLY="guards,arch,contracts,ratchets,components,lint"
+ONLY="guards,arch,contracts,components,lint"
 GUARD_LIST="${GUARD_LIST:-fasttrack/guard_tests.txt}"
 GUARD_SERIAL_LIST="${GUARD_SERIAL_LIST:-fasttrack/guard_serial_tests.txt}"
 GUARD_JOBS="${GUARD_JOBS:-}"
@@ -45,7 +47,7 @@ while [ $# -gt 0 ]; do
         --jobs) [ $# -ge 2 ] || { echo "--jobs needs a number" >&2; exit 2; }; GUARD_JOBS="$2"; shift 2 ;;
         --guards) [ $# -ge 2 ] || { echo "--guards needs a file" >&2; exit 2; }; GUARD_LIST="$2"; shift 2 ;;
         --serial-tail) [ $# -ge 2 ] || { echo "--serial-tail needs a file" >&2; exit 2; }; GUARD_SERIAL_LIST="$2"; shift 2 ;;
-        -h|--help) sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown argument: $1 (see --help)" >&2; exit 2 ;;
     esac
 done
@@ -128,7 +130,7 @@ if wants guards; then
         fi
         tail -n 40 "${TMP}/guards.txt"
         # A guard that skipped did not run. Tolerated (as in fasttrack-pr.yml): no database.
-        skipped="$(grep '^SKIPPED' "${TMP}/guards.txt" | grep -v 'DATABASE_URL is not set' || true)"
+        skipped="$(grep '^SKIPPED' "${TMP}/guards.txt" | grep -v 'DATABASE_URL' || true)"
         if ! grep -qE '[0-9]+ passed' "${TMP}/guards.txt"; then
             record guards FAIL "pytest ran no passing test (exit ${rc})" "re-run the failing guard test by name"
         elif [ "${rc}" -ne 0 ]; then

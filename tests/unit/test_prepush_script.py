@@ -208,6 +208,16 @@ def test_a_serial_tail_test_runs_alone_after_the_parallel_pass(repo: Path) -> No
     assert _run(repo, "guards", "--jobs", "2").returncode == 1
 
 
+def test_a_postgres_worded_database_skip_is_tolerated(repo: Path) -> None:
+    _write(
+        repo / "tests/test_pg.py",
+        "import pytest\n\n\ndef test_a():\n    assert True\n\n\n"
+        "def test_b():\n    pytest.skip('needs a reachable Postgres DATABASE_URL')\n",
+    )
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_pg.py\n")
+    assert _run(repo, "guards", "--serial").returncode == 0
+
+
 def test_the_real_script_reads_the_guard_list_instead_of_copying_it() -> None:
     text = SCRIPT.read_text(encoding="utf-8")
     assert "fasttrack/guard_tests.txt" in text
