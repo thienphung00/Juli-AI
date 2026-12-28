@@ -13,6 +13,7 @@ import {
   MARKET_DAILY_CAP,
   MARKET_FIXED_CAPTURE_VERSION,
   MARKET_JOB_TIMEOUT_MS,
+  MARKET_OTHER_COMPUTER_MS,
   MARKET_MAX_KEYWORDS_PER_RUN,
   MARKET_ORIGIN,
   MARKET_PAGE_PATH,
@@ -46,6 +47,20 @@ export function freshReads(sched: Pick<MarketSchedule, "lastRead" | "lastReadBy"
   return Object.fromEntries(
     Object.entries(sched.lastRead).filter(([k]) => typeof by[k] === "string" && !isBelow(by[k] as string, MARKET_FIXED_CAPTURE_VERSION)),
   );
+}
+
+/** The end (ms) of a GMT+7 day "YYYY-MM-DD". */
+function dayEndMs(day: string): number {
+  return (gmt7DateStart(day) + 86_400) * 1000;
+}
+
+/**
+ * 0.3.56 (t2 round 3): the readers' stored lease said another computer held the shop's reads, or the backend made
+ * this computer the standby, on a day that ended less than MARKET_OTHER_COMPUTER_MS ago.
+ */
+export function otherComputerSeen(readers: State["readers"], nowMs: number): boolean {
+  const recent = (day: string | undefined) => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) && nowMs - dayEndMs(day) < MARKET_OTHER_COMPUTER_MS;
+  return (readers?.lease?.skip === true && recent(readers.lease.day)) || (readers?.role?.role === "standby" && recent(readers.role.day));
 }
 
 /** A server error class, cut to a safe note token. */
@@ -173,10 +188,15 @@ export class MarketScheduler {
     if (readsSkipped(state, today, now)) return "skip_reads";
     const readers = state.readers;
     if (readers?.role?.role === "standby" && readers.role.day === today) return "standby";
-    // t2 F4: who reads the shop today must be known here first (the readers' pass of today stores the lease / role,
-    // or ran with no lease to keep): yesterday's role says nothing about today, and market never jumps ahead of them
-    if (readers?.lease?.day !== today && readers?.role?.day !== today && readers?.lastRunDay !== today) return "awaiting_readers";
-    return undefined;
+    // t2 F4 / round 3: on a shop with recent evidence of ANOTHER computer (a skip lease or a standby role, 36 h), who
+    // reads today must be known here first: yesterday's role says nothing about today. One computer never waits
+    // (market reads shopee.vn, not Seller Centre: a reader block or a silent read-days answer does not hold it).
+    if (!otherComputerSeen(readers, now)) return undefined;
+    const known = readers?.lease?.day === today || readers?.role?.day === today || readers?.lastRunDay === today;
+    if (known) return undefined;
+    // today's readers stopped before the lease / role step (blocked, fill_busy, session_dead): the stored role decides
+    if (readers?.lastOutcomeDay === today) return readers.role?.role === "standby" ? "standby" : undefined;
+    return "awaiting_readers";
   }
 
   /** 0.3.56 (row ii): tell Juli a skip once per GMT+7 day per result. Returns the schedule as saved. */

@@ -10,7 +10,7 @@ import { type CatchUpLane, type DailyAlarm, LANE_ALARMS_KEY, LaneAlarms } from "
 import { MARKET_RUN_ALARM, MARKET_WATCHDOG_ALARM, MarketScheduler } from "../src/platforms/shopee/background/market";
 import { SA_RUN_ALARM, SA_WATCHDOG_ALARM, SaMarketScheduler } from "../src/platforms/shopee/background/sa-market";
 import { SA_KEYWORD_RUN_ALARM, SA_KEYWORD_WATCHDOG_ALARM, SaKeywordScheduler } from "../src/platforms/shopee/background/sa-keyword";
-import type { TickReport } from "../src/platforms/shopee/background/scheduler";
+import { ReaderScheduler, type TickReport } from "../src/platforms/shopee/background/scheduler";
 import { loadState } from "../src/platforms/shopee/background/state";
 import {
   MARKET_DAILY_CAP,
@@ -480,7 +480,13 @@ describe("(iv) market under the readers' rules, its own daily cap", () => {
 
   it("F4: yesterday's primary with no lease or reader pass known today runs no market (it waits for the readers)", async () => {
     const w = world();
-    w.storage.data.readers = { role: { day: "2026-12-27", role: "primary" }, lease: { day: "2026-12-27", skip: false }, lastRunDay: "2026-12-27" };
+    // round 3: a shop with another computer: yesterday the other one held the reads until it went silent, then this
+    // one read as primary (the evidence of the other computer is from the last 36 h)
+    w.storage.data.readers = {
+      role: { day: "2026-12-27", role: "primary" },
+      lease: { day: "2026-12-27", skip: true, until: NOW - 20 * HOUR },
+      lastRunDay: "2026-12-27",
+    };
     expect(await w.market.tick()).toBe("awaiting_readers");
     expect(await w.market.due()).toBe(false);
     expect(w.opened).toEqual([]);
@@ -488,6 +494,83 @@ describe("(iv) market under the readers' rules, its own daily cap", () => {
     // today's lease is known (another computer does not hold the reads): market runs
     w.storage.data.readers = { lease: { day: TODAY, skip: false } };
     expect(await w.market.tick()).toBe("opened");
+  });
+
+  it("round 3: one computer whose readers are CAPTCHA-blocked since yesterday still runs market once after 08:00", async () => {
+    const w = world();
+    w.storage.readersRan = false; // nothing seeded: the readers never got past their block today
+    w.storage.data.readers = {
+      blocked: { at: new Date(NOW - 20 * HOUR).toISOString(), reason: "captcha", until: NOW + 52 * HOUR },
+      role: { day: "2026-12-27", role: "primary" },
+      lease: { day: "2026-12-27", skip: false },
+      lastRunDay: "2026-12-27",
+    };
+    const rt = runtime(w);
+    const start = Date.UTC(2026, 11, 28, 0, 0, 0); // 07:00 GMT+7
+    w.storage.data[LANE_ALARMS_KEY] = { [MARKET_RUN_ALARM]: start - DAY };
+    await session(w, rt, start, 180);
+    const runs = w.reports.filter((r) => r.kind === "run" && r.trigger === "market");
+    expect(runs).toHaveLength(1);
+    expect(w.opened.filter((o) => o.lane === "market")[0]!.at).toBeGreaterThanOrEqual(Date.UTC(2026, 11, 28, 1, 0, 0));
+  });
+
+  it("round 3: one computer whose readers are login-blocked 23:00 to 15:00, checked at 10:00: market runs", async () => {
+    const w = world();
+    w.storage.readersRan = false;
+    w.storage.data.readers = {
+      blocked: { at: new Date(Date.UTC(2026, 11, 27, 16, 0, 0)).toISOString(), reason: "login", until: Date.UTC(2026, 11, 28, 8, 0, 0) },
+      lastRunDay: "2026-12-27",
+    };
+    expect(await w.market.due()).toBe(true);
+    expect(await w.market.tick()).toBe("opened");
+  });
+
+  it("round 3: an install whose read-days never answered (no reader state at all) still runs market once that day", async () => {
+    const w = world();
+    w.storage.readersRan = false; // no readers key in storage
+    expect(await w.market.tick()).toBe("opened");
+    for (const tab of [...w.opened]) await w.market.onTabRemoved(tab.id);
+    for (let i = 0; i < 6; i++) {
+      w.clock.now += GAP;
+      await w.market.tick();
+      const last = w.opened.at(-1)!;
+      await w.market.onTabRemoved(last.id);
+    }
+    expect(await w.market.tick()).toBe("done_today");
+    expect(w.reports.filter((r) => r.kind === "run" && r.trigger === "market")).toHaveLength(1);
+  });
+
+  it("round 3: with another computer seen, a reader start that stopped early today lets the stored role decide", async () => {
+    const seen = { lease: { day: "2026-12-27", skip: true, until: NOW - 20 * HOUR }, lastRunDay: "2026-12-27", lastOutcomeDay: TODAY };
+    const primary = world();
+    primary.storage.readersRan = false;
+    primary.storage.data.readers = { ...seen, role: { day: "2026-12-27", role: "primary" } };
+    expect(await primary.market.tick()).toBe("opened");
+    const standby = world();
+    standby.storage.readersRan = false;
+    standby.storage.data.readers = { ...seen, role: { day: "2026-12-27", role: "standby" } };
+    expect(await standby.market.tick()).toBe("standby");
+    expect(standby.opened).toEqual([]);
+  });
+
+  it("round 3: a reader start that returns blocked records today's outcome day (the readers are known for market)", async () => {
+    const w = world();
+    w.storage.readersRan = false;
+    w.storage.data.readers = { blocked: { at: new Date(NOW - HOUR).toISOString(), reason: "captcha", until: NOW + DAY } };
+    const readers = new ReaderScheduler({
+      storage: w.storage,
+      tabs: { open: async () => undefined, close: async () => undefined, send: async () => undefined, inspect: async () => ({ open: false }) },
+      alarms: { create: async () => undefined, clear: async () => undefined },
+      stockRun: false,
+      origin: "https://banhang.shopee.vn",
+      version: "0.3.56",
+      now: () => w.clock.now,
+      random: () => 0.5,
+      backfillBusy: async () => false,
+      sink: { postReader: async () => ({}) },
+    });
+    expect(await readers.tick({ trigger: "daily_alarm" })).toBe("blocked");
+    expect((w.storage.data.readers as { lastOutcomeDay?: string }).lastOutcomeDay).toBe(TODAY);
   });
 
   it("a start window: nothing before 08:00 GMT+7", async () => {

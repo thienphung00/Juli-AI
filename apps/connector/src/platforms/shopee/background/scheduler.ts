@@ -934,6 +934,15 @@ export class ReaderScheduler {
     return !(sched.stock?.day === today && sched.stock.attempts >= STOCK_MAX_ATTEMPTS_PER_DAY);
   }
 
+  /**
+   * 0.3.56 (t2 round 3): today's start ended before the lease / role step (blocked, fill_busy, session_dead). The
+   * market lane reads this as "today's readers are known" and decides from the stored role instead of waiting.
+   */
+  private async noteOutcomeDay(day: string): Promise<void> {
+    const { sched } = await this.load();
+    if (sched.lastOutcomeDay !== day) await this.save({ ...sched, lastOutcomeDay: day });
+  }
+
   /** A start from rest: the stock run when due, else today's run; or why nothing started. */
   private async start(options: { manual?: boolean; kickReason?: string }): Promise<string> {
     let { state, sched } = await this.load();
@@ -942,16 +951,21 @@ export class ReaderScheduler {
     if (!state.token) return "unpaired";
     if (!schedulerActive(shopId)) return "off";
     if (state.consentBlocked) return "consent_required";
-    if (sched.blocked && sched.blocked.until > now) return "blocked";
+    const today = gmt7Date(Math.floor(now / 1000));
+    if (sched.blocked && sched.blocked.until > now) {
+      await this.noteOutcomeDay(today);
+      return "blocked";
+    }
     // 0.3.28 (F5.4): never two Shopee automations at once: a fill tab is open, try again soon
     if (await this.deps.fillTabOpen?.()) {
       await this.setKick(sched.readback ? "readback" : "fill_busy", READER_KICK_RETRY_MINUTES);
+      await this.noteOutcomeDay(today);
       return "fill_busy";
     }
-    const today = gmt7Date(Math.floor(now / 1000));
     // 0.3.55: the readers' second no-response today stopped them for the VN day (a data call lifts it): no tab opens
     if (await stoppedToday(this.deps.storage, "readers", today)) {
       await this.reportDead("readers");
+      await this.noteOutcomeDay(today);
       return "session_dead";
     }
     // 0.3.27 (contract C): a read-back's pages first, in a run of their own (the day's run is untouched)
