@@ -1,9 +1,11 @@
 """ETL-B4: ``bottleneck_signals`` has ONE writer (an AST scan of ``backend/src``, not a convention).
 
 - An INSERT, DELETE or UPDATE statement on the model (``insert(BottleneckSignal)``,
-  ``delete(...)``, ``update(...)``, ``sa.*`` too), an ORM object built from it
-  (``BottleneckSignal(...)``, the ``session.add`` path) or a raw SQL string that writes the
-  table appears in ONE function: ``BottleneckSignalsRepo.replace``; the migration and the model
+  ``delete(...)``, ``update(...)``, ``sa.*`` too, the model under any alias: ``import ... as``
+  or a local name bound to it), an ORM object built from it (``BottleneckSignal(...)``, the
+  ``session.add`` path), a ``session.merge`` in a module naming the model or table, a Core
+  ``table(...)`` / ``Table(...)`` of the table name, or a raw SQL string that writes the table
+  appears in ONE function: ``BottleneckSignalsRepo.replace``; the migration and the model
   aside, and no UPDATE at all.
 - ``BottleneckSignalsRepo.replace`` is called from ONE function:
   ``jobs/bottleneck_signals.write_end_day`` (the chain step and the deploy backfill both go
@@ -32,6 +34,7 @@ SCHEMA_FILES = {
     "juli_backend/models/bottleneck_signals.py",
 }
 VERBS = {"insert", "delete", "update"}
+CORE_TABLES = {"table", "Table"}
 RAW_WRITE = re.compile(
     rf"\b(INSERT\s+INTO|DELETE\s+FROM|UPDATE|TRUNCATE)\s+(public\.)?{TABLE}\b", re.I
 )
@@ -85,6 +88,18 @@ def _repo_names(fn: ast.AST) -> set[str]:
     return out
 
 
+def _model_names(tree: ast.AST) -> set[str]:
+    """The model's names in one module: itself, ``import ... as`` aliases and local names bound
+    to it (``Model = BottleneckSignal`` / ``= module.BottleneckSignal``)."""
+    out = {MODEL}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            out |= {a.asname for a in node.names if a.name == MODEL and a.asname}
+        elif isinstance(node, ast.Assign) and _name(node.value) == MODEL:
+            out |= {t.id for t in node.targets if isinstance(t, ast.Name)}
+    return out
+
+
 def scan(src: Path = SRC) -> dict[str, list[str]]:
     """Every write of the table and every ``replace`` call, as ``file:function``."""
     found: dict[str, list[str]] = {"writes": [], "updates": [], "replace_calls": []}
@@ -94,7 +109,7 @@ def scan(src: Path = SRC) -> dict[str, list[str]]:
         if MODEL not in text and TABLE not in text:
             continue
         tree = ast.parse(text)
-        docs, owners = _docstrings(tree), _owners(tree)
+        docs, owners, models = _docstrings(tree), _owners(tree), _model_names(tree)
         functions = [
             n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
         ]
@@ -103,10 +118,16 @@ def scan(src: Path = SRC) -> dict[str, list[str]]:
             where = f"{rel}:{owners.get(id(node), '<module>')}"
             if isinstance(node, ast.Call):
                 verb, args = _name(node.func), node.args
-                if verb in VERBS and args and _name(args[0]) == MODEL:
+                if verb in VERBS and args and _name(args[0]) in models:
                     found["updates" if verb == "update" else "writes"].append(where)
-                if _name(node.func) == MODEL and rel not in SCHEMA_FILES:
-                    found["writes"].append(where)  # an ORM row: the session.add path
+                if rel not in SCHEMA_FILES:
+                    if verb in models:
+                        found["writes"].append(where)  # an ORM row: the session.add path
+                    core = args and isinstance(args[0], ast.Constant) and args[0].value == TABLE
+                    if verb in CORE_TABLES and core:
+                        found["writes"].append(where)  # a Core table of the name
+                    if isinstance(node.func, ast.Attribute) and verb == "merge":
+                        found["writes"].append(where)  # session.merge of a row
                 if isinstance(node.func, ast.Attribute) and node.func.attr == "replace":
                     receiver = node.func.value
                     direct = isinstance(receiver, ast.Call) and _name(receiver.func) == REPO_CLASS

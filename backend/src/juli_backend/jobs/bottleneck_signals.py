@@ -5,9 +5,11 @@ Two callers, one write path (``repositories/bottleneck_signals.BottleneckSignals
 - the per-shop chain's ``bottleneck`` step (``jobs/shop_chain``, after ``data_check``): for each
   window 7 / 30 / 90, the newest end day the windows step stored (:func:`write_newest`);
 - the deploy backfill (``workers/tasks/bottleneck_signals_backfill``, queued when a worker
-  starts, i.e. right after the deploy migrates and restarts it): every active shop's newest end
-  day and the :data:`BACKFILL_PREVIOUS` before it, per window, so rule 6 ("2 clear days in a
-  row") has two earlier end days at the first deploy (:func:`run_backfill`).
+  starts, i.e. right after the deploy migrates and restarts it): every active shop's
+  :data:`BACKFILL_PREVIOUS` end days before the newest, per window, so rule 6 ("2 clear days in
+  a row") has two earlier end days at the first deploy (:func:`run_backfill`). Never the newest
+  end day: the chain step writes it and knows ``stale``; on a version bump the next chain run
+  rewrites it. The stamp is re-checked under the key's lock before the write (verify F3).
 
 Rules:
 
@@ -79,12 +81,14 @@ BACKFILL_PREVIOUS = 2
 
 @dataclass
 class WindowWrite:
-    """What one (window, end day) wrote (counts only: no figure, no item id)."""
+    """What one (window, end day) wrote (counts only: no figure, no item id). ``kept``: the key
+    already held this engine version's rows under the lock, so nothing was written."""
 
     end_day: str
     signals: int = 0
     skipped: int = 0
     duplicates: int = 0
+    kept: bool = False
 
     def as_json(self) -> dict[str, Any]:
         return asdict(self)
@@ -217,15 +221,25 @@ async def write_end_day(
     end_day: date,
     *,
     stale: bool | None,
+    keep_current: bool = False,
 ) -> WindowWrite:
     """Run the engine on the stored windows of (shop, window, end day) and replace that key's
-    rows with its output (no commit)."""
+    rows with its output (no commit). ``keep_current`` (the backfill): write nothing when the
+    key already holds this engine version's rows, checked under the key's lock."""
     inp = await load_engine_input(
         session, shop_id, cast(Platform, platform), cast(WindowDays, window_days), end_day
     )
     result = run_engine(inp)
     rows, duplicates = signal_rows(result, platform=platform, stale=stale)
-    await BottleneckSignalsRepo(session).replace(shop_id, window_days, end_day, rows)
+    written = await BottleneckSignalsRepo(session).replace(
+        shop_id,
+        window_days,
+        end_day,
+        rows,
+        unless_version=ENGINE_VERSION if keep_current else None,
+    )
+    if written is None:
+        return WindowWrite(end_day.isoformat(), kept=True)
     if duplicates:
         logger.info(
             "bottleneck_signals_duplicate_keys",
@@ -262,13 +276,13 @@ async def write_newest(
 
 async def pending_end_days(session: AsyncSession, shop_id: uuid.UUID) -> list[tuple[int, date]]:
     """``(window, end day)`` the backfill would write for one shop (read-only, in its scope):
-    the newest stored end day and the :data:`BACKFILL_PREVIOUS` before it, per window, less
-    those already holding rows of this engine version."""
+    the :data:`BACKFILL_PREVIOUS` stored end days before the newest, per window (the newest is
+    the chain step's), less those already holding rows of this engine version."""
     windows = MetricWindowsRepo(session)
     signals = BottleneckSignalsRepo(session)
     out: list[tuple[int, date]] = []
     for n in WINDOW_SIZES:
-        for end in await windows.newest_end_days(shop_id, n, BACKFILL_PREVIOUS + 1):
+        for end in (await windows.newest_end_days(shop_id, n, BACKFILL_PREVIOUS + 1))[1:]:
             if not await signals.has_version(shop_id, n, end, ENGINE_VERSION):
                 out.append((n, end))
     return out
@@ -280,7 +294,11 @@ async def backfill_shop(
     """One shop's pending end days (no commit; the caller commits the shop as one unit).
     ``stale`` is NULL: no data check judged these days."""
     for n, end in await pending_end_days(session, shop_id):
-        wrote = await write_end_day(session, shop_id, platform, n, end, stale=None)
+        wrote = await write_end_day(
+            session, shop_id, platform, n, end, stale=None, keep_current=True
+        )
+        if wrote.kept:
+            continue
         report.end_days_written += 1
         report.rows += wrote.signals + wrote.skipped
         report.by_window[n] = report.by_window.get(n, 0) + 1

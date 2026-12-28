@@ -2,11 +2,12 @@
 
 ``juli_backend.bottleneck_signals_backfill`` (default queue) is queued once when a worker starts
 (``worker_ready``), so the release carrying migration 172 writes, within seconds of the worker
-restart that deploys it, every active shop's newest stored end day and the two before it, per
-window (rule 6 needs two earlier end days). ``jobs.bottleneck_signals.run_backfill`` does the
-work: stamped by ``ENGINE_VERSION`` (an end day already holding this version's rows is skipped,
-so a later start writes nothing; an engine version bump rewrites the stored days), one
-transaction per shop, counts-only logs. A failure is logged; the next worker start retries.
+restart that deploys it, every active shop's two stored end days before the newest, per window
+(rule 6 needs two earlier end days; the newest is the chain step's, which knows ``stale``).
+``jobs.bottleneck_signals.run_backfill`` does the work: stamped by ``ENGINE_VERSION`` (an end
+day already holding this version's rows is skipped, re-checked under the key's lock, so a later
+start writes nothing; an engine version bump rewrites those days), one transaction per shop,
+counts-only logs. A failure is logged; the next worker start retries.
 """
 
 from __future__ import annotations

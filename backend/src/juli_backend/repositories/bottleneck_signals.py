@@ -11,6 +11,7 @@ module replaces the rows of one (shop, window, end day) and reads them back.
   the same key (the chain step and the deploy backfill on the newest end day), so the second
   one's DELETE sees the first one's committed rows instead of failing on the unique key.
 - No UPDATE path (no UPDATE grant or policy, migration 172).
+- ``unless_version``: the deploy backfill's re-check of the stamp under the lock (verify F3).
 - The row set the caller passes includes its one ``judged`` marker row, so the marker is written
   and replaced in the same DELETE + INSERT as the rest.
 """
@@ -76,10 +77,18 @@ class BottleneckSignalsRepo(ShopScopedRepo[BottleneckSignal]):
         window_days: int,
         end_day: date,
         rows: Sequence[Mapping[str, Any]],
-    ) -> int:
+        *,
+        unless_version: str | None = None,
+    ) -> int | None:
         """Delete the rows of (shop, window, end day) and insert ``rows`` (no commit). Returns
-        the rows written."""
+        the rows written, or ``None`` when ``unless_version`` is given and the key already
+        holds a row of it: checked under the key's lock, in this transaction, so a writer that
+        committed between the caller's earlier check and this call is never overwritten."""
         await self._lock(shop_id, window_days, end_day)
+        if unless_version is not None and await self.has_version(
+            shop_id, window_days, end_day, unless_version
+        ):
+            return None
         await self._session.execute(
             delete(BottleneckSignal).where(
                 BottleneckSignal.shop_id == shop_id,

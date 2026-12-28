@@ -24,8 +24,9 @@ per window, plus one `judged` marker row so a clear day differs from a day it di
 `stale` = `data_check`'s answer, NULL where it did not run); a failed window is logged
 (`shop_chain_bottleneck_failed`) and recorded in `ctx["bottleneck"]`, never a stop. Its deploy
 backfill (`workers/tasks/bottleneck_signals_backfill.py`, queued at `worker_ready`) writes the
-newest end day and the two before it per shop and window, skipping end days stamped with the
-current `ENGINE_VERSION`.
+two end days before the newest per shop and window (the newest is the chain step's, which knows
+`stale`), skipping end days stamped with the current `ENGINE_VERSION`, re-checked under the key's
+advisory lock.
 The `facts` step also turns a Shopee title edit (an item-level `platform_item_snapshots` row a
 committed `item_snapshot` post wrote with a new title) into an `external_changes` row through
 `product_history.store.record_title_change` (`record_title_edits`, D665 / Q261; idempotent on the
