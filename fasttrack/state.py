@@ -135,6 +135,7 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -2696,6 +2697,22 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
         return 3
     if dup:
         print(f"WARN looks answered already, Q{dup['id']}: {dup.get('answer')}")
+    if args.run:
+        if not args.expect:
+            print(
+                "REFUSED ask --run needs --expect (the output the owner should see)",
+                file=sys.stderr,
+            )
+            return 1
+        bad = _cmdlint_problems(args.run)
+        if bad:
+            print(f"REFUSED --run fails cmdlint: {'; '.join(bad)}", file=sys.stderr)
+            return 1
+    elif args.expect:
+        print("REFUSED --expect goes with --run", file=sys.stderr)
+        return 1
+    for m in answered_matches(st, args.text, skip=dup["id"] if dup else None):
+        print(f"answered before, Q{m['id']}: {m.get('text', '')[:120]} -> {m.get('answer')}")
     nid = max([a["id"] for a in st["asks"]] or [0]) + 1
     hits: list[dict[str, Any]] = []
     if args.batch:
@@ -2752,6 +2769,9 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
                 print(f"WARN unknown rule ids: {', '.join(unknown)}", file=sys.stderr)
     if args.not_answered:
         rec["not_answered"] = args.not_answered
+    if args.run:
+        rec["run"] = args.run
+        rec["expect"] = args.expect
     st["asks"].append(rec)
     event("ask", id=nid, session=args.session, batch=args.batch)
     if args.scope:
@@ -3011,6 +3031,21 @@ def item_set(st: dict[str, Any], args: argparse.Namespace) -> int:
     return 0
 
 
+def item_set_live(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """OH-11: the live-evidence rule in front of `item_set`, then the evidence is stored."""
+    found = find_items(st, args.item_id, args.batch)
+    if len(found) == 1:
+        problem = live_problem(found[0], args)
+        if problem:
+            print(f"REFUSED {problem}", file=sys.stderr)
+            return 1
+    rc = item_set(st, args)
+    if rc == 0 and len(found) == 1 and getattr(args, "live", None):
+        found[0]["live"] = str(Path(args.live).resolve())
+        event("item-live", id=found[0]["id"], batch=found[0]["batch"], live=found[0]["live"])
+    return rc
+
+
 def item_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     if args.item_cmd == "add":
         if find_items(st, args.item_id, args.batch):
@@ -3051,7 +3086,9 @@ def item_command(st: dict[str, Any], args: argparse.Namespace) -> int:
         )
         print(f"item {args.item_id} added to {args.batch} (track {args.track})")
         return 0
-    return item_set(st, args)
+    if args.item_cmd == "move":
+        return item_move(st, args)
+    return item_set_live(st, args)
 
 
 def normalise_slice(slice_id: str, batch: str | None) -> str:
@@ -3683,6 +3720,203 @@ def next_command(st: dict[str, Any], batch: str) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------------------
+# G-1228 orchestrator harness, track ledger-a: OH-8 inbox, OH-9 item move, OH-10 answered-ask
+# search + scope answers, OH-11 live acceptance before verified.
+# --------------------------------------------------------------------------------------
+
+ANSWERED_MIN_SHARED = 2  # words two asks must share to count as "the same terms"
+ANSWERED_MIN_COVER = 0.5  # share of the shorter ask's words that the other one has
+ANSWERED_SHOW = 3
+
+
+def answered_matches(
+    st: dict[str, Any], text: str, skip: int | None = None
+) -> list[dict[str, Any]]:
+    """OH-10: answered asks that share the new ask's terms (plain word overlap, stdlib only;
+    looser than the duplicate test, so it also finds a related answer). Newest first."""
+    words = set(_fold(text))
+    hits: list[tuple[float, int, dict[str, Any]]] = []
+    for a in st["asks"]:
+        if a.get("status") != "answered" or a["id"] == skip:
+            continue
+        other = set(_fold(a.get("text", "")))
+        shared = {w for w in words if any(_word_match(w, o) for o in other)}
+        if len(shared) < ANSWERED_MIN_SHARED:
+            continue
+        cover = len(shared) / max(1, min(len(words), len(other)))
+        if cover >= ANSWERED_MIN_COVER:
+            hits.append((cover, a["id"], a))
+    hits.sort(key=lambda h: (-h[1], -h[0]))
+    return [h[2] for h in hits[:ANSWERED_SHOW]]
+
+
+def _cmdlint_problems(cmd: str) -> list[str]:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "fasttrack_cmdlint", Path(__file__).resolve().parent / "bin" / "cmdlint.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return list(mod.lint(cmd))
+
+
+def inbox_asks(st: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every open ask across sessions and batches, oldest first (ids rise with time)."""
+    return sorted((a for a in st["asks"] if a.get("status") == "open"), key=lambda a: a["id"])
+
+
+def inbox_command(st: dict[str, Any], run: bool) -> int:
+    """OH-8: one list of open asks; with --run one owner script of the queued commands."""
+    asks = inbox_asks(st)
+    if not run:
+        print(f"inbox: {len(asks)} open")
+        for a in asks:
+            queued = " [run]" if a.get("run") else ""
+            print(
+                f"Q{a['id']} {a.get('at', '')} batch={a.get('batch') or '-'} "
+                f"session={a.get('session') or '-'}{queued}: {a['text']}"
+            )
+            if a.get("rec"):
+                print(f"    recommend: {a['rec']}")
+        return 0
+    root = str(repo_root())
+    print("# owner script: run in order; each command is followed by its result write")
+    count = 0
+    for a in asks:
+        if not a.get("run"):
+            continue
+        record = (
+            f"cd {shlex.quote(root)} && python fasttrack/state.py answer Q{a['id']} "
+            f"{shlex.quote('ran: ' + (a.get('expect') or 'ok'))}"
+        )
+        bad = _cmdlint_problems(a["run"]) + _cmdlint_problems(record)
+        if bad:
+            print(f"# SKIPPED Q{a['id']}: cmdlint {'; '.join(bad)}")
+            continue
+        count += 1
+        print(f"# Q{a['id']} ({a.get('batch') or '-'}): {a['text']}")
+        if a.get("expect"):
+            print(f"# expect: {a['expect']}")
+        print(a["run"])
+        print(record)
+    if not count:
+        print("# nothing queued")
+    return 0
+
+
+def item_move(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """OH-9: the same item (id, status, history) in another batch; one `item-move` event."""
+    found = find_items(st, args.item_id, args.batch)
+    if len(found) != 1:
+        print(_item_lookup_problem(args.item_id, found), file=sys.stderr)
+        return 1
+    it = found[0]
+    if args.to not in st["batches"]:
+        print(f"REFUSED unknown batch {args.to}", file=sys.stderr)
+        return 1
+    if args.to == it["batch"] and args.track in (None, it.get("track")):
+        print(f"REFUSED item {it['id']} is already in {args.to}", file=sys.stderr)
+        return 1
+    if args.to != it["batch"] and find_items(st, it["id"], args.to):
+        print(f"REFUSED {args.to} already has an item {it['id']}", file=sys.stderr)
+        return 1
+    old = {"batch": it["batch"], "track": it.get("track"), "at": now()}
+    it.setdefault("moves", []).append(old)
+    it["batch"] = args.to
+    if args.track:
+        it["track"] = args.track
+    it["updated_at"] = now()
+    event(
+        "item-move",
+        id=it["id"],
+        batch=args.to,
+        from_batch=old["batch"],
+        track=it.get("track"),
+    )
+    print(f"item {it['id']} moved {old['batch']} -> {args.to} (track {it.get('track')})")
+    return 0
+
+
+def parse_live_rows(text: str) -> set[str]:
+    """OH-11: ids of the §10 rows tagged as number rows: their Check cell starts with `live:`
+    (case-insensitive, markdown marks ignored). The smallest marking that fits every existing
+    acceptance table (`| Row | Check | Expected | Evidence path |`)."""
+    out: set[str] = set()
+    in_fence = False
+    section = ""
+    ids_col = chk_col = None
+    in_table = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = _SPEC_SECTION.match(line)
+        if m:
+            section, in_table = m.group(2), False
+            continue
+        row = _ROW_RE.match(line) if section == "10" else None
+        if not row:
+            in_table = False
+            continue
+        cells = split_cells(row.group(1))
+        if not in_table:
+            in_table = True
+            ids_col = _row_id_column(cells)
+            names = [c.replace("**", "").strip().lower() for c in cells]
+            chk_col = next((i for i, n in enumerate(names) if n.startswith("check")), None)
+            continue
+        if _SEP_RE.match(line) or ids_col is None or chk_col is None:
+            continue
+        if ids_col >= len(cells) or chk_col >= len(cells):
+            continue
+        words = cells[ids_col].replace("**", "").replace("`", "").split()
+        rid = words[0] if words else ""
+        check = cells[chk_col].replace("**", "").replace("`", "").strip().lower()
+        if _SPEC_ROW_ID.fullmatch(rid) and check.startswith("live:"):
+            out.add(rid)
+    return out
+
+
+def live_rows_of_item(it: dict[str, Any]) -> set[str]:
+    """The number rows an item answers for: its own row, or the §10 rows its §11 row names.
+    Empty when the item has no spec link or the spec file is missing (fails open)."""
+    ref, row = it.get("spec"), it.get("row")
+    if not (ref and row and SPEC_REF_RE.fullmatch(ref)):
+        return set()
+    try:
+        text = spec_path(ref).read_text()
+    except OSError:
+        return set()
+    live = parse_live_rows(text)
+    if not live:
+        return set()
+    _, named = parse_spec_acceptance(text)
+    return live & ({row} | named.get(row, set()))
+
+
+def live_problem(it: dict[str, Any], args: argparse.Namespace) -> str | None:
+    """OH-11 (b): verified on a number row needs --live <evidence path> of the comparison."""
+    live = getattr(args, "live", None)
+    if live is not None and args.status != "verified":
+        return "--live goes with --status verified (the read-only comparison's output)"
+    if args.status != "verified":
+        return None
+    if live is not None:
+        return None if Path(live).is_file() else f"live evidence {live} does not exist"
+    rows = live_rows_of_item(it)
+    if rows:
+        return (
+            f"item {it['id']} answers number row(s) {', '.join(sorted(rows))} (Check cell "
+            "starts `live:`): verified needs --live <path of the read-only comparison output>"
+        )
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="state.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -3779,9 +4013,16 @@ def main(argv: list[str] | None = None) -> int:
         metavar="WHY",
         help="a docs passage matched strongly but does not answer: record anyway",
     )
+    a.add_argument("--run", help="queue an owner-run command (cmdlint-clean); needs --expect")
+    a.add_argument("--expect", help="with --run: the output the owner should see")
     an = sub.add_parser("answer")
     an.add_argument("id", help="Q<n> (or the old integer id)")
     an.add_argument("text")
+    an.add_argument(
+        "--scope",
+        action="store_true",
+        help="the answer changes scope: flagged until a spec version cites it (audit lists it)",
+    )
     aa = sub.add_parser("ab-assign")
     aa.add_argument("batch")
     aa.add_argument("slice")
@@ -3825,6 +4066,13 @@ def main(argv: list[str] | None = None) -> int:
         default="normal",
         help="a critical gap stops the run (batch-goal step 14)",
     )
+    imv = isub.add_parser("move", help="OH-9: move an item to another batch, same id")
+    imv.add_argument("item_id")
+    imv.add_argument("--to", required=True, help="the batch to move it to")
+    imv.add_argument("--track", help="the item's track in the new batch")
+    imv.add_argument("--batch", help="the item's current batch, when the id is in two")
+    ib = sub.add_parser("inbox", help="OH-8: every open ask across sessions, oldest first")
+    ib.add_argument("--run", action="store_true", help="one owner script of the queued commands")
     mg = sub.add_parser("msg")
     mg.add_argument("to", nargs="?", help="a component or a session name")
     mg.add_argument("text", nargs="?")
@@ -3838,6 +4086,9 @@ def main(argv: list[str] | None = None) -> int:
     iset.add_argument("--evidence")
     iset.add_argument(
         "--report", help="with --status verified: the reviewer's report (review -> verified)"
+    )
+    iset.add_argument(
+        "--live", help="with --status verified: output of the read-only live comparison"
     )
     _add_spec_link_args(iset)
     iset.add_argument("--batch", help="needed when the id exists in two batches")
@@ -3944,6 +4195,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "spec-check":
         with locked_state(write=False) as st:
             return spec_check_command(st, args)
+
+    if args.cmd == "inbox":
+        with locked_state(write=False) as st:
+            return inbox_command(st, args.run)
 
     if args.cmd == "next":
         with locked_state(write=False) as st:
@@ -4207,7 +4462,9 @@ def main(argv: list[str] | None = None) -> int:
             for a in st["asks"]:
                 if a["id"] == qid:
                     a.update(status="answered", answer=args.text, answered_at=now())
-            event("answer", id=qid)
+                    if args.scope:
+                        a["scope_answer"] = True
+            event("answer", id=qid, **({"scope": True} if args.scope else {}))
             print(f"Q{qid} answered")
         elif args.cmd == "decide":
             return decide_command(st, args)
