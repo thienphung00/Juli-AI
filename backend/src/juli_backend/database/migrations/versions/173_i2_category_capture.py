@@ -1,7 +1,7 @@
 """ETL-I2 category half: capture_kind + category_id on the market snapshot tables (S1 Q2)
 
 Revision ID: 173_i2_category_capture
-Revises: 168_b3_signal_inputs
+Revises: 169_r5_decision_cards
 Create Date: 2026-12-28
 
 A Shopee category page 1 (Connector 0.3.57+) has no keyword. Both public market tables
@@ -39,7 +39,7 @@ are public search cards, re-read by the next run. It then drops the two category
 CHECKs, sets ``keyword`` NOT NULL again and drops the two columns. The original constraints are
 never touched.
 
-Literal SQL only. 173 was claimed for this track; it chains on the head of its base (168) and the
+Literal SQL only. 173 was claimed for this track; it chains on the head of its base (169) and the
 coordinator re-chains it onto 172 when 169-172 land. The deferred 101 tail follows it.
 """
 
@@ -50,7 +50,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "173_i2_category_capture"
-down_revision: str | None = "168_b3_signal_inputs"
+down_revision: str | None = "169_r5_decision_cards"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

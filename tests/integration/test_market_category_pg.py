@@ -11,7 +11,7 @@ ETL-I2 category half (S1 Q2, migration rules 1-4):
 - M3: ``write_market_search`` from a ``juli_app`` login (as production runs it) exercises every
   ``ON CONFLICT`` path for both kinds: a keyword page and a category page are stored, a repost
   of each upserts (one row per card, one summary per page), never a duplicate;
-- M2 (last in the module): with a keyword row AND a category row present, the downgrade to 168
+- M2 (last in the module): with a keyword row AND a category row present, the downgrade to 169
   deletes the category rows, keeps the keyword row, leaves both original constraints by name,
   drops the category indexes, sets ``keyword`` NOT NULL and drops the columns; the upgrade to
   head runs again (upgrade -> downgrade -> upgrade).
@@ -44,7 +44,7 @@ from tests.support.postgres import (
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 pytestmark = [pytest.mark.asyncio, requires_postgres]
-BEFORE_173 = "168_b3_signal_inputs"
+BEFORE_173 = "169_r5_decision_cards"
 TABLES = ("market_listing_snapshots", "market_keyword_snapshots")
 ORIGINAL = {
     "market_listing_snapshots": "uq_market_listing_snapshots_card",
@@ -197,6 +197,40 @@ async def test_the_checks_refuse_a_row_that_is_not_its_kind(kind, with_keyword, 
                 },
             )
     assert "ck_market_keyword_snapshots_capture_subject" in str(refused.value)
+
+
+LISTING_INSERT = (
+    "INSERT INTO public.market_listing_snapshots (id, platform, keyword, capture_kind, "
+    "category_id, sort, page, pos, collected_at, platform_item_id, collector, extra) VALUES "
+    "(gen_random_uuid(), 'shopee', :k, :kind, :c, 'relevancy', 1, 1, :at, '1', 'test', '{}')"
+)
+
+
+@pytest.mark.parametrize(
+    ("kind", "with_keyword", "with_category"),
+    [
+        ("keyword", False, False),  # a keyword card without a keyword
+        ("category", False, False),  # a category card without a category id
+        ("category", True, True),  # a category card that also names a keyword
+        ("keyword", True, True),  # a keyword card that also names a category id
+    ],
+)
+async def test_the_listing_checks_refuse_a_card_that_is_not_its_kind(
+    kind, with_keyword, with_category
+):
+    keyword, category_id = _marker()
+    with pytest.raises(IntegrityError) as refused:
+        with owner_sync_engine() as engine, engine.begin() as conn:
+            conn.execute(
+                text(LISTING_INSERT),
+                {
+                    "k": keyword if with_keyword else None,
+                    "kind": kind,
+                    "c": category_id if with_category else None,
+                    "at": datetime(2026, 12, 20, 3),
+                },
+            )
+    assert "ck_market_listing_snapshots_capture_subject" in str(refused.value)
 
 
 async def _post(rows: list[Any], hour: int) -> None:

@@ -47,6 +47,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import opt_decimal
 from juli_backend.core.observability import describe_error as describe
+from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import (
     STATUS_APPROVED,
@@ -980,6 +981,7 @@ async def save(
         # the product queue reads it (``product_queue.estimated_of``): no estimate queues behind
         meta["estimated"] = bool(first["estimable"])
     row.metadata_json = json.dumps(meta, default=str)
+    await decisions.writer.follow_meta(session, row.shop_id, row.id, meta)
     return True
 
 
@@ -1000,6 +1002,7 @@ async def freeze_at_approval(
         return
     meta[AT_APPROVAL] = {**block, "version": int(version)}
     row.metadata_json = json.dumps(meta, default=str)
+    await decisions.writer.follow_meta(session, row.shop_id, row.id, meta)
 
 
 @dataclass
@@ -1160,6 +1163,7 @@ async def rebase_frozen(
                 continue
             core["campaign_spend"] = whole
             row.metadata_json = json.dumps(meta, default=str)
+            await decisions.writer.follow_meta(session, row.shop_id, row.id, meta)
             written += 1
         except (ValueError, TypeError, AttributeError) as exc:
             logger.warning("shopee_reco_rebase_frozen_card_skipped %s", describe(exc))

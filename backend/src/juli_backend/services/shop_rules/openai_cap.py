@@ -33,6 +33,7 @@ from juli_backend.models.agent_chat import AgentMessage
 from juli_backend.models.content_analysis import ContentAnalysis
 from juli_backend.models.models import WorkflowRun
 from juli_backend.models.run_changes import ShopRule
+from juli_backend.services.shop_rules import rules
 
 OPENAI_MONTHLY_CAP_USD = "openai_monthly_cap_usd"
 DEFAULT_CAP_ENV = "OPENAI_MONTHLY_CAP_USD_DEFAULT"
@@ -115,36 +116,21 @@ async def set_openai_monthly_cap(
 ) -> OpenAICap:
     cap = validate_cap(value)
     now = datetime.now(UTC).replace(tzinfo=None)
-    row = await _row(session, shop_id)
     stored: int | float = int(cap) if cap == cap.to_integral_value() else float(cap)
-    if row is None:
-        session.add(
-            ShopRule(
-                shop_id=shop_id,
-                rule_key=OPENAI_MONTHLY_CAP_USD,
-                scope_ref="",
-                value=stored,
-                set_by="team",
-                set_by_user_id=set_by_user_id,
-                set_at=now,
-            )
-        )
-    else:
-        row.value = stored
-        row.set_by = "team"
-        row.set_by_user_id = set_by_user_id
-        row.set_at = now
-    await session.flush()
+    await rules.put_internal_rule(
+        session,
+        shop_id,
+        rule_key=OPENAI_MONTHLY_CAP_USD,
+        value=stored,
+        set_by="team",
+        set_by_user_id=set_by_user_id,
+        set_at=now,
+    )
     return OpenAICap(usd=cap, is_default=False, set_at=now)
 
 
 async def clear_openai_monthly_cap(session: AsyncSession, shop_id: uuid.UUID) -> bool:
-    row = await _row(session, shop_id)
-    if row is None:
-        return False
-    await session.delete(row)
-    await session.flush()
-    return True
+    return await rules.delete_internal_rule(session, shop_id, rule_key=OPENAI_MONTHLY_CAP_USD)
 
 
 def month_start_utc(now: datetime | None = None) -> datetime:

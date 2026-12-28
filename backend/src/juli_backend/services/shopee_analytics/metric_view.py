@@ -68,7 +68,6 @@ from juli_backend.services.shopee_builder.engine.contract import (
     FunnelBase,
     SourceFunnel,
 )
-from juli_backend.services.shopee_recommendations import store
 from juli_backend.services.shopee_recommendations.kol_cards import KOL_KINDS
 from juli_backend.services.shopee_recommendations.refs import (
     OPS_STATUSES,
@@ -588,8 +587,11 @@ def assemble_kol(
 async def open_cards(
     session: AsyncSession, shop_id: uuid.UUID, *, audience: str
 ) -> list[tuple[CardRef, dict[str, Any]]]:
+    from juli_backend.services.shopee_recommendations import card_source  # ETL-R5 read switch
+
     statuses = OPS_STATUSES if audience == "ops" else SELLER_STATUSES
-    rows = await store.list_cards(session, shop_id, statuses=statuses)
+    src = await card_source.source(session, shop_id)
+    rows = await src.list_cards(session, statuses=statuses)
     return [(_ref(p.id, card, p.product_queue, p.code), card) for p, card in rows]
 
 

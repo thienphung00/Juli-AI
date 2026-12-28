@@ -507,6 +507,33 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
     ),
     MutationSite(
         "public",
+        "decision_cards",
+        "UPDATE",
+        "backend/src/juli_backend/domains/decisions/writer.py",
+        "row.closed_at = (",
+        "ETL-R5: the one card writer keeps a card's typed lifecycle markers in step with its "
+        "meta (migration 169 grants SELECT, INSERT, UPDATE)",
+    ),
+    MutationSite(
+        "public",
+        "decision_plans",
+        "UPDATE",
+        "backend/src/juli_backend/domains/decisions/writer.py",
+        "row.product_windows = dict(plan.product_windows or {})",
+        "ETL-R5: the plans service's every plan write is mirrored onto the plan's row "
+        "(migration 169 grants SELECT, INSERT, UPDATE)",
+    ),
+    MutationSite(
+        "public",
+        "decision_plan_cards",
+        "UPDATE",
+        "backend/src/juli_backend/domains/decisions/writer.py",
+        "card.card_id = c.proposal_id",
+        "ETL-R5: the plans service's every plan write is mirrored onto the plan's card rows "
+        "(migration 169 grants SELECT, INSERT, UPDATE)",
+    ),
+    MutationSite(
+        "public",
         "shop_reco_plan_counters",
         "UPDATE",
         "backend/src/juli_backend/services/shopee_recommendations/plan_codes.py",
@@ -904,9 +931,10 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "public",
         "shop_rules",
         "DELETE",
-        "backend/src/juli_backend/services/reviewer/draft_quota.py",
+        "backend/src/juli_backend/services/shop_rules/rules.py",
         "delete(ShopRule)",
-        "release gives a draft attempt back when no model call was made (granted by 078)",
+        "release_internal_rule gives a reviewer draft attempt back when no model call was made "
+        "(draft_quota.release; rules.py is the one writer, w5-r5 t1) (granted by 078)",
     ),
     MutationSite(
         "public",

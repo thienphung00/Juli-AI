@@ -73,7 +73,7 @@ def test_173_fits_alembic_is_the_one_head_and_the_tail_follows_it():
     mig = _module()
     assert mig.revision == "173_i2_category_capture"
     assert len(mig.revision) <= 32
-    assert mig.down_revision == "168_b3_signal_inputs"
+    assert mig.down_revision == "169_r5_decision_cards"
     assert versions_head() == "173_i2_category_capture"
     assert deferred_tail_down_revision() in DEFERRED.read_text("utf-8")
     assert f"Revises: {versions_head()}" in DEFERRED.read_text("utf-8")
