@@ -26,6 +26,14 @@ read (``sc_read_log``) is not ``ok`` (``empty``, ``refused``, ...), the older ma
 product with no logged read keeps its stored matches (rows stored outside a logged read, such
 as a backfill, are still data). The block is dated by the newest
 read of either source. A product with no counted match gives exactly the search-only payload.
+
+**Category capture** (ETL-I2 category half, migration 173): the newest relevancy page 1 of the
+product's own leaf category (``category_path[-1]``) is one more capture in the pool, with the same
+staleness rule. ``competitors_for`` runs on it as on a keyword page (its own top 10 distinct
+groups, the pins, the removals); a chosen category card whose item or product group the keyword
+part already holds counts once (the keyword card stays). Summarised under ``categories`` with no
+category id; ``keyword`` names a keyword only. No category capture = exactly the keyword-only
+payload (no ``categories`` key).
 """
 
 from __future__ import annotations
@@ -346,6 +354,76 @@ def _search_pool(
     return pool, per_keyword, newest
 
 
+def _category_pool(
+    pool: dict[str, dict[str, Any]],
+    *,
+    item_id: str,
+    name: str,
+    category_captures: Mapping[str, tuple[datetime, Sequence[Any]]],
+    unit: str,
+    today: date,
+    groups: Mapping[str, Collection[str]],
+    overrides: CompetitorOverrides,
+) -> tuple[list[dict[str, Any]], datetime | None]:
+    """Add each category capture's chosen cards to ``pool`` (in place): ``competitors_for`` per
+    capture, then a card whose item or product group the pool already holds is left out.
+    Returns the per-capture summary rows (no category id) and the newest capture time."""
+    held_groups = {g for item in pool for g in groups.get(item, ())}
+    rows: list[dict[str, Any]] = []
+    newest: datetime | None = None
+    for category_id in sorted(category_captures):
+        collected_at, cards = category_captures[category_id]
+        day = _day(collected_at)
+        capture = f"category:{category_id}"  # competitors_for's capture key, never shown
+        found = [
+            _eligible(
+                row,
+                item_id=item_id,
+                name=name,
+                unit=unit,
+                keyword=capture,
+                day=day,
+                overrides=overrides,
+            )
+            for row in cards
+        ]
+        here = [c for c in found if c is not None]
+        chosen = comp.competitors_for(
+            here,
+            (),
+            groups=groups,
+            overrides=overrides,
+            page_ids={capture: {str(row.platform_item_id) for row in cards}},
+            today=today,
+            pin_max_age_days=PIN_MAX_AGE_DAYS,
+        )
+        for c in chosen:
+            own_groups = set(groups.get(c.candidate.item_id, ()))
+            if c.candidate.item_id in pool or own_groups & held_groups:
+                continue
+            pool[c.candidate.item_id] = {
+                **c.candidate.payload,
+                "why": c.why,
+                "collected_on": c.candidate.collected_on.isoformat(),
+                "keyword": None,
+                "capture_kind": "category",
+            }
+            held_groups |= own_groups
+        age = (today - day).days
+        rows.append(
+            {
+                "collected_on": day.isoformat(),
+                "age_days": age,
+                "stale": age > STALE_AFTER_DAYS,
+                "n_cards": len(cards),
+                "n_ads": sum(1 for row in cards if (row.extra or {}).get("is_ad")),
+                "n_similar": len(here),
+            }
+        )
+        newest = collected_at if newest is None or collected_at > newest else newest
+    return rows, newest
+
+
 def _vnd(value: Decimal | None) -> float | None:
     return None if value is None else float(value)
 
@@ -429,8 +507,10 @@ def compute(
     groups: Mapping[str, Collection[str]] | None = None,
     overrides: CompetitorOverrides | None = None,
     earlier: Sequence[Any] = (),
+    category_captures: Mapping[str, tuple[datetime, Sequence[Any]]] | None = None,
 ) -> dict[str, Any]:
     """The payload (pure). ``captures``: keyword -> (collected_at, page-1 snapshot rows);
+    ``category_captures``: the product's leaf catid -> its newest category page-1 capture;
     ``competitors``: the newest Cạnh Tranh matches; ``groups``: item id -> gold group keys;
     ``overrides``: the shop's pins and removals; ``earlier``: older page-1 rows of the pins."""
     overrides = overrides or CompetitorOverrides(pins=[], removals=[])
@@ -454,7 +534,8 @@ def compute(
         "competitors_counted": False,
     }
     seen_kw = [k for k in keywords if k in captures]
-    if not competitors:
+    category_captures = category_captures or {}
+    if not competitors and not category_captures:
         if not keywords:
             return {**base, "reason": "no_keyword"}
         if not seen_kw:
@@ -474,11 +555,25 @@ def compute(
         overrides=overrides,
         earlier=earlier,
     )
+    category_rows: list[dict[str, Any]] = []
+    if category_captures:
+        category_rows, category_newest = _category_pool(
+            pool,
+            item_id=item_id,
+            name=name,
+            category_captures=category_captures,
+            unit=own_total.unit,
+            today=today,
+            groups=groups or {},
+            overrides=overrides,
+        )
+        if category_newest is not None and (newest is None or category_newest > newest):
+            newest = category_newest
     sc_days = _add_competitors(
         pool, competitors, groups or {}, item_id=item_id, unit=own_total.unit, overrides=overrides
     )
     n_sc = len(sc_days)
-    if not n_sc:  # no Cạnh Tranh card counted: exactly the search-only payload
+    if not n_sc and not category_captures:  # exactly the search-only payload
         if not keywords:
             return {**base, "reason": "no_keyword"}
         if not seen_kw:
@@ -502,6 +597,8 @@ def compute(
         "note": NOTE_SC if n_sc else NOTE,
         "competitors_counted": n_sc > 0,
     }
+    if category_captures:
+        out["categories"] = category_rows
     listings = list(pool.values())
     if len(listings) < MIN_SIMILAR:
         return {**out, "reason": "no_similar", "n_similar": len(listings)}
@@ -536,6 +633,8 @@ def compute(
     capture_day = {k["keyword"]: k["collected_on"] for k in per_keyword}
 
     def listable(x: Mapping[str, Any]) -> bool:
+        if x.get("capture_kind") == "category":  # always its newest capture: never an earlier pin
+            return True
         earlier_pin = x.get("why") == comp.WHY_PIN and x["collected_on"] != capture_day.get(
             x.get("keyword")
         )
@@ -674,15 +773,23 @@ async def market_price(
         raise LookupError(item_id)
     rows = (await builder.variation_rows_for(session, shop_id, env, [item_id]))[item_id]
     keywords = (await ingest_market.shop_keywords(session, shop_id)).get(item_id, [])
+    leaf = await ingest_market.own_item_leaf(session, shop_id, item_id)
     captures: Mapping[str, tuple[datetime, Sequence[Any]]] = {}
+    category_captures: Mapping[str, tuple[datetime, Sequence[Any]]] = {}
     earlier: list[Any] = []
     closed = False
     today = (now + PLATFORM_UTC_OFFSET).date()
     overrides = await CompetitorPinsRepo(session).competitor_overrides(shop_id, PLATFORM)
-    if keywords:
+    if keywords or leaf is not None:
         try:
             async with session.begin_nested(), ops_role(session):
-                captures = await MarketListingsReadRepo(session).latest_page1(keywords)
+                listings = MarketListingsReadRepo(session)
+                if keywords:
+                    captures = await listings.latest_page1(keywords)
+                if leaf is not None:
+                    category_captures = await listings.latest_page1_category(
+                        [leaf], platform=PLATFORM
+                    )
                 if captures and overrides.pins:
                     earlier = await PinnedCardsReadRepo(session).earlier_cards(
                         list(captures),
@@ -699,7 +806,9 @@ async def market_price(
         session,
         shop_id,
         item_id,
-        search_ids=_card_ids(captures) | {str(r.platform_item_id) for r in earlier},
+        search_ids=_card_ids(captures)
+        | _card_ids(category_captures)
+        | {str(r.platform_item_id) for r in earlier},
         today=today,
     )
     out = compute(
@@ -716,6 +825,7 @@ async def market_price(
         groups=groups,
         overrides=overrides,
         earlier=earlier,
+        category_captures=category_captures,
     )
     if closed and not out["available"]:
         out["reason"] = "market_closed"
