@@ -36,9 +36,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.core.config import require_env
+from juli_backend.core.config import is_production_write_kill_switch_active, require_env
+from juli_backend.core.security import NoWriteCredentialForShop
 from juli_backend.models.models import WRITE_MODE_LIVE, WRITE_MODE_SIMULATED, ProductionWriteAudit
+from juli_backend.services.execution import write_kinds
 from juli_backend.services.execution.production_write import (
+    ProductionWriteBindingError,
     is_production_capability,
     load_production_read_resources,
     load_production_write_resources,
@@ -50,7 +53,11 @@ from juli_backend.services.execution.production_write_resolver import (
     record_refused_attempt,
     resolve_write_capability,
 )
-from juli_backend.services.execution.write_kinds import PRODUCT_LEVEL_KINDS
+from juli_backend.services.execution.write_kinds import (
+    PRODUCT_LEVEL_KINDS,
+    TARGET_NEW,
+    tiktok_id_refusal,
+)
 
 #: Called after the pre-resolver refusals and before the resolver, with whether the write
 #: would go live and, when it would and the caller asked for it (``read_before``), read-only
@@ -140,6 +147,7 @@ async def open_write_leg(
             live_possible=live_possible,
             tool_name=tool_name,
             product_id=product_id,
+            target_id=target_id,
             shape_refusal=shape_refusal,
             touched_products=touched_products,
             before_resolve=before_resolve,
@@ -189,6 +197,7 @@ async def _refuse_before_resolver(
     live_possible: bool,
     tool_name: str,
     product_id: str | None,
+    target_id: str | None,
     shape_refusal: str | None,
     touched_products: Iterable[str],
     before_resolve: BeforeResolve | None,
@@ -197,6 +206,9 @@ async def _refuse_before_resolver(
     """Step 1: every refusal raised before the resolver (none of them consumes anything)."""
     if shape_refusal is not None:
         raise _refuse(PreconditionName.MUTATION_SHAPE_NOT_OPENED, shape_refusal)
+    id_refusal = _id_refusal(product_id, target_id)
+    if id_refusal is not None:
+        raise _refuse(PreconditionName.MUTATION_SHAPE_NOT_OPENED, id_refusal)
     if live_possible:
         if tool_name in PRODUCT_LEVEL_KINDS and not product_id:
             raise _refuse(
@@ -214,17 +226,52 @@ async def _refuse_before_resolver(
                 PreconditionName.NO_WORKFLOW_RUN,
                 "A production write must belong to a workflow run (audit + write values)",
             )
+        # Read at call time, so the release is one edit of the constant (and a test can open it).
+        if tool_name in write_kinds.KINDS_NOT_RELEASED_FOR_PRODUCTION:
+            raise _refuse(
+                PreconditionName.KIND_NOT_RELEASED,
+                f"{tool_name} is not released for a seller's shop yet (sandbox only)",
+            )
     if before_resolve is None:
         return
     reader = None
     if live_possible and read_before:
-        reader = await load_production_read_resources(
+        # F8: the kill switch stops the before-read too; the resolver re-checks it per call.
+        if is_production_write_kill_switch_active():
+            raise _refuse(
+                PreconditionName.PRODUCTION_WRITE_KILL_SWITCH_ACTIVE,
+                "Production write is disabled via the kill switch: no read of the shop either",
+            )
+        reader = await _production_reader(session, shop_id)
+    await before_resolve(live_possible, reader)
+
+
+async def _production_reader(session: AsyncSession, shop_id: uuid.UUID) -> Any:
+    """Read-only resources on the shop's own write credential; a shop without one (the shop
+    holding the sandbox credential, say) is refused by name, before the resolver (F11)."""
+    try:
+        return await load_production_read_resources(
             session,
             shop_id=shop_id,
             app_key=require_env("TIKTOK_APP_KEY"),
             app_secret=require_env("TIKTOK_APP_SECRET"),
         )
-    await before_resolve(live_possible, reader)
+    except (NoWriteCredentialForShop, ProductionWriteBindingError) as exc:
+        raise _refuse(
+            PreconditionName.NO_PRODUCTION_CREDENTIAL,
+            "The shop has no production write credential of its own",
+        ) from exc
+
+
+def _id_refusal(product_id: str | None, target_id: str | None) -> str | None:
+    """Every id the call puts into a TikTok path must be ASCII digits (F6); ``new`` is a target."""
+    if product_id is not None:
+        refusal = tiktok_id_refusal("the product id", product_id)
+        if refusal is not None:
+            return refusal
+    if target_id is not None and target_id != TARGET_NEW:
+        return tiktok_id_refusal("the target id", target_id)
+    return None
 
 
 def _audited_product(tool_name: str, product_id: str | None) -> str | None:

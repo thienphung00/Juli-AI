@@ -90,6 +90,15 @@ class PreconditionName(str, Enum):
     # unreadable, the read fails) or a revert with a SKU whose recorded price is missing:
     # refused before the resolver, since a write that cannot be reverted does not go out.
     BEFORE_VALUE_UNREADABLE = "before_value_unreadable"
+    # B15 re-verify, ruling A(5): a kind opened by the amendment but not yet released for a
+    # seller's own shop (``write_kinds.KINDS_NOT_RELEASED_FOR_PRODUCTION``); the sandbox path
+    # still performs it.
+    KIND_NOT_RELEASED = "kind_not_released"
+    # Ruling A(3): Get Product returned a SKU field the Partial Edit builder does not carry.
+    VARIATION_FIELD_NOT_CARRIED = "variation_field_not_carried"
+    # Ruling B (F11): the write would go live but the shop has no production write credential
+    # of its own (e.g. the shop holding the sandbox credential); refused before the resolver.
+    NO_PRODUCTION_CREDENTIAL = "no_production_credential"
 
 
 @dataclass

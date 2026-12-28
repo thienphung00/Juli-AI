@@ -27,8 +27,13 @@ from sqlalchemy import func, select
 
 from juli_backend.database.exceptions import NotFound
 from juli_backend.models.models import WRITE_PLATFORM_TIKTOK, ProductionWriteAuthorization
-from juli_backend.models.plans_execution import SHOP_LEVEL_MUTATION_KINDS
+from juli_backend.models.plans_execution import SHOP_LEVEL_MUTATION_KINDS, TARGET_NEW
 from juli_backend.repositories._base import ShopScopedRepo, utc_now_naive
+
+
+def _is_target_id(value: str) -> bool:
+    """A TikTok id (ASCII digits only: no newline, no other script's digits) or ``new``."""
+    return value == TARGET_NEW or (value.isascii() and value.isdigit())
 
 
 class ProductionWriteAuthorizationsRepo(ShopScopedRepo[ProductionWriteAuthorization]):
@@ -51,6 +56,8 @@ class ProductionWriteAuthorizationsRepo(ShopScopedRepo[ProductionWriteAuthorizat
             raise ValueError(f"{mutation_kind} is product-level: it needs a product")
         if mutation_kind in SHOP_LEVEL_MUTATION_KINDS and not target_id:
             raise ValueError(f"{mutation_kind} is shop-level: it needs a target")
+        if target_id is not None and not _is_target_id(target_id):
+            raise ValueError("a target must be ASCII digits (a TikTok id) or 'new'")
         return await self._add(
             ProductionWriteAuthorization(
                 shop_id=shop_id,
@@ -87,8 +94,13 @@ class ProductionWriteAuthorizationsRepo(ShopScopedRepo[ProductionWriteAuthorizat
         conditions = [
             product.is_(None) if tiktok_product_id is None else product == tiktok_product_id
         ]
-        if target_id is not None:
-            conditions.append(ProductionWriteAuthorization.target_id == target_id)
+        # A call with no target matches only rows with no target (B15 re-verify F6): a row
+        # naming a target is never spent by, nor audited against, a call that names none.
+        conditions.append(
+            ProductionWriteAuthorization.target_id.is_(None)
+            if target_id is None
+            else ProductionWriteAuthorization.target_id == target_id
+        )
         stmt = self._scoped(
             shop_id,
             ProductionWriteAuthorization.platform == platform,

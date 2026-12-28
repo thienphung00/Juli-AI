@@ -56,9 +56,87 @@ SHIPPING_ACTIVITY_TYPE = "SHIPPING_DISCOUNT"
 OPEN_COUPON_DISPLAY_TYPES: frozenset[str] = frozenset({"REGULAR", "FOLLOWER", "CHAT"})
 OPEN_COUPON_THRESHOLD = "MIN_SPEND"
 
+#: Kinds the amendment opens but that are NOT yet released for a seller's own shop: the resolver
+#: is never reached for them on a live shop (``kind_not_released``, audited, nothing consumed);
+#: the sandbox path performs them. ``product.set_variations`` stays here until A5's sandbox
+#: variation set and read-back diff show only the SKU change (orchestrator ruling A(5),
+#: 2026-12-28). Removing a kind from this set is the release, and needs that evidence.
+KINDS_NOT_RELEASED_FOR_PRODUCTION: frozenset[str] = frozenset({SET_VARIATIONS_TOOL})
+
+
+def tiktok_id_refusal(name: str, value: Any) -> str | None:
+    """Why ``value`` is not a TikTok id that may go into a write path: ASCII digits only.
+
+    Stricter than ``constants._numeric_id`` (which strips and accepts any Unicode digit): an id
+    is refused, never normalised, so the id checked is the id sent (B15 re-verify F6).
+    """
+    text = value if isinstance(value, str) else None
+    if text is None or not (text.isascii() and text.isdigit()):
+        return f"{name} must be a TikTok id (ASCII digits only)"
+    return None
+
+
+def product_lines_refusal(payload: Mapping[str, Any]) -> str | None:
+    """Why an activity's ``products`` lines are not all checkable: each must be an object with
+    an ``id`` that is a TikTok id (a line under another key would escape the product check)."""
+    for line in payload.get("products") or []:
+        if not isinstance(line, Mapping) or not line.get("id"):
+            return "every activity product line must be an object with an id"
+        refusal = tiktok_id_refusal("a product line id", line["id"])
+        if refusal is not None:
+            return refusal
+    return None
+
+
+def price_update_refusal(update: Mapping[str, Any] | None) -> str | None:
+    """Why a ``price_update`` cannot be sent: it must name its skus, each by a TikTok id."""
+    skus = (update or {}).get("skus")
+    if not skus:
+        return "a price update must name its skus and prices"
+    for sku in skus:
+        if not isinstance(sku, Mapping):
+            return "every sku must be an object"
+        refusal = tiktok_id_refusal("a sku id", sku.get("id"))
+        if refusal is not None:
+            return refusal
+    return None
+
+
+#: The SKU fields of Partial Edit Product (``POST /product/202509/products/{id}/partial_edit``),
+#: from the bundled OAS. Editing ``skus`` replaces each SKU object whole (an omitted nested
+#: property is blanked), so an existing SKU is sent with every one of these the read returns.
+PARTIAL_EDIT_SKU_FIELDS: frozenset[str] = frozenset(
+    {
+        "external_list_prices",
+        "external_sku_id",
+        "external_urls",
+        "extra_identifier_codes",
+        "fees",
+        "id",
+        "identifier_code",
+        "inventory",
+        "list_price",
+        "pre_sale",
+        "price",
+        "sales_attributes",
+        "seller_sku",
+        "sku_unit_count",
+    }
+)
+#: SKU fields Get Product (202309) returns that Partial Edit does not accept at all (read-only
+#: per the OAS): not sent, by name. Any OTHER field the read returns and the builder does not
+#: carry refuses the write (``variation_field_not_carried``), it is never dropped silently.
+READ_ONLY_SKU_FIELDS: frozenset[str] = frozenset(
+    {"combined_skus", "global_listing_policy", "status_info"}
+)
+
+
 __all__ = [
     "ACTIVITY_BODY_KEYS",
     "B15_KINDS",
+    "KINDS_NOT_RELEASED_FOR_PRODUCTION",
+    "PARTIAL_EDIT_SKU_FIELDS",
+    "READ_ONLY_SKU_FIELDS",
     "CREATE_ACTIVITY_TOOL",
     "CREATE_COUPON_TOOL",
     "CREATE_SHIPPING_DISCOUNT_TOOL",
@@ -83,6 +161,9 @@ __all__ = [
     "activity_refusal",
     "activity_type_refusal",
     "coupon_refusal",
+    "price_update_refusal",
+    "product_lines_refusal",
+    "tiktok_id_refusal",
     "variation_edit_refusal",
 ]
 
@@ -142,6 +223,10 @@ def variation_edit_refusal(edit: Mapping[str, Any] | None) -> str | None:
         sku_extra = sorted(set(sku) - VARIATION_SKU_KEYS)
         if sku_extra:
             return f"a variation sku carries only {sorted(VARIATION_SKU_KEYS)}, not {sku_extra}"
+        if "id" in sku:
+            refusal = tiktok_id_refusal("a sku id", sku["id"])
+            if refusal is not None:
+                return refusal
     return None
 
 

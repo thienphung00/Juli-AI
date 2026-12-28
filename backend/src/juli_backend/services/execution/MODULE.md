@@ -85,6 +85,18 @@ sandbox write guard contract, idempotency key threading, and error taxonomy.
   (`before_value_unreadable` when any cannot be read; a revert refuses a SKU with no recorded
   price). Every pre-resolver refusal on a live shop is audited via `record_refused_attempt`
   (except `no_workflow_run`: the audit row's run is NOT NULL)
+- ETL-B15 re-verify (2026-12-28). `worker._tool_payload` drops every payload `_execution_*` key
+  before setting the record's (a payload cannot name a run). `ProductionWriteAuthorizationsRepo`:
+  a no-target lookup matches only `target_id IS NULL` rows; `issue` takes a target of ASCII digits
+  or `new` only. `write_kinds.tiktok_id_refusal` (ASCII digits, refused not normalised) guards
+  every product, target, SKU and activity-line id before the resolver (`product_lines_refusal`,
+  `price_update_refusal`). `KINDS_NOT_RELEASED_FOR_PRODUCTION` = {`product.set_variations`}:
+  refused on a live shop with `kind_not_released` (audited, nothing consumed), sandbox works.
+  `product.set_variations` is Partial Edit 202509 (`products.partial_edit`), body `skus` only,
+  existing SKUs copied whole from the read (`PARTIAL_EDIT_SKU_FIELDS`; `READ_ONLY_SKU_FIELDS`
+  not sent; anything else `variation_field_not_carried`). The before-read is skipped under the
+  kill switch, and a shop with no production write credential is refused
+  `no_production_credential` before the resolver
 - `build_sandbox_write_resources(config)` — lower-level guard entry when config is already resolved
 - `is_noop_tool(tool_name)` — smoke-test tools that skip TikTok write guards
 - `screen_and_reencode_image(image_bytes, filename)` — `file_screening.py`'s

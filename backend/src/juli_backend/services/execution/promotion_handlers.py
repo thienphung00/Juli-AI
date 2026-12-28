@@ -58,7 +58,14 @@ from juli_backend.services.execution.write_kinds import (
     activity_body,
     activity_refusal,
     coupon_refusal,
+    product_lines_refusal,
 )
+
+
+def _activity_call_refusal(kind: str, payload: dict[str, Any]) -> str | None:
+    """A product-level activity call: its product lines (each an object with a TikTok id),
+    then its activity body (one body key, an opened type)."""
+    return product_lines_refusal(payload) or activity_refusal(kind, payload)
 
 
 def _closing(tool_name: str, target_id: str) -> dict[str, str]:
@@ -75,7 +82,7 @@ async def create_activity_handler(session: AsyncSession, payload: dict[str, Any]
         tool_name=CREATE_ACTIVITY_TOOL,
         product_id=payload_product_id(payload),
         target_id=TARGET_NEW,
-        shape_refusal=activity_refusal(CREATE_ACTIVITY_TOOL, payload),
+        shape_refusal=_activity_call_refusal(CREATE_ACTIVITY_TOOL, payload),
         touched_products=listed_product_ids(payload),
     )
     result = run_create_activity_chain(leg.resources, payload)
@@ -91,7 +98,7 @@ async def update_activity_handler(session: AsyncSession, payload: dict[str, Any]
         tool_name=UPDATE_ACTIVITY_TOOL,
         product_id=payload_product_id(payload),
         target_id=str(payload["activity_id"]),
-        shape_refusal=activity_refusal(UPDATE_ACTIVITY_TOOL, payload),
+        shape_refusal=_activity_call_refusal(UPDATE_ACTIVITY_TOOL, payload),
         touched_products=listed_product_ids(payload),
     )
     return leg.outcome(run_update_activity_chain(leg.resources, payload))

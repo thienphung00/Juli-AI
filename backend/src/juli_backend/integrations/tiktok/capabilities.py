@@ -256,7 +256,9 @@ PRODUCTION_WRITE_ALLOWED_REQUESTS: tuple[tuple[str, re.Pattern[str]], ...] = (
     # and price writes engine v3 marks W*, exact versions only, each also on the sandbox list.
     # Each is a mutation kind of its own behind the same resolver, kill switch and audit
     # (``services/execution/promotion_handlers.py``, ``price_handlers.py``); the variation
-    # set rides the product PUT above. Still closed (§8): the 202607 republish, the coupon
+    # set rides the 202509 Partial Edit above (not the 202309 PUT, which stays the listing
+    # edit's), and is not released for production yet (``write_kinds.
+    # KINDS_NOT_RELEASED_FOR_PRODUCTION``). Still closed (§8): the 202607 republish, the coupon
     # display types REVIEW / CREATOR_EXCLUSIVE / LIVE / PROMO_CODE (refused by the executor),
     # affiliate (D513), gift with purchase / add-on deal, and every inventory, fulfillment
     # and return write. D13's "price is a recommendation only" no longer holds for TikTok (§5).

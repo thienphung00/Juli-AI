@@ -24,6 +24,8 @@ PROMOTION_COUPON_API_VERSION = "202406"
 #: The coupon writes (create / update / deactivate) exist only at 202611 (ETL-B15, D511);
 #: reads stay on 202406.
 PROMOTION_COUPON_WRITE_API_VERSION = "202611"
+#: Partial Edit Product, the newest version (bundled OAS): the variation set's request (B15).
+PRODUCT_PARTIAL_EDIT_API_VERSION = "202509"
 ANALYTICS_LIVE_PRODUCTS_API_VERSION = "202512"
 ANALYTICS_API_VERSION = "202509"
 ANALYTICS_SHOP_PERFORMANCE_PER_HOUR_API_VERSION = "202510"
@@ -184,12 +186,31 @@ def promotion_deactivate_path(activity_id: str) -> str:
     return f"/promotion/{PROMOTION_API_VERSION}/activities/{activity_id}/deactivate"
 
 
+def _strict_tiktok_id(value: str, *, name: str) -> str:
+    """An id for a B15 write path: ASCII digits, refused (never stripped or normalised).
+
+    ``_numeric_id`` strips whitespace and accepts any Unicode digit; it is left as it is for its
+    existing read paths. The B15 builders below use this stricter check.
+    """
+    if not isinstance(value, str) or not (value.isascii() and value.isdigit()):
+        raise ValueError(f"{name} must be a TikTok id (ASCII digits only)")
+    return value
+
+
 def promotion_coupon_path(coupon_id: str) -> str:
-    return f"/promotion/{PROMOTION_COUPON_WRITE_API_VERSION}/coupons/{coupon_id}"
+    cid = _strict_tiktok_id(coupon_id, name="coupon_id")
+    return f"/promotion/{PROMOTION_COUPON_WRITE_API_VERSION}/coupons/{cid}"
 
 
 def promotion_coupon_deactivate_path(coupon_id: str) -> str:
-    return f"/promotion/{PROMOTION_COUPON_WRITE_API_VERSION}/coupons/{coupon_id}/deactivate"
+    cid = _strict_tiktok_id(coupon_id, name="coupon_id")
+    return f"/promotion/{PROMOTION_COUPON_WRITE_API_VERSION}/coupons/{cid}/deactivate"
+
+
+def product_partial_edit_path(product_id: str) -> str:
+    """``POST /product/202509/products/{product_id}/partial_edit`` (Partial Edit Product)."""
+    pid = _strict_tiktok_id(product_id, name="product_id")
+    return f"/product/{PRODUCT_PARTIAL_EDIT_API_VERSION}/products/{pid}/partial_edit"
 
 
 def _numeric_id(value: str, *, name: str) -> str:

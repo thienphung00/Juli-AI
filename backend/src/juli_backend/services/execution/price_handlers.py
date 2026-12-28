@@ -18,13 +18,19 @@ and no authorization consumed (``before_value_unreadable``, audited): a write th
 reverted does not go out. A revert refuses the same way when any SKU's recorded price is missing;
 it never skips a SKU (verify F3).
 
-The multi-pack variation set (§1, "Variations") rides the product PUT already on the list
-(``product.set_variations``). The call may carry only ``skus`` (``write_kinds.
-variation_edit_refusal``); the PUT is the product's CURRENT title, description, category and
-images, read back, plus the SKU list, so no closed field (§8, D499) rides along. An existing SKU
-keeps its current price and inventory (a price change is ``product.update_price``, recorded and
-revertible); a new SKU must carry its price; every current SKU must stay in the list, and no
-unknown SKU id may appear (verify F2). The SKUs it replaces are recorded first (field ``skus``).
+The multi-pack variation set (§1, "Variations", ``product.set_variations``) is Partial Edit
+Product, the newest version (``POST /product/202509/products/{id}/partial_edit``; orchestrator
+ruling A, 2026-12-28). Partial Edit updates per top-level property, so the body carries ONLY
+``skus`` and every other property (title, description, images, the closed §8 / D499 fields) is
+left unchanged on the shop. Editing ``skus`` replaces each SKU object whole, so an existing SKU
+is copied in full from the current read (``PARTIAL_EDIT_SKU_FIELDS``; the read-only
+``READ_ONLY_SKU_FIELDS`` are not sent; any other read field refuses with
+``variation_field_not_carried``), with only ``sales_attributes`` taken from the call. An existing
+SKU keeps its price and inventory (a price change is ``product.update_price``, recorded and
+revertible); a new SKU must carry its price; no current SKU may be dropped and no unknown SKU id
+may appear (verify F2). The kind is NOT released for a seller's shop yet
+(``write_kinds.KINDS_NOT_RELEASED_FOR_PRODUCTION``, ``kind_not_released``): only the sandbox
+path performs it until A5's read-back. The SKUs it replaces are recorded first (field ``skus``).
 The amendment names no closing write for it (§4 names activity, coupon and price), so none is
 built.
 
@@ -43,7 +49,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.run_changes import RunWriteValue
 from juli_backend.repositories._base import utc_now_naive
-from juli_backend.services.execution.production_write import listing_field_values
 from juli_backend.services.execution.production_write_resolver import (
     PreconditionFailure,
     PreconditionName,
@@ -58,8 +63,11 @@ from juli_backend.services.execution.tiktok_write_leg import (
     uuid_field,
 )
 from juli_backend.services.execution.write_kinds import (
+    PARTIAL_EDIT_SKU_FIELDS,
+    READ_ONLY_SKU_FIELDS,
     SET_VARIATIONS_TOOL,
     UPDATE_PRICE_TOOL,
+    price_update_refusal,
     variation_edit_refusal,
 )
 
@@ -248,9 +256,7 @@ async def update_price_handler(session: AsyncSession, payload: dict[str, Any]) -
         body.clear()
         body["skus"] = skus
 
-    shape_refusal = None
-    if revert_of is None and not body.get("skus"):
-        shape_refusal = "a price update must name its skus and prices"
+    shape_refusal = None if revert_of is not None else price_update_refusal(body)
     leg = await open_write_leg(
         session,
         payload,
@@ -290,14 +296,6 @@ async def update_price_handler(session: AsyncSession, payload: dict[str, Any]) -
     )
 
 
-def _category_id(current: dict[str, Any]) -> str | None:
-    if current.get("category_id"):
-        return str(current["category_id"])
-    chain = [c for c in current.get("category_chains") or [] if isinstance(c, dict)]
-    leaf = next((c for c in chain if c.get("is_leaf")), chain[-1] if chain else None)
-    return str(leaf["id"]) if leaf and leaf.get("id") else None
-
-
 def _same_price(sent: Any, current: dict[str, Any]) -> bool:
     price = _sku_price({"price": sent})
     if price is None or price["amount"] != current["amount"]:
@@ -305,10 +303,41 @@ def _same_price(sent: Any, current: dict[str, Any]) -> bool:
     return price["currency"] in (None, current["currency"])
 
 
+def _copy_existing_sku(
+    sku_id: str, existing: dict[str, Any], sent: dict[str, Any]
+) -> dict[str, Any]:
+    """An existing SKU, whole, as Partial Edit needs it: every field the read returned (an
+    omitted nested property would be blanked), the read price in the write shape, and only
+    ``sales_attributes`` taken from the call. A read field the builder does not carry refuses."""
+    not_carried = sorted(set(existing) - PARTIAL_EDIT_SKU_FIELDS - READ_ONLY_SKU_FIELDS)
+    if not_carried:
+        raise PreconditionFailure(
+            PreconditionName.VARIATION_FIELD_NOT_CARRIED,
+            f"sku {sku_id}: the read returned {not_carried}, which this write does not carry",
+        )
+    price = _sku_price(existing)
+    if price is None:
+        raise _unreadable(f"the current price of sku {sku_id} cannot be read")
+    if "price" in sent and not _same_price(sent["price"], price):
+        raise _shape(f"sku {sku_id}: a price change is product.update_price, not a variation")
+    if "inventory" in sent and sent["inventory"] != existing.get("inventory"):
+        raise _shape(f"sku {sku_id}: a variation set does not change inventory")
+    kept = {
+        field: value
+        for field, value in existing.items()
+        if field in PARTIAL_EDIT_SKU_FIELDS and field != "price"
+    }
+    kept["id"] = sku_id
+    kept["price"] = price
+    if "sales_attributes" in sent:
+        kept["sales_attributes"] = sent["sales_attributes"]
+    return kept
+
+
 def _variation_skus(
     skus: list[dict[str, Any]], current: dict[str, dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """The SKU list to send: existing SKUs keep their current price and inventory."""
+    """The SKU list to send: existing SKUs copied in full, new SKUs as the call gives them."""
     sent_ids = [str(sku["id"]) for sku in skus if sku.get("id")]
     unknown = sorted(set(sent_ids) - set(current))
     if unknown:
@@ -318,48 +347,22 @@ def _variation_skus(
         raise _shape(f"a variation set keeps every current sku; it drops {dropped}")
     out: list[dict[str, Any]] = []
     for sku in skus:
-        if not sku.get("id"):
-            if _sku_price(sku) is None:
-                raise _shape("a new sku must carry its price")
+        if sku.get("id"):
+            out.append(_copy_existing_sku(str(sku["id"]), current[str(sku["id"])], sku))
+        elif _sku_price(sku) is None:
+            raise _shape("a new sku must carry its price")
+        else:
             out.append(dict(sku))
-            continue
-        sku_id = str(sku["id"])
-        existing = current[sku_id]
-        price = _sku_price(existing)
-        if price is None:
-            raise _unreadable(f"the current price of sku {sku_id} cannot be read")
-        if "price" in sku and not _same_price(sku["price"], price):
-            raise _shape(f"sku {sku_id}: a price change is product.update_price, not a variation")
-        if "inventory" in sku and sku["inventory"] != existing.get("inventory"):
-            raise _shape(f"sku {sku_id}: a variation set does not change inventory")
-        kept: dict[str, Any] = {"id": sku_id, "price": price}
-        attributes = sku.get("sales_attributes", existing.get("sales_attributes"))
-        if attributes is not None:
-            kept["sales_attributes"] = attributes
-        if existing.get("inventory") is not None:
-            kept["inventory"] = existing["inventory"]
-        out.append(kept)
     return out
 
 
-def _variation_put(
+def _variation_edit(
     resources: Any, product_id: str, skus: list[dict[str, Any]]
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """The PUT body (the current listing, read back, plus the SKU list) and the SKUs it replaces."""
-    current = _read_details(resources, product_id)
-    current_skus = _current_skus(current)
-    body: dict[str, Any] = {}
-    for field in ("title", "description"):
-        if current.get(field) is not None:
-            body[field] = current[field]
-    category_id = _category_id(current)
-    if category_id:
-        body["category_id"] = category_id
-    images = listing_field_values(current)["main_images"]
-    if images:
-        body["main_images"] = [{"uri": uri} for uri in images]
-    body["skus"] = _variation_skus(skus, current_skus)
-    return body, list(current_skus.values())
+    """The Partial Edit body (``skus`` only: every other top-level property stays as it is on
+    the shop) and the SKUs it replaces."""
+    current_skus = _current_skus(_read_details(resources, product_id))
+    return {"skus": _variation_skus(skus, current_skus)}, list(current_skus.values())
 
 
 async def set_variations_handler(session: AsyncSession, payload: dict[str, Any]) -> dict:
@@ -370,7 +373,7 @@ async def set_variations_handler(session: AsyncSession, payload: dict[str, Any])
 
     async def read_before(live: bool, reader: Any) -> None:
         if live and product_id and edit:
-            built.append(_variation_put(reader, product_id, list(edit["skus"])))
+            built.append(_variation_edit(reader, product_id, list(edit["skus"])))
 
     leg = await open_write_leg(
         session,
@@ -384,17 +387,17 @@ async def set_variations_handler(session: AsyncSession, payload: dict[str, Any])
     )
     product = _require_product(product_id)
     if not built:  # the sandbox leg: the same build, on the sandbox merchant
-        built.append(_variation_put(leg.resources, product, list((edit or {})["skus"])))
-    put, replaced = built[0]
+        built.append(_variation_edit(leg.resources, product, list((edit or {})["skus"])))
+    body, replaced = built[0]
     await _record(
         session,
         leg,
         payload,
         tool_name=SET_VARIATIONS_TOOL,
         product_id=product,
-        values=[(SKUS_FIELD, replaced, put["skus"])],
+        values=[(SKUS_FIELD, replaced, body["skus"])],
     )
-    leg.resources.products.edit(product_id=product, body=put)
+    leg.resources.products.partial_edit(product_id=product, body=body)
     return leg.outcome({"tool_name": SET_VARIATIONS_TOOL, "product_id": product})
 
 
