@@ -26,8 +26,14 @@ from juli_backend.features.market.models.market import (
     MarketProductGroup,
     MarketUploadRaw,
 )
+from juli_backend.features.market.repositories.competitor_pins import (
+    CompetitorOverrides,
+    CompetitorPinsRepo,
+)
 from juli_backend.features.market.repositories.gold_groups import MarketGroupsReadRepo
+from juli_backend.features.market.repositories.pinned_cards import PinnedCardsReadRepo
 from juli_backend.features.market.services import (
+    competitors,
     market_gold,
     market_groups,
     market_stats,
@@ -50,6 +56,8 @@ __all__ = [
     "RAW_ORIGIN_CONNECTOR",
     "RAW_SOURCE_KEYWORD_PAGE",
     "RAW_SOURCE_MARKET_TOOL",
+    "CompetitorOverrides",
+    "CompetitorPinsRepo",
     "LeverForecast",
     "MarketCategoryBand",
     "MarketGroupsReadRepo",
@@ -59,8 +67,10 @@ __all__ = [
     "MarketListingSnapshot",
     "MarketProductGroup",
     "MarketUploadRaw",
+    "PinnedCardsReadRepo",
     "board",
     "build_board",
+    "competitors",
     "market_gold",
     "market_groups",
     "market_stats",

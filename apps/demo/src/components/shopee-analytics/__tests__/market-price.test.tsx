@@ -196,4 +196,31 @@ describe("Giá thị trường (P92 B-10)", () => {
       expect(container.textContent).not.toMatch(/Đã bán|Đối thủ|sc1/);
     });
   });
+
+  describe("D737: the pinned-card chip", () => {
+    const row = (over: Partial<NonNullable<MarketPrice["closest"]>[number]>) => ({ item_id: "p1", name: "Ghim", shop_name: "Shop", price: 80000, price_min: null, price_max: null, pack_count: 1, price_per_unit: 80000, sold_monthly: 1, sold_lifetime: 1, position: 1, keyword: "găng tay cao su", ...over });
+    const withRows = (rows: NonNullable<MarketPrice["closest"]>): MarketPrice => ({
+      ...ready,
+      keywords: [{ keyword: "găng tay cao su", collected_on: "2026-11-03", age_days: 2, stale: false, n_cards: 9, n_similar: 9 }],
+      closest: rows,
+    });
+
+    it("an earlier pinned card shows exactly 'ghim · dd/mm'; today's pinned card and other rows show none", () => {
+      render(
+        <MarketPriceView
+          data={withRows([
+            row({ item_id: "p1", why: "pin", collected_on: "2026-10-28" }),
+            row({ item_id: "p2", why: "pin", collected_on: "2026-11-03" }),
+            row({ item_id: "t1", why: "top", collected_on: "2026-11-03" }),
+            row({ item_id: "t2" }),
+          ])}
+        />,
+      );
+      const chips = screen.getAllByTestId("market-pin-chip");
+      expect(chips).toHaveLength(1);
+      expect(chips[0].textContent).toBe("ghim · 28/10");
+      const rows = screen.getByTestId("market-closest").querySelectorAll("tbody tr");
+      expect(rows[0].contains(chips[0])).toBe(true);
+    });
+  });
 });
