@@ -90,12 +90,13 @@ def _engine_rows(rows) -> list:
 
 def _same(stored: Any, engine: float | None, field: str) -> bool:
     """A stored figure equals the engine's float: exact on the row the writer builds; the SQLite
-    session keeps 10 decimals of a numeric, so a read-back compares to 1e-9."""
+    session returns 10 decimals of a numeric (SQLAlchemy's default scale; Postgres returns the
+    stored value), so a read-back compares to 1e-10."""
     if engine is None or stored is None:
         return stored is engine
     if field in MONEY:
         return abs(D(str(stored)) - D(repr(engine)).quantize(CENT)) <= CENT / 2
-    return float(stored) == pytest.approx(engine, rel=1e-9, abs=1e-12)
+    return float(stored) == pytest.approx(engine, rel=1e-9, abs=1e-10)
 
 
 def _content(row: BottleneckSignal) -> tuple:

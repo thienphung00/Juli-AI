@@ -16,7 +16,14 @@ Rules:
   ranked list, 1 = first) and one per ``Skipped`` (its reason; figures NULL). The engine can
   name one key twice (a funnel metric skipped as ``not_evaluable`` and then judged on the (b)
   path, or skipped twice); the table holds one row per key, so the first signal wins, else the
-  first skip (:func:`signal_rows`, counted in ``duplicates``).
+  first skip (:func:`signal_rows`, counted in ``duplicates`` and logged per run as
+  ``bottleneck_signals_duplicate_keys``: shop, window, end day, count; no item, no figure).
+- Marker: every write adds ONE ``judged`` row (key ``shop`` / ``''`` / ``__judged__``, figures
+  NULL) in the same DELETE + INSERT, so a clear day (marker only) differs from a day the step did
+  not run (no row). It carries the stamp too, so the backfill does not rewrite a clear day.
+- Figures: the engine's floats become ``Decimal`` of their shortest repr (exact) for the metric's
+  own figures, quantised to the cent for VND (numeric(18, 2)); ratios stay floats. A non-finite
+  figure raises (the step logs it and writes nothing for that window).
 - ``stale``: the chain's ``data_check`` result when it judged the shop (Shopee), else NULL (not
   checked: TikTok today, and the backfill's days). Never defaulted to false.
 - Stamp: every row carries ``ENGINE_VERSION``. The backfill skips an end day that already holds
@@ -31,9 +38,11 @@ key read of stored windows, pure CPU in the engine, one DELETE + INSERT.
 from __future__ import annotations
 
 import logging
+import math
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import date
+from decimal import Decimal
 from typing import Any, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,7 +51,13 @@ from juli_backend.core.observability import describe_error
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.jobs.metric_windows import load_engine_input
 from juli_backend.jobs.shop_chain import chain_shops
-from juli_backend.models.bottleneck_signals import SHOP_ITEM, STATUS_SIGNAL, STATUS_SKIPPED
+from juli_backend.models.bottleneck_signals import (
+    JUDGED_METRIC,
+    SHOP_ITEM,
+    STATUS_JUDGED,
+    STATUS_SIGNAL,
+    STATUS_SKIPPED,
+)
 from juli_backend.models.metric_windows import WINDOW_SIZES
 from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
 from juli_backend.repositories.metric_windows import MetricWindowsRepo
@@ -100,6 +115,24 @@ def _key(key: CardKey) -> tuple[str, str, str]:
     return key.level, key.item_id or SHOP_ITEM, key.metric
 
 
+CENT = Decimal("0.01")
+
+
+def _exact(x: float | None) -> Decimal | None:
+    """The float's shortest decimal (``repr``), exact both ways; a non-finite figure raises."""
+    if x is None:
+        return None
+    if not math.isfinite(x):
+        raise ValueError("bottleneck figure is not finite")
+    return Decimal(repr(float(x)))
+
+
+def _vnd(x: float | None) -> Decimal | None:
+    """VND to the cent (numeric(18, 2), as money is elsewhere)."""
+    d = _exact(x)
+    return None if d is None else d.quantize(CENT)
+
+
 def _signal_row(s: Signal, rank: int) -> dict[str, Any]:
     level, item_id, metric = _key(s.key)
     return {
@@ -111,13 +144,13 @@ def _signal_row(s: Signal, rank: int) -> dict[str, Any]:
         "rank": rank,
         "kind": s.kind,
         "path": s.path,
-        "current": s.current,
-        "reference": s.reference,
-        "bound": s.bound,
-        "sigma": s.sigma,
+        "current": _exact(s.current),
+        "reference": _exact(s.reference),
+        "bound": _exact(s.bound),
+        "sigma": _exact(s.sigma),
         "drop_pct": s.drop_pct,
-        "delta_gmv": s.delta_gmv,
-        "delta_profit": s.delta_profit,
+        "delta_gmv": _vnd(s.delta_gmv),
+        "delta_profit": _vnd(s.delta_profit),
         "share_of_period_gmv": s.share_of_period_gmv,
         "explained_share": s.explained_share,
         "strategies": [_strategy(x) for x in s.strategies],
@@ -139,7 +172,8 @@ def signal_rows(
     result: EngineResult, *, platform: str, stale: bool | None
 ) -> tuple[list[dict[str, Any]], int]:
     """The table rows of one engine result, in the engine's order (signals ranked first, then
-    the skipped keys), and how many duplicate keys were dropped."""
+    the skipped keys, then the one ``judged`` marker), and how many duplicate keys were
+    dropped."""
     rows: dict[tuple[str, str, str], dict[str, Any]] = {}
     duplicates = 0
     for rank, s in enumerate(result.signals, start=1):
@@ -160,6 +194,14 @@ def signal_rows(
             "skip_reason": sk.reason,
             **dict.fromkeys(_FIGURES),
         }
+    rows[(STATUS_JUDGED, SHOP_ITEM, JUDGED_METRIC)] = {
+        "level": "shop",
+        "item_id": SHOP_ITEM,
+        "metric": JUDGED_METRIC,
+        "status": STATUS_JUDGED,
+        "skip_reason": None,
+        **dict.fromkeys(_FIGURES),
+    }
     common = {"platform": platform, "engine_version": ENGINE_VERSION, "stale": stale}
     return [{**r, **common} for r in rows.values()], duplicates
 
@@ -184,8 +226,19 @@ async def write_end_day(
     result = run_engine(inp)
     rows, duplicates = signal_rows(result, platform=platform, stale=stale)
     await BottleneckSignalsRepo(session).replace(shop_id, window_days, end_day, rows)
+    if duplicates:
+        logger.info(
+            "bottleneck_signals_duplicate_keys",
+            extra={
+                "shop_id": str(shop_id),
+                "window_days": window_days,
+                "end_day": end_day.isoformat(),
+                "duplicates": duplicates,
+            },
+        )
     signals = sum(r["status"] == STATUS_SIGNAL for r in rows)
-    return WindowWrite(end_day.isoformat(), signals, len(rows) - signals, duplicates)
+    skipped = sum(r["status"] == STATUS_SKIPPED for r in rows)
+    return WindowWrite(end_day.isoformat(), signals, skipped, duplicates)
 
 
 async def write_newest(

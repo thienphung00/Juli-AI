@@ -20,7 +20,8 @@ baseline end days D … D+90 / D+108 / D+263; a failure there is logged
 (`shop_chain_metric_windows_failed`, type and frames only) and the step goes on.
 `bottleneck` (ETL-B4, `bottleneck_signals.py`, both platforms) runs the engine on the newest
 stored end day of each window and replaces that key's `bottleneck_signals` rows (one transaction
-per window; `stale` = `data_check`'s answer, NULL where it did not run); a failed window is logged
+per window, plus one `judged` marker row so a clear day differs from a day it did not run;
+`stale` = `data_check`'s answer, NULL where it did not run); a failed window is logged
 (`shop_chain_bottleneck_failed`) and recorded in `ctx["bottleneck"]`, never a stop. Its deploy
 backfill (`workers/tasks/bottleneck_signals_backfill.py`, queued at `worker_ready`) writes the
 newest end day and the two before it per shop and window, skipping end days stamped with the

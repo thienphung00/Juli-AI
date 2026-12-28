@@ -11,6 +11,8 @@ module replaces the rows of one (shop, window, end day) and reads them back.
   the same key (the chain step and the deploy backfill on the newest end day), so the second
   one's DELETE sees the first one's committed rows instead of failing on the unique key.
 - No UPDATE path (no UPDATE grant or policy, migration 172).
+- The row set the caller passes includes its one ``judged`` marker row, so the marker is written
+  and replaced in the same DELETE + INSERT as the rest.
 """
 
 from __future__ import annotations

@@ -6,11 +6,18 @@ metric). The row holds what ``bottleneck_engine.run_engine`` returned, nothing a
 recomputes (G-ONE-CALC): card sync, Phân tích, the builder and Chat read the same row (ETL-B5,
 ETL-B20).
 
-- ``status`` ``signal`` (``rank`` = the engine's one ranked list, 1 = first) or ``skipped``
+- ``status`` ``signal`` (``rank`` = the engine's one ranked list, 1 = first), ``skipped``
   (``skip_reason``; every figure NULL), so a reader can say "not enough data" instead of
-  "normal".
-- Figures are the engine's floats, stored as double precision (as ``metric_baselines`` stores the
-  engine's floor and σ); NULL = unknown, never 0.
+  "normal", or ``judged`` (the marker below).
+- ``judged``: ONE marker row per written (shop, window, end day), key (``shop``, ``''``,
+  :data:`JUDGED_METRIC`), every figure NULL. Only the marker = judged clear; no row at all = not
+  judged (the step did not run). Written in the same DELETE + INSERT as the rest.
+- Figures (rulings 2026-12-28): VND (``delta_gmv``, ``delta_profit``) ``numeric(18, 2)`` as money
+  is elsewhere (``metric_windows``); the metric's own figures (``current``, ``reference``,
+  ``bound``, ``sigma``: a count, a ratio or VND, by metric) ``numeric`` with no scale, so each
+  holds the engine float's shortest decimal exactly whatever the metric; shares and percentages
+  (``drop_pct``, ``share_of_period_gmv``, ``explained_share``) double precision. NULL = unknown,
+  never 0.
 - ``stale``: three-valued. ``true`` / ``false`` = the chain's ``data_check`` judged the shop at
   write time (Shopee); NULL = not checked (TikTok today, and the deploy backfill's older days).
 - ``engine_version`` (``bottleneck_engine.ENGINE_VERSION``) stamps the rows: the deploy backfill
@@ -28,6 +35,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
@@ -40,6 +48,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     SmallInteger,
     String,
     func,
@@ -51,6 +60,9 @@ from juli_backend.orm_base import Base
 
 STATUS_SIGNAL = "signal"
 STATUS_SKIPPED = "skipped"
+STATUS_JUDGED = "judged"
+#: the marker row's metric (its level is ``shop``, its item ``SHOP_ITEM``)
+JUDGED_METRIC = "__judged__"
 #: the shop level's ``item_id`` (the engine's ``CardKey.item_id`` ``None``)
 SHOP_ITEM = ""
 _JSONB = JSON().with_variant(JSONB(), "postgresql")
@@ -62,9 +74,15 @@ class BottleneckSignal(Base):
         CheckConstraint("window_days IN (7, 30, 90)", name="ck_bottleneck_signals_window_days"),
         CheckConstraint("level IN ('shop', 'product')", name="ck_bottleneck_signals_level"),
         CheckConstraint(
-            "(status = 'signal' AND skip_reason IS NULL) "
-            "OR (status = 'skipped' AND skip_reason IS NOT NULL)",
-            name="ck_bottleneck_signals_status",
+            "status IN ('signal', 'skipped', 'judged')", name="ck_bottleneck_signals_status"
+        ),
+        CheckConstraint(
+            "(status = 'skipped') = (skip_reason IS NOT NULL)",
+            name="ck_bottleneck_signals_skip_reason",
+        ),
+        CheckConstraint(
+            "(status = 'judged') = (level = 'shop' AND item_id = '' AND metric = '__judged__')",
+            name="ck_bottleneck_signals_judged",
         ),
         Index(
             "uq_bottleneck_signals_key",
@@ -92,13 +110,13 @@ class BottleneckSignal(Base):
     rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kind: Mapped[str | None] = mapped_column(String(8), nullable=True)
     path: Mapped[str | None] = mapped_column(String(24), nullable=True)
-    current: Mapped[float | None] = mapped_column(Float, nullable=True)
-    reference: Mapped[float | None] = mapped_column(Float, nullable=True)
-    bound: Mapped[float | None] = mapped_column(Float, nullable=True)
-    sigma: Mapped[float | None] = mapped_column(Float, nullable=True)
+    current: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
+    reference: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
+    bound: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
+    sigma: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
     drop_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
-    delta_gmv: Mapped[float | None] = mapped_column(Float, nullable=True)
-    delta_profit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    delta_gmv: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    delta_profit: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     share_of_period_gmv: Mapped[float | None] = mapped_column(Float, nullable=True)
     explained_share: Mapped[float | None] = mapped_column(Float, nullable=True)
     strategies: Mapped[list[dict[str, Any]] | None] = mapped_column(_JSONB, nullable=True)
@@ -112,4 +130,11 @@ class BottleneckSignal(Base):
     )
 
 
-__all__ = ["SHOP_ITEM", "STATUS_SIGNAL", "STATUS_SKIPPED", "BottleneckSignal"]
+__all__ = [
+    "JUDGED_METRIC",
+    "SHOP_ITEM",
+    "STATUS_JUDGED",
+    "STATUS_SIGNAL",
+    "STATUS_SKIPPED",
+    "BottleneckSignal",
+]

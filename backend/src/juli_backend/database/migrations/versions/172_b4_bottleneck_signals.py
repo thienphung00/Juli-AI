@@ -11,8 +11,15 @@ day) up through one index.
 
 - Key: (shop_id, window_days, end_day, level, item_id, metric), UNIQUE; ``item_id`` is ''
   for the shop level (NOT NULL: one plain unique index, no partial twin).
-- ``status`` signal | skipped (+ ``skip_reason``); ``rank`` = the engine's order (signals only).
-- Figures are the engine's floats (double precision, as ``metric_baselines``); NULL = unknown.
+- ``status`` signal | skipped (+ ``skip_reason``) | judged; ``rank`` = the engine's order
+  (signals only). ``judged`` is the one marker row of a written (shop, window, end day): key
+  (``shop``, '', ``__judged__``), every figure NULL. A day with only the marker was judged clear;
+  a day with no row was not judged (the step did not run). CHECKs tie a skip reason to exactly the
+  skipped rows and the ``judged`` status to exactly the marker key.
+- Figures: VND (``delta_gmv``, ``delta_profit``) numeric(18, 2), as money is elsewhere
+  (``metric_windows``); the metric's own figures (``current``, ``reference``, ``bound``,
+  ``sigma``: a count, a ratio or VND, by metric) numeric with no scale, exact for every kind;
+  shares and percentages double precision. NULL = unknown.
 - ``stale`` boolean with NO default: NULL = not checked (TikTok today), true / false = the
   chain's data check at write time.
 - ``engine_version`` stamps the rows (the deploy backfill rewrites another version's end day).
@@ -55,13 +62,13 @@ def upgrade() -> None:
         rank integer,
         kind varchar(8),
         path varchar(24),
-        current double precision,
-        reference double precision,
-        bound double precision,
-        sigma double precision,
+        current numeric,
+        reference numeric,
+        bound numeric,
+        sigma numeric,
         drop_pct double precision,
-        delta_gmv double precision,
-        delta_profit double precision,
+        delta_gmv numeric(18, 2),
+        delta_profit numeric(18, 2),
         share_of_period_gmv double precision,
         explained_share double precision,
         strategies jsonb,
@@ -73,10 +80,9 @@ def upgrade() -> None:
         CONSTRAINT pk_bottleneck_signals PRIMARY KEY (id),
         CONSTRAINT ck_bottleneck_signals_window_days CHECK (window_days IN (7, 30, 90)),
         CONSTRAINT ck_bottleneck_signals_level CHECK (level IN ('shop', 'product')),
-        CONSTRAINT ck_bottleneck_signals_status CHECK (
-            (status = 'signal' AND skip_reason IS NULL)
-            OR (status = 'skipped' AND skip_reason IS NOT NULL)
-        )
+        CONSTRAINT ck_bottleneck_signals_status CHECK (status IN ('signal', 'skipped', 'judged')),
+        CONSTRAINT ck_bottleneck_signals_skip_reason CHECK ((status = 'skipped') = (skip_reason IS NOT NULL)),
+        CONSTRAINT ck_bottleneck_signals_judged CHECK ((status = 'judged') = (level = 'shop' AND item_id = '' AND metric = '__judged__'))
     )
     """)
     op.execute(
