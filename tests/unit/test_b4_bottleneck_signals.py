@@ -347,6 +347,34 @@ async def test_the_step_never_raises_and_the_chain_goes_on(session, monkeypatch,
     assert await _stored(session, shop.id) == []
 
 
+async def test_a_non_finite_figure_fails_the_window_and_writes_no_marker(session, monkeypatch):
+    """Verify F9 (a): a NaN figure raises in the row builder, before any DELETE or INSERT; the
+    step records the failure, the chain goes on, and no row (no marker) is written."""
+    shop = await _seeded(session)
+    bad = Signal(CardKey("shop", None, "aov"), "a", "funnel", float("nan"), 1.0, None, None, 0.1,
+                 1.0, None, 0.1)  # fmt: skip
+    monkeypatch.setattr(bs, "run_engine", lambda _inp: EngineResult((bad,), ()))
+    ctx = await _step(session, shop.id, "shopee", stale=False)
+    assert ctx["bottleneck"]["7"] == {"failed": "ValueError"}
+    assert ctx["steps"]["bottleneck"]
+    assert await _stored(session, shop.id) == []
+
+
+async def test_a_failed_write_fails_the_window_and_writes_no_marker(session, monkeypatch):
+    """Verify F9 (b): the writer itself raising (the DB write) is a failed window: recorded, the
+    chain goes on, no row (no marker)."""
+    shop = await _seeded(session)
+
+    async def refuses(self, *_a, **_k):
+        raise RuntimeError("synthetic write failure")
+
+    monkeypatch.setattr(BottleneckSignalsRepo, "replace", refuses)
+    ctx = await _step(session, shop.id, "shopee", stale=False)
+    assert ctx["bottleneck"]["7"] == {"failed": "RuntimeError"}
+    assert ctx["steps"]["bottleneck"]
+    assert await _stored(session, shop.id) == []
+
+
 def test_the_step_sits_between_data_check_and_the_reco_signals_step():
     steps = shop_chain.STEPS
     assert steps.index("bottleneck") == steps.index("data_check") + 1

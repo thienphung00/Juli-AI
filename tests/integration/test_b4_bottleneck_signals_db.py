@@ -203,7 +203,7 @@ async def test_two_concurrent_replaces_of_one_key_serialise_on_the_advisory_lock
     second INSERT would wait on the unique index and then fail."""
     import asyncio
 
-    from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
+    from juli_backend.repositories.bottleneck_signals import LOCK_PREFIX, BottleneckSignalsRepo
 
     shop = _shop(owner_engine)
     row = {
@@ -211,10 +211,21 @@ async def test_two_concurrent_replaces_of_one_key_serialise_on_the_advisory_lock
         "status": "signal", "rank": 1, "engine_version": "first", "stale": None,
     }  # fmt: skip
 
+    lock_key = f"{LOCK_PREFIX}{shop}:7:{END.isoformat()}"
+
     def waiting() -> int:
+        """Waiters on THIS key's advisory lock only (verify F11): a one-bigint advisory lock
+        shows its high 32 bits as ``classid`` and its low 32 bits as ``objid``, objsubid 1."""
         with owner_engine.connect() as conn:
             return conn.execute(
-                text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+                text(
+                    "WITH k AS (SELECT hashtext(:k)::bigint AS h) "
+                    "SELECT count(*) FROM pg_locks, k WHERE locktype = 'advisory' "
+                    "AND NOT granted AND objsubid = 1 "
+                    "AND classid::bigint = ((k.h >> 32) & 4294967295) "
+                    "AND objid::bigint = (k.h & 4294967295)"
+                ),
+                {"k": lock_key},
             ).scalar_one()
 
     async with juli_app_async_sessionmaker() as factory:
