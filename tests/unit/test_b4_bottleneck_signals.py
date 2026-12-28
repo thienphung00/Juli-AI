@@ -8,7 +8,11 @@
   and never raises (G-NOBLOCK): a failure is logged and recorded in the context;
 - the deploy backfill writes the newest end day and the two before it per window, and a second
   run writes nothing (stamp ``ENGINE_VERSION``); another version's rows are rewritten;
-- the deploy backfill is queued when a worker starts.
+- the deploy backfill is queued when a worker starts;
+- (rulings 2026-12-28) money figures are ``numeric`` (VND to the cent), the metric's own figures
+  exact ``numeric``, ratios double precision, and each round-trips from the engine's float;
+  duplicate keys are logged per run; every judged (shop, window, end day) holds ONE marker row
+  (``status`` ``judged``), so "clear" (marker only) differs from "did not run" (nothing).
 Synthetic shops and figures only (the ``session`` fixture is SQLite, not Postgres; the Postgres
 half is ``tests/integration/test_b4_bottleneck_signals_db.py``).
 """
@@ -18,6 +22,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
+from typing import Any
 
 import pytest
 from sqlalchemy import select, update
@@ -28,7 +33,14 @@ from juli_backend.jobs import shop_chain
 from juli_backend.models.bottleneck_signals import BottleneckSignal
 from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily
 from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
-from juli_backend.services.bottleneck_engine import ENGINE_VERSION, run_engine
+from juli_backend.services.bottleneck_engine import (
+    ENGINE_VERSION,
+    CardKey,
+    EngineResult,
+    Signal,
+    Skipped,
+    run_engine,
+)
 from tests.unit.test_b18_metric_windows import START, _Factory, _seed, _shop
 
 DAYS = 150
@@ -55,8 +67,35 @@ async def _seeded(session, platform="shopee"):
     return shop
 
 
+#: the metric's own figures (a count, a ratio or VND, by metric): exact numeric
+EXACT = ("current", "reference", "bound", "sigma")
+#: VND: numeric(18, 2), as money is elsewhere (``metric_windows``)
+MONEY = ("delta_gmv", "delta_profit")
+#: shares and percentages: double precision
+RATIO = ("drop_pct", "share_of_period_gmv", "explained_share")
+CENT = D("0.01")
+
+
 async def _stored(session, shop_id, n=7, end=NEWEST) -> list[BottleneckSignal]:
     return await BottleneckSignalsRepo(session).rows(shop_id, n, end)
+
+
+def _judged(rows) -> list:
+    return [r for r in rows if (r["status"] if isinstance(r, dict) else r.status) == "judged"]
+
+
+def _engine_rows(rows) -> list:
+    return [r for r in rows if (r["status"] if isinstance(r, dict) else r.status) != "judged"]
+
+
+def _same(stored: Any, engine: float | None, field: str) -> bool:
+    """A stored figure equals the engine's float: exact on the row the writer builds; the SQLite
+    session keeps 10 decimals of a numeric, so a read-back compares to 1e-9."""
+    if engine is None or stored is None:
+        return stored is engine
+    if field in MONEY:
+        return abs(D(str(stored)) - D(repr(engine)).quantize(CENT)) <= CENT / 2
+    return float(stored) == pytest.approx(engine, rel=1e-9, abs=1e-12)
 
 
 def _content(row: BottleneckSignal) -> tuple:
@@ -102,7 +141,10 @@ async def test_a_stored_row_is_run_engine_output_in_the_engine_order(session):
             "kind", "path", "current", "reference", "bound", "sigma", "drop_pct", "delta_gmv",
             "delta_profit", "share_of_period_gmv", "explained_share",
         ):  # fmt: skip
-            assert getattr(row, f) == getattr(s, f), f
+            if f in ("kind", "path"):
+                assert getattr(row, f) == getattr(s, f), f
+            else:
+                assert _same(getattr(row, f), getattr(s, f), f), f
         assert row.notes == list(s.notes)
         assert [x["name"] for x in row.strategies] == [x.name for x in s.strategies]
         assert [(h["name"], h["reason"]) for h in row.hidden_strategies] == [
@@ -111,7 +153,26 @@ async def test_a_stored_row_is_run_engine_output_in_the_engine_order(session):
         assert row.skip_reason is None
     assert all(r.engine_version == ENGINE_VERSION and r.platform == "shopee" for r in rows)
     expected, _dupes = bs.signal_rows(result, platform="shopee", stale=False)
-    assert len(rows) == len(expected)
+    assert len(rows) == len(expected) and len(_judged(rows)) == 1
+
+
+def test_each_figure_round_trips_from_the_engine_float_in_its_column_type():
+    awkward = (1 / 3, 0.1 + 0.2, 123_456.789, 1e-12, 2.5e9 / 7)
+    key = CardKey("product", "1001", "aov")
+    sig = Signal(key, "a", "funnel", *awkward[:2], awkward[2], awkward[3], 0.123456789, 1e6 / 3,
+                 -2e5 / 3, 1 / 7, 2 / 7)  # fmt: skip
+    rows, _ = bs.signal_rows(EngineResult((sig,), ()), platform="shopee", stale=None)
+    (row,) = _engine_rows(rows)
+    for f in EXACT:  # numeric without scale: the float's shortest repr, exact both ways
+        assert isinstance(row[f], D) and float(row[f]) == getattr(sig, f), f
+    for f in MONEY:  # VND to the cent
+        assert row[f] == D(repr(getattr(sig, f))).quantize(CENT), f
+    for f in RATIO:
+        assert row[f] == getattr(sig, f) and isinstance(row[f], float), f
+    cols = BottleneckSignal.__table__.c
+    assert [(cols[f].type.precision, cols[f].type.scale) for f in MONEY] == [(18, 2)] * 2
+    assert all(cols[f].type.precision is None for f in EXACT)
+    assert all(type(cols[f].type).__name__ == "Float" for f in RATIO)
 
 
 async def test_skipped_keys_are_stored_with_their_reason_and_no_figure(session):
@@ -140,7 +201,74 @@ def test_one_key_named_twice_is_stored_once_signal_first():
     result = EngineResult((sig,), (Skipped(key, "not_evaluable"), Skipped(key, "no_reference")))
     rows, dupes = bs.signal_rows(result, platform="tiktok", stale=None)
     assert dupes == 2
-    assert [(r["status"], r["rank"], r["stale"]) for r in rows] == [("signal", 1, None)]
+    assert [(r["status"], r["rank"], r["stale"]) for r in rows] == [
+        ("signal", 1, None),
+        ("judged", None, None),
+    ]
+
+
+async def test_the_duplicate_count_is_logged_per_run_without_client_data(
+    session, monkeypatch, caplog
+):
+    shop = await _seeded(session)
+    key = CardKey("product", "1001", "ctr")
+    sig = Signal(key, "b", "funnel", 0.01, 0.02, None, None, 0.5, 10.0, None, 0.1)
+
+    def twice(_inp):
+        return EngineResult((sig,), (Skipped(key, "not_evaluable"), Skipped(key, "no_reference")))
+
+    monkeypatch.setattr(bs, "run_engine", twice)
+    with caplog.at_level(logging.INFO):
+        wrote = await bs.write_end_day(session, shop.id, "shopee", 7, NEWEST, stale=None)
+    assert wrote.duplicates == 2
+    (line,) = [r for r in caplog.records if r.getMessage() == "bottleneck_signals_duplicate_keys"]
+    assert (line.shop_id, line.window_days, line.end_day, line.duplicates) == (
+        str(shop.id), 7, NEWEST.isoformat(), 2,
+    )  # fmt: skip
+    assert "1001" not in str(line.__dict__)  # no item id, no figure
+
+    monkeypatch.setattr(bs, "run_engine", lambda _inp: EngineResult((sig,), ()))
+    caplog.clear()
+    await bs.write_end_day(session, shop.id, "shopee", 7, NEWEST, stale=None)
+    assert not [r for r in caplog.records if "duplicate" in r.getMessage()]
+
+
+# -- the judged marker ----------------------------------------------------------------------------
+
+
+async def test_a_clear_day_holds_the_marker_only(session, monkeypatch):
+    shop = await _seeded(session)
+    monkeypatch.setattr(bs, "run_engine", lambda _inp: EngineResult((), ()))
+    wrote = await bs.write_end_day(session, shop.id, "shopee", 7, NEWEST, stale=False)
+    rows = await _stored(session, shop.id)
+    assert (wrote.signals, wrote.skipped) == (0, 0)
+    assert [(r.status, r.level, r.item_id, r.metric, r.rank, r.skip_reason) for r in rows] == [
+        ("judged", "shop", "", bs.JUDGED_METRIC, None, None)
+    ]
+    assert (rows[0].engine_version, rows[0].stale, rows[0].platform) == (
+        ENGINE_VERSION, False, "shopee",
+    )  # fmt: skip
+
+
+async def test_a_day_the_step_did_not_run_holds_nothing(session):
+    shop = await _seeded(session)
+    await _step(session, shop.id, "shopee", stale=False)
+    assert len(_judged(await _stored(session, shop.id))) == 1
+    assert await _stored(session, shop.id, 7, NEWEST - timedelta(days=1)) == []  # not run
+
+
+async def test_a_rerun_keeps_one_marker_and_the_same_state(session):
+    shop = await _seeded(session)
+    for _ in range(2):
+        await _step(session, shop.id, "shopee", stale=False)
+    markers = (
+        await session.execute(
+            select(BottleneckSignal.window_days, BottleneckSignal.end_day).where(
+                BottleneckSignal.shop_id == shop.id, BottleneckSignal.status == "judged"
+            )
+        )
+    ).all()
+    assert sorted(markers) == [(n, NEWEST) for n in (7, 30, 90)]
 
 
 async def test_delete_and_insert_twice_gives_the_same_rows_once(session):
@@ -149,7 +277,8 @@ async def test_delete_and_insert_twice_gives_the_same_rows_once(session):
     before = [_content(r) for r in await _stored(session, shop.id)]
     second = await bs.write_end_day(session, shop.id, "shopee", 7, NEWEST, stale=False)
     after = [_content(r) for r in await _stored(session, shop.id)]
-    assert first == second and before == after and len(after) == first.signals + first.skipped
+    assert first == second and before == after
+    assert len(after) == first.signals + first.skipped + 1  # + the judged marker
     count = (
         await session.execute(
             select(BottleneckSignal.id).where(BottleneckSignal.shop_id == shop.id)
@@ -206,7 +335,7 @@ async def test_the_step_never_raises_and_the_chain_goes_on(session, monkeypatch,
     monkeypatch.setattr(bs, "run_engine", boom)
     with caplog.at_level(logging.ERROR):
         ctx = await _step(session, shop.id, "shopee", stale=False)
-    assert ctx["bottleneck"]["7"] == {"failed": "RuntimeError"}
+    assert ctx["bottleneck"]["7"] == {"failed": "RuntimeError"}  # no marker: did not run
     assert ctx["steps"]["bottleneck"]  # the step finished: the next step runs
     logged = [
         r for r in caplog.records if r.getMessage().startswith("shop_chain_bottleneck_failed")
@@ -261,6 +390,16 @@ async def test_the_backfill_writes_three_end_days_per_window_then_nothing(sessio
     }
     assert {d for _, d in days} == {NEWEST - timedelta(days=i) for i in range(3)}
     stored = await _all(session, shop.id)
+
+    markers = (
+        await session.execute(
+            select(BottleneckSignal.window_days, BottleneckSignal.end_day).where(
+                BottleneckSignal.shop_id == shop.id, BottleneckSignal.status == "judged"
+            )
+        )
+    ).all()
+    assert sorted(markers) == sorted(days)  # one marker per backfilled (window, end day)
+    assert len(markers) == 9
 
     second = await _backfill(session, shop)
     assert (second.end_days_written, second.rows) == (0, 0)

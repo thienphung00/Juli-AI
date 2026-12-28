@@ -147,3 +147,95 @@ async def test_the_writer_replaces_rows_as_juli_app_and_another_shop_sees_none(o
             assert len(await BottleneckSignalsRepo(session).rows(mine, 7, END)) == 1
         async with factory() as session, with_shop_scope(session, other):
             assert await BottleneckSignalsRepo(session).rows(mine, 7, END) == []
+
+
+# -- rulings 2026-12-28 ---------------------------------------------------------------------------
+
+
+def test_money_is_numeric_and_ratios_stay_double_at_head(owner_engine):
+    with owner_engine.connect() as conn:
+        types = dict(
+            (name, (kind, precision, scale))
+            for name, kind, precision, scale in conn.execute(
+                text(
+                    "SELECT column_name, data_type, numeric_precision, numeric_scale "
+                    "FROM information_schema.columns "
+                    "WHERE table_schema = 'public' AND table_name = :t"
+                ),
+                {"t": TABLE},
+            ).all()
+        )
+    for c in ("delta_gmv", "delta_profit"):
+        assert types[c] == ("numeric", 18, 2), c
+    for c in ("current", "reference", "bound", "sigma"):
+        assert types[c] == ("numeric", None, None), c
+    for c in ("drop_pct", "share_of_period_gmv", "explained_share"):
+        assert types[c][0] == "double precision", c
+
+
+def test_the_judged_marker_is_the_only_row_of_its_metric(owner_engine):
+    from sqlalchemy.exc import IntegrityError
+
+    shop_id = _shop(owner_engine)
+    insert = text(
+        "INSERT INTO public.bottleneck_signals (id, shop_id, platform, window_days, end_day, "
+        "level, item_id, metric, status, skip_reason, engine_version) "
+        "VALUES (:id, :s, 'shopee', 7, :d, :level, :item, :metric, :status, :reason, 'test')"
+    )
+    ok = {"level": "shop", "item": "", "metric": "__judged__", "status": "judged", "reason": None}
+    with owner_engine.begin() as conn:
+        conn.execute(insert, {**ok, "id": uuid.uuid4(), "s": shop_id, "d": END})
+    for bad in (
+        {**ok, "metric": "views"},  # a judged row is the marker key only
+        {**ok, "status": "signal"},  # the marker key holds only the marker
+        {**ok, "level": "product", "item": "1001"},
+        {**ok, "reason": "no_reference"},  # a skip reason only on skipped rows
+    ):
+        with pytest.raises(IntegrityError) as excinfo, owner_engine.begin() as conn:
+            conn.execute(insert, {**bad, "id": uuid.uuid4(), "s": shop_id, "d": date(2026, 1, 1)})
+        assert "check constraint" in str(excinfo.value), bad
+
+
+async def test_two_concurrent_replaces_of_one_key_serialise_on_the_advisory_lock(owner_engine):
+    """The first writer holds its transaction open; the second waits on the key's
+    ``pg_advisory_xact_lock`` (seen waiting in ``pg_locks``), then deletes the first one's
+    committed rows and inserts its own: no unique-key error, one row set. Without the lock the
+    second INSERT would wait on the unique index and then fail."""
+    import asyncio
+
+    from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
+
+    shop = _shop(owner_engine)
+    row = {
+        "platform": "shopee", "level": "shop", "item_id": "", "metric": "views",
+        "status": "signal", "rank": 1, "engine_version": "first", "stale": None,
+    }  # fmt: skip
+
+    def waiting() -> int:
+        with owner_engine.connect() as conn:
+            return conn.execute(
+                text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+            ).scalar_one()
+
+    async with juli_app_async_sessionmaker() as factory:
+        async with factory() as first, with_shop_scope(first, shop):
+            await BottleneckSignalsRepo(first).replace(shop, 7, END, [row])
+
+            async def second() -> None:
+                async with factory() as s2, with_shop_scope(s2, shop):
+                    await BottleneckSignalsRepo(s2).replace(
+                        shop, 7, END, [{**row, "engine_version": "second"}]
+                    )
+                    await s2.commit()
+
+            task = asyncio.create_task(second())
+            for _ in range(50):  # until the second writer is queued on the lock
+                await asyncio.sleep(0.1)
+                if await asyncio.to_thread(waiting):
+                    break
+            assert not task.done() and await asyncio.to_thread(waiting) >= 1
+            await first.commit()
+        await asyncio.wait_for(task, timeout=10)  # raises if the second writer failed
+        async with factory() as session, with_shop_scope(session, shop):
+            stored = await BottleneckSignalsRepo(session).rows(shop, 7, END)
+    assert [r.engine_version for r in stored] == ["second"]

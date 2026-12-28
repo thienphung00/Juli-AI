@@ -119,6 +119,27 @@ def test_the_columns_of_the_approved_shape():
     for figure in ("current", "reference", "bound", "sigma", "drop_pct", "delta_gmv"):
         assert "NOT NULL" not in cols[figure]  # NULL on a skipped row (unknown, never 0)
     assert "business_id" not in cols  # metric_windows carries none (brief point 2)
+    # ruling 1: VND as money is elsewhere; the metric's own figures exact; ratios double
+    assert {c: cols[c] for c in ("delta_gmv", "delta_profit")} == dict.fromkeys(
+        ("delta_gmv", "delta_profit"), "numeric(18, 2)"
+    )
+    assert {c: cols[c] for c in ("current", "reference", "bound", "sigma")} == dict.fromkeys(
+        ("current", "reference", "bound", "sigma"), "numeric"
+    )
+    assert {c: cols[c] for c in ("drop_pct", "share_of_period_gmv", "explained_share")} == (
+        dict.fromkeys(("drop_pct", "share_of_period_gmv", "explained_share"), "double precision")
+    )
+
+
+def test_the_judged_marker_fits_the_key_and_the_checks():
+    """Ruling 4: status signal | skipped | judged; a skip reason exactly on skipped rows; the
+    marker is the shop level's ``__judged__`` metric and nothing else uses that metric."""
+    up = _body("upgrade")
+    assert "CHECK (status IN ('signal', 'skipped', 'judged'))" in up
+    assert "CHECK ((status = 'skipped') = (skip_reason IS NOT NULL))" in up
+    assert (
+        "CHECK ((status = 'judged') = (level = 'shop' AND item_id = '' AND metric = '__judged__'))"
+    ) in up
 
 
 def test_downgrade_drops_the_table():
