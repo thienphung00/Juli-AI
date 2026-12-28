@@ -17,23 +17,29 @@ What counts as a read, in a file at level L4, L5a, L5b or L6, or a level-X file 
   that also reads a money column there;
 - a money column read off a row of a source model (not gold): a local name annotated with the
   model, or bound from its query or repository, or from such a name (``order.total_amount``,
-  ``[r.gmv for r in rows]``), reported as ``row.<column>``;
+  ``[r.gmv for r in rows]``), or handed whole into or out of a function of the same file
+  (see ``_row_names`` for what that follows and what not), reported as ``row.<column>``;
 - a report row's money kept in its ``extra`` JSON (``cost``, ``ads_expense``, ``direct_gmv``,
   ``voucher_cost``) in a function that reads ``extra`` off such a row, as ``extra:<key>``;
 - a line money attribute (``.deal_price``, ``.order_value``, ``.commission``, ``.fee_*``, ...) in
   a file that holds engine line types or reads ``.pairs`` / ``.lines``;
 - a SQL string that selects from or joins one of the line, legacy or gold tables, or a report or
   entity table when the string also names its money column.
+``getattr(x, "col")`` with a constant name counts as ``x.col``.
 Not a read: a model, repository or loader named without its money column (a row count, a
-status read), a money column used only as an ``order_by`` sort key, an object's own attribute
-(``self.gmv``).
+status read); a money column used only as an ``order_by`` sort key; a write (an attribute in
+store context: at f7af5eb08 this leaves out one site, ``measure.load_item_days``
+``a.gmv += ...`` on its own ``DayAgg``). There is no ``self`` rule: ``self.gmv`` is not
+counted only because ``self`` is never bound from a model; in a line-reader file
+``self.order_value`` would count as ``line.order_value``.
 
 Exempt by package (D667): ``services/shopee_analytics/**`` and ``services/shopee_profit/**``, the
 engine, until the target.md split.
 
 What it does not prove: a read through a name this scan does not know (a new money model, a
-``getattr`` by string, a helper that returns lines under another name, a row passed to a
-function whose parameter is not annotated with its model), or a read in a file at L0-L3. A
+``getattr`` with a name built at run time, a helper that returns lines under another name, a
+row handed to a function in another file or kept on an object, a dict row ``r["gmv"]``, SQL
+on a schema other than ``public`` or built in an f-string), or a read in a file at L0-L3. A
 money read in an engine function counts as the engine's.
 
 ``ALLOWED`` is exact and shrink-only: every row names a file, the enclosing function (or
@@ -44,7 +50,8 @@ Two lists, both exact and shrink-only, each under a ceiling that may only be low
 did not grow: it holds the rows the scan found before the 2026-12-28 widening (42 at f7af5eb08,
 39 now). ``FOUND_1228`` records existing debt that the wider scan made visible at f7af5eb08;
 no reader was added. Each of its rows names the ledger item that removes it. A row may not be
-in both lists.
+in both lists. Each list must equal its ceiling, so a removal lowers the ceiling in the same
+change; raising a ceiling with a new row stays green here and is left to review.
 """
 
 from __future__ import annotations
@@ -473,13 +480,18 @@ ALLOWED: dict[Key, str] = {
 
 _A34_ITEM = "GAP-r4-a34-basis"
 _SC_ADS_ITEM = "GAP-r4-sc-ads-extra"
+_COMBO_DAYS = (
+    "the shop's combo days, found as days with a line whose combo discount (bundle_discount, read "
+    "by getattr) is above 0, for the combo-reach evidence and its backtest: a line money column "
+    "used as a flag (D668)"
+)
 _LEGACY_ITEM = "GAP-r4-legacy-tiktok-entity"
 _COMMISSION_ITEM = "GAP-r4-line-commission-readers"
 
 #: Existing debt the 2026-12-28 widening made visible at f7af5eb08 (batch-1228-w4-money-scan
 #: t1): reads the scan could not see before. No reader was added. Key -> (successor ledger
-#: item, reason). A separate list so ALLOWED does not grow; frozen at 25 rows, shrink-only.
-FOUND_1228_CEILING = 25  # may only be lowered
+#: item, reason). A separate list so ALLOWED does not grow; frozen at 32 rows, shrink-only.
+FOUND_1228_CEILING = 32  # may only be lowered
 FOUND_1228: dict[Key, tuple[str, str]] = {
     (
         "ai/ranking/anomaly.py",
@@ -503,9 +515,11 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
         "_get_average_fee_ratio",
         frozenset({"Settlement.*", "row.amount", "row.platform_commission", "row.shipping_fee"}),
     ): (
-        _COMMISSION_ITEM,
-        _SETTLEMENT + "; its only caller get_price_direction_suggestion has no production caller "
-        "(tests and ai/recommendations/__init__ only); was ALLOWED row {Settlement.*}",
+        _LEGACY_ITEM,
+        "TikTok Settlement fee ratio (amount, platform_commission, shipping_fee) for legacy "
+        "recommendations; dead: its only caller get_price_direction_suggestion has no "
+        "production caller (tests and ai/recommendations/__init__ only); was ALLOWED row "
+        "{Settlement.*} (D669)",
     ),
     (
         "ai/recommendations/engine.py",
@@ -525,6 +539,11 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
         _LEGACY_ITEM,
         "legacy TikTok product list (GET /v1/products) shows each product's stored revenue; no "
         "frontend in apps/ calls it (D669)",
+    ),
+    ("repositories/combo_lines.py", "_total", frozenset({"row.deal_price"})): (
+        "GAP-r4-typed-lines-param",
+        "C9 (E150) line repair: a combo's deal-price total (deal_price x qty) of the rows its same-"
+        "file callers hand in, to check a collapsed combo against its siblings (D668)",
     ),
     ("repositories/combo_lines.py", "collapsed_parent", frozenset({"row.bundle_discount"})): (
         "GAP-r4-typed-lines-param",
@@ -613,6 +632,39 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
         "summed from lines): a money total, shown as chi_per_day / spend_per_day",
     ),
     (
+        "services/shopee_builder/engine_families/adapters.py",
+        "_organic",
+        frozenset({"line.commission"}),
+    ): (
+        _COMMISSION_ITEM,
+        "a line's contribution before the affiliate commission (getattr(pb, 'commission')), "
+        "the organic profit per order: " + _PRICING,
+    ),
+    (
+        "services/shopee_builder/engine_families/backtest.py",
+        "_combo_days",
+        frozenset({"line.bundle_discount"}),
+    ): ("GAP-r4-combo-days-flag", _COMBO_DAYS),
+    (
+        "services/shopee_builder/engine_families/backtest.py",
+        "combo_reach_cases",
+        frozenset({"line.bundle_discount"}),
+    ): ("GAP-r4-combo-days-flag", _COMBO_DAYS),
+    (
+        "services/shopee_builder/engine_families/evidence.py",
+        "combo_reach",
+        frozenset({"line.bundle_discount"}),
+    ): ("GAP-r4-combo-days-flag", _COMBO_DAYS),
+    (
+        "services/shopee_recommendations/ads_readback.py",
+        "_day_rows",
+        frozenset({"extra:cost", "row.gmv"}),
+    ): (
+        _SC_ADS_ITEM,
+        "ads read-back card figures (G18/G19 entry['actual']): per-campaign day spend (extra "
+        "cost) and GMV from the Seller Centre ads rows _load hands to readback_cards",
+    ),
+    (
         "services/shopee_recommendations/evaluate.py",
         "eval_affiliate",
         frozenset({"line.commission"}),
@@ -633,6 +685,16 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
         _SC_ADS_ITEM,
         "recommendation env campaign settings: per-campaign day spend and direct GMV from the "
         "Seller Centre ads report rows, for the ads evaluators",
+    ),
+    (
+        "services/shopee_recommendations/measure.py",
+        "campaign_days_of",
+        frozenset({"extra:direct_gmv"}),
+    ): (
+        _SC_ADS_ITEM,
+        "per-campaign day direct GMV and spend (spend through loaders.campaign_day_spend_known, "
+        "another file) from the Seller Centre ads rows load_campaign_days hands in; feeds Chat "
+        "budget_days, backfill_natural and plan measurement",
     ),
     (
         "services/shopee_recommendations/measure.py",
@@ -704,8 +766,52 @@ def _row_names(
     """Per scope, the local names that hold rows of a source money model (widened 2026-12-28):
     a name annotated with the model (``order: Order``, ``rows: Iterable[Interval | X]``), bound
     from its query or repository (``select(Model)``, ``session.get(Model, id)``, ``Repo(s)``),
-    or bound from, or looping over, such a name. One function at a time; a row handed to
-    another function is seen there only through its annotation."""
+    or bound from, or looping over, such a name.
+
+    Same-file calls (H1, 2026-12-28): a row-holding name passed as an argument to a function
+    defined in the same file (``f(rows)`` for a module function, ``self.f(rows)`` /
+    ``cls.f(rows)`` for a method of the same class) makes that parameter row-holding, and a
+    same-file function that returns a row-holding name makes its call result row-holding
+    (``daily, periods = await _load(...)``). Only a bare name counts as passed or returned,
+    also inside a tuple or list or through ``list``/``tuple``/``sorted``/``set``/``iter``/
+    ``reversed``, ``await`` or ``x or y``; ``r.gmv`` passed on is a value, not a row. Not
+    followed: another file, ``*args``/``**kwargs``, a function held in a variable or passed as
+    a callback, a row kept on an object (``self.rows = rows``), ``yield``."""
+
+    defs: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {
+        scopes[n]: n
+        for n in ast.walk(tree)
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and scopes.get(n, "").rsplit(".", 1)[-1] == n.name
+    }
+
+    def callee(call: ast.Call, scope: str) -> tuple[str, int] | None:
+        """The same-file function a call reaches, and how many leading parameters it skips."""
+        f = call.func
+        if isinstance(f, ast.Name) and f.id in defs:
+            return f.id, 0
+        if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name):
+            method = f"{scope.rsplit('.', 1)[0]}.{f.attr}"
+            if f.value.id in ("self", "cls") and "." in scope and method in defs:
+                return method, 1
+        return None
+
+    def bare(node: ast.AST | None) -> list[str]:
+        """The names an expression hands on whole (not ``r.gmv``, not ``f(r)``)."""
+        if isinstance(node, ast.Name):
+            return [node.id]
+        if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+            return [x for e in node.elts for x in bare(e)]
+        if isinstance(node, (ast.Await, ast.Starred)):
+            return bare(node.value)
+        if isinstance(node, ast.BoolOp):
+            return [x for v in node.values for x in bare(v)]
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id in ("list", "tuple", "sorted", "set", "iter", "reversed"):
+                return [x for a in node.args for x in bare(a)]
+        return []
+
+    returns: dict[str, set[str]] = {}
 
     def models_in(node: ast.AST | None, scope: str, held: dict[str, set[str]]) -> set[str]:
         out: set[str] = set()
@@ -715,6 +821,8 @@ def _row_names(
                 m = REPO_MODEL.get(alias.get(sub.id, ""), alias.get(sub.id))
                 if m in money and m not in GOLD:
                     out.add(m)
+            elif isinstance(sub, ast.Call) and (c := callee(sub, scope)) is not None:
+                out |= returns.get(c[0], set())
             elif isinstance(sub, ast.Constant) and isinstance(sub.value, str):
                 out |= {  # a string annotation: ``"Livestream | None"``
                     m
@@ -738,9 +846,36 @@ def _row_names(
             binds.append((scope, n.target, n.value, False))
         elif isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)):
             binds.append((scope, n.target, n.iter, False))
+    rets = [
+        (scopes.get(n, "<module>"), n.value) for n in ast.walk(tree) if isinstance(n, ast.Return)
+    ]
+    calls = [
+        (scope, c, n)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and (c := callee(n, scope := scopes.get(n, "<module>"))) is not None
+    ]
     changed = True
     while changed:
         changed = False
+        for scope, value in rets:
+            held = rows.setdefault(scope, {})
+            got = set().union(*(held.get(x, set()) for x in bare(value)))
+            if got - returns.get(scope, set()):
+                returns.setdefault(scope, set()).update(got)
+                changed = True
+        for scope, (name, skip), call in calls:
+            held = rows.setdefault(scope, {})
+            fn = defs[name].args
+            params = [a.arg for a in fn.posonlyargs + fn.args][skip:]
+            pairs = list(zip(params, call.args, strict=False))
+            pairs += [(k.arg, k.value) for k in call.keywords if k.arg is not None]
+            for param, arg in pairs:
+                got = set().union(*(held.get(x, set()) for x in bare(arg)))
+                inner = rows.setdefault(name, {})
+                if got - inner.get(param, set()):
+                    inner.setdefault(param, set()).update(got)
+                    changed = True
         for scope, target, source, annotation in binds:
             held = rows.setdefault(scope, {})
             if annotation:  # an annotation names a type; only a bound value is a row source
@@ -756,9 +891,28 @@ def _row_names(
     return rows
 
 
+class _ConstantGetattr(ast.NodeTransformer):
+    """``getattr(x, "col")`` / ``getattr(x, "col", default)`` with a constant name is read as
+    ``x.col`` (M1, 2026-12-28); a name built at run time (``getattr(x, name)``) is not."""
+
+    def visit_Call(self, node: ast.Call) -> ast.AST:
+        self.generic_visit(node)
+        name = node.args[1] if len(node.args) >= 2 else None
+        if (
+            isinstance(node.func, ast.Name)
+            and node.func.id == "getattr"
+            and isinstance(name, ast.Constant)
+            and isinstance(name.value, str)
+            and name.value.isidentifier()
+        ):
+            read = ast.Attribute(value=node.args[0], attr=name.value, ctx=ast.Load())
+            return ast.copy_location(read, node)
+        return node
+
+
 def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
     """The money reads of one file, by enclosing function."""
-    tree = ast.parse(source)
+    tree = ast.fix_missing_locations(_ConstantGetattr().visit(ast.parse(source)))
     alias: dict[str, str] = {}
     known = set(money) | set(REPO_MODEL)
     for node in ast.walk(tree):
@@ -953,10 +1107,12 @@ def test_every_found_1228_row_names_its_ledger_item() -> None:
     assert bad == []
 
 
-def test_neither_list_grows_past_its_ceiling() -> None:
-    """Spec E5/W4: neither list may grow; a ceiling may only be lowered."""
-    assert len(ALLOWED) <= ALLOWED_CEILING
-    assert len(FOUND_1228) <= FOUND_1228_CEILING
+def test_each_list_is_exactly_its_ceiling() -> None:
+    """Spec E5/W4: neither list may grow. A list equals its ceiling, so removing a row means
+    lowering the ceiling in the same change; adding one means raising it, a visible two-line
+    diff (this test cannot stop that: review must)."""
+    assert len(ALLOWED) == ALLOWED_CEILING
+    assert len(FOUND_1228) == FOUND_1228_CEILING
 
 
 def test_no_row_is_in_both_lists() -> None:
@@ -1045,6 +1201,33 @@ _WIDENED_SHAPES = {
         "def f(s):\n    return [str(p.revenue) for p in ProductsRepo(s).list_by_revenue(1)]\n",
         {"f": {"ProductsRepo", "row.revenue"}},
     ),
+    "row-into-same-file-function": (
+        "from juli_backend.repositories import PlatformDailyMetricsRepo\n"
+        "def per_day(rows: Iterable[Any]):\n"
+        "    return [((r.extra or {}).get('cost'), r.gmv) for r in rows]\n"
+        "async def load(s, shop):\n"
+        "    rows = await PlatformDailyMetricsRepo(s).window(shop)\n"
+        "    return per_day(rows)\n",
+        {"per_day": {"row.gmv", "extra:cost"}},
+    ),
+    "row-out-of-same-file-function": (
+        "from juli_backend.repositories import PlatformDailyMetricsRepo\n"
+        "class Reader:\n"
+        "    async def _load(self, s, shop):\n"
+        "        daily = await PlatformDailyMetricsRepo(s).window(shop)\n"
+        "        return list(daily), []\n"
+        "    async def cards(self, s, shop):\n"
+        "        daily, _ = await self._load(s, shop)\n"
+        "        return sum(d.gmv for d in daily)\n",
+        {"Reader.cards": {"row.gmv"}},
+    ),
+    "getattr-constant-name": (
+        "from juli_backend.models.tiktok import Order\n"
+        "def f(order: Order, view):\n"
+        "    c = sum(getattr(pb, 'commission', None) for pb in view.pairs)\n"
+        "    return getattr(order, 'total_amount'), c\n",
+        {"f": {"row.total_amount", "line.commission"}},
+    ),
     "line-commission-and-fees": (
         "def c(env, pid):\n"
         "    return [(ln.commission, ln.income.commission, ln.fee_service)"
@@ -1097,7 +1280,25 @@ def test_what_is_not_a_money_read_stays_unflagged() -> None:
     )
     assert scan(setting, money) == {}
     own = _A34 + "class Row:\n    def per_day(self, n):\n        return self.gmv / n\n"
-    assert scan(own, money) == {}
+    assert scan(own, money) == {}  # ``self`` is never bound from a model, so not a row
+    write = (
+        "from juli_backend.models.models import Livestream\n"
+        "def reset(rows: list[Livestream]):\n    for r in rows:\n        r.revenue = 0\n"
+    )
+    assert scan(write, money) == {}  # a write (store context) is not a read
+    engine_rows = (  # rows of an engine dataclass (AdsRow), not of a source model
+        "def ads(env):\n"
+        "    rows = getattr(getattr(env, 'view', None), 'ads', None)\n"
+        "    return [getattr(r, 'gmv', 0) for r in rows]\n"
+    )
+    assert scan(engine_rows, money) == {}
+    value_passed = (
+        "from juli_backend.repositories import PlatformDailyMetricsRepo\n"
+        "def f(v):\n    return v.gmv\n"
+        "async def g(s, shop):\n"
+        "    return [f(r.extra) for r in await PlatformDailyMetricsRepo(s).window(shop)]\n"
+    )
+    assert scan(value_passed, money) == {}  # a column handed on is a value, not a row
 
 
 @pytest.mark.parametrize("listed", ["ALLOWED", "FOUND_1228"])
