@@ -249,7 +249,7 @@ async def run_backfill(factory: Any) -> BackfillReport:
                     await backfill_shop(session, shop_id, platform, report)
                     if report.end_days_written > before:
                         await session.commit()
-        except Exception as exc:  # noqa: BLE001 -- one shop never stops the fleet's backfill
+        except Exception as exc:  # one shop never stops the fleet's backfill
             report.failed += 1
             logger.error(
                 "bottleneck_signals_backfill_shop_failed %s",

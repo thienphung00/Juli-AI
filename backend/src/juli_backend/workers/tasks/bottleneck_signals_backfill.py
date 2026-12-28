@@ -34,7 +34,7 @@ def bottleneck_signals_backfill() -> dict[str, Any]:
     factory = ensure_worker_session_factory(get_async_database_url())
     try:
         return asyncio.run(run_backfill(factory)).as_log()
-    except Exception as exc:  # noqa: BLE001 -- the task boundary: logged, the next start retries
+    except Exception as exc:  # the task boundary: logged, the next start retries
         logger.error(  # type + frames only: a message can carry client values
             "bottleneck_signals_backfill_failed %s",
             describe_error(exc),
@@ -48,7 +48,7 @@ def _backfill_at_worker_start(**_: Any) -> None:
     """Queue one run as the worker comes up (the deploy restarts it right after migrating)."""
     try:
         bottleneck_signals_backfill.apply_async()
-    except Exception as exc:  # noqa: BLE001 -- the next worker start queues it again
+    except Exception as exc:  # the next worker start queues it again
         logger.warning(
             "bottleneck_signals_backfill_enqueue_failed", extra={"error_type": type(exc).__name__}
         )
