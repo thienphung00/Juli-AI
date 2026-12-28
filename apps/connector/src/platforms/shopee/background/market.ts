@@ -39,7 +39,6 @@ const LAST_READ_KEPT = 200;
 const NO_TALLY: MarketTally = { read: 0, cards: 0, saved: 0, queued: 0 };
 /** Job outcomes of a keyword that gave nothing to keep (not a stop of the whole run). */
 const FAILED_JOB = /^(timeout|closed|open_failed|redirected|error_|rejected)/;
-const DAY_MS = 86_400_000;
 
 /** 0.3.56: the lastRead entries a Connector at or above the fixed-capture version made (older reads hold nothing back). */
 export function freshReads(sched: Pick<MarketSchedule, "lastRead" | "lastReadBy">): Record<string, string> {
@@ -172,8 +171,11 @@ export class MarketScheduler {
     if (this.tabsToday(sched, today) >= MARKET_DAILY_CAP) return "cap_reached";
     if (now < (gmt7DateStart(today) + MARKET_START_MINUTE_GMT7 * 60) * 1000) return "too_early";
     if (readsSkipped(state, today, now)) return "skip_reads";
-    const role = state.readers?.role;
-    if (role?.role === "standby" && (role.day === today || role.day === gmt7Date(Math.floor((now - DAY_MS) / 1000)))) return "standby";
+    const readers = state.readers;
+    if (readers?.role?.role === "standby" && readers.role.day === today) return "standby";
+    // t2 F4: who reads the shop today must be known here first (the readers' pass of today stores the lease / role,
+    // or ran with no lease to keep): yesterday's role says nothing about today, and market never jumps ahead of them
+    if (readers?.lease?.day !== today && readers?.role?.day !== today && readers?.lastRunDay !== today) return "awaiting_readers";
     return undefined;
   }
 
@@ -209,6 +211,12 @@ export class MarketScheduler {
       if (gate !== undefined) return false;
       return (sched.retryAt ?? 0) <= now;
     });
+  }
+
+  /** 0.3.56 (t2 F3): today's run is over (the catch-up then moves the lane's stored due time to the next day). */
+  async doneToday(): Promise<boolean> {
+    const sched = (await this.load()).sched;
+    return !sched.run && sched.lastRunDay === gmt7Date(Math.floor(this.deps.now() / 1000));
   }
 
   /**

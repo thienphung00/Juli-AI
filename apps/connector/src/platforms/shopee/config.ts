@@ -25,6 +25,8 @@ export const MAX_REQUEST_JITTER_MS = 1_500;
 /** Daily alarm, and the random start offset so pilot shops do not sync in lock-step. */
 export const SYNC_PERIOD_MINUTES = 24 * 60;
 export const SYNC_START_JITTER_MINUTES = 90;
+/** 0.3.56 (t2 F2): after a daily sync that sent nothing (another computer reads, halted, budget spent, session dead), the start / heartbeat catch-up waits this long before it asks again (the daily alarm's own time is untouched). */
+export const SYNC_RETRY_MINUTES = 60;
 
 /**
  * One-time backfill after pairing: the last this-many finished GMT+7 days, one

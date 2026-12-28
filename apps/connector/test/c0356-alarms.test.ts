@@ -2,8 +2,9 @@
 // Fakes for Chrome (alarms, tabs, storage); invented keywords and ids only, no client data.
 // (i) catch-up + alarms that keep their place, (ii) blocked / disabled skip ticks, (iv) market under the readers'
 // rules + its own cap, item 5 manual sync vs a CAPTCHA, item 6 keyword order + old reads, item 7 heal,
-// 7b last_collected_error, item 8 first tick after pairing.
-import { describe, expect, it } from "vitest";
+// 7b last_collected_error, item 8 first tick after pairing. Round 2 (verify F1-F5): one sync for two boots at once,
+// a sync retry delay, the stored due time gates the catch-up, market waits for today's readers, re-pair keeps the run.
+import { describe, expect, it, vi } from "vitest";
 import { Connector } from "../src/platforms/shopee/background/connector";
 import { type CatchUpLane, type DailyAlarm, LANE_ALARMS_KEY, LaneAlarms } from "../src/platforms/shopee/background/lane-alarms";
 import { MARKET_RUN_ALARM, MARKET_WATCHDOG_ALARM, MarketScheduler } from "../src/platforms/shopee/background/market";
@@ -24,6 +25,7 @@ import {
   SA_RUN_START_JITTER_MINUTES,
   SA_RUN_START_MIN_MINUTES,
   SYNC_PERIOD_MINUTES,
+  SYNC_RETRY_MINUTES,
   SYNC_START_JITTER_MINUTES,
 } from "../src/platforms/shopee/config";
 import { GatewayClient } from "../src/platforms/shopee/ingest/client";
@@ -118,11 +120,28 @@ interface WorldOptions {
   version?: string;
 }
 
+/**
+ * Storage with a replica of the Seller Centre readers' day (t2 F4): unless a test stores `readers` itself, today's
+ * reader pass has run on this computer (`readers.lastRunDay` = the clock's VN day), as on a primary after 06:35.
+ */
+class WorldStorage extends MemoryStorage {
+  readersRan = true;
+  constructor(private readonly clock: { now: number }) {
+    super();
+  }
+  async get(keys?: string | string[] | null) {
+    const out = await super.get(keys);
+    const asked = keys == null || (Array.isArray(keys) ? keys.includes("readers") : keys === "readers");
+    if (asked && this.readersRan && out.readers === undefined) out.readers = { lastRunDay: gmt7Date(Math.floor(this.clock.now / 1000)) };
+    return out;
+  }
+}
+
 /** The real lane schedulers on fakes, wired as sw.ts wires them. */
 function world(opts: WorldOptions = {}) {
-  const storage = new MemoryStorage();
-  storage.data.token = TOKEN;
   const clock = { now: NOW };
+  const storage = new WorldStorage(clock);
+  storage.data.token = TOKEN;
   const alarms = new FakeAlarms(clock);
   const opened: { lane: string; id: number; url: string; at: number }[] = [];
   const closed = new Set<number>();
@@ -222,10 +241,10 @@ function runtime(w: World) {
   const lanes = new LaneAlarms({ storage: w.storage, alarms: { get: (n) => w.alarms.get(n), create: (n, i) => w.alarms.create(n, i) }, now: () => w.clock.now, random: () => 0.5 });
   const syncWork = async () => void (await w.connector.dailySync());
   const catchUp: CatchUpLane[] = [
-    { name: "daily_sync", due: () => w.connector.syncDue(), run: syncWork },
-    { name: "market", due: () => w.market.due(), run: () => w.market.tick() },
-    { name: "sa_market", due: () => w.saMarket.due(), run: () => w.saMarket.tick() },
-    { name: "sa_keyword", due: () => w.saKeyword.due(), run: () => w.saKeyword.tick() },
+    { name: "daily_sync", alarm: DAILY[0]!, done: () => w.connector.syncDoneToday(), due: () => w.connector.syncDue(), run: syncWork },
+    { name: "market", alarm: DAILY[1]!, done: () => w.market.doneToday(), due: () => w.market.due(), run: () => w.market.tick() },
+    { name: "sa_market", alarm: DAILY[2]!, done: () => w.saMarket.doneToday(), due: () => w.saMarket.due(), run: () => w.saMarket.tick() },
+    { name: "sa_keyword", alarm: DAILY[3]!, done: () => w.saKeyword.doneToday(), due: () => w.saKeyword.due(), run: () => w.saKeyword.tick() },
   ];
   const heal = async () => {
     await w.market.heal();
@@ -261,12 +280,14 @@ async function session(w: World, rt: ReturnType<typeof runtime>, start: number, 
 const vnDay = (ms: number) => gmt7Date(Math.floor(ms / 1000));
 
 describe("(i) catch-up: an alarm-driven lane runs without a manual sync", () => {
-  it("2 h sessions from 09:00 GMT+7, alarms cleared at every start, 30 days: every lane runs every day", async () => {
+  it("2 h sessions from 09:00 GMT+7, alarms cleared at every start, 30 days: every lane runs every day once due", async () => {
     const w = world();
     const rt = runtime(w);
     const first = Date.UTC(2026, 11, 1, 2, 0, 0); // 2026-12-01 09:00 GMT+7
     for (let d = 0; d < 30; d++) await session(w, rt, first + d * DAY, 120);
-    const days = Array.from({ length: 30 }, (_, d) => vnDay(first + d * DAY));
+    // t2 F3: day 1 only sets each lane's due time (market 12:30, SA 15:00 / 17:00: after the session); every later
+    // start is past the time the lane missed, so it runs then: one run per due period
+    const days = Array.from({ length: 29 }, (_, d) => vnDay(first + (d + 1) * DAY));
     const ranOn = (lane: string) => new Set(w.opened.filter((o) => o.lane === lane).map((o) => vnDay(o.at)));
     for (const lane of ["market", "sa_market", "sa_keyword"]) expect([lane, days.filter((d) => !ranOn(lane).has(d))]).toEqual([lane, []]);
     const synced = new Set(w.syncs.map(vnDay));
@@ -279,6 +300,7 @@ describe("(i) catch-up: an alarm-driven lane runs without a manual sync", () => 
     const w = world();
     const rt = runtime(w);
     const start = Date.UTC(2026, 11, 28, 0, 0, 0); // 07:00 GMT+7
+    w.storage.data[LANE_ALARMS_KEY] = { [MARKET_RUN_ALARM]: start - DAY }; // yesterday's market time was missed
     await session(w, rt, start, 120);
     const market = w.opened.filter((o) => o.lane === "market");
     expect(market.length).toBeGreaterThan(0);
@@ -301,18 +323,90 @@ describe("(i) catch-up: an alarm-driven lane runs without a manual sync", () => 
     w.alarms.clearAll();
     w.clock.now = first + 2 * DAY + 5 * 60_000;
     expect(await lanes.ensure(spec)).toBe(first + 3 * DAY);
-    // an existing alarm is kept and its time stored
-    await w.alarms.create(spec.name, { when: NOW + 7 * DAY });
-    expect(await lanes.ensure(spec)).toBe(NOW + 7 * DAY);
-    expect((w.storage.data[LANE_ALARMS_KEY] as Record<string, number>)[spec.name]).toBe(NOW + 7 * DAY);
+    // the stored due time is not moved by the alarm's own schedule (only a closed day moves it)
+    expect((w.storage.data[LANE_ALARMS_KEY] as Record<string, number>)[spec.name]).toBe(first);
+    // an existing alarm is kept; with nothing stored, its time becomes the due time
+    const fresh = world();
+    const kept = new LaneAlarms({ storage: fresh.storage, alarms: fresh.alarms, now: () => fresh.clock.now });
+    await fresh.alarms.create(spec.name, { when: NOW + 7 * DAY });
+    expect(await kept.ensure(spec)).toBe(NOW + 7 * DAY);
+    expect((fresh.storage.data[LANE_ALARMS_KEY] as Record<string, number>)[spec.name]).toBe(NOW + 7 * DAY);
   });
 
-  it("a lane that is not due is not run by the catch-up", async () => {
-    const lanes = new LaneAlarms({ storage: new MemoryStorage(), alarms: new FakeAlarms({ now: NOW }), now: () => NOW });
+  it("a lane that is not due, or whose stored time is ahead, is not run by the catch-up", async () => {
+    const storage = new MemoryStorage();
+    storage.data[LANE_ALARMS_KEY] = { a: NOW - HOUR, b: NOW - HOUR, c: NOW + HOUR };
+    const lanes = new LaneAlarms({ storage, alarms: new FakeAlarms({ now: NOW }), now: () => NOW });
     const ran: string[] = [];
-    const lane = (name: string, due: boolean): CatchUpLane => ({ name, due: async () => due, run: async () => void ran.push(name) });
-    expect(await lanes.catchUp([lane("a", false), lane("b", true)])).toEqual(["b"]);
+    const spec = (name: string): DailyAlarm => ({ name, startMinutes: 0, jitterMinutes: 0, periodMinutes: 1440 });
+    const lane = (name: string, due: boolean): CatchUpLane => ({ name, alarm: spec(name), done: async () => ran.includes(name), due: async () => due, run: async () => void ran.push(name) });
+    expect(await lanes.catchUp([lane("a", false), lane("b", true), lane("c", true)])).toEqual(["b"]);
     expect(ran).toEqual(["b"]);
+    // b closed its day: its due time moved to the next one of its series
+    expect((storage.data[LANE_ALARMS_KEY] as Record<string, number>).b).toBe(NOW - HOUR + DAY);
+  });
+});
+
+describe("round 2: the catch-up (verify F1, F2, F3)", () => {
+  /** Every lane's stored due time, as a start would find it. */
+  const dueAt = (w: World, at: number) => {
+    w.storage.data[LANE_ALARMS_KEY] = Object.fromEntries(DAILY.map((a) => [a.name, at]));
+  };
+
+  it("F1: two boots at once (worker start + onStartup / onInstalled) send ONE sync plan", async () => {
+    const w = world();
+    const rt = runtime(w);
+    dueAt(w, NOW - HOUR);
+    await Promise.all([rt.boot(), rt.boot()]);
+    expect(w.syncs).toHaveLength(1);
+  });
+
+  it("F1: Connector.dailySync is single-flight (two callers at once share one send)", async () => {
+    const w = world();
+    const [a, b] = await Promise.all([w.connector.dailySync(), w.connector.dailySync()]);
+    expect([a, b]).toEqual(["requested", "requested"]);
+    expect(w.syncs).toHaveLength(1);
+  });
+
+  it(`F2: a computer whose sync sends nothing (another computer reads today) tries at most once per SYNC_RETRY_MINUTES (${SYNC_RETRY_MINUTES})`, async () => {
+    const w = world();
+    w.storage.data.readers = { lease: { day: TODAY, skip: true }, lastRunDay: TODAY };
+    const rt = runtime(w);
+    dueAt(w, NOW - HOUR);
+    const spy = vi.spyOn(w.connector, "dailySync");
+    w.clock.now = NOW;
+    await rt.boot();
+    for (let m = 1; m <= 120; m++) {
+      w.clock.now = NOW + m * 60_000;
+      if (m % 3 === 0) await rt.boot();
+    }
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(Math.ceil(120 / SYNC_RETRY_MINUTES) + 1);
+    expect(w.syncs).toEqual([]);
+    // the daily alarm's own time is untouched by the retry
+    expect((w.storage.data[LANE_ALARMS_KEY] as Record<string, number>)["juli-daily-sync"]).toBe(NOW - HOUR);
+  });
+
+  it("F3: a start after VN midnight with the stored due time still ahead runs nothing; past it, each lane runs once", async () => {
+    const w = world();
+    const rt = runtime(w);
+    // yesterday was done everywhere; today's due times are 09:00-09:30 GMT+7
+    const midnight = Date.UTC(2026, 11, 27, 17, 5, 0); // 2026-12-28 00:05 GMT+7
+    w.storage.data.lastSync = { day: "2026-12-26", at: "x", status: "done" };
+    for (const key of ["market", "saMarket", "saKeyword"]) w.storage.data[key] = { lastRead: {}, lastRunDay: "2026-12-27" };
+    w.storage.data[LANE_ALARMS_KEY] = Object.fromEntries(DAILY.map((a, i) => [a.name, Date.UTC(2026, 11, 28, 2, 10 * i, 0)]));
+    await session(w, rt, midnight, 60);
+    expect(w.syncs).toEqual([]);
+    expect(w.opened).toEqual([]);
+    expect(w.calls.plan).toBe(0);
+
+    await session(w, rt, Date.UTC(2026, 11, 28, 3, 0, 0), 120); // 10:00 GMT+7: past every due time
+    expect(w.syncs).toHaveLength(1);
+    expect(w.reports.filter((r) => r.kind === "run" && r.trigger === "market")).toHaveLength(1);
+    expect(w.opened.filter((o) => o.lane === "sa_market")).toHaveLength(1);
+    expect(w.opened.filter((o) => o.lane === "sa_keyword")).toHaveLength(1);
+    // each due time moved to tomorrow once its day closed
+    const stored = w.storage.data[LANE_ALARMS_KEY] as Record<string, number>;
+    for (const [i, a] of DAILY.entries()) expect([a.name, stored[a.name]]).toEqual([a.name, Date.UTC(2026, 11, 29, 2, 10 * i, 0)]);
   });
 });
 
@@ -382,6 +476,18 @@ describe("(iv) market under the readers' rules, its own daily cap", () => {
     const lapsed = world();
     lapsed.storage.data.readers = { lease: { day: TODAY, skip: true, until: NOW - 1 } };
     expect(await lapsed.market.tick()).toBe("opened");
+  });
+
+  it("F4: yesterday's primary with no lease or reader pass known today runs no market (it waits for the readers)", async () => {
+    const w = world();
+    w.storage.data.readers = { role: { day: "2026-12-27", role: "primary" }, lease: { day: "2026-12-27", skip: false }, lastRunDay: "2026-12-27" };
+    expect(await w.market.tick()).toBe("awaiting_readers");
+    expect(await w.market.due()).toBe(false);
+    expect(w.opened).toEqual([]);
+    expect(w.calls.plan).toBe(0);
+    // today's lease is known (another computer does not hold the reads): market runs
+    w.storage.data.readers = { lease: { day: TODAY, skip: false } };
+    expect(await w.market.tick()).toBe("opened");
   });
 
   it("a start window: nothing before 08:00 GMT+7", async () => {
@@ -582,11 +688,28 @@ describe("item 8: no market run on the first tick after pairing", () => {
     expect(await w.market.tick()).toBe("opened");
   });
 
-  it("re-pairing keeps the market's own history (lastRead) and still skips the first tick", async () => {
-    const w = world();
+  it("F5: a re-pair of a shop already paired on this computer (a token change) does NOT skip the day's run", async () => {
+    const w = world(); // the shop is paired here (token in storage)
     w.storage.data.market = { lastRead: { "kw a": "2026-12-20" }, lastReadBy: { "kw a": "0.3.56" } };
     await w.connector.pair("ABCD-1234");
-    expect(await w.market.tick()).toBe("fresh_pairing");
+    expect(await w.market.tick()).toBe("opened");
     expect((await loadState(w.storage)).market?.lastRead).toEqual({ "kw a": "2026-12-20" });
+    // a token that died earlier (no token left) is a re-pair too: the shop is remembered
+    const again = world();
+    await again.connector.pair("ABCD-1234"); // records the shop
+    delete again.storage.data.token;
+    await again.connector.pair("ABCD-1234");
+    const sched = (await loadState(again.storage)).market;
+    expect(sched?.pairedAt).toBeUndefined();
+    expect(sched?.shops).toEqual([TOKEN.shop_id]);
+  });
+
+  it("F5: only the FIRST pairing of a shop on this computer skips (another shop paired here before does not count)", async () => {
+    const w = world();
+    delete w.storage.data.token;
+    w.storage.data.market = { lastRead: {}, shops: ["another-shop"] };
+    await w.connector.pair("ABCD-1234");
+    expect(await w.market.tick()).toBe("fresh_pairing");
+    expect((await loadState(w.storage)).market?.shops).toEqual(["another-shop", TOKEN.shop_id]);
   });
 });

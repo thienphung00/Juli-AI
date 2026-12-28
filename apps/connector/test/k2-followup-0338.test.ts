@@ -235,6 +235,8 @@ describe("market (F1, F4)", () => {
   it("F1: a CAPTCHA page seen at a late wake is a wall (cool-down), not a timeout that opens the next page", async () => {
     const storage = new MemoryStorage();
     storage.data.token = TOKEN;
+    // 0.3.56 (t2 F4): today's reader pass ran here, so market may run
+    storage.data.readers = { lastRunDay: "2026-11-03" };
     const opened: { id: number; url: string }[] = [];
     const inspection = new Map<number, { open: boolean; url?: string }>();
     const clock = { now: T0 };

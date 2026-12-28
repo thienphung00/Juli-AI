@@ -526,10 +526,10 @@ async function marketWork(): Promise<void> {
 
 /** 0.3.56 (row i): every alarm-driven lane without a catch-up of its own (the readers and stock have scheduler.due()). */
 const CATCH_UP_LANES: readonly CatchUpLane[] = [
-  { name: "daily_sync", due: () => connector.syncDue(), run: dailySyncWork },
-  { name: "market", due: () => market.due(), run: marketWork },
-  { name: "sa_market", due: () => saMarket.due(), run: () => saMarket.tick() },
-  { name: "sa_keyword", due: () => saKeyword.due(), run: () => saKeyword.tick() },
+  { name: "daily_sync", alarm: SYNC_DAILY, done: () => connector.syncDoneToday(), due: () => connector.syncDue(), run: dailySyncWork },
+  { name: "market", alarm: MARKET_DAILY, done: () => market.doneToday(), due: () => market.due(), run: marketWork },
+  { name: "sa_market", alarm: SA_DAILY, done: () => saMarket.doneToday(), due: () => saMarket.due(), run: () => saMarket.tick() },
+  { name: "sa_keyword", alarm: SA_KEYWORD_DAILY, done: () => saKeyword.doneToday(), due: () => saKeyword.due(), run: () => saKeyword.tick() },
 ];
 
 /** 0.3.56 (GAP-update-loses-run-watchdog): every lane's run gets its watchdog back (or ends) on a start and a heartbeat. */

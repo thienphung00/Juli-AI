@@ -178,6 +178,7 @@ class Fake extends GatewayClient {
 async function run(version: string, bodies: unknown[]) {
   const storage = new Mem();
   storage.data.token = TOKEN;
+  storage.data.readers = { lastRunDay: "2026-12-27" }; // 0.3.56 (t2 F4): today's reader pass ran here, so market may run
   const client = new Fake(async () => new Response("{}"));
   const clock = { now: Date.UTC(2026, 11, 27, 3, 0, 0) };
   const connector = new Connector({ storage, client, tabs: { sellerCentreTabs: async () => [], send: async () => undefined }, version, now: () => clock.now });

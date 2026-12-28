@@ -181,6 +181,12 @@ export class SaMarketScheduler {
     });
   }
 
+  /** 0.3.56 (t2 F3): today's run is over (the catch-up then moves the lane's stored due time to the next day). */
+  async doneToday(): Promise<boolean> {
+    const sched = await this.load();
+    return !sched.run && sched.lastRunDay === gmt7Date(Math.floor(this.deps.now() / 1000));
+  }
+
   /** 0.3.56 (GAP-update-loses-run-watchdog): a run that lost its watchdog gets it back; one past 3 h is finished as expired. */
   heal(): Promise<string> {
     return this.exclusive(async () => {

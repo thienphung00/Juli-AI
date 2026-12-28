@@ -4,9 +4,10 @@
 // restart can too). Before 0.3.56 a missing daily alarm was re-created with a FRESH random delay
 // (market 150-270 min, SA 300-420, SA keyword 420-540, daily sync 30-120), so a seller whose Chrome sessions
 // are shorter than that delay never saw the alarm fire, and nothing caught up at the next start.
-// Here each lane's next fire time is stored: a re-created alarm keeps the REMAINING delay to it (rolled forward by
-// whole periods when it passed), and `catchUp` runs every lane whose own `due()` says it is due, at every start
-// and heartbeat. Chrome is injected, so it is unit-tested with fakes.
+// Here each lane's next due time is stored: a re-created alarm keeps the REMAINING delay to it (rolled forward by
+// whole periods when it passed), and `catchUp`, at every start and heartbeat, runs a lane whose stored time has
+// passed and whose day is still open (a missed fire is made up at the next start, never earlier).
+// Chrome is injected, so it is unit-tested with fakes.
 
 import type { Storage } from "./state";
 
@@ -26,9 +27,14 @@ export interface DailyAlarm {
   periodMinutes: number;
 }
 
-/** A lane the start / heartbeat catch-up looks at: its own cheap due check and the work its alarm does. */
+/**
+ * A lane the start / heartbeat catch-up looks at: its daily alarm, whether its day is already closed (by any
+ * trigger), its own cheap due check, and the work its alarm does.
+ */
 export interface CatchUpLane {
   name: string;
+  alarm: DailyAlarm;
+  done(): Promise<boolean>;
   due(): Promise<boolean>;
   run(): Promise<unknown>;
 }
@@ -41,6 +47,8 @@ export interface LaneAlarmDeps {
 }
 
 export class LaneAlarms {
+  private running: Promise<string[]> | undefined;
+
   constructor(private readonly deps: LaneAlarmDeps) {}
 
   private async stored(): Promise<Record<string, number>> {
@@ -54,39 +62,61 @@ export class LaneAlarms {
     await this.deps.storage.set({ [LANE_ALARMS_KEY]: { ...all, [name]: at } });
   }
 
+  /** The first time of the series `at + k * period` that is after now. */
+  private ahead(at: number, periodMinutes: number): number {
+    const now = this.deps.now();
+    const period = periodMinutes * 60_000;
+    return at > now || period <= 0 ? at : at + Math.ceil((now - at + 1) / period) * period;
+  }
+
   /**
-   * The alarm exists. An existing one is kept (its time is stored); a missing one is created at the stored next
-   * time, rolled forward by whole periods past now; with nothing stored, at a fresh start delay. Returns its time.
+   * The alarm exists. The STORED time is the lane's next due time: it is set once (an existing alarm's time, or a
+   * fresh start delay) and only `catchUp` moves it on, after the lane closed its day. A missing alarm (an update
+   * cleared it) is created at that stored time, or the next one of its series after now. Returns the alarm's time.
    */
   async ensure(alarm: DailyAlarm): Promise<number> {
     const now = this.deps.now();
+    const kept = (await this.stored())[alarm.name];
+    const known = typeof kept === "number" && Number.isFinite(kept) ? kept : undefined;
     const existing = await this.deps.alarms.get(alarm.name);
     if (existing) {
-      await this.store(alarm.name, existing.scheduledTime);
+      if (known === undefined) await this.store(alarm.name, existing.scheduledTime);
       return existing.scheduledTime;
     }
-    const period = alarm.periodMinutes * 60_000;
-    const kept = (await this.stored())[alarm.name];
-    let when: number;
-    if (typeof kept === "number" && Number.isFinite(kept) && period > 0) {
-      when = kept;
-      if (when <= now) when += Math.ceil((now - when + 1) / period) * period;
-    } else {
-      when = now + (alarm.startMinutes + Math.floor((this.deps.random ?? Math.random)() * alarm.jitterMinutes)) * 60_000;
-    }
-    await this.store(alarm.name, when);
+    const base = known ?? now + (alarm.startMinutes + Math.floor((this.deps.random ?? Math.random)() * alarm.jitterMinutes)) * 60_000;
+    if (known === undefined) await this.store(alarm.name, base);
+    const when = this.ahead(base, alarm.periodMinutes);
     await this.deps.alarms.create(alarm.name, { when, periodInMinutes: alarm.periodMinutes });
     return when;
   }
 
-  /** Every lane that is due runs its alarm's work, one after the other. Returns the names that ran. */
-  async catchUp(lanes: readonly CatchUpLane[]): Promise<string[]> {
+  /**
+   * t2 F3: a lane runs only once its STORED due time has passed (a start before it runs nothing, whatever the lane's
+   * own due() says); then only when its day is not closed yet and it is due. Once its day is closed (by this run,
+   * its alarm or a manual sync) the stored time moves to the next one of its series. t2 F1: one catch-up at a time;
+   * a second caller (two boots at once) shares the one in flight. Returns the names that ran.
+   */
+  catchUp(lanes: readonly CatchUpLane[]): Promise<string[]> {
+    if (this.running) return this.running;
+    this.running = this.runCatchUp(lanes).finally(() => {
+      this.running = undefined;
+    });
+    return this.running;
+  }
+
+  private async runCatchUp(lanes: readonly CatchUpLane[]): Promise<string[]> {
     const ran: string[] = [];
     for (const lane of lanes) {
-      const due = await lane.due().catch(() => false);
-      if (!due) continue;
+      const at = (await this.stored())[lane.alarm.name];
+      if (typeof at !== "number" || at > this.deps.now()) continue;
+      if (await lane.done().catch(() => false)) {
+        await this.store(lane.alarm.name, this.ahead(at, lane.alarm.periodMinutes));
+        continue;
+      }
+      if (!(await lane.due().catch(() => false))) continue;
       await lane.run().catch(() => undefined);
       ran.push(lane.name);
+      if (await lane.done().catch(() => false)) await this.store(lane.alarm.name, this.ahead(at, lane.alarm.periodMinutes));
     }
     return ran;
   }

@@ -61,6 +61,7 @@ class FakeClient extends GatewayClient {
 function setup(opts: { shop?: string; plan?: MarketPlan | null | Error; otherBusy?: boolean } = {}) {
   const storage = new MemoryStorage();
   storage.data.token = { ...TOKEN, shop_id: opts.shop ?? PILOT };
+  storage.data.readers = { lastRunDay: "2026-11-05" }; // 0.3.56 (t2 F4): today's reader pass ran here, so market may run
   const client = new FakeClient(async () => new Response("{}"));
   const clock = { now: T0 };
   const connector = new Connector({ storage, client, tabs: { sellerCentreTabs: async () => [], send: async () => undefined }, version: "0.3.5", now: () => clock.now });

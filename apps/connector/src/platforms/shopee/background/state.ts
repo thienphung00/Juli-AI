@@ -367,8 +367,10 @@ export interface MarketSchedule {
   skipReported?: { day: string; keys: string[] };
   /** 0.3.56: a failed plan or a server last_collected_error: the catch-up asks again after this time (ms). */
   retryAt?: number;
-  /** 0.3.56 (item 8): set by a pairing; the first tick after it reads nothing and closes the day. */
+  /** 0.3.56 (item 8): set by the FIRST pairing of a shop on this computer; the first tick after it reads nothing and closes the day. */
   pairedAt?: number;
+  /** 0.3.56 (F5): the shops paired on this computer (a re-pair of one of them does not skip the day's run). */
+  shops?: string[];
 }
 
 export interface MarketRun {
@@ -412,6 +414,8 @@ export interface State {
   fill?: FillJobsState;
   /** 0.3.55: the VN day the hole-day re-read ran (its reserve is released). */
   holeReread?: { day: string };
+  /** 0.3.56 (t2 F2): no daily-sync catch-up before this time (ms), after a sync that sent nothing. */
+  syncRetryAt?: number;
 }
 
 
@@ -450,6 +454,7 @@ export async function loadState(storage: Storage): Promise<State> {
     "budget",
     "fill",
     "holeReread",
+    "syncRetryAt",
   ])) as Partial<State>;
   return {
     token: raw.token,
@@ -466,6 +471,7 @@ export async function loadState(storage: Storage): Promise<State> {
     budget: raw.budget,
     fill: raw.fill,
     holeReread: raw.holeReread,
+    syncRetryAt: raw.syncRetryAt,
   };
 }
 

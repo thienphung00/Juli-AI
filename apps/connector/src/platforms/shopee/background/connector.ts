@@ -13,6 +13,7 @@ import {
   MAX_ROWS_PER_POST,
   type ReaderDataset,
   POST_EMPTY_DATASETS,
+  SYNC_RETRY_MINUTES,
 } from "../config";
 import { GatewayClient, GatewayError, ingestBody, type TokenInfo } from "../ingest/client";
 import type { ReadDaysQuery } from "../../../core/ingest/client";
@@ -43,6 +44,7 @@ import {
   type State,
   type Storage,
   stoppedFor,
+  type MarketSchedule,
 } from "./state";
 
 export interface Tabs {
@@ -113,8 +115,30 @@ export function rejectedFor(error: GatewayError): `rejected:${string}` {
   return `rejected:${code.replace(/[^a-z0-9_]/gi, "_").slice(0, 40)}`;
 }
 
+/** 0.3.56 (t2 F2): daily-sync outcomes that sent nothing and leave nothing pending (a catch-up retry waits). */
+const SYNC_RETRY_RESULTS: ReadonlySet<string> = new Set(["skip_reads", "blocked", "budget_spent", "session_dead"]);
+
+/**
+ * 0.3.56 (t2 item 8, F5): the market schedule after a pairing. Only the FIRST pairing of a shop on this computer
+ * marks `pairedAt` (its first market tick reads nothing); a re-pair of a shop paired here before (a token change)
+ * keeps the day's run. Shops paired here are remembered in `market.shops`.
+ */
+function pairedMarket(previous: State, shopId: string, now: number): MarketSchedule {
+  const market = previous.market ?? { lastRead: {} };
+  const shops = market.shops ?? [];
+  const known = shops.includes(shopId) || previous.token?.shop_id === shopId || previous.backfill?.shopId === shopId;
+  const { pairedAt, ...rest } = market;
+  return {
+    ...rest,
+    ...(known ? (pairedAt !== undefined ? { pairedAt } : {}) : { pairedAt: now }),
+    shops: shops.includes(shopId) ? shops : [...shops, shopId].slice(-20),
+  };
+}
+
 export class Connector {
   private lock: Promise<unknown> = Promise.resolve();
+  /** 0.3.56 (t2 F1): the daily sync in flight; a second caller (two boots, alarm + catch-up) shares it, never sends twice. */
+  private syncing: Promise<string> | undefined;
 
   constructor(private readonly deps: Deps) {}
 
@@ -144,8 +168,7 @@ export class Connector {
       consentBlocked: undefined,
       // One backfill per shop: pairing the same shop again resumes it (done days stay done).
       backfill: previous.backfill?.shopId === token.shop_id ? previous.backfill : undefined,
-      // 0.3.56 (t2 item 8): the market lane's first tick after a pairing reads nothing (a fresh install knows no block)
-      market: { ...(previous.market ?? { lastRead: {} }), pairedAt: this.deps.now() },
+      market: pairedMarket(previous, token.shop_id, this.deps.now()),
     });
     return token;
   }
@@ -158,7 +181,19 @@ export class Connector {
     const state = await this.state();
     // a pending sync already waits for a Seller Centre tab (tabReady sends it): nothing to catch up
     if (!state.token || state.consentBlocked || state.pendingSync) return false;
-    return state.lastSync?.day !== yesterdayRange(this.deps.now()).date;
+    // t2 F2: after a sync that sent nothing (skip_reads, blocked, budget_spent, session_dead) the catch-up waits
+    if ((state.syncRetryAt ?? 0) > this.deps.now()) return false;
+    return !this.syncDone(state);
+  }
+
+  /** 0.3.56: yesterday's sync was asked for (the day is closed for the daily-sync lane). */
+  private syncDone(state: State): boolean {
+    return state.lastSync?.day === yesterdayRange(this.deps.now()).date;
+  }
+
+  /** 0.3.56 (t2 F3): the catch-up advances the lane's stored fire time once the day's sync was asked for. */
+  async syncDoneToday(): Promise<boolean> {
+    return this.syncDone(await this.state());
   }
 
   async unpair(): Promise<void> {
@@ -548,7 +583,20 @@ export class Connector {
    * The daily alarm (or a Seller Centre tab opening while a sync is pending):
    * ask an open Seller Centre tab to re-issue yesterday's calls. No tab → wait.
    */
-  async dailySync(): Promise<string> {
+  dailySync(): Promise<string> {
+    if (this.syncing) return this.syncing;
+    const run = this.runDailySync().then(async (result) => {
+      // t2 F2: an outcome that sent nothing and set nothing to wait on: no catch-up before SYNC_RETRY_MINUTES
+      if (SYNC_RETRY_RESULTS.has(result)) await saveState(this.deps.storage, { syncRetryAt: this.deps.now() + SYNC_RETRY_MINUTES * 60_000 });
+      return result;
+    });
+    this.syncing = run.finally(() => {
+      this.syncing = undefined;
+    });
+    return this.syncing;
+  }
+
+  private async runDailySync(): Promise<string> {
     const state = await this.state();
     if (!state.token) return "unpaired";
     if (state.consentBlocked) return "consent_required";
