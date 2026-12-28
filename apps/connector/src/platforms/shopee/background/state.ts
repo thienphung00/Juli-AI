@@ -248,7 +248,7 @@ export interface ReaderSchedule {
   adsHistory?: AdsHistory;
   /** The 06:30 stock run: its GMT+7 day, attempts that day, and the last outcome. */
   stock?: { day: string; attempts: number; at?: string; outcome?: string };
-  /** 0.3.56 (t2 round 3): the GMT+7 day a start ended before the lease / role step (blocked, fill_busy, session_dead). */
+  /** 0.3.56 (t2 round 3): the GMT+7 day a start ended before the lease / role step (blocked, session_dead). */
   lastOutcomeDay?: string;
   lastRunDay?: string;
   lastRun?: { day: string; at: string; outcomes: Record<string, string>; blocked?: ReaderBlockReason };

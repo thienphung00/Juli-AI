@@ -796,10 +796,10 @@ export const MARKET_START_MINUTE_GMT7 = 8 * 60;
 /** 0.3.56: after a plan that failed or named last_collected_error, the catch-up asks again after this long (the alarm tick is not held). */
 export const MARKET_RETRY_MINUTES = 30;
 /**
- * 0.3.56 (t2 round 3, MC-F9's window): a skip lease or a standby role whose day ended less than this long ago is
- * evidence of ANOTHER computer for the shop; only then does market wait for today's lease / role (one computer never waits).
+ * 0.3.56 (t2 round 4): until today's readers are known, market waits; from 12:00 GMT+7 (minutes of the day) the stored
+ * role decides anyway, so a read-days call that never answers or a fresh install still runs market once that day.
  */
-export const MARKET_OTHER_COMPUTER_MS = 36 * 3_600_000;
+export const MARKET_LATE_CUTOFF_MINUTE_GMT7 = 12 * 60;
 /** 0.3.56: a local read made by an older Connector holds nothing back (its capture is re-collected server-side). */
 export const MARKET_FIXED_CAPTURE_VERSION = "0.3.56";
 /** A search tab with no answer after this long is closed and counted as a timeout. */

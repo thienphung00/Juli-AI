@@ -32,6 +32,7 @@ import { GatewayClient } from "../src/platforms/shopee/ingest/client";
 import { type MarketPlan, pickKeywords } from "../src/platforms/shopee/market";
 import type { SaKeywordPlan } from "../src/platforms/shopee/sa-keyword";
 import { gmt7Date } from "../src/core/time";
+import { noteNoResponse } from "../src/core/session-stop";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -480,13 +481,7 @@ describe("(iv) market under the readers' rules, its own daily cap", () => {
 
   it("F4: yesterday's primary with no lease or reader pass known today runs no market (it waits for the readers)", async () => {
     const w = world();
-    // round 3: a shop with another computer: yesterday the other one held the reads until it went silent, then this
-    // one read as primary (the evidence of the other computer is from the last 36 h)
-    w.storage.data.readers = {
-      role: { day: "2026-12-27", role: "primary" },
-      lease: { day: "2026-12-27", skip: true, until: NOW - 20 * HOUR },
-      lastRunDay: "2026-12-27",
-    };
+    w.storage.data.readers = { role: { day: "2026-12-27", role: "primary" }, lease: { day: "2026-12-27", skip: false }, lastRunDay: "2026-12-27" };
     expect(await w.market.tick()).toBe("awaiting_readers");
     expect(await w.market.due()).toBe(false);
     expect(w.opened).toEqual([]);
@@ -525,9 +520,15 @@ describe("(iv) market under the readers' rules, its own daily cap", () => {
     expect(await w.market.tick()).toBe("opened");
   });
 
-  it("round 3: an install whose read-days never answered (no reader state at all) still runs market once that day", async () => {
+  it("round 4: nothing known today (read-days never answered, no reader state): market waits until 12:00 GMT+7, then runs once", async () => {
     const w = world();
     w.storage.readersRan = false; // no readers key in storage
+    expect(await w.market.tick()).toBe("awaiting_readers"); // 10:00
+    w.clock.now = Date.UTC(2026, 11, 28, 4, 59, 0); // 11:59
+    expect(await w.market.due()).toBe(false);
+    expect(await w.market.tick()).toBe("awaiting_readers");
+    w.clock.now = Date.UTC(2026, 11, 28, 5, 0, 0); // 12:00, the cut-off
+    expect(await w.market.due()).toBe(true);
     expect(await w.market.tick()).toBe("opened");
     for (const tab of [...w.opened]) await w.market.onTabRemoved(tab.id);
     for (let i = 0; i < 6; i++) {
@@ -571,6 +572,69 @@ describe("(iv) market under the readers' rules, its own daily cap", () => {
     });
     expect(await readers.tick({ trigger: "daily_alarm" })).toBe("blocked");
     expect((w.storage.data.readers as { lastOutcomeDay?: string }).lastOutcomeDay).toBe(TODAY);
+  });
+
+  it("round 4: a fill_busy reader start does not make today's readers known", async () => {
+    const w = world();
+    w.storage.readersRan = false;
+    w.storage.data.readers = { role: { day: "2026-12-27", role: "primary" }, lease: { day: "2026-12-27", skip: false } };
+    const readers = new ReaderScheduler({
+      storage: w.storage,
+      tabs: { open: async () => undefined, close: async () => undefined, send: async () => undefined, inspect: async () => ({ open: false }) },
+      alarms: { create: async () => undefined, clear: async () => undefined },
+      stockRun: false,
+      origin: "https://banhang.shopee.vn",
+      version: "0.3.56",
+      now: () => w.clock.now,
+      random: () => 0.5,
+      backfillBusy: async () => false,
+      fillTabOpen: async () => true,
+      sink: { postReader: async () => ({}) },
+    });
+    expect(await readers.tick({ trigger: "daily_alarm" })).toBe("fill_busy");
+    expect((w.storage.data.readers as { lastOutcomeDay?: string }).lastOutcomeDay).toBeUndefined();
+    expect(await w.market.tick()).toBe("awaiting_readers");
+    expect(w.opened).toEqual([]);
+  });
+
+  it("round 4: the old primary reboots at 10:00 after the other computer took over at 06:35: it waits, then stays standby (no second run)", async () => {
+    const w = world();
+    w.storage.readersRan = false; // its reader pass of today has not run yet
+    w.storage.data.readers = { role: { day: "2026-12-27", role: "primary" }, lease: { day: "2026-12-27", skip: false }, lastRunDay: "2026-12-27" };
+    const rt = runtime(w);
+    w.storage.data[LANE_ALARMS_KEY] = { [MARKET_RUN_ALARM]: NOW - DAY };
+    await session(w, rt, NOW, 30); // boot + heartbeats: the catch-up does not run market
+    expect(w.opened.filter((o) => o.lane === "market")).toEqual([]);
+    expect(await w.market.tick()).toBe("awaiting_readers");
+    // its reader pass asks read-days and stores today's role: standby (the other computer reads today)
+    w.storage.data.readers = { ...(w.storage.data.readers as object), role: { day: TODAY, role: "standby" }, lease: { day: TODAY, skip: false } };
+    expect(await w.market.tick()).toBe("standby");
+    await session(w, rt, NOW + HOUR, 60);
+    expect(w.opened.filter((o) => o.lane === "market")).toEqual([]);
+    expect(w.calls.plan).toBe(0);
+  });
+
+  it("round 4: one computer, readers CAPTCHA-blocked since yesterday and NO reader tick today: the block itself makes today known", async () => {
+    const w = world();
+    w.storage.readersRan = false;
+    w.storage.data.readers = {
+      blocked: { at: new Date(NOW - 20 * HOUR).toISOString(), reason: "captcha", until: NOW + 52 * HOUR },
+      role: { day: "2026-12-27", role: "primary" },
+      lease: { day: "2026-12-27", skip: false },
+    };
+    w.clock.now = Date.UTC(2026, 11, 28, 1, 0, 0); // 08:00
+    expect(await w.market.due()).toBe(true);
+    expect(await w.market.tick()).toBe("opened");
+    expect((w.storage.data.readers as { lastOutcomeDay?: string }).lastOutcomeDay).toBeUndefined(); // no reader tick
+  });
+
+  it("round 4: readers stopped for the day (second no-response) count as known", async () => {
+    const w = world();
+    w.storage.readersRan = false;
+    w.storage.data.readers = { role: { day: "2026-12-27", role: "primary" } };
+    await noteNoResponse(w.storage, "readers", TODAY, new Date(NOW).toISOString());
+    expect(await noteNoResponse(w.storage, "readers", TODAY, new Date(NOW).toISOString())).toBe("stopped");
+    expect(await w.market.tick()).toBe("opened");
   });
 
   it("a start window: nothing before 08:00 GMT+7", async () => {

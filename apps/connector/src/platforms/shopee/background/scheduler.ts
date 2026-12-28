@@ -935,7 +935,8 @@ export class ReaderScheduler {
   }
 
   /**
-   * 0.3.56 (t2 round 3): today's start ended before the lease / role step (blocked, fill_busy, session_dead). The
+   * 0.3.56 (t2 round 3/4): today's start ended before the lease / role step (blocked, session_dead; not fill_busy, a
+   * 5-min retry). The
    * market lane reads this as "today's readers are known" and decides from the stored role instead of waiting.
    */
   private async noteOutcomeDay(day: string): Promise<void> {
@@ -959,7 +960,6 @@ export class ReaderScheduler {
     // 0.3.28 (F5.4): never two Shopee automations at once: a fill tab is open, try again soon
     if (await this.deps.fillTabOpen?.()) {
       await this.setKick(sched.readback ? "readback" : "fill_busy", READER_KICK_RETRY_MINUTES);
-      await this.noteOutcomeDay(today);
       return "fill_busy";
     }
     // 0.3.55: the readers' second no-response today stopped them for the VN day (a data call lifts it): no tab opens

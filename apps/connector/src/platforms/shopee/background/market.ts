@@ -13,7 +13,7 @@ import {
   MARKET_DAILY_CAP,
   MARKET_FIXED_CAPTURE_VERSION,
   MARKET_JOB_TIMEOUT_MS,
-  MARKET_OTHER_COMPUTER_MS,
+  MARKET_LATE_CUTOFF_MINUTE_GMT7,
   MARKET_MAX_KEYWORDS_PER_RUN,
   MARKET_ORIGIN,
   MARKET_PAGE_PATH,
@@ -28,6 +28,7 @@ import {
 } from "../config";
 import { classifyAnswer, marketAdMismatch, marketAdStats, marketBlockedPath, marketCardCount, type MarketPlan, pickKeywords, sameKeyword, searchPageUrl } from "../market";
 import { isBelow } from "../../../core/min-version";
+import { stoppedToday } from "../../../core/session-stop";
 import { gmt7Date, gmt7DateStart } from "../../../core/time";
 import { loadState, type MarketRun, type MarketSchedule, type MarketTally, type ReaderBlockReason, readsSkipped, saveState, type State, stoppedFor } from "./state";
 import type { CaptureOutcome } from "./connector";
@@ -47,20 +48,6 @@ export function freshReads(sched: Pick<MarketSchedule, "lastRead" | "lastReadBy"
   return Object.fromEntries(
     Object.entries(sched.lastRead).filter(([k]) => typeof by[k] === "string" && !isBelow(by[k] as string, MARKET_FIXED_CAPTURE_VERSION)),
   );
-}
-
-/** The end (ms) of a GMT+7 day "YYYY-MM-DD". */
-function dayEndMs(day: string): number {
-  return (gmt7DateStart(day) + 86_400) * 1000;
-}
-
-/**
- * 0.3.56 (t2 round 3): the readers' stored lease said another computer held the shop's reads, or the backend made
- * this computer the standby, on a day that ended less than MARKET_OTHER_COMPUTER_MS ago.
- */
-export function otherComputerSeen(readers: State["readers"], nowMs: number): boolean {
-  const recent = (day: string | undefined) => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) && nowMs - dayEndMs(day) < MARKET_OTHER_COMPUTER_MS;
-  return (readers?.lease?.skip === true && recent(readers.lease.day)) || (readers?.role?.role === "standby" && recent(readers.role.day));
 }
 
 /** A server error class, cut to a safe note token. */
@@ -173,7 +160,7 @@ export class MarketScheduler {
    * 0.3.56 (row iv): the readers' rules: only the computer that holds the shop's reads today (lease, role), not
    * before the start window, not again on a day a captcha stopped it, never past the lane's own daily cap.
    */
-  private gate(state: State, sched: MarketSchedule, now: number, today: string): string | undefined {
+  private gate(state: State, sched: MarketSchedule, now: number, today: string, readersStopped: boolean): string | undefined {
     const shopId = state.token?.shop_id;
     if (!state.token) return "unpaired";
     if (!marketActive(shopId)) return "off";
@@ -187,16 +174,23 @@ export class MarketScheduler {
     if (now < (gmt7DateStart(today) + MARKET_START_MINUTE_GMT7 * 60) * 1000) return "too_early";
     if (readsSkipped(state, today, now)) return "skip_reads";
     const readers = state.readers;
-    if (readers?.role?.role === "standby" && readers.role.day === today) return "standby";
-    // t2 F4 / round 3: on a shop with recent evidence of ANOTHER computer (a skip lease or a standby role, 36 h), who
-    // reads today must be known here first: yesterday's role says nothing about today. One computer never waits
-    // (market reads shopee.vn, not Seller Centre: a reader block or a silent read-days answer does not hold it).
-    if (!otherComputerSeen(readers, now)) return undefined;
-    const known = readers?.lease?.day === today || readers?.role?.day === today || readers?.lastRunDay === today;
-    if (known) return undefined;
-    // today's readers stopped before the lease / role step (blocked, fill_busy, session_dead): the stored role decides
-    if (readers?.lastOutcomeDay === today) return readers.role?.role === "standby" ? "standby" : undefined;
-    return "awaiting_readers";
+    // t2 F4 / round 4: who reads the shop today must be known first (yesterday's role says nothing about today, and an
+    // old primary that boots late must not run market a second time). Known: today's lease, role or reader pass; the
+    // readers blocked right now or stopped for the day (no reader tick comes then); a start that ended blocked or
+    // session_dead today. From MARKET_LATE_CUTOFF_MINUTE_GMT7 the stored role decides anyway (a read-days call that
+    // never answers, a fresh install).
+    const known =
+      readers?.lease?.day === today ||
+      readers?.role?.day === today ||
+      readers?.lastRunDay === today ||
+      (!!readers?.blocked && readers.blocked.until > now) ||
+      readersStopped ||
+      readers?.lastOutcomeDay === today;
+    const late = now >= (gmt7DateStart(today) + MARKET_LATE_CUTOFF_MINUTE_GMT7 * 60) * 1000;
+    if (!known && !late) return "awaiting_readers";
+    const yesterday = gmt7Date(Math.floor(now / 1000) - 86_400);
+    if (readers?.role?.role === "standby" && (readers.role.day === today || readers.role.day === yesterday)) return "standby";
+    return undefined;
   }
 
   /** 0.3.56 (row ii): tell Juli a skip once per GMT+7 day per result. Returns the schedule as saved. */
@@ -225,7 +219,7 @@ export class MarketScheduler {
       if (sched.run) return false;
       const now = this.deps.now();
       const today = gmt7Date(Math.floor(now / 1000));
-      const gate = this.gate(state, sched, now, today);
+      const gate = this.gate(state, sched, now, today, await stoppedToday(this.deps.storage, "readers", today));
       if (gate === "fresh_pairing") return true;
       if (gate === "blocked") return !(sched.skipReported?.day === today && sched.skipReported.keys.includes(this.blockedResult(sched)));
       if (gate !== undefined) return false;
@@ -269,7 +263,7 @@ export class MarketScheduler {
         return this.advance(sched, sched.run);
       }
       const today = gmt7Date(Math.floor(now / 1000));
-      const gate = this.gate(state, sched, now, today);
+      const gate = this.gate(state, sched, now, today, await stoppedToday(this.deps.storage, "readers", today));
       if (gate === "fresh_pairing") {
         // 0.3.56 (item 8): never a run on the first tick after a pairing (fresh storage knows no block): the day is closed
         const { pairedAt: _paired, ...rest } = sched;
