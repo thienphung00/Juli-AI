@@ -889,7 +889,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "169_r5_decision_cards"
+   "173_i2_category_capture"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -3969,7 +3969,7 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 159,
+  "migrations": 160,
   "modules": 19,
   "pages": 52,
   "routes": 372,
@@ -14807,6 +14807,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/173_i2_category_capture.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -17419,6 +17423,10 @@
    "tiktok"
   ],
   [
+   "backend/src/juli_backend/services/ingest/top_categories.py",
+   "connector"
+  ],
+  [
    "backend/src/juli_backend/services/ingest/unpaid_retry.py",
    "connector"
   ],
@@ -17616,6 +17624,10 @@
   ],
   [
    "backend/src/juli_backend/services/metrics/registry.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/services/metrics/top_categories.py",
    "metrics"
   ],
   [
@@ -24652,7 +24664,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "169_r5_decision_cards",
+  "alembic_head": "173_i2_category_capture",
   "levels": [
    "X",
    "L0",
@@ -24674,9 +24686,9 @@
   ]
  },
  "migrations": {
-  "count": 159,
+  "count": 160,
   "heads": [
-   "169_r5_decision_cards"
+   "173_i2_category_capture"
   ]
  },
  "modules": [
@@ -24702,7 +24714,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 354,
+   "files": 355,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -24712,7 +24724,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 727,
+   "files": 728,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -24822,7 +24834,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 89,
+   "files": 90,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -50208,6 +50220,11 @@
   ],
   [
    "metrics",
+   "ingest",
+   2
+  ],
+  [
+   "metrics",
    "shopee_profit",
    3
   ],
@@ -51667,7 +51684,7 @@
    "touched_by": []
   },
   {
-   "files": 42,
+   "files": 43,
    "imports": {
     "analytics_kpi_cache": 1,
     "businesses": 1,
@@ -51685,8 +51702,8 @@
    "module": "connector",
    "platform": "both",
    "platform_files": {
-    "tagged": 42,
-    "total": 42
+    "tagged": 43,
+    "total": 43
    },
    "service": "ingest",
    "tables": [
@@ -51849,15 +51866,16 @@
    "touched_by": []
   },
   {
-   "files": 12,
+   "files": 13,
    "imports": {
+    "ingest": 2,
     "shopee_profit": 3
    },
    "module": "metrics",
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 12
+    "total": 13
    },
    "service": "metrics",
    "tables": [],
@@ -56664,6 +56682,11 @@
     {
      "file": "backend/src/juli_backend/repositories/shopee_analytics.py",
      "function": "MarketListingsReadRepo.latest_page1",
+     "module": "shopee"
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/shopee_analytics.py",
+     "function": "MarketListingsReadRepo.latest_page1_category",
      "module": "shopee"
     },
     {

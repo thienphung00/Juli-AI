@@ -32,11 +32,12 @@ from __future__ import annotations
 import os
 import uuid
 from collections import defaultdict
+from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, func, or_, select, true
+from sqlalchemy import case, func, or_, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.ingest.market_raw_model import (
@@ -45,10 +46,17 @@ from juli_backend.ingest.market_raw_model import (
     MarketUploadRaw,
 )
 from juli_backend.models.ingest import SOURCE_RANK
-from juli_backend.models.market import MarketKeywordSnapshot, MarketListingSnapshot
+from juli_backend.models.market import (
+    CAPTURE_CATEGORY,
+    CAPTURE_KEYWORD,
+    CAPTURE_WHERE_CATEGORY,
+    MarketKeywordSnapshot,
+    MarketListingSnapshot,
+)
 from juli_backend.models.shop_keywords import ShopKeywordSeed
-from juli_backend.services.ingest import min_version
+from juli_backend.services.ingest import min_version, read_days
 from juli_backend.services.ingest.rank_guard import merged_json_set
+from juli_backend.services.ingest.top_categories import MAX_CATEGORIES
 from juli_backend.services.market_stats import median, percentile
 from juli_backend.services.ops.access import ops_role
 
@@ -79,6 +87,22 @@ def enabled(shop_id: uuid.UUID | str | None = None) -> bool:
         return False
     allowed = {s.strip() for s in os.environ.get(ENV_SHOPS, "").split(",") if s.strip()}
     return not allowed or (shop_id is not None and str(shop_id) in allowed)
+
+
+#: ETL-I2 category half: the first Connector that reads category pages (S5's 0.3.57). Moves to
+#: ``min_version.py`` after 0356 (that file is 0356's until it deploys).
+CATEGORY_MIN_VERSION = (0, 3, 57)
+#: "Any age" for :func:`own_item_leaves` (a product's category does not expire).
+_EVER = datetime(2000, 1, 1)
+#: D754: the Connector's Market Search day is at most this many pages (``MARKET_DAILY_CAP``);
+#: category pages take the last ones, so keywords drop to ``MARKET_DAILY_PAGES - n_categories``.
+MARKET_DAILY_PAGES = 12
+
+
+def reads_categories(connector_version: str | None) -> bool:
+    """True for a Connector that reads category pages (0.3.57 or newer); a missing or malformed
+    version counts as older."""
+    return min_version.at_least(connector_version, CATEGORY_MIN_VERSION)
 
 
 def reads_market(connector_version: str | None) -> bool:
@@ -139,6 +163,56 @@ async def _kept_seeds(
     return out
 
 
+async def own_item_leaves(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, str]:
+    """``{item_id: leaf catid}`` of the shop's own products: ``category_path[-1]`` of the newest
+    item-level snapshot with a 3+ level path, read by ``read_days.advisor_candidates`` (the one
+    L0 read of ``platform_item_snapshots``; any age). Tenant scope set by the caller; read only."""
+    rows = await read_days.advisor_candidates(session, shop_id, _EVER)
+    return {item: str(path[-1]) for item, _status, path in rows if path}
+
+
+async def own_item_leaf(session: AsyncSession, shop_id: uuid.UUID, item_id: str) -> str | None:
+    """The leaf ``catid`` of one of the shop's own products (:func:`own_item_leaves`), ``None``
+    when no snapshot states a 3+ level path."""
+    return (await own_item_leaves(session, shop_id)).get(item_id)
+
+
+async def own_leaf_categories(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
+    """Every leaf ``catid`` of the shop's own products (:func:`own_item_leaves`). The gateway
+    accepts a category page only for one of these; the plan's main categories are always among
+    them."""
+    return set((await own_item_leaves(session, shop_id)).values())
+
+
+def capped_due(due_keywords: list[str], n_categories: int) -> list[str]:
+    """D754: the due keywords that fit the 12-page day beside ``n_categories`` category pages
+    (read last). With no category the list is unchanged."""
+    if n_categories <= 0:
+        return due_keywords
+    return due_keywords[: max(MARKET_DAILY_PAGES - n_categories, 0)]
+
+
+def main_categories(
+    sales: Mapping[str, tuple[int, Decimal]], leaves: Mapping[str, str]
+) -> list[str]:
+    """D753: the (at most :data:`MAX_CATEGORIES`) leaf categories holding the shop's
+    highest-selling products: per leaf the sum of its products' (units, GMV) over the window
+    the caller read, most units first, then GMV, then the lowest catid. A product without a
+    known leaf is not counted; a leaf that sold nothing is not a main category."""
+    per_leaf: dict[str, tuple[int, Decimal]] = {}
+    for item, (units, gmv) in sales.items():
+        leaf = leaves.get(item)
+        if leaf is None:
+            continue
+        have_units, have_gmv = per_leaf.get(leaf, (0, Decimal(0)))
+        per_leaf[leaf] = (have_units + units, have_gmv + gmv)
+    ranked = sorted(
+        (leaf for leaf, (units, _gmv) in per_leaf.items() if units > 0),
+        key=lambda leaf: (-per_leaf[leaf][0], -per_leaf[leaf][1], len(leaf), leaf),
+    )
+    return ranked[:MAX_CATEGORIES]
+
+
 async def last_collected(session: AsyncSession, keywords: list[str]) -> dict[str, date]:
     """The newest collection day of each keyword in the public lane (``{}`` if unreadable)."""
     if not keywords:
@@ -149,6 +223,7 @@ async def last_collected(session: AsyncSession, keywords: list[str]) -> dict[str
                 await session.execute(
                     select(MarketKeywordSnapshot.keyword, MarketKeywordSnapshot.collected_on).where(
                         MarketKeywordSnapshot.platform == PLATFORM,
+                        MarketKeywordSnapshot.capture_kind == CAPTURE_KEYWORD,
                         MarketKeywordSnapshot.keyword.in_(keywords),
                     )
                 )
@@ -249,6 +324,34 @@ def _discounted(row: Any) -> bool:
     )
 
 
+def capture_kind(row: Any) -> str:
+    """``category`` for a card of a category page (Connector 0.3.57+), else ``keyword``: a row
+    that states no kind is a keyword page (older Connectors unchanged)."""
+    if getattr(row, "capture_kind", None) == CAPTURE_CATEGORY:
+        return CAPTURE_CATEGORY
+    return CAPTURE_KEYWORD
+
+
+#: The ``ON CONFLICT`` target of each kind. A keyword page keeps today's target (the original
+#: unique constraints, which migration 173 leaves in place); a category page names 173's partial
+#: unique index by its columns AND its ``WHERE`` (Postgres infers a partial index only with its
+#: predicate).
+_LISTING_KEY: dict[str, tuple[list[str], str | None]] = {
+    CAPTURE_KEYWORD: (["platform", "keyword", "sort", "page", "pos", "collected_at"], None),
+    CAPTURE_CATEGORY: (
+        ["platform", "category_id", "sort", "page", "pos", "collected_at"],
+        CAPTURE_WHERE_CATEGORY,
+    ),
+}
+_SUMMARY_KEY: dict[str, tuple[list[str], str | None]] = {
+    CAPTURE_KEYWORD: (["platform", "keyword", "sort", "collected_on"], None),
+    CAPTURE_CATEGORY: (
+        ["platform", "category_id", "sort", "collected_on"],
+        CAPTURE_WHERE_CATEGORY,
+    ),
+}
+
+
 def card_values(row: Any, *, collected_at: datetime, source: str, source_version: str) -> dict:
     extra: dict[str, Any] = {
         "is_ad": bool(row.is_ad),
@@ -267,10 +370,13 @@ def card_values(row: Any, *, collected_at: datetime, source: str, source_version
         extra["seller_flag"] = row.seller_flag
     if row.category_path:
         extra["category_path"] = list(row.category_path)
+    kind = capture_kind(row)
     return {
         "id": uuid.uuid4(),
         "platform": PLATFORM,
-        "keyword": row.keyword,
+        "keyword": row.keyword if kind == CAPTURE_KEYWORD else None,
+        "capture_kind": kind,
+        "category_id": row.category_id if kind == CAPTURE_CATEGORY else None,
         "category": row.category,
         "sort": row.sort,
         "page": row.page,
@@ -310,25 +416,34 @@ def _keyword_category(cards: list[Any]) -> str | None:
 
 
 def keyword_summaries(rows: list[Any], collected_on: date) -> list[dict[str, Any]]:
-    """One ``market_keyword_snapshots`` value set per keyword x sort; ads cards are left out of
-    every statistic (they are placements, not the market's price)."""
-    groups: dict[tuple[str, str], list[Any]] = defaultdict(list)
+    """One ``market_keyword_snapshots`` value set per page (keyword, or category id for a
+    category capture) x sort; ads cards are left out of every statistic (they are placements,
+    not the market's price). A keyword page's value set is the same as before migration 173; a
+    category page's carries ``capture_kind`` / ``category_id`` and no keyword."""
+    groups: dict[tuple[str, str, str], list[Any]] = defaultdict(list)
     for row in rows:
         if not row.is_ad:
-            groups[(row.keyword, row.sort)].append(row)
+            kind = capture_kind(row)
+            subject = row.keyword if kind == CAPTURE_KEYWORD else row.category_id
+            groups[(kind, subject, row.sort)].append(row)
     out: list[dict[str, Any]] = []
-    for (keyword, sort), cards in sorted(groups.items()):
+    for (kind, subject, sort), cards in sorted(groups.items()):
         prices = [float(c.price) for c in cards if c.price is not None]
         sold = [float(c.sold_monthly) for c in cards if c.sold_monthly is not None]
         shops = {c.shop_id for c in cards if c.shop_id}
         med, p75 = median(sold), percentile(sold, 0.75)
         # Q224: no price on the page is NULL, never a 0 median
         med_price = median(prices)
+        who: dict[str, Any] = (
+            {"keyword": subject}
+            if kind == CAPTURE_KEYWORD
+            else {"keyword": None, "capture_kind": kind, "category_id": subject}
+        )
         out.append(
             {
                 "id": uuid.uuid4(),
                 "platform": PLATFORM,
-                "keyword": keyword,
+                **who,
                 "category": _keyword_category(cards),
                 "sort": sort,
                 "collected_on": collected_on,
@@ -379,15 +494,24 @@ async def write_market_search(
     summaries = keyword_summaries(rows, body.period.end)
     insert = _insert(session)
     dialect = session.get_bind().dialect.name
-    key = ["platform", "keyword", "sort", "page", "pos", "collected_at"]
+    by_kind: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for value in values:
+        by_kind[value["capture_kind"]].append(value)
     rank = case(
         *[(MarketListingSnapshot.collector == s, r) for s, r in SOURCE_RANK.items()], else_=0
     )
+    batches = [
+        (kind, kept[start : start + 200])
+        for kind, kept in sorted(by_kind.items())
+        for start in range(0, len(kept), 200)
+    ]
     async with ops_role(session):
-        for start in range(0, len(values), 200):
-            stmt = insert(MarketListingSnapshot).values(values[start : start + 200])
+        for kind, batch in batches:
+            key, where = _LISTING_KEY[kind]
+            stmt = insert(MarketListingSnapshot).values(batch)
             stmt = stmt.on_conflict_do_update(
                 index_elements=key,
+                index_where=None if where is None else text(where),
                 set_={
                     # a post that states no category (an older Connector) never clears a stored one
                     "category": func.coalesce(
@@ -431,9 +555,11 @@ async def write_market_search(
             # C5d: the day's summary keeps the newest read; an older one uploaded later by
             # another computer is ignored (the capture time lives in ``extra``, no migration).
             summary["extra"] = {**summary["extra"], "collected_at": collected_at.isoformat()}
+            key, where = _SUMMARY_KEY[summary.get("capture_kind", CAPTURE_KEYWORD)]
             stmt = insert(MarketKeywordSnapshot).values(summary)
             stmt = stmt.on_conflict_do_update(
-                index_elements=["platform", "keyword", "sort", "collected_on"],
+                index_elements=key,
+                index_where=None if where is None else text(where),
                 set_={
                     "category": func.coalesce(
                         stmt.excluded.category, MarketKeywordSnapshot.category
@@ -462,16 +588,26 @@ async def write_market_search(
 
 
 __all__ = [
+    "CATEGORY_MIN_VERSION",
     "ENV_FLAG",
+    "MARKET_DAILY_PAGES",
+    "MAX_CATEGORIES",
     "SA_KEYWORD_MAX_PER_DAY",
     "SA_KEYWORD_RAW_SOURCE",
     "SA_MAX_KEYWORDS_PER_RUN",
     "allowed_keywords",
+    "capture_kind",
+    "capped_due",
     "category_of_item",
     "due",
     "enabled",
     "keyword_summaries",
     "last_collected",
+    "main_categories",
+    "own_item_leaf",
+    "own_item_leaves",
+    "own_leaf_categories",
+    "reads_categories",
     "reads_market",
     "sa_due",
     "sa_keyword_due",
@@ -492,6 +628,7 @@ async def category_of_item(session: AsyncSession, *, item_id: str, shop_id: str)
             select(MarketListingSnapshot.category)
             .where(
                 MarketListingSnapshot.platform == PLATFORM,
+                MarketListingSnapshot.capture_kind == CAPTURE_KEYWORD,
                 MarketListingSnapshot.platform_item_id == item_id,
                 MarketListingSnapshot.platform_shop_id == shop_id,
                 MarketListingSnapshot.category.is_not(None),
