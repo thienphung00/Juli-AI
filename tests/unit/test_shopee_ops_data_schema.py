@@ -60,7 +60,11 @@ MIGRATIONS = REPO / "backend/src/juli_backend/database/migrations"
 MIGRATION = MIGRATIONS / "versions/108_shopee_ops_data.py"
 #: Columns a later migration adds to a 108 table (161 adds the listing's shop type and brand).
 LATER_MIGRATIONS = {
-    "market_listing_snapshots": MIGRATIONS / "versions/161_etl_i1_market_raw.py",
+    "market_listing_snapshots": (
+        MIGRATIONS / "versions/161_etl_i1_market_raw.py",
+        MIGRATIONS / "versions/173_i2_category_capture.py",
+    ),
+    "market_keyword_snapshots": (MIGRATIONS / "versions/173_i2_category_capture.py",),
 }
 BACKFILL = MIGRATIONS / "deferred/101_write_mode_backfill.py"
 
@@ -133,8 +137,7 @@ def test_migration_vocabularies_match_the_models():
 def test_every_model_column_is_created_by_the_migration(model):
     """The two lists must agree, or SQLite-backed tests pass over a schema Postgres lacks."""
     source = MIGRATION.read_text("utf-8")
-    later = LATER_MIGRATIONS.get(model.__tablename__)
-    added = later.read_text("utf-8") if later is not None else ""
+    added = " ".join(p.read_text("utf-8") for p in LATER_MIGRATIONS.get(model.__tablename__, ()))
     shared = {
         "extra",
         "source",
