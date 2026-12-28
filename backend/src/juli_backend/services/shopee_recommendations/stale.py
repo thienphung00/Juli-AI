@@ -25,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.observability import describe_error as describe
+from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import (
     STATUS_APPROVED,
@@ -106,6 +107,7 @@ async def mark_stale_for(
                 }
             )
             card_row.metadata_json = json.dumps(meta)
+            await decisions.writer.follow_meta(session, card_row.shop_id, card_row.id, meta)
             n += 1
         elif hit:
             n += 1
@@ -351,6 +353,7 @@ async def mark_stale_by_freshness(
         if not meta.get("stale"):
             meta.update({"stale": True, "stale_reason": why, "stale_at": now.isoformat()})
             row.metadata_json = json.dumps(meta)
+            await decisions.writer.follow_meta(session, row.shop_id, row.id, meta)
     await session.flush()
     return {"checked": checked, "flagged": flagged, "data_advanced": data_advanced}
 

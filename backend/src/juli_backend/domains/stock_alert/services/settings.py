@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.domains.stock_alert.models.stock_alert import SET_BY_DEFAULT, ShopeeSkuTracking
 from juli_backend.domains.stock_alert.services.eligibility import DEFAULT_ALERT_DAYS
 from juli_backend.models.models import Shop
-from juli_backend.models.run_changes import ShopRule
+from juli_backend.services.shop_rules.rules import internal_values, put_internal_rule
 
 logger = logging.getLogger(__name__)
 
@@ -63,16 +63,7 @@ def is_sample_shop(shop: Shop | None) -> bool:
 async def load_settings(session: AsyncSession, shop_id: uuid.UUID) -> ShopSettings:
     shop = await session.get(Shop, shop_id)
     sample = is_sample_shop(shop)
-    rows = (
-        await session.execute(
-            select(ShopRule.rule_key, ShopRule.value).where(
-                ShopRule.shop_id == shop_id,
-                ShopRule.rule_key.in_([STATUS_KEY, DAYS_KEY]),
-                ShopRule.scope_ref == "",
-            )
-        )
-    ).all()
-    values = {r.rule_key: r.value for r in rows}
+    values = await internal_values(session, shop_id, (STATUS_KEY, DAYS_KEY))
     status = values.get(STATUS_KEY)
     days = values.get(DAYS_KEY)
     return ShopSettings(
@@ -87,28 +78,16 @@ async def load_settings(session: AsyncSession, shop_id: uuid.UUID) -> ShopSettin
 async def _set_rule(
     session: AsyncSession, shop_id: uuid.UUID, key: str, value: object, now: datetime
 ) -> None:
-    row = await session.scalar(
-        select(ShopRule).where(
-            ShopRule.shop_id == shop_id, ShopRule.rule_key == key, ShopRule.scope_ref == ""
-        )
+    await put_internal_rule(
+        session,
+        shop_id,
+        rule_key=key,
+        value=value,
+        set_by="team",
+        set_by_user_id=None,
+        set_at=now,
+        update_keeps=frozenset({"set_by_user_id"}),
     )
-    if row is None:
-        session.add(
-            ShopRule(
-                shop_id=shop_id,
-                rule_key=key,
-                scope_ref="",
-                value=value,
-                set_by="team",
-                set_by_user_id=None,
-                set_at=now,
-            )
-        )
-    else:
-        row.value = value
-        row.set_by = "team"
-        row.set_at = now
-    await session.flush()
 
 
 async def set_status(
