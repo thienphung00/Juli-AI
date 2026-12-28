@@ -276,6 +276,7 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.left_out != '' }}
     permissions:
       actions: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:

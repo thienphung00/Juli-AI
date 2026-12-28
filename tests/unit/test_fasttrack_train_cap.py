@@ -237,7 +237,7 @@ def test_next_train_job_calls_the_decision_and_dispatches_only_on_it():
     assert "ship" in job["needs"] and "plan" in job["needs"]
     assert "needs.plan.outputs.left_out != ''" in job["if"] and "!cancelled()" in job["if"]
     assert wf["jobs"]["plan"]["outputs"]["left_out"] == "${{ steps.plan.outputs.left_out }}"
-    assert job["permissions"] == {"actions": "write"}
+    assert job["permissions"] == {"actions": "write", "contents": "read"}
     decide, dispatch = job["steps"][1], job["steps"][2]
     assert "train.py next" in decide["run"]
     assert dispatch["if"] == "${{ steps.decide.outputs.dispatch == 'true' }}"
