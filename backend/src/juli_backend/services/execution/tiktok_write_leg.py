@@ -9,7 +9,13 @@ variation kinds, step for step, so there is one path and no side door:
    only when the shop's writes would go live (flag AND the per-shop enable, default-on for these
    kinds), a product-level kind with no product, an activity naming a product other than the
    one the authorization names, and an execution with no workflow run (the audit row and
-   ``run_write_values`` both name the run).
+   ``run_write_values`` both name the run). Then the caller's ``before_resolve`` hook: a price or
+   variation write reads the values it must record (and checks them) HERE, through read-only
+   resources on the shop's own credential, so a write that could not be reverted is refused
+   with nothing consumed (verify F3).
+   Every refusal of this step on a live shop is audited as a refused attempt (ADR-085 decision
+   7; verify F4), with the same row the resolver writes for its own refusals. The one it cannot
+   audit is ``no_workflow_run``: the audit row's run is NOT NULL.
 2. ``resolve_write_capability`` with the TOOL's own name as the mutation kind (never the
    payload's) and the call's target: sandbox resources, or the production marker (the
    authorization consumed, the allowed attempt audited), or a named ``PreconditionFailure``
@@ -34,19 +40,23 @@ from juli_backend.core.config import require_env
 from juli_backend.models.models import WRITE_MODE_LIVE, WRITE_MODE_SIMULATED, ProductionWriteAudit
 from juli_backend.services.execution.production_write import (
     is_production_capability,
+    load_production_read_resources,
     load_production_write_resources,
     production_write_possible,
 )
 from juli_backend.services.execution.production_write_resolver import (
     PreconditionFailure,
     PreconditionName,
+    record_refused_attempt,
     resolve_write_capability,
 )
 from juli_backend.services.execution.write_kinds import PRODUCT_LEVEL_KINDS
 
 #: Called after the pre-resolver refusals and before the resolver, with whether the write
-#: would go live; it may raise its own refusal (a price revert of a sandbox-only record).
-BeforeResolve = Callable[[bool], Awaitable[None]]
+#: would go live and, when it would and the caller asked for it (``read_before``), read-only
+#: resources on the shop's own credential (else ``None``). It may raise its own refusal (a
+#: revert of a sandbox-only record, a before-value it cannot read); a live one is audited.
+BeforeResolve = Callable[[bool, Any], Awaitable[None]]
 
 
 @dataclass(frozen=True)
@@ -116,32 +126,37 @@ async def open_write_leg(
     shape_refusal: str | None = None,
     touched_products: Iterable[str] = (),
     before_resolve: BeforeResolve | None = None,
+    read_before: bool = False,
 ) -> TikTokWriteLeg:
     """Resolve this call's write target (module docstring, steps 1-3)."""
-    if shape_refusal is not None:
-        raise _refuse(PreconditionName.MUTATION_SHAPE_NOT_OPENED, shape_refusal)
     shop_id = execution_shop_id(payload)
     run_id = uuid_field(payload, "_execution_workflow_run_id")
     live_possible = await production_write_possible(session, shop_id, mutation_kind=tool_name)
-    if live_possible:
-        if tool_name in PRODUCT_LEVEL_KINDS and not product_id:
-            raise _refuse(
-                PreconditionName.PRODUCT_LEVEL_WITHOUT_PRODUCT,
-                f"{tool_name} is product-level: the call must name its product",
+    try:
+        await _refuse_before_resolver(
+            session,
+            shop_id=shop_id,
+            run_id=run_id,
+            live_possible=live_possible,
+            tool_name=tool_name,
+            product_id=product_id,
+            shape_refusal=shape_refusal,
+            touched_products=touched_products,
+            before_resolve=before_resolve,
+            read_before=read_before,
+        )
+    except PreconditionFailure as refused:
+        if live_possible and run_id is not None:
+            await record_refused_attempt(
+                session,
+                run_id=run_id,
+                shop_id=shop_id,
+                tiktok_product_id=_audited_product(tool_name, product_id),
+                mutation_kind=tool_name,
+                precondition=refused.precondition,
+                target_id=target_id,
             )
-        others = sorted(set(touched_products) - {str(product_id)})
-        if others:
-            raise _refuse(
-                PreconditionName.MUTATION_SHAPE_NOT_OPENED,
-                f"{tool_name} may touch only the authorized product, not {others}",
-            )
-        if run_id is None:
-            raise _refuse(
-                PreconditionName.NO_WORKFLOW_RUN,
-                "A production write must belong to a workflow run (audit + write values)",
-            )
-    if before_resolve is not None:
-        await before_resolve(live_possible)
+        raise
     resolved = await resolve_write_capability(
         session,
         tool_name=tool_name,
@@ -164,6 +179,60 @@ async def open_write_leg(
         app_secret=require_env("TIKTOK_APP_SECRET"),
     )
     return TikTokWriteLeg(shop_id=shop_id, run_id=run_id, resources=resources, capability=resolved)
+
+
+async def _refuse_before_resolver(
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    run_id: uuid.UUID | None,
+    live_possible: bool,
+    tool_name: str,
+    product_id: str | None,
+    shape_refusal: str | None,
+    touched_products: Iterable[str],
+    before_resolve: BeforeResolve | None,
+    read_before: bool,
+) -> None:
+    """Step 1: every refusal raised before the resolver (none of them consumes anything)."""
+    if shape_refusal is not None:
+        raise _refuse(PreconditionName.MUTATION_SHAPE_NOT_OPENED, shape_refusal)
+    if live_possible:
+        if tool_name in PRODUCT_LEVEL_KINDS and not product_id:
+            raise _refuse(
+                PreconditionName.PRODUCT_LEVEL_WITHOUT_PRODUCT,
+                f"{tool_name} is product-level: the call must name its product",
+            )
+        others = sorted(set(touched_products) - {str(product_id)})
+        if others:
+            raise _refuse(
+                PreconditionName.MUTATION_SHAPE_NOT_OPENED,
+                f"{tool_name} may touch only the authorized product, not {others}",
+            )
+        if run_id is None:
+            raise _refuse(
+                PreconditionName.NO_WORKFLOW_RUN,
+                "A production write must belong to a workflow run (audit + write values)",
+            )
+    if before_resolve is None:
+        return
+    reader = None
+    if live_possible and read_before:
+        reader = await load_production_read_resources(
+            session,
+            shop_id=shop_id,
+            app_key=require_env("TIKTOK_APP_KEY"),
+            app_secret=require_env("TIKTOK_APP_SECRET"),
+        )
+    await before_resolve(live_possible, reader)
+
+
+def _audited_product(tool_name: str, product_id: str | None) -> str | None:
+    """The product an audit row names: a product-level row always names one (the table's
+    CHECK), so a call that named none is recorded as ``""``; a shop-level row names none."""
+    if tool_name in PRODUCT_LEVEL_KINDS:
+        return str(product_id or "")
+    return None
 
 
 async def allowed_audit_id(session: AsyncSession, leg: TikTokWriteLeg) -> uuid.UUID | None:

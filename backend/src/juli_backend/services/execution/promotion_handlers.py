@@ -17,6 +17,10 @@ Kinds and targets (an authorization row matches the tool name and the target):
   (SHIPPING_DISCOUNT) and ``promotion.{create,update,deactivate}_coupon`` (202611; REGULAR /
   FOLLOWER / CHAT display, MIN_SPEND threshold).
 
+The activity body is read by ONE function (``write_kinds.activity_body``) for both the shape check
+and the request the chain sends, and a call carrying more than one body key is refused before the
+resolver (verify finding F1).
+
 Every opening write names its closing write in its outcome (``closing``: the deactivate tool and
 the target it must be authorized for); the closing write needs its own authorization row (§4).
 A live deactivate skips the sandbox chain's Get Activity read: that read is not on the production
@@ -51,13 +55,10 @@ from juli_backend.services.execution.write_kinds import (
     UPDATE_ACTIVITY_TOOL,
     UPDATE_COUPON_TOOL,
     UPDATE_SHIPPING_DISCOUNT_TOOL,
-    activity_type_refusal,
+    activity_body,
+    activity_refusal,
     coupon_refusal,
 )
-
-
-def _activity(payload: dict[str, Any]) -> dict[str, Any] | None:
-    return payload.get("activity") or payload.get("activity_body") or payload.get("update_body")
 
 
 def _closing(tool_name: str, target_id: str) -> dict[str, str]:
@@ -74,7 +75,7 @@ async def create_activity_handler(session: AsyncSession, payload: dict[str, Any]
         tool_name=CREATE_ACTIVITY_TOOL,
         product_id=payload_product_id(payload),
         target_id=TARGET_NEW,
-        shape_refusal=activity_type_refusal(CREATE_ACTIVITY_TOOL, _activity(payload)),
+        shape_refusal=activity_refusal(CREATE_ACTIVITY_TOOL, payload),
         touched_products=listed_product_ids(payload),
     )
     result = run_create_activity_chain(leg.resources, payload)
@@ -90,7 +91,7 @@ async def update_activity_handler(session: AsyncSession, payload: dict[str, Any]
         tool_name=UPDATE_ACTIVITY_TOOL,
         product_id=payload_product_id(payload),
         target_id=str(payload["activity_id"]),
-        shape_refusal=activity_type_refusal(UPDATE_ACTIVITY_TOOL, _activity(payload)),
+        shape_refusal=activity_refusal(UPDATE_ACTIVITY_TOOL, payload),
         touched_products=listed_product_ids(payload),
     )
     return leg.outcome(run_update_activity_chain(leg.resources, payload))
@@ -112,15 +113,15 @@ async def delete_activity_handler(session: AsyncSession, payload: dict[str, Any]
 
 
 async def create_shipping_discount_handler(session: AsyncSession, payload: dict[str, Any]) -> dict:
-    activity = _activity(payload)
     leg = await open_write_leg(
         session,
         payload,
         tool_name=CREATE_SHIPPING_DISCOUNT_TOOL,
         product_id=None,
         target_id=TARGET_NEW,
-        shape_refusal=activity_type_refusal(CREATE_SHIPPING_DISCOUNT_TOOL, activity),
+        shape_refusal=activity_refusal(CREATE_SHIPPING_DISCOUNT_TOOL, payload),
     )
+    activity = activity_body(payload)
     created = leg.resources.promotion.create_activity(body=activity)
     activity_id = str(created.get("activity_id") or "")
     if not activity_id:
@@ -136,15 +137,15 @@ async def create_shipping_discount_handler(session: AsyncSession, payload: dict[
 
 async def update_shipping_discount_handler(session: AsyncSession, payload: dict[str, Any]) -> dict:
     activity_id = str(payload["activity_id"])
-    activity = _activity(payload)
     leg = await open_write_leg(
         session,
         payload,
         tool_name=UPDATE_SHIPPING_DISCOUNT_TOOL,
         product_id=None,
         target_id=activity_id,
-        shape_refusal=activity_type_refusal(UPDATE_SHIPPING_DISCOUNT_TOOL, activity),
+        shape_refusal=activity_refusal(UPDATE_SHIPPING_DISCOUNT_TOOL, payload),
     )
+    activity = activity_body(payload)
     leg.resources.promotion.update_activity(activity_id=activity_id, body=activity or {})
     return leg.outcome({"tool_name": UPDATE_SHIPPING_DISCOUNT_TOOL, "activity_id": activity_id})
 

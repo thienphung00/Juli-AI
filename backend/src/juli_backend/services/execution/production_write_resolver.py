@@ -86,6 +86,10 @@ class PreconditionName(str, Enum):
     # resolver by ``services/execution/tiktok_write_leg.py``, so nothing is consumed.
     PRODUCT_LEVEL_WITHOUT_PRODUCT = "product_level_without_product"
     MUTATION_SHAPE_NOT_OPENED = "mutation_shape_not_opened"
+    # ETL-B15 verify F3: a price write whose before-price cannot be read (SKU absent, price
+    # unreadable, the read fails) or a revert with a SKU whose recorded price is missing:
+    # refused before the resolver, since a write that cannot be reverted does not go out.
+    BEFORE_VALUE_UNREADABLE = "before_value_unreadable"
 
 
 @dataclass

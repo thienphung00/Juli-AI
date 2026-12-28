@@ -35,6 +35,8 @@ from juli_backend.core.config import is_production_write_enabled
 from juli_backend.core.security import resolve_write_credential_for_shop
 from juli_backend.integrations.tiktok import (
     ClientFactoryConfig,
+    ProductionReadClientFactory,
+    ProductionReadResources,
     ProductionWriteClientFactory,
     ProductionWriteResources,
     refuse_reviewer_production_write,
@@ -122,6 +124,40 @@ async def load_production_write_resources(
         credential_capability=credential.capability,
     )
     return (factory or ProductionWriteClientFactory()).create_resources(config)
+
+
+async def load_production_read_resources(
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    app_key: str,
+    app_secret: str,
+    factory: ProductionReadClientFactory | None = None,
+) -> ProductionReadResources:
+    """Read-only resources on the shop's OWN write credential, for a read BEFORE the resolver.
+
+    ETL-B15 verify F2/F3: a price or variation write reads the values it must record (and
+    validate) before the authorization is consumed, so a write that could not be reverted is
+    refused with nothing spent. The credential is the one the write will be signed with
+    (``resolve_write_credential_for_shop``, the shop's own row); the client is the read-only
+    factory, so ``ReadOnlyTransportGuard`` refuses any mutation before signing. Needs no marker:
+    it writes nothing.
+    """
+    refuse_reviewer_production_write("load_production_read_resources")
+    credential = await resolve_write_credential_for_shop(session, shop_id)
+    if credential.shop_id != shop_id or not credential.merchant_authorization_id:
+        raise ProductionWriteBindingError(
+            f"The write credential resolved for shop {shop_id} does not belong to it"
+        )
+    config = ClientFactoryConfig(
+        app_key=app_key,
+        app_secret=app_secret,
+        access_token=credential.access_token,
+        merchant_auth_id=credential.merchant_authorization_id,
+        shop_cipher=credential.shop_cipher,
+        credential_capability=credential.capability,
+    )
+    return (factory or ProductionReadClientFactory()).create_resources(config)
 
 
 #: The listing fields a production listing edit can change, and how their value
@@ -227,6 +263,7 @@ __all__ = [
     "ProductionWriteBindingError",
     "is_production_capability",
     "is_shop_production_write_enabled",
+    "load_production_read_resources",
     "load_production_write_resources",
     "production_write_possible",
     "diff_listing_write",

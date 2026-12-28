@@ -57,6 +57,7 @@ OPEN_COUPON_DISPLAY_TYPES: frozenset[str] = frozenset({"REGULAR", "FOLLOWER", "C
 OPEN_COUPON_THRESHOLD = "MIN_SPEND"
 
 __all__ = [
+    "ACTIVITY_BODY_KEYS",
     "B15_KINDS",
     "CREATE_ACTIVITY_TOOL",
     "CREATE_COUPON_TOOL",
@@ -75,9 +76,73 @@ __all__ = [
     "UPDATE_COUPON_TOOL",
     "UPDATE_PRICE_TOOL",
     "UPDATE_SHIPPING_DISCOUNT_TOOL",
+    "VARIATION_EDIT_KEYS",
+    "VARIATION_SKU_KEYS",
+    "activity_body",
+    "activity_body_refusal",
+    "activity_refusal",
     "activity_type_refusal",
     "coupon_refusal",
+    "variation_edit_refusal",
 ]
+
+
+#: The payload keys an activity body may travel under (older callers used each of them). A call
+#: carries at most one: the body the shape check reads must be the body the chain sends (F1).
+ACTIVITY_BODY_KEYS: tuple[str, ...] = ("activity", "activity_body", "update_body")
+
+
+def activity_body_refusal(payload: Mapping[str, Any]) -> str | None:
+    """Why the call's activity body is ambiguous (more than one body key), or ``None``."""
+    present = [key for key in ACTIVITY_BODY_KEYS if payload.get(key)]
+    if len(present) > 1:
+        return f"the call carries more than one activity body ({', '.join(present)})"
+    return None
+
+
+def activity_body(payload: Mapping[str, Any]) -> dict[str, Any] | None:
+    """THE activity body of a call: the one function both the shape check and the chain read.
+
+    Raises ``ValueError`` on an ambiguous payload; the handlers refuse that shape before the
+    resolver (``activity_body_refusal``), so a chain never meets one.
+    """
+    refusal = activity_body_refusal(payload)
+    if refusal is not None:
+        raise ValueError(refusal)
+    for key in ACTIVITY_BODY_KEYS:
+        if payload.get(key):
+            return dict(payload[key])
+    return None
+
+
+def activity_refusal(kind: str, payload: Mapping[str, Any]) -> str | None:
+    """Why the call's activity is not opened for ``kind``: an ambiguous body, then its type."""
+    return activity_body_refusal(payload) or activity_type_refusal(kind, activity_body(payload))
+
+
+#: The only edit a variation set may carry (§1 "Variations"): the SKU list. Title, description,
+#: images, video, category, brand, attributes and every other listing field stay closed (§8,
+#: D499); they ride along only as the product's current values, read back, never from the call.
+VARIATION_EDIT_KEYS: frozenset[str] = frozenset({"skus"})
+#: The SKU keys a variation set may send. ``price`` is for a NEW SKU only: an existing SKU's price
+#: must equal its current one (a price change is ``product.update_price``, recorded, revertible).
+VARIATION_SKU_KEYS: frozenset[str] = frozenset({"id", "sales_attributes", "price", "inventory"})
+
+
+def variation_edit_refusal(edit: Mapping[str, Any] | None) -> str | None:
+    """Why a ``product_edit`` is not a variation set (static shape), or ``None`` when it is."""
+    if not isinstance(edit, Mapping) or not edit.get("skus"):
+        return "a variation set must carry its skus"
+    extra = sorted(set(edit) - VARIATION_EDIT_KEYS)
+    if extra:
+        return f"a variation set changes only skus, not {extra}"
+    for sku in edit["skus"]:
+        if not isinstance(sku, Mapping):
+            return "every sku must be an object"
+        sku_extra = sorted(set(sku) - VARIATION_SKU_KEYS)
+        if sku_extra:
+            return f"a variation sku carries only {sorted(VARIATION_SKU_KEYS)}, not {sku_extra}"
+    return None
 
 
 def activity_type_refusal(kind: str, activity: Mapping[str, Any] | None) -> str | None:

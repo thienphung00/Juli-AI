@@ -73,6 +73,18 @@ sandbox write guard contract, idempotency key threading, and error taxonomy.
   row decides (`enabled`); without one only the B15 kinds are on. `tool_routing.TIKTOK_STRATEGY_WRITES`
   / `resolve_tiktok_strategy_write` map the engine v3 W* strategies to kinds;
   `TIKTOK_RECOMMEND_ONLY_STRATEGIES` lists those with no write
+- ETL-B15 verify fixes (F1-F4). `write_kinds.activity_body` is THE activity body (the shape
+  check and the chain read the same object; `activity_body_refusal` refuses a call carrying
+  more than one of `activity` / `activity_body` / `update_body`; `activity_refusal` = both
+  checks). `variation_edit_refusal` (`VARIATION_EDIT_KEYS`, `VARIATION_SKU_KEYS`): a variation
+  set carries only `skus`; its PUT is the current listing read back plus the SKU list, an
+  existing SKU keeps its price and inventory, no SKU is dropped. `open_write_leg(...,
+  before_resolve=, read_before=)`: the hook runs before the resolver with read-only resources
+  on the shop's own credential (`production_write.load_production_read_resources`), so the
+  price write reads every target SKU's before-price with nothing consumed
+  (`before_value_unreadable` when any cannot be read; a revert refuses a SKU with no recorded
+  price). Every pre-resolver refusal on a live shop is audited via `record_refused_attempt`
+  (except `no_workflow_run`: the audit row's run is NOT NULL)
 - `build_sandbox_write_resources(config)` — lower-level guard entry when config is already resolved
 - `is_noop_tool(tool_name)` — smoke-test tools that skip TikTok write guards
 - `screen_and_reencode_image(image_bytes, filename)` — `file_screening.py`'s
