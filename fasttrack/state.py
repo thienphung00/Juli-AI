@@ -958,6 +958,14 @@ def is_waived(evidence: str) -> bool:
     return bool(re.match(r"(?i)^waived\b[\s:,;.—–-]*\w", evidence.strip()))
 
 
+def is_moved(item: dict[str, Any]) -> bool:
+    """A done item whose evidence starts "moved:" or "moved to": ledger items cannot change batch,
+    so the work is re-filed in the new batch and the old item is closed this way."""
+    if item.get("status") != "done":
+        return False
+    return bool(re.match(r"(?i)^moved(\s*:|\s+to\b)", (item.get("evidence") or "").strip()))
+
+
 def _paths_in(evidence: str) -> list[Path]:
     out = []
     for tok in _PATH_TOKEN.sub(" ", evidence).split():
@@ -2775,7 +2783,10 @@ def autotag_problems(st: dict[str, Any], batch: str) -> list[str]:
     tracks = {
         i.get("track")
         for i in st["items"]
-        if i.get("batch") == batch and i.get("status") != "dropped" and i.get("track")
+        if i.get("batch") == batch
+        and i.get("status") != "dropped"
+        and not is_moved(i)
+        and i.get("track")
     }
     tracks |= {k[len(batch) + 1 :] for k in st["slices"] if k.startswith(f"{batch}/")}
     if not tracks:
