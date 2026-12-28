@@ -21,9 +21,9 @@ from typing import Any
 import pytest
 from sqlalchemy import text
 
+from juli_backend.core.ops_access import ops_role
 from juli_backend.repositories.shopee_analytics import MarketListingsReadRepo
 from juli_backend.services.ingest import market
-from juli_backend.services.ops.access import ops_role
 from tests.support.postgres import (
     juli_app_async_sessionmaker,
     owner_sync_engine,
