@@ -1,6 +1,6 @@
 """ETL-I2 category half (S1 Q2): migration 173, ``capture_kind`` + ``category_id`` on both market
-snapshot tables, the keyword-keyed unique constraints swapped for two partial unique indexes per
-table in one transaction (no window without a unique key).
+snapshot tables, ADDITIVE (S1 round 2): the keyword-keyed unique constraints stay as they are and
+one partial unique index per table keys the category rows.
 
 Static checks here; the Postgres behaviour (up, both kinds upserted, the down with both kinds
 present) is ``tests/integration/test_market_category_pg.py`` (CI's PG shard).
@@ -8,9 +8,9 @@ present) is ``tests/integration/test_market_category_pg.py`` (CI's PG shard).
 - the revision id fits alembic, chains on the tip head of its base, the tree keeps ONE head and
   the deferred 101 tail follows it;
 - literal SQL only (no f-string, no ``.format``), accepted by the additive gate;
-- the up creates each new partial unique index BEFORE it drops the old constraint;
-- the down deletes the category rows first, restores both constraints by their original names
-  and definitions, and sets ``keyword`` NOT NULL again;
+- the up adds the columns, the CHECKs and the two category indexes and drops nothing;
+- the down deletes the category rows first, drops what the up added, and sets ``keyword`` NOT
+  NULL again; the original constraints are never touched;
 - the model states the same columns, CHECKs and partial indexes (the SQLite schema is built from
   it).
 """
@@ -31,14 +31,9 @@ VERSIONS = SRC / "database/migrations/versions"
 MIGRATION = VERSIONS / "173_i2_category_capture.py"
 DEFERRED = SRC / "database/migrations/deferred/101_write_mode_backfill.py"
 
-LISTING_INDEXES = (
-    "uq_market_listing_snapshots_keyword_card",
-    "uq_market_listing_snapshots_category_card",
-)
-SUMMARY_INDEXES = (
-    "uq_market_keyword_snapshots_keyword_key",
-    "uq_market_keyword_snapshots_category_key",
-)
+LISTING_INDEX = "uq_market_listing_snapshots_category_card"
+SUMMARY_INDEX = "uq_market_keyword_snapshots_category_key"
+ORIGINAL = ("uq_market_listing_snapshots_card", "uq_market_keyword_snapshots_key")
 
 
 def _module():
@@ -105,7 +100,7 @@ def test_the_additive_gate_accepts_173():
     assert "ADDITIVE-ONLY: ACCEPTED" in done.stdout
 
 
-def test_up_adds_the_columns_checks_and_builds_each_new_key_before_the_old_one_goes():
+def test_up_adds_the_columns_checks_and_category_keys_and_drops_nothing():
     up = _executed("upgrade")
     for table in ("market_listing_snapshots", "market_keyword_snapshots"):
         _at(
@@ -117,66 +112,43 @@ def test_up_adds_the_columns_checks_and_builds_each_new_key_before_the_old_one_g
         _at(up, f"ALTER TABLE public.{table} ALTER COLUMN keyword DROP NOT NULL")
         _at(up, f"CONSTRAINT ck_{table}_capture_kind CHECK")
         _at(up, f"CONSTRAINT ck_{table}_capture_subject CHECK")
-    drop_card = _at(up, "DROP CONSTRAINT uq_market_listing_snapshots_card")
-    drop_key = _at(up, "DROP CONSTRAINT uq_market_keyword_snapshots_key")
-    listing = [_at(up, f"CREATE UNIQUE INDEX {name} ") for name in LISTING_INDEXES]
-    summary = [_at(up, f"CREATE UNIQUE INDEX {name} ") for name in SUMMARY_INDEXES]
-    assert max(listing) < drop_card
-    assert max(summary) < drop_key
-    assert up[listing[0]].endswith(
-        "ON public.market_listing_snapshots (platform, keyword, sort, page, pos, collected_at) "
-        "WHERE capture_kind = 'keyword'"
-    )
-    assert up[listing[1]].endswith(
+    listing = _at(up, f"CREATE UNIQUE INDEX {LISTING_INDEX} ")
+    summary = _at(up, f"CREATE UNIQUE INDEX {SUMMARY_INDEX} ")
+    assert up[listing].endswith(
         "ON public.market_listing_snapshots (platform, category_id, sort, page, pos, "
         "collected_at) WHERE capture_kind = 'category'"
     )
-    assert up[summary[0]].endswith(
-        "ON public.market_keyword_snapshots (platform, keyword, sort, collected_on) "
-        "WHERE capture_kind = 'keyword'"
-    )
-    assert up[summary[1]].endswith(
+    assert up[summary].endswith(
         "ON public.market_keyword_snapshots (platform, category_id, sort, collected_on) "
         "WHERE capture_kind = 'category'"
     )
+    assert [s for s in up if "DROP" in s and "DROP NOT NULL" not in s] == []
+    assert len(up) == 12
 
 
-def test_down_deletes_category_rows_first_and_restores_the_original_constraints():
+def test_down_deletes_category_rows_first_and_leaves_the_original_constraints():
     down = _executed("downgrade")
     deletes = [
         _at(down, f"DELETE FROM public.{t} WHERE capture_kind = 'category'")
         for t in ("market_listing_snapshots", "market_keyword_snapshots")
     ]
-    restore_card = _at(
-        down,
-        "ADD CONSTRAINT uq_market_listing_snapshots_card UNIQUE "
-        "(platform, keyword, sort, page, pos, collected_at)",
-    )
-    restore_key = _at(
-        down,
-        "ADD CONSTRAINT uq_market_keyword_snapshots_key UNIQUE "
-        "(platform, keyword, sort, collected_on)",
-    )
     not_null = [
         _at(down, f"ALTER TABLE public.{t} ALTER COLUMN keyword SET NOT NULL")
         for t in ("market_listing_snapshots", "market_keyword_snapshots")
     ]
-    drops = [_at(down, f"DROP INDEX IF EXISTS public.{n}") for n in LISTING_INDEXES]
-    drops += [_at(down, f"DROP INDEX IF EXISTS public.{n}") for n in SUMMARY_INDEXES]
-    assert max(deletes) < min(restore_card, restore_key, *not_null)
-    # the old key is back before the new ones go: no window without a unique key
-    assert restore_card < min(drops[:2])
-    assert restore_key < min(drops[2:])
-    assert "capture_kind" in down[-1] or "category_id" in down[-1]
+    drops = [_at(down, f"DROP INDEX IF EXISTS public.{n}") for n in (LISTING_INDEX, SUMMARY_INDEX)]
+    assert max(deletes) < min(*not_null, *drops)
+    assert [s for s in down if any(name in s for name in ORIGINAL)] == []
     assert sum("DROP COLUMN IF EXISTS" in s for s in down) == 4
+    assert sum("DROP CONSTRAINT IF EXISTS ck_" in s for s in down) == 4
 
 
-def test_the_model_states_the_columns_checks_and_partial_indexes():
+def test_the_model_states_the_columns_checks_and_keys():
     from juli_backend.models.market import MarketKeywordSnapshot, MarketListingSnapshot
 
-    for model, names in (
-        (MarketListingSnapshot, LISTING_INDEXES),
-        (MarketKeywordSnapshot, SUMMARY_INDEXES),
+    for model, name, original in (
+        (MarketListingSnapshot, LISTING_INDEX, ORIGINAL[0]),
+        (MarketKeywordSnapshot, SUMMARY_INDEX, ORIGINAL[1]),
     ):
         table = model.__table__
         assert table.c.keyword.nullable is True
@@ -184,15 +156,12 @@ def test_the_model_states_the_columns_checks_and_partial_indexes():
         assert table.c.category_id.nullable is True
         assert table.c.category_id.type.length == 32
         unique = {i.name: i for i in table.indexes if i.unique}
-        assert set(names) <= set(unique)
-        assert str(unique[names[0]].dialect_options["postgresql"]["where"]) == (
-            "capture_kind = 'keyword'"
-        )
-        assert str(unique[names[1]].dialect_options["postgresql"]["where"]) == (
+        assert list(unique) == [name]
+        assert str(unique[name].dialect_options["postgresql"]["where"]) == (
             "capture_kind = 'category'"
         )
         checks = {c.name for c in table.constraints if c.__class__.__name__ == "CheckConstraint"}
         assert f"ck_{table.name}_capture_kind" in checks
         assert f"ck_{table.name}_capture_subject" in checks
         uniques = {c.name for c in table.constraints if c.__class__.__name__ == "UniqueConstraint"}
-        assert uniques == set()
+        assert uniques == {original}

@@ -56,7 +56,6 @@ from juli_backend.orm_base import Base
 CAPTURE_KEYWORD = "keyword"
 CAPTURE_CATEGORY = "category"
 CAPTURE_KINDS: tuple[str, ...] = (CAPTURE_KEYWORD, CAPTURE_CATEGORY)
-CAPTURE_WHERE_KEYWORD = "capture_kind = 'keyword'"
 CAPTURE_WHERE_CATEGORY = "capture_kind = 'category'"
 CAPTURE_KIND_CHECK = "capture_kind IN ('keyword', 'category')"
 CAPTURE_SUBJECT_CHECK = (
@@ -68,19 +67,17 @@ CAPTURE_SUBJECT_CHECK = (
 class MarketListingSnapshot(Base):
     __tablename__ = "market_listing_snapshots"
     __table_args__ = (
-        # migration 173 (ETL-I2 category half): one partial unique key per capture kind
-        Index(
-            "uq_market_listing_snapshots_keyword_card",
+        UniqueConstraint(
             "platform",
             "keyword",
             "sort",
             "page",
             "pos",
             "collected_at",
-            unique=True,
-            postgresql_where=text(CAPTURE_WHERE_KEYWORD),
-            sqlite_where=text(CAPTURE_WHERE_KEYWORD),
+            name="uq_market_listing_snapshots_card",
         ),
+        # migration 173 (ETL-I2 category half, additive): category rows (keyword NULL, never
+        # colliding above) are keyed here
         Index(
             "uq_market_listing_snapshots_category_card",
             "platform",
@@ -105,8 +102,8 @@ class MarketListingSnapshot(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     platform: Mapped[str] = mapped_column(String(16))
     #: NULL only on a category capture (``ck_..._capture_subject``, migration 173). Typed ``str``
-    #: until the category intake opens: no category row can be posted before it, and every
-    #: keyword reader then filters ``capture_kind = 'keyword'`` (ETL-I2 category half, t2 report).
+    #: for the keyword readers: every one of them filters ``capture_kind = 'keyword'`` first
+    #: (each has a test seeding a category row); a category reader keys on ``category_id``.
     keyword: Mapped[str] = mapped_column(String(200), nullable=True)
     #: migration 173: ``keyword`` (a keyword search page) or ``category`` (a category page)
     capture_kind: Mapped[str] = mapped_column(
@@ -140,15 +137,8 @@ class MarketListingSnapshot(Base):
 class MarketKeywordSnapshot(Base):
     __tablename__ = "market_keyword_snapshots"
     __table_args__ = (
-        Index(
-            "uq_market_keyword_snapshots_keyword_key",
-            "platform",
-            "keyword",
-            "sort",
-            "collected_on",
-            unique=True,
-            postgresql_where=text(CAPTURE_WHERE_KEYWORD),
-            sqlite_where=text(CAPTURE_WHERE_KEYWORD),
+        UniqueConstraint(
+            "platform", "keyword", "sort", "collected_on", name="uq_market_keyword_snapshots_key"
         ),
         Index(
             "uq_market_keyword_snapshots_category_key",
@@ -170,8 +160,8 @@ class MarketKeywordSnapshot(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     platform: Mapped[str] = mapped_column(String(16))
     #: NULL only on a category capture (``ck_..._capture_subject``, migration 173). Typed ``str``
-    #: until the category intake opens: no category row can be posted before it, and every
-    #: keyword reader then filters ``capture_kind = 'keyword'`` (ETL-I2 category half, t2 report).
+    #: for the keyword readers: every one of them filters ``capture_kind = 'keyword'`` first
+    #: (each has a test seeding a category row); a category reader keys on ``category_id``.
     keyword: Mapped[str] = mapped_column(String(200), nullable=True)
     #: migration 173: ``keyword`` (a keyword search page) or ``category`` (a category page)
     capture_kind: Mapped[str] = mapped_column(

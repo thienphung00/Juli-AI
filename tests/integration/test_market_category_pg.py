@@ -3,16 +3,18 @@ the ``session`` fixture is SQLite and is built from the model, not from the migr
 
 ETL-I2 category half (S1 Q2, migration rules 1-4):
 
-- M1: after 173 both market snapshot tables carry ``capture_kind`` (NOT NULL, default
-  'keyword') and ``category_id``; ``keyword`` is nullable; the two CHECKs and the two partial
-  unique indexes per table exist; ``uq_market_listing_snapshots_card`` and
-  ``uq_market_keyword_snapshots_key`` are gone; a row of neither kind is refused;
+- M1 (additive, S1 round 2): after 173 both market snapshot tables carry ``capture_kind`` (NOT
+  NULL, default 'keyword') and ``category_id``; ``keyword`` is nullable; the two CHECKs and one
+  partial unique index per table (category rows) exist; ``uq_market_listing_snapshots_card``
+  and ``uq_market_keyword_snapshots_key`` are still there; the CHECKs refuse a keyword row
+  without a keyword and a category row without a category id;
 - M3: ``write_market_search`` from a ``juli_app`` login (as production runs it) exercises every
   ``ON CONFLICT`` path for both kinds: a keyword page and a category page are stored, a repost
   of each upserts (one row per card, one summary per page), never a duplicate;
 - M2 (last in the module): with a keyword row AND a category row present, the downgrade to 168
-  deletes the category rows, keeps the keyword row, restores both original constraints by name,
-  sets ``keyword`` NOT NULL and drops the columns; the upgrade to head runs again.
+  deletes the category rows, keeps the keyword row, leaves both original constraints by name,
+  drops the category indexes, sets ``keyword`` NOT NULL and drops the columns; the upgrade to
+  head runs again (upgrade -> downgrade -> upgrade).
 
 Synthetic keywords and category ids only.
 """
@@ -44,6 +46,14 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 pytestmark = [pytest.mark.asyncio, requires_postgres]
 BEFORE_173 = "168_b3_signal_inputs"
 TABLES = ("market_listing_snapshots", "market_keyword_snapshots")
+ORIGINAL = {
+    "market_listing_snapshots": "uq_market_listing_snapshots_card",
+    "market_keyword_snapshots": "uq_market_keyword_snapshots_key",
+}
+CATEGORY_INDEX = {
+    "market_listing_snapshots": "uq_market_listing_snapshots_category_card",
+    "market_keyword_snapshots": "uq_market_keyword_snapshots_category_key",
+}
 DAY = date(2026, 12, 20)
 COLUMNS = (
     "SELECT column_name, is_nullable, column_default FROM information_schema.columns "
@@ -128,7 +138,7 @@ def _category_card(category_id: str, **over: Any) -> SimpleNamespace:
     return _card(capture_kind="category", category_id=category_id, **over)
 
 
-async def test_173_up_adds_the_columns_checks_and_partial_keys_and_drops_the_old_ones():
+async def test_173_up_adds_the_columns_checks_and_category_key_and_keeps_the_old_ones():
     with owner_sync_engine() as engine, engine.connect() as conn:
         for table in TABLES:
             columns = [tuple(r) for r in conn.execute(text(COLUMNS), {"t": table}).all()]
@@ -140,15 +150,14 @@ async def test_173_up_adds_the_columns_checks_and_partial_keys_and_drops_the_old
             names = [r[0] for r in conn.execute(text(CONSTRAINTS), {"t": table}).all()]
             assert f"ck_{table}_capture_kind" in names
             assert f"ck_{table}_capture_subject" in names
-            assert "uq_market_listing_snapshots_card" not in names
-            assert "uq_market_keyword_snapshots_key" not in names
+            assert ORIGINAL[table] in names
             indexes = dict(conn.execute(text(INDEXES), {"t": table}).all())
-            kinds = sorted(d.split(" WHERE ")[1] for d in indexes.values())
-            assert kinds == [
-                "((capture_kind)::text = 'category'::text)",
-                "((capture_kind)::text = 'keyword'::text)",
-            ]
-            assert all(d.startswith("CREATE UNIQUE INDEX") for d in indexes.values())
+            partial = {n: d for n, d in indexes.items() if " WHERE " in d}
+            assert list(partial) == [CATEGORY_INDEX[table]]
+            assert partial[CATEGORY_INDEX[table]].startswith("CREATE UNIQUE INDEX")
+            assert partial[CATEGORY_INDEX[table]].endswith(
+                "WHERE ((capture_kind)::text = 'category'::text)"
+            )
             mixed = conn.execute(
                 text(
                     f"SELECT count(*) FROM public.{table} WHERE keyword IS NULL "  # nosec B608
@@ -158,18 +167,34 @@ async def test_173_up_adds_the_columns_checks_and_partial_keys_and_drops_the_old
             assert mixed == 0
 
 
-async def test_a_row_of_neither_kind_is_refused():
+SUMMARY_INSERT = (
+    "INSERT INTO public.market_keyword_snapshots (id, platform, keyword, capture_kind, "
+    "category_id, sort, collected_on, pages, n_cards, n_shops, extra) VALUES "
+    "(gen_random_uuid(), 'shopee', :k, :kind, :c, 'relevancy', :d, 1, 1, 1, '{}')"
+)
+
+
+@pytest.mark.parametrize(
+    ("kind", "with_keyword", "with_category"),
+    [
+        ("keyword", False, False),  # a keyword row without a keyword
+        ("category", False, False),  # a category row without a category id
+        ("category", True, True),  # a category row that also names a keyword
+        ("keyword", True, True),  # a keyword row that also names a category id
+    ],
+)
+async def test_the_checks_refuse_a_row_that_is_not_its_kind(kind, with_keyword, with_category):
     keyword, category_id = _marker()
     with pytest.raises(IntegrityError) as refused:
         with owner_sync_engine() as engine, engine.begin() as conn:
             conn.execute(
-                text(
-                    "INSERT INTO public.market_keyword_snapshots (id, platform, keyword, "
-                    "capture_kind, category_id, sort, collected_on, pages, n_cards, n_shops, "
-                    "extra) VALUES (gen_random_uuid(), 'shopee', :k, 'category', :c, "
-                    "'relevancy', :d, 1, 1, 1, '{}')"
-                ),
-                {"k": keyword, "c": category_id, "d": DAY},
+                text(SUMMARY_INSERT),
+                {
+                    "k": keyword if with_keyword else None,
+                    "kind": kind,
+                    "c": category_id if with_category else None,
+                    "d": DAY,
+                },
             )
     assert "ck_market_keyword_snapshots_capture_subject" in str(refused.value)
 
@@ -224,7 +249,7 @@ async def test_both_kinds_are_stored_and_a_repost_of_each_upserts():
         _cleanup(keyword, category_id)
 
 
-async def test_zz_173_down_with_both_kinds_present_deletes_category_rows_and_restores_keys():
+async def test_zz_173_down_with_both_kinds_present_deletes_category_rows_keeps_keys():
     """Alembic runs in a thread: its env must not share this test's event loop."""
     from tests.support.migration_tail import versions_head
 
@@ -278,7 +303,8 @@ def _round_trip_173(keyword: str) -> dict[str, Any]:
             total[table] = _one(conn, f"SELECT count(*) FROM public.{table}")  # nosec B608
             state["category_before"][table] = _one(
                 conn,
-                f"SELECT count(*) FROM public.{table} WHERE capture_kind = 'category'",  # nosec B608
+                f"SELECT count(*) FROM public.{table} "  # nosec B608
+                "WHERE capture_kind = 'category'",
             )
     command.downgrade(cfg, BEFORE_173)
     with owner_sync_engine() as engine, engine.connect() as conn:

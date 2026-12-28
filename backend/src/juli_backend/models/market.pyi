@@ -22,9 +22,6 @@ from juli_backend.features.market.models.market import (
     CAPTURE_WHERE_CATEGORY as CAPTURE_WHERE_CATEGORY,
 )
 from juli_backend.features.market.models.market import (
-    CAPTURE_WHERE_KEYWORD as CAPTURE_WHERE_KEYWORD,
-)
-from juli_backend.features.market.models.market import (
     KEYWORD_SOURCE_SHOPEEANALYTICS as KEYWORD_SOURCE_SHOPEEANALYTICS,
 )
 from juli_backend.features.market.models.market import (

@@ -23,7 +23,12 @@ from sqlalchemy import ColumnElement, and_, case, func, select
 
 from juli_backend.database import Shop
 from juli_backend.models.ingest import PlatformDailyMetric
-from juli_backend.models.market import MarketKeywordMetric, MarketListingSnapshot
+from juli_backend.models.market import (
+    CAPTURE_CATEGORY,
+    CAPTURE_KEYWORD,
+    MarketKeywordMetric,
+    MarketListingSnapshot,
+)
 from juli_backend.models.models import InventoryItem, Product
 from juli_backend.models.platform_data import (
     ITEM_LEVEL_VARIATION,
@@ -544,6 +549,7 @@ class MarketListingsReadRepo(SessionRepo):
         rows = await self._all(
             select(MarketListingSnapshot)
             .where(
+                MarketListingSnapshot.capture_kind == CAPTURE_KEYWORD,
                 MarketListingSnapshot.keyword.in_(list(keywords)),
                 MarketListingSnapshot.title.is_not(None),
             )
@@ -574,6 +580,7 @@ class MarketListingsReadRepo(SessionRepo):
             newest = await self._session.scalar(
                 select(func.max(MarketListingSnapshot.collected_at)).where(
                     MarketListingSnapshot.platform == "shopee",
+                    MarketListingSnapshot.capture_kind == CAPTURE_KEYWORD,
                     MarketListingSnapshot.keyword == keyword,
                     MarketListingSnapshot.sort == "relevancy",
                     MarketListingSnapshot.page == 1,
@@ -585,6 +592,7 @@ class MarketListingsReadRepo(SessionRepo):
                 select(MarketListingSnapshot)
                 .where(
                     MarketListingSnapshot.platform == "shopee",
+                    MarketListingSnapshot.capture_kind == CAPTURE_KEYWORD,
                     MarketListingSnapshot.keyword == keyword,
                     MarketListingSnapshot.sort == "relevancy",
                     MarketListingSnapshot.page == 1,
@@ -593,6 +601,34 @@ class MarketListingsReadRepo(SessionRepo):
                 .order_by(MarketListingSnapshot.pos)
             )
             out[keyword] = (newest, list(cards))
+        return out
+
+    async def latest_page1_category(
+        self, category_ids: Collection[str], *, platform: str
+    ) -> dict[str, tuple[datetime, list[MarketListingSnapshot]]]:
+        """ETL-I2 category half (migration 173): per Shopee leaf ``catid`` the cards of its newest
+        category page 1 (relevancy sort), best position first; the category twin of
+        :meth:`latest_page1`, one statement per category (the newest capture is a subquery). A
+        category never collected is absent."""
+        out: dict[str, tuple[datetime, list[MarketListingSnapshot]]] = {}
+        for category_id in dict.fromkeys(category_ids):
+            page = (
+                MarketListingSnapshot.platform == platform,
+                MarketListingSnapshot.capture_kind == CAPTURE_CATEGORY,
+                MarketListingSnapshot.category_id == category_id,
+                MarketListingSnapshot.sort == "relevancy",
+                MarketListingSnapshot.page == 1,
+            )
+            newest = select(func.max(MarketListingSnapshot.collected_at)).where(*page)
+            cards = list(
+                await self._all(
+                    select(MarketListingSnapshot)
+                    .where(*page, MarketListingSnapshot.collected_at == newest.scalar_subquery())
+                    .order_by(MarketListingSnapshot.pos)
+                )
+            )
+            if cards:
+                out[category_id] = (cards[0].collected_at, cards)
         return out
 
 
