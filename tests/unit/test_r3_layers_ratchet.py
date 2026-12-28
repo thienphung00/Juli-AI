@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from eval.ratchet_base import base_tree, judge, resolve_merge_base
+from eval.ratchet_base import base_tree, judge, pin_at_base, resolve_merge_base
 
 REPO = Path(__file__).resolve().parents[2]
 #: D646 + D655: 412 + 4 market-facade imports = 416; then 416 -> 417 (Q254, owner 2026-12-25, as
@@ -58,23 +58,29 @@ def _pairs(ups: list[dict]) -> set[tuple[str, str]]:
 def _base_upward() -> list[dict] | None:
     """Upward imports on the merge-base tree (this change's own delta); None without one."""
     sha = resolve_merge_base(REPO)
-    tree = base_tree(REPO, sha, ["backend", "scripts", "architecture.toml"]) if sha else None
+    tree = base_tree(REPO, sha) if sha else None
     return _upward(tree) if tree else None
 
 
 def test_upward_imports_never_grow_past_the_baseline() -> None:
     ups = _upward()
     base = _base_upward()
-    judge(
+    sha = resolve_merge_base(REPO)
+    this = "tests/unit/test_r3_layers_ratchet.py"
+    imports = judge(
         len(ups),
         BASELINE_IMPORTS,
         None if base is None else len(base),
         what="upward imports",
         lower_to="(BASELINE_IMPORTS in tests/unit/test_r3_layers_ratchet.py)",
-    ).assert_ok()
-    judge(
+        base_pinned=pin_at_base(REPO, sha, this, "BASELINE_IMPORTS"),
+    )
+    pairs = judge(
         len(_pairs(ups)),
         BASELINE_PAIRS,
         None if base is None else len(_pairs(base)),
         what="upward import module pairs",
-    ).assert_ok()
+        base_pinned=pin_at_base(REPO, sha, this, "BASELINE_PAIRS"),
+    )
+    assert (imports.ok, pairs.ok) == (True, True), (imports.message, pairs.message)
+    imports.warn_hint()

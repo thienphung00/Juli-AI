@@ -39,13 +39,12 @@ from eval.ratchets import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 DRIFT_COMMAND = "python -m eval.ratchets tighten --write"
-BASE_PATHS = ["backend", "tests", "scripts", "eval", "CLAUDE.md", ".cursor"]
 
 
 def _base_measurement(classes: list[str]):
     """The same classes measured on the merge-base tree; None without a merge base."""
     sha = resolve_merge_base(REPO_ROOT)
-    tree = base_tree(REPO_ROOT, sha, BASE_PATHS) if sha else None
+    tree = base_tree(REPO_ROOT, sha) if sha else None
     return measure(tree, classes=classes) if tree else None
 
 

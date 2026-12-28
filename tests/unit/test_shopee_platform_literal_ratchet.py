@@ -12,9 +12,16 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from eval.ratchet_base import base_tree, judge, judge_mapping, resolve_merge_base
+from eval.ratchet_base import (
+    base_tree,
+    judge,
+    judge_mapping,
+    pin_at_base,
+    resolve_merge_base,
+)
 
 REPO = Path(__file__).resolve().parents[2]
+THIS_FILE = "tests/unit/test_shopee_platform_literal_ratchet.py"
 SRC = Path(__file__).resolve().parents[2] / "backend" / "src" / "juli_backend"
 LITERAL = re.compile(r"""(?:==|!=)\s*["']shopee["']|["']shopee["']\s*(?:==|!=)""")
 
@@ -52,25 +59,34 @@ def _counts(src: Path = SRC) -> Counter[str]:
 def _base_counts() -> Counter[str] | None:
     """Counts on the merge-base tree (this change's own delta), None without a merge base."""
     sha = resolve_merge_base(REPO)
-    tree = base_tree(REPO, sha, ["backend/src/juli_backend"]) if sha else None
+    tree = base_tree(REPO, sha) if sha else None
     return _counts(tree / "backend/src/juli_backend") if tree else None
 
 
 def test_no_new_shopee_platform_literal() -> None:
     base = _base_counts()
-    judge_mapping(
-        _counts(), PINNED, None if base is None else dict(base), what="shopee platform literal"
-    ).assert_ok()
+    verdict = judge_mapping(
+        _counts(),
+        PINNED,
+        None if base is None else dict(base),
+        what="shopee platform literal",
+        base_pinned=pin_at_base(REPO, resolve_merge_base(REPO), THIS_FILE, "PINNED"),
+    )
+    assert verdict.ok is True, verdict.message
+    verdict.warn_hint()
 
 
 def test_total_does_not_exceed_the_pin() -> None:
     base = _base_counts()
-    judge(
+    verdict = judge(
         sum(_counts().values()),
         PINNED_TOTAL,
         None if base is None else sum(base.values()),
         what="shopee platform literal total",
-    ).assert_ok()
+        base_pinned=pin_at_base(REPO, resolve_merge_base(REPO), THIS_FILE, "PINNED_TOTAL"),
+    )
+    assert verdict.ok is True, verdict.message
+    verdict.warn_hint()
 
 
 def test_pin_sums_to_the_total() -> None:
