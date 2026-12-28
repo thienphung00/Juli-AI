@@ -46,6 +46,11 @@ def tracked() -> list[str]:
     return sorted(p for p in out.split("\0") if p and (REPO / p).exists())
 
 
+def _with_hint(path: str, comps) -> str:
+    near = comp.closest_component(path, comps)
+    return f"{path}  (closest component: {near[0]}, via {near[1]})" if near else path
+
+
 def test_every_tracked_file_has_exactly_one_component(comps, tracked):
     explicit = comp.load_test_assignments(REPO)
     frozen = frozenset(tracked)
@@ -64,8 +69,10 @@ def test_every_tracked_file_has_exactly_one_component(comps, tracked):
             double.append(f"{path} -> {', '.join(owners)}")
     assert len(tracked) > 1000
     assert unassigned == [], (
-        f"{len(unassigned)} tracked files belong to no component. Add a glob to "
-        "fasttrack/components.toml (tests: tests/COMPONENTS.toml):\n" + "\n".join(unassigned[:80])
+        f"{len(unassigned)} tracked files belong to no component. Add a glob (or a `fallback` "
+        "directory glob for a new directory) to fasttrack/components.toml "
+        "(tests: tests/COMPONENTS.toml):\n"
+        + "\n".join(_with_hint(p, comps) for p in unassigned[:80])
     )
     assert double == [], (
         f"{len(double)} tracked files match two components. Narrow a glob or add an exclude:\n"
@@ -86,7 +93,7 @@ def test_explicit_test_entries_are_needed_and_match_files(comps, tracked):
             stale.append(pattern)
             continue
         hows = {f: comp.assign_test(f, comps, REPO, frozen, {})[1] for f in files}
-        if all(how != "none" for how in hows.values()):
+        if all(how not in ("none", "fallback") for how in hows.values()):
             redundant.append(f"{pattern} (all {len(files)} matched files are assigned by rule)")
     assert unknown == []
     assert stale == [], "tests/COMPONENTS.toml entries that match no tracked file: " + ", ".join(
@@ -342,3 +349,112 @@ def test_components_keywords_and_ui_default_when_absent(tmp_path):
     comps = comp.load_components(tmp_path)
     assert comps["alpha"].keywords == ("thẻ", "GMV") and comps["alpha"].ui is True
     assert comps["beta"].keywords == () and comps["beta"].ui is False
+
+
+# ---- directory fallback (CF-4): a new file in an owned directory is covered ---------------
+
+FALLBACK_TOML = """
+    [component.alpha]
+    layer = "feature"
+    paths = ["src/a/{one,two}.py", "src/a/pkg/**"]
+    fallback = ["src/a/*"]
+    exclude = ["src/a/skip.py"]
+
+    [component.beta]
+    layer = "platform"
+    paths = ["src/b/**", "src/a/skip.py"]
+    fallback = ["tests/unit/*"]
+"""
+
+
+def test_new_file_in_owned_directory_is_covered_by_fallback(tmp_path):
+    _write(tmp_path, "fasttrack/components.toml", FALLBACK_TOML)
+    comps = comp.load_components(tmp_path)
+    assert comp.owners_of("src/a/brand_new.py", comps) == ["alpha"]
+    assert comp.component_of("src/a/brand_new.py", comps) == "alpha"
+    # an explicit path still wins and the fallback never adds a second owner
+    assert comp.owners_of("src/a/one.py", comps) == ["alpha"]
+    assert comp.owners_of("src/a/skip.py", comps) == ["beta"]
+    # the fallback is one directory deep: a new subdirectory is not covered
+    assert comp.owners_of("src/a/newdir/x.py", comps) == []
+
+
+def test_new_file_in_unowned_directory_fails_with_closest_component_hint(tmp_path):
+    _write(tmp_path, "fasttrack/components.toml", FALLBACK_TOML)
+    comps = comp.load_components(tmp_path)
+    assert comp.owners_of("src/a/newdir/x.py", comps) == []
+    assert comp.owners_of("elsewhere/x.py", comps) == []
+    assert comp.closest_component("src/a/newdir/x.py", comps) == ("alpha", "src/a")
+    assert comp.closest_component("src/b/deep/new/x.py", comps) == ("beta", "src/b")
+    assert comp.closest_component("elsewhere/x.py", comps) is None
+    assert "closest component: alpha" in _with_hint("src/a/newdir/x.py", comps)
+
+
+def test_fallback_in_two_components_is_still_reported_as_double(tmp_path):
+    _write(
+        tmp_path,
+        "fasttrack/components.toml",
+        """
+        [component.one]
+        fallback = ["src/*"]
+        [component.two]
+        fallback = ["src/*"]
+        """,
+    )
+    comps = comp.load_components(tmp_path)
+    assert comp.owners_of("src/m.py", comps) == ["one", "two"]
+    assert comp.component_of("src/m.py", comps) is None
+
+
+def test_test_files_without_a_rule_use_the_directory_fallback(tmp_path):
+    _write(tmp_path, "fasttrack/components.toml", FALLBACK_TOML)
+    _write(tmp_path, "tests/unit/test_plain.py", "x = 1\n")
+    _write(tmp_path, "tests/other/test_plain.py", "x = 1\n")
+    comps = comp.load_components(tmp_path)
+    got = comp.assign_test("tests/unit/test_plain.py", comps, tmp_path, frozenset(), {})
+    assert got == ("beta", "fallback")
+    assert comp.assign_test("tests/other/test_plain.py", comps, tmp_path, frozenset(), {}) == (
+        None,
+        "none",
+    )
+
+
+def test_real_map_fallback_never_changes_an_owned_file(comps, tracked):
+    """Existing files resolve exactly as before: every non-test file that a path glob matches
+    keeps those owners, and the fallback only ever answers for a file no path glob matches."""
+    for path in tracked:
+        if path.startswith("tests/"):
+            continue
+        primary = [n for n, c in comps.items() if c.matches(path)]
+        if primary:
+            assert comp.owners_of(path, comps) == primary, path
+
+
+def test_real_map_new_file_in_every_owned_directory_passes(comps, tracked):
+    dirs = sorted({p.rsplit("/", 1)[0] for p in tracked if "/" in p and not p.startswith("tests/")})
+    uncovered = [d for d in dirs if len(comp.owners_of(f"{d}/zz_new_file.xyz", comps)) != 1]
+    assert uncovered == []
+
+
+def test_real_map_new_test_file_in_every_test_directory_passes(comps, tracked):
+    dirs = sorted({p.rsplit("/", 1)[0] for p in tracked if p.startswith("tests/") and "/" in p})
+    frozen = frozenset(tracked)
+    bad = []
+    for d in dirs:
+        probe = f"{d}/test_zz_new_probe.py"
+        if comp.assign_test(probe, comps, REPO, frozen, {}, source="x = 1\n")[0] is None:
+            bad.append(d)
+    assert bad == []
+
+
+def test_real_map_new_top_level_area_still_fails_with_hint(comps, tracked):
+    assert comp.owners_of("zz_new_area/x.py", comps) == []
+    assert comp.owners_of("backend/src/juli_backend/zz_new_pkg/x.py", comps) == []
+    assert comp.owners_of("backend/src/juli_backend/services/zz_new_pkg/x.py", comps) == []
+    new_test = comp.assign_test(
+        "tests/zz_new/test_x.py", comps, REPO, frozenset(tracked), {}, source="x = 1\n"
+    )
+    assert new_test == (None, "none")
+    near = comp.closest_component("backend/src/juli_backend/services/zz_new_pkg/x.py", comps)
+    assert near is not None and near[1].startswith("backend/src/juli_backend/services")
+    assert comp.closest_component("zz_new_area/x.py", comps) is None
