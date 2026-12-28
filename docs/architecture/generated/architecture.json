@@ -22326,6 +22326,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/production_write_flag_check.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/session_preflight.sh",
    "pipeline"
   ],
@@ -23075,6 +23079,10 @@
   ],
   [
    "infra/scripts/obs1/check_runtime_role.py",
+   "infra"
+  ],
+  [
+   "infra/scripts/production-write-flag-vps.sh",
    "infra"
   ],
   [
@@ -24611,7 +24619,7 @@
   },
   {
    "description": "deploy workflows, nginx, runbooks, screenshots, deployment docs",
-   "files": 124,
+   "files": 125,
    "layer": "tooling",
    "level": "L6",
    "module": "infra",
@@ -24671,7 +24679,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 270,
+   "files": 271,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
