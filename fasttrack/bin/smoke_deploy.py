@@ -38,6 +38,9 @@ from zoneinfo import ZoneInfo
 
 VN = ZoneInfo("Asia/Ho_Chi_Minh")
 DSN_FILE = Path("~/.juli-prod-ro.dsn").expanduser()
+#: Postgres application_name of the RO connection (pg_stat_activity); each tool sets its own
+#: ("ro:live_check", ...) before `ro_engine()` so egress is attributable by caller (EG-1).
+APPLICATION_NAME = "ro:smoke_deploy"
 #: estimate per template run (USD, cheap model); printed beside the measured total
 EST_USD_PER_TEMPLATE = 0.004
 #: keys that carry the engine's internal spec, not a figure shown to the seller
@@ -389,7 +392,10 @@ def ro_engine() -> Any:
         connect_args={
             "ssl": "require",
             "statement_cache_size": 0,
-            "server_settings": {"default_transaction_read_only": "on"},
+            "server_settings": {
+                "default_transaction_read_only": "on",
+                "application_name": APPLICATION_NAME,
+            },
         },
     )
 

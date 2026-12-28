@@ -178,6 +178,9 @@ def scan_assumed_keys(src: Path = SRC_ROOT) -> dict[str, list[tuple[str, ...]]]:
 
 
 # ---------------------------------------------------------------- read-only connection
+APPLICATION_NAME = "ro:shape_probe"  # pg_stat_activity label (EG-1)
+
+
 @contextlib.asynccontextmanager
 async def open_ro(url: str, *, limit_seconds: float = 60) -> AsyncIterator[Any]:
     """One READ ONLY transaction, always rolled back; a write raises SQLSTATE 25006."""
@@ -187,7 +190,11 @@ async def open_ro(url: str, *, limit_seconds: float = 60) -> AsyncIterator[Any]:
 
     from juli_backend.core.config.runtime import async_database_url
 
-    engine = create_async_engine(async_database_url(url), poolclass=NullPool)
+    engine = create_async_engine(
+        async_database_url(url),
+        poolclass=NullPool,
+        connect_args={"server_settings": {"application_name": APPLICATION_NAME}},
+    )
     try:
         async with engine.connect() as conn:
             await conn.execute(text("SET TRANSACTION READ ONLY"))

@@ -192,6 +192,7 @@ async def run(shops: list[uuid.UUID], windows: list[tuple[date, date]]) -> tuple
 
     smoke = _load("smoke_deploy")
     md = _load("metric_diff")
+    smoke.APPLICATION_NAME = "ro:freeze_check"
     eng = smoke.ro_engine()
     lines: list[str] = []
     bad = 0
