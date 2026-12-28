@@ -804,15 +804,20 @@ jobs:
       # the API's own boot line (`production_write_flag enabled=...`) from the journal of the
       # active candidate unit's current invocation (not /health: that endpoint is public). One
       # public log line; fails when the flag reads true or no boot line is found.
-      - name: Production write flag is off (boot log, on the VPS)
+      # ETL-B15: the live API's boot line must equal the repo VARIABLE (not a secret)
+      # EXPECT_PRODUCTION_WRITE_ENABLED; unset/empty = false. A mismatch either way fails.
+      - name: Production write flag matches the expected value (boot log, on the VPS)
         if: ${{ !cancelled() }}
         uses: appleboy/ssh-action@v1.2.5
+        env:
+          EXPECT_PRODUCTION_WRITE_ENABLED: ${{ vars.EXPECT_PRODUCTION_WRITE_ENABLED }}
         with:
           host: ${{ secrets.VPS_SSH_HOST }}
           username: ${{ secrets.VPS_SSH_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_SSH_PORT || 22 }}
           command_timeout: 2m
+          envs: EXPECT_PRODUCTION_WRITE_ENABLED
           script: bash "${HOME}/Juli-AI-v2/infra/scripts/production-write-flag-vps.sh"
 
   # W52 T6: a headless Chromium walk of the seller screens on the PUBLIC site with the SAMPLE shop
