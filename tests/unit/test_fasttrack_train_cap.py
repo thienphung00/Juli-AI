@@ -187,17 +187,63 @@ def test_cmd_plan_with_room_left_flags_nothing_for_a_next_train(monkeypatch, tmp
     assert kv["left_out"] == ""
 
 
-def test_next_train_step_runs_only_when_prs_were_left_out_after_ship():
+def _needs(good_ok: bool = True) -> str:
+    st = train.initial_state([1, 2], "sha")
+    st.update(base="b", stamp="s", conflicts=[])
+    return json.dumps(
+        {
+            "plan": {"outputs": {"go": "true", "state": json.dumps(st)}},
+            "gate0": {"result": "success" if good_ok else "failure"},
+        }
+    )
+
+
+def _next(left: str, depth: int, needs: str, tmp_path: Path) -> dict[str, str]:
+    out = tmp_path / "o"
+    argv = ["next", "--left-out", left, "--depth", str(depth), "--needs", needs]
+    ns = train.build_parser().parse_args(argv + ["--github-output", str(out)])
+    assert train.cmd_next(ns) == 0
+    return dict(line.split("=", 1) for line in out.read_text().splitlines())
+
+
+def test_progress_below_depth_five_dispatches_and_counts_the_depth(tmp_path):
+    kv = _next("24 25", 4, _needs(), tmp_path)
+    assert kv == {"dispatch": "true", "depth": "5"}
+
+
+def test_depth_five_stops_even_with_progress(tmp_path, capsys):
+    kv = _next("24 25", 5, _needs(), tmp_path)
+    assert kv["dispatch"] == "false"
+    out = capsys.readouterr().out
+    assert "#24 #25" in out and "limit of 5" in out
+
+
+def test_no_progress_stops_and_names_the_reason(tmp_path, capsys):
+    kv = _next("24", 0, _needs(good_ok=False), tmp_path)
+    assert kv["dispatch"] == "false"
+    out = capsys.readouterr().out
+    assert "#24" in out and "no progress" in out
+
+
+def test_decide_next_train_needs_left_out_prs():
+    assert train.decide_next_train("", True, 0) == (False, "no PR left out")
+    assert train.decide_next_train("3", True, 4)[0] is True
+    assert "limit of 5" in train.decide_next_train("3", True, 5)[1]
+
+
+def test_next_train_job_calls_the_decision_and_dispatches_only_on_it():
     wf = yaml.safe_load((REPO / ".github/workflows/fasttrack-train.yml").read_text())
     job = wf["jobs"]["next-train"]
-    assert job["needs"] == ["plan", "ship"]
-    cond = job["if"]
-    assert "needs.plan.outputs.left_out != ''" in cond
-    assert "needs.ship.result == 'success'" in cond
-    assert "!cancelled()" in cond
+    assert "ship" in job["needs"] and "plan" in job["needs"]
+    assert "needs.plan.outputs.left_out != ''" in job["if"] and "!cancelled()" in job["if"]
     assert wf["jobs"]["plan"]["outputs"]["left_out"] == "${{ steps.plan.outputs.left_out }}"
     assert job["permissions"] == {"actions": "write"}
-    run = job["steps"][0]["run"]
+    decide, dispatch = job["steps"][1], job["steps"][2]
+    assert "train.py next" in decide["run"]
+    assert dispatch["if"] == "${{ steps.decide.outputs.dispatch == 'true' }}"
+    run = dispatch["run"]
     assert "actions/workflows/fasttrack-train.yml/dispatches" in run
-    assert '"ship_now":"true"' in run and "max_batch" in run and "batches" in run
+    assert '"ship_now":"true"' in run and "max_batch" in run and "chain_depth" in run
+    inp = wf[True]["workflow_dispatch"]["inputs"]["chain_depth"]
+    assert str(inp["default"]) == "0"
     assert wf["concurrency"]["cancel-in-progress"] is False

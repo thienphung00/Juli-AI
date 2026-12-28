@@ -45,6 +45,7 @@ TRAIN_BRANCH_PREFIX = "fasttrack/train-"
 DEPLOY_WORKFLOW = "fasttrack-deploy.yml"
 MAX_EXTRA_ROUNDS = 3
 DEFAULT_MAX_BATCH = 3  # TP-1 (D769): at most this many PRs in one train, one gate0
+MAX_CHAIN_DEPTH = 5  # chained re-dispatches after a train that left PRs out
 MIGRATION_PREFIXES = (  # a PR touching these adds or changes a migration
     "backend/src/juli_backend/database/migrations/versions/",
     "backend/src/juli_backend/database/migrations/deferred/",
@@ -807,6 +808,35 @@ def cmd_ship(a: argparse.Namespace) -> int:
     return 0
 
 
+def decide_next_train(
+    left_out: str, progressed: bool, depth: int, max_depth: int = MAX_CHAIN_DEPTH
+) -> tuple[bool, str]:
+    """(dispatch the next train?, reason). Only when PRs were left out, this train moved the queue
+    (shipped a PR, or unlabeled conflicting ones) and fewer than `max_depth` chained trains ran."""
+    if not left_out.split():
+        return False, "no PR left out"
+    if not progressed:
+        return False, "this train shipped nothing, so the queue made no progress"
+    if depth >= max_depth:
+        return False, f"chain depth {depth} reached the limit of {max_depth}"
+    return True, f"progress made at chain depth {depth}"
+
+
+def cmd_next(a: argparse.Namespace) -> int:
+    needs = json.loads(a.needs)
+    plan_go = ((needs.get("plan") or {}).get("outputs") or {}).get("go") == "true"
+    try:
+        good = final_state(needs)["good"] if plan_go else []
+    except ValueError:
+        good = []
+    # plan_go false with PRs left out = every merged PR conflicted and was unlabeled: progress too
+    ok, why = decide_next_train(a.left_out, bool(good) or not plan_go, a.depth)
+    left = " ".join(f"#{n}" for n in a.left_out.split()) or "none"
+    print(f"left for the next train: {left}; next train: {'yes' if ok else 'no'} ({why})")
+    _out(a.github_output, dispatch="true" if ok else "false", depth=str(a.depth + 1))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -826,6 +856,11 @@ def build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--result-a", default="")
     rd.add_argument("--result-b", default="")
     rd.add_argument("--github-output")
+    nx = sub.add_parser("next")
+    nx.add_argument("--left-out", default="")
+    nx.add_argument("--depth", type=int, default=0)
+    nx.add_argument("--needs", required=True)
+    nx.add_argument("--github-output")
     sh = sub.add_parser("ship")
     sh.add_argument("--needs", required=True)
     sh.add_argument("--dry-run", action="store_true")
@@ -834,7 +869,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     a = build_parser().parse_args(argv)
-    return {"plan": cmd_plan, "round": cmd_round, "ship": cmd_ship}[a.cmd](a)
+    return {"plan": cmd_plan, "round": cmd_round, "ship": cmd_ship, "next": cmd_next}[a.cmd](a)
 
 
 if __name__ == "__main__":
