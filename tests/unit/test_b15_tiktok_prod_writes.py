@@ -128,8 +128,8 @@ AMENDMENT_REQUESTS = [
 
 @pytest.mark.parametrize(("method", "path"), AMENDMENT_REQUESTS)
 def test_each_amendment_request_is_on_sandbox_and_production(method, path):
-    assert is_sandbox_write_allowed(method, path)
-    assert is_production_write_allowed(method, path)
+    assert is_sandbox_write_allowed(method, path) is True
+    assert is_production_write_allowed(method, path) is True
 
 
 @pytest.mark.parametrize(
@@ -150,7 +150,7 @@ def test_each_amendment_request_is_on_sandbox_and_production(method, path):
     ],
 )
 def test_what_the_amendment_does_not_open_stays_refused_in_production(method, path):
-    assert not is_production_write_allowed(method, path)
+    assert is_production_write_allowed(method, path) is False
 
 
 def test_production_stays_a_strict_subset_and_its_size_is_pinned():
@@ -214,14 +214,16 @@ async def shop(session: AsyncSession):
     )
     session.add(product)
     await session.flush()
-    shop.product_row = product  # type: ignore[attr-defined]
     return shop
 
 
 async def _run(session, shop) -> WorkflowRun:
+    product_id = (
+        await session.execute(select(Product.id).where(Product.shop_id == shop.id))
+    ).scalar_one()
     run = WorkflowRun(
         shop_id=shop.id,
-        product_id=shop.product_row.id,
+        product_id=product_id,
         status="running",
         prompt_version="b15.v1",
         prompt_sha256="0" * 64,
@@ -371,7 +373,7 @@ async def test_flag_off_is_the_sandbox_and_spends_nothing(
     monkeypatch.setenv("PRODUCTION_WRITE_ENABLED", "false")
     authorization = await _authorize(session, shop, kind)
     run = await _run(session, shop)
-    with pytest.raises(Exception):  # noqa: B017 -- the sandbox stand-in has no resources
+    with pytest.raises(AttributeError):  # the sandbox stand-in has no resources
         await run_tool_async(session, kind, _payload(shop, kind, run=run))
     sandbox.assert_awaited()
     assert not await _consumed(session, authorization)
@@ -441,7 +443,7 @@ async def test_an_explicit_off_row_sends_the_write_to_the_sandbox(
     await session.flush()
     authorization = await _authorize(session, shop, kind)
     run = await _run(session, shop)
-    with pytest.raises(Exception):  # noqa: B017 -- the sandbox stand-in has no resources
+    with pytest.raises(AttributeError):  # the sandbox stand-in has no resources
         await run_tool_async(session, kind, _payload(shop, kind, run=run))
     sandbox.assert_awaited()
     assert not await _consumed(session, authorization)
@@ -505,12 +507,13 @@ async def test_the_payload_cannot_choose_the_mutation_kind(
     _arm(monkeypatch, tmp_path)
     other = await _authorize(session, shop, DEACTIVATE_COUPON)
     run = await _run(session, shop)
-    with pytest.raises(PreconditionFailure):
+    with pytest.raises(PreconditionFailure) as refused:
         await run_tool_async(
             session,
             CREATE_COUPON,
             _payload(shop, CREATE_COUPON, run=run, mutation_kind=DEACTIVATE_COUPON),
         )
+    assert refused.value.precondition is PreconditionName.NO_MATCHING_AUTHORIZATION
     assert not await _consumed(session, other)
 
 
@@ -657,8 +660,9 @@ async def test_the_table_refuses_an_empty_product_for_a_product_level_kind(sessi
             expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
         )
     )
-    with pytest.raises(IntegrityError):
+    with pytest.raises(IntegrityError) as refused:
         await session.flush()
+    assert "ck_production_write_authorizations_product_or_shop_level" in str(refused.value)
 
 
 @pytest.mark.parametrize("kind", sorted(SHOP_LEVEL))
