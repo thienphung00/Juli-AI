@@ -805,6 +805,35 @@ class ServiceData:
             finally:
                 await s.rollback()
 
+    async def sc_keywords(self) -> list[dict[str, Any]]:
+        """SCA-U2 (C15): the shop's stored Top Từ Khóa of its latest read week (the Connector's
+        Seller Centre read), one entry per L1 category, keywords in ``rank`` order, ``search_cnt``
+        as stored. Shop-scoped like every Chat read; read-only, rolled back. TikTok has none."""
+        if self._tiktok:
+            return []
+        from juli_backend.repositories.sc_advisor import ScKeywordSnapshotsRepo
+
+        cats: dict[str, dict[str, Any]] = {}
+        async with self._f() as s:
+            try:
+                rows = await ScKeywordSnapshotsRepo(s).newest_read(self.shop)
+                for r in rows:  # copied before the rollback expires the rows
+                    cat = cats.setdefault(
+                        r.l1_cat_id,
+                        {
+                            "l1_cat_id": r.l1_cat_id,
+                            "l1_cat_name": r.l1_cat_name,
+                            "read_on": r.read_on.isoformat(),
+                            "keywords": [],
+                        },
+                    )
+                    cat["keywords"].append(
+                        {"rank": r.rank, "keyword": r.keyword, "search_cnt": r.search_cnt}
+                    )
+            finally:
+                await s.rollback()
+        return list(cats.values())
+
     async def plan_month(self) -> dict[str, Any] | None:
         """Kế hoạch's month figures (`month_plan.month_plans`, the screen's own computation, the
         bars' `idle_goal=True`): for "running" and "running+draft" the month's goal (baseline +

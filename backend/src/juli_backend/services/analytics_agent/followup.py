@@ -116,7 +116,13 @@ def carry_of(
     or is not a figure question)."""
     if dec.get("mode", "why") not in ("why", "lookup") or not stops or set(stops) & _NOT_ANSWERED:
         return None
-    if dec.get("lookup") in ("stock", "market_price", "open_cards", "plan_month"):
+    if dec.get("lookup") in (
+        "stock",
+        "market_price",
+        "open_cards",
+        "plan_month",
+        "rising_keywords",
+    ):
         return None  # now-figures carry no period
     product = str(intent.get("product_phrase") or "").strip() if item_id else ""
     return {

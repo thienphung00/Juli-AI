@@ -384,7 +384,25 @@ def voucher_analysis(intent: dict[str, Any]) -> bool:
 
 #: B2 (2026-12-08): the stock and market-price questions are answered by code from the readers the
 #: screens use (`stock_alert.restock`, `shopee_builder.market_price`): "now" figures, no period
-NOW_LOOKUPS = ("stock", "market_price", "freshness", "open_cards", "plan_month")
+NOW_LOOKUPS = (
+    "stock",
+    "market_price",
+    "freshness",
+    "open_cards",
+    "plan_month",
+    "rising_keywords",
+)
+#: SCA-U2 (G-1221 C16): the spec's names for a lookup that already exists. `own_vs_similar` is the
+#: market-price answer (one calculation, price only, aggregate view): this is the ONE place the
+#: two names meet
+LOOKUP_ALIASES = {"own_vs_similar": "market_price"}
+
+
+def canonical_lookup(name: str) -> str:
+    """The lookup a name stands for (a spec alias resolves, any other name is its own)."""
+    return LOOKUP_ALIASES.get(name, name)
+
+
 _STOCK_WORDS = folded(
     r"hết hàng|sắp hết|hết kho|còn (bao nhiêu |mấy )?hàng|tồn kho|cần nhập|nhập thêm|nhập hàng|"
     r"còn bán được|bán ?/ ?ngày|out of stock|in stock|\bstocks?\b|restock|days? (of stock )?left|"
@@ -404,7 +422,11 @@ _MARKET_WORDS = folded(
     r"giá thị trường|so với thị trường|thị trường .{0,20}giá|giá .{0,20}thị trường|"
     r"giá (của )?đối thủ|đối thủ .{0,20}(bán|giá)|giá (các )?shop khác|market (price|median)|"
     r"(price|prices) (vs|versus|against|compared with|compared to) (the )?market|"
-    r"competitors?'? price|competitors? (sell|charge)|\bvs\.? market"
+    r"competitors?'? price|competitors? (sell|charge)|\bvs\.? market|"
+    # SCA-U2: `own_vs_similar` ("giá của tôi so với sản phẩm tương tự")
+    r"(sản phẩm|hàng|mặt hàng|sp) (tương tự|giống|cùng loại)|"
+    r"(tương tự|giống|cùng loại) .{0,20}giá|giá .{0,30}(tương tự|cùng loại)|"
+    r"similar (products?|items?|listings?)|(products?|items?) similar"
 )
 _KEYWORD_WORDS = folded(r"từ khoá|từ khóa|keywords?")
 #: "số liệu đến ngày nào", "dữ liệu cập nhật tới hôm nào", "data mới nhất là ngày mấy"
@@ -469,6 +491,34 @@ def market_price_question(intent: dict[str, Any]) -> bool:
     return _MARKET_WORDS.search(said) is not None and not _KEYWORD_WORDS.search(said)
 
 
+#: SCA-U2 (C15): "từ khoá nào được tìm kiếm nhiều nhất": the shop's stored Top Từ Khóa. A keyword
+#: question that asks about prices, stock or sales is not this route
+_SEARCHED_WORDS = folded(r"tìm kiếm|tìm nhiều|search(ed|es|ing)?\b|searches")
+
+
+def keyword_question(intent: dict[str, Any]) -> bool:
+    """The most-searched keywords of the shop's categories, read by code
+    (`lookup="rising_keywords"`). Needs a keyword word and a search word; a named product, a
+    period or a price / stock word is another question."""
+    if (  # "nhiều nhất" makes the parser rank: a ranking is this question's own wording
+        intent.get("question_type") not in ("status", "other")
+        or intent.get("asks_why")
+        or wants_advice(intent)
+        or entity_kind(intent) is not None
+        or names_product(intent)
+    ):
+        return False
+    said = _said(intent)
+    if not _KEYWORD_WORDS.search(said) or not _SEARCHED_WORDS.search(said):
+        return False
+    return _MARKET_WORDS.search(said) is None and _STOCK_WORDS.search(said) is None
+
+
+def keyword_text(intent: dict[str, Any]) -> str:
+    """What the seller said, folded: the text a category name is looked for in."""
+    return _said(intent)
+
+
 def freshness_question(intent: dict[str, Any]) -> bool:
     """ "số liệu đến ngày nào": the newest complete data day (the screens' freshness line), by
     code. A question that names a metric, a period, an entity or a source is that metric's."""
@@ -529,7 +579,10 @@ def forecast_asked(intent: dict[str, Any]) -> bool:
 
 
 def now_route(intent: dict[str, Any]) -> str | None:
-    """ "stock" | "market_price" | "freshness" | "open_cards" | "plan_month" | None."""
+    """ "stock" | "market_price" | "freshness" | "open_cards" | "plan_month" | "rising_keywords"
+    | None."""
+    if keyword_question(intent):
+        return "rising_keywords"
     if plan_month_question(intent):
         return "plan_month"
     if open_cards_question(intent):
@@ -1291,7 +1344,9 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
             dec["n_days"] = n_days
         return dec if window else _ask_period(dec)
     if (now := now_route(intent)) is not None:  # B2: stock / market price, by code (no router)
-        dec.update(outcome="go", mode="lookup", lookup=now, metric=None, window=None)
+        dec.update(
+            outcome="go", mode="lookup", lookup=canonical_lookup(now), metric=None, window=None
+        )
         dec["scope"] = "product" if names_product(intent) else "shop"
         return dec
     fits = answers["fits"]["noul"]
