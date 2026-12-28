@@ -205,6 +205,10 @@ async def test_no_growth_word_in_any_keyword_answer() -> None:
     events += await na.keywords_answer([], "", AS_OF)
     assert not GROWTH.search(_text(events)), _text(events)
     assert not GROWTH.search(" ".join([na.KEYWORDS_TITLE_VI, na.KEYWORDS_COLUMN_VI]))
+    assert (na.KEYWORDS_TITLE_VI, na.KEYWORDS_COLUMN_VI) == (
+        "Từ khoá tìm kiếm nhiều nhất",
+        "Lượt tìm kiếm",
+    )
 
 
 async def test_a_null_search_count_is_a_dash_never_zero() -> None:
@@ -237,3 +241,4 @@ async def test_engine_named_category_reaches_the_answer() -> None:
     )
     (ev,) = sink.of("data_answer")
     assert ev["title_vi"].endswith("Thời trang nữ")
+    assert [r["label_vi"] for r in ev["rows"]] == ["áo thun", "váy xoè"]
