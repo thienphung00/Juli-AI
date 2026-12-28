@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.models.shopee_plans import PLAN_EXECUTED, ShopRecoPlan, ShopRecoPlanCard
+from juli_backend.services.shop_proposals import cycle as proposals
 from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.shopee_recommendations import (
     manual,
@@ -113,7 +114,7 @@ async def attach_executed(
             added_at=at,
         )
     )
-    p.lever_plan_id = plan.id
+    await proposals.plan_attach_executed(session, p, plan_id=plan.id)
     await store.set_meta(
         session,
         shop_id,
@@ -121,6 +122,7 @@ async def attach_executed(
         {"plan_id": str(plan.id), "plan_code": plan.code, "planned_date": on.isoformat()},
     )
     await session.flush()
+    await plans.mirror(session, plan)
     return plan
 
 
@@ -199,6 +201,7 @@ async def refresh(
         plan.planned_date = first
     plan.updated_at = _naive(now)
     await session.flush()
+    await plans.mirror(session, plan)
 
 
 __all__ = ["KEY_EXTERNAL", "KEY_MONTH", "ORIGIN_EXTERNAL", "attach_executed", "refresh"]

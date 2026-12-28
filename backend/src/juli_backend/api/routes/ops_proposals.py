@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.api.routes.ops import MaskedRoute, OpsContext, _shop, operator, viewer
 from juli_backend.database import Shop, get_session
 from juli_backend.database.tenant_context import with_shop_scope
+from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.shop_proposals import STATUS_EXECUTED
 from juli_backend.services import shop_proposals
 from juli_backend.services.ops import audit
@@ -130,7 +131,13 @@ async def ops_list_proposals(
 ) -> dict[str, Any]:
     await _shop(session, shop_id)
     async with with_shop_scope(session, shop_id):
-        proposals = await shop_proposals.list_cycle(session, shop_id, cycle)
+        # ETL-R5 (D708 ask 5): decision_cards once the shop is mirrored, the legacy rows before
+        rows = (
+            await decisions.reader.cycle_cards(session, shop_id, cycle)
+            if await decisions.reader.mirrored(session, shop_id)
+            else None
+        )
+        proposals = await shop_proposals.list_cycle(session, shop_id, cycle, rows=rows)
     return {"proposals": proposals}
 
 

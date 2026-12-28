@@ -412,6 +412,8 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.shopee_layer4_rebuild": _shopee,
     "juli_backend.shopee_reco_refresh": _shopee,
     "juli_backend.shopee_daily_cards": _shopee,
+    # ETL-R5: the shops the backfill walks (domains/decisions/jobs.shopee_shops = the listing)
+    "juli_backend.decisions_backfill": _shopee,
     "juli_backend.tiktok_card_lifecycle": _tiktok_listed,
     "juli_backend.tiktok_card_retry": _tiktok_listed,
     "juli_backend.card_change_verification": _shopee,

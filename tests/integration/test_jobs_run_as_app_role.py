@@ -276,6 +276,16 @@ async def _businesses(ctx: Ctx) -> set[uuid.UUID]:
         return {uuid.UUID(str(row[0])) for row in rows}
 
 
+async def _decisions_backfill(ctx: Ctx) -> set[uuid.UUID]:
+    """ETL-R5: the fleet run (not a dry run) lists the mirrored shops through the Ops listing
+    and backfills each one in its own scope; no shop fails."""
+    from juli_backend.domains.decisions import jobs
+
+    summary = await jobs.run_all(ctx.factory)
+    assert summary.failed == 0, jobs.summary_json(summary)
+    return ctx.factory.scoped
+
+
 async def _tiktok_order_ref_rekey(ctx: Ctx) -> set[uuid.UUID]:
     """Batch 6 B6-6b: the re-key fan-out scopes every pollable TikTok shop (needs the key)."""
     from juli_backend.services.ingest import order_ref
@@ -416,6 +426,7 @@ ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.tiktok_card_lifecycle": (_tiktok_card_lifecycle, ("tiktok",)),
     "juli_backend.tiktok_card_retry": (_tiktok_card_retry, ("tiktok",)),
     "juli_backend.businesses_backfill": (_businesses, BOTH),
+    "juli_backend.decisions_backfill": (_decisions_backfill, ("shopee",)),
     "juli_backend.shop_chain_catchup": (_shop_chain_catchup, BOTH),
     "juli_backend.tiktok_order_ref_rekey_backfill": (_tiktok_order_ref_rekey, ("tiktok",)),
     "worker_ready:juli_backend.workers.tasks.tiktok_order_ref_rekey._rekey_at_worker_start": (
@@ -540,6 +551,37 @@ async def test_app_role_factory_is_under_rls(app_role_factory, tenants_by_platfo
         user = (await session.execute(text("SELECT current_user"))).scalar()
         shops = (await session.execute(text("SELECT count(*) FROM public.shops"))).scalar()
     assert (user, shops) == ("juli_app", 0)
+
+
+@requires_postgres
+@pytest.mark.migration_heavy
+async def test_the_decisions_backfill_runs_as_app_role_and_sets_the_switch(
+    app_role_factory, owner_engine, tenants_by_platform, monkeypatch
+):
+    """ETL-R5: every shop session the job opens is ``juli_app`` (RLS on); each Shopee tenant gets
+    its read switch (0 cards = 0 proposals), no TikTok tenant does."""
+    from juli_backend.domains.decisions import backfill, jobs
+
+    roles: list[str] = []
+    real = backfill.backfill_shop
+
+    async def spy(session: Any, shop_id: uuid.UUID, **kwargs: Any) -> Any:
+        roles.append((await session.execute(text("SELECT current_user"))).scalar())
+        return await real(session, shop_id, **kwargs)
+
+    monkeypatch.setattr(backfill, "backfill_shop", spy)
+    summary = await jobs.run_all(app_role_factory)
+    shopee = {t.shop_id for t in tenants_by_platform["shopee"]}
+    tiktok = {t.shop_id for t in tenants_by_platform["tiktok"]}
+    assert (summary.failed, summary.done) == (0, summary.shops) and summary.shops >= 2
+    assert roles == ["juli_app"] * summary.shops
+    assert shopee <= app_role_factory.scoped and not tiktok & app_role_factory.scoped
+    with owner_engine.connect() as conn:
+        switched = {
+            uuid.UUID(str(r[0]))
+            for r in conn.execute(text("SELECT shop_id FROM public.decision_read_switches"))
+        }
+    assert shopee <= switched and not tiktok & switched
 
 
 @requires_postgres

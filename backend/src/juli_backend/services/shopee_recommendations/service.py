@@ -59,6 +59,7 @@ from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.shopee_analytics import loaders
 from juli_backend.services.shopee_analytics.critical import build_critical
 from juli_backend.services.shopee_recommendations import (
+    card_source,
     change_sets,
     codes,
     combo,
@@ -864,8 +865,11 @@ async def _list_cards(
         raise ProposalError(ERROR_BAD_INPUT, 422, f"xep_theo must be one of {list(XEP_THEO)}")
     if queue not in ("top", "all"):
         raise ProposalError(ERROR_BAD_INPUT, 422, 'Hàng đợi chỉ nhận "top" hoặc "all".')
-    rows = await store.list_cards(session, shop_id)
-    expired = await store.expired_card_ids(session, shop_id)
+    # ETL-R5 (D708 ask 5): decision_cards once the shop is mirrored, the legacy rows before
+    src = await card_source.source(session, shop_id)
+    rows = await src.list_cards(session)
+    expired = await src.expired_card_ids(session)
+    metas = await src.card_metas(session, [p for p, _ in rows])
     states = await verification_states(session, shop_id, [p.id for p, _ in rows])
     measuring = await product_queue.measuring(
         session,
@@ -892,7 +896,7 @@ async def _list_cards(
         }
         for p, _ in rows
     }
-    life = await lifecycle_sweep.card_facts(session, shop_id, rows)
+    life = await lifecycle_sweep.card_facts(session, shop_id, rows, metas=metas)
     today = lifecycle.vn_day(_naive(now or datetime.now(UTC)))
     for p, card in rows:
         gone = str(p.id) in expired
@@ -911,7 +915,7 @@ async def _list_cards(
         # L11: a lifecycle state (closed, overdue, live, ...) filters as well as a status
         if status and status not in ("expired" if gone else p.status, fields["state"]):
             continue
-        meta = await store.card_meta(session, shop_id, p.id)
+        meta = metas.get(p.id, {})
         summary = _summary(p, card, meta, measuring, plan_codes_, measured.get(str(p.id)))
         summary.update(fields)
         summary["verification"] = {"state": states.get(p.id)}
@@ -988,8 +992,12 @@ async def _job_fields(session: AsyncSession, shop_id: uuid.UUID, p: ShopProposal
 async def card_detail(
     session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID, *, audience: str
 ) -> dict[str, Any]:
-    p, card = await _proposal(session, shop_id, card_id)
-    meta = await store.card_meta(session, shop_id, card_id)
+    src = await card_source.source(session, shop_id)  # ETL-R5: the read only
+    p = await src.row(session, card_id)
+    card = await src.card_payload(session, card_id) if p is not None else None
+    if p is None or card is None:
+        raise ProposalError(ERROR_UNKNOWN_CARD, 404)
+    meta = await src.card_meta(session, card_id)
     if audience == "seller" and _hidden_from_seller(p, _is_expired(p, meta)):
         raise ProposalError(ERROR_UNKNOWN_CARD, 404)
     events = (
@@ -1044,7 +1052,7 @@ async def card_detail(
             or view.shows_reading(e.occurred_at, e.payload)
         ],
     }
-    life = await lifecycle_sweep.card_facts(session, shop_id, [(p, card)])
+    life = await lifecycle_sweep.card_facts(session, shop_id, [(p, card)], metas={p.id: meta})
     out.update(
         lifecycle_sweep.api_fields(life.get(p.id), lifecycle.vn_today(), card.get("change_kind"))
     )
@@ -1333,12 +1341,16 @@ async def _detach_from_plan(
         )
     if row is not None:
         row.removed_at = now
-        if not force:
-            p.status = row.prior_status
     if plan is not None:
         plan.updated_at = now
-    p.lever_plan_id = None
+    await proposals.plan_detach(
+        session, p, prior_status=row.prior_status if row is not None and not force else None
+    )
     await store.set_meta(session, p.shop_id, p.id, {"plan_id": None})
+    if plan is not None:
+        from juli_backend.services.shopee_recommendations import plans
+
+        await plans.mirror(session, plan)
 
 
 async def withdraw(
@@ -1737,9 +1749,7 @@ async def reopen_expired(
     if not _is_expired(p, meta):
         return False
     now = _naive(now)
-    p.status = STATUS_SENT
-    p.sent_at = now
-    p.updated_at = now
+    await proposals.reopen_expired(session, p, now=now)
     await store.set_meta(
         session,
         shop_id,
@@ -1858,8 +1868,7 @@ async def replan(
     await store.set_meta(
         session, shop_id, p.id, lifecycle.replan_patch(meta, planned_end=end, now=moment)
     )
-    p.planned_start = start
-    p.updated_at = moment
+    await proposals.replan(session, p, start=start, now=moment)
     await session.flush()
     return {"id": str(p.id), "planned_start": start.isoformat()}
 

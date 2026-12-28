@@ -1023,7 +1023,7 @@ async def apply_import(
             proposal = await session.get(ShopProposal, card_id)
             assert proposal is not None
             if row.on is not None:
-                proposal.planned_start = row.on
+                await proposals.set_import_start(session, proposal, row.on)
             prior_state: dict[str, Any] = {}
         else:
             assert plan.prior_card_id is not None
