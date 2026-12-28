@@ -44,6 +44,7 @@ guarded resources, ``write_mode`` on the outcome.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from typing import Any
 
 from sqlalchemy import select
@@ -356,8 +357,43 @@ def _copy_existing_sku(
     kept["id"] = sku_id
     kept["price"] = price
     if "sales_attributes" in sent:
-        kept["sales_attributes"] = sent["sales_attributes"]
+        kept["sales_attributes"] = _checked_attributes(
+            sku_id, sent["sales_attributes"], existing.get("sales_attributes")
+        )
     return kept
+
+
+#: The id and value fields of a sales attribute item. An item sent must carry every one of
+#: these the read's items show (at least name and value_name), each a non-blank string.
+_ATTRIBUTE_FIELDS = ("id", "name", "value_id", "value_name")
+_ATTRIBUTE_FLOOR = frozenset({"name", "value_name"})
+
+
+def _checked_attributes(sku_id: str, sent: Any, read: Any) -> list[Any]:
+    """R3-3: ``sales_attributes`` sent whole, never empty or malformed, so a SKU's attributes
+    cannot be blanked: a non-empty list, as many items as the read (no dimension added or
+    dropped), each an object with the read's id and value fields filled."""
+    if not isinstance(sent, list) or not sent:
+        raise _shape(f"sku {sku_id}: sales_attributes must be a non-empty list")
+    read_items = [item for item in read or [] if isinstance(item, Mapping)]
+    if read_items and len(sent) != len(read_items):
+        raise _shape(
+            f"sku {sku_id}: sales_attributes must keep the read's {len(read_items)} item(s)"
+        )
+    required = _ATTRIBUTE_FLOOR | {
+        field for item in read_items for field in _ATTRIBUTE_FIELDS if field in item
+    }
+    for item in sent:
+        if not isinstance(item, Mapping):
+            raise _shape(f"sku {sku_id}: every sales_attributes item must be an object")
+        missing = sorted(
+            field
+            for field in required
+            if not isinstance(item.get(field), str) or not item[field].strip()
+        )
+        if missing:
+            raise _shape(f"sku {sku_id}: a sales_attributes item lacks {missing}")
+    return sent
 
 
 def _sku_set_changed(message: str) -> PreconditionFailure:

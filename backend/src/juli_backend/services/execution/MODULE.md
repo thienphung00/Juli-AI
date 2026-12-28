@@ -107,6 +107,11 @@ sandbox write guard contract, idempotency key threading, and error taxonomy.
   for a missing, new, unknown or duplicate id; no new-SKU path in B15); only `sales_attributes`
   change. `kind_not_released` is checked again after the resolver (a flag flip between the two).
   Every B15 write path builder takes ASCII-digit ids only (`constants._strict_tiktok_id`)
+- ETL-B15 Re-verify 3 (R3-3). A SKU's `sales_attributes` sent in a variation set must be a
+  non-empty list with the read's item count, each item an object carrying, non-blank, the id and
+  value fields the read's items show (`id`, `name`, `value_id`, `value_name`; at least `name` and
+  `value_name`), else `mutation_shape_not_opened`: an attribute cannot be blanked
+  (`price_handlers._checked_attributes`).
 - `build_sandbox_write_resources(config)` — lower-level guard entry when config is already resolved
 - `is_noop_tool(tool_name)` — smoke-test tools that skip TikTok write guards
 - `screen_and_reencode_image(image_bytes, filename)` — `file_screening.py`'s

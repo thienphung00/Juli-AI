@@ -1560,12 +1560,25 @@ def test_every_b15_write_path_builder_refuses_a_non_ascii_digit_id(bad):
         assert build("9001").count("9001") == 1
 
 
-@pytest.mark.parametrize("kind", [UPDATE_PRICE, SET_VARIATIONS, UPDATE_ACTIVITY, CREATE_COUPON])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        UPDATE_PRICE,
+        SET_VARIATIONS,
+        UPDATE_ACTIVITY,
+        DELETE_ACTIVITY,
+        CREATE_SHIPPING,
+        UPDATE_SHIPPING,
+        DEACTIVATE_SHIPPING,
+        CREATE_COUPON,
+    ],
+)
 async def test_no_production_credential_refuses_every_kind_before_the_resolver(
     session, sandbox, transport, monkeypatch, tmp_path, kind
 ):
-    """One per family (price, variation, promotion, coupon): flag on, no production write
-    credential on the shop, nothing consumed, nothing sent, audited."""
+    """Each family (price, variation, product promotion incl. delete, shop-level shipping
+    discount, coupon): flag on, no production write credential on the shop, nothing consumed,
+    nothing sent, audited."""
     _arm(monkeypatch, tmp_path)  # set_variations released here, so it reaches this check
     holder = await _sandbox_credential_shop(session)
     run = await _run(session, holder)
@@ -1589,3 +1602,80 @@ async def test_the_credential_check_makes_no_network_call(session, shop, monkeyp
     monkeypatch.setattr(credential_resolver, "_lazy_refresh", no_refresh)
     found = await credential_resolver.find_write_credential_for_shop(session, shop.id)
     assert found is not None and found.shop_id == shop.id
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        pytest.param([], id="empty"),
+        pytest.param(None, id="null"),
+        pytest.param("Combo:1x", id="not-a-list"),
+        pytest.param(["Combo"], id="item-not-an-object"),
+        pytest.param([{"name": "Combo"}], id="no-value"),
+        pytest.param([{"value_name": "1x"}], id="no-name"),
+        pytest.param([{"name": "Combo", "value_name": ""}], id="blank-value"),
+        pytest.param([{"name": "Combo", "value_name": "  "}], id="whitespace-value"),
+        pytest.param(
+            [{"name": "Combo", "value_name": "1x"}, {"name": "Size", "value_name": "L"}],
+            id="an-attribute-added",
+        ),
+    ],
+)
+async def test_a_sku_attributes_cannot_be_blanked_or_malformed(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, attributes
+):
+    """R3-3: a SKU's sales_attributes are sent whole by Partial Edit; an empty or malformed
+    list would blank or break the variation. Each item carries the read's id and value fields."""
+    _arm(monkeypatch, tmp_path)
+    run = await _run(session, shop)
+    authorization = await _authorize(session, shop, SET_VARIATIONS)
+    payload = _payload(shop, SET_VARIATIONS, run=run)
+    payload["product_edit"]["skus"][0]["sales_attributes"] = attributes
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, SET_VARIATIONS, payload)
+    assert refused.value.precondition is PreconditionName.MUTATION_SHAPE_NOT_OPENED
+    assert "sales_attributes" in str(refused.value)
+    assert not await _consumed(session, authorization)
+    assert transport.writes() == []
+
+
+READ_WITH_IDS = [{"id": "100", "name": "Combo", "value_id": "200", "value_name": "1"}]
+
+
+@pytest.mark.parametrize(
+    ("attributes", "ok"),
+    [
+        pytest.param(
+            [{"id": "100", "name": "Combo", "value_id": "201", "value_name": "1x"}],
+            True,
+            id="all-fields",
+        ),
+        pytest.param([{"name": "Combo", "value_name": "1x"}], False, id="ids-dropped"),
+        pytest.param(
+            [{"id": "100", "name": "Combo", "value_name": "1x"}], False, id="value-id-dropped"
+        ),
+        pytest.param(
+            [{"id": "", "name": "Combo", "value_id": "201", "value_name": "1x"}],
+            False,
+            id="blank-id",
+        ),
+    ],
+)
+async def test_each_attribute_item_carries_the_fields_the_read_shows(
+    session, shop, sandbox, transport, monkeypatch, tmp_path, attributes, ok
+):
+    _arm(monkeypatch, tmp_path)
+    transport.listings[PRODUCT]["skus"][0]["sales_attributes"] = READ_WITH_IDS
+    run = await _run(session, shop)
+    await _authorize(session, shop, SET_VARIATIONS)
+    payload = _payload(shop, SET_VARIATIONS, run=run)
+    payload["product_edit"]["skus"][0]["sales_attributes"] = attributes
+    if ok:
+        await run_tool_async(session, SET_VARIATIONS, payload)
+        (sku,) = json.loads(transport.writes()[0]["body"])["skus"]
+        assert sku["sales_attributes"] == attributes
+        return
+    with pytest.raises(PreconditionFailure) as refused:
+        await run_tool_async(session, SET_VARIATIONS, payload)
+    assert refused.value.precondition is PreconditionName.MUTATION_SHAPE_NOT_OPENED
+    assert transport.writes() == []
