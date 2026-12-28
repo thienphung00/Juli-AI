@@ -215,7 +215,10 @@ def pr_files(api: Api, repo: str, pr: int) -> list[str]:
     page = 1
     while True:
         rows = api("GET", f"/repos/{repo}/pulls/{pr}/files?per_page=100&page={page}") or []
-        out += [str(r.get("filename", "")) for r in rows]
+        for r in rows:  # a file renamed out of a migration folder still touches a migration
+            out += [str(r.get("filename", ""))]
+            if r.get("previous_filename"):
+                out.append(str(r["previous_filename"]))
         if len(rows) < 100:
             return out
         page += 1
@@ -227,10 +230,12 @@ def apply_train_limits(
     files_of: Callable[[int], list[str]],
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """(the PRs this train takes, one note per PR left for the next train). In order: at most
-    `max_batch` PRs (a value below 1 counts as 1) and at most ONE PR that adds or changes a
+    `max_batch` PRs (below 1 is an error) and at most ONE PR that adds or changes a
     migration; a later migration PR is noted and does not use a slot. Files are read only for PRs
     that could still fit."""
-    cap = max(1, int(max_batch))
+    if int(max_batch) < 1:
+        raise ValueError(f"max_batch must be at least 1, got {max_batch}")
+    cap = int(max_batch)
     chosen: list[dict[str, Any]] = []
     notes: list[str] = []
     has_migration = False
@@ -248,6 +253,18 @@ def apply_train_limits(
             has_migration = True
         chosen.append(pr)
     return chosen, notes
+
+
+def positive_int(raw: str) -> int:
+    try:
+        n = int(raw)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise argparse.ArgumentTypeError(
+            f"max_batch must be a whole number of at least 1, got {raw!r}"
+        )
+    return n
 
 
 def deploy_busy(runs: list[dict[str, Any]]) -> list[int]:
@@ -599,11 +616,17 @@ def cmd_plan(a: argparse.Namespace) -> int:
         )
 
     cands, notes = select_candidates(prs, repo, parse_batches(a.batches), label_check)
+    before = [int(p["number"]) for p in cands]
     cands, limit_notes = apply_train_limits(
         cands, getattr(a, "max_batch", DEFAULT_MAX_BATCH), lambda n: pr_files(read, repo, n)
     )
     for note in notes + limit_notes:
         print(f"left out {note}")
+    taken = {int(p["number"]) for p in cands}
+    # PRs held back by the cap or the migration rule: the workflow dispatches the next train for them
+    left_out = " ".join(str(n) for n in before if n not in taken) if a.ship_now == "true" else ""
+    if left_out:
+        print("left for the next train: " + " ".join(f"#{n}" for n in left_out.split()))
     print("candidates: " + (" ".join(f"#{p['number']}" for p in cands) or "none"))
     if not cands or a.ship_now != "true":
         if cands:
@@ -636,11 +659,19 @@ def cmd_plan(a: argparse.Namespace) -> int:
         + (" ".join(f"#{n}" for n in skipped) or "none")
     )
     if not merged:
-        _out(a.github_output, go="false", sha="", state="", reason="all-conflict")
+        _out(
+            a.github_output, go="false", sha="", state="", reason="all-conflict", left_out=left_out
+        )
         return 0
     st = initial_state(merged, sha)
     st.update(base=base, stamp=stamp, conflicts=skipped)
-    _out(a.github_output, go="true", sha=sha, state=json.dumps(st, separators=(",", ":")))
+    _out(
+        a.github_output,
+        go="true",
+        sha=sha,
+        state=json.dumps(st, separators=(",", ":")),
+        left_out=left_out,
+    )
     return 0
 
 
@@ -786,7 +817,7 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("--wait-poll-s", type=float, default=30.0)
     pl.add_argument("--wait-bound-s", type=float, default=2400.0)
     pl.add_argument("--batches", default="")
-    pl.add_argument("--max-batch", type=int, default=DEFAULT_MAX_BATCH)
+    pl.add_argument("--max-batch", type=positive_int, default=DEFAULT_MAX_BATCH)
     pl.add_argument("--stamp", default="")
     pl.add_argument("--github-output")
     rd = sub.add_parser("round")

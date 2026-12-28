@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
@@ -64,11 +66,14 @@ def test_the_deferred_migration_folder_counts_as_a_migration():
     assert not train.is_migration_path("docs/migrations/versions/x.md")
 
 
-def test_the_cap_comes_from_the_argument_and_a_bad_value_is_one():
+def test_the_cap_comes_from_the_argument_and_below_one_is_rejected():
     cands = [_pr(n) for n in (1, 2, 3, 4)]
     assert len(train.apply_train_limits(cands, 2, _files({}))[0]) == 2
     assert len(train.apply_train_limits(cands, 4, _files({}))[0]) == 4
-    assert len(train.apply_train_limits(cands, 0, _files({}))[0]) == 1
+    with pytest.raises(ValueError, match="at least 1"):
+        train.apply_train_limits(cands, 0, _files({}))
+    with pytest.raises(SystemExit):
+        train.build_parser().parse_args(["plan", "--max-batch", "0"])
 
 
 def test_files_are_not_read_for_prs_past_the_cap():
@@ -106,3 +111,93 @@ def test_plan_parses_max_batch_default_three():
     ns = train.build_parser().parse_args(["plan"])
     assert ns.max_batch == 3
     assert train.build_parser().parse_args(["plan", "--max-batch", "2"]).max_batch == 2
+
+
+def test_a_rename_out_of_a_migration_folder_counts_as_a_migration():
+    rows = [{"filename": "docs/moved.py", "previous_filename": MIG}]
+    got = train.pr_files(lambda *a, **k: rows, "o/r", 1)
+    assert any(train.is_migration_path(f) for f in got)
+
+
+def _plan_ns(out: Path, max_batch: int = 3) -> Any:
+    import argparse
+
+    return argparse.Namespace(
+        ship_now="true",
+        batches="",
+        max_batch=max_batch,
+        stamp="s",
+        github_output=str(out),
+        wait_poll_s=0,
+        wait_bound_s=0,
+    )
+
+
+def _plan_env(monkeypatch: pytest.MonkeyPatch, numbers: list[int]) -> None:
+    def pr(n: int) -> dict[str, Any]:
+        return {
+            "number": n,
+            "state": "open",
+            "draft": False,
+            "base": {"ref": train.DEPLOY_BRANCH},
+            "head": {"ref": f"fasttrack/batch-{n}", "repo": {"full_name": "o/r"}},
+            "labels": [{"name": train.LABEL}],
+        }
+
+    def api(method: str, path: str, body: Any = None) -> Any:
+        if "/actions/workflows/" in path:
+            return {"workflow_runs": []}
+        if path.startswith("/repos/o/r/pulls?"):
+            return [pr(n) for n in numbers]
+        if "/events" in path:
+            return [{"event": "labeled", "label": {"name": train.LABEL}, "actor": {"login": "o"}}]
+        if "/files" in path:
+            return [{"filename": "a.py"}]
+        raise AssertionError(path)
+
+    class _Done:
+        stdout = "basesha\n"
+
+    monkeypatch.setattr(train, "_env_api", lambda var: api)
+    monkeypatch.setattr(train, "git", lambda *a, **k: _Done())
+    monkeypatch.setattr(
+        train,
+        "build_train",
+        lambda base, prs, branch, repo, **k: ("trainsha", [int(p["number"]) for p in prs], []),
+    )
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+
+
+def test_cmd_plan_with_five_labeled_prs_plans_three_and_flags_the_rest(monkeypatch, tmp_path):
+    _plan_env(monkeypatch, [21, 22, 23, 24, 25])
+    out = tmp_path / "out"
+    assert train.cmd_plan(_plan_ns(out)) == 0
+    kv = dict(line.split("=", 1) for line in out.read_text().splitlines())
+    state = json.loads(kv["state"])
+    assert state["order"] == [21, 22, 23]
+    assert kv["go"] == "true"
+    assert kv["left_out"] == "24 25"
+
+
+def test_cmd_plan_with_room_left_flags_nothing_for_a_next_train(monkeypatch, tmp_path):
+    _plan_env(monkeypatch, [21, 22])
+    out = tmp_path / "out"
+    assert train.cmd_plan(_plan_ns(out)) == 0
+    kv = dict(line.split("=", 1) for line in out.read_text().splitlines())
+    assert kv["left_out"] == ""
+
+
+def test_next_train_step_runs_only_when_prs_were_left_out_after_ship():
+    wf = yaml.safe_load((REPO / ".github/workflows/fasttrack-train.yml").read_text())
+    job = wf["jobs"]["next-train"]
+    assert job["needs"] == ["plan", "ship"]
+    cond = job["if"]
+    assert "needs.plan.outputs.left_out != ''" in cond
+    assert "needs.ship.result == 'success'" in cond
+    assert "!cancelled()" in cond
+    assert wf["jobs"]["plan"]["outputs"]["left_out"] == "${{ steps.plan.outputs.left_out }}"
+    assert job["permissions"] == {"actions": "write"}
+    run = job["steps"][0]["run"]
+    assert "actions/workflows/fasttrack-train.yml/dispatches" in run
+    assert '"ship_now":"true"' in run and "max_batch" in run and "batches" in run
+    assert wf["concurrency"]["cancel-in-progress"] is False
