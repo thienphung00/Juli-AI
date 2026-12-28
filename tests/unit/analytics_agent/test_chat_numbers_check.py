@@ -99,7 +99,7 @@ async def test_tool_loop_blocks_a_mismatch_and_answers_from_the_results() -> Non
 def test_no_sql_query_tool() -> None:
     """D469 D13 / D670: Chat has typed tools only; no free-SQL tool until the SQL guard."""
     names = [t["name"] for t in tool_loop.tools()]
-    assert names == ["read_metric", "read_stock", "read_market_price"]
+    assert names == ["read_metric", "read_stock", "read_market_price", "read_search_keywords"]
     assert not any("sql" in n.lower() for n in names)
 
 
