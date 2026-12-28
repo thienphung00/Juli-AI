@@ -606,6 +606,62 @@ def target_diff(target: dict | None, modules: list, tables: list, table_access: 
     )
 
 
+RBW_WAIVERS = "read_before_write_waiver"
+
+
+def apply_rbw_waivers(pairs: list[dict], waivers: list[dict], jobs: set[str]) -> list[dict]:
+    """Mark each read-before-write pair waived or not, and return the stale waivers.
+
+    A waiver is keyed by (reader, writer, table), never by run time: times change, the reason a
+    pair is harmless does not. It needs a ``reason`` and an ``evidence`` (the file:line that makes
+    the pair harmless); both job names must be beat entries and the key must be unique, else
+    ValueError. A waiver that matches no found pair is stale and returned (the gate fails on it).
+    ``pairs`` is changed in place: ``waived`` on every row, ``reason`` and ``evidence`` on waived
+    rows."""
+    by_key: dict[tuple[str, str, str], dict] = {}
+    for i, w in enumerate(waivers):
+        where = f"architecture.toml [[{RBW_WAIVERS}]] #{i + 1}"
+        for field in ("reader", "writer", "table", "reason", "evidence"):
+            if not str(w.get(field, "")).strip():
+                raise ValueError(f"{where}: missing {field}")
+        for field in ("reader", "writer"):
+            if w[field] not in jobs:
+                raise ValueError(f"{where}: {field} {w[field]!r} is not a beat entry")
+        key = (w["reader"], w["writer"], w["table"])
+        if key in by_key:
+            raise ValueError(f"{where}: duplicate of {key}")
+        by_key[key] = w
+    used: set[tuple[str, str, str]] = set()
+    for p in pairs:
+        key = (p["reader"], p["writer"], p["table"])
+        w = by_key.get(key)
+        p["waived"] = w is not None
+        if w is not None:
+            used.add(key)
+            p["reason"], p["evidence"] = w["reason"], w["evidence"]
+    return [
+        dict(reader=k[0], writer=k[1], table=k[2], reason=w["reason"])
+        for k, w in sorted(by_key.items())
+        if k not in used
+    ]
+
+
+def read_before_write_problems(checks: dict) -> list[str]:
+    """What the V4 gate fails on: an unwaived pair, a stale waiver. The one assertion shared by
+    the real-tree test and the planted-pair tests."""
+    out = [
+        f"unwaived: {p['reader']} ({p['reader_vn']}) reads {p['table']} before "
+        f"{p['writer']} ({p['writer_vn']}) writes it"
+        for p in checks["read_before_write"]
+        if not p["waived"]
+    ]
+    out += [
+        f"stale waiver: {w['reader']} / {w['writer']} / {w['table']} matches no pair"
+        for w in checks["stale_waivers"]
+    ]
+    return out
+
+
 def extract(root: Path, config: Path | None = None) -> dict:
     ROOT = Path(root).resolve()
     # A merge in progress leaves conflict markers in the files and the same path at several
@@ -1698,6 +1754,9 @@ def extract(root: Path, config: Path | None = None) -> dict:
                         )
                     )
     read_before_write.sort(key=lambda x: (x["reader_vn"], x["reader"], x["table"], x["writer"]))
+    stale_waivers = apply_rbw_waivers(
+        read_before_write, CFG.get(RBW_WAIVERS, []), {b["entry"] for b in beat}
+    )
 
     # ------------------------------------------------------------ checks
     page_rows = [p for p in pages if p["url"] != "(app shell)"]
@@ -1736,6 +1795,7 @@ def extract(root: Path, config: Path | None = None) -> dict:
         modules_without_level=modules_without_level,
         upward_imports=sorted(upward_imports, key=lambda e: (e["importer"], e["imported"])),
         read_before_write=read_before_write,
+        stale_waivers=stale_waivers,
     )
     task_platform = {t["task"]: t["platform"] for t in tasks}
     for b in beat:
