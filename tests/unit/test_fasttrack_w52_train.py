@@ -147,10 +147,18 @@ def test_gate_workflow_checks_out_the_requested_ref_in_every_job():
 def test_pr_check_is_fast_and_carries_no_full_gate_job():
     assert PR[True]["pull_request"]["branches"] == ["fasttrack/**"]
     assert "secrets." not in PR_TEXT and PR["permissions"] == {"contents": "read"}
-    assert sorted(PR["jobs"]) == ["changes", "fast", "frontend", "python"]
+    assert sorted(PR["jobs"]) == ["changes", "fast", "frontend", "guards", "python"]
     for name, job in PR["jobs"].items():
-        # no 8-shard full-gate matrices here; only python splits its changed tests (b10 M285)
-        assert "strategy" not in job or name == "python"
+        # no 8-shard full-gate matrices here; python splits its changed tests (b10 M285) and
+        # guards splits the static guard list in 2
+        assert "strategy" not in job or name in ("python", "guards")
+    # The guards job is not a full-gate job: no Postgres service, and it runs only the guard list
+    guards = PR["jobs"]["guards"]
+    assert "services" not in guards
+    assert guards["strategy"]["matrix"]["shard"] == [1, 2]
+    guard_runs = "\n".join(s.get("run", "") for s in guards["steps"])
+    assert "guard_list.py static" in guard_runs
+    assert "pytest tests" not in guard_runs and "check.sh" not in guard_runs
     assert "fasttrack-gate-" not in PR_TEXT  # a PR run never makes a deploy-gate record
     assert "pytest tests/unit" not in PR_TEXT
     # No whole vitest suite here. The one exception is the Connector's core / platforms boundary
@@ -193,7 +201,7 @@ def test_pr_check_runs_check_sh_against_the_pr_base_and_lints_only_what_changed(
 
 def test_the_fast_verdict_records_only_a_green_run():
     fast = PR["jobs"]["fast"]
-    assert fast["needs"] == ["changes", "python", "frontend"]
+    assert fast["needs"] == ["changes", "python", "frontend", "guards"]
     assert fast["if"] == "${{ !cancelled() }}"
     verdict = fast["steps"][1]["run"]
     assert "success|skipped) ;;" in verdict and "exit 1" in verdict
