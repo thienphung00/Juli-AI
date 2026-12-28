@@ -60,7 +60,7 @@ def test_a_track_whose_only_item_moved_to_an_existing_batch_does_not_block() -> 
 
 def test_a_batch_name_without_the_prefix_and_inside_text_resolves() -> None:
     assert _problems_for_moved("moved to batch-y: see (batch-y)") == []
-    assert _problems_for_moved(f"moved: B1 ({OTHER}),") == []
+    assert _problems_for_moved(f"moved: ({OTHER}), B1 re-filed") == []
 
 
 def test_a_target_item_id_in_another_batch_resolves() -> None:
@@ -87,6 +87,17 @@ def test_the_same_id_re_filed_in_another_batch_resolves() -> None:
 )
 def test_text_without_a_resolving_target_still_blocks(evidence: str) -> None:
     assert _problems_for_moved(evidence) == [NO_READY.format("b")]
+
+
+def test_only_the_first_name_after_the_prefix_counts() -> None:
+    assert _problems_for_moved(f"moved to prod, see {OTHER}") == [NO_READY.format("b")]
+    assert _problems_for_moved(f"moved: () {OTHER}") == [NO_READY.format("b")]
+
+
+def test_a_first_target_dropped_elsewhere_is_not_rescued_by_a_later_batch() -> None:
+    dropped = _item("z", "dropped", batch=OTHER, iid="NEW-1")
+    ev = f"moved: NEW-1 ({OTHER})"
+    assert _problems_for_moved(ev, [dropped]) == [NO_READY.format("b")]
 
 
 def test_the_items_own_batch_is_not_a_target() -> None:
