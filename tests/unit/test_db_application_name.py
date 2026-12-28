@@ -61,3 +61,44 @@ def test_caller_connect_args_are_kept():
 
 def test_non_postgres_url_is_untouched():
     assert db._with_application_name("sqlite+aiosqlite://", "api", {}) == {}
+
+
+class _FakeDbapi:
+    def __init__(self) -> None:
+        self.log: list[str] = []
+
+    def cursor(self):
+        log = self.log
+
+        class Cur:
+            def execute(self, sql: str) -> None:
+                log.append(sql)
+
+            def close(self) -> None:
+                log.append("close")
+
+        return Cur()
+
+    def commit(self) -> None:
+        self.log.append("commit")
+
+
+@pytest.mark.parametrize(("make", "name"), [("api", "api"), ("worker", "worker")])
+def test_a_new_connection_runs_set_application_name_and_commits(make, name):
+    # Supavisor replaces the startup application_name, so the SET after connect is what counts.
+    if make == "api":
+        engine = db.create_api_engine(PG_URL)
+    else:
+        db.ensure_worker_session_factory(PG_URL)
+        engine = next(iter(db._worker_factories.values())).kw["bind"]
+    fake = _FakeDbapi()
+    for fn in engine.sync_engine.pool.dispatch.connect:
+        if fn.__name__ == "_set_name":
+            fn(fake, None)
+    assert fake.log == [f"SET application_name = '{name}'", "close", "commit"]
+
+
+def test_an_unsafe_name_installs_no_listener(monkeypatch):
+    monkeypatch.setenv("DB_APPLICATION_NAME", "x'; drop table t; --")
+    engine = db.create_api_engine(PG_URL)
+    assert all(fn.__name__ != "_set_name" for fn in engine.sync_engine.pool.dispatch.connect)

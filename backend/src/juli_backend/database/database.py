@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import re
 import time
 from collections.abc import AsyncIterator
 from typing import Any
@@ -53,6 +54,27 @@ def _with_application_name(database_url: str, role: str, kwargs: dict[str, Any])
     settings.setdefault("application_name", db_application_name(role))
     connect_args["server_settings"] = settings
     return {**kwargs, "connect_args": connect_args}
+
+
+_NAME_OK = re.compile(r"[A-Za-z0-9_.:-]+")
+
+
+def _install_application_name(engine: AsyncEngine, name: str) -> None:
+    """``SET application_name`` on every new connection.
+
+    Through Supavisor (session mode) the startup ``application_name`` is replaced by
+    "Supavisor"; a SET after connect sticks. Committed, because a SET inside an open
+    transaction is lost when the pool's reset rolls it back.
+    """
+    if not _NAME_OK.fullmatch(name):
+        return
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _set_name(dbapi_connection: Any, record: Any) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute(f"SET application_name = '{name}'")
+        cursor.close()
+        dbapi_connection.commit()
 
 
 def create_engine(database_url: str, **kwargs):
@@ -167,6 +189,7 @@ def create_api_engine(database_url: str, **kwargs: Any) -> AsyncEngine:
         **_with_defaults(_with_application_name(database_url, "api", kwargs)),
     )
     _install_idle_guard(engine, settings["idle_limit"])
+    _install_application_name(engine, db_application_name("api"))
     return engine
 
 
@@ -338,6 +361,8 @@ def ensure_worker_session_factory(database_url: str) -> async_sessionmaker[Async
             poolclass=NullPool,
             **_with_application_name(database_url, "worker", dict(ENGINE_DEFAULTS)),
         )
+        if database_url.startswith("postgresql"):
+            _install_application_name(engine, db_application_name("worker"))
         factory = create_session_factory(engine)
         _worker_factories[database_url] = factory
         init_session_factory(factory)
