@@ -291,49 +291,6 @@ def no_ads_figures(
     return out
 
 
-def ads_report_figures(
-    figures: Mapping[str, tuple[Decimal | None, Decimal | None]],
-    gmv: Decimal | None,
-    orders: Decimal | None,
-    view: PeriodView,
-) -> dict[str, tuple[Decimal | None, Decimal | None]]:
-    """GAP-walk-n5 / K2: stored days without a Quảng cáo cell (the ads report of the day came
-    after the day was built) leave Organic and Quảng cáo unknown for the window, while the ads
-    report today covers every day (:func:`_shop_ads_gmv`, the figure the table falls back to).
-    Then the registry's channel rule runs once on the window's sums with that report's figure,
-    so the card, the table and the export show one Quảng cáo and the rows add up to the total.
-    Only an unknown Organic and Quảng cáo with a known TTLK are filled."""
-    out = dict(figures)
-    if (
-        out.get("organic", (None, None))[0] is not None
-        or out.get("ads", (None, None))[0] is not None
-    ):
-        return out
-    ads_gmv = _shop_ads_gmv(view)
-    ads_orders = channel_ads_input(view)[CHANNEL_ADS_ORDERS]
-    aff_g, aff_o = out.get("affiliate", (None, None))
-    if ads_gmv is None or ads_orders is None or aff_g is None or aff_o is None:
-        return out
-    day = allocation.channel_day(
-        {
-            "gmv": gmv,
-            "orders": orders,
-            "affiliate_gmv": aff_g,
-            "affiliate_orders": aff_o,
-            CHANNEL_ADS_GMV: ads_gmv,
-            CHANNEL_ADS_ORDERS: ads_orders,
-        }
-    )
-    capped = (day.gmv.get("ads"), day.orders.get("ads"))
-    if None in capped or day.gmv.get("organic") is None:
-        return out
-    out["organic"] = (day.gmv["organic"], day.orders["organic"])
-    out["ads"] = (ads_gmv, ads_orders)
-    out[OVERLAP] = (day.overlap_gmv, day.overlap_orders)
-    out[ADS_CAPPED] = capped
-    return out
-
-
 def on_channel_days(
     rows: list[dict[str, Any]],
     figures: Mapping[str, tuple[Decimal | None, Decimal | None]] | None,
@@ -1552,8 +1509,6 @@ def _figures(
         whole = total_base(base, platform)
         if no_ads:
             figures = no_ads_figures(figures, whole.total("gmv"), whole.total("orders"))
-        else:
-            figures = ads_report_figures(figures, whole.total("gmv"), whole.total("orders"), view)
         body = on_channel_days(body, figures, whole.total("gmv"))
     quiet = product_id is not None and cost_rules.product_without_order(view, rows, product_id)
     kpis = _kpis(view, base, product_id, platform, no_ads=no_ads, quiet=quiet)
@@ -1594,7 +1549,7 @@ async def split_figures(
         if product_id and allocate
         else None
     )  # a product's channel rows are allocated from the shop's (:func:`allocate_to_products`)
-    split = _split_of(view, product_id, kpis, platform, body_rows, shop)
+    split = _split_of(view, product_id, kpis, platform, body_rows, shop, old_rule=_old_rule(cells))
     return {"rows": body_rows, "kpis": kpis, "profit_split": split}
 
 
@@ -1757,9 +1712,15 @@ def _split_of(
     platform: str,
     body_rows: Sequence[Mapping[str, Any]] = (),
     shop: tuple[Sequence[Mapping[str, Any]], Mapping[str, Any]] | None = None,
+    *,
+    old_rule: bool = False,
 ) -> dict[str, Any] | None:
     """The profit split of a scope, its totals reconciled to the scope's KPIs (#55 Q1); the GMV /
     đơn of each channel are the channel cards' (Shopee's traffic report, ``body_rows``).
+
+    ``old_rule`` (GAP-rebuild-22-23): the window's stored channel days include a day an older
+    rule built (``ChannelCells.old_rule``): every channel row is "—" (never the #49 split shown
+    as current, never figures of two rules), the total row stays the scope's own.
 
     ``shop`` = the shop's ``_figures`` answer ``(body_rows, kpis)``, for a product: while the
     shop's split is on the registry basis, the product's money columns are its allocation of the
@@ -1801,6 +1762,15 @@ def _split_of(
                 row["profit"] = None
         split.pop(KHAC, None)
         on_registry = False
+    if old_rule:
+        for row in split["rows"].values():
+            row.update(dict.fromkeys(SPLIT_COLUMNS))
+        split[OVERLAP] = None
+        split.pop(KHAC, None)
+        on_registry = False
+        # the total row is the scope's card, not the #49 split's own sum
+        own = ("gmv", "orders", "contribution", "cost_ads", "cost_affiliate", "cost_offers")
+        split["total"].update({c: kpis.get(c) for c in (*own, "profit") if c in kpis})
     if product_id is None:
         close_total(split)
         split["before_discount"] = before_discount(
@@ -1810,6 +1780,10 @@ def _split_of(
             cost_gate=not on_registry and cost_gate_withheld(view),
         )
     return split
+
+
+def _old_rule(cells: ChannelCells | None) -> bool:
+    return cells is not None and cells.old_rule
 
 
 def close_total(split: dict[str, Any]) -> None:
@@ -1965,6 +1939,9 @@ def allocate_to_products(
             "other_marketing": view.profit.other_marketing_costs or ZERO,
             "profit": dec(shop_split["total"]["profit"]) - shared,
         },
+        # GAP-walk-n4: the products whose ad sales are unknown (their Quảng cáo share is 0 by
+        # weight, not by fact): their Quảng cáo row is shown "—" past its cost
+        "ads_unknown": frozenset(p for p in products if _ad_sales_unknown(view, p)),
     }
 
 
@@ -1992,7 +1969,7 @@ def view_profit_split(
     else:
         body, kpis = _figures(label, view, rows, product_id, platform)
         shop = _figures(label, view, rows, None, platform, cells=cells)
-    return _split_of(view, product_id, kpis, platform, body, shop)
+    return _split_of(view, product_id, kpis, platform, body, shop, old_rule=_old_rule(cells))
 
 
 def _apply_allocation(split: dict[str, Any], product_id: str, alloc: Mapping[str, Any]) -> None:
@@ -2000,6 +1977,10 @@ def _apply_allocation(split: dict[str, Any], product_id: str, alloc: Mapping[str
     for ch, cells in alloc["products"][product_id].items():
         for col in ALLOCATED:
             split["rows"][ch][col] = num(cells[col])
+    if product_id in alloc.get("ads_unknown", ()):
+        # GAP-walk-n4: DT thực and what is read from it are unknown; the own cost stays, Khác
+        # and the totals keep the allocated figures
+        split["rows"]["ads"].update(dict.fromkeys(("net_revenue", "contribution", "profit")))
     if product_id in alloc["khac"]:
         split[KHAC] = {col: None for col in SPLIT_COLUMNS} | {
             "profit": num(alloc["khac"][product_id])
@@ -2101,6 +2082,7 @@ async def channel_split(
             _figures(shop_id, view, rows, None, platform, no_ads=no_ads, cells=cells)
             if product_id
             else None,
+            old_rule=_old_rule(cells),
         ),
     }
     if pick is not None:  # owner #85/#94: the screen opened on the default period names it
@@ -2240,15 +2222,29 @@ async def load_channel_days(
     return channel_days.cells_by_day(rows.scalars().all())
 
 
-async def load_channel_window(
+async def load_channel_day_cells(
     session: AsyncSession, shop_id: uuid.UUID, start: date, end: date
-) -> ChannelCells | None:
-    """The window's channels from the stored days; ``None`` when no day of it is stored. A data
-    day (a stored shop row) without a cell makes that channel unknown (never a partial sum).
-    D712: a day whose overview is unknown (gold ``gmv`` NULL) is no data day, exactly as the
-    headline GMV / đơn leave it out, so the channels cover the headline's days and add up to it."""
+) -> dict[date, ChannelCells] | None:
+    """The data days' channel cells in [start, end]: ONE per-day answer the screen's window
+    (:func:`load_channel_window`) and the export's Theo ngày days read (G-ONE-CALC, GAP-walk-e3).
+    ``None`` when no day of it is stored. A data day is a stored shop row with a known gold
+    ``gmv`` (D712). A data day without a cell is absent (unknown, never re-split on another
+    basis).
+
+    GAP-walk-n5 / K2: a day built before its ads report arrived has a TTLK cell and no Organic /
+    Quảng cáo cell. While the ads report now has that day (``loaders.load_ad_days``, the input
+    the materializer feeds the channel rule), its cells are the registry's channel rule over the
+    gold day's total, its TTLK cell and that day's ads figure: what the materializer writes when
+    it rebuilds the day."""
+    from juli_backend.services.shopee_analytics.materialize import ROWS_VERSION, ROWS_VERSION_KEY
+
     rows = await session.execute(
-        select(ShopeeShopMetricsDaily.day).where(
+        select(
+            ShopeeShopMetricsDaily.day,
+            ShopeeShopMetricsDaily.gmv,
+            ShopeeShopMetricsDaily.orders,
+            ShopeeShopMetricsDaily.detail,
+        ).where(
             ShopeeShopMetricsDaily.shop_id == shop_id,
             ShopeeShopMetricsDaily.order_type == "confirmed",
             ShopeeShopMetricsDaily.day >= start,
@@ -2256,7 +2252,88 @@ async def load_channel_window(
             ShopeeShopMetricsDaily.gmv.is_not(None),
         )
     )
-    days = sorted(set(rows.scalars().all()))
-    if not days:
+    found = rows.all()
+    if not found:
         return None
-    return channel_days.window_of(await load_channel_days(session, shop_id, start, end), days)
+    totals = {d: (g, o) for d, g, o, _ in found}
+    # GAP-rebuild-22-23: a day an older rule built (``rows_v`` below the materializer's) has no
+    # current channel cell, whatever its table holds: it stays absent (unknown) until rebuilt
+    current = {
+        d for d, _, _, detail in found if (detail or {}).get(ROWS_VERSION_KEY) == ROWS_VERSION
+    }
+    stored = await load_channel_days(session, shop_id, start, end)
+    cells = {d: stored[d] for d in totals if d in stored and d in current}
+    late = [d for d, c in cells.items() if _late_ads(c)]
+    if late:
+        ad_days = await loaders.load_ad_days(session, shop_id, Window(min(late), max(late)))
+        for d in late:
+            got = ad_days.get(d)
+            if got is not None:
+                gmv, orders = totals[d]
+                cells[d] = _with_ads_day(cells[d], gmv, orders, got.gmv, got.orders, got.spend)
+    return cells
+
+
+def _late_ads(cells: ChannelCells) -> bool:
+    """A day with its TTLK cell and neither Organic nor Quảng cáo (no ads figure when built)."""
+    return (
+        cells.gmv.get("affiliate") is not None
+        and cells.gmv.get("organic") is None
+        and cells.gmv.get("ads") is None
+    )
+
+
+def _with_ads_day(
+    cells: ChannelCells,
+    gmv: Decimal | None,
+    orders: int | None,
+    ads_gmv: Decimal,
+    ads_orders: Decimal,
+    ads_spend: Decimal | None,
+) -> ChannelCells:
+    """The day's cells by the registry's channel rule with the day's ads figure (pure)."""
+    day = allocation.channel_day(
+        {
+            "gmv": gmv,
+            "orders": None if orders is None else Decimal(orders),
+            "affiliate_gmv": cells.gmv.get("affiliate"),
+            "affiliate_orders": cells.orders.get("affiliate"),
+            CHANNEL_ADS_GMV: ads_gmv,
+            CHANNEL_ADS_ORDERS: ads_orders,
+        }
+    )
+    if any(day.gmv.get(ch) is None or day.orders.get(ch) is None for ch in ("organic", "ads")):
+        return cells
+    return ChannelCells(
+        gmv={**cells.gmv, "organic": day.gmv["organic"], "ads": day.gmv["ads"]},
+        orders={**cells.orders, "organic": day.orders["organic"], "ads": day.orders["ads"]},
+        overlap_gmv=day.overlap_gmv,
+        ads_spend=ads_spend,
+        affiliate_commission=cells.affiliate_commission,
+    )
+
+
+async def load_channel_window(
+    session: AsyncSession, shop_id: uuid.UUID, start: date, end: date
+) -> ChannelCells | None:
+    """The window's channels: the sum of :func:`load_channel_day_cells` over the window's data
+    days; ``None`` when no day of it is stored. A data day without a cell makes that channel
+    unknown (never a partial sum), so the channels cover the headline's days and add up to it."""
+    from juli_backend.services.shopee_analytics.materialize import ROWS_VERSION, ROWS_VERSION_KEY
+
+    cells = await load_channel_day_cells(session, shop_id, start, end)
+    if cells is None:
+        return None
+    rows = await session.execute(
+        select(ShopeeShopMetricsDaily.day, ShopeeShopMetricsDaily.detail).where(
+            ShopeeShopMetricsDaily.shop_id == shop_id,
+            ShopeeShopMetricsDaily.order_type == "confirmed",
+            ShopeeShopMetricsDaily.day >= start,
+            ShopeeShopMetricsDaily.day <= end,
+            ShopeeShopMetricsDaily.gmv.is_not(None),
+        )
+    )
+    found = rows.all()
+    old = any((detail or {}).get(ROWS_VERSION_KEY) != ROWS_VERSION for _, detail in found)
+    window = channel_days.window_of(cells, sorted({d for d, _ in found}))
+    return replace(window, old_rule=old) if old else window

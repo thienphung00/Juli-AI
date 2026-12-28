@@ -30,13 +30,15 @@ ZERO = Decimal(0)
 class ChannelCells:
     """One day (or a window) of the shop's channels. ``gmv`` / ``orders`` per channel add up to
     the shop total with ``ads`` the CAPPED part; ``overlap_gmv`` is what the cap took off
-    Quảng cáo. ``None`` = unknown."""
+    Quảng cáo. ``None`` = unknown. ``old_rule`` (a window): a data day of it was built by an
+    older rule than the channel cells' (no cell yet), so no channel figure of it is current."""
 
     gmv: Mapping[str, Decimal | None]
     orders: Mapping[str, Decimal | None]
     overlap_gmv: Decimal | None
     ads_spend: Decimal | None
     affiliate_commission: Decimal | None
+    old_rule: bool = False
 
 
 def _plus(a: Decimal | None, b: Decimal | None) -> Decimal | None:

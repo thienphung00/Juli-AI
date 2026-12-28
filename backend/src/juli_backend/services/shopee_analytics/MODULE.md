@@ -251,11 +251,24 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   registry channel profit (`channel_components`), the product allocation's own cost and the
   export's Theo ngày days (the stored channel cell's commission) all read it; the lines' figure
   stands only on a view without gold days.
-- **Late ads report (GAP-walk-n5, K2).** Stored days built before their ads report leave
-  Organic / Quảng cáo unknown for the window; while the ads report covers every day today,
-  `channel_split.ads_report_figures` runs the registry channel rule once on the window sums
-  with that report's figure, so the card, the table and the export show one Quảng cáo and
-  organic + ads + TTLK − overlap = the total.
+- **Late ads report, one per-day answer (GAP-walk-n5, K2, e3).** `channel_split.load_channel_day_cells`
+  is the ONE per-day channel read: the stored cells of each data day, and for a day built before
+  its ads report (a TTLK cell, no Organic / Quảng cáo) the registry channel rule over that gold
+  day with the day's ads figure (`loaders.load_ad_days`), what a rebuild would write. The screen's
+  window (`load_channel_window`) sums it; the export's Theo ngày reads the same days, and a data
+  day without a cell stays unknown there (never re-split on the traffic basis). A Theo ngày shop
+  day's profit is `gold_window.day_profit_shown`: that day as the screen shows it as its window.
+- **A window with a day an older rule built (GAP-rebuild-22-23).** The channel read path checks
+  `detail.rows_v`: a data day below `materialize.ROWS_VERSION` has no current channel cell (its
+  table row, if any, is ignored) and sets `ChannelCells.old_rule` on the window. `_split_of(...,
+  old_rule=True)` then shows every channel row "—" (GMV / đơn and every money column, the overlap
+  line, a product's rows and Khác), and the total row is the scope's card: never the #49 split
+  shown as current, never figures of two rules. The days are rebuilt by
+  `measure.rebuild_outdated_isolated` (shop chain `_learning`, every Shopee chain run).
+- **Unknown ad sales on a product's Quảng cáo row (GAP-walk-n4).** Under the 2026-12-03
+  allocation a product whose ad sales are unknown has a 0 Quảng cáo weight; `_apply_allocation`
+  shows its Quảng cáo DT thực, đóng góp and lợi nhuận ròng "—" (its cost stays). The allocation,
+  Khác and every total keep the allocated figures (`allocate_to_products`' `ads_unknown`).
 - **Channel tables' one writer.** `materialize._write_channels` writes `shop_channel_metrics_daily`
   and `product_channel_metrics_daily`, one statement per table model (the writer map's
   extractor sees each; pinned in `tests/unit/test_one_writer.py`).

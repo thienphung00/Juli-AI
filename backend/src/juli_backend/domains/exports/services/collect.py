@@ -46,6 +46,7 @@ from juli_backend.services.shopee_analytics import (
     service,
 )
 from juli_backend.services.shopee_analytics.compute import PeriodView
+from juli_backend.services.shopee_analytics.gold_window import day_profit_shown
 from juli_backend.services.shopee_analytics.shared import order_data_days, shop_profit_of
 from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit.ladder import offers_cost, unknown_orders
@@ -298,6 +299,13 @@ def _stored_day_profit(
         check_share=not product,
     )
     return float(row.profit) if ok else None
+
+
+def _shown_day_profit(view: PeriodView, day: date) -> float | None:
+    """GAP-walk-e3 (G-ONE-CALC): a shop day's profit as the screen's profit card shows that day
+    as its window (``gold_window.day_profit_shown``); ``None`` = "—"."""
+    got = day_profit_shown(view, day)
+    return None if got is None else float(got)
 
 
 def _gmv_of(listing: dict[str, Any], product_id: str) -> float:
@@ -558,10 +566,11 @@ async def collect_tong_quan(
     covered = order_data_days(view)  # None = the order data speaks for every day
     # v10 §6.7 rule 2: a shop day's channels are its stored channel cells (the materializer's
     # one calculation; Quảng cáo the capped part, the period's overlap line closes the column)
+    # G-ONE-CALC (GAP-walk-e3): the same per-day cells the screen's window sums
     stored = (
-        {}
+        None
         if product_id
-        else await channel_split.load_channel_days(session, shop_id, cur.start, cur.end)
+        else await channel_split.load_channel_day_cells(session, shop_id, cur.start, cur.end)
     )
     days: list[tq.DayRow] = []
     for k in range(cur.days):
@@ -592,10 +601,15 @@ async def collect_tong_quan(
         if traffic and sd is not None:
             gmv_by = day_channels(gmv_by, _f(sd.gmv), no_ads=no_ads)
         orders_by = {key: _f(by[key]["orders"]) if traffic else None for key in tq.CHANNELS}
-        cells = stored.get(d)
+        cells = None if stored is None else stored.get(d)
         if cells is not None:
             gmv_by = {key: _f(cells.gmv.get(key)) for key in tq.CHANNELS}
             orders_by = {key: _f(cells.orders.get(key)) for key in tq.CHANNELS}
+        elif stored is not None:
+            # a day the screen's window leaves unknown (no cell, or one an older rule built)
+            # stays unknown: never re-split on the traffic report's basis (GAP-walk-e3, 22->23)
+            gmv_by = dict.fromkeys(tq.CHANNELS)
+            orders_by = dict.fromkeys(tq.CHANNELS)
         aff_day = _aff_cost_day(view, d, product_id)
         if cells is not None and (cells.affiliate_commission or 0) > 0:
             # GAP-walk-e3: the day's gold commission, the cell the screen's window sums (a 0
@@ -614,7 +628,9 @@ async def collect_tong_quan(
                 ads,
                 affiliate,
                 offers,
-                _stored_day_profit(view, sd, d, product=bool(product_id)),
+                _stored_day_profit(view, sd, d, product=True)
+                if product_id
+                else _shown_day_profit(view, d),
                 total_gmv=None if sd is None else _f(sd.gmv),
                 total_orders=None if sd is None else _f(sd.orders),
             )  # fmt: skip

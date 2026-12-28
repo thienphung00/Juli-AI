@@ -50817,7 +50817,7 @@
   [
    "exports",
    "shopee_analytics",
-   8
+   9
   ],
   [
    "exports",
@@ -52396,7 +52396,7 @@
    "files": 11,
    "imports": {
     "metrics": 7,
-    "shopee_analytics": 8,
+    "shopee_analytics": 9,
     "shopee_profit": 5,
     "shopee_recommendations": 3
    },
@@ -61083,6 +61083,11 @@
      "file": "backend/src/juli_backend/services/sale_calendar_check.py",
      "function": "stored_gmv",
      "module": "data"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_analytics/channel_split.py",
+     "function": "load_channel_day_cells",
+     "module": "shopee"
     },
     {
      "file": "backend/src/juli_backend/services/shopee_analytics/channel_split.py",

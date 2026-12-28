@@ -890,9 +890,16 @@ def _days(wb: Workbook, data: TongQuanData) -> None:
         partial.discard(7)
     total = r + 1
     put(ws, total, 1, "Tổng", bold=True)
+    # GAP-walk-e4: a column with a "—" day is the period's own figure, never a sum over it
+    own = {
+        **{2 + i: data.now.channel(k).gmv for i, k in enumerate(CHANNELS)},
+        5: data.now.gmv, 6: data.now.orders, 7: cost_of(data.now), 8: data.now.profit,
+    }  # fmt: skip
     for c in range(2, 9):
         L = col(c)
-        v = f"=SUM({L}{DAY_FIRST}:{L}{r})" if data.days else DASH  # no rows: never its own cell
+        v: float | str = f"=SUM({L}{DAY_FIRST}:{L}{r})" if data.days else DASH  # no rows: no cell
+        if c not in partial and data.days and _has_dash(ws, c, DAY_FIRST, r):
+            v = _dash(own[c])
         put(ws, total, c, DASH if c in partial else v, INT if c == 6 else MONEY, bold=True)
     widths(ws, {1: 12}, 15)
     finish(ws, "B4")
@@ -950,6 +957,22 @@ def _product_own_totals(data: TongQuanData) -> dict[int, float | None]:
     return own
 
 
+def _has_dash(ws, c: int, first: int, last: int) -> bool:
+    """A cell of column ``c`` in rows ``first``..``last`` shows "—" (an unknown part)."""
+    return any(ws.cell(r, c).value == DASH for r in range(first, last + 1))
+
+
+def _row_gmv(p: ProductRow) -> float | str | None:
+    """A product row's GMV cell: its own GMV; ``None`` (the sum of its channels) when only that
+    is unknown; "—" when a channel is unknown too, or for "Cả shop" of a period whose cancelled
+    total is incomplete (owner Q95): never a sum over unknown parts (GAP-walk-e4)."""
+    if p.now.gmv is not None:
+        return p.now.gmv
+    if p.product_id == SHOP_ROW_LABEL or any(p.now.channel(k).gmv is None for k in CHANNELS):
+        return DASH
+    return None
+
+
 def _products(wb: Workbook, data: TongQuanData) -> None:
     ws = wb.create_sheet(SHEET_PRODUCT)
     put(ws, 1, 1, title_of(data)).font = TITLE
@@ -969,9 +992,16 @@ def _products(wb: Workbook, data: TongQuanData) -> None:
         put(ws, r, 18, _dash(cost_of(p.now)), MONEY)
         put(ws, r, P_ISSUE_COL, p.cause)
         put(ws, r, P_ISSUE_COL + 1, p.fix)
-        _product_formulas(ws, r, total, p.now.gmv)
+        _product_formulas(ws, r, total, _row_gmv(p))
     put(ws, total, 1, "Tổng", bold=True)
     own = _product_own_totals(data)
+    shop_own = {
+        3: data.now.gmv, 5: data.now.profit, 18: cost_of(data.now),
+        **{c: data.now.channel(k).gmv for c, k in zip((15, 16, 17), CHANNELS, strict=True)},
+    }  # fmt: skip
+    for c in (3, 5, 15, 16, 17, 18):  # GAP-walk-e4: a Tổng never sums over a "—" row
+        if c not in own and _has_dash(ws, c, P_FIRST, r):
+            own[c] = shop_own[c]
     for c in (5, 15, 16, 17, 18):
         L = col(c)
         v = f"=SUM({L}{P_FIRST}:{L}{r})" if data.products else DASH  # no rows: never its own cell

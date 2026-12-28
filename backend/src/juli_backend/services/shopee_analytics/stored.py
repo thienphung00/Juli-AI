@@ -177,6 +177,9 @@ class StoredWindow:
     #: a day of the window whose profit the materializer withheld by rule (TikTok without an
     #: ads spend source, ``detail.profit_reason``): the window keeps the line computation
     profit_withheld: bool = False
+    #: GAP-walk-e3: each stored day's gold components (:func:`day_components`), what a day shown
+    #: as its own window reads (``gold_window.day_profit_shown``)
+    day_components: dict[date, dict[str, Decimal | None]] = field(default_factory=dict)
 
     @property
     def days_with_data(self) -> int:
@@ -293,6 +296,7 @@ async def load_stored(
         capped_rows=n_capped,
         components=sum_days(gold_days),
         profit_withheld=any((r.detail or {}).get(tiktok_days.PROFIT_REASON_KEY) for r in rows),
+        day_components={r.day: c for r, c in zip(all_rows, gold_days, strict=True)},
     )
 
 

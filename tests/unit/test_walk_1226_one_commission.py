@@ -166,3 +166,105 @@ async def test_the_long_window_export_shows_the_screens_channel_gmv(session):
     for ch in channel_split.SPLIT_CHANNELS:
         assert D(xl.now.channel(ch).gmv) == D(funnel[ch]["gmv"]), ch
     assert D(xl.now.channel("ads").gmv) == shop.ads_report_gmv
+
+
+async def test_theo_ngay_days_are_the_screens_channel_days_and_day_profit(session):
+    """GAP-walk-e3 (G-ONE-CALC): on the 90-day shop, the Theo ngày channel columns add up to the
+    screen's channel rows (Quảng cáo: the days' capped part plus the sheet's overlap line), and a
+    day's profit is "—" exactly when the screen shows that day's profit as "—"."""
+    from juli_backend.domains.exports.services import tong_quan_xlsx as tq
+
+    shop = await lw.seed_long_window_shop(session)
+    body = await channel_split.channel_split(
+        session, shop.shop_id, period="custom", start=lw.START, end=lw.END
+    )
+    funnel = {r["key"]: r for r in body["rows"]}
+    over = D(funnel[channel_split.OVERLAP]["gmv"])
+    assert over is not None and over > 0
+    xl = await _export(session, shop.shop_id, lw.START, lw.END)
+    for ch in channel_split.SPLIT_CHANNELS:
+        values = [D(d.gmv.get(ch)) for d in xl.days]
+        assert None not in values, (ch, values)
+        days = sum((v for v in values if v is not None), Decimal(0))
+        screen = D(funnel[ch]["gmv"])
+        assert screen is not None
+        assert days == (screen - over if ch == "ads" else screen), ch
+    assert D(tq._day_overlap(xl)) == over  # the sheet's line closes Quảng cáo to the screen's
+    blanks = 0
+    for d in xl.days:
+        one = await channel_split.channel_split(
+            session, shop.shop_id, period="custom", start=d.day, end=d.day
+        )
+        shown = D(one["kpis"]["profit"])
+        assert D(d.profit) == shown, d.day
+        blanks += shown is None
+    assert blanks >= len(lw.UNKNOWN_COST_DAYS)
+
+
+async def _as_v22(session: Any, days: list[Any]) -> None:
+    """Days a v22 build left: the gold row stamped ``rows_v`` 22 (no channel cell was written
+    then; any cell the table holds for the day is not of the rule its row was built by)."""
+    from sqlalchemy import delete
+
+    from juli_backend.models.shopee_metrics import (
+        ProductChannelMetricsDaily,
+        ShopChannelMetricsDaily,
+    )
+
+    await session.execute(
+        delete(ShopChannelMetricsDaily).where(ShopChannelMetricsDaily.day.in_(days[:1]))
+    )
+    await session.execute(
+        delete(ProductChannelMetricsDaily).where(ProductChannelMetricsDaily.day.in_(days[:1]))
+    )
+    found = await session.execute(
+        select(ShopeeShopMetricsDaily).where(ShopeeShopMetricsDaily.day.in_(days))
+    )
+    for row in found.scalars().all():
+        row.detail = {**(row.detail or {}), "rows_v": 22}
+    await session.flush()
+
+
+async def test_a_window_with_v22_days_shows_every_channel_row_unknown(session):
+    """GAP-rebuild-22-23: some days of the window built by v22 (one without a channel cell, one
+    still holding a cell) and the rest by v23. The screen's channel rows (funnel GMV / đơn, every
+    money column of the split, the overlap line, a product's rows and Khác) are "—" for the
+    window: never the #49 split shown as current, never figures of two rules. The totals stay
+    the scope's own. The export: Theo kênh's channels "—", Theo ngày's v22 days "—", its v23
+    days their cells."""
+    from datetime import timedelta
+
+    shop = await lw.seed_long_window_shop(session)
+    start = lw.END - timedelta(days=6)
+    old = [lw.END - timedelta(days=3), lw.END - timedelta(days=4)]
+    await _as_v22(session, old)
+    body = await channel_split.channel_split(
+        session, shop.shop_id, period="custom", start=start, end=lw.END
+    )
+    parents = {r["key"]: r for r in body["rows"] if r["parent"] is None}
+    for ch in channel_split.SPLIT_CHANNELS:
+        assert parents[ch]["gmv"] is None and parents[ch]["orders"] is None, ch
+    split = body["profit_split"]
+    for ch in channel_split.SPLIT_CHANNELS:
+        shown = {c: split["rows"][ch][c] for c in channel_split.SPLIT_COLUMNS}
+        assert set(shown.values()) == {None}, (ch, shown)
+    assert split[channel_split.OVERLAP] is None
+    assert split["total"]["profit"] == body["kpis"]["profit"] is not None
+    assert split["total"]["gmv"] == body["kpis"]["gmv"] is not None
+    product = await channel_split.channel_split(
+        session, shop.shop_id, period="custom", start=start, end=lw.END, product_id="3001"
+    )
+    p_split = product["profit_split"]
+    for ch in channel_split.SPLIT_CHANNELS:
+        assert {p_split["rows"][ch][c] for c in channel_split.SPLIT_COLUMNS} == {None}, ch
+    assert channel_split.KHAC not in p_split
+    xl = await _export(session, shop.shop_id, start, lw.END)
+    for ch in channel_split.SPLIT_CHANNELS:
+        assert xl.now.channel(ch).gmv is None, ch
+        assert xl.now.channel(ch).profit is None, ch
+    for d in xl.days:
+        values = [d.gmv.get(ch) for ch in channel_split.SPLIT_CHANNELS]
+        if d.day in old:
+            assert values == [None, None, None], d.day
+        else:
+            assert None not in values, d.day

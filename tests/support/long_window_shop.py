@@ -40,6 +40,9 @@ ADS_GMV = 120_000  # placed GMV the ads report states per day
 ADS_ORDERS = 1
 ADS_SPEND = 20_000
 AFF_COMMISSION = 5_000
+#: days with a large order still in transit: the known-cost share is below 70 %, so the screen
+#: withholds that day's profit (R1)
+UNKNOWN_COST_DAYS = (10, 40)
 ITEMS = {"3001": ("Sản phẩm A", "LA"), "3002": ("Sản phẩm B", "LB")}
 
 
@@ -59,6 +62,11 @@ def _lines(shop_id: uuid.UUID) -> list[ShopeeOrderLine]:
     for i, day in enumerate(DAYS):
         n += 1
         out.append(_line(shop_id, n, day, "LA", deal=100_000, original=110_000))
+        if i in UNKNOWN_COST_DAYS:
+            n += 1
+            out.append(
+                _line(shop_id, n, day, "LA", deal=400_000, original=440_000, status="in_transit")
+            )
         if i % AFFILIATE_EVERY == 0:
             n += 1
             out.append(
@@ -131,4 +139,12 @@ async def seed_long_window_shop(session: AsyncSession) -> LongWindow:
     return LongWindow(shop.id, lines)
 
 
-__all__ = ["DAYS", "END", "GAP_DAYS", "START", "LongWindow", "seed_long_window_shop"]
+__all__ = [
+    "DAYS",
+    "END",
+    "GAP_DAYS",
+    "START",
+    "UNKNOWN_COST_DAYS",
+    "LongWindow",
+    "seed_long_window_shop",
+]
