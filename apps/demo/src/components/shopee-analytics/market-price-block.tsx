@@ -7,6 +7,7 @@ import {
   barPercent,
   MARKET_REASON_COPY,
   useMarketPrice,
+  type MarketListing,
   type MarketPosition,
   type MarketPrice,
   type MarketScope,
@@ -34,6 +35,15 @@ const hasScRows = (data: MarketPrice | null | undefined): boolean =>
   data?.competitors_counted === true || (data?.closest ?? []).some((l) => l.source === "sc");
 
 const dateOf = (iso: string | null | undefined): string => slashDate(iso ? iso.slice(0, 10) : null);
+
+/** D737: a pinned card taken from an earlier capture than its keyword's newest carries the day of
+ * its price, "ghim · dd/mm". A pinned card of today's page and every other row get no chip. */
+const pinChip = (l: MarketListing, data: MarketPrice): string | null => {
+  if (l.why !== "pin" || !l.collected_on) return null;
+  const capture = (data.keywords ?? []).find((k) => k.keyword === l.keyword)?.collected_on;
+  if (!capture || capture === l.collected_on) return null;
+  return `ghim · ${l.collected_on.slice(8, 10)}/${l.collected_on.slice(5, 7)}`;
+};
 
 const barStyle: CSSProperties = { position: "relative", height: 10, borderRadius: 5, background: "rgba(128,128,128,0.18)", margin: "10px 0 4px" };
 
@@ -117,7 +127,14 @@ export function MarketPriceView({ data }: { readonly data: MarketPrice }) {
           <tbody>
             {closest.map((l) => (
               <tr key={`${l.source ?? "search"}-${l.item_id}`}>
-                <td>{l.name}</td>
+                <td>
+                  {l.name}
+                  {pinChip(l, data) ? (
+                    <span className="sa-chip sa-chip--outline" data-testid="market-pin-chip">
+                      {pinChip(l, data)}
+                    </span>
+                  ) : null}
+                </td>
                 <td>{l.shop_name ?? DASH}</td>
                 <td>{l.price_min !== null && l.price_max !== null && l.price_min !== l.price_max ? `${vnd(l.price_min)} – ${vnd(l.price_max)}` : vnd(l.price ?? l.price_min)}</td>
                 <td>{vnd(l.price_per_unit)}</td>

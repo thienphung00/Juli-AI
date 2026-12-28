@@ -43,7 +43,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import micro_to_vnd
 from juli_backend.core.ops_access import OpsRoleMissing
-from juli_backend.features.market.facade import MarketGroupsReadRepo, market_gold
+from juli_backend.features.market.facade import (
+    CompetitorOverrides,
+    CompetitorPinsRepo,
+    MarketGroupsReadRepo,
+    PinnedCardsReadRepo,
+    market_gold,
+)
+from juli_backend.features.market.facade import (
+    competitors as comp,
+)
 from juli_backend.repositories import MarketListingsReadRepo
 from juli_backend.repositories.sc_advisor import (
     ScCompetitorMatchesRepo,
@@ -61,6 +70,12 @@ from juli_backend.services.shopee_recommendations import loader
 logger = logging.getLogger(__name__)
 
 STALE_AFTER_DAYS = 14
+#: A pinned competitor missing from today's page 1 counts from its newest earlier card, if that
+#: card is at most this many days old (D735 Q-C); an older one contributes nothing.
+PIN_MAX_AGE_DAYS = 14
+#: D737: such a card may be listed among the closest 5 (the screen adds the date chip). False =
+#: it still counts in the statistics but is never listed (D735's interim).
+LIST_EARLIER_PINS = True
 MIN_SIMILAR = 3
 MIN_SIMILARITY = 0.25
 CLOSEST = 5
@@ -126,6 +141,9 @@ def _card(row: Any) -> dict[str, Any]:
         "sold_lifetime": _f(row.sold_lifetime),
         "pos": row.pos,
         "is_ad": bool(extra.get("is_ad")),
+        "shop_id": None
+        if getattr(row, "platform_shop_id", None) is None
+        else str(row.platform_shop_id),
     }
 
 
@@ -187,6 +205,60 @@ def _own_block(
     return own_total, pack, block, own_unit_price, True
 
 
+def _eligible(
+    row: Any,
+    *,
+    item_id: str,
+    name: str,
+    unit: str,
+    keyword: str,
+    day: date,
+    overrides: CompetitorOverrides | None = None,
+) -> comp.Candidate | None:
+    """A page-1 row as a candidate, or ``None``: an ad, the own listing, no price, another unit,
+    too little in common with the title (the filters of the pool). A pinned shop or item is
+    never dropped as an ad (D494, P11); the unit and similarity filters still apply to it."""
+    card = _card(row)
+    if card["item_id"] == item_id or not card["price"]:
+        return None
+    if card["is_ad"] and not (
+        overrides is not None
+        and comp.stance(overrides, card["shop_id"], card["item_id"]) == comp.WHY_PIN
+    ):
+        return None
+    quantity = up.parse(card["title"])
+    if quantity.unit != unit:
+        return None
+    sim = up.similarity(name, card["title"])
+    if sim < MIN_SIMILARITY:
+        return None
+    per_unit = up.per_unit_price(card["price"], quantity)
+    if per_unit is None:
+        return None
+    payload = {
+        **{k: card[k] for k in ("item_id", "shop_title", "price", "price_min")},
+        "name": card["title"],
+        "shop_name": card["shop_title"],
+        "price_max": card["price_max"],
+        "pack_count": round(quantity.qty) if quantity.unit == "hop" else 1,
+        "quantity": round(quantity.qty, 2),
+        "price_per_unit": round(per_unit),
+        "sold_monthly": card["sold_monthly"],
+        "sold_lifetime": card["sold_lifetime"],
+        "position": card["pos"],
+        "is_ad": card["is_ad"],
+        "similarity": round(sim, 2),
+    }
+    return comp.Candidate(
+        keyword=keyword,
+        item_id=card["item_id"],
+        shop_id=card["shop_id"],
+        pos=card["pos"],
+        collected_on=day,
+        payload=payload,
+    )
+
+
 def _search_pool(
     *,
     item_id: str,
@@ -195,45 +267,35 @@ def _search_pool(
     captures: Mapping[str, tuple[datetime, Sequence[Any]]],
     unit: str,
     today: date,
+    groups: Mapping[str, Collection[str]],
+    overrides: CompetitorOverrides,
+    earlier: Sequence[Any],
 ) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]], datetime | None]:
-    """The page-1 cards of the captured keywords: pool by item id, per-keyword rows, newest."""
-    pool: dict[str, dict[str, Any]] = {}
+    """The page-1 cards of the captured keywords: pool by item id, per-keyword rows, newest.
+    The shaping only (filters, payload); ``competitors_for`` is the one selection."""
     per_keyword: list[dict[str, Any]] = []
     newest: datetime | None = None
+    today_cards: list[comp.Candidate] = []
+    earlier_cards: list[comp.Candidate] = []
+    page_ids: dict[str, set[str]] = {}
     for keyword in seen_kw:
         collected_at, cards = captures[keyword]
         day = _day(collected_at)
-        similar_here = 0
-        for row in cards:
-            card = _card(row)
-            if card["is_ad"] or card["item_id"] == item_id or not card["price"]:
-                continue
-            quantity = up.parse(card["title"])
-            if quantity.unit != unit:
-                continue
-            sim = up.similarity(name, card["title"])
-            if sim < MIN_SIMILARITY:
-                continue
-            per_unit = up.per_unit_price(card["price"], quantity)
-            if per_unit is None:
-                continue
-            similar_here += 1
-            current = pool.get(card["item_id"])
-            if current is None or card["pos"] < current["position"]:
-                pool[card["item_id"]] = {
-                    **{k: card[k] for k in ("item_id", "shop_title", "price", "price_min")},
-                    "name": card["title"],
-                    "shop_name": card["shop_title"],
-                    "price_max": card["price_max"],
-                    "pack_count": round(quantity.qty) if quantity.unit == "hop" else 1,
-                    "quantity": round(quantity.qty, 2),
-                    "price_per_unit": round(per_unit),
-                    "sold_monthly": card["sold_monthly"],
-                    "sold_lifetime": card["sold_lifetime"],
-                    "position": card["pos"],
-                    "is_ad": False,
-                    "similarity": round(sim, 2),
-                }
+        page_ids[keyword] = {str(row.platform_item_id) for row in cards}
+        found = [
+            _eligible(
+                row,
+                item_id=item_id,
+                name=name,
+                unit=unit,
+                keyword=keyword,
+                day=day,
+                overrides=overrides,
+            )
+            for row in cards
+        ]
+        here = [c for c in found if c is not None]
+        today_cards += here
         age = (today - day).days
         per_keyword.append(
             {
@@ -245,10 +307,42 @@ def _search_pool(
                 # ads are left out first; this says how many, so a page the Connector flags as all
                 # ads shows why it has no similar cards (S1 2026-12-27; the ad rule is S5's)
                 "n_ads": sum(1 for row in cards if (row.extra or {}).get("is_ad")),
-                "n_similar": similar_here,
+                "n_similar": len(here),
             }
         )
         newest = collected_at if newest is None or collected_at > newest else newest
+    for row in earlier:
+        if row.keyword not in captures or row.collected_at >= captures[row.keyword][0]:
+            continue
+        cand = _eligible(
+            row,
+            item_id=item_id,
+            name=name,
+            unit=unit,
+            keyword=row.keyword,
+            day=_day(row.collected_at),
+            overrides=overrides,
+        )
+        if cand is not None:
+            earlier_cards.append(cand)
+    chosen = comp.competitors_for(
+        today_cards,
+        earlier_cards,
+        groups=groups,
+        overrides=overrides,
+        page_ids=page_ids,
+        today=today,
+        pin_max_age_days=PIN_MAX_AGE_DAYS,
+    )
+    pool = {
+        c.candidate.item_id: {
+            **c.candidate.payload,
+            "why": c.why,
+            "collected_on": c.candidate.collected_on.isoformat(),
+            "keyword": c.candidate.keyword,
+        }
+        for c in chosen
+    }
     return pool, per_keyword, newest
 
 
@@ -263,10 +357,11 @@ def _add_competitors(
     *,
     item_id: str,
     unit: str,
+    overrides: CompetitorOverrides | None = None,
 ) -> list[date]:
     """Add the Cạnh Tranh cards to ``pool`` in Shopee's rank order (D671 Q1); returns the read
     day of each card that counted. Dropped: the own item, an item or a product group the pool
-    already holds, no price, another unit."""
+    already holds, no price, another unit, a shop or item the seller removed (D494)."""
     held_groups: set[str] = set()
     for pool_item in pool:
         held_groups |= set(groups.get(pool_item, ()))
@@ -274,6 +369,8 @@ def _add_competitors(
     for c in sorted(competitors, key=lambda c: (c.rank, c.item_id)):
         mine = set(groups.get(c.item_id, ()))
         if c.item_id == item_id or c.item_id in pool or mine & held_groups:
+            continue
+        if overrides is not None and comp.is_removed(overrides, c.shop_id, c.item_id):
             continue
         shown = c.price if c.price is not None else c.price_min
         if not shown:
@@ -302,6 +399,8 @@ def _add_competitors(
             "similarity": None,
             "units_sold": c.units_sold,
             "source": SOURCE_SC,
+            "why": None,
+            "collected_on": c.read_on.isoformat(),
         }
         held_groups |= mine
         counted.append(c.read_on)
@@ -328,9 +427,13 @@ def compute(
     closest: bool = True,
     competitors: Sequence[CompetitorCard] = (),
     groups: Mapping[str, Collection[str]] | None = None,
+    overrides: CompetitorOverrides | None = None,
+    earlier: Sequence[Any] = (),
 ) -> dict[str, Any]:
     """The payload (pure). ``captures``: keyword -> (collected_at, page-1 snapshot rows);
-    ``competitors``: the newest Cạnh Tranh matches; ``groups``: item id -> gold group keys."""
+    ``competitors``: the newest Cạnh Tranh matches; ``groups``: item id -> gold group keys;
+    ``overrides``: the shop's pins and removals; ``earlier``: older page-1 rows of the pins."""
+    overrides = overrides or CompetitorOverrides(pins=[], removals=[])
     base: dict[str, Any] = {
         "item_id": item_id,
         "name": name,
@@ -367,9 +470,12 @@ def compute(
         captures=captures,
         unit=own_total.unit,
         today=today,
+        groups=groups or {},
+        overrides=overrides,
+        earlier=earlier,
     )
     sc_days = _add_competitors(
-        pool, competitors, groups or {}, item_id=item_id, unit=own_total.unit
+        pool, competitors, groups or {}, item_id=item_id, unit=own_total.unit, overrides=overrides
     )
     n_sc = len(sc_days)
     if not n_sc:  # no Cạnh Tranh card counted: exactly the search-only payload
@@ -427,7 +533,15 @@ def compute(
             "vs_median_pct": _pct(draft_unit, med),
             "vs_average_pct": _pct(draft_unit, avg),
         }
-    near = sorted(listings, key=_closest_order)[:CLOSEST]
+    capture_day = {k["keyword"]: k["collected_on"] for k in per_keyword}
+
+    def listable(x: Mapping[str, Any]) -> bool:
+        earlier_pin = x.get("why") == comp.WHY_PIN and x["collected_on"] != capture_day.get(
+            x.get("keyword")
+        )
+        return LIST_EARLIER_PINS or not earlier_pin
+
+    near = sorted(filter(listable, listings), key=_closest_order)[:CLOSEST]
     return {
         **out,
         "available": True,
@@ -492,24 +606,29 @@ async def read_competitors(
     today: date,
 ) -> tuple[list[CompetitorCard], dict[str, frozenset[str]]]:
     """The own product's newest Cạnh Tranh matches as cards, and the gold group keys of those
-    items and of ``search_ids`` (the page-1 card ids). Stored rows only: the matches in the
-    shop's scope (RLS, one query), then, only when there are matches, the newest read's outcome
-    (shop scope, one query; not ``ok`` = no card, U1-A4), the shared facts and titles (one
-    query) and the gold groups (one query) under ``ops_role``. A refused shared read = no Cạnh
-    Tranh card, never an error (G-NOBLOCK)."""
+    items and of ``search_ids`` (the page-1 and pinned card ids). Stored rows only: the matches
+    in the shop's scope (RLS, one query), then, only when there are matches, the newest read's
+    outcome (shop scope, one query; not ``ok`` = no card, U1-A4), the shared facts and titles
+    (one query, only for matches) and the gold groups (one query, for every id: the cut ranks
+    by product group) under ``ops_role``. A refused shared read = no Cạnh Tranh card and every
+    page-1 card its own group, never an error (G-NOBLOCK)."""
     matches = await ScCompetitorMatchesRepo(session).newest_week(shop_id, item_id)
-    if not matches:
-        return [], {}
-    outcome = await ScReadLogRepo(session).newest_outcome(shop_id, COMPETING, item_id)
-    if outcome is not None and outcome != READ_OK:
-        return [], {}
+    if matches:
+        outcome = await ScReadLogRepo(session).newest_outcome(shop_id, COMPETING, item_id)
+        if outcome is not None and outcome != READ_OK:
+            matches = []  # U1-A4: the older matches do not count
     keys = [(m.competitor_shop_id, m.competitor_item_id) for m in matches]
+    wanted = {item for _, item in keys} | set(search_ids)
+    if not wanted:
+        return [], {}
     try:
         async with session.begin_nested():
-            facts = await ScCompetitorsRepo(session).newest_facts_for(keys, until=today)
+            facts = (
+                await ScCompetitorsRepo(session).newest_facts_for(keys, until=today) if keys else {}
+            )
             async with ops_role(session):
                 groups = await MarketGroupsReadRepo(session).group_keys_by_item(
-                    {item for _, item in keys} | set(search_ids),
+                    wanted,
                     platform=PLATFORM,
                     since=today - timedelta(days=market_gold.LOOKBACK_DAYS),
                 )
@@ -556,16 +675,32 @@ async def market_price(
     rows = (await builder.variation_rows_for(session, shop_id, env, [item_id]))[item_id]
     keywords = (await ingest_market.shop_keywords(session, shop_id)).get(item_id, [])
     captures: Mapping[str, tuple[datetime, Sequence[Any]]] = {}
+    earlier: list[Any] = []
     closed = False
+    today = (now + PLATFORM_UTC_OFFSET).date()
+    overrides = await CompetitorPinsRepo(session).competitor_overrides(shop_id, PLATFORM)
     if keywords:
         try:
             async with session.begin_nested(), ops_role(session):
                 captures = await MarketListingsReadRepo(session).latest_page1(keywords)
+                if captures and overrides.pins:
+                    earlier = await PinnedCardsReadRepo(session).earlier_cards(
+                        list(captures),
+                        platform=PLATFORM,
+                        shop_ids={
+                            p.platform_shop_id for p in overrides.pins if not p.platform_item_id
+                        },
+                        item_ids={p.platform_item_id for p in overrides.pins if p.platform_item_id},
+                        since=now - timedelta(days=PIN_MAX_AGE_DAYS + 1),
+                    )
         except Exception:
             closed = True
-    today = (now + PLATFORM_UTC_OFFSET).date()
     competitors, groups = await read_competitors(
-        session, shop_id, item_id, search_ids=_card_ids(captures), today=today
+        session,
+        shop_id,
+        item_id,
+        search_ids=_card_ids(captures) | {str(r.platform_item_id) for r in earlier},
+        today=today,
     )
     out = compute(
         item_id=item_id,
@@ -579,6 +714,8 @@ async def market_price(
         closest=closest,
         competitors=competitors,
         groups=groups,
+        overrides=overrides,
+        earlier=earlier,
     )
     if closed and not out["available"]:
         out["reason"] = "market_closed"

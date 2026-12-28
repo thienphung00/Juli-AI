@@ -29,7 +29,11 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from juli_backend.core.ops_access import OpsRoleMissing
-from juli_backend.features.market.facade import MarketGroupsReadRepo, MarketProductGroup
+from juli_backend.features.market.facade import (
+    CompetitorPinsRepo,
+    MarketGroupsReadRepo,
+    MarketProductGroup,
+)
 from juli_backend.integrations.shopee.client import ShopeeClient
 from juli_backend.models.sc_advisor import ScReadLog
 from juli_backend.models.shop_keywords import ShopKeywordSeed
@@ -94,6 +98,22 @@ GOLDEN_COMPUTE = "1ff1a2d78e8e88a103c13a8da442d6db741f781c6fbe289623fe62648e7f80
 GOLDEN_SERVICE = "f063b5d594f7b0d052cc8b4e048729cda8da3c80ea510515f9b256db6ceef750"
 
 
+#: Keys the pins batch (D735, D737) adds to a pool card (exact names; the keyword row's n_ads is
+#: stripped in _digest); everything else of a search-only payload stays byte-equal to the base.
+_NEW_CARD_KEYS = ("why", "collected_on", "keyword")
+
+
+def _strip_pins_keys(value: Any) -> Any:
+    if isinstance(value, dict):
+        out = {k: _strip_pins_keys(v) for k, v in value.items()}
+        if "item_id" in out and "price_per_unit" in out and "position" in out:  # a pool card
+            out = {k: v for k, v in out.items() if k not in _NEW_CARD_KEYS}
+        return out
+    if isinstance(value, list):
+        return [_strip_pins_keys(v) for v in value]
+    return value
+
+
 def _digest(payloads: list[Any]) -> str:
     """The base-commit digest of the payloads without the D699 flag, which a search-only
     payload must carry as False, and without each keyword row's ad count (S1 2026-12-27; its
@@ -110,7 +130,7 @@ def _digest(payloads: list[Any]) -> str:
                 rows.append({k: v for k, v in row.items() if k != "n_ads"})
             payload = {**payload, "keywords": rows}
         plain.append(payload)
-    text = json.dumps(plain, ensure_ascii=False, default=str)
+    text = json.dumps(_strip_pins_keys(plain), ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -243,6 +263,8 @@ def test_u1_a1_matches_join_the_pool_with_the_same_statistics():
         "similarity": None,
         "units_sold": 120,
         "source": "sc",
+        "why": None,  # not a search card: neither top nor pin
+        "collected_on": "2026-11-04",  # the read day of the match
     }
     ranged = sc[1]
     assert ranged["price"] is None and ranged["units_sold"] is None  # dash, never 0
@@ -520,6 +542,7 @@ async def test_u1_a7_the_reads_are_stored_rows_counted_per_lookup(engine, sessio
             "sc_read_log",
             "sc_competitor_facts",
             "market_product_groups",
+            "shop_competitor_pins",
         )
         return {t: sum(t in e for e in seen.events) for t in tables}
 
@@ -532,12 +555,14 @@ async def test_u1_a7_the_reads_are_stored_rows_counted_per_lookup(engine, sessio
             await _service(session, reco.shop_id)
     finally:
         counter.detach()
-    # search only: one more statement (the matches); none of the shared tables is read
+    # search only: the pins and the matches (one statement each); the shared tables hold the
+    # groups (one read: the cut ranks by product group, P8), no facts, no read log
     assert per_table(search_only) == {
         "sc_competitor_matches": 1,
         "sc_read_log": 0,
         "sc_competitor_facts": 0,
-        "market_product_groups": 0,
+        "market_product_groups": 1,
+        "shop_competitor_pins": 1,
     }, search_only.describe()
     # with matches: matches, products + facts (one joined statement), groups
     assert per_table(with_matches) == {
@@ -545,9 +570,42 @@ async def test_u1_a7_the_reads_are_stored_rows_counted_per_lookup(engine, sessio
         "sc_read_log": 1,
         "sc_competitor_facts": 1,
         "market_product_groups": 1,
+        "shop_competitor_pins": 1,
     }, with_matches.describe()
-    # the read log, two shared reads, and the savepoint pair around the shared (Ops-only) reads
-    assert with_matches.statements - search_only.statements == 5, with_matches.describe()
+    # only the read log and the facts are added: the groups read is the search part's own
+    assert with_matches.statements - search_only.statements == 2, with_matches.describe()
+
+
+async def test_p8_one_pins_read_and_one_group_read_per_call_with_a_pinned_earlier_card(
+    engine, session, reco
+):
+    await _capture(session)
+    await CompetitorPinsRepo(session).set_action(
+        shop_id=reco.shop_id,
+        platform="shopee",
+        platform_shop_id="9001",
+        platform_item_id=None,
+        action="pin",
+        set_by=None,
+    )
+    await session.commit()
+    counter = SqlCounter.attach(engine)
+    try:
+        with counter.measure() as seen:
+            out = await _service(session, reco.shop_id)
+    finally:
+        counter.detach()
+    reads = {
+        t: sum(t in e for e in seen.events)
+        for t in ("shop_competitor_pins", "market_product_groups", "market_listing_snapshots")
+    }
+    # pins 1, groups 1; the captures: newest day + its cards + the pins' earlier cards = 3
+    assert reads == {
+        "shop_competitor_pins": 1,
+        "market_product_groups": 1,
+        "market_listing_snapshots": 3,
+    }, seen.describe()
+    assert out["available"] is True
 
 
 async def test_u1_a5_the_demo_route_gives_the_seller_the_changed_aggregates_only(session, reco):
