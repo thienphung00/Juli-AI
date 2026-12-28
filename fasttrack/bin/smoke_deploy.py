@@ -383,7 +383,8 @@ def ro_engine() -> Any:
 
     dsn = DSN_FILE.read_text().strip()
     dsn = dsn.replace("postgresql://", "postgresql+asyncpg://", 1).split("?")[0]
-    settings = ro_session_settings()
+    # Supavisor overwrites the startup application_name ("Supavisor"); a SET after connect sticks.
+    settings = [*ro_session_settings(), f"SET application_name = '{APPLICATION_NAME}'"]
     eng = create_async_engine(
         dsn,
         pool_size=1,
@@ -394,7 +395,7 @@ def ro_engine() -> Any:
             "statement_cache_size": 0,
             "server_settings": {
                 "default_transaction_read_only": "on",
-                "application_name": APPLICATION_NAME,
+                "application_name": APPLICATION_NAME,  # direct connections; see SET below
             },
         },
     )

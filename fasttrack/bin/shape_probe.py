@@ -198,6 +198,11 @@ async def open_ro(url: str, *, limit_seconds: float = 60) -> AsyncIterator[Any]:
     try:
         async with engine.connect() as conn:
             await conn.execute(text("SET TRANSACTION READ ONLY"))
+            await conn.execute(
+                text(
+                    f"SET application_name = '{APPLICATION_NAME}'"
+                )  # Supavisor drops the startup one
+            )
             for setting in dryrun.RO_SESSION_SETTINGS:
                 await conn.execute(text(setting))
             await conn.execute(

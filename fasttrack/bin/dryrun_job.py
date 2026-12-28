@@ -549,6 +549,7 @@ async def run(
 
         async with engine.connect() as conn:
             await conn.execute(text("SET TRANSACTION READ ONLY"))
+            await conn.execute(text(f"SET application_name = '{APPLICATION_NAME}'"))  # Supavisor
             for setting in RO_SESSION_SETTINGS:
                 await conn.execute(text(setting))
             await conn.execute(
