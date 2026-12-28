@@ -172,3 +172,36 @@ def test_the_scan_is_not_vacuous_and_sees_a_planted_second_writer(tmp_path):
     assert sorted(planted["writes"]) == [f"{rogue}:a", f"{rogue}:b", f"{rogue}:c"]
     assert planted["updates"] == [f"{rogue}:d"]
     assert planted["replace_calls"] == [f"{rogue}:e"]
+
+
+def test_the_scan_sees_core_table_merge_and_aliased_model_writes(tmp_path):
+    """Verify F5: a Core ``table(...)`` / ``sa.table(...)`` / ``Table(...)`` of the table, a
+    ``session.merge`` of a row and a write through an aliased model are each found."""
+    pkg = tmp_path / "juli_backend" / "services"
+    pkg.mkdir(parents=True)
+    (pkg / "sneaky.py").write_text(
+        "import sqlalchemy as sa\n"
+        "from sqlalchemy import Table, delete, insert, table, update\n"
+        "from juli_backend.models.bottleneck_signals import BottleneckSignal as BS\n"
+        "from juli_backend.models import bottleneck_signals\n\n"
+        "async def f(session):\n"
+        "    await session.execute(sa.insert(sa.table('bottleneck_signals')), [])\n"
+        "async def g(session):\n"
+        "    await session.execute(delete(table('bottleneck_signals')))\n"
+        "async def h(session, row):\n"
+        "    await session.merge(row)\n"
+        "async def i(session):\n"
+        "    await session.execute(insert(BS), [])\n"
+        "async def j(session):\n"
+        "    Model = bottleneck_signals.BottleneckSignal\n"
+        "    await session.execute(delete(Model))\n"
+        "async def k(session, md):\n"
+        "    await session.execute(Table('bottleneck_signals', md).delete())\n"
+        "async def m(session):\n"
+        "    await session.execute(update(BS).values(stale=True))\n",
+        encoding="utf-8",
+    )
+    planted = scan(tmp_path)
+    rogue = "juli_backend/services/sneaky.py"
+    assert sorted(set(planted["writes"])) == [f"{rogue}:{x}" for x in "fghijk"]
+    assert planted["updates"] == [f"{rogue}:m"]

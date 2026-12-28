@@ -6,8 +6,10 @@
 - ``stale`` is three-valued: Shopee true / false from ``data_check``, TikTok NULL;
 - the chain's ``bottleneck`` step runs between ``data_check`` and ``signals`` on both platforms
   and never raises (G-NOBLOCK): a failure is logged and recorded in the context;
-- the deploy backfill writes the newest end day and the two before it per window, and a second
-  run writes nothing (stamp ``ENGINE_VERSION``); another version's rows are rewritten;
+- the deploy backfill writes the two end days before the newest per window (never the newest:
+  the chain step writes it, knowing ``stale``; verify F3), re-checks the stamp under the key's
+  lock, and a second run writes nothing (stamp ``ENGINE_VERSION``); another version's rows of
+  those days are rewritten;
 - the deploy backfill is queued when a worker starts;
 - (rulings 2026-12-28) money figures are ``numeric`` (VND to the cent), the metric's own figures
   exact ``numeric``, ratios double precision, and each round-trips from the engine's float;
@@ -375,10 +377,10 @@ async def _all(session, shop_id) -> list[tuple]:
     return sorted((r.id, r.window_days, r.end_day, r.metric, r.computed_at) for r in rows)
 
 
-async def test_the_backfill_writes_three_end_days_per_window_then_nothing(session):
+async def test_the_backfill_writes_the_two_days_before_the_newest_then_nothing(session):
     shop = await _seeded(session)
     first = await _backfill(session, shop)
-    assert first.by_window == {7: 3, 30: 3, 90: 3} and first.rows > 0
+    assert first.by_window == {7: 2, 30: 2, 90: 2} and first.rows > 0
     days = {
         (n, d)
         for n, d in (
@@ -389,7 +391,7 @@ async def test_the_backfill_writes_three_end_days_per_window_then_nothing(sessio
             )
         ).all()
     }
-    assert {d for _, d in days} == {NEWEST - timedelta(days=i) for i in range(3)}
+    assert {d for _, d in days} == {NEWEST - timedelta(days=i) for i in (1, 2)}
     stored = await _all(session, shop.id)
 
     markers = (
@@ -400,7 +402,7 @@ async def test_the_backfill_writes_three_end_days_per_window_then_nothing(sessio
         )
     ).all()
     assert sorted(markers) == sorted(days)  # one marker per backfilled (window, end day)
-    assert len(markers) == 9
+    assert len(markers) == 6
 
     second = await _backfill(session, shop)
     assert (second.end_days_written, second.rows) == (0, 0)
@@ -428,7 +430,7 @@ async def test_another_engine_versions_rows_are_rewritten(session):
         .values(engine_version="b4.0")
     )
     report = await _backfill(session, shop)
-    assert report.by_window == {30: 3}
+    assert report.by_window == {30: 2}
     versions = (
         await session.execute(
             select(BottleneckSignal.engine_version).where(BottleneckSignal.shop_id == shop.id)
@@ -455,7 +457,43 @@ async def test_run_backfill_covers_every_listed_shop_and_one_failure_stops_none(
     monkeypatch.setattr(bs, "chain_shops", listed)
     monkeypatch.setattr(bs, "write_end_day", fails_for_bad)
     report = await bs.run_backfill(_Factory(session))
-    assert (report.shops, report.failed, report.end_days_written) == (2, 1, 9)
+    assert (report.shops, report.failed, report.end_days_written) == (2, 1, 6)
+
+
+async def test_a_chain_write_keeps_its_stale_answer_through_a_backfill(session):
+    """Verify F3 (b): the chain wrote the newest end day with stale=true; the backfill leaves it,
+    also after a version bump (the next chain run rewrites it, knowing stale)."""
+    shop = await _seeded(session)
+    await _step(session, shop.id, "shopee", stale=True)
+    await _backfill(session, shop)
+    assert {r.stale for r in await _stored(session, shop.id)} == {True}
+
+    await session.execute(
+        update(BottleneckSignal)
+        .where(BottleneckSignal.shop_id == shop.id)
+        .values(engine_version="b4.0")
+    )
+    report = await _backfill(session, shop)
+    assert report.by_window == {7: 2, 30: 2, 90: 2}  # the older days, rewritten
+    newest = await _stored(session, shop.id)
+    assert {(r.stale, r.engine_version) for r in newest} == {(True, "b4.0")}
+
+
+async def test_the_backfill_rechecks_the_stamp_under_the_lock(session, monkeypatch):
+    """Verify F3 (a): the chain writes a day between the backfill's pending check and its write;
+    the re-check under the key's lock (same transaction) sees the stamp and writes nothing."""
+    shop = await _seeded(session)
+    day = NEWEST - timedelta(days=1)
+
+    async def checked_before_the_chain_wrote(_session, _shop_id):
+        await bs.write_end_day(session, shop.id, "shopee", 7, day, stale=True)  # the chain
+        return [(7, day)]
+
+    monkeypatch.setattr(bs, "pending_end_days", checked_before_the_chain_wrote)
+    report = await _backfill(session, shop)
+    assert (report.end_days_written, report.rows) == (0, 0)
+    rows = await _stored(session, shop.id, 7, day)
+    assert rows and {r.stale for r in rows} == {True}
 
 
 def test_the_backfill_is_queued_when_a_worker_starts():
