@@ -173,24 +173,37 @@ def test_parse_spec_row_waves_reads_the_wave_cell_of_each_row():
     }
 
 
-def test_spec_check_batch_counts_a_row_only_in_the_batch_wave(env, capsys):
-    _add("X-A1", "--spec", SPEC, "--row", "X-A1", "--wave", "1")  # the batch works on W1
-    assert state.main(["spec-check", SPEC, "--batch", BATCH]) == 1
+def test_spec_check_batch_reports_only_what_the_batch_items_claim(env, capsys):
+    _add("X-A1", "--spec", SPEC, "--row", "X-A1", "--wave", "1")
+    _add("GAP-x", "--spec", SPEC, "--wave", "1")  # no row: a legitimate follow-up
+    assert state.main(["spec-check", SPEC, "--batch", BATCH]) == 0
     out = capsys.readouterr().out
-    # E1, X-A2, T1-1 are W1 rows with no item; E2 and X-MC (W2) are another wave's
-    assert "rows with no item in fasttrack/batch-x (3): E1, X-A2, T1-1" in out
-    # the whole-spec view is unchanged: every row without an item, whatever its wave
-    assert state.main(["spec-check", SPEC]) == 1
-    assert "rows with no item (5): E1, E2, X-A2, X-MC, T1-1" in capsys.readouterr().out
+    # W1 rows nobody claims (E1, X-A2, T1-1) are the wave's to check, not this batch's (D752)
+    assert (
+        f"rows with no item in {BATCH} (0): -" in out and f"items with no row in {BATCH} (0)" in out
+    )
+    _add("X-OLD", "--spec", SPEC, "--row", "X-Z9")
+    assert state.main(["spec-check", SPEC, "--batch", BATCH]) == 1
+    assert "X-OLD (X-Z9)" in capsys.readouterr().out
 
 
-def test_spec_check_batch_does_not_require_a_row_another_batch_links(env, capsys):
-    _add("X-A1", "--spec", SPEC, "--row", "X-A1", "--wave", "2")  # W2 batch
+def test_spec_check_wave_lists_the_wave_rows_no_batch_claims(env, capsys):
+    _add("X-A1", "--spec", SPEC, "--row", "X-A1", "--wave", "1")
     _add("E1", "--spec", SPEC, "--row", "E1", "--wave", "1", batch="b-other")
-    assert state.main(["spec-check", SPEC, "--batch", BATCH]) == 1
+    assert state.main(["spec-check", SPEC, "--wave", "1"]) == 1
     out = capsys.readouterr().out
-    assert "rows with no item in fasttrack/batch-x (2): E2, X-MC" in out
-    assert "X-A2" not in out.split("items with no row")[0]
+    # E1 and X-A1 are claimed (in any batch); E2 and X-MC are W2 rows
+    assert "rows with no item in wave W1 (2): X-A2, T1-1" in out
+    assert state.main(["spec-check", SPEC, "--wave", "2"]) == 1
+    assert "rows with no item in wave W2 (2): E2, X-MC" in capsys.readouterr().out
+    # the whole-spec view is unchanged
+    assert state.main(["spec-check", SPEC]) == 1
+    assert "rows with no item (4): E2, X-A2, X-MC, T1-1" in capsys.readouterr().out
+
+
+def test_spec_check_refuses_batch_and_wave_together(env, capsys):
+    assert state.main(["spec-check", SPEC, "--batch", BATCH, "--wave", "1"]) == 2
+    assert "--batch or --wave" in capsys.readouterr().err
 
 
 def test_spec_check_exits_2_on_a_missing_spec_or_bad_ref(env, capsys):
@@ -449,8 +462,8 @@ def test_spec_check_batch_only_requires_the_rows_of_that_batchs_items(env, capsy
     capsys.readouterr()
     state.main(["spec-check", ACC, "--batch", BATCH])
     out = capsys.readouterr().out
-    # A4 belongs to another batch's item, A5 to nobody in this batch: neither is MISSING here.
-    # ACC-R1 is W3 and ACC-D1 has no wave number: this batch works on W2, so neither is its row
+    # A batch is answerable only for the rows its items claim: A4 (another batch's item) and A5
+    # (nobody's) are not MISSING here; unclaimed rows are checked per wave (--wave, D752)
     assert f"rows with no item in {BATCH} (0): -" in out
     assert "A4" not in out.split("rows with no item")[1].split("\n")[0]
 

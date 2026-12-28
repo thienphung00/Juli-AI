@@ -641,35 +641,40 @@ def _ready_waive(monkeypatch, report: Path, *extra: str) -> int:
     return st_main("ready", "s1", "--report", str(report), "--sha", sha, "--batch", "main", *extra)
 
 
+def _spec_item(item_id: str, *extra: str) -> None:
+    st_main(
+        "item", "add", "main", item_id, "--track", "s1", "--text", "x", "--spec", SAMPLE, *extra
+    )
+
+
 def test_ready_is_refused_with_the_rows_while_the_batch_spec_check_is_not_clean(
     repo, tmp_path, monkeypatch, capsys
 ):
     _design(monkeypatch, tmp_path)
     rep = _report(tmp_path, {"A1": "ok"})
-    # one in-batch item of wave 1 -> the W1 rows are this batch's; X-A2 and T1-1 have no item
-    st_main(
-        "item",
-        "add",
-        "main",
-        "X-A1",
-        "--track",
-        "s1",
-        "--text",
-        "x",
-        "--spec",
-        SAMPLE,
-        "--row",
-        "X-A1",
-        "--wave",
-        "1",
-    )
-    _close(["X-A1"])
+    _spec_item("X-A1", "--row", "X-A1", "--wave", "1")
+    _spec_item("X-OLD", "--row", "X-Z9", "--wave", "1")  # a row the spec version does not have
+    _spec_item("GAP-follow-up", "--wave", "1")  # a follow-up with no spec row is legitimate
+    _close(["X-A1", "X-OLD", "GAP-follow-up"])
     capsys.readouterr()
     assert _ready_waive(monkeypatch, rep) == 1
     err = capsys.readouterr().err
-    assert "REFUSED ready" in err and "X-A2" in err and "T1-1" in err
-    assert "X-MC" not in err  # a wave 2 row is not this batch's
+    assert "REFUSED ready" in err and "X-OLD (X-Z9)" in err
+    # only the rows this batch's items claim: unclaimed W1 rows (X-A2, T1-1) are the wave's
+    assert "X-A2" not in err and "T1-1" not in err and "GAP-follow-up" not in err
     assert _state()["slices"] == {}
+
+
+def test_ready_passes_when_the_batch_items_claim_only_rows_the_spec_has(
+    repo, tmp_path, monkeypatch, capsys
+):
+    _design(monkeypatch, tmp_path)
+    rep = _report(tmp_path, {"A1": "ok"})
+    _spec_item("X-A1", "--row", "X-A1", "--wave", "1")
+    _spec_item("GAP-follow-up", "--wave", "1")
+    _close(["X-A1", "GAP-follow-up"])
+    assert _ready_waive(monkeypatch, rep) == 0
+    assert _state()["slices"]["main/s1"]["state"] == "ready"
 
 
 def test_spec_waive_needs_a_recorded_decision_and_then_lets_ready_pass(
@@ -677,33 +682,18 @@ def test_spec_waive_needs_a_recorded_decision_and_then_lets_ready_pass(
 ):
     _design(monkeypatch, tmp_path)
     rep = _report(tmp_path, {"A1": "ok"})
-    st_main(
-        "item",
-        "add",
-        "main",
-        "X-A1",
-        "--track",
-        "s1",
-        "--text",
-        "x",
-        "--spec",
-        SAMPLE,
-        "--row",
-        "X-A1",
-        "--wave",
-        "1",
-    )
-    _close(["X-A1"])
+    _spec_item("X-OLD", "--row", "X-Z9", "--wave", "1")
+    _close(["X-OLD"])
     capsys.readouterr()
     assert _ready_waive(monkeypatch, rep, "--spec-waive", "D42") == 1
     assert "no such decision" in capsys.readouterr().err
     assert _ready_waive(monkeypatch, rep, "--spec-waive", "x42") == 1
     assert "not a decision id" in capsys.readouterr().err
     with state.locked_state() as st:
-        st["decisions"].append({"id": 42, "text": "owner accepts the partial wave"})
+        st["decisions"].append({"id": 42, "text": "owner accepts the old row"})
     assert _ready_waive(monkeypatch, rep, "--spec-waive", "D42") == 0
     out = capsys.readouterr().out
-    assert "waived by D42" in out and "X-A2" in out
+    assert "waived by D42" in out and "X-Z9" in out
     assert _state()["slices"]["main/s1"]["state"] == "ready"
 
 

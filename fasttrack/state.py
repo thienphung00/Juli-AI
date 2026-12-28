@@ -2064,13 +2064,6 @@ def _wave_number(cell: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def batch_waves(st: dict[str, Any], batch: str, ref: str | None = None) -> set[int]:
-    """The waves a batch works on: the `wave` of its items of spec `ref`, else of all its items."""
-    items = [i for i in st["items"] if i.get("batch") == batch and i.get("wave") is not None]
-    mine = [i for i in items if ref is not None and i.get("spec") == ref]
-    return {int(i["wave"]) for i in (mine or items)}
-
-
 def spec_check(
     st: dict[str, Any],
     ref: str,
@@ -2078,16 +2071,20 @@ def spec_check(
     batch: str | None,
     acceptance: tuple[list[str], dict[str, set[str]]] | None = None,
     row_waves: dict[str, str] | None = None,
+    wave: int | None = None,
 ) -> tuple[list[str], list[dict[str, Any]]]:
     """(spec rows with no item, items of this spec whose row is not in it).
 
     With `acceptance` (parse_spec_acceptance), a §10 row is also covered when a §11 item that has
-    a ledger item in scope names it in its Acceptance cell; under `batch`, a §10 row is required
-    only when such an in-batch item names it (other waves' acceptance rows are not missing).
+    a ledger item in scope names it in its Acceptance cell.
 
-    With `batch` and `row_waves` (parse_spec_row_waves) a row with no in-batch item is missing
-    only when its Wave cell is exactly one of the batch's waves (PS-1): a multi-batch spec's
-    other waves' rows are not this batch's to do. Without `batch` this is the whole-spec view."""
+    With `batch` (PS-1, orchestrator review of #2511): a batch is answerable only for the rows its
+    own items claim, so no row is missing for it; only its items whose row is not in the spec are
+    reported. An item with no row (a GAP follow-up) is legitimate and never reported.
+
+    With `wave` and `row_waves` (parse_spec_row_waves): the wave-level view (D752). A row whose
+    Wave cell is exactly that wave, or a §10 row such a §11 row names, is missing when no item of
+    this spec in ANY batch claims it. Without either this is the whole-spec view."""
     mine = [
         i
         for i in st["items"]
@@ -2097,20 +2094,20 @@ def spec_check(
     ten, named = acceptance if acceptance else ([], {})
     via = set().union(*(named.get(r, set()) for r in covered)) if named else set()
     gone = covered | via
-    waves = batch_waves(st, batch, ref) if batch is not None and row_waves is not None else None
-    missing = []
-    for r in rows:
-        if r in gone:
-            continue
-        if named and batch is not None and r in ten:
-            continue  # a §10 row no in-batch item names belongs to another wave
-        if waves is not None and _wave_number((row_waves or {}).get(r, "")) not in waves:
-            continue  # a row of another wave (or with no wave cell) is not this batch's
-        missing.append(r)
+    if batch is not None:
+        return [], [i for i in mine if i.get("row") is not None and i.get("row") not in rows]
+    in_wave: set[str] | None = None
+    if wave is not None:
+        cells = row_waves or {}
+        in_wave = {r for r in rows if _wave_number(cells.get(r, "")) == wave}
+        in_wave |= set().union(*(named.get(r, set()) for r in in_wave)) if named else set()
+    missing = [r for r in rows if r not in gone and (in_wave is None or r in in_wave)]
     return missing, [i for i in mine if i.get("row") not in rows]
 
 
-def spec_report(st: dict[str, Any], ref: str, batch: str | None) -> dict[str, Any] | None:
+def spec_report(
+    st: dict[str, Any], ref: str, batch: str | None, wave: int | None = None
+) -> dict[str, Any] | None:
     """Everything spec-check prints for one spec ref, or None when the spec file is absent."""
     path = spec_path(ref)
     if not path.is_file():
@@ -2119,7 +2116,7 @@ def spec_report(st: dict[str, Any], ref: str, batch: str | None) -> dict[str, An
     rows, skipped = parse_spec_rows(text)
     acceptance = parse_spec_acceptance(text)
     missing, stray = spec_check(
-        st, ref, rows, batch, acceptance, row_waves=parse_spec_row_waves(text)
+        st, ref, rows, batch, acceptance, row_waves=parse_spec_row_waves(text), wave=wave
     )
     return {
         "path": path,
@@ -2165,13 +2162,17 @@ def spec_check_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     if not SPEC_REF_RE.fullmatch(args.spec):
         print(f"REFUSED {args.spec!r} is not G-<MMDD>-<slug>@v<N>", file=sys.stderr)
         return 2
-    rep = spec_report(st, args.spec, args.batch)
+    wave = getattr(args, "wave", None)
+    if wave is not None and args.batch:
+        print("REFUSED spec-check takes --batch or --wave, not both", file=sys.stderr)
+        return 2
+    rep = spec_report(st, args.spec, args.batch, wave)
     if rep is None:
         print(f"REFUSED spec {args.spec} not found at {spec_path(args.spec)}", file=sys.stderr)
         return 2
     rows, skipped, acceptance = rep["rows"], rep["skipped"], rep["acceptance"]
     missing, stray = rep["missing"], rep["stray"]
-    scope = f" in {args.batch}" if args.batch else ""
+    scope = f" in {args.batch}" if args.batch else (f" in wave W{wave}" if wave is not None else "")
     print(f"spec {args.spec}: {len(rows)} rows in §10/§11 ({rep['path']})")
     for header in skipped:
         print(f"  skipped table: {header}")
@@ -4152,7 +4153,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     sc = sub.add_parser("spec-check", help="L1: spec rows with no item, items with no row")
     sc.add_argument("spec", help="G-<MMDD>-<slug>@v<N>")
-    sc.add_argument("--batch", help="only this batch's items")
+    sc.add_argument("--batch", help="only this batch's items: rows they claim (no missing rows)")
+    sc.add_argument(
+        "--wave", type=int, help="D752: rows of this wave that no item in any batch claims"
+    )
     sk = sub.add_parser("spec-carry", help="PS-4: relink items from one spec version to the next")
     sk.add_argument("old", help="G-<MMDD>-<slug>@v<old>")
     sk.add_argument("new", help="G-<MMDD>-<slug>@v<new>")
