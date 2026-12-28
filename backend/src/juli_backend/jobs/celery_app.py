@@ -247,7 +247,8 @@ celery_app.conf.update(
         # R1-S1 (D470): seed missing sale-calendar years, log GMV spikes on days the
         # calendar misses.
         # 23:33 UTC = 06:33 GMT+7, before `stock-alert-daily` (07:00 GMT+7) reads the calendar;
-        # minute 33 is used by no slot above. Default queue.
+        # it shares minute 33 with the hourly `shopee-income-pull` (different task, same default
+        # queue, as before the move). Default queue.
         "sale-calendar-check": {
             "task": "juli_backend.sale_calendar_check",
             "schedule": crontab(hour=23, minute=33),

@@ -3,7 +3,7 @@
   "card-change-verification": {
    "args": "None",
    "options": "None",
-   "schedule": "<crontab: 17 1,7,13,19 * * * (m/h/dM/MY/d)>",
+   "schedule": "<crontab: 17 18,0,6,12 * * * (m/h/dM/MY/d)>",
    "task": "juli_backend.card_change_verification"
   },
   "connector-freshness-alert": {
@@ -63,7 +63,7 @@
   "sale-calendar-check": {
    "args": "None",
    "options": "None",
-   "schedule": "<crontab: 33 1 * * * (m/h/dM/MY/d)>",
+   "schedule": "<crontab: 33 23 * * * (m/h/dM/MY/d)>",
    "task": "juli_backend.sale_calendar_check"
   },
   "sample-shop-reload": {
