@@ -1,5 +1,6 @@
-"""autotag_problems: an item re-filed in another batch (done, evidence "moved: ...") does not
-keep its track in the batch's track set. Pure functions on a hand-built state dict."""
+"""autotag_problems: an item re-filed in another batch (done, evidence "moved: <target>") stops
+counting its track only when the target resolves in the state. Pure functions on a hand-built
+state dict with synthetic ids."""
 
 from __future__ import annotations
 
@@ -16,65 +17,135 @@ state = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(state)
 
 BATCH = "fasttrack/batch-x"
-MOVED = "moved: fasttrack/other"
+OTHER = "fasttrack/batch-y"
+MOVED = f"moved: {OTHER}"
 NO_READY = "slice {} has no recorded ready line (state.py ready)"
 
 
-def _st(items: list[dict[str, Any]], slices: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def _item(
+    track: str, status: str, evidence: Any = "", batch: str = BATCH, iid: str = "I1"
+) -> dict[str, Any]:
+    return {
+        "id": iid,
+        "batch": batch,
+        "track": track,
+        "status": status,
+        "evidence": evidence,
+    }
+
+
+def _st(
+    items: list[dict[str, Any]], slices: dict[str, dict[str, Any]] | None = None
+) -> dict[str, Any]:
     fact = {"value": "approved", "decision": 1}
-    return {"facts": {f"autotag:{BATCH}": fact}, "items": items, "slices": slices}
-
-
-def _item(track: str, status: str, evidence: str = "") -> dict[str, Any]:
-    return {"batch": BATCH, "track": track, "status": status, "evidence": evidence}
+    return {
+        "facts": {f"autotag:{BATCH}": fact},
+        "items": items,
+        "slices": slices or {},
+        "batches": {BATCH: {}, OTHER: {}},
+    }
 
 
 READY_A = {f"{BATCH}/a": {"state": "ready"}}
 
 
-def test_a_track_whose_only_item_moved_away_does_not_block() -> None:
-    st = _st([_item("a", "done"), _item("b", "done", MOVED)], dict(READY_A))
-    assert state.autotag_problems(st, BATCH) == []
+def _problems_for_moved(evidence: Any, extra: list[dict[str, Any]] | None = None) -> list[str]:
+    items = [_item("a", "done", iid="A1"), _item("b", "done", evidence, iid="B1"), *(extra or [])]
+    return state.autotag_problems(_st(items, dict(READY_A)), BATCH)
+
+
+def test_a_track_whose_only_item_moved_to_an_existing_batch_does_not_block() -> None:
+    assert _problems_for_moved(MOVED) == []
+
+
+def test_a_batch_name_without_the_prefix_and_inside_text_resolves() -> None:
+    assert _problems_for_moved("moved to batch-y: see (batch-y)") == []
+    assert _problems_for_moved(f"moved: B1 ({OTHER}),") == []
+
+
+def test_a_target_item_id_in_another_batch_resolves() -> None:
+    other = _item("z", "todo", batch=OTHER, iid="NEW-1")
+    assert _problems_for_moved("moved: NEW-1", [other]) == []
+    assert _problems_for_moved("moved to NEW-1 (re-filed)", [other]) == []
+
+
+def test_the_same_id_re_filed_in_another_batch_resolves() -> None:
+    refiled = _item("z", "todo", batch=OTHER, iid="B1")
+    assert _problems_for_moved("moved: B1", [refiled]) == []
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        "moved tomorrow",
+        "moved the test",
+        "moved:",
+        "moved to",
+        "moved to prod",
+        f"removed: {OTHER}",
+    ],
+)
+def test_text_without_a_resolving_target_still_blocks(evidence: str) -> None:
+    assert _problems_for_moved(evidence) == [NO_READY.format("b")]
+
+
+def test_the_items_own_batch_is_not_a_target() -> None:
+    assert _problems_for_moved(f"moved: {BATCH}") == [NO_READY.format("b")]
+
+
+def test_a_target_item_that_exists_only_dropped_does_not_resolve() -> None:
+    dropped = _item("z", "dropped", batch=OTHER, iid="NEW-1")
+    assert _problems_for_moved("moved: NEW-1", [dropped]) == [NO_READY.format("b")]
+
+
+def test_the_same_id_in_the_same_batch_only_does_not_resolve() -> None:
+    twin = _item("c", "todo", batch=BATCH, iid="B1")
+    assert _problems_for_moved("moved: B1", [twin]) == [NO_READY.format("b"), NO_READY.format("c")]
+
+
+def test_non_string_evidence_is_not_moved_and_does_not_raise() -> None:
+    assert _problems_for_moved(["moved: x"]) == [NO_READY.format("b")]
+    assert _problems_for_moved(None) == [NO_READY.format("b")]
 
 
 def test_a_done_item_with_other_evidence_still_blocks_its_track() -> None:
-    st = _st([_item("a", "done"), _item("b", "done", "tests green")], dict(READY_A))
-    assert state.autotag_problems(st, BATCH) == [NO_READY.format("b")]
+    assert _problems_for_moved("tests green") == [NO_READY.format("b")]
 
 
 def test_a_moved_item_next_to_an_open_item_still_blocks() -> None:
-    items = [_item("a", "done"), _item("b", "done", MOVED), _item("b", "todo")]
-    assert state.autotag_problems(_st(items, dict(READY_A)), BATCH) == [NO_READY.format("b")]
+    open_b = _item("b", "todo", iid="B2")
+    assert _problems_for_moved(MOVED, [open_b]) == [NO_READY.format("b")]
 
 
 def test_a_moved_item_with_a_recorded_unready_slice_still_blocks() -> None:
     slices = {**READY_A, f"{BATCH}/b": {"state": "building"}}
-    st = _st([_item("a", "done"), _item("b", "done", MOVED)], slices)
-    assert state.autotag_problems(st, BATCH) == [NO_READY.format("b")]
+    items = [_item("a", "done", iid="A1"), _item("b", "done", MOVED, iid="B1")]
+    assert state.autotag_problems(_st(items, slices), BATCH) == [NO_READY.format("b")]
 
 
 def test_every_item_moved_and_no_slices_reads_as_no_slices_recorded() -> None:
-    st = _st([_item("a", "done", MOVED), _item("b", "done", MOVED)], {})
-    assert state.autotag_problems(st, BATCH) == [f"batch {BATCH} has no slices recorded"]
+    items = [_item("a", "done", MOVED, iid="A1"), _item("b", "done", MOVED, iid="B1")]
+    assert state.autotag_problems(_st(items), BATCH) == [f"batch {BATCH} has no slices recorded"]
 
 
 def test_dropped_items_are_still_excluded() -> None:
-    st = _st([_item("a", "done"), _item("b", "dropped")], dict(READY_A))
-    assert state.autotag_problems(st, BATCH) == []
+    items = [_item("a", "done", iid="A1"), _item("b", "dropped", iid="B1")]
+    assert state.autotag_problems(_st(items, dict(READY_A)), BATCH) == []
 
 
 @pytest.mark.parametrize(
     ("status", "evidence", "expected"),
     [
-        ("done", "moved: x", True),
-        ("done", " Moved to y", True),
-        ("done", "MOVED: fasttrack/other item 3", True),
-        ("done", "removed: x", False),
-        ("done", "unmoved: x", False),
+        ("done", f"moved: {OTHER}", True),
+        ("done", f" Moved to {OTHER}", True),
+        ("done", f"MOVED : {OTHER} item 3", True),
+        ("done", f"removed: {OTHER}", False),
+        ("done", f"unmoved: {OTHER}", False),
         ("done", "", False),
-        ("todo", "moved: x", False),
-        ("dropped", "moved: x", False),
+        ("todo", f"moved: {OTHER}", False),
+        ("dropped", f"moved: {OTHER}", False),
     ],
 )
 def test_is_moved(status: str, evidence: str, expected: bool) -> None:
-    assert state.is_moved({"status": status, "evidence": evidence}) is expected
+    item = _item("b", status, evidence)
+    assert state.is_moved(item, _st([item])) is expected

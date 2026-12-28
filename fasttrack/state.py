@@ -958,12 +958,32 @@ def is_waived(evidence: str) -> bool:
     return bool(re.match(r"(?i)^waived\b[\s:,;.—–-]*\w", evidence.strip()))
 
 
-def is_moved(item: dict[str, Any]) -> bool:
-    """A done item whose evidence starts "moved:" or "moved to": ledger items cannot change batch,
-    so the work is re-filed in the new batch and the old item is closed this way."""
+_MOVED_PREFIX = re.compile(r"(?i)^moved(\s*:|\s+to\b)")
+
+
+def is_moved(item: dict[str, Any], st: dict[str, Any]) -> bool:
+    """A done item closed as re-filed elsewhere (ledger items cannot change batch). The evidence
+    starts "moved:" or "moved to" and, after that, names a token that resolves in the state: a
+    batch in st["batches"] other than the item's own (with or without the "fasttrack/" prefix), or
+    an item id that exists in ANOTHER batch with a status other than "dropped". Anything else
+    (empty or unknown target, own batch, dropped target) is not a move: the track stays required."""
     if item.get("status") != "done":
         return False
-    return bool(re.match(r"(?i)^moved(\s*:|\s+to\b)", (item.get("evidence") or "").strip()))
+    ev = item.get("evidence")
+    m = _MOVED_PREFIX.match(ev.strip()) if isinstance(ev, str) else None
+    if not m:
+        return False
+    own = item.get("batch")
+    live_elsewhere = {
+        i.get("id") for i in st["items"] if i.get("batch") != own and i.get("status") != "dropped"
+    }
+    for tok in (t.strip("()[],;:.\"'`") for t in ev.strip()[m.end() :].split()):
+        for name in (tok, f"fasttrack/{tok}"):
+            if name in st["batches"] and name != own:
+                return True
+        if tok and tok in live_elsewhere:
+            return True
+    return False
 
 
 def _paths_in(evidence: str) -> list[Path]:
@@ -2785,7 +2805,7 @@ def autotag_problems(st: dict[str, Any], batch: str) -> list[str]:
         for i in st["items"]
         if i.get("batch") == batch
         and i.get("status") != "dropped"
-        and not is_moved(i)
+        and not is_moved(i, st)
         and i.get("track")
     }
     tracks |= {k[len(batch) + 1 :] for k in st["slices"] if k.startswith(f"{batch}/")}
