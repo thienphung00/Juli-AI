@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import json
 import textwrap
+import warnings
 from pathlib import Path
 
 import pytest
 
+from eval.ratchet_base import RatchetHint, base_tree, resolve_merge_base
 from eval.ratchets import (
     BASELINE_PATH,
     IDENTITY_CLASS,
@@ -35,6 +37,23 @@ from eval.ratchets import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+DRIFT_COMMAND = "python -m eval.ratchets tighten --write"
+BASE_PATHS = ["backend", "tests", "scripts", "eval", "CLAUDE.md", ".cursor"]
+
+
+def _base_measurement(classes: list[str]):
+    """The same classes measured on the merge-base tree; None without a merge base."""
+    sha = resolve_merge_base(REPO_ROOT)
+    tree = base_tree(REPO_ROOT, sha, BASE_PATHS) if sha else None
+    return measure(tree, classes=classes) if tree else None
+
+
+def new_identities(head, base) -> dict[str, int]:
+    """Identities whose count rose over the base: this change's own debt, whatever the tip did."""
+    seen = {i.key(): n for i, n in base.occurrences.items()}
+    return {i.key(): n for i, n in head.occurrences.items() if n > seen.get(i.key(), 0)}
+
 
 SUPPRESSIONS = "suppressions"
 COVERAGE = "mypy_statement_coverage"
@@ -109,6 +128,14 @@ def test_baseline_captures_394_suppression_identities() -> None:
     recorded = baseline["classes"][SUPPRESSIONS]
 
     assert recorded["kind"] == IDENTITY_CLASS
+    base = _base_measurement([SUPPRESSIONS])
+    if base is not None and not base.errors:
+        # This change's own delta: a rise over the merge base fails; a tip that moved or a
+        # fall below the committed baseline passes, the fall with the one-command hint.
+        assert new_identities(measured, base.classes[SUPPRESSIONS]) == {}
+        if {i.key(): n for i, n in measured.occurrences.items()} != recorded["occurrences"]:
+            warnings.warn(f"suppression baseline is stale: run `{DRIFT_COMMAND}`", RatchetHint)
+            return
     assert {i.key(): n for i, n in measured.occurrences.items()} == recorded["occurrences"], (
         "the committed baseline has drifted from the tree; regenerate it with "
         "`python -m eval.ratchets tighten --write` (never `measure --write`, which "
@@ -394,8 +421,15 @@ def test_tier1_always_on_tokens_scalar_asserts_against_tree() -> None:
 
     assert recorded["kind"] == SCALAR_CLASS
     assert recorded["direction"] == "must_not_rise"
-    # The live tree's scalar matches or is lower than the baseline (has not regressed).
-    assert measured.scalar <= recorded["scalar"], (
+    # The live tree's scalar matches or is lower than the baseline (has not regressed); with a
+    # merge base the reference is the base's own scalar (this change's delta).
+    base = _base_measurement(["tier1_always_on_tokens"])
+    reference = (
+        recorded["scalar"]
+        if base is None or base.errors
+        else base.classes["tier1_always_on_tokens"].scalar
+    )
+    assert measured.scalar <= reference, (
         "Tier-1 always-on context has risen; regenerate the baseline with "
         "`python -m eval.ratchets tighten --write` (never `measure --write`) "
         "and document what grew and why it is accepted in the commit message"
