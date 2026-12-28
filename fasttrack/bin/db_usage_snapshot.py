@@ -41,7 +41,7 @@ DATABASE_SQL = (
 STARTED_SQL = "SELECT pg_postmaster_start_time() AS started"
 STATEMENTS_SQL = (
     "SELECT s.queryid, r.rolname, s.calls, s.rows, s.total_exec_time, s.temp_blks_written, "
-    "left(s.query, 400) AS query FROM pg_stat_statements s "
+    "left(s.query, 400) AS query FROM extensions.pg_stat_statements s "
     "LEFT JOIN pg_roles r ON r.oid = s.userid ORDER BY s.rows DESC LIMIT 20"
 )
 
@@ -145,6 +145,8 @@ async def snapshot(dsn: str) -> dict[str, Any]:
         },
     )
     try:
+        # Supavisor overwrites the startup application_name; a SET after connect sticks.
+        await conn.execute(f"SET application_name = '{APPLICATION_NAME}'")
 
         async def fetch(sql: str) -> list[dict[str, Any]]:
             return [dict(r) for r in await conn.fetch(sql)]
