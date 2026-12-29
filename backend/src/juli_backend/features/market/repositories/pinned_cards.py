@@ -12,7 +12,7 @@ from datetime import datetime
 
 from sqlalchemy import or_, select
 
-from juli_backend.features.market.models.market import MarketListingSnapshot
+from juli_backend.features.market.models.market import CAPTURE_KEYWORD, MarketListingSnapshot
 from juli_backend.repositories._base import SessionRepo
 
 
@@ -39,6 +39,7 @@ class PinnedCardsReadRepo(SessionRepo):
             select(MarketListingSnapshot)
             .where(
                 MarketListingSnapshot.platform == platform,
+                MarketListingSnapshot.capture_kind == CAPTURE_KEYWORD,
                 MarketListingSnapshot.keyword.in_(sorted(keywords)),
                 MarketListingSnapshot.sort == "relevancy",
                 MarketListingSnapshot.page == 1,

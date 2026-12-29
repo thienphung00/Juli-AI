@@ -45,6 +45,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.observability import describe_error
@@ -95,6 +96,8 @@ OFF_BEAT_JOBS = (
     "juli_backend.ingest_rederive",
     # Q187: the full TikTok card tick is the card step; the hourly beat runs the retry-only task
     "juli_backend.tiktok_card_lifecycle",
+    # ETL-R5: never on a beat; the Shopee cards step backfills its shop first
+    "juli_backend.decisions_backfill",
 )
 _VN = timedelta(hours=7)
 SHOPEE_WINDOW_DAYS = 14
@@ -306,7 +309,47 @@ async def _facts(factory: SessionFactory, ctx: dict[str, Any], now: datetime) ->
 
 
 def _gold_key(ev: ShopIngested) -> tuple[Any, ...]:
-    return (ev.platform, ev.dataset, ev.start, ev.end, tuple(sorted(ev.order_refs)))
+    """The post's identity for the gold step: its order refs are NOT part of it (EG-6), they are
+    merged into the one rebuild of the run."""
+    return (ev.platform, ev.dataset, ev.start, ev.end)
+
+
+def _hook_eligible(materialize: Any, ev: ShopIngested) -> bool:
+    """Whether the post's dataset changes a stored day (as ``materialize.after_ingest`` decides)."""
+    return not (
+        ev.platform not in materialize.MATERIALIZED_PLATFORMS
+        or ev.dataset in materialize.IGNORED_DATASETS
+        or (ev.dataset.endswith("_period") and ev.dataset not in materialize.PRODUCT_AD_DATASETS)
+    )
+
+
+async def _post_days(
+    materialize: Any,
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    key: tuple[Any, ...],
+    refs: set[str],
+    rate_stale: list[date] | None,
+) -> tuple[list[date], list[date] | None]:
+    """The days one post wants rebuilt inline: ``after_ingest``'s day rule, unchanged (payload
+    period, the days of its orders, the days built with an older fee rate; the newest
+    ``HOOK_MAX_DAYS``, the older ones marked outdated). Returns them and the rate-stale days
+    (read once per run)."""
+    platform, _dataset, start, end = key
+    cap = materialize.HOOK_MAX_DAYS
+    span = materialize.days_between(start, end)
+    days = span[-cap:]
+    if platform == TIKTOK and len(span) > cap:
+        await materialize.mark_outdated(session, shop_id, span[:-cap])
+    if refs:
+        wanted = set(days) | set(await materialize.order_days(session, shop_id, sorted(refs)))
+        if rate_stale is None:
+            rate_stale = list(await materialize.rate_stale_days(session, shop_id))
+        wanted |= set(rate_stale)
+        ordered = sorted(wanted)
+        days = ordered[-cap:]
+        await materialize.mark_outdated(session, shop_id, ordered[:-cap])
+    return days, rate_stale
 
 
 async def apply_gold(
@@ -315,28 +358,62 @@ async def apply_gold(
     events: Sequence[ShopIngested],
     rebuilt: set[date] | None = None,
 ) -> int:
-    """Rebuild the gold days of the posts that changed a stored value, each distinct post once
-    (no commit). ``after_ingest`` bumps the shop's read cache after the commit. Returns the
-    rebuild calls made; ``rebuilt`` (ETL-B18) collects the days rebuilt, for the windows step."""
-    from juli_backend.services.shopee_analytics import materialize
+    """Rebuild the gold days the posts changed, ONE ``rebuild_days`` call for the whole run
+    (EG-6; no commit): each distinct post (platform, dataset, period; its order refs merged)
+    wants the days ``after_ingest`` would give it, and the union of those days is rebuilt once.
+    A failed rebuild is logged, its days are marked outdated for the daily rebuild, and nothing
+    is rebuilt (as ``after_ingest``: the ingest never fails because a derived table did).
+    ``after_ingest`` bumps the shop's read cache after the commit. Returns the posts' gold runs
+    made (0 or 1); ``rebuilt`` (ETL-B18) collects the days rebuilt, for the windows step."""
+    from juli_backend.services.shopee_analytics import funnel_check, materialize
 
-    seen: set[tuple[Any, ...]] = set()
+    groups: dict[tuple[Any, ...], set[str]] = {}
+    eligible: set[tuple[Any, ...]] = set()
     for ev in events:
-        if not ev.changed or ev.dataset == SHOP_INPUTS or _gold_key(ev) in seen:
+        if not ev.changed or ev.dataset == SHOP_INPUTS:
             continue
-        seen.add(_gold_key(ev))
-        days = await materialize.after_ingest(
-            session,
-            shop_id,
-            platform=ev.platform,
-            dataset=ev.dataset,
-            start=ev.start,
-            end=ev.end,
-            order_refs=ev.order_refs,
+        key = _gold_key(ev)
+        refs = groups.setdefault(key, set())
+        refs.update(ev.order_refs)
+        if _hook_eligible(materialize, ev):
+            eligible.add(key)
+    if not groups:
+        return 0
+    materialize.bump_after_commit(session, shop_id)  # every dataset, as after_ingest did
+    if not eligible:
+        return 1
+    cap = materialize.HOOK_MAX_DAYS
+    fallback = sorted({d for k in eligible for d in materialize.days_between(k[2], k[3])[-cap:]})
+    union: set[date] = set()
+    try:
+        async with session.begin_nested():
+            rate_stale: list[date] | None = None
+            for key in sorted(eligible, key=lambda k: (k[2], k[3], k[0], k[1])):
+                days, rate_stale = await _post_days(
+                    materialize, session, shop_id, key, groups[key], rate_stale
+                )
+                union.update(days)
+        async with session.begin_nested():
+            await materialize.rebuild_days(session, shop_id, sorted(union))
+    except (
+        SQLAlchemyError,
+        RuntimeError,
+        ArithmeticError,
+        LookupError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        logger.error(
+            "shop_chain_gold_rebuild_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__, "days": len(union)},
         )
-        if rebuilt is not None:
-            rebuilt.update(days or ())
-    return len(seen)
+        await materialize.mark_failed(session, shop_id, sorted(union | set(fallback)))
+        return 1
+    await funnel_check.check_days(session, shop_id, sorted(union))  # logs only, never raises
+    if rebuilt is not None:
+        rebuilt.update(union)
+    return 1
 
 
 async def _gold(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
@@ -473,8 +550,17 @@ async def _signals(factory: SessionFactory, ctx: dict[str, Any], now: datetime) 
 async def _cards(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
     shop_id = _shop(ctx)
     if ctx["platform"] == SHOPEE:
+        from juli_backend.domains.decisions import facade as decisions
         from juli_backend.services.shopee_recommendations import daily_generation
 
+        try:  # ETL-R5: the shop's old cards into decision_cards; a failure keeps the legacy read
+            await decisions.jobs.run_shop(factory, shop_id)
+        except Exception as exc:
+            logger.error(
+                "shop_chain_decisions_backfill_failed %s",
+                failure_text(exc),
+                extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+            )
         await daily_generation.run_one(factory, shop_id, "shop_chain", now=_naive(now))
     else:
         from juli_backend.workers.tasks.tiktok_card_lifecycle import run_shop

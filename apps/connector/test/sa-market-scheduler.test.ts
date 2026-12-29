@@ -255,6 +255,10 @@ describe("SaMarketScheduler: walls and drift (A2)", () => {
     s.clock.now += GAP;
     expect(await s.sa.tick()).toBe("blocked");
     expect(s.opened).toHaveLength(1);
+    // 0.3.56 (item 5): "Đồng bộ" leaves a CAPTCHA block until its time is up
+    await s.sa.clearBlock();
+    expect(s.sched()?.blocked).toMatchObject({ reason: "captcha" });
+    s.clock.now = T0 + READER_BLOCK_CAPTCHA_MS + 1;
     await s.sa.clearBlock();
     expect(s.sched()?.blocked).toBeUndefined();
   });

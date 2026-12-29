@@ -204,6 +204,7 @@
   "juli_backend.content_runs_poll",
   "juli_backend.credential_refresh_beat",
   "juli_backend.daily_impact_reader",
+  "juli_backend.decisions_backfill",
   "juli_backend.execute_approved_tool",
   "juli_backend.ingest_rederive",
   "juli_backend.material_analytics_precompute",

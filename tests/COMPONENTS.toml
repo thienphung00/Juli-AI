@@ -74,3 +74,8 @@
 # split Phase 2 (domains/): the generic [forbidden.*] checker and the tests/domains root
 "tests/unit/test_forbidden_import_contracts.py" = "core"
 "tests/domains/test_domains_conftest_parity.py" = "core"
+# w5-r5: t1's one-writer gate (an architecture check, like test_arch_table_access) and t2's
+# key_enforced scan (reads the decisions source as text, so no import names its component)
+"tests/unit/test_one_writer.py" = "core"
+"tests/unit/one_writer_allowlist.py" = "core"
+"tests/domains/decisions/test_key_enforced_one_setter.py" = "cards"
