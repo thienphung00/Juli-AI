@@ -256,3 +256,15 @@ export function requestUrl(
   const query = new URLSearchParams({ ...params, ...session });
   return `${origin}${request.path}?${query.toString()}`;
 }
+
+/**
+ * 0.3.55: what a sync plan's replays cost. A request that got an HTTP response is counted against the day's budget;
+ * one with no response at all (the fetch threw) is `failed`, free, and drives the sync's probe / stop.
+ */
+export interface PlanTally {
+  sent: number;
+  failed: number;
+}
+export function tallyReplay(tally: PlanTally, responded: boolean): PlanTally {
+  return responded ? { sent: tally.sent + 1, failed: tally.failed } : { sent: tally.sent, failed: tally.failed + 1 };
+}

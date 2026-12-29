@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OpsShopConsent, problemLabel } from "../ops-contract-shop";
+import { OpsShopConsent, WAITING_LANE_LABEL, problemLabel } from "../ops-contract-shop";
 
 /**
  * B8 (M16, M18): every outcome head a Connector run reports gets a Vietnamese label, compound "a|b"
@@ -12,6 +12,7 @@ import { OpsShopConsent, problemLabel } from "../ops-contract-shop";
 
 const TABLE: readonly (readonly [string, string])[] = [
   ["waiting_budget", "Chờ hạn mức"],
+  ["waiting_lane", "Đủ lượt hôm nay"],
   ["done:order_lines=posted", "Đã gửi dữ liệu"],
   ["done:orders=posted,order_income=queued", "Đã gửi dữ liệu"],
   ["done:order_lines=empty", "Không có dữ liệu mới"],
@@ -51,6 +52,12 @@ describe("problemLabel", () => {
     expect(problemLabel("waiting_budget|done:order_lines=posted")).toBe("Chờ hạn mức · Đã gửi dữ liệu");
     expect(problemLabel("blocked:login|no_campaigns")).toBe("Cần đăng nhập · Chưa có chiến dịch");
     expect(problemLabel("error:orders:0_rows:x|waiting_budget")).toBe("Lỗi · Chờ hạn mức");
+  });
+
+  it("a lane cap and a spent day budget read as two different labels (D736)", () => {
+    expect(problemLabel("waiting_lane")).toBe(WAITING_LANE_LABEL);
+    expect(problemLabel("waiting_budget")).toBe("Chờ hạn mức");
+    expect(problemLabel("waiting_lane|done:order_lines=posted")).toBe("Đủ lượt hôm nay · Đã gửi dữ liệu");
   });
 
   it("never prints the same label twice and keeps an unknown head readable", () => {

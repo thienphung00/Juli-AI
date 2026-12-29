@@ -230,7 +230,7 @@ describe("lane caps (0.3.39): a stop on one job's cap ends that job only", () =>
     await ctx.scheduler.onTabReady(tab.id, tab.url);
     await ctx.scheduler.onResult(tab.id, { job: "vouchers", status: "budget_spent", responses: [] });
     const run = (await ctx.read())?.run;
-    expect(run?.outcomes.vouchers).toBe("waiting_budget");
+    expect(run?.outcomes.vouchers).toBe("waiting_lane");
     expect(run?.index).toBe(1);
     await drive(ctx);
     expect((await ctx.read())?.lastRun?.outcomes.health).toMatch(/^done/);

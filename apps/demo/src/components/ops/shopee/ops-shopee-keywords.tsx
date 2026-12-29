@@ -17,9 +17,13 @@ import { Empty, PageTitle, Section, TD, TD_LEFT, TH, TH_LEFT, TableWrap, errorTe
  * never 0. Products with no keyword above the threshold are title-proposal candidates.
  */
 
-type Api = Pick<OpsApi, "shopeeKeywords" | "generateKeywordSeeds" | "setKeywordSeed" | "uploadKeywordMetrics">;
+type Api = Pick<OpsApi, "shopeeKeywords" | "generateKeywordSeeds" | "setKeywordSeed" | "uploadKeywordMetrics" | "uploadMarketCsv">;
 /** What the board needs: the seller's Demo can only read (`canEdit` false never calls a write). */
 export type ShopeeKeywordsApi = Pick<OpsApi, "shopeeKeywords"> & Partial<Omit<Api, "shopeeKeywords">>;
+
+/** The market-tool CSV success notice (owner OK pending, S1): the one place its text lives. */
+export const CSV_SAVED_VI = (r: { rows: number; keyword: string; collected_on: string; duplicate: boolean }): string =>
+  `Đã lưu ${r.rows} dòng CSV thị trường cho "${r.keyword}" ngày ${fmtDate(r.collected_on)}.${r.duplicate ? " (tệp này đã tải lên trước đó)" : ""}`;
 
 export const PATTERN_LABEL: Record<KeywordPattern, string> = {
   brand_type: "Thương hiệu + loại",
@@ -176,6 +180,11 @@ export function ShopeeKeywordsBody({
 
   const upload = (file: File) =>
     run(async () => {
+      if (/\.csv$/i.test(file.name)) {
+        const text = await readText(file);
+        if (!api.uploadMarketCsv) throw new Error("Chỉ xem.");
+        return CSV_SAVED_VI(await api.uploadMarketCsv(text, file.name));
+      }
       const parsed = parseCollection(await readText(file));
       if ("error" in parsed) throw new Error(parsed.error);
       if (!api.uploadKeywordMetrics) throw new Error("Chỉ xem.");
@@ -215,9 +224,9 @@ export function ShopeeKeywordsBody({
                 Tạo từ khóa từ tiêu đề
               </button>
               <label style={LABEL}>
-                Tải lên kết quả tra cứu (.jsonl)
+                Tải lên kết quả tra cứu (.jsonl) hoặc CSV Nghiên cứu thị trường (.csv)
                 <input
-                  accept=".jsonl,.json,application/json,text/plain"
+                  accept=".jsonl,.json,.csv,application/json,text/plain,text/csv"
                   disabled={busy}
                   onChange={(e) => {
                     const file = e.target.files?.[0];

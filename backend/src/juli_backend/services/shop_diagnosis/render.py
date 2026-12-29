@@ -32,9 +32,12 @@ from juli_backend.services.shop_diagnosis.promotions import (
     VoucherSummary,
 )
 from juli_backend.services.shop_diagnosis.report import (
+    PRODUCTS_AVG_HEADING,
+    PRODUCTS_TOTAL_LABEL,
     ChannelRow,
     HeroProfile,
     ShopDiagnosis,
+    ShopGmv,
 )
 from juli_backend.services.shop_diagnosis.timeline import ChannelTimeline, RollingPoint
 
@@ -207,11 +210,27 @@ def _gmv_row(label: str, comparison: FunnelComparison, share: float | None, css:
     )
 
 
+#: The label of the row that makes the channel rows add up to the whole-shop row (D720).
+REMAINDER_LABEL = "Chưa gắn sản phẩm"
+
+
+def _shop_gmv_row(label: str, gmv: ShopGmv, share: float | None, css: str) -> str:
+    p, q = gmv.prior, gmv.last
+    return (
+        f'<tr class="{css}"><td>{escape(label)}</td><td>{money(p)}</td><td>{money(q)}</td>'
+        f"<td>{signed_money(q - p)} {_chip(p, q)}</td><td>{pct(share, 0)}</td>"
+        f"<td>{_conf(None)}</td></tr>"
+    )
+
+
 def _stacked_bars(report: ShopDiagnosis) -> str:
     """Two horizontal stacked bars of the four additive channels, prior and last."""
     rows = [r for r in report.channels if r.additive]
     colors = ["var(--c0)", "var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)"]
-    scale = max(report.total.prior.gmv, report.total.last.gmv) or 1
+    if report.shop_gmv is not None:
+        scale = max(report.shop_gmv.prior, report.shop_gmv.last) or 1
+    else:
+        scale = max(report.total.prior.gmv, report.total.last.gmv) or 1
     width, bar = 760, 26
     parts = [f'<svg viewBox="0 0 {width} 92" role="img" aria-label="GMV mỗi ngày theo kênh">']
     for i, (label, attr) in enumerate((("30 ngày trước", "prior"), ("30 ngày gần đây", "last"))):
@@ -247,7 +266,14 @@ def _step1(report: ShopDiagnosis) -> str:
             if channel is Channel.AFFILIATE:
                 for sub in report.affiliate_rows:
                     body.append(_gmv_row(CHANNEL_LABELS[sub.channel], sub.comparison, None, "sub"))
-    body.append(_gmv_row("Tất cả kênh (toàn shop)", report.total, 1.0, "total"))
+    if report.remainder_gmv is not None and report.shop_gmv is not None:
+        change = report.shop_gmv.change
+        share = report.remainder_gmv.change / change if change else None
+        body.append(_shop_gmv_row(REMAINDER_LABEL, report.remainder_gmv, share, ""))
+    if report.shop_gmv is not None:
+        body.append(_shop_gmv_row("Tất cả kênh (toàn shop)", report.shop_gmv, 1.0, "total"))
+    elif not report.shop_basis:
+        body.append(_gmv_row("Tất cả kênh (toàn shop)", report.total, 1.0, "total"))
     return f"""
 <section class="step" id="buoc-1">
 <p class="eyebrow">Bước 1</p><h2>GMV của shop chia theo 5 kênh</h2>
@@ -390,12 +416,14 @@ SUBTITLES = {
     Channel.SELLER_VIDEO: "Nhóm nội dung · CTOR chỉ để tham khảo",
     Channel.SELLER_LIVE: "Nhóm nội dung · CTOR chỉ để tham khảo",
     Channel.AFFILIATE: "Nhóm nội dung · chỉ để hiểu toàn shop",
-    Channel.TOTAL: "Toàn shop",
+    Channel.TOTAL: "Tổng các sản phẩm",
 }
 
 
 def _step2(report: ShopDiagnosis) -> str:
-    rows = [_funnel_row("Tất cả kênh", SUBTITLES[Channel.TOTAL], Channel.TOTAL, report.total)]
+    rows = [
+        _funnel_row(PRODUCTS_TOTAL_LABEL, SUBTITLES[Channel.TOTAL], Channel.TOTAL, report.total)
+    ]
     rows += [
         _funnel_row(CHANNEL_LABELS[r.channel], SUBTITLES[r.channel], r.channel, r.comparison)
         for r in report.channels
@@ -972,8 +1000,8 @@ def _shop_sections(report: ShopDiagnosis) -> str:
     )
     return f"""
 <section class="step" id="chi-so-shop">
-<p class="eyebrow">Toàn shop</p><h2>Chỉ số trung bình của shop</h2>
-<h3>Tất cả kênh</h3>{_kpi_table(report.total)}
+<p class="eyebrow">{PRODUCTS_TOTAL_LABEL}</p><h2>{PRODUCTS_AVG_HEADING}</h2>
+<h3>{PRODUCTS_TOTAL_LABEL}</h3>{_kpi_table(report.total)}
 <h3>Nhóm khách tự tìm đến</h3>{_kpi_table(self_search.comparison, with_extras=False)}
 {_contrib_line(self_search.comparison)}
 </section>

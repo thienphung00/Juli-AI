@@ -24,6 +24,7 @@ export interface MarketKeywordRow {
   readonly age_days: N;
   readonly stale: boolean;
   readonly n_cards: N;
+  readonly n_ads?: N;
   readonly n_similar: N;
 }
 
@@ -40,6 +41,16 @@ export interface MarketListing {
   readonly sold_lifetime: N;
   readonly position: N;
   readonly is_ad?: boolean;
+  /** Ops only. "sc" = a Cạnh Tranh (Shopee competitor) match; absent = a search row. */
+  readonly source?: "sc";
+  /** Cạnh Tranh rows only: units sold as stored, no period (never a monthly figure). */
+  readonly units_sold?: N;
+  /** Ops only. "pin" = a competitor the seller pinned; "top" = one of the best-ranked products. */
+  readonly why?: "top" | "pin" | null;
+  /** Ops only. Day (GMT+7, YYYY-MM-DD) of the capture this card's price comes from. */
+  readonly collected_on?: string | null;
+  /** Ops only. The keyword whose capture this card comes from (search rows). */
+  readonly keyword?: string | null;
 }
 
 export interface MarketMarker {
@@ -87,6 +98,8 @@ export interface MarketPrice {
   readonly closest?: readonly MarketListing[] | null;
   readonly marker?: MarketMarker | null;
   readonly note?: string | null;
+  /** D699: Cạnh Tranh cards counted (seller and Ops bodies); a yes/no, no rows. */
+  readonly competitors_counted?: boolean;
 }
 
 /** Where the call goes: `base` is `/v1/demo/shopee` or `/v1/ops/shops/{id}/shopee` (an Ops analytics base is accepted too). */

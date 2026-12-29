@@ -114,7 +114,7 @@ async def attach_executed(
             added_at=at,
         )
     )
-    proposals.plan_attach_executed(p, plan_id=plan.id)
+    await proposals.plan_attach_executed(session, p, plan_id=plan.id)
     await store.set_meta(
         session,
         shop_id,
@@ -122,6 +122,7 @@ async def attach_executed(
         {"plan_id": str(plan.id), "plan_code": plan.code, "planned_date": on.isoformat()},
     )
     await session.flush()
+    await plans.mirror(session, plan)
     return plan
 
 
@@ -200,6 +201,7 @@ async def refresh(
         plan.planned_date = first
     plan.updated_at = _naive(now)
     await session.flush()
+    await plans.mirror(session, plan)
 
 
 __all__ = ["KEY_EXTERNAL", "KEY_MONTH", "ORIGIN_EXTERNAL", "attach_executed", "refresh"]

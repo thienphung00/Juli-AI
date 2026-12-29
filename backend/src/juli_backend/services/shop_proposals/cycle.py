@@ -20,8 +20,9 @@ old one, so every approval points at the exact text the client saw.
 
 from __future__ import annotations
 
+import logging
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
@@ -29,6 +30,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.shop_proposals import (
     APPROVAL_CHANNELS,
     CHANNEL_IN_APP,
@@ -42,6 +44,7 @@ from juli_backend.models.shop_proposals import (
     STATUS_EXECUTED,
     STATUS_MEASURED,
     STATUS_PLANNED,
+    STATUS_REJECTED,
     STATUS_SENT,
     STATUS_SUPERSEDED,
     STATUS_WITHDRAWN,
@@ -54,6 +57,8 @@ from juli_backend.models.shop_proposals import (
     ShopProposalResult,
 )
 from juli_backend.repositories.shopee_analytics import PlatformItemsRepo
+
+logger = logging.getLogger(__name__)
 
 ERROR_NOT_FOUND = "proposal_not_found"
 ERROR_BAD_STATE = "proposal_bad_state"
@@ -92,6 +97,65 @@ class ProposalDraft:
     change_before: dict[str, Any] = field(default_factory=dict)
     planned_start: date | None = None
     lever_plan_id: uuid.UUID | None = None
+
+
+#: the client's decision -> its ``domains.decisions`` transition
+_DECISION_MOVE = {
+    STATUS_APPROVED: "approve",
+    STATUS_REJECTED: "reject",
+    STATUS_CHANGES_REQUESTED: "request_change",
+}
+
+
+#: D738: the 409 message of a refused plan move (``plan_approve`` / ``plan_add`` / ``plan_remove``
+#: / ``plan_detach`` / ``reopen_expired``); the demo plan screen shows it as is
+PLAN_CHANGED_MESSAGE = "Kế hoạch đã thay đổi, vui lòng tải lại trang."
+
+
+def _plan_refusal() -> ProposalError:
+    """The 409 of a refused plan move (D738): the seller reloads; no transition token."""
+    return ProposalError(ERROR_BAD_STATE, 409, PLAN_CHANGED_MESSAGE)
+
+
+def _refusal(src: str, to: str) -> ProposalError:
+    """The 409 of a refused move; its message is the API's (the route's ``refused`` body)."""
+    return ProposalError(ERROR_BAD_STATE, 409, f"cannot move a {src} proposal to {to}")
+
+
+def _check(name: str, src: str, to: str) -> None:
+    """ETL-R5: the ``domains.decisions`` transition table is asked before ``_move`` touches the
+    legacy row, so a move it refuses (409) leaves that row, in memory too, as it was. ``to`` is
+    the legacy target status: the refusal reads as ``_move``'s."""
+    try:
+        decisions.states.target(name, src)
+    except decisions.states.IllegalTransition as exc:
+        raise _refusal(src, to) from exc
+
+
+async def _decide(
+    session: AsyncSession,
+    proposal: ShopProposal,
+    name: str,
+    *,
+    src: str,
+    now: datetime | None,
+    to: str | None = None,
+    fields: Mapping[str, Any] | None = None,
+) -> None:
+    """ETL-R5: the ``domains.decisions`` move of this legacy move (its card row follows, D684
+    rule 5). The transition table refuses a move it does not name: 409. Only the plan moves can
+    be refused here (the others ask :func:`_check` first, with the same table), so the refusal is
+    :func:`_plan_refusal`; the table's token goes to the log, never to the 409 body."""
+    try:
+        await decisions.writer.transition(
+            session, proposal, name, src=src, now=now, to=to, fields=fields
+        )
+    except decisions.states.IllegalTransition as exc:
+        logger.info(
+            "proposal_move_refused",
+            extra={"proposal_id": str(proposal.id), "transition": str(exc)},
+        )
+        raise _plan_refusal() from exc
 
 
 def _check_draft(draft: ProposalDraft) -> None:
@@ -166,6 +230,8 @@ async def create(
     proposal = _new(shop_id, platform, draft, staff_id=staff_id, now=now)
     session.add(proposal)
     await session.flush()
+    await decisions.writer.mirror_new(session, proposal)
+    await session.flush()
     return proposal
 
 
@@ -180,17 +246,18 @@ async def get(session: AsyncSession, shop_id: uuid.UUID, proposal_id: uuid.UUID)
 
 def _move(proposal: ShopProposal, allowed: frozenset[str], to: str, now: datetime) -> None:
     if proposal.status not in allowed:
-        raise ProposalError(
-            ERROR_BAD_STATE, 409, f"cannot move a {proposal.status} proposal to {to}"
-        )
+        raise _refusal(proposal.status, to)
     proposal.status = to
     proposal.updated_at = now
 
 
 async def send(session: AsyncSession, proposal: ShopProposal, *, now: datetime) -> ShopProposal:
     """``draft`` → ``sent``: from here the text is frozen."""
+    src = proposal.status
+    _check("send", src, STATUS_SENT)
     _move(proposal, frozenset({STATUS_DRAFT}), STATUS_SENT, now)
     proposal.sent_at = now
+    await _decide(session, proposal, "send", src=src, now=now)
     await session.flush()
     return proposal
 
@@ -200,7 +267,11 @@ async def withdraw(
 ) -> ShopProposal:
     """An open proposal closes as ``withdrawn``; only ``reason = "reset"`` takes a planned or an
     executed one too (the caller checks the executed one's measurement is still open)."""
+    src = proposal.status
+    name = "reset" if reason == REASON_RESET else "withdraw"
+    _check(name, src, STATUS_WITHDRAWN)
     _move(proposal, _RESETTABLE if reason == REASON_RESET else _WITHDRAWABLE, STATUS_WITHDRAWN, now)
+    await _decide(session, proposal, name, src=src, now=now)
     await session.flush()
     return proposal
 
@@ -217,7 +288,10 @@ async def revise(
     _check_draft(draft)
     if draft.item_id is not None:
         await _require_item(session, proposal.shop_id, proposal.platform, draft.item_id)
+    src = proposal.status
+    _check("revise", src, STATUS_SUPERSEDED)
     _move(proposal, _REVISABLE, STATUS_SUPERSEDED, now)
+    await _decide(session, proposal, "revise", src=src, now=now)
     successor = _new(
         proposal.shop_id,
         proposal.platform,
@@ -228,6 +302,8 @@ async def revise(
         supersedes_id=proposal.id,
     )
     session.add(successor)
+    await session.flush()
+    await decisions.writer.mirror_new(session, successor)
     await session.flush()
     return successor
 
@@ -280,7 +356,10 @@ async def record_approval(
         raise ProposalError(ERROR_INVALID, 422, "a recorded decision needs evidence_ref")
     if decided_at > now:
         raise ProposalError(ERROR_INVALID, 422, "decided_at is in the future")
+    src = proposal.status
+    _check(_DECISION_MOVE[decision], src, decision)
     _move(proposal, from_states, decision, now)
+    await _decide(session, proposal, _DECISION_MOVE[decision], src=src, now=now)
     approval = ShopProposalApproval(
         id=uuid.uuid4(),
         shop_id=proposal.shop_id,
@@ -320,7 +399,10 @@ async def record_execution(
         raise ProposalError(ERROR_INVALID, 422, "an execution needs who recorded it")
     if executed_at > now:
         raise ProposalError(ERROR_INVALID, 422, "executed_at is in the future")
+    src = proposal.status
+    _check("execute", src, STATUS_EXECUTED)
     _move(proposal, frozenset({STATUS_APPROVED}), STATUS_EXECUTED, now)
+    await _decide(session, proposal, "execute", src=src, now=now)
     execution = ShopProposalExecution(
         id=uuid.uuid4(),
         shop_id=proposal.shop_id,
@@ -368,13 +450,21 @@ async def verify_execution(
 
 
 async def list_cycle(
-    session: AsyncSession, shop_id: uuid.UUID, cycle: str | None = None
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    cycle: str | None = None,
+    *,
+    rows: Sequence[Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Every proposal (optionally one cycle) with its approvals and executions, newest first."""
-    query = select(ShopProposal).where(ShopProposal.shop_id == shop_id)
-    if cycle:
-        query = query.where(ShopProposal.cycle == cycle)
-    proposals = list((await session.scalars(query.order_by(ShopProposal.created_at.desc()))).all())
+    """Every proposal (optionally one cycle) with its approvals and executions, newest first.
+    ``rows``: the cards already read (ETL-R5: ``decision_cards`` rows of a mirrored shop, the
+    same attribute names), newest first."""
+    if rows is None:
+        query = select(ShopProposal).where(ShopProposal.shop_id == shop_id)
+        if cycle:
+            query = query.where(ShopProposal.cycle == cycle)
+        rows = list((await session.scalars(query.order_by(ShopProposal.created_at.desc()))).all())
+    proposals = list(rows)
     ids = [p.id for p in proposals]
     approvals: dict[uuid.UUID, list[ShopProposalApproval]] = {}
     executions: dict[uuid.UUID, list[ShopProposalExecution]] = {}
@@ -518,42 +608,81 @@ def add_card_draft(
     return proposal
 
 
-def assign_code(proposal: ShopProposal, code: str) -> None:
+async def assign_code(session: AsyncSession, proposal: ShopProposal, code: str) -> None:
     """The card's code (P91 D-5): on save, and for the proposals that predate migration 116."""
     proposal.code = code
+    await decisions.writer.set_fields(session, proposal, code=code)
 
 
-def set_import_start(proposal: ShopProposal, start: date) -> None:
+async def set_import_start(session: AsyncSession, proposal: ShopProposal, start: date) -> None:
     """The seller's import file names the start of a card it just created."""
     proposal.planned_start = start
+    await decisions.writer.set_fields(session, proposal, planned_start=start)
 
 
-def plan_add(proposal: ShopProposal, *, plan_id: uuid.UUID, now: datetime) -> None:
+async def plan_add(
+    session: AsyncSession, proposal: ShopProposal, *, plan_id: uuid.UUID, now: datetime
+) -> None:
     """The card joins a draft plan: ``planned`` (its status before is kept on the plan row)."""
+    await _decide(
+        session,
+        proposal,
+        "plan_add",
+        src=proposal.status,
+        now=now,
+        fields={"lever_plan_id": plan_id},
+    )
     proposal.status = STATUS_PLANNED
     proposal.lever_plan_id = plan_id
     proposal.updated_at = now
 
 
-def plan_remove(proposal: ShopProposal, *, prior_status: str, now: datetime) -> None:
+async def plan_remove(
+    session: AsyncSession, proposal: ShopProposal, *, prior_status: str, now: datetime
+) -> None:
     """The card leaves its draft plan and gets back the status it had when it joined."""
+    await _decide(
+        session,
+        proposal,
+        "plan_remove",
+        src=proposal.status,
+        to=prior_status,
+        now=now,
+        fields={"lever_plan_id": None},
+    )
     proposal.status = prior_status
     proposal.lever_plan_id = None
     proposal.updated_at = now
 
 
-def plan_detach(proposal: ShopProposal, *, prior_status: str | None) -> None:
+async def plan_detach(
+    session: AsyncSession, proposal: ShopProposal, *, prior_status: str | None
+) -> None:
     """The card leaves its plan before it is withdrawn. ``prior_status`` is restored when given
     (``None``: the owner's board reset keeps the status). ``updated_at`` is left to the caller's
     following move, as before."""
     if prior_status is not None:
+        await _decide(
+            session,
+            proposal,
+            "plan_remove",
+            src=proposal.status,
+            to=prior_status,
+            now=None,
+            fields={"lever_plan_id": None},
+        )
         proposal.status = prior_status
+    else:
+        await decisions.writer.set_fields(session, proposal, lever_plan_id=None)
     proposal.lever_plan_id = None
 
 
-def plan_attach_executed(proposal: ShopProposal, *, plan_id: uuid.UUID) -> None:
+async def plan_attach_executed(
+    session: AsyncSession, proposal: ShopProposal, *, plan_id: uuid.UUID
+) -> None:
     """An already executed card is filed under its executed plan; the status does not move."""
     proposal.lever_plan_id = plan_id
+    await decisions.writer.set_fields(session, proposal, lever_plan_id=plan_id)
 
 
 async def plan_approve(
@@ -571,8 +700,16 @@ async def plan_approve(
     now: datetime,
 ) -> ShopProposalApproval:
     """A confirmed plan approves its card: the approval row, then ``approved`` with the plan and
-    its start day. Reproduces the plan confirm's write exactly: no from-status or ``decided_at``
-    check (GAP-plan-approve-no-guard)."""
+    its start day. The card must be ``planned`` (ETL-R5: the ``plan_approve`` transition, which
+    closes GAP-plan-approve-no-guard; anything else is a 409 and writes nothing)."""
+    await _decide(
+        session,
+        proposal,
+        "plan_approve",
+        src=proposal.status,
+        now=now,
+        fields={"lever_plan_id": plan_id, "planned_start": planned_start},
+    )
     approval = ShopProposalApproval(
         id=uuid.uuid4(),
         shop_id=proposal.shop_id,
@@ -596,18 +733,23 @@ async def plan_approve(
     return approval
 
 
-def reopen_expired(proposal: ShopProposal, *, now: datetime) -> None:
+async def reopen_expired(session: AsyncSession, proposal: ShopProposal, *, now: datetime) -> None:
     """A card that expired unanswered is ``sent`` again from ``now`` (b1201d-fix1 D3); the
     caller checked it expired."""
+    await _decide(session, proposal, "reopen_expired", src=proposal.status, now=now)
     proposal.status = STATUS_SENT
     proposal.sent_at = now
     proposal.updated_at = now
 
 
-def replan(proposal: ShopProposal, *, start: date, now: datetime) -> None:
-    """A quá hạn card gets a new start day (D375 / L2); the caller holds the checks."""
+async def replan(
+    session: AsyncSession, proposal: ShopProposal, *, start: date, now: datetime
+) -> None:
+    """A quá hạn card gets a new start day (D375 / L2); the caller holds the checks (the
+    ``replan`` marker itself is the metadata patch, ``decisions.writer.mark``)."""
     proposal.planned_start = start
     proposal.updated_at = now
+    await decisions.writer.set_fields(session, proposal, planned_start=start, now=now)
 
 
 async def measure(session: AsyncSession, proposal_id: uuid.UUID, *, now: datetime) -> None:
@@ -618,3 +760,4 @@ async def measure(session: AsyncSession, proposal_id: uuid.UUID, *, now: datetim
         .where(ShopProposal.id == proposal_id, ShopProposal.status == STATUS_EXECUTED)
         .values(status=STATUS_MEASURED, updated_at=now)
     )
+    await decisions.writer.measure(session, proposal_id, now=now)

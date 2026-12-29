@@ -93,6 +93,8 @@ OFF_BEAT_JOBS = (
     "juli_backend.ingest_rederive",
     # Q187: the full TikTok card tick is the card step; the hourly beat runs the retry-only task
     "juli_backend.tiktok_card_lifecycle",
+    # ETL-R5: never on a beat; the Shopee cards step backfills its shop first
+    "juli_backend.decisions_backfill",
 )
 _VN = timedelta(hours=7)
 SHOPEE_WINDOW_DAYS = 14
@@ -471,8 +473,17 @@ async def _signals(factory: SessionFactory, ctx: dict[str, Any], now: datetime) 
 async def _cards(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
     shop_id = _shop(ctx)
     if ctx["platform"] == SHOPEE:
+        from juli_backend.domains.decisions import facade as decisions
         from juli_backend.services.shopee_recommendations import daily_generation
 
+        try:  # ETL-R5: the shop's old cards into decision_cards; a failure keeps the legacy read
+            await decisions.jobs.run_shop(factory, shop_id)
+        except Exception as exc:
+            logger.error(
+                "shop_chain_decisions_backfill_failed %s",
+                failure_text(exc),
+                extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+            )
         await daily_generation.run_one(factory, shop_id, "shop_chain", now=_naive(now))
     else:
         from juli_backend.workers.tasks.tiktok_card_lifecycle import run_shop
@@ -559,8 +570,10 @@ async def _learning(factory: SessionFactory, shop_id: uuid.UUID, moment: datetim
 
 async def _market(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
     """ETL-I3: rebuild the market gold of the days the shop's kept seed keywords (Q1) have new
-    listing rows. The seeds are read in the shop's scope; the shared gold is written as
-    ``juli_ops`` by its one writer (``features/market`` ``market_gold``). Skipped: one log line."""
+    listing rows, and (SCA-M1, D671 Q6) the days with new shared Cạnh Tranh facts: those run for
+    every Shopee shop, with no seed or with ``market.enabled`` false too (C10). The seeds are read
+    in the shop's scope; the shared gold is written as ``juli_ops`` by its one writer
+    (``features/market`` ``market_gold``). Skipped: one log line."""
     if ctx["platform"] != SHOPEE:
         return
     from juli_backend.features.market.facade import market_gold
@@ -571,7 +584,7 @@ async def _market(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -
         async with with_shop_scope(session, shop_id):
             keywords = await market_search.allowed_keywords(session, shop_id)
         run = await market_gold.run_for_keywords(
-            session, keywords, platform=ctx["platform"], now=_naive(now)
+            session, keywords, platform=ctx["platform"], now=_naive(now), competitors=True
         )
         if not run.skipped:
             await session.commit()

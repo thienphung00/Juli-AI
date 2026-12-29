@@ -20,6 +20,7 @@ from typing import Any
 from sqlalchemy import and_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.card_events import (
     ACTOR_JULI,
     EVENT_ACCEPTED,
@@ -323,7 +324,7 @@ async def save_card(
         )
     )
     if existing is not None:
-        proposals.assign_code(existing, code)
+        await proposals.assign_code(session, existing, code)
     if existing is None:
         proposals.add_card_draft(
             session,
@@ -339,6 +340,34 @@ async def save_card(
             now=now,
         )
     await session.flush()
+    # ETL-R5: the card's one call into domains/decisions (its decision_cards row, Q272)
+    await decisions.writer.create_card(
+        session,
+        decisions.writer.NewCard(
+            id=cid,
+            shop_id=shop_id,
+            cycle=cycle,
+            kind=fields["kind"],
+            subject_type=fields["subject_type"],
+            item_id=fields["item_id"],
+            subject_label=fields["subject_label"],
+            change_before=fields["change_before"],
+            change_after=fields["change_after"],
+            reason=fields["reason"],
+            metric=decisions.writer.metric_of(card),
+            origin=card.get("origin"),
+            now=now,
+            code=code,
+            product_queue=product_queue,
+            supersedes_id=supersedes,
+            staff_id=staff_id,
+            workflow_key=workflow_key(card, cid),
+            priority=position,
+            title=card["title"][:255],
+            meta=meta,
+        ),
+        existing=existing,
+    )
     await insert_event(
         session,
         EventSpec(
@@ -462,6 +491,7 @@ async def set_meta(
     meta = json.loads(row.metadata_json or "{}")
     meta.update(patch)
     row.metadata_json = json.dumps(meta)
+    await decisions.writer.follow_meta(session, shop_id, card_id, meta)
 
 
 async def reverted_card_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:

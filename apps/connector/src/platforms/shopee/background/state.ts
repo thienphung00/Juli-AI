@@ -10,9 +10,12 @@ export {
   addRequests,
   backfillRequestsLeft,
   type FillJobsState,
+  holeRereadHold,
   noteOthersUsed,
+  refundRequests,
   type RequestBudget,
   requestsLeft,
+  spenderRequestsLeft,
   sharedRequestsLeft,
   type Storage,
 } from "../../../core/state";
@@ -186,6 +189,8 @@ export interface ReaderRun {
   pass?: "main" | "second" | "evening" | "reread" | "manual" | "readback" | "stock";
   /** 0.3.38: requests this run charged, per lane and per reader (`budget.lanes`, `req_<reader>`). */
   laneSpent?: Partial<Record<Lane, number>>;
+  /** 0.3.55: what the CURRENT job charged for its page loads (and the ads estimate): given back when the job never answered. */
+  loadCharged?: number;
   reqs?: Record<string, number>;
   /** 0.3.38: the part of `reqs` spent in the fresh lane (what the reader's fresh cap counts). */
   freshReqs?: Record<string, number>;
@@ -224,6 +229,8 @@ export interface AdsHistory {
 
 /** The tab-opening schedule's bookkeeping. */
 export interface ReaderSchedule {
+  /** 0.3.55: when a run in progress last told Juli about a finished job (throttled). */
+  progressAt?: { day: string; at: number };
   /** 0.3.19: the last tick from rest and the last few (every skip reason is kept, newest last). */
   lastTick?: TickRecord;
   tickLog?: TickRecord[];
@@ -241,6 +248,8 @@ export interface ReaderSchedule {
   adsHistory?: AdsHistory;
   /** The 06:30 stock run: its GMT+7 day, attempts that day, and the last outcome. */
   stock?: { day: string; attempts: number; at?: string; outcome?: string };
+  /** 0.3.56 (t2 round 3): the GMT+7 day a start ended before the lease / role step (blocked, session_dead). */
+  lastOutcomeDay?: string;
   lastRunDay?: string;
   lastRun?: { day: string; at: string; outcomes: Record<string, string>; blocked?: ReaderBlockReason };
   run?: ReaderRun;
@@ -352,6 +361,18 @@ export interface MarketSchedule {
   blocked?: { at: string; reason: ReaderBlockReason; until: number };
   /** keyword -> the GMT+7 day it was last read and accepted (trimmed). */
   lastRead: Record<string, string>;
+  /** 0.3.56: keyword -> the Connector version that made that read (absent = an older Connector: it holds nothing back). */
+  lastReadBy?: Record<string, string>;
+  /** 0.3.56 (row iv): search tabs opened on this GMT+7 day, against MARKET_DAILY_CAP. */
+  tabs?: { day: string; count: number };
+  /** 0.3.56 (row ii): the skip results already told to Juli on this GMT+7 day (once per day each). */
+  skipReported?: { day: string; keys: string[] };
+  /** 0.3.56: a failed plan or a server last_collected_error: the catch-up asks again after this time (ms). */
+  retryAt?: number;
+  /** 0.3.56 (item 8): set by the FIRST pairing of a shop on this computer; the first tick after it reads nothing and closes the day. */
+  pairedAt?: number;
+  /** 0.3.56 (F5): the shops paired on this computer (a re-pair of one of them does not skip the day's run). */
+  shops?: string[];
 }
 
 export interface MarketRun {
@@ -364,6 +385,8 @@ export interface MarketRun {
   outcomes: Record<string, string>;
   /** What the run read and saved so far, for its report (absent in a run an older version began). */
   tally?: MarketTally;
+  /** 0.3.56: per plan index (never the keyword): `cards/tagged/total_ads_count` (-1 = the answer had none). */
+  ads?: Record<string, string>;
 }
 
 /** Counts only: keywords whose answer was read, their cards, cards Juli accepted, cards queued. */
@@ -391,6 +414,10 @@ export interface State {
   budget?: RequestBudget;
   /** Fill jobs (P97 D85.6): the page being worked on and the poll bookkeeping. */
   fill?: FillJobsState;
+  /** 0.3.55: the VN day the hole-day re-read ran (its reserve is released). */
+  holeReread?: { day: string };
+  /** 0.3.56 (t2 F2): no daily-sync catch-up before this time (ms), after a sync that sent nothing. */
+  syncRetryAt?: number;
 }
 
 
@@ -428,6 +455,8 @@ export async function loadState(storage: Storage): Promise<State> {
     "market",
     "budget",
     "fill",
+    "holeReread",
+    "syncRetryAt",
   ])) as Partial<State>;
   return {
     token: raw.token,
@@ -443,6 +472,8 @@ export async function loadState(storage: Storage): Promise<State> {
     market: raw.market,
     budget: raw.budget,
     fill: raw.fill,
+    holeReread: raw.holeReread,
+    syncRetryAt: raw.syncRetryAt,
   };
 }
 

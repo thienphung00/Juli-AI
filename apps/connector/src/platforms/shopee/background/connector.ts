@@ -13,6 +13,7 @@ import {
   MAX_ROWS_PER_POST,
   type ReaderDataset,
   POST_EMPTY_DATASETS,
+  SYNC_RETRY_MINUTES,
 } from "../config";
 import { GatewayClient, GatewayError, ingestBody, type TokenInfo } from "../ingest/client";
 import type { ReadDaysQuery } from "../../../core/ingest/client";
@@ -27,6 +28,7 @@ import { isDataAnswer, type RequestResult } from "../runner";
 import { backfillDatasets, buildBackfillDayPlan, buildSyncPlan } from "../sync";
 import { parseReadDays, type ReadDays } from "./catchup";
 import { gmt7Date, lastFinishedDays, yesterdayRange } from "../../../core/time";
+import { failuresToday, liftOnSession, noteNoResponse, noteResponse, type Spender, stoppedToday, takeReport } from "../../../core/session-stop";
 import type { BlockEvent, TickReport } from "./scheduler";
 import {
   addRequests,
@@ -35,12 +37,14 @@ import {
   enqueue,
   loadState,
   backfillRequestsLeft,
+  holeRereadHold,
+  readerRequestsLeft,
   readsSkipped,
-  requestsLeft,
   saveState,
   type State,
   type Storage,
   stoppedFor,
+  type MarketSchedule,
 } from "./state";
 
 export interface Tabs {
@@ -111,8 +115,30 @@ export function rejectedFor(error: GatewayError): `rejected:${string}` {
   return `rejected:${code.replace(/[^a-z0-9_]/gi, "_").slice(0, 40)}`;
 }
 
+/** 0.3.56 (t2 F2): daily-sync outcomes that sent nothing and leave nothing pending (a catch-up retry waits). */
+const SYNC_RETRY_RESULTS: ReadonlySet<string> = new Set(["skip_reads", "blocked", "budget_spent", "session_dead"]);
+
+/**
+ * 0.3.56 (t2 item 8, F5): the market schedule after a pairing. Only the FIRST pairing of a shop on this computer
+ * marks `pairedAt` (its first market tick reads nothing); a re-pair of a shop paired here before (a token change)
+ * keeps the day's run. Shops paired here are remembered in `market.shops`.
+ */
+function pairedMarket(previous: State, shopId: string, now: number): MarketSchedule {
+  const market = previous.market ?? { lastRead: {} };
+  const shops = market.shops ?? [];
+  const known = shops.includes(shopId) || previous.token?.shop_id === shopId || previous.backfill?.shopId === shopId;
+  const { pairedAt, ...rest } = market;
+  return {
+    ...rest,
+    ...(known ? (pairedAt !== undefined ? { pairedAt } : {}) : { pairedAt: now }),
+    shops: shops.includes(shopId) ? shops : [...shops, shopId].slice(-20),
+  };
+}
+
 export class Connector {
   private lock: Promise<unknown> = Promise.resolve();
+  /** 0.3.56 (t2 F1): the daily sync in flight; a second caller (two boots, alarm + catch-up) shares it, never sends twice. */
+  private syncing: Promise<string> | undefined;
 
   constructor(private readonly deps: Deps) {}
 
@@ -142,8 +168,32 @@ export class Connector {
       consentBlocked: undefined,
       // One backfill per shop: pairing the same shop again resumes it (done days stay done).
       backfill: previous.backfill?.shopId === token.shop_id ? previous.backfill : undefined,
+      market: pairedMarket(previous, token.shop_id, this.deps.now()),
     });
     return token;
+  }
+
+  /**
+   * 0.3.56 (t2 row i): the daily sync has not been asked for yesterday yet (the boot catch-up runs the daily-sync
+   * alarm's work then: an update clears that alarm and a recreated one may never come due in a short session).
+   */
+  async syncDue(): Promise<boolean> {
+    const state = await this.state();
+    // a pending sync already waits for a Seller Centre tab (tabReady sends it): nothing to catch up
+    if (!state.token || state.consentBlocked || state.pendingSync) return false;
+    // t2 F2: after a sync that sent nothing (skip_reads, blocked, budget_spent, session_dead) the catch-up waits
+    if ((state.syncRetryAt ?? 0) > this.deps.now()) return false;
+    return !this.syncDone(state);
+  }
+
+  /** 0.3.56: yesterday's sync was asked for (the day is closed for the daily-sync lane). */
+  private syncDone(state: State): boolean {
+    return state.lastSync?.day === yesterdayRange(this.deps.now()).date;
+  }
+
+  /** 0.3.56 (t2 F3): the catch-up advances the lane's stored fire time once the day's sync was asked for. */
+  async syncDoneToday(): Promise<boolean> {
+    return this.syncDone(await this.state());
   }
 
   async unpair(): Promise<void> {
@@ -533,11 +583,29 @@ export class Connector {
    * The daily alarm (or a Seller Centre tab opening while a sync is pending):
    * ask an open Seller Centre tab to re-issue yesterday's calls. No tab → wait.
    */
-  async dailySync(): Promise<string> {
+  dailySync(): Promise<string> {
+    if (this.syncing) return this.syncing;
+    const run = this.runDailySync().then(async (result) => {
+      // t2 F2: an outcome that sent nothing and set nothing to wait on: no catch-up before SYNC_RETRY_MINUTES
+      if (SYNC_RETRY_RESULTS.has(result)) await saveState(this.deps.storage, { syncRetryAt: this.deps.now() + SYNC_RETRY_MINUTES * 60_000 });
+      return result;
+    });
+    this.syncing = run.finally(() => {
+      this.syncing = undefined;
+    });
+    return this.syncing;
+  }
+
+  private async runDailySync(): Promise<string> {
     const state = await this.state();
     if (!state.token) return "unpaired";
     if (state.consentBlocked) return "consent_required";
     const day = yesterdayRange(this.deps.now()).date;
+    // 0.3.55: the sync's second no-response today stopped it for the VN day (a data call lifts it)
+    if (await stoppedToday(this.deps.storage, "sync", this.today())) {
+      await this.reportSessionDead("sync");
+      return "session_dead";
+    }
     if (state.lastSync?.day === day && state.lastSync.status === "done" && todaysPagesAllRead(state.readers, this.today())) return "already_synced";
     if (await this.halted(state)) return "blocked";
     // 0.3.42 (R2-4, D417): another computer reads the shop today: the sync is a read, it is that computer's
@@ -553,9 +621,13 @@ export class Connector {
       await saveState(this.deps.storage, { pendingSync: true });
       return "no_tab";
     }
-    const plan = buildSyncPlan(this.deps.now(), stoppedFor(state, this.deps.version));
-    // The shared daily request budget is checked before the plan goes out.
-    if (plan.length > requestsLeft(state, this.today())) return "budget_spent";
+    // 0.3.55: after one no-response the next send is ONE request (the probe); the whole plan goes out once it answers
+    const probe = (await failuresToday(this.deps.storage, "sync", this.today())) === 1;
+    const full = buildSyncPlan(this.deps.now(), stoppedFor(state, this.deps.version));
+    const plan = probe ? full.slice(0, 1) : full;
+    // The shared daily request budget is checked before the plan goes out: the shop's one budget (others' spend counts)
+    // minus the fill reserve and the hole-day re-read's reserve, like the readers.
+    if (plan.length > Math.max(0, readerRequestsLeft(state, this.today()) - holeRereadHold(state, this.today()))) return "budget_spent";
     await saveState(this.deps.storage, {
       pendingSync: false,
       lastSync: { day, at: this.iso(), status: "requested" },
@@ -564,15 +636,52 @@ export class Connector {
     return "requested";
   }
 
-  async syncResult(status: string, sent = 0): Promise<void> {
+  /**
+   * The page's answer for a sync plan: `sent` requests got an HTTP response (counted), `failed` got none (free, 0.3.55).
+   * A sync with no response at all is answered with ONE probe request; a second failure stops the sync for the VN day.
+   */
+  async syncResult(status: string, sent = 0, failed = 0): Promise<void> {
     const state = await this.state();
-    await addRequests(this.deps.storage, this.today(), sent);
+    const today = this.today();
+    await addRequests(this.deps.storage, today, sent, "sync");
     const day = yesterdayRange(this.deps.now()).date;
+    if (sent === 0 && failed > 0) {
+      const verdict = await noteNoResponse(this.deps.storage, "sync", today, this.iso());
+      await saveState(this.deps.storage, {
+        lastSync: { day, at: this.iso(), status: "no_response" },
+        pendingSync: verdict === "probe",
+      });
+      if (verdict === "stopped") await this.reportSessionDead("sync");
+      return;
+    }
+    let next = status;
+    let pending = status === "needs_data_page" ? true : state.pendingSync;
+    if (sent > 0) {
+      const probing = (await failuresToday(this.deps.storage, "sync", today)) === 1;
+      await noteResponse(this.deps.storage, "sync", today);
+      if (probing && status === "done") {
+        // the probe answered: the whole plan goes out on the next trigger
+        next = "probed";
+        pending = true;
+      }
+    }
     await saveState(this.deps.storage, {
-      lastSync: { day, at: this.iso(), status },
+      lastSync: { day, at: this.iso(), status: next },
       // The page had not made a data call yet: try again when a tab next reports ready.
-      pendingSync: status === "needs_data_page" ? true : state.pendingSync,
+      pendingSync: pending,
     });
+  }
+
+  /**
+   * 0.3.55: a spender stopped for the VN day (second no-response) tells Juli once a day: a skip tick `session_dead`,
+   * trigger = the spender, with what it spent today (`req_lane_<spender>`). Best effort.
+   */
+  async reportSessionDead(spender: Spender): Promise<void> {
+    const state = await this.state();
+    const today = this.today();
+    if (!state.token || state.consentBlocked || !(await takeReport(this.deps.storage, spender, today))) return;
+    const spent = state.budget?.day === today ? (state.budget.bySpender?.[spender] ?? 0) : 0;
+    await this.reportTick({ kind: "skip", trigger: spender, result: "session_dead", day: today, at: this.iso(), outcomes: { [`req_lane_${spender}`]: String(spent) } });
   }
 
   async tabReady(): Promise<string> {
@@ -619,6 +728,9 @@ export class Connector {
   async pageCapture(captured: Captured): Promise<CaptureOutcome> {
     const outcome = await this.handleCapture(captured);
     if (isDataAnswer(200, captured.body)) {
+      // 0.3.55: a data call proves the session: every spender stopped for no-response today may send its probe again
+      const lifted = await liftOnSession(this.deps.storage, this.today());
+      if (lifted.includes("sync")) await saveState(this.deps.storage, { pendingSync: true });
       await this.exclusive(async () => {
         const { backfill } = await this.state();
         if (!backfill) return;
@@ -703,6 +815,7 @@ export class Connector {
       await saveState(this.deps.storage, { backfill });
     }
     if (backfill.status === "done") return "done";
+    if (await stoppedToday(this.deps.storage, "backfill", this.today())) return "session_dead";
     if (state.consentBlocked) {
       if (backfill.status !== "stopped") await this.stopBackfill(backfill, "consent_required");
       return "consent_required";
@@ -785,7 +898,8 @@ export class Connector {
     const current = state.backfill;
     if (!current || current.inFlight?.day !== day) return "stale";
     let backfill: Backfill = { ...current, inFlight: undefined };
-    await addRequests(this.deps.storage, this.today(), results.length);
+    // 0.3.55: a request with no HTTP response (status 0) is free
+    await addRequests(this.deps.storage, this.today(), results.filter((r) => r.status !== 0).length, "backfill");
     if (status !== "done") {
       // needs_data_page: the tab has not loaded a data page yet; the page's next data call resumes.
       await saveState(this.deps.storage, { backfill: { ...backfill, needsDataPage: status === "needs_data_page" } });
@@ -812,6 +926,7 @@ export class Connector {
       const answerCode = typeof body === "object" && body !== null ? ("code" in body ? body.code : body.error) : undefined;
       if (isDataAnswer(result.status, result.body) || (ok2xx && typeof body === "object" && body !== null && !hasCode)) {
         // Data (or a reshaped answer, which handleCapture reports as drift).
+        await noteResponse(this.deps.storage, "backfill", this.today());
         const outcome = await this.handleCapture({ url: result.url, body: result.body, capturedAt: result.capturedAt });
         if (outcome === "unpaired") {
           backfill = keepAccepted();
@@ -860,7 +975,19 @@ export class Connector {
         await saveState(this.deps.storage, { lastError: { at: this.iso(), code: "shopee_10006" } });
         return this.stopBackfill(backfill, "invalid_param", { day, dataset: result.dataset, code: "10006" });
       }
-      if (result.status === 0 || result.status === 429 || result.status >= 500) {
+      if (result.status === 0) {
+        // 0.3.55: no HTTP response: free; the first one is the probe (this day again on the next trigger, one request,
+        // the run stops at its first failure), the second stops the backfill for the VN day and tells Juli
+        const verdict = await noteNoResponse(this.deps.storage, "backfill", this.today(), this.iso());
+        if (verdict === "probe") {
+          await saveState(this.deps.storage, { backfill: { ...backfill, notBefore: undefined } });
+          return "probe";
+        }
+        const stopped = await this.stopBackfill(backfill, "session", { day, dataset: result.dataset, code: "http_0" });
+        await this.reportSessionDead("backfill");
+        return stopped;
+      }
+      if (result.status === 429 || result.status >= 500) {
         const attempts = (backfill.attempts[day] ?? 0) + 1;
         backfill = { ...backfill, attempts: { ...backfill.attempts, [day]: attempts } };
         if (attempts >= BACKFILL_MAX_DAY_ATTEMPTS) {

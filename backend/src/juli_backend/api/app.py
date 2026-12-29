@@ -99,6 +99,8 @@ from juli_backend.api.routes.tiktok_sync_status import router as tiktok_sync_sta
 from juli_backend.api.routes.trial_signups import router as trial_signups_router
 from juli_backend.api.routes.webhook_tiktok import router as webhook_tiktok_router
 from juli_backend.core.config import is_production
+from juli_backend.services.ingest import top_categories
+from juli_backend.services.metrics.top_categories import GoldTopCategories
 
 logger = logging.getLogger(__name__)
 
@@ -250,5 +252,7 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     # P99b: a Shopee window without stored daily rows is a 409 state, not a 500
     shopee_analytics_common.install_rows_missing_handler(app)
     warm_route_state(app)
+    # ETL-I2 (D753): the L0 plan route's main-categories reader is the L3 gold one
+    top_categories.bind(GoldTopCategories())
 
     return app

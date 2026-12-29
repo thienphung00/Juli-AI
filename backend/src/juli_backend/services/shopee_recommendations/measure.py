@@ -26,6 +26,7 @@ from typing import Any, TypeVar
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.card_events import (
     ACTOR_SYSTEM,
     EVENT_IMPACT_FINAL,
@@ -35,7 +36,12 @@ from juli_backend.models.card_events import (
 )
 from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import STATUS_EXECUTED
-from juli_backend.models.shopee_plans import PLAN_EXECUTED, ShopRecoChangeSet, ShopRecoPlan
+from juli_backend.models.shopee_plans import (
+    PLAN_EXECUTED,
+    ShopRecoChangeSet,
+    ShopRecoPlan,
+    ShopRecoPlanCard,
+)
 from juli_backend.models.shopee_profit import AdsChangeLog
 from juli_backend.repositories import PlatformDailyMetricsRepo, PlatformPromotionsRepo
 from juli_backend.services.card_measure import reader
@@ -1406,6 +1412,15 @@ async def read_plan_totals(
             **_reading_json(reading, window),
         }
         plan_row.aggregate = agg
+        await decisions.writer.mirror_plan(
+            session,
+            plan_row,
+            list(
+                await session.scalars(
+                    select(ShopRecoPlanCard).where(ShopRecoPlanCard.plan_id == plan_row.id)
+                )
+            ),
+        )
         done += 1
     return done
 

@@ -249,6 +249,10 @@ export function syncGuidance(result: string, day?: string): Guidance {
         text: "Hôm nay tiện ích đã dùng hết lượt đọc Seller Centre (để tránh bị chặn). Ngày mai sẽ tự đồng bộ tiếp.",
         tone: "wait",
       };
+    case "lane_cap":
+      return { text: LANE_CAP_LINE, tone: "muted" };
+    case "session_dead":
+      return { text: SESSION_DEAD_LINE, tone: "warn" };
     case "blocked":
       return {
         text: "Seller Centre đang yêu cầu đăng nhập hoặc xác minh. Mở Seller Centre, đăng nhập / xác minh, rồi bấm “Đồng bộ hôm qua”.",
@@ -315,6 +319,9 @@ export function gmt7Time(ms: number): string {
 }
 
 /** 0.3.28 (F5.3, contract R): Shopee's traffic-check page paused every automation until `until`. */
+/** 0.3.56 (D733): the owner's words for a lane / job cap and for a lost Seller Centre session. */
+export const LANE_CAP_LINE = "Đủ lượt hôm nay";
+export const SESSION_DEAD_LINE = "Cần đăng nhập lại Seller Centre";
 export const TRAFFIC_CHECK_STATUS = "Shopee tạm chặn truy cập tự động";
 export const trafficCheckLine = (until: number) => `${TRAFFIC_CHECK_STATUS} — Juli dừng đến ${gmt7Time(until)}`;
 
@@ -339,6 +346,8 @@ export function outcomeStatus(outcome: string): { status: string; tone: Tone } {
       return { status: "Không có gì cần đọc", tone: "muted" };
     case "waiting_budget":
       return { status: "Hết lượt đọc hôm nay, đọc tiếp ngày mai", tone: "wait" };
+    case "waiting_lane":
+      return { status: LANE_CAP_LINE, tone: "muted" };
     case "blocked_captcha":
       return { status: "Dừng: Seller Centre yêu cầu xác minh (CAPTCHA)", tone: "warn" };
     case "blocked_login":
@@ -489,6 +498,10 @@ export function tickResultLabel(result: string): string {
       return "chưa kết nối với Juli";
     case "budget_spent":
       return "hết lượt đọc hôm nay";
+    case "lane_cap":
+      return LANE_CAP_LINE;
+    case "session_dead":
+      return SESSION_DEAD_LINE;
     default:
       return head.startsWith("blocked:password_recheck")
         ? PASSWORD_RECHECK_LOWER
@@ -545,6 +558,8 @@ export function problemLabel(outcome: string): string | null {
       return "Quá thời gian";
     case "waiting_budget":
       return "Hết lượt hôm nay";
+    case "waiting_lane":
+      return LANE_CAP_LINE;
     case "open_failed":
       return "Không mở được tab";
     case "closed":

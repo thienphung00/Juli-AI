@@ -12,6 +12,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime, timedelta
 
+import pytest
 from sqlalchemy import select
 
 from juli_backend.models.shop_proposals import (
@@ -99,24 +100,24 @@ async def test_plan_moves_write_exactly_what_the_plan_code_wrote(session):
     p = await _card(session)
     plan_id = uuid.uuid4()
     before = _state(p)
-    cycle.plan_add(p, plan_id=plan_id, now=LATER)
+    await cycle.plan_add(session, p, plan_id=plan_id, now=LATER)
     assert _state(p) == {
         **before,
         "status": STATUS_PLANNED,
         "lever_plan_id": plan_id,
         "updated_at": LATER,
     }
-    cycle.plan_remove(p, prior_status=STATUS_SENT, now=LATER)
+    await cycle.plan_remove(session, p, prior_status=STATUS_SENT, now=LATER)
     assert _state(p) == {**before, "lever_plan_id": None, "updated_at": LATER}
 
 
 async def test_plan_detach_restores_only_when_asked_and_never_stamps_updated_at(session):
     p = await _card(session)
-    cycle.plan_add(p, plan_id=uuid.uuid4(), now=NOW)
-    cycle.plan_detach(p, prior_status=None)  # the board reset keeps the status
+    await cycle.plan_add(session, p, plan_id=uuid.uuid4(), now=NOW)
+    await cycle.plan_detach(session, p, prior_status=None)  # the board reset keeps the status
     assert (p.status, p.lever_plan_id, p.updated_at) == (STATUS_PLANNED, None, NOW)
-    cycle.plan_attach_executed(p, plan_id=uuid.uuid4())
-    cycle.plan_detach(p, prior_status=STATUS_SENT)
+    await cycle.plan_attach_executed(session, p, plan_id=uuid.uuid4())
+    await cycle.plan_detach(session, p, prior_status=STATUS_SENT)
     assert (p.status, p.lever_plan_id, p.updated_at) == (STATUS_SENT, None, NOW)
 
 
@@ -124,12 +125,13 @@ async def test_plan_attach_executed_files_the_card_without_moving_it(session):
     p = await _card(session, status=STATUS_EXECUTED)
     before = _state(p)
     plan_id = uuid.uuid4()
-    cycle.plan_attach_executed(p, plan_id=plan_id)
+    await cycle.plan_attach_executed(session, p, plan_id=plan_id)
     assert _state(p) == {**before, "lever_plan_id": plan_id}
 
 
-async def test_plan_approve_writes_the_approval_and_the_status_with_no_from_check(session):
-    """GAP-plan-approve-no-guard: the plan confirm approves from any status, as before."""
+async def test_plan_approve_writes_the_approval_and_the_status_of_a_planned_card(session):
+    """A planned card: the approval row and ``approved`` with the plan and its day. ETL-R5 t2
+    closed GAP-plan-approve-no-guard: any other status is now refused (409), see below."""
     p = await _card(session, status=STATUS_PLANNED)
     plan_id = uuid.uuid4()
     snapshot = {"plan_code": "P-1"}
@@ -161,33 +163,36 @@ async def test_plan_approve_writes_the_approval_and_the_status_with_no_from_chec
     )
     assert (row.decided_at, row.created_at, row.proposal_snapshot) == (LATER, LATER, snapshot)
     measured = await _card(session, status=STATUS_MEASURED)
-    await cycle.plan_approve(
-        session,
-        measured,
-        plan_id=plan_id,
-        planned_start=date(2026, 12, 5),
-        channel="in_app",
-        decided_by_user_id=uuid.uuid4(),
-        recorded_by_staff_id=None,
-        evidence_ref=None,
-        proposal_snapshot={},
-        note="n",
-        now=LATER + timedelta(days=9),  # no decided_at check either
-    )
-    assert measured.status == STATUS_APPROVED
+    with pytest.raises(cycle.ProposalError) as refused:
+        await cycle.plan_approve(
+            session,
+            measured,
+            plan_id=plan_id,
+            planned_start=date(2026, 12, 5),
+            channel="in_app",
+            decided_by_user_id=uuid.uuid4(),
+            recorded_by_staff_id=None,
+            evidence_ref=None,
+            proposal_snapshot={},
+            note="n",
+            now=LATER + timedelta(days=9),
+        )
+    assert refused.value.status == 409
+    assert measured.status == STATUS_MEASURED
+    assert len((await session.scalars(select(ShopProposalApproval))).all()) == 1
 
 
 async def test_reopen_replan_and_the_import_start_write_their_columns_only(session):
     p = await _card(session, status="withdrawn")
     before = _state(p)
-    cycle.reopen_expired(p, now=LATER)
+    await cycle.reopen_expired(session, p, now=LATER)
     assert _state(p) == {**before, "status": STATUS_SENT, "sent_at": LATER, "updated_at": LATER}
     before = _state(p)
-    cycle.replan(p, start=date(2026, 12, 9), now=NOW)
+    await cycle.replan(session, p, start=date(2026, 12, 9), now=NOW)
     assert _state(p) == {**before, "planned_start": date(2026, 12, 9), "updated_at": NOW}
     before = _state(p)
-    cycle.set_import_start(p, date(2026, 12, 10))
-    cycle.assign_code(p, "C-9")
+    await cycle.set_import_start(session, p, date(2026, 12, 10))
+    await cycle.assign_code(session, p, "C-9")
     assert _state(p) == {**before, "planned_start": date(2026, 12, 10), "code": "C-9"}
 
 

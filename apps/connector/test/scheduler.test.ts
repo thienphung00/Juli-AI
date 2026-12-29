@@ -953,7 +953,7 @@ describe("P97: shared daily request budget", () => {
     expect(ctx.tabs.sent.at(-1)?.message).toMatchObject({ job: { id: "shop_totals", budget: 15 } }); // 0.3.39: page load outside the cap
     const replay = (n: number) => Array.from({ length: n }, () => ({ endpoint: "shop_key_metrics", url: "u", status: 200, capturedAt: T0, source: "replay", body: { code: 0, data: {} } }));
     await ctx.scheduler.onResult(tab.id, { job: "shop_totals", status: "done", responses: [...replay(2), { ...replay(1)[0], source: "page" }] });
-    expect(((await loadState(ctx.storage as never)).budget)).toEqual({ day: "2026-11-03", used: 12 });
+    expect(((await loadState(ctx.storage as never)).budget)).toEqual({ day: "2026-11-03", used: 12, bySpender: { readers: 12 } });
   });
 
   it("when the budget is spent no page is opened and the remaining jobs wait for tomorrow", async () => {
@@ -967,7 +967,7 @@ describe("P97: shared daily request budget", () => {
     expect(await ctx.scheduler.tick()).toBe("opened");
   });
 
-  it("a job that runs the budget dry (budget_spent from the page) closes the tab and the rest waits", async () => {
+  it("a job that hits its cap (budget_spent from the page) closes the tab and the rest waits", async () => {
     const ctx = setup({ readers: ["shop_totals", "orders"] });
     await ctx.scheduler.tick();
     const tab = ctx.tabs.current;
@@ -975,7 +975,8 @@ describe("P97: shared daily request budget", () => {
     await ctx.scheduler.onResult(tab.id, { job: "shop_totals", status: "budget_spent", responses: [] });
     expect(ctx.tabs.closed).toContain(tab.id);
     expect((await ctx.read())?.run).toBeUndefined();
-    expect((await ctx.read())?.lastRun?.outcomes).toMatchObject({ shop_totals: "waiting_budget", orders: "waiting_budget" });
+    // 0.3.56 (D733): the day has room (a fresh budget), so the page's stop is its lane / job cap: waiting_lane
+    expect((await ctx.read())?.lastRun?.outcomes).toMatchObject({ shop_totals: "waiting_lane", orders: "waiting_lane" });
   });
 });
 
@@ -1225,7 +1226,7 @@ describe("0.3.19: ticks are recorded, retried and told to Juli", () => {
     await ctx.scheduler.tick({ trigger: "pair" });
     await finishPage(ctx);
     expect(ctx.reports).toEqual([
-      { kind: "run", trigger: "daily", result: "finished", day: "2026-11-03", at: expect.any(String), outcomes: { vouchers: "done:vouchers=posted", req_vouchers: "10" } },
+      { kind: "run", trigger: "daily", result: "finished", day: "2026-11-03", at: expect.any(String), outcomes: { vouchers: "done:vouchers=posted", req_vouchers: "10", req_lane_readers: "10" } }, // 0.3.55: the spender tally rides every run report
     ]);
   });
 
@@ -1745,7 +1746,7 @@ describe("0.3.25: the password re-check dialog is its own block reason, and its 
     expect(state?.lastRun?.outcomes).toMatchObject({ shop_totals: expect.stringMatching(/^done/), traffic: expect.stringMatching(/^done/) });
     const reread = ticksOf(ctx).filter((t) => t.kind === "run").at(-1);
     expect(reread).toMatchObject({ trigger: "reread", result: "finished", outcomes: { shop_totals: expect.stringMatching(/^done/) } });
-    expect(Object.keys(reread?.outcomes ?? {})).toEqual(["shop_totals", "req_shop_totals"]);
+    expect(Object.keys(reread?.outcomes ?? {})).toEqual(["shop_totals", "req_shop_totals", "req_lane_readers"]);
   });
 
   it("C4: the re-read fires once per clear: more data calls, or the dialog again, never loop", async () => {
@@ -1864,6 +1865,8 @@ describe("0.3.32: one outcome per reader in a run (C2)", () => {
     expect(outcomeRank("no_orders")).toBe(1);
     expect(outcomeRank("blocked:login")).toBe(2);
     expect(outcomeRank("waiting_budget")).toBe(2);
+    expect(outcomeRank("waiting_lane")).toBe(2);
+    expect(outcomeRank("waiting_lane|done:a=posted")).toBe(2);
     expect(outcomeRank("done:ads_campaign_daily:2026-11-02=rejected")).toBe(3);
     expect(outcomeRank("timeout")).toBe(3);
     expect(mergeOutcome(undefined, "done:a=posted")).toBe("done:a=posted");
