@@ -115,7 +115,8 @@ if wants guards; then
         fi
         # Database guards (GUARD_DB_LIST). DATABASE_URL set: they join the serial tail, so xdist never has
         # two workers on one database. Not set: they are not run here (CI runs every guard); one NOTE line.
-        # Any test that does run keeps the strict skip rule below.
+        # The parallel pass runs WITHOUT the database variables (a fixture that resets the schema would race
+        # across workers). Any test that does run keeps the strict skip rule below.
         DB_NOTE=""
         if [ "${#DB_GUARDS[@]}" -gt 0 ]; then
             if [ -n "${DATABASE_URL:-}" ]; then
@@ -129,7 +130,8 @@ if wants guards; then
         declare -a DESELECT=()
         for t in ${DB_GUARDS[@]+"${DB_GUARDS[@]}"}; do DESELECT+=(--deselect "${t}"); done
         for t in ${SERIAL_TAIL[@]+"${SERIAL_TAIL[@]}"}; do DESELECT+=(--deselect "${t}"); done
-        GITHUB_BASE_REF="${base_ref}" "${PYTHON}" -m pytest "${GUARDS[@]}" ${XD[@]+"${XD[@]}"} ${DESELECT[@]+"${DESELECT[@]}"} \
+        GITHUB_BASE_REF="${base_ref}" env -u DATABASE_URL -u DATABASE_DIRECT_URL -u JULI_TEST_DATABASE_DISPOSABLE \
+            "${PYTHON}" -m pytest "${GUARDS[@]}" ${XD[@]+"${XD[@]}"} ${DESELECT[@]+"${DESELECT[@]}"} \
             ${GUARD_PYTEST_ARGS:-} -q -p no:cacheprovider -rs --tb=short -o timeout=${GUARD_TIMEOUT:-900} -o timeout_method=thread \
             >"${TMP}/guards.txt" 2>&1 &
         gpid=$!

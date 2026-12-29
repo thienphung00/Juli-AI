@@ -266,7 +266,12 @@ def test_with_a_database_the_db_guards_run_in_a_serial_tail_after_the_parallel_p
     repo: Path,
 ) -> None:
     pytest.importorskip("xdist")
-    _db_repo(repo, "def test_d1():\n    assert True\n\n\ndef test_d2():\n    assert True\n")
+    _db_repo(
+        repo,
+        "import os\n\n\ndef test_d1():\n    assert os.environ['DATABASE_URL']\n\n\n"
+        "def test_d2():\n    assert os.environ['DATABASE_URL']\n",
+        "import os\n\n\ndef test_p():\n    assert 'DATABASE_URL' not in os.environ\n",
+    )
     done = _run(repo, "guards", "--jobs", "2", env_extra={"DATABASE_URL": "postgresql://x/y"})
     assert done.returncode == 0
     assert "serial tail (1 test(s)" in done.stdout
