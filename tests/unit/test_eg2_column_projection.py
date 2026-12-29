@@ -9,10 +9,12 @@ key is read) unloaded. Invented numbers only.
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 import pytest
 from sqlalchemy import inspect
 
+from juli_backend.core.windows import Window
 from juli_backend.repositories import shopee_analytics as repo_mod
 from juli_backend.repositories.shopee_analytics import (
     AUDIT_COLUMNS,
@@ -22,7 +24,6 @@ from juli_backend.repositories.shopee_analytics import (
     PlatformPromotionsRepo,
 )
 from juli_backend.services.shopee_analytics import loaders
-from juli_backend.services.shopee_analytics.windows import Window
 from tests.support.shopee_analytics import CUR_END, CUR_START, Seeded, seed_shopee_shop
 
 CUR = Window(CUR_START, CUR_END)
@@ -56,7 +57,7 @@ def _force_whole_rows(monkeypatch: pytest.MonkeyPatch) -> None:
     ):
         original = getattr(repo, method)
 
-        async def whole(self, *a, _orig=original, **kw):  # type: ignore[no-untyped-def]
+        async def whole(self: Any, *a: Any, _orig: Any = original, **kw: Any) -> Any:
             kw.pop("lean", None)
             kw.pop("with_extra", None)
             return await _orig(self, *a, **kw)
