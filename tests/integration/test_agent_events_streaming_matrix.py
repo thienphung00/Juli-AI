@@ -149,6 +149,21 @@ async def pg_server_session_factory(pg_server_engine) -> async_sessionmaker[Asyn
     return create_session_factory(pg_server_engine)
 
 
+# The live app's ordinary request session (`get_session`): POOLED, as in
+# production's intended design (only the stream body uses NullPool sessions),
+# but a separate engine from the writer's `pg_engine`, so the writer's pool is
+# never shared with the server. (Production today has a known bug, ledger item
+# GAP-api-session-factory-swapped-to-nullpool, where the first SSE request swaps
+# `get_session` to NullPool; this fixture mirrors the intended design, not the bug.)
+@pytest_asyncio.fixture
+async def pg_request_session_factory(
+    _disposable_postgres_url: str, _postgres_schema_ready: None
+) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    engine = create_async_engine(async_database_url(_disposable_postgres_url))
+    yield async_sessionmaker(engine, expire_on_commit=False)
+    await engine.dispose()
+
+
 # ---------------------------------------------------------------------------
 # Seeding -- tests/support/builders.py, wrapped only to open+commit against
 # this module's disposable session factory (builders themselves only flush;
@@ -335,6 +350,7 @@ def build_app(
     session_factory: async_sessionmaker[AsyncSession],
     *,
     subscriber,
+    stream_session_factory: async_sessionmaker[AsyncSession] | None = None,
     heartbeat_interval_s: float = 0.2,
     poll_interval_s: float = 0.03,
 ):
@@ -345,7 +361,7 @@ def build_app(
             yield session
 
     async def _stream_session_factory_dep() -> async_sessionmaker[AsyncSession]:
-        return session_factory
+        return stream_session_factory or session_factory
 
     app.dependency_overrides[get_session] = _session_dep
     app.dependency_overrides[get_run_events_session_factory] = _stream_session_factory_dep
@@ -647,7 +663,11 @@ class TestRedisLoss:
         )
 
     async def test_mid_stream_loss_reconnect_via_last_event_id_replays_gaplessly(
-        self, pg_session_factory, pg_server_session_factory, live_client_factory
+        self,
+        pg_session_factory,
+        pg_request_session_factory,
+        pg_server_session_factory,
+        live_client_factory,
     ):
         user, shop = await seed_shop(pg_session_factory)
         run = await seed_run(pg_session_factory, shop, status="running")
@@ -672,9 +692,15 @@ class TestRedisLoss:
 
         # A genuine mid-stream client disconnect needs a real TCP connection
         # (see `_LiveUvicornServer` above). The server reads through its own
-        # NullPool engine; the writer (`sink`/`runner`) keeps `pg_session_factory`
-        # (see `pg_server_engine`).
-        app = build_app(pg_server_session_factory, subscriber=bus, poll_interval_s=0.02)
+        # NullPool engine for the stream body, `get_session` stays pooled on its
+        # own engine; the writer (`sink`/`runner`) keeps `pg_session_factory`
+        # (see `pg_server_engine`, `pg_request_session_factory`).
+        app = build_app(
+            pg_request_session_factory,
+            subscriber=bus,
+            stream_session_factory=pg_server_session_factory,
+            poll_interval_s=0.02,
+        )
         set_auth_overrides(app, user, shop)
         client = await live_client_factory(app)
         reader = RealCursorClient(client, f"/v1/demo/runs/{run.id}/events")

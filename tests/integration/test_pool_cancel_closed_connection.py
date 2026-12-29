@@ -26,15 +26,19 @@ from __future__ import annotations
 import asyncio
 
 import anyio
+import sqlalchemy
 from sqlalchemy import text
 from sqlalchemy.exc import InterfaceError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.pool import NullPool
 
+from juli_backend.api.routes.agent_runs import get_run_events_session_factory
 from tests.integration.test_agent_events_streaming_matrix import (
     _disposable_postgres_url,
     _postgres_schema_ready,
+    build_app,
     pg_engine,
+    pg_request_session_factory,
     pg_server_engine,
     pg_server_session_factory,
     pg_session_factory,
@@ -100,9 +104,11 @@ class TestCancelledQueryOnPooledEngine:
         await _cancel_in_flight_query(pg_session_factory)
 
         assert "closed" in await _checkouts(pg_session_factory), (
-            "SQLAlchemy no longer returns a closed connection to the pool after an "
-            "anyio-cancelled statement; the NullPool split in the streaming test "
-            "may no longer be needed (the fix itself stays harmless)"
+            f"SQLAlchemy {sqlalchemy.__version__}: no closed connection came back from the "
+            "pool after an anyio-cancelled statement. If this went red after a SQLAlchemy "
+            "bump, the upstream defect (a cancel during cleanup returns a closed connection "
+            "to the pool) may be fixed; re-check whether the server/writer engine split in "
+            "the streaming matrix is still needed, and update this pin."
         )
 
 
@@ -124,3 +130,23 @@ class TestStreamingServerFactory:
 
         assert await _checkouts(pg_session_factory) == ["ok"] * _CHECKOUTS
         assert await _checkouts(pg_server_session_factory) == ["ok"] * _CHECKOUTS
+
+
+class TestStreamingMatrixWiring:
+    async def test_built_app_streams_on_a_nullpool_engine_apart_from_the_writer(
+        self, pg_session_factory, pg_request_session_factory, pg_server_session_factory
+    ):
+        app = build_app(
+            pg_request_session_factory,
+            subscriber=None,
+            stream_session_factory=pg_server_session_factory,
+        )
+        stream_factory = await app.dependency_overrides[get_run_events_session_factory]()
+        stream_engine = stream_factory.kw["bind"]
+
+        assert isinstance(stream_engine.sync_engine.pool, NullPool), (
+            "the app's stream sessions must be NullPool, as ensure_worker_session_factory"
+        )
+        assert stream_engine is not pg_session_factory.kw["bind"], (
+            "the app's stream sessions must not share the event writer's engine"
+        )
