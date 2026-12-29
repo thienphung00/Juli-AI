@@ -74,12 +74,6 @@ pytestmark = [pytest.mark.usefixtures("ungated_profit"), pytest.mark.timeout(180
 
 #: case id -> why the product's window value differs from the sum of its stored days
 KNOWN_GAPS: dict[str, str] = {
-    "channel_organic_gmv": (
-        "owner question (2c), #2523: with stored channel days the Organic parent's GMV is the "
-        "one-calc figure (total - capped ads - flagged TTLK); its sub-rows stay on the traffic "
-        "report's basis, so they no longer add up to it"
-    ),
-    "channel_organic_orders": ("owner question (2c), #2523: as channel_organic_gmv, for đơn"),
     "channel_organic_live_views": (
         "ledger GAP-freeze-organic-live-zero-vs-null: "
         "the stored LIVE source day rows state views NULL (no traffic table row); the dashboard's "
@@ -499,6 +493,21 @@ async def test_organic_card_row_is_card_plus_residual_minus_ads_summed_over_days
     body = await _rows_of(session, sid)
     sources = await _source_days(session, sid)
     card, gap = sources["the_san_pham_khac"], sources.get("chenh_lech_nguon", [])
+    if cell in ("gmv", "orders"):
+        # (2c option A): with stored channel days the Organic parent is the one-calc figure and
+        # Thẻ sản phẩm is its rest after the report's Trang shop, Video and LIVE (never < 0)
+        others = sum(
+            (_total(sources.get(s, []), cell) or D(0) for s in ("trang_shop", "video", "live")),
+            D(0),
+        )
+        expected = max(D(str(body["organic"][cell])) - others, D(0))
+        assert others > 0  # the report's sub-rows carry figures, so the rest is not the parent
+        assert _off(body["organic_card"][cell], expected) <= ONE, (
+            cell,
+            body["organic_card"][cell],
+            expected,
+        )
+        return
     if cell in ("views", "clicks"):
         gap = []  # the residual row carries no traffic
     ads_col = f"ads_{cell}"
