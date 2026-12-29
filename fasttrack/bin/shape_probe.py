@@ -84,6 +84,10 @@ _CONFLICT_SQL = re.compile(
 )
 
 
+class NoShops(Exception):
+    """The default scope resolved no shop: reading on would drop the shop filter."""
+
+
 class NoSuchTable(Exception):
     """The table is not in the database (nothing is guessed)."""
 
@@ -566,6 +570,8 @@ def main(argv: list[str] | None = None) -> int:
     async def go() -> dict[str, Any]:
         async with open_ro(dsn, limit_seconds=a.limit_seconds, counter=counter) as conn:
             resolved[:], _mode = await ro_scope.resolve_shops(conn, explicit, full=a.full)
+            if not resolved and not a.full:  # fail closed: never fall back to an unscoped read
+                raise NoShops
             return await probe(
                 conn,
                 a.table,
@@ -582,6 +588,13 @@ def main(argv: list[str] | None = None) -> int:
         rep = asyncio.run(go())
     except NoSuchTable:
         print("usage error: no such table", file=sys.stderr)
+        return 2
+    except NoShops:
+        print(
+            "error: no shop resolved (no sample or real shop found); nothing was read. "
+            "Pass --shop ID or --full.",
+            file=sys.stderr,
+        )
         return 2
     except Exception as exc:  # the message can carry values or the DSN: type and SQLSTATE only
         state = sqlstate(exc)

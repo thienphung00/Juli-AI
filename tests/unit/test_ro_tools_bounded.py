@@ -201,6 +201,31 @@ def test_shape_probe_parses_repeated_shops_and_full() -> None:
     assert shape.parse_args(["t"]).full is False
 
 
+def test_shape_probe_fails_closed_when_no_shop_resolves(
+    monkeypatch: Any, tmp_path: Path, capsys: Any
+) -> None:
+    import contextlib
+
+    probed: list[Any] = []
+
+    @contextlib.asynccontextmanager
+    async def fake_open_ro(url: str, **kw: Any) -> Any:
+        yield _DiscoverConn([])  # the shops table holds no sample and no real shop
+
+    async def fake_probe(conn: Any, table: str, **kw: Any) -> dict[str, Any]:
+        probed.append(kw)
+        return {}
+
+    monkeypatch.setattr(shape, "open_ro", fake_open_ro)
+    monkeypatch.setattr(shape, "probe", fake_probe)
+    monkeypatch.setattr(shape.dryrun, "read_dsn", lambda p: "postgresql://x/y")
+    monkeypatch.setattr(shape, "_inside_repo", lambda p: False)
+    rc = shape.main(["some_table", "--out", str(tmp_path / "o.md")])
+    assert rc != 0
+    assert probed == []  # nothing was read, in particular nothing unscoped
+    assert "no shop" in capsys.readouterr().err
+
+
 # ---------------------------------------------------------------- dryrun_job
 def test_dryrun_scope_filters_a_shop_list_inside_the_read_path() -> None:
     token = dryrun.SCOPE.set(frozenset({SAMPLE}))
