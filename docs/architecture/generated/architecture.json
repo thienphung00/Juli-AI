@@ -4447,6 +4447,10 @@
    "pipeline"
   ],
   [
+   ".github/workflows/fasttrack-live-daily.yml",
+   "pipeline"
+  ],
+  [
    ".github/workflows/fasttrack-pr.yml",
    "pipeline"
   ],
@@ -22531,6 +22535,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/live_scope.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/metric_diff.py",
    "pipeline"
   ],
@@ -24912,7 +24920,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 277,
+   "files": 279,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
@@ -52974,6 +52982,7 @@
    "architecture.yml",
    "fasttrack-deploy.yml",
    "fasttrack-gate.yml",
+   "fasttrack-live-daily.yml",
    "fasttrack-pr.yml",
    "fasttrack-train-label.yml",
    "fasttrack-train.yml",

@@ -3341,6 +3341,10 @@ def slice_command(args: argparse.Namespace) -> int:
             problems.append(f"tag {args.tag} is not recorded (state.py tag-record)")
         elif t.get("conclusion") != "success":
             problems.append(f"tag {args.tag} result is {t.get('conclusion')}, not success")
+        else:
+            skipped = skipped_live_problem(t)
+            if skipped:
+                problems.append(skipped)
     if problems:
         for pr in problems:
             print(f"REFUSED {args.cmd} {key}: {pr}", file=sys.stderr)
@@ -3418,6 +3422,11 @@ SCREEN_LINE_RE = re.compile(
     r"SCREEN_WALK tag=(?P<tag>[A-Za-z0-9._-]+) screens=(?P<screens>\d+) "
     r"mismatches=(?P<mismatches>\d+)(?: failed=(?P<failed>\d+))?(?: shops=(?P<shops>\d+))?"
 )
+#: EG-5: the line a skipped live-check / screen-walk job prints (fasttrack-deploy.yml, `live-scope`).
+SKIPPED_LINE_RE = re.compile(
+    r"(?:LIVE_CHECK|SCREEN_WALK) tag=[A-Za-z0-9._-]+ skipped=unchanged - skipped"
+)
+JOB_SKIPPED = "skipped"
 _RUNNING = (None, "pending", "in_progress", "queued")
 
 
@@ -3456,6 +3465,22 @@ def parse_live_line(text: str) -> dict[str, int | str] | None:
     return _last_match(LIVE_LINE_RE, text)
 
 
+def skipped_live_problem(t: dict[str, Any]) -> str | None:
+    """EG-5: `done` may not rest on a tag whose live check was skipped (no numbers were read)."""
+    if t.get("live_job") != JOB_SKIPPED:
+        return None
+    return (
+        f"tag {t.get('tag')} live check was skipped (unchanged - skipped): no live numbers were "
+        "read, so the LIVE row cannot cite it; cite a later tag with a live result, or the daily "
+        "full run"
+    )
+
+
+def parse_skipped_line(text: str) -> bool:
+    """True when the log says the job was skipped because the deploy changed no metric/UI path."""
+    return bool(SKIPPED_LINE_RE.search(text or ""))
+
+
 def parse_screen_line(text: str) -> dict[str, int | str] | None:
     return _last_match(SCREEN_LINE_RE, text)
 
@@ -3487,7 +3512,11 @@ def run_live_jobs(run_id: int, get_json: Any = None, get_text: Any = None) -> di
             if name.startswith(prefix):
                 out[job_key] = concl or j.get("status") or "pending"
                 if concl and concl != "skipped":
-                    out[line_key] = parse(get_text(f"/repos/{REPO}/actions/jobs/{j['id']}/logs"))
+                    log = get_text(f"/repos/{REPO}/actions/jobs/{j['id']}/logs")
+                    if concl == "success" and parse_skipped_line(log):
+                        out[job_key] = JOB_SKIPPED  # EG-5: skipped, never a pass with numbers
+                    else:
+                        out[line_key] = parse(log)
     return out
 
 
@@ -3769,12 +3798,19 @@ def live_gate(
     gate refuses. A run without the live-check job (before W52) does not need one."""
     now_ts = now_ts or dt.datetime.now(dt.timezone.utc)
     concluded = [t for t in tags_by_time(st) if t.get("conclusion") not in _RUNNING]
+    only_skipped = False
     for t in list(reversed(concluded))[:LIVE_GATE_LOOKBACK]:
-        if "live_job" not in t or (t.get("live") is None and t.get("live_job") not in ("absent",)):
+        if "live_job" not in t or (
+            t.get("live") is None and t.get("live_job") not in ("absent", JOB_SKIPPED)
+        ):
             _fill_from_run(st, t, fetch)
         if deploy_succeeded(t):
-            break
+            if t.get("live_job") != JOB_SKIPPED:
+                break
+            only_skipped = True  # EG-5: nothing was read; the gate looks at the tag before it
     else:
+        if only_skipped:
+            return [], ["live gate: only skipped (unchanged) live checks in the last tags"]
         return [], ["live gate: no successful deploy tag in state"]
     tag = t["tag"]
     if t.get("live_waiver"):
