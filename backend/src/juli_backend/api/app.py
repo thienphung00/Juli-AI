@@ -4,6 +4,7 @@ from typing import Any
 from fastapi import APIRouter, FastAPI
 
 from juli_backend.api import reviewer as reviewer_gate
+from juli_backend.api.heavy_gate import HeavyRouteGateMiddleware
 from juli_backend.api.middleware import (
     CorrelationIdMiddleware,
     RequestTimingMiddleware,
@@ -245,6 +246,9 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     # T1 (D787): a GET or HEAD request gets a read memo (core.request_memo), so a read made by
     # several consumers in one request runs once; a write request has none.
     app.add_middleware(ReadMemoMiddleware)
+    # T1: at most HEAVY_LIMIT heavy seller-screen requests at once; a waiting one holds no
+    # connection (it waits before any dependency runs) and gets a 503 after HEAVY_WAIT_SECONDS.
+    app.add_middleware(HeavyRouteGateMiddleware)
     # P32-A (D42): bind the reviewer gate into get_current_user and mask every
     # reviewer response. Inside timing / correlation, outside the routes and the
     # exception handlers, so a refused reviewer request is masked too.
