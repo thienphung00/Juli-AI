@@ -19,7 +19,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, case, func, select
+from sqlalchemy import ColumnElement, Select, and_, case, func, select
+from sqlalchemy.orm import defer
 
 from juli_backend.database import Shop
 from juli_backend.models.ingest import PlatformDailyMetric
@@ -51,6 +52,36 @@ from juli_backend.repositories.commerce import is_placeholder_product_name
 
 PLATFORM_SHOPEE = "shopee"
 PLATFORM_TIKTOK = "tiktok"
+
+
+#: EG-2: the columns of the three canonical metric tables that no analytics reader uses (audit and
+#: provenance only). A reader that opts in (``lean=True``) never loads them: the values every
+#: metric reads are unchanged, the bytes per row are not.
+AUDIT_COLUMNS = (
+    "source",
+    "source_rank",
+    "source_version",
+    "mapper_version",
+    "raw_payload_id",
+    "captured_at",
+    "created_at",
+    "updated_at",
+    "confidence",
+    "platform",
+)
+#: ``platform_promotions`` also has these columns that the voucher / promotion readers never read.
+PROMOTION_UNUSED = ("status", "ordinal", "ends_at", "units", "buyers")
+
+
+def _lean(
+    stmt: Select[Any], model: Any, *, lean: bool, with_extra: bool, more: Collection[str] = ()
+) -> Select[Any]:
+    """``stmt`` without the columns the caller does not read (``lean``: the audit columns, and
+    ``extra`` too when ``with_extra`` is False). The default read is the whole row."""
+    if not lean:
+        return stmt
+    names = [*AUDIT_COLUMNS, *more, *([] if with_extra else ["extra"])]
+    return stmt.options(*(defer(getattr(model, n)) for n in names if hasattr(model, n)))
 
 
 def own_platform(shop_id: uuid.UUID, table: Any) -> ColumnElement[str]:
@@ -172,6 +203,8 @@ class PlatformDailyMetricsRepo(ShopScopedRepo[PlatformDailyMetric]):
         order_types: Collection[str] | None = None,
         item_id: str | None = None,
         any_item: bool = False,
+        lean: bool = False,
+        with_extra: bool = True,
     ) -> list[PlatformDailyMetric]:
         """Day rows in ``[start, end]``. ``item_id`` None = shop level (``''``) unless
         ``any_item`` asks for shop and item rows alike."""
@@ -188,7 +221,7 @@ class PlatformDailyMetricsRepo(ShopScopedRepo[PlatformDailyMetric]):
             stmt = stmt.where(PlatformDailyMetric.order_type.in_(list(order_types)))
         if not any_item:
             stmt = stmt.where(PlatformDailyMetric.item_id == (item_id or ""))
-        return await self._all(stmt)
+        return await self._all(_lean(stmt, PlatformDailyMetric, lean=lean, with_extra=with_extra))
 
     async def latest_day(self, shop_id: uuid.UUID, dataset: str) -> date | None:
         stmt = self._scoped(
@@ -223,6 +256,8 @@ class PlatformPeriodMetricsRepo(ShopScopedRepo[PlatformPeriodMetric]):
         order_types: Collection[str] | None = None,
         item_id: str | None = None,
         any_item: bool = True,
+        lean: bool = False,
+        with_extra: bool = True,
     ) -> list[PlatformPeriodMetric]:
         """Period rows that overlap ``[start, end]`` at all (the caller picks which to use:
         periods overlap each other and are never added blindly)."""
@@ -237,7 +272,7 @@ class PlatformPeriodMetricsRepo(ShopScopedRepo[PlatformPeriodMetric]):
             stmt = stmt.where(PlatformPeriodMetric.order_type.in_(list(order_types)))
         if not any_item:
             stmt = stmt.where(PlatformPeriodMetric.item_id == (item_id or ""))
-        return await self._all(stmt)
+        return await self._all(_lean(stmt, PlatformPeriodMetric, lean=lean, with_extra=with_extra))
 
     async def latest_ends(self, shop_id: uuid.UUID) -> dict[str, date]:
         """The newest ``period_end`` of every dataset the shop has period rows for."""
@@ -423,6 +458,8 @@ class PlatformPromotionsRepo(ShopScopedRepo[PlatformPromotion]):
         start: date,
         end: date,
         order_types: Collection[str] | None = None,
+        lean: bool = False,
+        with_extra: bool = True,
     ) -> list[PlatformPromotion]:
         stmt = self._scoped(
             shop_id,
@@ -433,7 +470,15 @@ class PlatformPromotionsRepo(ShopScopedRepo[PlatformPromotion]):
         )
         if order_types is not None:
             stmt = stmt.where(PlatformPromotion.order_type.in_(list(order_types)))
-        return await self._all(stmt)
+        return await self._all(
+            _lean(
+                stmt,
+                PlatformPromotion,
+                lean=lean,
+                with_extra=with_extra,
+                more=PROMOTION_UNUSED,
+            )
+        )
 
 
 class ShopRulesReadRepo(ShopScopedRepo[ShopRule]):
