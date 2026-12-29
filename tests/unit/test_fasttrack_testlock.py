@@ -586,14 +586,16 @@ def _start_holder(
 ) -> tuple[subprocess.Popen, int, list[int]]:
     lock = tmp_path / "pytest.lock"
     script = _BEAT.format(d=tmp_path, trap=trap)
-    holder = subprocess.Popen(
-        [str(SCRIPT), "--lock", str(lock), "--", "sh", "-c", script],
-        cwd=REPO,
-        env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=open(tmp_path / "holder.err", "w"),  # noqa: SIM115  closed with the process
-        start_new_session=True,
-    )
+    # The child keeps its own copy of the stderr fd; ours is closed once it has started.
+    with open(tmp_path / "holder.err", "w") as err:
+        holder = subprocess.Popen(
+            [str(SCRIPT), "--lock", str(lock), "--", "sh", "-c", script],
+            cwd=REPO,
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=err,
+            start_new_session=True,
+        )
     deadline = time.monotonic() + 10
     while not (tmp_path / "pids").exists() and time.monotonic() < deadline:
         time.sleep(0.02)
