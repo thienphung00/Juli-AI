@@ -74,6 +74,10 @@ no clock; `Decimal` VND; frozen dataclasses.
   in `predicted.extra_revenue_per_extra_spend_low/high` only when a `PredictedRange` is passed.
 - Voucher: used = min(Q x u, usage_limit), Q scaled to the voucher's days; cost = used x average
   discount of a qualifying order. u defaults to 1 (`usage_rate_source == "default_1"`).
+- Affiliate cost (D695, v10 §6.7 rules 1 and 7): `ladder.affiliate_cost` = the settlement
+  commission (`pb.commission`) of every covered, known line, flagged or not, the one figure on
+  every surface; `ladder.unflagged_commission_orders` counts the orders whose commission it holds
+  without the affiliate flag (the TTLK row names them; Q15 open on their cause).
 
 ## Must not
 

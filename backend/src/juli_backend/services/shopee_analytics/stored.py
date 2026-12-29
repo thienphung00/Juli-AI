@@ -87,6 +87,10 @@ class StoredProduct:
     line_orders: int = 0
     source: str = "order_lines"
     scaled: bool = False
+    #: GAP-walk-n3: the product's settlement commission over its stored days (the gold rows'
+    #: ``affiliate_commission``), the one figure its TTLK tile and column show; ``None`` = no
+    #: stored day of the product states it
+    affiliate_commission: Decimal | None = None
 
 
 #: B5-3: Shopee's cancelled / returned day totals, as the stored day detail names them
@@ -173,6 +177,9 @@ class StoredWindow:
     #: a day of the window whose profit the materializer withheld by rule (TikTok without an
     #: ads spend source, ``detail.profit_reason``): the window keeps the line computation
     profit_withheld: bool = False
+    #: GAP-walk-e3: each stored day's gold components (:func:`day_components`), what a day shown
+    #: as its own window reads (``gold_window.day_profit_shown``)
+    day_components: dict[date, dict[str, Decimal | None]] = field(default_factory=dict)
 
     @property
     def days_with_data(self) -> int:
@@ -244,6 +251,8 @@ async def load_stored(
         acc.line_orders += p.line_orders
         acc.source = p.source
         acc.scaled = acc.scaled or p.scaled_to_totals
+        if p.affiliate_commission is not None:
+            acc.affiliate_commission = (acc.affiliate_commission or ZERO) + p.affiliate_commission
     by_col: dict[str, set[str]] = defaultdict(set)
     for r in rows:
         for col, tag in (r.sources or {}).items():
@@ -287,6 +296,7 @@ async def load_stored(
         capped_rows=n_capped,
         components=sum_days(gold_days),
         profit_withheld=any((r.detail or {}).get(tiktok_days.PROFIT_REASON_KEY) for r in rows),
+        day_components={r.day: c for r, c in zip(all_rows, gold_days, strict=True)},
     )
 
 

@@ -36,9 +36,14 @@ export type Tab = "tong-quan" | "phan-tich" | "quyet-dinh" | "du-lieu-shop";
 /** The products the builder and Quyết định list (same params the decisions host asks for). */
 const PRODUCTS_QUERY = { period: "30d", sort: "gmv", limit: 50 } as const;
 
-/** What a tab asks for when it opens with nothing chosen (default window, default metric). */
-export function tabCalls(tab: Tab, apis: SellerApis): ReadonlyArray<() => Promise<unknown>> {
-  const q = readWindow(new URLSearchParams()).query;
+/**
+ * What a tab asks for when it opens with the window of `search` (the page's query string: a reload of
+ * `?ky=30d` opens on 30 days and the window is carried to the next tab), else the default window, and
+ * the default metric. Warming another window than the screen's sends a second request beside the
+ * screen's own (walk n15: channel-split twice at 43-45 s each).
+ */
+export function tabCalls(tab: Tab, apis: SellerApis, search = ""): ReadonlyArray<() => Promise<unknown>> {
+  const q = readWindow(new URLSearchParams(search)).query;
   switch (tab) {
     case "tong-quan":
       return [() => apis.api.channelSplitProducts(q), () => apis.api.channelSplit(q, null)];
@@ -58,10 +63,10 @@ export function tabCalls(tab: Tab, apis: SellerApis): ReadonlyArray<() => Promis
   }
 }
 
-/** Starts the calls of these tabs, kept warm; every failure is swallowed. */
-export function warmTabs(tabs: readonly Tab[], apis: SellerApis): void {
+/** Starts the calls of these tabs for the window of `search`, kept warm; every failure is swallowed. */
+export function warmTabs(tabs: readonly Tab[], apis: SellerApis, search = ""): void {
   for (const tab of tabs) {
-    for (const call of tabCalls(tab, apis)) {
+    for (const call of tabCalls(tab, apis, search)) {
       warmCall(() => {
         try {
           void call().catch(() => undefined);

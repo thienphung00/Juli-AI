@@ -21,7 +21,8 @@ export function useShopCache(token: string | null, shopId: string | null): void 
       if (!live || !platform) return;
       const cancelIdle = scheduleIdlePrefetch(() => {
         const tabs: readonly Tab[] = platform === "shopee" ? ["tong-quan", "phan-tich", "quyet-dinh", "du-lieu-shop"] : ["tong-quan", "phan-tich"];
-        warmTabs(tabs, sellerApis({ token: readAuthSession()?.accessToken ?? token, shopId }));
+        // the window on screen now is the one carried to the next tab (walk n15)
+        warmTabs(tabs, sellerApis({ token: readAuthSession()?.accessToken ?? token, shopId }), window.location.search);
       });
       stop = cancelIdle;
     });

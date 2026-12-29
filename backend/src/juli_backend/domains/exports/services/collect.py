@@ -46,6 +46,7 @@ from juli_backend.services.shopee_analytics import (
     service,
 )
 from juli_backend.services.shopee_analytics.compute import PeriodView
+from juli_backend.services.shopee_analytics.gold_window import day_profit_shown
 from juli_backend.services.shopee_analytics.shared import order_data_days, shop_profit_of
 from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit.ladder import offers_cost, unknown_orders
@@ -163,6 +164,9 @@ def _figures(split: dict[str, Any]) -> tq.Figures:
             _f(r.get("views")), _f(r.get("clicks")), _f(r.get("orders")), _f(r.get("gmv")),
             cost, profit, split_unknown=unknown,
         )  # fmt: skip
+    over = by.get(tq.OVERLAP)
+    if over is not None:  # v10 §6.7 rule 2: the screen's named overlap line, the same figure
+        channels[tq.OVERLAP] = tq.Channel(orders=_f(over.get("orders")), gmv=_f(over.get("gmv")))
     rest = None if ps is None else ps.get("unattributed")
     rest_cost = None if rest is None else float(rest["cost_ads"] + rest.get("other_marketing", 0))
     total = None if ps is None else ps["total"]
@@ -297,6 +301,13 @@ def _stored_day_profit(
     return float(row.profit) if ok else None
 
 
+def _shown_day_profit(view: PeriodView, day: date) -> float | None:
+    """GAP-walk-e3 (G-ONE-CALC): a shop day's profit as the screen's profit card shows that day
+    as its window (``gold_window.day_profit_shown``); ``None`` = "—"."""
+    got = day_profit_shown(view, day)
+    return None if got is None else float(got)
+
+
 def _gmv_of(listing: dict[str, Any], product_id: str) -> float:
     for p in listing["products"]:
         if p["product_id"] == product_id:
@@ -335,7 +346,11 @@ def _ads_basis(rows: funnel.FunnelRows, shop_id: uuid.UUID, pid: str | None) -> 
 
 def partition(fig: tq.Figures, *, no_ads: bool = False) -> tq.Figures:
     """``fig`` with its channels' GMV made to add up to its GMV (``report_calc.partition_channels``:
-    Organic = GMV - Quảng cáo - Tiếp thị liên kết; unknown ads leave it unknown)."""
+    Organic = GMV - Quảng cáo - Tiếp thị liên kết; unknown ads leave it unknown). A scope that
+    carries the named overlap line (v10 §6.7 rule 2: the shop's stored channel days) already adds
+    up with it and is returned as is: Quảng cáo keeps the platform figure."""
+    if tq.OVERLAP in fig.channels:
+        return fig
     got = calc.partition_channels(
         fig.gmv,
         fig.channel("ads").gmv,
@@ -549,6 +564,14 @@ async def collect_tong_quan(
     prod_days = {d.day: d for d in frows.product_days if d.item_id == product_id}
     spend = view.data.ads_daily.spend_by_day
     covered = order_data_days(view)  # None = the order data speaks for every day
+    # v10 §6.7 rule 2: a shop day's channels are its stored channel cells (the materializer's
+    # one calculation; Quảng cáo the capped part, the period's overlap line closes the column)
+    # G-ONE-CALC (GAP-walk-e3): the same per-day cells the screen's window sums
+    stored = (
+        None
+        if product_id
+        else await channel_split.load_channel_day_cells(session, shop_id, cur.start, cur.end)
+    )
     days: list[tq.DayRow] = []
     for k in range(cur.days):
         d = cur.start + timedelta(days=k)
@@ -578,8 +601,22 @@ async def collect_tong_quan(
         if traffic and sd is not None:
             gmv_by = day_channels(gmv_by, _f(sd.gmv), no_ads=no_ads)
         orders_by = {key: _f(by[key]["orders"]) if traffic else None for key in tq.CHANNELS}
+        cells = None if stored is None else stored.get(d)
+        if cells is not None:
+            gmv_by = {key: _f(cells.gmv.get(key)) for key in tq.CHANNELS}
+            orders_by = {key: _f(cells.orders.get(key)) for key in tq.CHANNELS}
+        elif stored is not None:
+            # a day the screen's window leaves unknown (no cell, or one an older rule built)
+            # stays unknown: never re-split on the traffic report's basis (GAP-walk-e3, 22->23)
+            gmv_by = dict.fromkeys(tq.CHANNELS)
+            orders_by = dict.fromkeys(tq.CHANNELS)
+        aff_day = _aff_cost_day(view, d, product_id)
+        if cells is not None and (cells.affiliate_commission or 0) > 0:
+            # GAP-walk-e3: the day's gold commission, the cell the screen's window sums (a 0
+            # states nothing: unknown vs 0 stays the lines', ``channel_split.gold_commission``)
+            aff_day = float(cells.affiliate_commission or 0)
         ads, affiliate, offers = cost_rules.true_zero_costs(
-            ads, _aff_cost_day(view, d, product_id),
+            ads, aff_day,
             _offer_cost(view, product_id, d) if pairs else None, pairs,
             zero=0.0, no_ads=no_ads, quiet=quiet,
         )  # fmt: skip
@@ -591,7 +628,9 @@ async def collect_tong_quan(
                 ads,
                 affiliate,
                 offers,
-                _stored_day_profit(view, sd, d, product=bool(product_id)),
+                _stored_day_profit(view, sd, d, product=True)
+                if product_id
+                else _shown_day_profit(view, d),
                 total_gmv=None if sd is None else _f(sd.gmv),
                 total_orders=None if sd is None else _f(sd.orders),
             )  # fmt: skip
