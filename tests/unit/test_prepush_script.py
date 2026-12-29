@@ -22,7 +22,9 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _run(root: Path, only: str, *extra: str) -> subprocess.CompletedProcess[str]:
+def _run(
+    root: Path, only: str, *extra: str, env_extra: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["bash", str(root / "fasttrack/bin/prepush.sh"), "--only", only, *extra],
         cwd=root,
@@ -33,6 +35,7 @@ def _run(root: Path, only: str, *extra: str) -> subprocess.CompletedProcess[str]
             "PYTHON": sys.executable,
             "HOME": str(root),
             "TMPDIR": str(root),
+            **(env_extra or {}),
         },
         timeout=120,
         check=False,
@@ -222,6 +225,67 @@ def test_a_database_skip_is_tolerated_only_when_it_says_the_url_is_not_set(repo:
     ):
         _write(repo / "tests/test_pg.py", body.format(reason))
         assert _run(repo, "guards", "--serial").returncode == code, reason
+
+
+def _db_repo(
+    repo: Path, db_body: str, plain_body: str = "def test_p():\n    assert True\n"
+) -> None:
+    _write(repo / "tests/test_db.py", db_body)
+    _write(repo / "tests/test_plain.py", plain_body)
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_plain.py\ntests/test_db.py\n")
+    _write(repo / "fasttrack/guard_db_tests.txt", "tests/test_db.py\n")
+
+
+_DB_FAILS = "def test_d1():\n    assert False\n\n\ndef test_d2():\n    assert False\n"
+
+
+def test_without_a_database_the_db_guards_are_not_run_and_one_note_says_so(repo: Path) -> None:
+    _db_repo(repo, _DB_FAILS)
+    done = _run(repo, "guards", "--serial")
+    assert done.returncode == 0
+    assert (
+        "NOTE: 2 database guards not run locally (no DATABASE_URL); the fast check runs them"
+        in done.stdout
+    )
+    assert "1 passed" in done.stdout
+
+
+def test_without_a_database_an_unexpected_skip_in_a_guard_that_runs_still_fails(
+    repo: Path,
+) -> None:
+    _db_repo(
+        repo,
+        _DB_FAILS,
+        "import pytest\n\n\ndef test_p():\n    assert True\n\n\n"
+        "def test_q():\n    pytest.skip('base ref missing')\n",
+    )
+    assert _run(repo, "guards", "--serial").returncode == 1
+
+
+def test_with_a_database_the_db_guards_run_in_a_serial_tail_after_the_parallel_pass(
+    repo: Path,
+) -> None:
+    pytest.importorskip("xdist")
+    _db_repo(repo, "def test_d1():\n    assert True\n\n\ndef test_d2():\n    assert True\n")
+    done = _run(repo, "guards", "--jobs", "2", env_extra={"DATABASE_URL": "postgresql://x/y"})
+    assert done.returncode == 0
+    assert "serial tail (1 test(s)" in done.stdout
+    assert "NOTE:" not in done.stdout
+    assert "1 passed" in done.stdout and "2 passed" in done.stdout
+
+
+def test_with_a_database_a_failing_or_unexpectedly_skipped_db_guard_still_fails(
+    repo: Path,
+) -> None:
+    env = {"DATABASE_URL": "postgresql://x/y"}
+    _db_repo(repo, _DB_FAILS)
+    assert _run(repo, "guards", "--serial", env_extra=env).returncode == 1
+    _db_repo(
+        repo,
+        "import pytest\n\n\ndef test_d1():\n    assert True\n\n\n"
+        "def test_d2():\n    pytest.skip('DATABASE_URL points at a non-disposable database')\n",
+    )
+    assert _run(repo, "guards", "--serial", env_extra=env).returncode == 1
 
 
 def test_the_real_script_reads_the_guard_list_instead_of_copying_it() -> None:

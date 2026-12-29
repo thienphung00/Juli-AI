@@ -38,6 +38,7 @@ SINCE="origin/fasttrack/optimize-product"
 ONLY="guards,arch,contracts,components,lint"
 GUARD_LIST="${GUARD_LIST:-fasttrack/guard_tests.txt}"
 GUARD_SERIAL_LIST="${GUARD_SERIAL_LIST:-fasttrack/guard_serial_tests.txt}"
+GUARD_DB_LIST="${GUARD_DB_LIST:-fasttrack/guard_db_tests.txt}"
 GUARD_JOBS="${GUARD_JOBS:-}"
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -47,6 +48,7 @@ while [ $# -gt 0 ]; do
         --jobs) [ $# -ge 2 ] || { echo "--jobs needs a number" >&2; exit 2; }; GUARD_JOBS="$2"; shift 2 ;;
         --guards) [ $# -ge 2 ] || { echo "--guards needs a file" >&2; exit 2; }; GUARD_LIST="$2"; shift 2 ;;
         --serial-tail) [ $# -ge 2 ] || { echo "--serial-tail needs a file" >&2; exit 2; }; GUARD_SERIAL_LIST="$2"; shift 2 ;;
+        --db-guards) [ $# -ge 2 ] || { echo "--db-guards needs a file" >&2; exit 2; }; GUARD_DB_LIST="$2"; shift 2 ;;
         -h|--help) sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown argument: $1 (see --help)" >&2; exit 2 ;;
     esac
@@ -90,9 +92,10 @@ if wants guards; then
     read_list() {  # read_list <file>: non-comment, non-blank lines
         if [ -f "$1" ]; then grep -v '^[[:space:]]*#' "$1" | grep -v '^[[:space:]]*$' || true; fi
     }
-    declare -a GUARDS=() SERIAL_TAIL=()
+    declare -a GUARDS=() SERIAL_TAIL=() DB_GUARDS=()
     while IFS= read -r g; do if [ -n "${g}" ]; then GUARDS+=("${g}"); fi; done < <(read_list "${GUARD_LIST}")
     while IFS= read -r g; do if [ -n "${g}" ]; then SERIAL_TAIL+=("${g}"); fi; done < <(read_list "${GUARD_SERIAL_LIST}")
+    while IFS= read -r g; do if [ -n "${g}" ]; then DB_GUARDS+=("${g}"); fi; done < <(read_list "${GUARD_DB_LIST}")
     if [ "${#GUARDS[@]}" -eq 0 ]; then
         record guards FAIL "no guard tests listed in ${GUARD_LIST} (0 tests is a failure)" "restore fasttrack/guard_tests.txt"
     else
@@ -109,8 +112,21 @@ if wants guards; then
         else
             echo "guards: serial (one process)"
         fi
+        # Database guards (GUARD_DB_LIST). DATABASE_URL set: they join the serial tail, so xdist never has
+        # two workers on one database. Not set: they are not run here (CI runs every guard); one NOTE line.
+        # Any test that does run keeps the strict skip rule below.
+        DB_NOTE=""
+        if [ "${#DB_GUARDS[@]}" -gt 0 ]; then
+            if [ -n "${DATABASE_URL:-}" ]; then
+                SERIAL_TAIL+=("${DB_GUARDS[@]}")
+            else
+                n_db="$("${PYTHON}" -m pytest --collect-only -q -p no:cacheprovider "${DB_GUARDS[@]}" 2>/dev/null | grep -c '::' || true)"
+                DB_NOTE="NOTE: ${n_db:-0} database guards not run locally (no DATABASE_URL); the fast check runs them"
+            fi
+        fi
         # A serial-tail test is excluded from the parallel pass and run alone afterwards.
         declare -a DESELECT=()
+        for t in ${DB_GUARDS[@]+"${DB_GUARDS[@]}"}; do DESELECT+=(--deselect "${t}"); done
         for t in ${SERIAL_TAIL[@]+"${SERIAL_TAIL[@]}"}; do DESELECT+=(--deselect "${t}"); done
         GITHUB_BASE_REF="${base_ref}" "${PYTHON}" -m pytest "${GUARDS[@]}" ${XD[@]+"${XD[@]}"} ${DESELECT[@]+"${DESELECT[@]}"} \
             ${GUARD_PYTEST_ARGS:-} -q -p no:cacheprovider -rs --tb=short -o timeout=300 -o timeout_method=thread \
@@ -144,9 +160,7 @@ if wants guards; then
                 "git fetch origin && fasttrack/bin/prepush.sh --since ${SINCE}"
         else
             record guards PASS "${#GUARDS[@]} entr(ies), ${GUARD_JOBS} job(s): $(grep -E '[0-9]+ passed' "${TMP}/guards.txt" | tail -n 1)"
-            if grep -q 'SKIPPED.*DATABASE_URL is not set' "${TMP}/guards.txt"; then
-                echo "note: the database-backed guards skipped (no DATABASE_URL); the fast check runs them"
-            fi
+            if [ -n "${DB_NOTE}" ]; then echo "${DB_NOTE}"; fi
         fi
     fi
 fi
