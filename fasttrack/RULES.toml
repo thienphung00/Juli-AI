@@ -225,10 +225,10 @@ components = ["all"]
 
 [[rule]]
 id = "R28"
-text = "'Ready' and 'done' are recorded states: state.py ready/done print the line; report only by quoting it."
+text = "'Ready' and 'done' are recorded states: state.py ready/done print the line; report only by quoting it. Ready needs the fast PR check VALID on the merge tree, no per-PR full gate (D778); the full gate is needed only before the tag (R38)."
 terms = ["ready", "done", "state.py", "gate"]
 source = "fasttrack/PIPELINE.md:51"
-check = "state.py ready / done (refuse without VALID gate, evidence, tag result)"
+check = "state.py ready / done (refuse without a green fast check, evidence, tag result)"
 components = ["pipeline"]
 
 [[rule]]
