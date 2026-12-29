@@ -31,6 +31,11 @@ from tests.unit.test_ingest_gateway import _paired_client, _shopee_tenant
         ("blocked:login", "blocked", "login"),
         ("blocked:no_permission|reader_only", "blocked", "no_permission"),
         ("waiting_budget", "blocked", "budget"),
+        # Connector 0.3.56 (D733): a lane / job cap is its own outcome;
+        # an old 0.3.55 row still reads budget
+        ("waiting_lane", "blocked", "lane"),
+        ("waiting_lane|done:order_lines=posted", "blocked", "lane"),
+        ("waiting_budget|done:order_lines=posted", "blocked", "budget"),
         (
             "error:order_income:0_rows:no_ids_from_page",
             "error",
