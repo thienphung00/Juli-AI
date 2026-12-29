@@ -96,7 +96,7 @@ def test_outcome_lines_carry_counts_and_wall_time():
 
 @requires_postgres
 async def test_rows_found_exit_0_as_app_role():
-    out = await dryrun.run(PG_URL, _two_shops, limit_seconds=10)
+    out = await dryrun.run(PG_URL, _two_shops, full=True, limit_seconds=10)
     assert (out.code, out.shops, out.role) == (0, 2, "juli_app")
 
 

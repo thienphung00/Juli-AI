@@ -25,19 +25,22 @@ class ProductionWriteAuthorizationService:
     async def issue(
         self,
         shop_id,
-        tiktok_product_id: str,
+        tiktok_product_id: str | None,
         mutation_kind: str,
         capability: str,
         shop_cipher: str,
         authorized_by: str,
         reason: str | None = None,
         ttl_hours: int = 24,
+        *,
+        target_id: str | None = None,
     ):
         """Issue an authorization after verifying credential binding.
 
         Verifies the credential for this shop and capability first, then
         delegates persistence to the repository. Raises CredentialBindingError
-        if the credential is mis-bound.
+        if the credential is mis-bound. A shop-level kind (ETL-B15: coupon,
+        shipping discount) is issued with no product and a ``target_id``.
         """
         # Verify credential binding FIRST (service layer responsibility)
         await verify_capability_binding(
@@ -57,14 +60,23 @@ class ProductionWriteAuthorizationService:
             authorized_by=authorized_by,
             reason=reason,
             expires_at=expires_at,
+            target_id=target_id,
         )
 
-    async def lookup(self, shop_id, tiktok_product_id: str, mutation_kind: str):
+    async def lookup(
+        self,
+        shop_id,
+        tiktok_product_id: str | None,
+        mutation_kind: str,
+        *,
+        target_id: str | None = None,
+    ):
         """Lookup an unconsumed, unexpired, unrevoked authorization."""
         return await self._repo.lookup(
             shop_id=shop_id,
             tiktok_product_id=tiktok_product_id,
             mutation_kind=mutation_kind,
+            target_id=target_id,
         )
 
     async def consume(self, authorization_id, run_id):

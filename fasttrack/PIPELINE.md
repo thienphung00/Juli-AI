@@ -97,6 +97,7 @@ $PY fasttrack/state.py decide "<owner decision>" --batch B --goals "G-SPEED:+ G-
 $PY fasttrack/state.py item add B <id> --track T --text "…" | item set <id> --status S --evidence "…" | drop <id> --approved-by "owner <date>"
 $PY fasttrack/state.py ask "<q>" --batch B --rec "<rec>" --goals "G-SPEED:0 …" | answer Q<n> "<a>"   # --goals: every id in GOALS.md
 $PY fasttrack/bin/shape_probe.py <table> …   |   $PY fasttrack/bin/metric_diff.py --base <sha> --head <sha> --shop <id> --reasons F
+# read-only tools (EG-3): default = sample shop + 1 real shop, bounded window/LIMIT, rows-read line; `--shop <id>` (repeatable) picks shops; `--full` = all shops, no LIMIT (dryrun_job.py, metric_diff.py, shape_probe.py)
 $PY fasttrack/state.py suite-lock acquire|release --session S --what "<run>"
 $PY fasttrack/bin/brief_rules.py <brief.md>                       # standing rules + PLATFORM / LIB rows
 fasttrack/predeploy.sh [--fast | --jobs a,b | --dry-run]
