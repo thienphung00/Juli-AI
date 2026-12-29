@@ -22527,6 +22527,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/ro_scope.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/session_preflight.sh",
    "pipeline"
   ],
