@@ -22527,6 +22527,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/ro_scope.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/session_preflight.sh",
    "pipeline"
   ],
@@ -24880,7 +24884,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 275,
+   "files": 276,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
