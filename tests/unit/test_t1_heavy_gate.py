@@ -49,10 +49,10 @@ def test_every_heavy_route_is_a_real_get_route_of_the_app():
 
 
 def test_only_heavy_gets_are_gated():
-    assert is_heavy("GET", "/v1/demo/shopee/channel-split/")
-    assert not is_heavy("POST", "/v1/demo/shopee/recommendations/plan")
-    assert not is_heavy("GET", "/v1/demo/shopee/recommendations/execution")
-    assert not is_heavy("GET", "/v1/demo/juli/conversations")
+    assert is_heavy("GET", "/v1/demo/shopee/channel-split/") is True
+    assert is_heavy("POST", "/v1/demo/shopee/recommendations/plan") is False
+    assert is_heavy("GET", "/v1/demo/shopee/recommendations/execution") is False
+    assert is_heavy("GET", "/v1/demo/juli/conversations") is False
 
 
 def _app(entered: list[str], release: asyncio.Event, *, limit: int, wait: float):
