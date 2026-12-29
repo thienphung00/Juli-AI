@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { READER_DATASETS, READER_IDS, type ReaderId } from "../src/platforms/shopee/config";
 import type { ReaderSchedule } from "../src/platforms/shopee/background/state";
-import { DATASET_LABELS, outcomeStatus, pageRows, READER_GUIDE, runLine, SYNC_PAGE, syncGuidance } from "../src/platforms/shopee/popup/guide";
+import { DATASET_LABELS, outcomeStatus, pageRows, READER_GUIDE, runLine, SYNC_PAGE, syncGuidance, tickResultLabel, problemLabel } from "../src/platforms/shopee/popup/guide";
 import { readersLabel } from "../src/platforms/shopee/popup/labels";
 import { READER_PAGES } from "../src/platforms/shopee/endpoints";
 
@@ -101,6 +101,28 @@ describe("report pages and their state", () => {
     expect(outcomeStatus("blocked:captcha").status).toContain("CAPTCHA");
     expect(outcomeStatus("needs_data_page:affiliate_conversion").tone).toBe("wait");
     expect(outcomeStatus("error:boom").tone).toBe("warn");
+  });
+});
+
+describe("0.3.56 (D733): a lane cap and a lost session in the owner's words", () => {
+  const LANE = "Đủ lượt hôm nay";
+  const SESSION = "Cần đăng nhập lại Seller Centre";
+  it("the reader line: waiting_lane is muted, waiting_budget keeps its own words", () => {
+    expect(outcomeStatus("waiting_lane")).toEqual({ status: LANE, tone: "muted" });
+    expect(outcomeStatus("waiting_lane|done:a=posted")).toEqual({ status: LANE, tone: "muted" });
+    expect(problemLabel("waiting_lane")).toBe(LANE);
+    expect(outcomeStatus("waiting_budget").status).toBe("Hết lượt đọc hôm nay, đọc tiếp ngày mai");
+    expect(problemLabel("waiting_budget")).toBe("Hết lượt hôm nay");
+  });
+  it("the run line (last tick) says it without a raw code", () => {
+    expect(tickResultLabel("lane_cap")).toBe(LANE);
+    expect(tickResultLabel("session_dead")).toBe(SESSION);
+    expect(tickResultLabel("budget_spent")).toBe("hết lượt đọc hôm nay");
+  });
+  it("the sync line: lane cap muted, lost session warning, no raw code", () => {
+    expect(syncGuidance("lane_cap", "2026-12-26")).toEqual({ text: LANE, tone: "muted" });
+    expect(syncGuidance("session_dead", "2026-12-26")).toEqual({ text: SESSION, tone: "warn" });
+    for (const text of [LANE, SESSION]) expect(text).not.toMatch(/lane_cap|session_dead|budget/);
   });
 });
 

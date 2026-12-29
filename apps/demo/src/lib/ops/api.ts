@@ -61,6 +61,16 @@ export function detailText(detail: unknown): string {
   return String(detail);
 }
 
+/** The market-tool CSV upload's answer (`collected_on` is one ISO day). */
+export interface MarketCsvUploaded {
+  readonly upload_id: string;
+  readonly duplicate: boolean;
+  readonly rows: number;
+  readonly collected_on: string;
+  readonly keyword: string;
+  readonly blank_cells: number;
+}
+
 export class OpsApiError extends Error {
   constructor(
     public readonly status: number,
@@ -282,6 +292,9 @@ export const opsApi = {
   /** The owner's weekly shopeeanalytics.com upload, one record per JSONL line (Vận hành; public data, no shop). */
   uploadKeywordMetrics: (records: unknown[], o?: OpsRequestOptions) =>
     opsRequest<KeywordMetricsUploaded>("/market/keyword-metrics", { method: "POST", body: { records } }, o),
+  /** The same route, the market-tool CSV: its text and file name only (the server reads keyword and date from the name). */
+  uploadMarketCsv: (csv: string, fileName: string, o?: OpsRequestOptions) =>
+    opsRequest<MarketCsvUploaded>("/market/keyword-metrics", { method: "POST", body: { csv, file_name: fileName } }, o),
   /** P90 step 2, Đơn hàng: the shop's order_ref key for ONE upload (Vận hành; `no-store`, audited without the key). */
   orderRefKey: (shopId: string, o?: OpsRequestOptions) =>
     opsRequest<OrderRefKeyResponse>(`${shopPath(shopId)}/shopee/orders/ref-key`, {}, o),
