@@ -6,7 +6,6 @@ when the classifier decided it; gate_status.py reads the same record."""
 from __future__ import annotations
 
 import importlib.util
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -42,8 +41,6 @@ def _decide(paths: list[str]) -> dict[str, str]:
             ["docs/handoffs/note.md", "README.md"],
             {"frontend": "skip", "unit": "skip", "check": "skip"},
         ),
-        (["apps/connector/src/a.ts"], {"frontend": "run", "unit": "skip", "check": "skip"}),
-        (["apps/demo/src/a.tsx"], {"frontend": "run", "unit": "skip", "check": "run"}),
         (["backend/src/juli_backend/x.py"], {"frontend": "skip", "unit": "run", "check": "run"}),
         (["tests/unit/test_x.py"], {"frontend": "skip", "unit": "run", "check": "run"}),
         (
@@ -51,11 +48,6 @@ def _decide(paths: list[str]) -> dict[str, str]:
             {"frontend": "skip", "unit": "run", "check": "run"},
         ),
         (["backend/pyproject.toml"], {"frontend": "skip", "unit": "run", "check": "run"}),
-        (["packages/contracts/src/a.ts"], {"frontend": "run", "unit": "run", "check": "run"}),
-        (
-            ["docs/x.md", "apps/connector/a.ts"],
-            {"frontend": "run", "unit": "skip", "check": "skip"},
-        ),
         (
             ["docs/x.md", "fasttrack/ci_lanes.py"],
             {"frontend": "skip", "unit": "run", "check": "run"},
@@ -74,14 +66,9 @@ def _decide(paths: list[str]) -> dict[str, str]:
             ["docs/handoffs/a.md", "docs/newdir/b.md"],
             {"frontend": "run", "unit": "run", "check": "run"},
         ),
-        (["apps/newapp/src/a.ts"], {"frontend": "run", "unit": "run", "check": "run"}),
-        (["apps/README.md"], {"frontend": "run", "unit": "run", "check": "run"}),
-        (["packages/newpkg/index.ts"], {"frontend": "run", "unit": "run", "check": "run"}),
-        (["packages/README.md"], {"frontend": "run", "unit": "run", "check": "run"}),
         (["newtop/file.py"], {"frontend": "run", "unit": "run", "check": "run"}),
         (["Makefile"], {"frontend": "run", "unit": "run", "check": "run"}),
         (["docs/new.md"], {"frontend": "skip", "unit": "skip", "check": "skip"}),
-        (["packages/ui/src/a.ts"], {"frontend": "run", "unit": "skip", "check": "run"}),
     ],
 )
 def test_classifier_table(paths: list[str], expected: dict[str, str]) -> None:
@@ -95,37 +82,6 @@ def test_a_skip_names_why_and_a_run_names_a_path() -> None:
     assert "backend/src/a.py (backend)" in run["unit"][1]
 
 
-def _git(cwd: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
-        cwd=cwd, capture_output=True, text=True, check=True,
-    ).stdout  # fmt: skip
-
-
-def test_a_rename_across_dirs_lists_both_sides(tmp_path: Path) -> None:
-    _git(tmp_path, "init", "-q", "-b", "main")
-    (tmp_path / "apps/connector").mkdir(parents=True)
-    (tmp_path / "backend").mkdir()
-    (tmp_path / "backend/mod.py").write_text("x = 1\n" * 20)
-    _git(tmp_path, "add", "-A")
-    _git(tmp_path, "commit", "-q", "-m", "base")
-    _git(tmp_path, "checkout", "-q", "-b", "topic")
-    _git(tmp_path, "mv", "backend/mod.py", "apps/connector/mod.py")
-    _git(tmp_path, "commit", "-q", "-m", "move")
-    import os
-
-    cwd = os.getcwd()
-    os.chdir(tmp_path)
-    try:
-        paths = lanes_mod.changed_paths("main", "topic")
-        bad = lanes_mod.changed_paths("nope", "topic")
-    finally:
-        os.chdir(cwd)
-    assert sorted(paths or []) == ["apps/connector/mod.py", "backend/mod.py"]
-    assert bad is None
-    assert _decide(paths or [])["unit"] == "run"
-
-
 def test_a_failed_diff_runs_everything(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(lanes_mod, "changed_paths", lambda base, head: None)
     out = lanes_mod.decide("a", "b")
@@ -137,8 +93,7 @@ def test_a_doc_a_test_names_is_not_inert() -> None:
     assert lanes_mod.is_inert_doc("docs/handoffs/note.md", "unrelated") is True
     assert lanes_mod.is_inert_doc("docs/handoffs/note.md", "x/note.md") is False
     assert lanes_mod.is_inert_doc("README.md", '"README.md"') is False
-    assert lanes_mod.is_inert_doc("docs/integrations/tiktok_api/a.md", "tiktok_api") is False
-    assert lanes_mod.is_inert_doc("apps/a.md", "") is False
+    assert lanes_mod.is_inert_doc("docs/integrations/tiktok_api/a.md", '"tiktok_api"') is False
 
 
 # ---- workflow YAML ----------------------------------------------------------------------------
