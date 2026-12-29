@@ -258,7 +258,7 @@ def test_create_reports_prerequisites_and_tiktok_errors_honestly():
 
 def test_create_refuses_production_write_resources_before_any_request():
     products = FakeProducts()
-    production = ProductionWriteResources(products=cast(Any, products))
+    production = ProductionWriteResources(products=cast(Any, products), promotion=cast(Any, None))
     with pytest.raises(cc.CreateProductRefused):
         cc.handle_create_product(production, CONTEXT, _create())
     with pytest.raises(cc.CreateProductRefused):
