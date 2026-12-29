@@ -443,12 +443,13 @@ async def test_the_day_hook_is_called_per_run_of_consecutive_days(session, monke
     from juli_backend.services.shopee_analytics import materialize
 
     _, shop = await make_tenant(session, platform="tiktok")
-    calls: list[tuple[str, str, date, date]] = []
+    calls: list[list[date]] = []
 
-    async def hook(session, shop_id, *, platform, dataset, start, end, order_refs=None) -> None:
-        calls.append((platform, dataset, start, end))
+    async def fake_rebuild(session, shop_id, days) -> int:
+        calls.append(sorted(days))
+        return len(calls[-1])
 
-    monkeypatch.setattr(materialize, "after_ingest", hook)
+    monkeypatch.setattr(materialize, "rebuild_days", fake_rebuild)
     days = frozenset({date(2026, 9, 1), date(2026, 9, 2), date(2026, 9, 5)})
 
     await tc.record_touched_days(session, shop.id, days)
@@ -463,10 +464,8 @@ async def test_the_day_hook_is_called_per_run_of_consecutive_days(session, monke
         ("tiktok", "order_lines", date(2026, 9, 5), date(2026, 9, 5)),
     ]
     await shop_chain.apply_gold(session, shop.id, emitted)
-    assert calls == [
-        ("tiktok", "order_lines", date(2026, 9, 1), date(2026, 9, 2)),
-        ("tiktok", "order_lines", date(2026, 9, 5), date(2026, 9, 5)),
-    ]
+    # EG-6: the two runs of days are rebuilt in ONE call over their union
+    assert calls == [[date(2026, 9, 1), date(2026, 9, 2), date(2026, 9, 5)]]
 
 
 async def test_reconcile_remaps_from_bronze_queues_the_rest_and_fills_settlements(session) -> None:

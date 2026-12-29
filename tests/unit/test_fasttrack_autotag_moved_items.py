@@ -19,7 +19,10 @@ _spec.loader.exec_module(state)
 BATCH = "fasttrack/batch-x"
 OTHER = "fasttrack/batch-y"
 MOVED = f"moved: {OTHER}"
-NO_READY = "slice {} has no recorded ready line (state.py ready)"
+NO_READY = (
+    "slice {0} has no recorded ready line (state.py ready); if it ships in a later PR: "
+    f"state.py batch {BATCH} --later-track {{0}}"
+)
 
 
 def _item(
