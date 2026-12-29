@@ -1095,7 +1095,7 @@
    "POST /v1/ops/shops/{shop_id}/simulation/compute",
    "POST /v1/ops/shops/{shop_id}/simulation/refresh",
    "POST /v1/ops/shops/{shop_id}/view-session",
-   "POST {?}",
+   "POST /webhooks/tiktok",
    "PUT /v1/demo/content-analysis/{analysis_id}/file",
    "PUT /v1/ops/shops/{shop_id}/competitor-pins",
    "PUT /v1/ops/shops/{shop_id}/openai-cap",
@@ -29891,7 +29891,7 @@
      "POST /v1/shop-invites/preview",
      "POST /v1/shops/shopee",
      "POST /v1/trial-signups",
-     "POST {?}",
+     "POST /webhooks/tiktok",
      "PUT /v1/demo/content-analysis/{analysis_id}/file",
      "PUT /v1/demo/rules/{rule_key}",
      "PUT /v1/ops/costs/system-cap",
@@ -49505,7 +49505,7 @@
    "fn": "handle_tiktok_webhook",
    "method": "POST",
    "module": "core",
-   "path": "{?}",
+   "path": "/webhooks/tiktok",
    "platform": "shared",
    "services": [
     "webhook"
@@ -68248,5 +68248,6 @@
    "platform": "shopee",
    "task": "shopee_returns_pull"
   }
- ]
+ ],
+ "unresolved_routes": []
 }

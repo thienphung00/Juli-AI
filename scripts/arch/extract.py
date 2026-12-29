@@ -1228,14 +1228,44 @@ def extract(root: Path, config: Path | None = None) -> dict:
             return out
         return None
 
+    def module_consts(rel: str, depth: int = 0) -> dict[str, str]:
+        """String constants a file defines at module level, plus those it re-exports.
+
+        ``from x import NAME`` is followed (up to a few hops) so a path constant defined in a
+        service and imported by the route file resolves. Only absolute imports are followed.
+        """
+        tree = parse(rel) if rel in TRACKED_SET else None
+        if not tree:
+            return {}
+        out: dict[str, str] = {}
+        for n in tree.body:
+            if isinstance(n, ast.ImportFrom) and n.module and not n.level and depth < 4:
+                for cand in (as_file(n.module), as_file(n.module + ".__init__")):
+                    if cand in TRACKED_SET:
+                        src = module_consts(cand, depth + 1)
+                        for a in n.names:
+                            if a.name in src:
+                                out[a.asname or a.name] = src[a.name]
+                        break
+            elif (
+                isinstance(n, ast.Assign)
+                and len(n.targets) == 1
+                and isinstance(n.targets[0], ast.Name)
+            ):
+                x = ev(n.value, out)
+                if x is not None:
+                    out[n.targets[0].id] = x
+        return out
+
     routes = []
+    unresolved_routes = []
     for rel in (
         rel for view, rel in VIEW if view.startswith(f"{BE}/api/routes/") and view.endswith(".py")
     ):
         tree = parse(rel)
         if not tree:
             continue
-        consts, pre = {}, {}
+        consts, pre = module_consts(rel), {}
         for n in tree.body:
             if (
                 isinstance(n, ast.Assign)
@@ -1315,8 +1345,20 @@ def extract(root: Path, config: Path | None = None) -> dict:
                         if d.args
                         else next((ev(k.value, consts) for k in d.keywords if k.arg == "path"), "")
                     )
+                    if p is None:
+                        # A path no static read resolves is not a route: list it apart.
+                        unresolved_routes.append(
+                            dict(
+                                method=d.func.attr.upper(),
+                                file=fname,
+                                fn=n.name,
+                                module=module_of(rel),
+                                path_expr=ast.unparse(d.args[0]) if d.args else "path=...",
+                            )
+                        )
+                        continue
                     base = "" if fname.startswith(("webhook_", "debug_")) else "/v1"
-                    path = base + (pre.get(rname, "") or "") + (p if p is not None else "{?}")
+                    path = base + (pre.get(rname, "") or "") + p
                     via = set()
                     for s in svcs:
                         via |= svc_tables.get(s, set())
@@ -1880,6 +1922,9 @@ def extract(root: Path, config: Path | None = None) -> dict:
         services=services,
         service_edges=sorted([a, b, c] for (a, b), c in svc_edges.items()),
         routes=routes,
+        unresolved_routes=sorted(
+            unresolved_routes, key=lambda r: (r["file"], r["fn"], r["method"], r["path_expr"])
+        ),
         tables=sorted(tables, key=lambda t: (t["schema"], t["table"], t["model"])),
         table_access=table_access,
         file_modules=sorted(file_modules),
