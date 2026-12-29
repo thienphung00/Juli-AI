@@ -557,7 +557,10 @@ async def test_channel_rates_are_rates_of_the_summed_source_days(session, case_i
     if row_key == "affiliate":  # v11 rule 9: TTLK đơn / GMV are the flagged lines
         gmv, orders = await _flagged(session, sid)
     assert _off(row["aov"], _div(gmv, orders)) <= ONE, (row["aov"], _div(gmv, orders))
-    assert _off(row["ctor"], _div(orders, clicks)) <= RATE, (row["ctor"], _div(orders, clicks))
+    if row_key == "affiliate":  # (2d): flagged đơn over the report's clicks mixes two bases
+        assert row["ctor"] is None, row["ctor"]
+    else:
+        assert _off(row["ctor"], _div(orders, clicks)) <= RATE, (row["ctor"], _div(orders, clicks))
     if row_key != "affiliate":  # Tiếp thị liên kết shows no views by rule (channel_split docstring)
         assert _off(row["ctr"], _div(clicks, views)) <= RATE, (row["ctr"], _div(clicks, views))
         daily = [_div(_total([d], "clicks"), _total([d], "views")) for d in days]

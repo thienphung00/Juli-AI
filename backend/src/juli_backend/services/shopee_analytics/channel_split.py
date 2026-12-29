@@ -313,6 +313,8 @@ def on_channel_days(
             }
         if r["key"] == "ads" and r["parent"] is None and ADS_CAPPED in figures:
             r[CAPPED_GMV] = num(figures[ADS_CAPPED][0])
+        if r["key"] == "affiliate" and r["parent"] is None and "affiliate" in figures:
+            r = {**r, "ctor": None}  # (2d) đơn are the flagged lines, clicks the report's
         out.append(r)
         if r["key"] == "affiliate" and r["parent"] is None and OVERLAP in figures:
             gmv, orders = figures[OVERLAP]
@@ -677,6 +679,9 @@ def split_rows(
             aff.gmv if aff else None,
         )
     )
+    if product_level and affiliate_lines is not None:
+        # (2d) the TTLK đơn are the flagged lines and its clicks the report's: two bases, no rate
+        rows = [{**r, "ctor": None} if r["key"] == "affiliate" else r for r in rows]
     if product_level:
         _partition_product_rows(rows, base.total("gmv"), base.total("orders"))
     return with_share(rows, base.total("gmv"))
