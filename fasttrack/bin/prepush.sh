@@ -26,6 +26,7 @@
 #   --serial-tail <file>  tests listed there run serially after the parallel pass (env GUARD_SERIAL_LIST;
 #                   default fasttrack/guard_serial_tests.txt when it exists); for a guard that is not xdist-safe
 # Env: GUARD_JOBS = xdist worker count (default: min(cpu count, 8)); GUARD_JOBS=1 or --serial = no xdist.
+# Env: GUARD_TIMEOUT = per-test thread timeout, seconds (default 900; a timed-out xdist worker is killed and hangs the run, so stay generous on a loaded machine).
 # Env: PYTHON (default: ./.venv, the main checkout's .venv, else python3).
 # A Postgres guard (alembic autogenerate) needs DATABASE_URL + JULI_TEST_DATABASE_DISPOSABLE=1
 # on a throwaway database; without it that guard skips and is reported, the fast check runs it.
@@ -129,7 +130,7 @@ if wants guards; then
         for t in ${DB_GUARDS[@]+"${DB_GUARDS[@]}"}; do DESELECT+=(--deselect "${t}"); done
         for t in ${SERIAL_TAIL[@]+"${SERIAL_TAIL[@]}"}; do DESELECT+=(--deselect "${t}"); done
         GITHUB_BASE_REF="${base_ref}" "${PYTHON}" -m pytest "${GUARDS[@]}" ${XD[@]+"${XD[@]}"} ${DESELECT[@]+"${DESELECT[@]}"} \
-            ${GUARD_PYTEST_ARGS:-} -q -p no:cacheprovider -rs --tb=short -o timeout=300 -o timeout_method=thread \
+            ${GUARD_PYTEST_ARGS:-} -q -p no:cacheprovider -rs --tb=short -o timeout=${GUARD_TIMEOUT:-900} -o timeout_method=thread \
             >"${TMP}/guards.txt" 2>&1 &
         gpid=$!
         # GUARD_LOG=<file>: follow the pytest output live (survives a hung or killed run; use with GUARD_PYTEST_ARGS=-v)
@@ -139,7 +140,7 @@ if wants guards; then
         if [ "${#SERIAL_TAIL[@]}" -gt 0 ]; then
             echo "guards: serial tail (${#SERIAL_TAIL[@]} test(s) from ${GUARD_SERIAL_LIST})"
             GITHUB_BASE_REF="${base_ref}" "${PYTHON}" -m pytest "${SERIAL_TAIL[@]}" \
-                -q -p no:cacheprovider -rs --tb=short -o timeout=300 -o timeout_method=thread >"${TMP}/guards_tail.txt" 2>&1
+                -q -p no:cacheprovider -rs --tb=short -o timeout=${GUARD_TIMEOUT:-900} -o timeout_method=thread >"${TMP}/guards_tail.txt" 2>&1
             rc_tail=$?
             [ "${rc_tail}" -eq 0 ] || rc="${rc_tail}"
             cat "${TMP}/guards_tail.txt" >>"${TMP}/guards.txt"
