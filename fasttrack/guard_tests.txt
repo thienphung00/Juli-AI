@@ -23,7 +23,6 @@ tests/unit/test_fasttrack_autotag_two_prs.py
 tests/unit/test_fasttrack_d778_ready_fast.py
 tests/unit/test_fasttrack_pr_guard_list.py
 tests/unit/test_fasttrack_w52_train.py
-tests/unit/test_forbidden_import_contracts.py
 tests/unit/test_ingest_reader_block_clear.py
 tests/unit/test_jobs_move.py
 tests/unit/test_llm_gate.py

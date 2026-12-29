@@ -227,7 +227,6 @@ def test_the_trains_parallel_bisect_gates_do_not_share_a_concurrency_group() -> 
 STATIC_GUARDS_2026_12_27 = {
     "tests/unit/analytics_agent/bank/test_bank_ratchet.py",
     "tests/unit/test_architecture_ownership.py",  # committed architecture.json / index.html fresh
-    "tests/unit/test_forbidden_import_contracts.py",
     "tests/unit/test_platform_layering.py",
     "tests/unit/test_r3_import_linter_wrapper.py",  # the L0-L6 layers contract (lint-imports)
     "tests/unit/test_r3_layers_ratchet.py",
@@ -238,7 +237,7 @@ STATIC_GUARDS_2026_12_27 = {
 }
 #: Left out on purpose (recorded earlier decisions): test_runtime_env_report, test_real_shop_gaps
 #: (see LEFT_OUT_2026_12_24 and LEFT_TO_THE_FULL_GATE_2026_12_26), and every database-only case.
-#: test_forbidden_import_contracts is IN: its two heavy tests need the guards job's --timeout=120.
+#: test_forbidden_import_contracts is OUT: gate-only (GATE_ONLY_PINS_EXCLUDED_2026_12_28).
 LEFT_OUT_2026_12_27 = {"tests/unit/test_runtime_env_report.py"}
 #: A static guard whose file is not named *ratchet* is added to the set above by hand; a ratchet
 #: is found by name below, so a new one cannot be forgotten.
@@ -396,9 +395,9 @@ GATE_ONLY_NODE_PINS_2026_12_28 = {
 GATE_ONLY_PINS_EXCLUDED_2026_12_28 = {
     "tests/domains/market_forecast/test_shopee_market_search.py": "131 s alone, a connector test",
     "tests/unit/test_reviewer_seller_routes.py": "100 s alone, a consumer test of changed routes",
-    # test_forbidden_import_contracts.py was excluded here ("AST-walks the tree; passes its 30 s
-    # timeout only unloaded"); batch-1227-harness-3 lists it (STATIC_GUARDS_2026_12_27): the
-    # unconditional guards job runs with --timeout=120, the runner-sized timeout it needs.
+    "tests/unit/test_forbidden_import_contracts.py": (
+        "AST-walks the tree; passes its 30 s timeout only unloaded"
+    ),
     "tests/unit/test_tba_business_tables_migration.py": (
         "mixes database cases with its pins; kept in the full gate"
     ),
