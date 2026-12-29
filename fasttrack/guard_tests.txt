@@ -9,6 +9,7 @@ tests/domains/stock_alert/test_stock_alert_email_split.py
 tests/integration/test_jobs_run_as_app_role.py::test_every_registered_job_is_classified
 tests/unit/analytics_agent/bank/test_bank_ratchet.py
 tests/unit/analytics_agent/test_chat_numbers_check.py
+tests/unit/test_arch_read_before_write_gate.py
 tests/unit/test_architecture_ownership.py
 tests/unit/test_backend_no_web_reads.py
 tests/unit/test_brief_rules_w50.py

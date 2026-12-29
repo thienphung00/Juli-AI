@@ -588,7 +588,7 @@ async def verify_objects(
     voucher_ids: Collection[str] = (),
 ) -> VerificationCounts:
     """Contract C (batch-1118g): a read-back just posted these items / vouchers -- verify the
-    pending executions that target them NOW, not at the next 01:17 / 07:17 / 13:17 / 19:17Z run
+    pending executions that target them NOW, not at the next 18:17 / 00:17 / 06:17 / 12:17Z run
     (no commit). Same verdicts as ``verify_shop``; other pending executions are left alone."""
     wanted_items, wanted_vouchers = {str(i) for i in item_ids}, {str(v) for v in voucher_ids}
     tally = {"checked": 0, "verified": 0, "mismatch": 0, "not_seen": 0, "pending": 0, "failed": 0}
