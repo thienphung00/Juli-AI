@@ -88,8 +88,10 @@ tl() { ${TL[@]+"${TL[@]}"} "$@"; }  # tl <command...>: run a pytest step under t
 hung_detail() {  # hung_detail <output file>: why a step was capped, and the last test it showed
     local why last
     if grep -q 'testlock: HUNG' "$1"; then why="HUNG: no output for ${IDLE_S}s"; else why="HUNG: wall cap ${STEP_MAX_S}s"; fi
-    last="$(awk '/^testlock: /{exit} {print}' "$1" | grep -oE '[^][ ]+\.py::[^ ]+' | tail -n 1 || true)"
-    printf '%s; last test: %s' "${why}" "${last:-unknown}"
+    # testlock's own lines (waiting, outer lockf, the HUNG tail) are not test output: drop them all.
+    # Serial -v writes a node id when the test starts; under xdist, when a test ends ("seen").
+    last="$(grep -v '^testlock: ' "$1" | grep -oE '[^][ ]+\.py::[^ ]+' | tail -n 1 || true)"
+    printf '%s; last test seen: %s' "${why}" "${last:-unknown}"
 }
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/prepush.XXXXXX")"
@@ -150,7 +152,10 @@ if wants guards; then
             if [ -n "${DATABASE_URL:-}" ]; then
                 SERIAL_TAIL+=("${DB_GUARDS[@]}")
             else
-                n_db="$(tl "${PYTHON}" -m pytest --collect-only -q -p no:cacheprovider "${DB_GUARDS[@]}" 2>/dev/null | grep -c '::' || true)"
+                # testlock's own lines go to stderr as they come (a lock wait of up to --wait-s stays
+                # visible); the rest is counted. No process substitution: the sandbox refuses /dev/fd.
+                n_db="$(tl "${PYTHON}" -m pytest --collect-only -q -p no:cacheprovider "${DB_GUARDS[@]}" 2>&1 \
+                    | awk '/^testlock: /{print > "/dev/stderr"; fflush("/dev/stderr"); next} /::/{n++} END{print n+0}')"
                 DB_NOTE="NOTE: ${n_db:-0} database guards not run locally (no DATABASE_URL); the fast check runs them"
             fi
         fi
@@ -158,8 +163,9 @@ if wants guards; then
         declare -a DESELECT=()
         for t in ${DB_GUARDS[@]+"${DB_GUARDS[@]}"}; do DESELECT+=(--deselect "${t}"); done
         for t in ${SERIAL_TAIL[@]+"${SERIAL_TAIL[@]}"}; do DESELECT+=(--deselect "${t}"); done
-        # -v: one line per test (the node id is written when the test starts), so the idle cap only
-        # sees the longest single test as silence, and a HUNG names the test it stopped in.
+        # -v: one line per test (serial: the node id is written when the test starts; xdist: when it
+        # ends), so the idle cap only sees the longest single test as silence, and a HUNG names the
+        # last test seen (with --serial, the test it stopped in).
         GITHUB_BASE_REF="${base_ref}" env -u DATABASE_URL -u DATABASE_DIRECT_URL -u JULI_TEST_DATABASE_DISPOSABLE \
             ${TL[@]+"${TL[@]}"} "${PYTHON}" -m pytest "${GUARDS[@]}" ${XD[@]+"${XD[@]}"} ${DESELECT[@]+"${DESELECT[@]}"} \
             ${GUARD_PYTEST_ARGS:-} -v -p no:cacheprovider -rs --tb=short -o timeout=${GUARD_TIMEOUT:-900} -o timeout_method=thread \

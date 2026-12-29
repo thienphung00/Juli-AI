@@ -22,8 +22,10 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "fasttrack" / "bin" / "testlock.sh"
 
-# testlock is local macOS tooling built on lockf(1); the ubuntu CI runners have no lockf.
-pytestmark = pytest.mark.skipif(shutil.which("lockf") is None, reason="needs lockf(1) (macOS)")
+# testlock is local macOS tooling built on lockf(1); the ubuntu CI runners have no lockf. Only the
+# tests that reach lockf are skipped there: the whole-suite refusals exit 2 before the lock is
+# taken, so they are pure bash and run on Linux CI too.
+needs_lockf = pytest.mark.skipif(shutil.which("lockf") is None, reason="needs lockf(1) (macOS)")
 
 
 @pytest.fixture
@@ -155,6 +157,7 @@ def test_l1_backend_and_dot_segments_are_refused(tmp_path, env, target):
     assert_refused(cp, env)
 
 
+@needs_lockf
 def test_l1_a_dot_segment_path_to_a_narrow_target_passes(tmp_path, env):
     cp = run(tmp_path, env, "pytest", "tests/unit/sub/../test_x.py")
     assert cp.returncode == 0, cp.stderr
@@ -162,6 +165,7 @@ def test_l1_a_dot_segment_path_to_a_narrow_target_passes(tmp_path, env):
 
 
 # e. explicit files, a narrower directory and node ids pass
+@needs_lockf
 @pytest.mark.parametrize(
     "args",
     [
@@ -198,6 +202,7 @@ def test_f_python_m_and_prefixes_are_recognised(tmp_path, env, cmd):
     assert_refused(cp, env)
 
 
+@needs_lockf
 def test_f_prefixed_run_with_a_file_passes(tmp_path, env):
     python = str(Path(env["PATH"].split(":")[0]) / "python")
     cp = run(tmp_path, env, "env", "A=1", python, "-m", "pytest", "tests/unit/test_x.py")
@@ -222,6 +227,7 @@ def test_g_vitest_with_no_file_is_refused(tmp_path, env, cmd):
     assert_refused(cp, env)
 
 
+@needs_lockf
 def test_g_vitest_with_a_file_passes(tmp_path, env):
     cp = run(tmp_path, env, "vitest", "run", "src/lib/x.test.ts")
     assert cp.returncode == 0, cp.stderr
@@ -229,18 +235,21 @@ def test_g_vitest_with_a_file_passes(tmp_path, env):
 
 
 # h. --full allows a whole-suite run (fake pytest)
+@needs_lockf
 def test_h_full_allows_a_whole_suite_run(tmp_path, env):
     cp = run(tmp_path, env, "pytest", "-q", "tests/", opts=("--full",))
     assert cp.returncode == 0, cp.stderr
     assert ran_with(env) == ["-q", "tests/"]
 
 
+@needs_lockf
 def test_h_other_commands_run_as_given(tmp_path, env):
     cp = run(tmp_path, env, "sh", "-c", "echo hello")
     assert (cp.returncode, cp.stdout.strip()) == (0, "hello")
 
 
 # i. the wall cap kills from outside by process group; the lock is free right after
+@needs_lockf
 def test_i_cap_terminates_a_sleeping_child_and_frees_the_lock(tmp_path, env):
     pid_file = tmp_path / "child.pid"
     t0 = time.monotonic()
@@ -258,6 +267,7 @@ def test_i_cap_terminates_a_sleeping_child_and_frees_the_lock(tmp_path, env):
     assert again.returncode == 0 and time.monotonic() - t1 < 5, again.stderr
 
 
+@needs_lockf
 def test_i_cap_kills_a_child_that_ignores_term(tmp_path, env):
     env["JULI_TESTLOCK_GRACE_S"] = "1"  # default 10 s; shortened so the test stays fast
     pid_file = tmp_path / "child.pid"
@@ -287,11 +297,13 @@ def test_i_cap_defaults_and_grace_are_in_the_script():
 
 
 # j. the command's exit code passes through
+@needs_lockf
 def test_j_exit_code_passes_through(tmp_path, env):
     assert run(tmp_path, env, "sh", "-c", "exit 3").returncode == 3
 
 
 # k. a holder note is written next to the lock while running and removed after
+@needs_lockf
 def test_k_holder_note_is_written_and_removed(tmp_path, env):
     note = tmp_path / "pytest.lock.holder"
     seen = tmp_path / "seen.txt"
@@ -302,6 +314,7 @@ def test_k_holder_note_is_written_and_removed(tmp_path, env):
     assert not note.exists()
 
 
+@needs_lockf
 def test_k_a_waiting_run_names_the_holder(tmp_path, env):
     note = tmp_path / "pytest.lock.holder"
     lock = tmp_path / "pytest.lock"
@@ -325,6 +338,7 @@ def test_k_a_waiting_run_names_the_holder(tmp_path, env):
 
 
 # n. idle cap (GAP-prepush-hang): no output for --idle-s seconds = HUNG, killed by group, exit 124
+@needs_lockf
 def test_n_idle_cap_kills_a_silent_command_and_frees_the_lock(tmp_path, env):
     env["JULI_TESTLOCK_GRACE_S"] = "1"
     pid_file = tmp_path / "child.pid"
@@ -351,6 +365,7 @@ def test_n_idle_cap_kills_a_silent_command_and_frees_the_lock(tmp_path, env):
     assert again.returncode == 0 and time.monotonic() - t1 < 5, again.stderr
 
 
+@needs_lockf
 def test_n_a_slow_but_live_command_is_not_killed(tmp_path, env):
     t0 = time.monotonic()
     cp = run(
@@ -377,6 +392,7 @@ def test_n_idle_s_needs_whole_seconds(tmp_path, env):
 
 
 # o. nested: lockf is not reentrant; a run that already holds the lock must not wait for itself
+@needs_lockf
 def test_o_testlock_inside_testlock_on_the_same_lock_does_not_deadlock(tmp_path, env):
     lock = str(tmp_path / "pytest.lock")
     inner = [str(SCRIPT), "--lock", lock, "--wait-s", "3", "--"]
@@ -393,6 +409,7 @@ def test_o_testlock_inside_testlock_on_the_same_lock_does_not_deadlock(tmp_path,
     assert lock.rsplit("/", 1)[1] in cp.stdout  # the marker names the held lock
 
 
+@needs_lockf
 def test_o_a_nested_testlock_still_applies_its_caps(tmp_path, env):
     env["JULI_TESTLOCK_GRACE_S"] = "1"
     lock = str(tmp_path / "pytest.lock")
@@ -411,6 +428,7 @@ def test_o_a_nested_testlock_still_applies_its_caps(tmp_path, env):
     assert time.monotonic() - t0 < 12
 
 
+@needs_lockf
 def test_o_an_outer_raw_lockf_on_the_same_lock_is_detected(tmp_path, env):
     lock = str(tmp_path / "pytest.lock")
     cp = subprocess.run(
@@ -424,3 +442,127 @@ def test_o_an_outer_raw_lockf_on_the_same_lock_is_detected(tmp_path, env):
     )
     assert cp.returncode == 0, (cp.returncode, cp.stderr)
     assert "under-raw-lockf" in cp.stdout
+
+
+def _lock_is_busy(lock: str) -> bool:
+    return subprocess.run(["lockf", "-k", "-s", "-t", "0", lock, "true"]).returncode == 75
+
+
+# p. a stale JULI_TESTLOCK_HELD (inherited by a process outside the holder's command) is not
+# trusted: such a run takes the lock like any other (F2, verify v1)
+# own_group: this run IS in the marked process group, so only the "lock is busy" probe can tell
+# that the marker is stale (the holder ended and left a process of its group behind).
+@needs_lockf
+@pytest.mark.parametrize("own_group", [False, True])
+def test_p_a_stale_held_marker_on_a_free_lock_still_takes_the_lock(tmp_path, env, own_group):
+    lock = str(tmp_path / "pytest.lock")
+    note = tmp_path / "pytest.lock.holder"
+    env["JULI_TESTLOCK_HELD"] = lock  # left over from an earlier run; nothing holds the lock
+    env["JULI_TESTLOCK_HELD_PG"] = str(os.getpgrp()) if own_group else "1"
+    cp = run(
+        tmp_path,
+        env,
+        "sh",
+        "-c",
+        f"lockf -k -s -t 0 {lock} true; echo probe=$?; cat {note}",
+    )
+    assert cp.returncode == 0, cp.stderr
+    assert "probe=75" in cp.stdout  # the lock was held while the command ran
+    assert "pid=" in cp.stdout  # by this run, which wrote the holder note
+
+
+@needs_lockf
+def test_p_a_stale_held_marker_waits_for_another_holder(tmp_path, env):
+    lock = str(tmp_path / "pytest.lock")
+    holder = subprocess.Popen(["lockf", "-k", lock, "sleep", "5"], start_new_session=True, env=env)
+    try:
+        deadline = time.monotonic() + 5
+        while not _lock_is_busy(lock) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        env["JULI_TESTLOCK_HELD"] = lock  # inherited from that holder's tree, then detached
+        env["JULI_TESTLOCK_HELD_PG"] = str(holder.pid)  # its group; this run is not in it
+        env["JULI_TESTLOCK_POLL_S"] = "1"
+        cp = run(tmp_path, env, "echo", "ran-while-held", opts=("--wait-s", "1"))
+        assert cp.returncode == 75, (cp.returncode, cp.stdout, cp.stderr)
+        assert "ran-while-held" not in cp.stdout
+        assert "waiting for" in cp.stderr
+    finally:
+        holder.kill()
+        holder.wait(timeout=10)
+
+
+# q. the idle cap ends the whole process group, not only the command's own pid (F3, mutant m2)
+@needs_lockf
+def test_q_idle_cap_kills_a_grandchild_that_ignores_term(tmp_path, env):
+    env["JULI_TESTLOCK_GRACE_S"] = "1"
+    gc_file = tmp_path / "gc.pid"
+    inner = f'trap "" TERM; echo $$ > {gc_file}; exec sleep 30'
+    cp = run(
+        tmp_path,
+        env,
+        "sh",
+        "-c",
+        f"sh -c '{inner}' & echo started; wait",
+        opts=("--idle-s", "1"),
+    )
+    gc = int(gc_file.read_text())
+    try:
+        assert cp.returncode == 124, (cp.returncode, cp.stderr)
+        assert "KILL to process group" in cp.stderr
+        assert "left in the process group" not in cp.stderr  # the idle kill took the group itself
+        with pytest.raises(ProcessLookupError):
+            os.kill(gc, 0)
+    finally:
+        try:
+            os.kill(gc, 9)
+        except ProcessLookupError:
+            pass
+
+
+# r. the HELD path on its own: a nested run whose parent chain to the outer lockf is broken
+# (orphaned by a subshell that exited) is found only by JULI_TESTLOCK_HELD, not by the
+# ancestor walk (F3, mutant m3)
+@needs_lockf
+def test_r_a_nested_run_outside_the_ancestor_chain_is_trusted_by_held(tmp_path, env):
+    lock = str(tmp_path / "pytest.lock")
+    out = tmp_path / "nested.out"
+    pid_file = tmp_path / "nested.pid"
+    nested = f"{SCRIPT} --lock {lock} --wait-s 1 -- echo nested-ran; echo rc=$?"
+    script = (
+        f"( sh -c '{nested}' > {out} 2>&1 & echo $! > {pid_file} ); "
+        f'while kill -0 "$(cat {pid_file})" 2>/dev/null; do sleep 0.1; done'
+    )
+    env["JULI_TESTLOCK_POLL_S"] = "1"
+    cp = run(tmp_path, env, "sh", "-c", script)
+    assert cp.returncode == 0, cp.stderr
+    text = out.read_text()
+    assert "nested-ran" in text and "rc=0" in text, text
+
+
+# s. nothing the command started outlives the lock: a background process left in the command's
+# process group is ended before testlock returns (what makes trusting HELD_PG safe, F2)
+@needs_lockf
+def test_s_a_process_left_in_the_group_is_ended_before_the_lock_is_released(tmp_path, env):
+    env["JULI_TESTLOCK_GRACE_S"] = "1"
+    pid_file = tmp_path / "bg.pid"
+    t0 = time.monotonic()
+    cp = run(
+        tmp_path,
+        env,
+        "sh",
+        "-c",
+        f"sh -c 'trap \"\" TERM; exec sleep 30' >/dev/null 2>&1 & echo $! > {pid_file}",
+    )
+    bg = int(pid_file.read_text())
+    try:
+        assert cp.returncode == 0, cp.stderr
+        assert "left in the process group" in cp.stderr and "KILL" in cp.stderr
+        assert time.monotonic() - t0 < 15
+        with pytest.raises(ProcessLookupError):
+            os.kill(bg, 0)
+        assert not _lock_is_busy(str(tmp_path / "pytest.lock"))
+    finally:
+        try:
+            os.kill(bg, 9)
+        except ProcessLookupError:
+            pass

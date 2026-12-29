@@ -360,6 +360,58 @@ def test_prepush_under_an_outer_lockf_on_the_same_lock_does_not_deadlock(repo: P
     assert "guards      PASS" in done.stdout
 
 
+def _under_outer_lockf(repo: Path) -> subprocess.CompletedProcess[str]:
+    lock = repo / "work" / "_tools" / "pytest.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    return subprocess.run(
+        ["lockf", "-k", "-t", "5", str(lock), "bash", str(repo / "fasttrack/bin/prepush.sh")]
+        + ["--only", "guards", "--serial"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "PYTHON": sys.executable,
+            "HOME": str(repo),
+            "TMPDIR": str(repo),
+            "JULI_WORK_DIR": str(repo / "work"),
+            "JULI_TESTLOCK_POLL_S": "1",
+            **_HANG,
+        },
+        timeout=60,
+        check=False,
+    )
+
+
+# F1 (verify v1): testlock's own lines (the outer-lockf note, a waiting line) come before the
+# test output; the HUNG record must still name the last test, not "unknown".
+@needs_lockf
+def test_a_hung_step_after_a_testlock_line_still_names_the_last_test(repo: Path) -> None:
+    _write(
+        repo / "tests/test_hang.py",
+        "import time\n\n\ndef test_fine():\n    assert True\n\n\n"
+        "def test_sleeps_forever():\n    time.sleep(30)\n",
+    )
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_hang.py\n")
+    done = _under_outer_lockf(repo)
+    assert done.returncode == 1, (done.stdout, done.stderr)
+    record = done.stdout.split(">>> guards: FAIL", 1)[1].splitlines()[0]
+    assert "last test seen: tests/test_hang.py::test_sleeps_forever" in record, record
+
+
+# F6 (verify v1): the database-guard collect step runs under the lock too; a wait for the lock
+# must be visible, not swallowed with the collect output.
+@needs_lockf
+def test_the_db_guard_collect_step_shows_the_testlock_lines(repo: Path) -> None:
+    _db_repo(repo, _DB_FAILS)
+    done = _under_outer_lockf(repo)
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    assert "NOTE: 2 database guards not run locally" in done.stdout
+    lines = [ln for ln in done.stderr.splitlines() if ln.startswith("testlock: ")]
+    # the collect step's line; the guards pass keeps its testlock lines in its own output file
+    assert len(lines) == 1 and "outer lockf" in lines[0], done.stderr
+
+
 def test_the_step_caps_have_loaded_machine_defaults() -> None:
     text = SCRIPT.read_text(encoding="utf-8")
     assert "PREPUSH_IDLE_S:-600" in text

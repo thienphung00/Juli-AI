@@ -20,9 +20,13 @@
 #   stderr, then TERM / grace / KILL to the group, exit 124. With the cap on, PYTHONUNBUFFERED=1 is
 #   exported so a Python child's output is seen when written, not at its 8 KB buffer flush. A long
 #   single test prints nothing while it runs: pick N above the longest healthy silent stretch.
-# - Nested runs (lockf is not reentrant): the inner part exports JULI_TESTLOCK_HELD=<lock path>.
-#   A testlock started under it on the same lock skips lockf (no holder note either) but still
-#   applies its own caps. A raw `lockf ... <same lock> ...` ancestor process (the old documented
+# - Nested runs (lockf is not reentrant): the inner part exports JULI_TESTLOCK_HELD=<lock path>
+#   and the command gets JULI_TESTLOCK_HELD_PG=<its process group>. A testlock started under it
+#   on the same lock skips lockf (no holder note either) but still applies its own caps, only if
+#   it is still in that process group AND the lock is busy (see held_by_this_tree); a stale
+#   marker (a daemon that left the group, a holder that ended) takes the lock normally. When the
+#   command ends, any process left in its group is TERMed (grace, then KILL) before the lock is
+#   released, so nothing that trusted the marker outlives the lock. A raw `lockf ... <same lock> ...` ancestor process (the old documented
 #   `lockf -k -t 3600 <lock> bash fasttrack/bin/prepush.sh` form) is found by walking our
 #   ancestors' argv with sysctl (macOS; works in the Claude sandbox, where ps is refused) and is
 #   treated the same way. If it cannot be seen, the wait is bounded by --wait-s and the waiting
@@ -112,13 +116,13 @@ if [ "${1:-}" = "--__inner" ]; then
       }
     ' -- "${OUTF}" "${ERRF}" "${PGF}" "${IDLE_S}" "${GRACE_S}" "${FLAG}" </dev/null &
     RELAY=$!
-    perl -e 'setpgrp(0, 0); exec { $ARGV[0] } @ARGV or die "testlock: cannot run $ARGV[0]: $!\n"' \
+    perl -e 'setpgrp(0, 0); $ENV{JULI_TESTLOCK_HELD_PG} = $$; exec { $ARGV[0] } @ARGV or die "testlock: cannot run $ARGV[0]: $!\n"' \
       -- "$@" </dev/null >"${OUTF}" 2>"${ERRF}" &
     CHILD=$!
     echo "${CHILD}" >"${PGF}"
   else
     # The command leads its own process group (perl setpgrp), so the cap can kill all of it.
-    perl -e 'setpgrp(0, 0); exec { $ARGV[0] } @ARGV or die "testlock: cannot run $ARGV[0]: $!\n"' \
+    perl -e 'setpgrp(0, 0); $ENV{JULI_TESTLOCK_HELD_PG} = $$; exec { $ARGV[0] } @ARGV or die "testlock: cannot run $ARGV[0]: $!\n"' \
       -- "$@" </dev/null &
     CHILD=$!
   fi
@@ -126,6 +130,9 @@ if [ "${1:-}" = "--__inner" ]; then
   perl -e '
     setpgrp(0, 0);
     my ($pg, $max, $grace, $flag) = @ARGV;
+    # The child calls setpgrp itself, so its group may not exist yet when we start; until it
+    # does, `kill 0, -$pg` fails and we would exit at once, leaving the run with no wall cap.
+    select(undef, undef, undef, 0.01) while !kill(0, -$pg) && kill(0, $pg);
     my $t = 0;
     while ($t < $max) { exit 0 unless kill 0, -$pg; select(undef, undef, undef, 0.2); $t += 0.2; }
     exit 0 unless kill 0, -$pg;
@@ -144,6 +151,26 @@ if [ "${1:-}" = "--__inner" ]; then
     RC=$?
     kill -0 "${CHILD}" 2>/dev/null || break  # wait returned for a trapped signal: wait again
   done
+  # shellcheck disable=SC2329  # called below
+  reap_group() {  # TERM, grace, KILL to processes left in the command's group (the leader ended)
+    local t=0
+    while [ "${t}" -lt 5 ] && kill -0 -- "-${CHILD}" 2>/dev/null; do sleep 0.2; t=$((t + 1)); done
+    kill -0 -- "-${CHILD}" 2>/dev/null || return 0
+    echo "testlock: processes left in the process group ${CHILD} after the command ended; TERM (the lock is released after they are gone)" >&2
+    kill -TERM -- "-${CHILD}" 2>/dev/null
+    t=0
+    while [ "${t}" -lt $((GRACE_S * 5)) ] && kill -0 -- "-${CHILD}" 2>/dev/null; do sleep 0.2; t=$((t + 1)); done
+    if kill -0 -- "-${CHILD}" 2>/dev/null; then
+      echo "testlock: still running after ${GRACE_S}s; KILL to process group ${CHILD}" >&2
+      kill -KILL -- "-${CHILD}" 2>/dev/null
+      t=0
+      while [ "${t}" -lt 10 ] && kill -0 -- "-${CHILD}" 2>/dev/null; do sleep 0.2; t=$((t + 1)); done
+    fi
+  }
+  # A run cut by a cap: the relay / watchdog own the group kill (the watchdog wait below).
+  # Otherwise nothing of the command may outlive the lock: a nested testlock that trusted
+  # JULI_TESTLOCK_HELD_PG must never run on after the release.
+  [ -e "${FLAG}" ] || reap_group
   if [ -n "${RELAY}" ]; then
     # Let the relay drain the output (or finish TERM/grace/KILL after a HUNG) before we exit.
     while :; do
@@ -408,8 +435,26 @@ ancestor_lockf_holds() {  # a raw `lockf [opts] <LOCK> ...` among our ancestors 
   return 1
 }
 
+held_by_this_tree() {  # trust an inherited JULI_TESTLOCK_HELD only when it is provably ours
+  # 1. The marker names this lock, and we are still in the process group of the command that a
+  #    holding testlock runs (JULI_TESTLOCK_HELD_PG): a daemon or session that inherited the env
+  #    but left the group (setsid, its own job) fails here and takes the lock normally.
+  # 2. The lock is busy right now: `lockf -t 0 ... true` exits 75. If it gets the lock, the
+  #    holder is gone (killed, or the group number was reused) and the marker is stale.
+  # Why this cannot let two suites run at once: the holder releases the lock only after its
+  # command's group is empty (reap_group in the inner part). So a process that is in that group
+  # while the lock is busy runs under that holder's lock, and the holder keeps it until this
+  # process is gone. The busy probe alone would not do (another session's lock is busy too),
+  # and the group check alone would trust a group whose holder was SIGKILLed.
+  [ -n "${JULI_TESTLOCK_HELD:-}" ] && same_lock "${JULI_TESTLOCK_HELD}" || return 1
+  case "${JULI_TESTLOCK_HELD_PG:-}" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$(perl -e 'print getpgrp()')" = "${JULI_TESTLOCK_HELD_PG}" ] || return 1
+  lockf -k -s -t 0 "${LOCK}" true
+  [ $? -eq 75 ]
+}
+
 # ---- already held by this process tree: run with the caps, without lockf ---------------------
-if [ -n "${JULI_TESTLOCK_HELD:-}" ] && same_lock "${JULI_TESTLOCK_HELD}"; then
+if held_by_this_tree; then
   "${SELF}" --__inner "${STARTED}" - "${MAX_S}" "${IDLE_S}" "${LOCK}" "${CMD[@]}"
   exit $?
 fi
