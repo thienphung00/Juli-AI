@@ -25,6 +25,8 @@ export const MAX_REQUEST_JITTER_MS = 1_500;
 /** Daily alarm, and the random start offset so pilot shops do not sync in lock-step. */
 export const SYNC_PERIOD_MINUTES = 24 * 60;
 export const SYNC_START_JITTER_MINUTES = 90;
+/** 0.3.56 (t2 F2): after a daily sync that sent nothing (another computer reads, halted, budget spent, session dead), the start / heartbeat catch-up waits this long before it asks again (the daily alarm's own time is untouched). */
+export const SYNC_RETRY_MINUTES = 60;
 
 /**
  * One-time backfill after pairing: the last this-many finished GMT+7 days, one
@@ -784,6 +786,22 @@ export const MARKET_MIN_DAYS_BETWEEN_READS = 6;
 /** The market run's own daily alarm starts after the Seller Centre readers (minutes, plus jitter). */
 export const MARKET_RUN_START_MIN_MINUTES = 150;
 export const MARKET_RUN_START_JITTER_MINUTES = 120;
+/**
+ * 0.3.56 (t2-alarms, row iv): the market lane's own daily cap of search tabs (one run a day). Its own count,
+ * never charged to the shop's Seller Centre request budget (the public search page is not Seller Centre).
+ */
+export const MARKET_DAILY_CAP = 12;
+/** 0.3.56 (row iv): no market run starts before 08:00 GMT+7 (the readers' main pass is 06:35); minutes of the GMT+7 day. */
+export const MARKET_START_MINUTE_GMT7 = 8 * 60;
+/** 0.3.56: after a plan that failed or named last_collected_error, the catch-up asks again after this long (the alarm tick is not held). */
+export const MARKET_RETRY_MINUTES = 30;
+/**
+ * 0.3.56 (t2 round 4): until today's readers are known, market waits; from 12:00 GMT+7 (minutes of the day) the stored
+ * role decides anyway, so a read-days call that never answers or a fresh install still runs market once that day.
+ */
+export const MARKET_LATE_CUTOFF_MINUTE_GMT7 = 12 * 60;
+/** 0.3.56: a local read made by an older Connector holds nothing back (its capture is re-collected server-side). */
+export const MARKET_FIXED_CAPTURE_VERSION = "0.3.56";
 /** A search tab with no answer after this long is closed and counted as a timeout. */
 export const MARKET_JOB_TIMEOUT_MS = 90_000;
 export const MARKET_SORT = "relevancy";

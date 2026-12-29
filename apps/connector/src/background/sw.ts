@@ -49,6 +49,7 @@ import { addRequests, holeRereadHold, loadState as loadShopeeState, readerReques
 import { noteNoResponse, stoppedToday } from "../core/session-stop";
 import { gmt7Date } from "../core/time";
 import { Connector } from "../platforms/shopee/background/connector";
+import { type CatchUpLane, type DailyAlarm, LaneAlarms } from "../platforms/shopee/background/lane-alarms";
 import { fillRequest, senderMatches } from "../platforms/shopee/background/fill";
 import { FillJobs, readbackPages } from "../platforms/shopee/background/fill-jobs";
 import { markReinjected, probeHook, reinjectSellerCentreTabs } from "../core/reinject";
@@ -157,6 +158,7 @@ const market: MarketScheduler = new MarketScheduler({
   alarms: {
     create: (name, info) => chrome.alarms.create(name, info),
     clear: (name) => chrome.alarms.clear(name),
+    get: (name) => chrome.alarms.get(name),
   },
   plan: async (token) => (await gateway.marketKeywords(token)) as MarketPlan | null,
   sink: {
@@ -191,8 +193,10 @@ const saMarket: SaMarketScheduler = new SaMarketScheduler({
   alarms: {
     create: (name, info) => chrome.alarms.create(name, info),
     clear: (name) => chrome.alarms.clear(name),
+    get: (name) => chrome.alarms.get(name),
   },
   plan: async (token) => (await gateway.marketKeywords(token)) as SaPlan | null,
+  reportTick: (report) => connector.reportTick(report),
   granted: () => chrome.permissions.contains({ origins: [SA_ORIGIN_PATTERN] }),
   // The post is the ADR-126 contract, not an IngestBody; the client only serialises it to /v1/ingest/shopee/<dataset>.
   sink: { postSa: async (token, post) => void (await gateway.post(token, SA_MARKET_DATASET, post as unknown as IngestBody)) },
@@ -226,8 +230,10 @@ const saKeyword: SaKeywordScheduler = new SaKeywordScheduler({
   alarms: {
     create: (name, info) => chrome.alarms.create(name, info),
     clear: (name) => chrome.alarms.clear(name),
+    get: (name) => chrome.alarms.get(name),
   },
   plan: async (token) => (await gateway.marketKeywords(token)) as SaKeywordPlan | null,
+  reportTick: (report) => connector.reportTick(report),
   granted: () => chrome.permissions.contains({ origins: [SA_ORIGIN_PATTERN] }),
   // The post is the keyword contract, not an IngestBody; the client only serialises it to /v1/ingest/shopee/<dataset>.
   sink: { postSaKeyword: async (token, post) => void (await gateway.post(token, SA_KEYWORD_DATASET, post as unknown as IngestBody)) },
@@ -473,12 +479,71 @@ async function ensureFillAlarm(): Promise<void> {
   await chrome.alarms.create(FILL_JOBS_ALARM, { delayInMinutes: 1, periodInMinutes: FILL_JOBS_POLL_MINUTES });
 }
 
+// 0.3.56 (t2-alarms, row i): the daily lanes' alarms keep their stored place when an update clears them
+const laneAlarms = new LaneAlarms({
+  storage: chrome.storage.local,
+  alarms: { get: (name) => chrome.alarms.get(name), create: (name, info) => chrome.alarms.create(name, info) },
+  now: () => Date.now(),
+});
+const SYNC_DAILY: DailyAlarm = { name: ALARM, startMinutes: 30, jitterMinutes: SYNC_START_JITTER_MINUTES, periodMinutes: SYNC_PERIOD_MINUTES };
+const MARKET_DAILY: DailyAlarm = {
+  name: MARKET_RUN_ALARM,
+  startMinutes: MARKET_RUN_START_MIN_MINUTES,
+  jitterMinutes: MARKET_RUN_START_JITTER_MINUTES,
+  periodMinutes: READER_RUN_PERIOD_MINUTES,
+};
+const SA_DAILY: DailyAlarm = {
+  name: SA_RUN_ALARM,
+  startMinutes: SA_RUN_START_MIN_MINUTES,
+  jitterMinutes: SA_RUN_START_JITTER_MINUTES,
+  periodMinutes: READER_RUN_PERIOD_MINUTES,
+};
+const SA_KEYWORD_DAILY: DailyAlarm = {
+  name: SA_KEYWORD_RUN_ALARM,
+  startMinutes: SA_KEYWORD_RUN_START_MIN_MINUTES,
+  jitterMinutes: SA_KEYWORD_RUN_START_JITTER_MINUTES,
+  periodMinutes: READER_RUN_PERIOD_MINUTES,
+};
+
 async function ensureAlarm(): Promise<void> {
-  if (await chrome.alarms.get(ALARM)) return;
-  await chrome.alarms.create(ALARM, {
-    delayInMinutes: 30 + Math.floor(Math.random() * SYNC_START_JITTER_MINUTES),
-    periodInMinutes: SYNC_PERIOD_MINUTES,
-  });
+  await laneAlarms.ensure(SYNC_DAILY);
+}
+
+/** The daily-sync alarm's work (also the start catch-up's when yesterday was never asked for). */
+async function dailySyncWork(): Promise<void> {
+  await connector.rotateIfDue();
+  await rotateOtherPairings();
+  await connector.flushQueue();
+  await connector.dailySync();
+  await connector.backfillStep();
+}
+
+/** The market alarm's work: the market run, and the advisor that rides its alarm. */
+async function marketWork(): Promise<void> {
+  await market.tick();
+  await advisor.tick();
+}
+
+/** 0.3.56 (row i): every alarm-driven lane without a catch-up of its own (the readers and stock have scheduler.due()). */
+const CATCH_UP_LANES: readonly CatchUpLane[] = [
+  { name: "daily_sync", alarm: SYNC_DAILY, done: () => connector.syncDoneToday(), due: () => connector.syncDue(), run: dailySyncWork },
+  { name: "market", alarm: MARKET_DAILY, done: () => market.doneToday(), due: () => market.due(), run: marketWork },
+  { name: "sa_market", alarm: SA_DAILY, done: () => saMarket.doneToday(), due: () => saMarket.due(), run: () => saMarket.tick() },
+  { name: "sa_keyword", alarm: SA_KEYWORD_DAILY, done: () => saKeyword.doneToday(), due: () => saKeyword.due(), run: () => saKeyword.tick() },
+];
+
+/** 0.3.56 (GAP-update-loses-run-watchdog): every lane's run gets its watchdog back (or ends) on a start and a heartbeat. */
+async function healLanes(): Promise<void> {
+  await scheduler.heal().catch(() => undefined);
+  await market.heal().catch(() => undefined);
+  await saMarket.heal().catch(() => undefined);
+  await saKeyword.heal().catch(() => undefined);
+}
+
+/** C3: only while a pairing holds a live token; the lanes' own gates decide the rest. */
+async function catchUpLanes(): Promise<void> {
+  if ((await pairings.list().catch(() => [])).length === 0) return;
+  await laneAlarms.catchUp(CATCH_UP_LANES);
 }
 
 // The tab-opening schedule has its own daily alarm (random start) and a one-minute watchdog
@@ -495,27 +560,15 @@ async function ensureReaderAlarm(): Promise<void> {
 }
 
 async function ensureSaAlarm(): Promise<void> {
-  if (await chrome.alarms.get(SA_RUN_ALARM)) return;
-  await chrome.alarms.create(SA_RUN_ALARM, {
-    delayInMinutes: SA_RUN_START_MIN_MINUTES + Math.floor(Math.random() * SA_RUN_START_JITTER_MINUTES),
-    periodInMinutes: READER_RUN_PERIOD_MINUTES,
-  });
+  await laneAlarms.ensure(SA_DAILY);
 }
 
 async function ensureSaKeywordAlarm(): Promise<void> {
-  if (await chrome.alarms.get(SA_KEYWORD_RUN_ALARM)) return;
-  await chrome.alarms.create(SA_KEYWORD_RUN_ALARM, {
-    delayInMinutes: SA_KEYWORD_RUN_START_MIN_MINUTES + Math.floor(Math.random() * SA_KEYWORD_RUN_START_JITTER_MINUTES),
-    periodInMinutes: READER_RUN_PERIOD_MINUTES,
-  });
+  await laneAlarms.ensure(SA_KEYWORD_DAILY);
 }
 
 async function ensureMarketAlarm(): Promise<void> {
-  if (await chrome.alarms.get(MARKET_RUN_ALARM)) return;
-  await chrome.alarms.create(MARKET_RUN_ALARM, {
-    delayInMinutes: MARKET_RUN_START_MIN_MINUTES + Math.floor(Math.random() * MARKET_RUN_START_JITTER_MINUTES),
-    periodInMinutes: READER_RUN_PERIOD_MINUTES,
-  });
+  await laneAlarms.ensure(MARKET_DAILY);
 }
 
 // 0.3.19: the fixed 06:30 GMT+7 stock read (the product list only). A missed time (Chrome closed)
@@ -550,8 +603,10 @@ async function boot(reason: string): Promise<void> {
   await registerOptionalContentScripts();
   await registerSaScripts();
   // batch 8 (0.3.40, A5): a run that lost its watchdog (alarms are cleared on a browser restart or an
-  // update), an expired run, or a stall past READER_STALL_MS is healed before anything else
-  await scheduler.heal().catch(() => undefined);
+  // update), an expired run, or a stall past READER_STALL_MS is healed before anything else; 0.3.56: every lane's
+  await healLanes();
+  // 0.3.56 (row i): the lanes whose daily alarm an update cleared run now when due (their own gates decide)
+  await catchUpLanes().catch(() => undefined);
   if (await chrome.alarms.get(READER_KICK_ALARM)) return;
   if (await scheduler.due()) await scheduler.requestKick(reason);
 }
@@ -588,7 +643,8 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     // batch 8 (0.3.40, A5): the heartbeat poll also keeps the run loop alive (the daily alarm, the watchdog, a stall)
     void (async () => {
       await ensureAlarmsIfPaired().catch(() => undefined);
-      await scheduler.heal().catch(() => undefined);
+      await healLanes();
+      await catchUpLanes().catch(() => undefined);
     })();
     return;
   }
@@ -620,13 +676,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     return;
   }
   if (alarm.name !== ALARM) return;
-  void (async () => {
-    await connector.rotateIfDue();
-    await rotateOtherPairings();
-    await connector.flushQueue();
-    await connector.dailySync();
-    await connector.backfillStep();
-  })();
+  void dailySyncWork();
 });
 
 // 0.3.28 (F5.3): a reader or fill tab that lands on Shopee's traffic-check page mid-run stops at once

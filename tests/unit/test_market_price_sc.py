@@ -599,11 +599,12 @@ async def test_p8_one_pins_read_and_one_group_read_per_call_with_a_pinned_earlie
         t: sum(t in e for e in seen.events)
         for t in ("shop_competitor_pins", "market_product_groups", "market_listing_snapshots")
     }
-    # pins 1, groups 1; the captures: newest day + its cards + the pins' earlier cards = 3
+    # pins 1, groups 1; the captures: newest day + its cards + the pins' earlier cards = 3, plus
+    # ETL-I2's one read of the product's own leaf-category page (migration 173) = 4
     assert reads == {
         "shop_competitor_pins": 1,
         "market_product_groups": 1,
-        "market_listing_snapshots": 3,
+        "market_listing_snapshots": 4,
     }, seen.describe()
     assert out["available"] is True
 
