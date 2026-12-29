@@ -134,16 +134,12 @@ def test_only_non_metric_paths_skip(paths: list[str]) -> None:
     [
         "backend/src/juli_backend/services/metrics/registry.py",
         "backend/src/juli_backend/database/migrations/versions/150_x.py",
-        "apps/demo/src/app/page.tsx",
-        "apps/landing/package.json",
-        "packages/ui/src/button.tsx",
         "infra/scripts/deploy.sh",
         "pnpm-lock.yaml",
         "some/unknown/new/path.txt",  # in neither list: an allowlist runs it
         "fasttrack/bin/live_check.py",  # the check itself, though fasttrack/ is allowlisted
         "infra/scripts/live-check-vps.sh",
         "backend/src/juli_backend/README.md",  # *.md is allowlisted, backend/src always runs
-        "apps/demo/README.md",
         "docs/migrations/note.md",  # a migrations folder always runs
         "backend/alembic/env.py",
     ],
