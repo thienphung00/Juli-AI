@@ -30,6 +30,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core import request_memo
 from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.card_events import (
     ACTOR_JULI,
@@ -435,6 +436,22 @@ async def _idle_aggregate(
 
 
 async def get_plan(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    plan_id: uuid.UUID | None = None,
+    *,
+    now: datetime,
+    audience: str = "ops",
+) -> dict[str, Any]:
+    """:func:`_get_plan`, made once per read request (``core.request_memo``): one Tổng quan
+    request asked for the same executed plan about ten times (T1 section timing, D787)."""
+    return await request_memo.memoised(
+        ("plans.get_plan", shop_id, plan_id, now, audience),
+        lambda: _get_plan(session, shop_id, plan_id, now=now, audience=audience),
+    )
+
+
+async def _get_plan(
     session: AsyncSession,
     shop_id: uuid.UUID,
     plan_id: uuid.UUID | None = None,
