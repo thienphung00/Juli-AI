@@ -241,5 +241,5 @@ def test_the_fast_check_runs_migration_heads_and_upgrade_for_migration_prs():
     check = (REPO / "fasttrack" / "check.sh").read_text()
     assert "alembic upgrade head" in check and "alembic downgrade -1" in check
     verdict = wf.split("\n  fast:", 1)[1]
-    assert "needs: [changes, python, frontend]" in verdict
+    assert "needs: [changes, python, frontend, guards]" in verdict
     assert "PYTHON_RESULT" in verdict
