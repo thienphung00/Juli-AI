@@ -891,7 +891,15 @@ def ready_gate_check(
         ok, detail = False, f"could not check GitHub: {str(exc)[:160]}"
     if ok:
         return None, merge_sha, "fast"
-    return f"{full_problem}; fast PR check: {detail}", merge_sha, ""
+    return (
+        (
+            f"{full_problem}; fast PR check: {detail}. `ready` needs the fast PR check green on this "
+            "merge tree: wait for fasttrack-pr.yml on the PR (push the merged tip if it is stale); "
+            "no per-PR full gate is needed, the train's gate0 runs it before the tag (D778)"
+        ),
+        merge_sha,
+        "",
+    )
 
 
 def ready_gate_problem(
