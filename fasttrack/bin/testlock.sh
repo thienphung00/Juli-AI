@@ -30,8 +30,11 @@
 #   killed instead, the watchdog ends the group at once (exactly what holds: held_by_this_tree).
 #   A raw `lockf ... <same lock> ...` ancestor process (the old documented
 #   `lockf -k -t 3600 <lock> bash fasttrack/bin/prepush.sh` form) is found by walking our
-#   ancestors' argv with sysctl (macOS; works in the Claude sandbox, where ps is refused) and is
-#   treated the same way. If it cannot be seen, the wait is bounded by --wait-s and the waiting
+#   ancestors' argv with sysctl (macOS; works in the Claude sandbox, where ps is refused) and the
+#   command runs under it with the caps, but WITHOUT the holder-loss reaping: testlock does not
+#   know that lockf's pid, so killing the outer lockf frees the lock while the command's group
+#   runs on. The reaping guarantee holds only when testlock takes the lock itself (prepush does
+#   now); do not wrap testlock or prepush in a raw lockf. If it cannot be seen, the wait is bounded by --wait-s and the waiting
 #   line says a raw lockf holds the lock.
 # - Otherwise the command's exit code passes through. stdin is /dev/null (the command is not in
 #   the terminal's foreground group). bash 3.2 compatible: no mapfile, no associative arrays.
@@ -470,7 +473,8 @@ held_by_this_tree() {  # trust an inherited JULI_TESTLOCK_HELD only when it is p
   #    parts on the way down) is alive. If one was killed, the lock is free or about to be.
   # 3. The lock is busy right now: `lockf -t 0 ... true` exits 75. If it gets the lock, the
   #    holder is gone and the marker is stale.
-  # What is guaranteed: while the holder lives, it releases the lock only after its command's
+  # What is guaranteed (when testlock took the lock itself, so its lockf pid is in HELD_PIDS;
+  # under a raw outer lockf, killing that lockf is not seen): while the holder lives, it releases the lock only after its command's
   # group is empty (reap_group), so a run that passes 1-3 runs under that holder's lock. If the
   # holder is killed (the inner part KILLed, or its lockf TERMed or KILLed, e.g. a TaskStop),
   # check 2 fails, so no nested run starts under a lost lock; and the watchdog (its own group)
