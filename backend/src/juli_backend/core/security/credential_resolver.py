@@ -377,6 +377,23 @@ async def resolve_write_credential_for_shop(
     be the sandbox write-validation merchant. No fallback to any configured
     merchant: a shop with nothing usable raises :class:`NoWriteCredentialForShop`.
     """
+    credential = await find_write_credential_for_shop(session, shop_id)
+    if credential is None:
+        raise NoWriteCredentialForShop(f"No write-capable TikTok credential for shop {shop_id}")
+    return await _lazy_refresh(session, credential)
+
+
+async def find_write_credential_for_shop(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+) -> TikTokCredential | None:
+    """The row :func:`resolve_write_credential_for_shop` would sign with, or ``None``.
+
+    The same eligibility (the shop's own row, a production write capability, a merchant id
+    that is not the sandbox write-validation merchant), read from the database only: no token
+    refresh, no network call. ETL-B15 uses it before the resolver, for every kind, so a shop
+    with no production write credential is refused with nothing consumed.
+    """
     repo = TikTokCredentialRepo(session)
     sandbox_merchants = await sandbox_write_merchant_ids(session)
     allowed = {capability.value for capability in PRODUCTION_WRITE_CREDENTIAL_CAPABILITIES}
@@ -392,8 +409,8 @@ async def resolve_write_credential_for_shop(
             or credential.merchant_authorization_id in sandbox_merchants
         ):
             continue
-        return await _lazy_refresh(session, credential)
-    raise NoWriteCredentialForShop(f"No write-capable TikTok credential for shop {shop_id}")
+        return credential
+    return None
 
 
 async def resolve_sandbox_write_credential(

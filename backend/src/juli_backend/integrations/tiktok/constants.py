@@ -21,6 +21,11 @@ FINANCE_API_VERSION = "202309"
 FINANCE_ORDER_TRANSACTIONS_API_VERSION = "202501"
 PROMOTION_API_VERSION = "202309"
 PROMOTION_COUPON_API_VERSION = "202406"
+#: The coupon writes (create / update / deactivate) exist only at 202611 (ETL-B15, D511);
+#: reads stay on 202406.
+PROMOTION_COUPON_WRITE_API_VERSION = "202611"
+#: Partial Edit Product, the newest version (bundled OAS): the variation set's request (B15).
+PRODUCT_PARTIAL_EDIT_API_VERSION = "202509"
 ANALYTICS_LIVE_PRODUCTS_API_VERSION = "202512"
 ANALYTICS_API_VERSION = "202509"
 ANALYTICS_SHOP_PERFORMANCE_PER_HOUR_API_VERSION = "202510"
@@ -94,6 +99,7 @@ PROMOTION_CREATE_PATH = f"/promotion/{PROMOTION_API_VERSION}/activities"
 # Read-only searches (both are POSTs, neither mutates anything).
 PROMOTION_ACTIVITIES_SEARCH_PATH = f"/promotion/{PROMOTION_API_VERSION}/activities/search"
 PROMOTION_COUPONS_SEARCH_PATH = f"/promotion/{PROMOTION_COUPON_API_VERSION}/coupons/search"
+PROMOTION_COUPON_CREATE_PATH = f"/promotion/{PROMOTION_COUPON_WRITE_API_VERSION}/coupons"
 
 # Analytics GET paths — contract-collection.md §A-31–A-39 (wire set for #424).
 ANALYTICS_SHOP_SKUS_PERFORMANCE_PATH = f"/analytics/{ANALYTICS_API_VERSION}/shop_skus/performance"
@@ -151,7 +157,15 @@ def analytics_shop_live_products_performance_path(live_id: str) -> str:
 
 
 def promotion_activity_path(activity_id: str) -> str:
+    """Get / Update Activity path. Shared with reads (polling, diagnosis pacing), so it keeps
+    its old behaviour; the write builds through :func:`promotion_activity_write_path`."""
     return f"/promotion/{PROMOTION_API_VERSION}/activities/{activity_id}"
+
+
+def promotion_activity_write_path(activity_id: str) -> str:
+    """Update Activity (a write): the same path, the activity id strict (ASCII digits)."""
+    aid = _strict_tiktok_id(activity_id, name="activity_id")
+    return f"/promotion/{PROMOTION_API_VERSION}/activities/{aid}"
 
 
 def analytics_shop_sku_performance_path(sku_id: str) -> str:
@@ -173,11 +187,41 @@ def analytics_shop_performance_per_hour_path(date: str) -> str:
 
 
 def promotion_activity_products_path(activity_id: str) -> str:
-    return f"/promotion/{PROMOTION_API_VERSION}/activities/{activity_id}/products"
+    aid = _strict_tiktok_id(activity_id, name="activity_id")
+    return f"/promotion/{PROMOTION_API_VERSION}/activities/{aid}/products"
 
 
 def promotion_deactivate_path(activity_id: str) -> str:
-    return f"/promotion/{PROMOTION_API_VERSION}/activities/{activity_id}/deactivate"
+    aid = _strict_tiktok_id(activity_id, name="activity_id")
+    return f"/promotion/{PROMOTION_API_VERSION}/activities/{aid}/deactivate"
+
+
+def _strict_tiktok_id(value: str, *, name: str) -> str:
+    """An id for a B15 write path: ASCII digits, refused (never stripped or normalised).
+
+    ``_numeric_id`` strips whitespace and accepts any Unicode digit; it is left as it is for its
+    existing read paths. Every path the B15 writes build (activity update, activity products,
+    deactivate, coupon, prices/update, partial_edit) uses this stricter check.
+    """
+    if not isinstance(value, str) or not (value.isascii() and value.isdigit()):
+        raise ValueError(f"{name} must be a TikTok id (ASCII digits only)")
+    return value
+
+
+def promotion_coupon_path(coupon_id: str) -> str:
+    cid = _strict_tiktok_id(coupon_id, name="coupon_id")
+    return f"/promotion/{PROMOTION_COUPON_WRITE_API_VERSION}/coupons/{cid}"
+
+
+def promotion_coupon_deactivate_path(coupon_id: str) -> str:
+    cid = _strict_tiktok_id(coupon_id, name="coupon_id")
+    return f"/promotion/{PROMOTION_COUPON_WRITE_API_VERSION}/coupons/{cid}/deactivate"
+
+
+def product_partial_edit_path(product_id: str) -> str:
+    """``POST /product/202509/products/{product_id}/partial_edit`` (Partial Edit Product)."""
+    pid = _strict_tiktok_id(product_id, name="product_id")
+    return f"/product/{PRODUCT_PARTIAL_EDIT_API_VERSION}/products/{pid}/partial_edit"
 
 
 def _numeric_id(value: str, *, name: str) -> str:
@@ -217,7 +261,8 @@ def category_attributes_path(category_id: str) -> str:
 
 
 def product_prices_update_path(product_id: str) -> str:
-    return f"/product/{PRODUCT_API_VERSION}/products/{product_id}/prices/update"
+    pid = _strict_tiktok_id(product_id, name="product_id")
+    return f"/product/{PRODUCT_API_VERSION}/products/{pid}/prices/update"
 
 
 def fulfillment_combine_packages_path() -> str:
