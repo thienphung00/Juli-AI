@@ -60,10 +60,10 @@ def test_a_skipped_migration_pr_does_not_use_a_slot():
 
 def test_the_deferred_migration_folder_counts_as_a_migration():
     deferred = "backend/src/juli_backend/database/migrations/deferred/103_x.py"
-    assert train.is_migration_path(MIG)
-    assert train.is_migration_path(deferred)
-    assert not train.is_migration_path("backend/src/juli_backend/database/migrations/env.py")
-    assert not train.is_migration_path("docs/migrations/versions/x.md")
+    assert train.is_migration_path(MIG) is True
+    assert train.is_migration_path(deferred) is True
+    assert train.is_migration_path("backend/src/juli_backend/database/migrations/env.py") is False
+    assert train.is_migration_path("docs/migrations/versions/x.md") is False
 
 
 def test_the_cap_comes_from_the_argument_and_below_one_is_rejected():
@@ -116,7 +116,7 @@ def test_plan_parses_max_batch_default_three():
 def test_a_rename_out_of_a_migration_folder_counts_as_a_migration():
     rows = [{"filename": "docs/moved.py", "previous_filename": MIG}]
     got = train.pr_files(lambda *a, **k: rows, "o/r", 1)
-    assert any(train.is_migration_path(f) for f in got)
+    assert got == ["docs/moved.py", MIG]
 
 
 def _plan_ns(out: Path, max_batch: int = 3) -> Any:
