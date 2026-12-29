@@ -35,6 +35,8 @@ DEPLOY_WORKFLOW = "fasttrack-deploy.yml"
 #: the step of the live-check job that really reads numbers; its conclusion is `success` only when
 #: it ran (not skipped) and found no NEW mismatch (a failed check, or the skip line, never counts).
 LIVE_STEP = "live_check.py on the VPS"
+#: the live-check job name starts with this (the API job name carries a suffix).
+LIVE_JOB_PREFIX = "Live check on the VPS"
 MAX_LOOKBACK = 25
 _STAMP_RE = re.compile(r"^fasttrack-deploy-(\d{8}T\d{4,6}Z)")
 
@@ -128,7 +130,7 @@ def live_check_passed(tag: str, repo: str, fetch: Callable[[str], dict[str, Any]
             continue
         jobs = fetch(f"/repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100").get("jobs", [])
         for job in jobs:
-            if not str(job.get("name", "")).startswith("Live check on the VPS"):
+            if not str(job.get("name", "")).startswith(LIVE_JOB_PREFIX):
                 continue
             for step in job.get("steps", []):
                 if step.get("name") == LIVE_STEP and step.get("conclusion") == "success":

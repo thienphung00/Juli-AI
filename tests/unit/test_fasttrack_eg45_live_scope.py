@@ -604,3 +604,11 @@ def test_the_scope_job_hands_the_api_token_and_repo_to_live_scope(
     src = Path(scope.__file__).read_text(encoding="utf-8")
     assert "last_passing_tag(" in src and "previous_tag(tags, tag)" in src
     assert "git_changed(prev, head)" not in src
+
+
+def test_live_scope_step_and_job_names_match_the_deploy_workflow(
+    deploy_wf: dict[str, Any],
+) -> None:
+    job = deploy_wf["jobs"]["live-check"]
+    assert job["name"].startswith(scope.LIVE_JOB_PREFIX)
+    assert scope.LIVE_STEP in [s.get("name") for s in job["steps"]]
