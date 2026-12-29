@@ -2,6 +2,8 @@
 
 Verified contracts: contract-collection.md §A-25 (Get Activity), §B-5–B-8. The two
 search reads (activities, coupons) are read-only and allowlisted for production.
+ETL-B15: the coupon writes (Create / Update / Deactivate Coupon, 202611 only; VN sandbox
+create + deactivate PASS 2026-12-17), behind the same transport guards as every write.
 """
 
 from __future__ import annotations
@@ -11,10 +13,14 @@ from typing import Any
 from juli_backend.integrations.tiktok.client import TikTokClient
 from juli_backend.integrations.tiktok.constants import (
     PROMOTION_ACTIVITIES_SEARCH_PATH,
+    PROMOTION_COUPON_CREATE_PATH,
     PROMOTION_COUPONS_SEARCH_PATH,
     PROMOTION_CREATE_PATH,
     promotion_activity_path,
     promotion_activity_products_path,
+    promotion_activity_write_path,
+    promotion_coupon_deactivate_path,
+    promotion_coupon_path,
     promotion_deactivate_path,
 )
 from juli_backend.integrations.tiktok.resources import strip_nones
@@ -125,7 +131,7 @@ class PromotionResource:
 
     def update_activity(self, *, activity_id: str, body: dict[str, Any]) -> dict:
         """Update activity metadata/schedule (contract-collection.md §B-6)."""
-        return self._client.put(promotion_activity_path(activity_id), body=body)
+        return self._client.put(promotion_activity_write_path(activity_id), body=body)
 
     def update_activity_products(
         self,
@@ -139,3 +145,26 @@ class PromotionResource:
     def deactivate(self, *, activity_id: str) -> dict:
         """Deactivate an activity (contract-collection.md §B-8)."""
         return self._client.post(promotion_deactivate_path(activity_id), body={})
+
+    def create_coupon(self, *, body: dict[str, Any], idempotency_key: str | None = None) -> dict:
+        """Create a coupon (``POST /promotion/202611/coupons``); answers ``coupon_id``."""
+        return self._client.post(
+            PROMOTION_COUPON_CREATE_PATH, body=body, params=_idempotency(idempotency_key)
+        )
+
+    def update_coupon(self, *, coupon_id: str, body: dict[str, Any]) -> dict:
+        """Update a coupon (``PUT /promotion/202611/coupons/{id}``)."""
+        return self._client.put(promotion_coupon_path(coupon_id), body=body)
+
+    def deactivate_coupon(self, *, coupon_id: str, idempotency_key: str | None = None) -> dict:
+        """Deactivate a coupon (``POST /promotion/202611/coupons/{id}/deactivate``)."""
+        return self._client.post(
+            promotion_coupon_deactivate_path(coupon_id),
+            body={},
+            params=_idempotency(idempotency_key),
+        )
+
+
+def _idempotency(key: str | None) -> dict[str, str] | None:
+    """The coupon writes take an ``idempotency_key`` query parameter (the 2026-12-17 check)."""
+    return {"idempotency_key": key} if key else None

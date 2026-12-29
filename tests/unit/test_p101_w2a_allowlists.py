@@ -79,8 +79,14 @@ def test_production_write_gains_the_partial_edit_but_not_the_republish():
     assert is_production_write_allowed("POST", "/product/202509/products/123/partial_edit")
     assert not is_production_write_allowed("POST", "/promotion/202607/activities/456/republish")
     patterns = [pattern.pattern for _method, pattern in PRODUCTION_WRITE_ALLOWED_REQUESTS]
-    assert not any("promotion" in p or "prices" in p or "inventory" in p for p in patterns)
-    assert len(PRODUCTION_WRITE_ALLOWED_REQUESTS) == 6
+    # ADR-085 amendment 2026-12-24 (ETL-B15) opened the 202309 activity, 202611 coupon and
+    # 202309 price writes (pinned in test_b15_tiktok_prod_writes.py); still no republish,
+    # no other promotion version, no inventory.
+    assert not any("republish" in p or "inventory" in p or "202607" in p for p in patterns)
+    assert all(
+        "202309" in p or "202611" in p for p in patterns if "promotion" in p or "prices" in p
+    )
+    assert len(PRODUCTION_WRITE_ALLOWED_REQUESTS) == 14
 
 
 def test_product_detail_stays_on_202309():

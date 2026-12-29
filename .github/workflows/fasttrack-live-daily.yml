@@ -1,0 +1,56 @@
+name: Fast-track live check, daily full run
+
+# EG-4 / EG-5 (batch-1228-egress): a deploy checks the sample and sandbox shops plus 2 rotating real
+# shops, and skips the check when it changed no metric or UI path (fasttrack-deploy.yml). This is
+# the other half: once a day, whatever was deployed, the FULL live check (every shop, no rotation)
+# and the screen walk run against the live release, so a regression in a rotated-out shop, or one
+# that a skipped deploy could not see, shows within a day. Same VPS script, secrets and
+# environment as the deploy's jobs; the log carries the same one counts line each (no shop data).
+#
+# GitHub starts a `schedule` only from the DEFAULT branch: this file must also exist on `main`
+# (a copy, as for the uptime workflow) for the cron to fire. `workflow_dispatch` works from
+# fasttrack/optimize-product at any time. A failure here is not a deploy failure.
+on:
+  schedule:
+    - cron: "17 20 * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: fasttrack-live-daily
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  live-check:
+    name: Daily full live check on the VPS (counts only)
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ secrets.VPS_SSH_HOST }}
+          username: ${{ secrets.VPS_SSH_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_SSH_PORT || 22 }}
+          command_timeout: 25m
+          script: bash "${HOME}/Juli-AI-v2/infra/scripts/live-check-vps.sh" live "daily-$(date -u +%Y%m%d)" current
+
+  screen-walk:
+    name: Daily screen walk on the VPS (counts only)
+    runs-on: ubuntu-latest
+    needs: live-check
+    if: ${{ !cancelled() }}
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ secrets.VPS_SSH_HOST }}
+          username: ${{ secrets.VPS_SSH_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_SSH_PORT || 22 }}
+          command_timeout: 25m
+          script: bash "${HOME}/Juli-AI-v2/infra/scripts/live-check-vps.sh" screen "daily-$(date -u +%Y%m%d)" current
