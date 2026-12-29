@@ -61,6 +61,8 @@ def _register_builtin_tools() -> None:
     from juli_backend.services.execution import (  # noqa: F401
         leakage_handlers,
         listing_handlers,
+        price_handlers,
+        promotion_handlers,
     )
 
 
