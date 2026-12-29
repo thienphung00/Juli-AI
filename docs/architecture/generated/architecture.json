@@ -897,7 +897,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "173_i2_category_capture"
+   "171_b15_tiktok_write_targets"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -3975,7 +3975,7 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 160,
+  "migrations": 161,
   "modules": 19,
   "pages": 52,
   "routes": 372,
@@ -4450,6 +4450,10 @@
   ],
   [
    ".github/workflows/fasttrack-gate.yml",
+   "pipeline"
+  ],
+  [
+   ".github/workflows/fasttrack-live-daily.yml",
    "pipeline"
   ],
   [
@@ -14837,6 +14841,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/171_b15_tiktok_write_targets.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/migrations/versions/173_i2_category_capture.py",
    "core"
   ],
@@ -17101,11 +17109,19 @@
    "cards"
   ],
   [
+   "backend/src/juli_backend/services/execution/price_handlers.py",
+   "cards"
+  ],
+  [
    "backend/src/juli_backend/services/execution/production_write.py",
    "cards"
   ],
   [
    "backend/src/juli_backend/services/execution/production_write_resolver.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/execution/promotion_handlers.py",
    "cards"
   ],
   [
@@ -17121,6 +17137,10 @@
    "cards"
   ],
   [
+   "backend/src/juli_backend/services/execution/tiktok_write_leg.py",
+   "cards"
+  ],
+  [
    "backend/src/juli_backend/services/execution/tool_routing.py",
    "cards"
   ],
@@ -17130,6 +17150,10 @@
   ],
   [
    "backend/src/juli_backend/services/execution/worker.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/execution/write_kinds.py",
    "cards"
   ],
   [
@@ -22529,6 +22553,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/live_scope.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/metric_diff.py",
    "pipeline"
   ],
@@ -22542,6 +22570,14 @@
   ],
   [
    "fasttrack/bin/prepush.sh",
+   "pipeline"
+  ],
+  [
+   "fasttrack/bin/production_write_flag_check.py",
+   "pipeline"
+  ],
+  [
+   "fasttrack/bin/ro_scope.py",
    "pipeline"
   ],
   [
@@ -23302,6 +23338,10 @@
   ],
   [
    "infra/scripts/obs1/check_runtime_role.py",
+   "infra"
+  ],
+  [
+   "infra/scripts/production-write-flag-vps.sh",
    "infra"
   ],
   [
@@ -24718,7 +24758,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "173_i2_category_capture",
+  "alembic_head": "171_b15_tiktok_write_targets",
   "levels": [
    "X",
    "L0",
@@ -24740,15 +24780,15 @@
   ]
  },
  "migrations": {
-  "count": 160,
+  "count": 161,
   "heads": [
-   "173_i2_category_capture"
+   "171_b15_tiktok_write_targets"
   ]
  },
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 352,
+   "files": 356,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -24778,7 +24818,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 728,
+   "files": 729,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -24838,7 +24878,7 @@
   },
   {
    "description": "deploy workflows, nginx, runbooks, screenshots, deployment docs",
-   "files": 124,
+   "files": 125,
    "layer": "tooling",
    "level": "L6",
    "module": "infra",
@@ -24898,7 +24938,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 275,
+   "files": 279,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
@@ -51708,7 +51748,7 @@
    "touched_by": []
   },
   {
-   "files": 17,
+   "files": 21,
    "imports": {
     "reviewer": 1
    },
@@ -51716,7 +51756,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 17
+    "total": 21
    },
    "service": "execution",
    "tables": [
@@ -53042,6 +53082,7 @@
    "architecture.yml",
    "fasttrack-deploy.yml",
    "fasttrack-gate.yml",
+   "fasttrack-live-daily.yml",
    "fasttrack-pr.yml",
    "fasttrack-train-label.yml",
    "fasttrack-train.yml",
@@ -58978,12 +59019,18 @@
   "production_write_audit": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/services/execution/tiktok_write_leg.py",
+     "function": "allowed_audit_id",
+     "module": "cards"
+    },
+    {
      "file": "backend/src/juli_backend/services/run_changes/recorder.py",
      "function": "SqlWriteValueRecorder._audit_id",
      "module": "shopee"
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/services/execution/tiktok_write_leg.py",
     "backend/src/juli_backend/services/run_changes/recorder.py"
    ],
    "write_sites": [
@@ -59960,6 +60007,11 @@
      "module": "cards"
     },
     {
+     "file": "backend/src/juli_backend/services/execution/price_handlers.py",
+     "function": "_recorded_prices",
+     "module": "cards"
+    },
+    {
      "file": "backend/src/juli_backend/services/lever_flows/measurement.py",
      "function": "_other_changes",
      "module": "shopee"
@@ -59994,6 +60046,7 @@
     "backend/src/juli_backend/services/card_events/natural.py",
     "backend/src/juli_backend/services/card_measure/tiktok_series.py",
     "backend/src/juli_backend/services/demo_decisions/card_view.py",
+    "backend/src/juli_backend/services/execution/price_handlers.py",
     "backend/src/juli_backend/services/lever_flows/measurement.py",
     "backend/src/juli_backend/services/product_history/store.py",
     "backend/src/juli_backend/services/run_changes/recorder.py",
@@ -60003,7 +60056,7 @@
    "write_sites": [
     {
      "file": "backend/src/juli_backend/services/execution/production_write.py",
-     "function": "record_listing_write_values",
+     "function": "record_run_write_values",
      "module": "cards",
      "op": "add",
      "via_callers": []

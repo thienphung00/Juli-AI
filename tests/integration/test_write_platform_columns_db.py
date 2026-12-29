@@ -124,7 +124,17 @@ def test_the_new_columns_are_present_with_their_default(owner_engine):
         nullable, default = columns["platform"]
         assert nullable == "NO" and default is not None and "tiktok" in default
         assert columns["platform_product_id"][0] == "YES"
-        assert columns["tiktok_product_id"][0] == "NO"  # expand-only: the old column stays
+        # expand-only: the old column stays. Its NOT NULL became 171's CHECK (ETL-B15): a NULL
+        # product is allowed only for the shop-level kinds, so nullability is the CHECK's job.
+        assert "tiktok_product_id" in columns
+        with owner_engine.connect() as conn:
+            assert (
+                conn.execute(
+                    text("SELECT 1 FROM pg_constraint WHERE conname = :c"),
+                    {"c": f"ck_{table}_product_or_shop_level"},
+                ).scalar_one_or_none()
+                == 1
+            )
     with owner_engine.connect() as conn:
         assert (
             conn.execute(

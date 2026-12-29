@@ -88,6 +88,7 @@ def _static() -> list[str]:
 #: shrink) without this test changing: every other entry must run in the unconditional
 #: `guards` job.
 DB_ENTRIES = [
+    "tests/integration/test_b15_write_targets_db.py",  # ETL-B15: 171 up/down/up on Postgres
     "tests/unit/test_alembic_autogenerate_guard.py",
     "tests/unit/test_dryrun_job.py",
 ]
@@ -250,6 +251,19 @@ CROSS_PR_PINS_2026_12_29 = {
     "tests/unit/test_fasttrack_autotag_two_prs.py",
     "tests/unit/test_fasttrack_d778_ready_fast.py",
 }
+
+
+#: ETL-B15 ruling 6: 171's Postgres round trip is a db guard, and its skip reason is NOT the
+#: tolerated one, so a skipped round trip fails the step instead of passing it.
+PG_ROUND_TRIPS_ADDED_2026_12_28 = {"tests/integration/test_b15_write_targets_db.py"}
+PG_SKIP_REASON = "DATABASE_URL does not point at a Postgres database"
+
+
+def test_the_171_round_trip_is_a_db_guard_whose_skip_fails_the_step() -> None:
+    assert PG_ROUND_TRIPS_ADDED_2026_12_28 <= set(guard_list.read(LIST)[1])
+    support = (REPO / "tests" / "support" / "postgres.py").read_text(encoding="utf-8")
+    assert f'reason="{PG_SKIP_REASON}"' in support
+    assert not PG_SKIP_REASON.startswith(SKIP_TOLERANCE)  # so the step does not tolerate it
 
 
 def test_the_cross_pr_pins_are_static_guards() -> None:
