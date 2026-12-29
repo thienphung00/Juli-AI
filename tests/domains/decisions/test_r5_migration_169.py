@@ -67,10 +67,11 @@ def test_169_fits_alembic_is_the_one_head_and_the_tail_follows_it():
     mig = _module(MIGRATION, "m169")
     assert mig.revision == "169_r5_decision_cards" and len(mig.revision) <= 32
     script = ScriptDirectory.from_config(Config(str(REPO / "alembic.ini")))
-    assert script.get_heads() == [mig.revision]
-    assert versions_head() == mig.revision
+    # one head, 169 on its chain (a later migration may sit on top, as 168's test allows)
+    assert len(script.get_heads()) == 1
+    assert mig.revision in {rev.revision for rev in script.walk_revisions()}
     assert deferred_tail_down_revision() in DEFERRED.read_text("utf-8")
-    assert f"Revises: {mig.revision}" in DEFERRED.read_text("utf-8")
+    assert f"Revises: {versions_head()}" in DEFERRED.read_text("utf-8")
 
 
 def test_the_sql_is_literal():

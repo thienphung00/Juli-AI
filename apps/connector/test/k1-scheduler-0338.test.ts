@@ -315,7 +315,7 @@ describe("lane budgets (R3)", () => {
     expect(state?.lastRun?.outcomes.vouchers).toMatch(/^done/);
     // the order pages cost 10 each against a cap of 100: at most 10 of them opened
     expect(ctx.tabs.opened.filter((t) => t.url.includes("/portal/sale/order")).length).toBeLessThanOrEqual(10);
-    expect(state?.lastRun?.outcomes.order_income).toContain("waiting_budget");
+    expect(state?.lastRun?.outcomes.order_income).toContain("waiting_lane");
   });
 });
 
@@ -453,7 +453,7 @@ describe("a budget stop keeps what was read (R5)", () => {
     expect(ctx.posted).toHaveLength(1);
     expect(ctx.posted[0]?.job.budgetCut).toBe(true);
     const state = await ctx.read();
-    expect(state?.run?.outcomes.vouchers).toMatch(/^waiting_budget\|done/);
+    expect(state?.run?.outcomes.vouchers).toMatch(/^waiting_lane\|done/);
     // the cap of this job was hit, not the day: the run goes on with the next page
     expect(state?.run?.index).toBe(1);
   });

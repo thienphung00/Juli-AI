@@ -29,14 +29,17 @@ same card key is only replaced by the same or a higher rank (vendor < extension 
 
 from __future__ import annotations
 
+import logging
 import os
 import uuid
 from collections import defaultdict
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, func, or_, select, true
+from sqlalchemy import and_, case, func, or_, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.ingest.market_raw_model import (
@@ -45,12 +48,21 @@ from juli_backend.ingest.market_raw_model import (
     MarketUploadRaw,
 )
 from juli_backend.models.ingest import SOURCE_RANK
-from juli_backend.models.market import MarketKeywordSnapshot, MarketListingSnapshot
+from juli_backend.models.market import (
+    CAPTURE_CATEGORY,
+    CAPTURE_KEYWORD,
+    CAPTURE_WHERE_CATEGORY,
+    MarketKeywordSnapshot,
+    MarketListingSnapshot,
+)
 from juli_backend.models.shop_keywords import ShopKeywordSeed
-from juli_backend.services.ingest import min_version
+from juli_backend.services.ingest import min_version, read_days
 from juli_backend.services.ingest.rank_guard import merged_json_set
+from juli_backend.services.ingest.top_categories import MAX_CATEGORIES
 from juli_backend.services.market_stats import median, percentile
 from juli_backend.services.ops.access import ops_role
+
+logger = logging.getLogger(__name__)
 
 ENV_FLAG = "CONNECTOR_MARKET_SEARCH"
 ENV_SHOPS = "CONNECTOR_MARKET_SHOP_IDS"
@@ -58,6 +70,10 @@ PLATFORM = "shopee"
 MAX_KEYWORDS_PER_PRODUCT = 3
 #: A keyword with a capture newer than this is not due again (weekly cadence).
 DUE_AFTER_DAYS = 6
+#: ``extra.reason`` of a keyword snapshot written for a captured (keyword, sort) whose cards were
+#: all ads: n_cards 0, no price. It counts as collected (so the keyword is not due again the next
+#: day) and is never a price.
+REASON_NO_ORGANIC_CARDS = "no_organic_cards"
 #: Role of a seed that is dropped (``loai_tru``): never searched.
 EXCLUDED_ROLE = "loai_tru"
 #: ETL-I4 (Q236, Q240): at most this many ShopeeAnalytics market pages per Connector run; the
@@ -81,10 +97,33 @@ def enabled(shop_id: uuid.UUID | str | None = None) -> bool:
     return not allowed or (shop_id is not None and str(shop_id) in allowed)
 
 
+#: ETL-I2 category half: the first Connector that reads category pages (S5's 0.3.57). Moves to
+#: ``min_version.py`` after 0356 (that file is 0356's until it deploys).
+CATEGORY_MIN_VERSION = (0, 3, 57)
+#: "Any age" for :func:`own_item_leaves` (a product's category does not expire).
+_EVER = datetime(2000, 1, 1)
+#: D754: the Connector's Market Search day is at most this many pages (``MARKET_DAILY_CAP``);
+#: category pages take the last ones, so keywords drop to ``MARKET_DAILY_PAGES - n_categories``.
+MARKET_DAILY_PAGES = 12
+
+
+def reads_categories(connector_version: str | None) -> bool:
+    """True for a Connector that reads category pages (0.3.57 or newer); a missing or malformed
+    version counts as older."""
+    return min_version.at_least(connector_version, CATEGORY_MIN_VERSION)
+
+
 def reads_market(connector_version: str | None) -> bool:
     """True for a Connector that may search: 0.3.38 or newer. Older ones cannot read Shopee's
     current search answer; a missing or malformed version counts as older."""
     return min_version.at_least(connector_version, min_version.VERSION_0_3_38)
+
+
+def is_fixed_capture(version: object) -> bool:
+    """True for a capture posted by Connector 0.3.56 or newer (numeric compare, never a string
+    one): older ones flagged organic cards as ads, so their snapshots count as not collected. A
+    missing or malformed version counts as older."""
+    return min_version.at_least(version, min_version.VERSION_0_3_56)
 
 
 def fold(text: str) -> str:
@@ -139,32 +178,132 @@ async def _kept_seeds(
     return out
 
 
-async def last_collected(session: AsyncSession, keywords: list[str]) -> dict[str, date]:
-    """The newest collection day of each keyword in the public lane (``{}`` if unreadable)."""
+async def own_item_leaves(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, str]:
+    """``{item_id: leaf catid}`` of the shop's own products: ``category_path[-1]`` of the newest
+    item-level snapshot with a 3+ level path, read by ``read_days.advisor_candidates`` (the one
+    L0 read of ``platform_item_snapshots``; any age). Tenant scope set by the caller; read only."""
+    rows = await read_days.advisor_candidates(session, shop_id, _EVER)
+    return {item: str(path[-1]) for item, _status, path in rows if path}
+
+
+async def own_item_leaf(session: AsyncSession, shop_id: uuid.UUID, item_id: str) -> str | None:
+    """The leaf ``catid`` of one of the shop's own products (:func:`own_item_leaves`), ``None``
+    when no snapshot states a 3+ level path."""
+    return (await own_item_leaves(session, shop_id)).get(item_id)
+
+
+async def own_leaf_categories(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
+    """Every leaf ``catid`` of the shop's own products (:func:`own_item_leaves`). The gateway
+    accepts a category page only for one of these; the plan's main categories are always among
+    them."""
+    return set((await own_item_leaves(session, shop_id)).values())
+
+
+def capped_due(due_keywords: list[str], n_categories: int) -> list[str]:
+    """D754: the due keywords that fit the 12-page day beside ``n_categories`` category pages
+    (read last). With no category the list is unchanged."""
+    if n_categories <= 0:
+        return due_keywords
+    return due_keywords[: max(MARKET_DAILY_PAGES - n_categories, 0)]
+
+
+def main_categories(
+    sales: Mapping[str, tuple[int, Decimal]], leaves: Mapping[str, str]
+) -> list[str]:
+    """D753: the (at most :data:`MAX_CATEGORIES`) leaf categories holding the shop's
+    highest-selling products: per leaf the sum of its products' (units, GMV) over the window
+    the caller read, most units first, then GMV, then the lowest catid. A product without a
+    known leaf is not counted; a leaf that sold nothing is not a main category."""
+    per_leaf: dict[str, tuple[int, Decimal]] = {}
+    for item, (units, gmv) in sales.items():
+        leaf = leaves.get(item)
+        if leaf is None:
+            continue
+        have_units, have_gmv = per_leaf.get(leaf, (0, Decimal(0)))
+        per_leaf[leaf] = (have_units + units, have_gmv + gmv)
+    ranked = sorted(
+        (leaf for leaf, (units, _gmv) in per_leaf.items() if units > 0),
+        key=lambda leaf: (-per_leaf[leaf][0], -per_leaf[leaf][1], len(leaf), leaf),
+    )
+    return ranked[:MAX_CATEGORIES]
+
+
+@dataclass(frozen=True)
+class LastCollected:
+    """What ``market_keyword_snapshots`` says about each keyword. ``days``: the newest day of a
+    snapshot posted by Connector 0.3.56 or newer (collected). ``prefix_days``: the newest day of a
+    keyword whose snapshots all come from an older or unnamed version (NOT collected: due again,
+    ordered by this day). ``error``: the exception class if the read failed (then both are empty
+    and the caller must not read that as "everything is due")."""
+
+    days: dict[str, date] = field(default_factory=dict)
+    prefix_days: dict[str, date] = field(default_factory=dict)
+    error: str | None = None
+
+
+async def last_collected(session: AsyncSession, keywords: list[str]) -> LastCollected:
+    """The newest collection day of each keyword in the public lane, split by Connector version.
+    A failed read is logged and returned in ``error`` (a snapshot that is the explicit
+    no-usable-cards record counts like any other)."""
     if not keywords:
-        return {}
+        return LastCollected()
     try:
         async with session.begin_nested(), ops_role(session):
             rows = (
                 await session.execute(
-                    select(MarketKeywordSnapshot.keyword, MarketKeywordSnapshot.collected_on).where(
+                    select(
+                        MarketKeywordSnapshot.keyword,
+                        MarketKeywordSnapshot.collected_on,
+                        MarketKeywordSnapshot.extra,
+                    ).where(
                         MarketKeywordSnapshot.platform == PLATFORM,
+                        MarketKeywordSnapshot.capture_kind == CAPTURE_KEYWORD,
                         MarketKeywordSnapshot.keyword.in_(keywords),
                     )
                 )
             ).all()
-    except Exception:
-        return {}
-    out: dict[str, date] = {}
-    for keyword, day in rows:
-        if keyword not in out or day > out[keyword]:
-            out[keyword] = day
-    return out
+    except Exception as exc:
+        logger.warning("market.last_collected read failed: %s", type(exc).__name__, exc_info=True)
+        return LastCollected(error=type(exc).__name__)
+    days: dict[str, date] = {}
+    prefix: dict[str, date] = {}
+    for keyword, day, extra in rows:
+        # the version compare is numeric, in Python, after the read (never a string compare)
+        target = days if is_fixed_capture((extra or {}).get("source_version")) else prefix
+        if keyword not in target or day > target[keyword]:
+            target[keyword] = day
+    return LastCollected(days=days, prefix_days={k: d for k, d in prefix.items() if k not in days})
 
 
-def due(keywords: list[str], last: dict[str, date], today: date) -> list[str]:
+def due(
+    keywords: list[str],
+    last: dict[str, date],
+    today: date,
+    prefix_days: dict[str, date] | None = None,
+) -> list[str]:
+    """The keywords with no fixed-version snapshot in the last :data:`DUE_AFTER_DAYS` days
+    (``prefix_days`` only orders them, see :func:`due_ordered`). Input order."""
     cutoff = today - timedelta(days=DUE_AFTER_DAYS)
     return [k for k in keywords if k not in last or last[k] <= cutoff]
+
+
+def due_ordered(
+    keywords: list[str],
+    last: dict[str, date],
+    today: date,
+    prefix_days: dict[str, date] | None = None,
+) -> list[str]:
+    """:func:`due`, never-collected first, then the oldest snapshot (a pre-0.3.56 one counts by
+    its own day), so the run's cap takes the keywords that need it most."""
+    seen = {**(prefix_days or {}), **last}
+    pending = due(keywords, last, today)
+    pending.sort(key=lambda k: (k in seen, seen.get(k, date.min), k))
+    return pending
+
+
+def run_batch(pending: list[str]) -> list[str]:
+    """The keywords one run reads: at most :data:`SA_MAX_KEYWORDS_PER_RUN` of the due list."""
+    return pending[:SA_MAX_KEYWORDS_PER_RUN]
 
 
 async def _sa_reads(
@@ -249,6 +388,34 @@ def _discounted(row: Any) -> bool:
     )
 
 
+def capture_kind(row: Any) -> str:
+    """``category`` for a card of a category page (Connector 0.3.57+), else ``keyword``: a row
+    that states no kind is a keyword page (older Connectors unchanged)."""
+    if getattr(row, "capture_kind", None) == CAPTURE_CATEGORY:
+        return CAPTURE_CATEGORY
+    return CAPTURE_KEYWORD
+
+
+#: The ``ON CONFLICT`` target of each kind. A keyword page keeps today's target (the original
+#: unique constraints, which migration 173 leaves in place); a category page names 173's partial
+#: unique index by its columns AND its ``WHERE`` (Postgres infers a partial index only with its
+#: predicate).
+_LISTING_KEY: dict[str, tuple[list[str], str | None]] = {
+    CAPTURE_KEYWORD: (["platform", "keyword", "sort", "page", "pos", "collected_at"], None),
+    CAPTURE_CATEGORY: (
+        ["platform", "category_id", "sort", "page", "pos", "collected_at"],
+        CAPTURE_WHERE_CATEGORY,
+    ),
+}
+_SUMMARY_KEY: dict[str, tuple[list[str], str | None]] = {
+    CAPTURE_KEYWORD: (["platform", "keyword", "sort", "collected_on"], None),
+    CAPTURE_CATEGORY: (
+        ["platform", "category_id", "sort", "collected_on"],
+        CAPTURE_WHERE_CATEGORY,
+    ),
+}
+
+
 def card_values(row: Any, *, collected_at: datetime, source: str, source_version: str) -> dict:
     extra: dict[str, Any] = {
         "is_ad": bool(row.is_ad),
@@ -267,10 +434,13 @@ def card_values(row: Any, *, collected_at: datetime, source: str, source_version
         extra["seller_flag"] = row.seller_flag
     if row.category_path:
         extra["category_path"] = list(row.category_path)
+    kind = capture_kind(row)
     return {
         "id": uuid.uuid4(),
         "platform": PLATFORM,
-        "keyword": row.keyword,
+        "keyword": row.keyword if kind == CAPTURE_KEYWORD else None,
+        "capture_kind": kind,
+        "category_id": row.category_id if kind == CAPTURE_CATEGORY else None,
         "category": row.category,
         "sort": row.sort,
         "page": row.page,
@@ -309,15 +479,56 @@ def _keyword_category(cards: list[Any]) -> str | None:
     return min(votes, key=lambda c: (-votes[c], first[c]))
 
 
-def keyword_summaries(rows: list[Any], collected_on: date) -> list[dict[str, Any]]:
-    """One ``market_keyword_snapshots`` value set per keyword x sort; ads cards are left out of
-    every statistic (they are placements, not the market's price)."""
-    groups: dict[tuple[str, str], list[Any]] = defaultdict(list)
+def keyword_summaries(
+    rows: list[Any], collected_on: date, source_version: str | None = None
+) -> list[dict[str, Any]]:
+    """One ``market_keyword_snapshots`` value set per page (keyword, or category id for a
+    category capture) x sort; ads cards are left out of every statistic (they are placements,
+    not the market's price). A keyword page's value set is the same as before migration 173; a
+    category page's carries ``capture_kind`` / ``category_id`` and no keyword. A page whose
+    cards were all ads gets the explicit no-usable-cards record (n_cards 0, no price,
+    ``extra.reason``) so it counts as collected. ``source_version`` (the post's) is kept in
+    ``extra``: :func:`last_collected` reads it."""
+    groups: dict[tuple[str, str, str], list[Any]] = defaultdict(list)
+    ads: dict[tuple[str, str, str], list[Any]] = defaultdict(list)
     for row in rows:
-        if not row.is_ad:
-            groups[(row.keyword, row.sort)].append(row)
+        kind = capture_kind(row)
+        subject = row.keyword if kind == CAPTURE_KEYWORD else row.category_id
+        (ads if row.is_ad else groups)[(kind, subject, row.sort)].append(row)
+    version = {} if source_version is None else {"source_version": source_version}
     out: list[dict[str, Any]] = []
-    for (keyword, sort), cards in sorted(groups.items()):
+
+    def _who(kind: str, subject: str) -> dict[str, Any]:
+        if kind == CAPTURE_KEYWORD:
+            return {"keyword": subject}
+        return {"keyword": None, "capture_kind": kind, "category_id": subject}
+
+    for (kind, subject, sort), cards in sorted(ads.items()):
+        if (kind, subject, sort) not in groups:
+            out.append(
+                {
+                    "id": uuid.uuid4(),
+                    "platform": PLATFORM,
+                    **_who(kind, subject),
+                    "category": None,
+                    "sort": sort,
+                    "collected_on": collected_on,
+                    "pages": max(c.page for c in cards),
+                    "n_cards": 0,
+                    "n_shops": 0,
+                    "median_price_page1": None,
+                    "share_discounted": None,
+                    "sold_monthly_median": None,
+                    "sold_monthly_p75": None,
+                    "extra": {
+                        "unit": "vnd",
+                        "reason": REASON_NO_ORGANIC_CARDS,
+                        "n_ad_cards": len(cards),
+                        **version,
+                    },
+                }
+            )
+    for (kind, subject, sort), cards in sorted(groups.items()):
         prices = [float(c.price) for c in cards if c.price is not None]
         sold = [float(c.sold_monthly) for c in cards if c.sold_monthly is not None]
         shops = {c.shop_id for c in cards if c.shop_id}
@@ -328,7 +539,7 @@ def keyword_summaries(rows: list[Any], collected_on: date) -> list[dict[str, Any
             {
                 "id": uuid.uuid4(),
                 "platform": PLATFORM,
-                "keyword": keyword,
+                **_who(kind, subject),
                 "category": _keyword_category(cards),
                 "sort": sort,
                 "collected_on": collected_on,
@@ -343,7 +554,7 @@ def keyword_summaries(rows: list[Any], collected_on: date) -> list[dict[str, Any
                 ),
                 "sold_monthly_median": None if med is None else Decimal(str(round(med, 4))),
                 "sold_monthly_p75": None if p75 is None else Decimal(str(round(p75, 4))),
-                "extra": {"unit": "vnd"},
+                "extra": {"unit": "vnd", **version},
             }
         )
     return out
@@ -376,18 +587,29 @@ async def write_market_search(
         )
         for r in rows
     ]
-    summaries = keyword_summaries(rows, body.period.end)
+    summaries = keyword_summaries(
+        rows, body.period.end, source_version=str(provenance["source_version"])
+    )
     insert = _insert(session)
     dialect = session.get_bind().dialect.name
-    key = ["platform", "keyword", "sort", "page", "pos", "collected_at"]
+    by_kind: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for value in values:
+        by_kind[value["capture_kind"]].append(value)
     rank = case(
         *[(MarketListingSnapshot.collector == s, r) for s, r in SOURCE_RANK.items()], else_=0
     )
+    batches = [
+        (kind, kept[start : start + 200])
+        for kind, kept in sorted(by_kind.items())
+        for start in range(0, len(kept), 200)
+    ]
     async with ops_role(session):
-        for start in range(0, len(values), 200):
-            stmt = insert(MarketListingSnapshot).values(values[start : start + 200])
+        for kind, batch in batches:
+            key, where = _LISTING_KEY[kind]
+            stmt = insert(MarketListingSnapshot).values(batch)
             stmt = stmt.on_conflict_do_update(
                 index_elements=key,
+                index_where=None if where is None else text(where),
                 set_={
                     # a post that states no category (an older Connector) never clears a stored one
                     "category": func.coalesce(
@@ -431,9 +653,11 @@ async def write_market_search(
             # C5d: the day's summary keeps the newest read; an older one uploaded later by
             # another computer is ignored (the capture time lives in ``extra``, no migration).
             summary["extra"] = {**summary["extra"], "collected_at": collected_at.isoformat()}
+            key, where = _SUMMARY_KEY[summary.get("capture_kind", CAPTURE_KEYWORD)]
             stmt = insert(MarketKeywordSnapshot).values(summary)
             stmt = stmt.on_conflict_do_update(
-                index_elements=["platform", "keyword", "sort", "collected_on"],
+                index_elements=key,
+                index_where=None if where is None else text(where),
                 set_={
                     "category": func.coalesce(
                         stmt.excluded.category, MarketKeywordSnapshot.category
@@ -452,27 +676,46 @@ async def write_market_search(
                         )
                     },
                 },
-                where=or_(
-                    MarketKeywordSnapshot.extra["collected_at"].as_string().is_(None),
-                    MarketKeywordSnapshot.extra["collected_at"].as_string()
-                    <= stmt.excluded.extra["collected_at"].as_string(),
+                where=and_(
+                    or_(
+                        MarketKeywordSnapshot.extra["collected_at"].as_string().is_(None),
+                        MarketKeywordSnapshot.extra["collected_at"].as_string()
+                        <= stmt.excluded.extra["collected_at"].as_string(),
+                    ),
+                    # c0356 t4: a no-usable-cards record never replaces a day's real read
+                    or_(stmt.excluded.n_cards > 0, MarketKeywordSnapshot.n_cards == 0),
                 ),
             )
             await session.execute(stmt)
 
 
 __all__ = [
+    "CATEGORY_MIN_VERSION",
     "ENV_FLAG",
+    "MARKET_DAILY_PAGES",
+    "MAX_CATEGORIES",
+    "REASON_NO_ORGANIC_CARDS",
     "SA_KEYWORD_MAX_PER_DAY",
     "SA_KEYWORD_RAW_SOURCE",
     "SA_MAX_KEYWORDS_PER_RUN",
     "allowed_keywords",
+    "capture_kind",
+    "capped_due",
     "category_of_item",
+    "LastCollected",
     "due",
+    "due_ordered",
     "enabled",
+    "is_fixed_capture",
     "keyword_summaries",
     "last_collected",
+    "main_categories",
+    "own_item_leaf",
+    "own_item_leaves",
+    "own_leaf_categories",
+    "reads_categories",
     "reads_market",
+    "run_batch",
     "sa_due",
     "sa_keyword_due",
     "sa_keyword_last_collected",
@@ -492,6 +735,7 @@ async def category_of_item(session: AsyncSession, *, item_id: str, shop_id: str)
             select(MarketListingSnapshot.category)
             .where(
                 MarketListingSnapshot.platform == PLATFORM,
+                MarketListingSnapshot.capture_kind == CAPTURE_KEYWORD,
                 MarketListingSnapshot.platform_item_id == item_id,
                 MarketListingSnapshot.platform_shop_id == shop_id,
                 MarketListingSnapshot.category.is_not(None),
