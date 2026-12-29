@@ -24,6 +24,8 @@ from pathlib import Path
 
 import pytest
 
+from eval.ratchet_base import base_tree, judge, pin_at_base, resolve_merge_base
+
 REPO = Path(__file__).resolve().parents[2]
 #: D646 + D655: 412 + 4 market-facade imports = 416; then 416 -> 417 (Q254, owner 2026-12-25, as
 #: D646 did): SCA-B1's one new upward import, ``models/__init__.py`` (core) ->
@@ -39,21 +41,46 @@ BASELINE_PAIRS = 29
 pytestmark = pytest.mark.timeout(300)
 
 
-def _upward() -> list[dict]:
+def _upward(root: Path = REPO) -> list[dict]:
     spec = importlib.util.spec_from_file_location(
-        "arch_extract_r3", REPO / "scripts/arch/extract.py"
+        "arch_extract_r3", root / "scripts/arch/extract.py"
     )
     mod = importlib.util.module_from_spec(spec)
     sys.modules["arch_extract_r3"] = mod
     spec.loader.exec_module(mod)
-    return mod.extract(REPO)["checks"]["upward_imports"]
+    return mod.extract(root)["checks"]["upward_imports"]
+
+
+def _pairs(ups: list[dict]) -> set[tuple[str, str]]:
+    return {(e["importer_module"], e["imported_module"]) for e in ups}
+
+
+def _base_upward() -> list[dict] | None:
+    """Upward imports on the merge-base tree (this change's own delta); None without one."""
+    sha = resolve_merge_base(REPO)
+    tree = base_tree(REPO, sha) if sha else None
+    return _upward(tree) if tree else None
 
 
 def test_upward_imports_never_grow_past_the_baseline() -> None:
     ups = _upward()
-    pairs = {(e["importer_module"], e["imported_module"]) for e in ups}
-    assert len(ups) <= BASELINE_IMPORTS, (
-        f"{len(ups)} upward imports > baseline {BASELINE_IMPORTS}: import downward instead "
-        "(scripts/arch/extract.py checks.upward_imports lists each one)"
+    base = _base_upward()
+    sha = resolve_merge_base(REPO)
+    this = "tests/unit/test_r3_layers_ratchet.py"
+    imports = judge(
+        len(ups),
+        BASELINE_IMPORTS,
+        None if base is None else len(base),
+        what="upward imports",
+        lower_to="(BASELINE_IMPORTS in tests/unit/test_r3_layers_ratchet.py)",
+        base_pinned=pin_at_base(REPO, sha, this, "BASELINE_IMPORTS"),
     )
-    assert len(pairs) <= BASELINE_PAIRS, sorted(pairs)
+    pairs = judge(
+        len(_pairs(ups)),
+        BASELINE_PAIRS,
+        None if base is None else len(_pairs(base)),
+        what="upward import module pairs",
+        base_pinned=pin_at_base(REPO, sha, this, "BASELINE_PAIRS"),
+    )
+    assert (imports.ok, pairs.ok) == (True, True), (imports.message, pairs.message)
+    imports.warn_hint()
