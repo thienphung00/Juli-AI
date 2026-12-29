@@ -52,6 +52,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.run_changes import RunWriteValue
 from juli_backend.repositories._base import utc_now_naive
+from juli_backend.services.execution.production_write import record_run_write_values
 from juli_backend.services.execution.production_write_resolver import (
     PreconditionFailure,
     PreconditionName,
@@ -223,24 +224,18 @@ async def _record(
         or (leg.capability or {}).get("authorization_id")
         or uuid.uuid4()
     )
-    read_at = utc_now_naive()
-    for field, before, after in values:
-        session.add(
-            RunWriteValue(
-                shop_id=leg.shop_id,
-                workflow_run_id=leg.run_id,
-                tool_call_id=tool_call_id,
-                tool_name=tool_name,
-                tiktok_product_id=product_id,
-                field=field,
-                before_value=before,
-                after_value=after,
-                after_source=_AFTER_SOURCE_INTENDED,
-                before_read_at=read_at,
-                production_write_audit_id=audit_id,
-            )
-        )
-    await session.flush()
+    # One writer of run_write_values on the production path: production_write's insert helper.
+    await record_run_write_values(
+        session,
+        shop_id=leg.shop_id,
+        workflow_run_id=leg.run_id,
+        tool_call_id=tool_call_id,
+        tool_name=tool_name,
+        tiktok_product_id=product_id,
+        rows=[(field, before, after, _AFTER_SOURCE_INTENDED) for field, before, after in values],
+        before_read_at=utc_now_naive(),
+        production_write_audit_id=audit_id,
+    )
 
 
 async def update_price_handler(session: AsyncSession, payload: dict[str, Any]) -> dict:

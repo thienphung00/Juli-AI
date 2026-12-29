@@ -25,7 +25,8 @@ nothing without the mutation's own authorization row.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -237,25 +238,53 @@ async def record_listing_write_values(
     ``run_write_values``), in the caller's transaction. Returns the rows written.
     Recorded under the agent's listing operation name, so a "Hoàn tác" reads one
     shape whichever path wrote."""
+    writes = diff_listing_write(before=before, after=after, intended=intended)
+    return await record_run_write_values(
+        session,
+        shop_id=shop_id,
+        workflow_run_id=workflow_run_id,
+        tool_call_id=tool_call_id,
+        tool_name=LISTING_WRITE_TOOL_NAME,
+        tiktok_product_id=tiktok_product_id,
+        rows=writes,
+    )
+
+
+async def record_run_write_values(
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    workflow_run_id: uuid.UUID,
+    tool_call_id: str,
+    tool_name: str,
+    tiktok_product_id: str,
+    rows: Sequence[tuple[str, Any, Any, str]],
+    before_read_at: datetime | None = None,
+    production_write_audit_id: uuid.UUID | None = None,
+) -> int:
+    """The production path's one insert into ``run_write_values`` (one-writer rule): one row per
+    ``(field, before, after, after_source)``, in the caller's transaction. Used by the listing
+    edit above and by the B15 price write (before-price recorded ahead of the write)."""
     from juli_backend.models.run_changes import RunWriteValue
 
-    writes = diff_listing_write(before=before, after=after, intended=intended)
-    for field, old, new, source in writes:
+    for field, old, new, source in rows:
         session.add(
             RunWriteValue(
                 shop_id=shop_id,
                 workflow_run_id=workflow_run_id,
                 tool_call_id=tool_call_id,
-                tool_name=LISTING_WRITE_TOOL_NAME,
+                tool_name=tool_name,
                 tiktok_product_id=tiktok_product_id,
                 field=field,
                 before_value=old,
                 after_value=new,
                 after_source=source,
+                before_read_at=before_read_at,
+                production_write_audit_id=production_write_audit_id,
             )
         )
     await session.flush()
-    return len(writes)
+    return len(rows)
 
 
 __all__ = [
@@ -269,4 +298,5 @@ __all__ = [
     "diff_listing_write",
     "listing_field_values",
     "record_listing_write_values",
+    "record_run_write_values",
 ]
