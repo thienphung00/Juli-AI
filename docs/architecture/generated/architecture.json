@@ -8069,6 +8069,10 @@
    "demo"
   ],
   [
+   "apps/demo/src/lib/metrics/channel-labels.generated.ts",
+   "demo"
+  ],
+  [
    "apps/demo/src/lib/metrics/index.ts",
    "demo"
   ],
@@ -24796,7 +24800,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)",
-   "files": 892,
+   "files": 893,
    "layer": "surface",
    "level": "L6",
    "module": "demo",
@@ -24929,10 +24933,10 @@
   {
    "app": "demo",
    "file": "",
-   "files_reached": 170,
+   "files_reached": 171,
    "label": "loaded on every page",
    "module": null,
-   "own_files": 170,
+   "own_files": 171,
    "routes": [
     "DELETE /v1/me/deletion",
     "GET /v1/businesses",
@@ -25094,7 +25098,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/analytics/page.tsx",
-   "files_reached": 187,
+   "files_reached": 188,
    "label": "",
    "module": "demo",
    "own_files": 25,
@@ -25137,7 +25141,7 @@
     "apps/demo/src/lib/supabase-auth.ts"
    ],
    "file": "apps/demo/src/app/auth/callback/page.tsx",
-   "files_reached": 165,
+   "files_reached": 166,
    "label": "",
    "module": "demo",
    "own_files": 3,
@@ -25174,7 +25178,7 @@
     "apps/demo/src/lib/supabase-auth.ts"
    ],
    "file": "apps/demo/src/app/auth/connect-shop/page.tsx",
-   "files_reached": 172,
+   "files_reached": 173,
    "label": "",
    "module": "demo",
    "own_files": 7,
@@ -25257,7 +25261,7 @@
     "apps/demo/src/lib/trial-signup-copy.ts"
    ],
    "file": "apps/demo/src/app/auth/email/page.tsx",
-   "files_reached": 171,
+   "files_reached": 172,
    "label": "",
    "module": "demo",
    "own_files": 9,
@@ -25353,7 +25357,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/decisions/page.tsx",
-   "files_reached": 297,
+   "files_reached": 298,
    "label": "Quyết định",
    "module": "demo",
    "own_files": 135,
@@ -25597,7 +25601,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/don-hang/page.tsx",
-   "files_reached": 192,
+   "files_reached": 193,
    "label": "Dữ liệu shop · Đơn hàng",
    "module": "demo",
    "own_files": 22,
@@ -25730,7 +25734,7 @@
    "app": "demo",
    "clients": [],
    "file": "apps/demo/src/app/huy-email/page.tsx",
-   "files_reached": 165,
+   "files_reached": 166,
    "label": "",
    "module": "demo",
    "own_files": 3,
@@ -25761,7 +25765,7 @@
     "apps/demo/src/lib/shopee-decisions/measure-lifecycle.ts"
    ],
    "file": "apps/demo/src/app/juli/page.tsx",
-   "files_reached": 177,
+   "files_reached": 178,
    "label": "Juli",
    "module": "demo",
    "own_files": 15,
@@ -25823,7 +25827,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/luong-san-pham/page.tsx",
-   "files_reached": 192,
+   "files_reached": 193,
    "label": "Dữ liệu shop · Luồng",
    "module": "demo",
    "own_files": 22,
@@ -25960,7 +25964,7 @@
     "apps/demo/src/lib/supabase-auth.ts"
    ],
    "file": "apps/demo/src/app/nhan-shop/page.tsx",
-   "files_reached": 165,
+   "files_reached": 166,
    "label": "",
    "module": "demo",
    "own_files": 3,
@@ -25999,7 +26003,7 @@
     "apps/demo/src/lib/ops/types.ts"
    ],
    "file": "apps/demo/src/app/ops/chi-phi/page.tsx",
-   "files_reached": 175,
+   "files_reached": 176,
    "label": "Ops",
    "module": "demo",
    "own_files": 5,
@@ -26071,7 +26075,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/dang-ky-dung-thu/page.tsx",
-   "files_reached": 176,
+   "files_reached": 177,
    "label": "Ops",
    "module": "demo",
    "own_files": 6,
@@ -26137,7 +26141,7 @@
     "apps/demo/src/lib/supabase-auth.ts"
    ],
    "file": "apps/demo/src/app/ops/dang-nhap/page.tsx",
-   "files_reached": 164,
+   "files_reached": 165,
    "label": "Ops",
    "module": "demo",
    "own_files": 2,
@@ -26173,7 +26177,7 @@
     "apps/demo/src/lib/shop-platform.ts"
    ],
    "file": "apps/demo/src/app/ops/mo-phong/page.tsx",
-   "files_reached": 177,
+   "files_reached": 178,
    "label": "Ops",
    "module": "demo",
    "own_files": 7,
@@ -26247,7 +26251,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/nhan-vien/page.tsx",
-   "files_reached": 175,
+   "files_reached": 176,
    "label": "Ops",
    "module": "demo",
    "own_files": 5,
@@ -26319,7 +26323,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/nhat-ky/page.tsx",
-   "files_reached": 175,
+   "files_reached": 176,
    "label": "Ops",
    "module": "demo",
    "own_files": 5,
@@ -26391,7 +26395,7 @@
     "apps/demo/src/lib/shop-platform.ts"
    ],
    "file": "apps/demo/src/app/ops/page.tsx",
-   "files_reached": 175,
+   "files_reached": 176,
    "label": "Ops",
    "module": "demo",
    "own_files": 5,
@@ -26461,7 +26465,7 @@
     "apps/demo/src/lib/platform-labels.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/chu-ky/page.tsx",
-   "files_reached": 174,
+   "files_reached": 175,
    "label": "Ops",
    "module": "demo",
    "own_files": 4,
@@ -26535,7 +26539,7 @@
     "apps/demo/src/lib/shop-platform.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/mo-phong/page.tsx",
-   "files_reached": 176,
+   "files_reached": 177,
    "label": "Ops",
    "module": "demo",
    "own_files": 6,
@@ -26631,7 +26635,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/page.tsx",
-   "files_reached": 208,
+   "files_reached": 209,
    "label": "Ops",
    "module": "demo",
    "own_files": 38,
@@ -26870,7 +26874,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/de-xuat/page.tsx",
-   "files_reached": 273,
+   "files_reached": 274,
    "label": "Ops",
    "module": "demo",
    "own_files": 103,
@@ -27036,7 +27040,7 @@
     "apps/demo/src/lib/shopee-analytics/format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/don-hang/page.tsx",
-   "files_reached": 183,
+   "files_reached": 184,
    "label": "Ops",
    "module": "demo",
    "own_files": 13,
@@ -27113,7 +27117,7 @@
     "apps/demo/src/lib/shopee-analytics/format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/lech-so-lieu/page.tsx",
-   "files_reached": 176,
+   "files_reached": 177,
    "label": "Ops",
    "module": "demo",
    "own_files": 6,
@@ -27217,7 +27221,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/phan-tich/page.tsx",
-   "files_reached": 212,
+   "files_reached": 213,
    "label": "Ops",
    "module": "demo",
    "own_files": 42,
@@ -27383,7 +27387,7 @@
     "apps/demo/src/lib/shopee-analytics/format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/quang-cao/page.tsx",
-   "files_reached": 177,
+   "files_reached": 178,
    "label": "Ops",
    "module": "demo",
    "own_files": 7,
@@ -27461,7 +27465,7 @@
     "apps/demo/src/lib/shopee-analytics/format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/san-pham/page.tsx",
-   "files_reached": 179,
+   "files_reached": 180,
    "label": "Ops",
    "module": "demo",
    "own_files": 9,
@@ -27538,7 +27542,7 @@
     "apps/demo/src/lib/shopee-analytics/format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/tu-khoa/page.tsx",
-   "files_reached": 177,
+   "files_reached": 178,
    "label": "Ops",
    "module": "demo",
    "own_files": 7,
@@ -27678,7 +27682,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/xem/page.tsx",
-   "files_reached": 334,
+   "files_reached": 335,
    "label": "Ops",
    "module": "demo",
    "own_files": 164,
@@ -27900,7 +27904,7 @@
     "apps/demo/src/lib/ops/types.ts"
    ],
    "file": "apps/demo/src/app/ops/thoi-han/page.tsx",
-   "files_reached": 175,
+   "files_reached": 176,
    "label": "Ops",
    "module": "demo",
    "own_files": 5,
@@ -27984,7 +27988,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/page.tsx",
-   "files_reached": 186,
+   "files_reached": 187,
    "label": "",
    "module": "demo",
    "own_files": 24,
@@ -28048,7 +28052,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/phan-tich/page.tsx",
-   "files_reached": 200,
+   "files_reached": 201,
    "label": "Phân tích",
    "module": "demo",
    "own_files": 38,
@@ -28218,7 +28222,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/quang-cao/page.tsx",
-   "files_reached": 192,
+   "files_reached": 193,
    "label": "Dữ liệu shop · Dịch vụ hiển thị",
    "module": "demo",
    "own_files": 22,
@@ -28377,7 +28381,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/san-pham/[itemId]/page.tsx",
-   "files_reached": 200,
+   "files_reached": 201,
    "label": "Dữ liệu shop · Sản phẩm",
    "module": "demo",
    "own_files": 38,
@@ -28550,7 +28554,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/san-pham/page.tsx",
-   "files_reached": 201,
+   "files_reached": 202,
    "label": "Dữ liệu shop · Sản phẩm",
    "module": "demo",
    "own_files": 39,
@@ -28739,7 +28743,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/settings/page.tsx",
-   "files_reached": 213,
+   "files_reached": 214,
    "label": "Cài đặt",
    "module": "demo",
    "own_files": 43,
@@ -28983,7 +28987,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/tong-quan/page.tsx",
-   "files_reached": 202,
+   "files_reached": 203,
    "label": "Tổng quan",
    "module": "demo",
    "own_files": 40,
@@ -29157,7 +29161,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/tu-khoa/page.tsx",
-   "files_reached": 192,
+   "files_reached": 193,
    "label": "Dữ liệu shop · Từ khóa",
    "module": "demo",
    "own_files": 22,
