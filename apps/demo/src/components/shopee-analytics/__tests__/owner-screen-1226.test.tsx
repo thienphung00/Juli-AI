@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { CHANNEL_KEYS } from "../../../lib/shopee-analytics/types";
 import { channelName, channelRowLabel } from "../../../lib/platform-labels";
-import { CHANNEL_ROW_LABELS } from "../../../lib/metrics/registry.generated";
+import { CHANNEL_ROW_LABELS } from "../../../lib/metrics/channel-labels.generated";
 import { channelSplit, fakeApi } from "../../../lib/shopee-analytics/__tests__/fixtures";
 import { ProfitSplitTable, overlapRow } from "../profit-split";
 import { TongQuanView } from "../tong-quan";

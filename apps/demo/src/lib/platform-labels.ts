@@ -8,7 +8,7 @@
  * is shown outside the total (`inTotal: false`), Quảng cáo is "—" until the Business API scope exists.
  */
 
-import { CHANNEL_ROW_LABELS } from "./metrics/registry.generated";
+import { CHANNEL_ROW_LABELS } from "./metrics/channel-labels.generated";
 import type { ShopPlatform as NavPlatform } from "./shop-platform";
 
 /** The source keys in the URL / layer 4 (`source_metrics_daily.source`). */
