@@ -207,19 +207,24 @@ async def _tiktok_ads_targets(session: Any) -> list[uuid.UUID]:
     return await tiktok_shop_ids(_same_session)
 
 
-def connector_stmt(limit: int | None) -> Any:
-    """The Connector token select; LIMITed unless the run is --full."""
+def connector_stmt(limit: int | None, shops: Any = None) -> Any:
+    """The Connector token select; LIMITed unless the run is --full. With `shops` the filter is
+    in the SQL (bound ids), so the default reads only the chosen shops' rows (EG-3 F1)."""
     from sqlalchemy import select
 
     from juli_backend.models.shopee_connector import ShopeeConnectorTokenState
 
     stmt = select(ShopeeConnectorTokenState.shop_id).distinct()
+    if shops is not None:
+        stmt = stmt.where(ShopeeConnectorTokenState.shop_id.in_(sorted(shops, key=str)))
     return stmt if limit is None else stmt.limit(limit)
 
 
 async def _connector_shops(session: Any) -> list[uuid.UUID]:
     """Shopee shops with a Connector token (the freshness alert's read path)."""
-    rows = await session.execute(connector_stmt(ro_scope.row_limit(full=SCOPE.get() is None)))
+    allowed = SCOPE.get()
+    stmt = connector_stmt(ro_scope.row_limit(full=allowed is None), allowed)
+    rows = await session.execute(stmt)
     return scoped(list(rows.scalars()))
 
 

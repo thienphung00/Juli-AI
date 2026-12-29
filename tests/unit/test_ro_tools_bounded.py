@@ -244,6 +244,45 @@ def test_dryrun_connector_select_is_limited_unless_full() -> None:
     assert "LIMIT" not in str(dryrun.connector_stmt(None)).upper()
 
 
+class _RecSession:
+    """Records the compiled SQL and bound params of the statement the tool owns."""
+
+    def __init__(self) -> None:
+        self.sql: list[str] = []
+        self.params: list[dict[str, Any]] = []
+
+    async def execute(self, stmt: Any) -> Any:
+        compiled = stmt.compile()
+        self.sql.append(str(compiled).upper())
+        self.params.append(dict(compiled.params))
+        return SimpleNamespace(scalars=lambda: iter([]))
+
+
+def _run_connector(scope_ids: Any) -> _RecSession:
+    rec = _RecSession()
+    token = dryrun.SCOPE.set(scope_ids)
+    try:
+        asyncio.run(dryrun._connector_shops(rec))
+    finally:
+        dryrun.SCOPE.reset(token)
+    return rec
+
+
+def test_dryrun_default_connector_query_filters_shops_in_sql_with_bound_ids() -> None:
+    rec = _run_connector(frozenset({SAMPLE, REAL_LOW}))
+    assert "WHERE" in rec.sql[0] and "SHOP_ID IN" in rec.sql[0]
+    bound = [v for k, v in rec.params[0].items() if k.startswith("shop_id")]
+    assert {x for b in bound for x in (b if isinstance(b, (list, tuple, set)) else [b])} == {
+        SAMPLE,
+        REAL_LOW,
+    }
+
+
+def test_dryrun_full_connector_query_has_no_shop_filter() -> None:
+    rec = _run_connector(None)
+    assert "WHERE" not in rec.sql[0]
+
+
 def test_dryrun_outcome_prints_rows_read_and_scope() -> None:
     out = dryrun.Outcome(code=0, shops=2, rows=2, role="juli_app", rows_read=77, scope="default")
     lines = out.lines("j")
