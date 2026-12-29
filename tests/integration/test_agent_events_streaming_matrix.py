@@ -30,6 +30,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from juli_backend.api.app import create_app
 from juli_backend.api.dependencies import get_active_shop
@@ -42,7 +43,7 @@ from juli_backend.api.routes.agent_runs import (
 from juli_backend.core.config.runtime import async_database_url, sync_database_url
 from juli_backend.core.security import get_current_user
 from juli_backend.database import get_session
-from juli_backend.database.database import Base
+from juli_backend.database.database import ENGINE_DEFAULTS, Base, create_session_factory
 from juli_backend.models.models import Shop, User
 from juli_backend.models.models import WorkflowRun as WorkflowRunRow
 from juli_backend.services.agent.events.envelope import WorkflowRunEventAdapter
@@ -123,6 +124,29 @@ async def pg_engine(_disposable_postgres_url: str, _postgres_schema_ready: None)
 @pytest_asyncio.fixture
 async def pg_session_factory(pg_engine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(pg_engine, expire_on_commit=False)
+
+
+# The live SSE server's own engine, NullPool -- as production's stream factory
+# (`ensure_worker_session_factory`, mirrored kwargs) -- and never `pg_engine`.
+# A client disconnect cancels the stream through an anyio cancel scope; if a
+# statement is in flight at that moment, SQLAlchemy's connection terminate is
+# itself cancelled half-way and a CLOSED connection is checked back into a
+# pooled engine. Shared with the event writer, the writer's next checkout then
+# fails with "connection is closed" (the flake pinned in
+# `test_pool_cancel_closed_connection.py`). With NullPool nothing is returned
+# to any pool, and the writer keeps `pg_session_factory` to itself.
+@pytest_asyncio.fixture
+async def pg_server_engine(_disposable_postgres_url: str, _postgres_schema_ready: None):
+    engine = create_async_engine(
+        async_database_url(_disposable_postgres_url), poolclass=NullPool, **ENGINE_DEFAULTS
+    )
+    yield engine
+    await engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def pg_server_session_factory(pg_server_engine) -> async_sessionmaker[AsyncSession]:
+    return create_session_factory(pg_server_engine)
 
 
 # ---------------------------------------------------------------------------
@@ -623,7 +647,7 @@ class TestRedisLoss:
         )
 
     async def test_mid_stream_loss_reconnect_via_last_event_id_replays_gaplessly(
-        self, pg_session_factory, live_client_factory
+        self, pg_session_factory, pg_server_session_factory, live_client_factory
     ):
         user, shop = await seed_shop(pg_session_factory)
         run = await seed_run(pg_session_factory, shop, status="running")
@@ -647,8 +671,10 @@ class TestRedisLoss:
         )
 
         # A genuine mid-stream client disconnect needs a real TCP connection
-        # (see `_LiveUvicornServer` above).
-        app = build_app(pg_session_factory, subscriber=bus, poll_interval_s=0.02)
+        # (see `_LiveUvicornServer` above). The server reads through its own
+        # NullPool engine; the writer (`sink`/`runner`) keeps `pg_session_factory`
+        # (see `pg_server_engine`).
+        app = build_app(pg_server_session_factory, subscriber=bus, poll_interval_s=0.02)
         set_auth_overrides(app, user, shop)
         client = await live_client_factory(app)
         reader = RealCursorClient(client, f"/v1/demo/runs/{run.id}/events")
