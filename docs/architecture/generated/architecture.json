@@ -892,7 +892,9 @@
  ],
  "checks": {
   "backend_files_in_two_modules": [],
-  "backend_files_without_module": [],
+  "backend_files_without_module": [
+   "backend/src/juli_backend/api/heavy_gate.py"
+  ],
   "dynamic_deletes": [
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
@@ -13689,6 +13691,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/api/heavy_gate.py",
+   null
+  ],
+  [
    "backend/src/juli_backend/api/main.py",
    "core"
   ],
@@ -14086,6 +14092,10 @@
   ],
   [
    "backend/src/juli_backend/core/privacy/errors.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/core/request_memo.py",
    "core"
   ],
   [
@@ -24778,7 +24788,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 728,
+   "files": 729,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -53433,6 +53443,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
+     "function": "card_payloads",
+     "module": "shopee"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
      "function": "find_open_campaign",
      "module": "shopee"
     },
@@ -54827,6 +54842,11 @@
     {
      "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
      "function": "card_payload",
+     "module": "shopee"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
+     "function": "card_payloads",
      "module": "shopee"
     },
     {
