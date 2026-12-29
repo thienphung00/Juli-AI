@@ -86,6 +86,10 @@ VERSION_0_3_53 = (0, 3, 53)
 #: out again only to this version or newer (``read_days.one_day_totals_days``). No forced minimum,
 #: no dataset floor.
 VERSION_0_3_54 = (0, 3, 54)
+#: batch-1227-c0356: the first Connector whose market ``isAd`` marks a card an ad only when Shopee's
+#: own ad tag says so (``display_ad_tag``). Market captures from an older one flag organic cards
+#: as ads, so the server counts them as not collected and re-collects them (t4).
+VERSION_0_3_56 = (0, 3, 56)
 #: R0: dataset -> the first Connector version that may post it (the gateway reads this).
 DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
     "sku_performance": VERSION_0_3_43,
@@ -104,15 +108,18 @@ MIN_SUPPORTED = VERSION_0_3_38
 _VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
 
 
-def parse(version: str | None) -> tuple[int, int, int] | None:
-    """``0.3.25`` -> (0, 3, 25); anything that is not a dotted version -> None."""
-    match = _VERSION.match((version or "").strip())
+def parse(version: object) -> tuple[int, int, int] | None:
+    """``0.3.25`` -> (0, 3, 25); anything that is not a dotted version string (a number, a list,
+    a JSON object from a stored ``extra``) -> None."""
+    if not isinstance(version, str):
+        return None
+    match = _VERSION.match(version.strip())
     if match is None:
         return None
     return int(match.group(1)), int(match.group(2)), int(match.group(3))
 
 
-def at_least(version: str | None, floor: tuple[int, int, int]) -> bool:
+def at_least(version: object, floor: tuple[int, int, int]) -> bool:
     """True only for a present, parseable version at or above ``floor``."""
     got = parse(version)
     return got is not None and got >= floor

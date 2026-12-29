@@ -229,7 +229,7 @@ async def test_ingest_reads_count_keyword_pages_only(session):
         session, [_category_card(item_id="88009", shop_id="77009", category="555")], BODY, _prov(3)
     )
     await session.flush()
-    assert await market.last_collected(session, ["găng tay mẫu"]) == {}
+    assert await market.last_collected(session, ["găng tay mẫu"]) == market.LastCollected()
     assert await market.category_of_item(session, item_id="88009", shop_id="77009") is None
 
 
