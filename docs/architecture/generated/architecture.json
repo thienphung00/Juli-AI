@@ -889,7 +889,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "171_b15_tiktok_write_targets"
+   "173_i2_category_capture"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1166,7 +1166,6 @@
     "backend/src/juli_backend/services/run_changes/revert.py"
    ],
    "run_write_values": [
-    "backend/src/juli_backend/services/execution/price_handlers.py",
     "backend/src/juli_backend/services/execution/production_write.py",
     "backend/src/juli_backend/services/run_changes/recorder.py"
    ],
@@ -1326,7 +1325,6 @@
     "backend/src/juli_backend/services/run_changes/revert.py"
    ],
    "run_write_values": [
-    "backend/src/juli_backend/services/execution/price_handlers.py",
     "backend/src/juli_backend/services/execution/production_write.py",
     "backend/src/juli_backend/services/run_changes/recorder.py"
    ],
@@ -4713,6 +4711,10 @@
    "connector"
   ],
   [
+   "apps/connector/src/platforms/shopee/background/lane-alarms.ts",
+   "connector"
+  ],
+  [
    "apps/connector/src/platforms/shopee/background/market.ts",
    "connector"
   ],
@@ -5014,6 +5016,18 @@
   ],
   [
    "apps/connector/test/c0355-relay.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0356-alarms.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0356-isad.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0356-lane.test.ts",
    "connector"
   ],
   [
@@ -14809,7 +14823,7 @@
    "core"
   ],
   [
-   "backend/src/juli_backend/database/migrations/versions/171_b15_tiktok_write_targets.py",
+   "backend/src/juli_backend/database/migrations/versions/173_i2_category_capture.py",
    "core"
   ],
   [
@@ -17069,19 +17083,11 @@
    "cards"
   ],
   [
-   "backend/src/juli_backend/services/execution/price_handlers.py",
-   "cards"
-  ],
-  [
    "backend/src/juli_backend/services/execution/production_write.py",
    "cards"
   ],
   [
    "backend/src/juli_backend/services/execution/production_write_resolver.py",
-   "cards"
-  ],
-  [
-   "backend/src/juli_backend/services/execution/promotion_handlers.py",
    "cards"
   ],
   [
@@ -17097,10 +17103,6 @@
    "cards"
   ],
   [
-   "backend/src/juli_backend/services/execution/tiktok_write_leg.py",
-   "cards"
-  ],
-  [
    "backend/src/juli_backend/services/execution/tool_routing.py",
    "cards"
   ],
@@ -17110,10 +17112,6 @@
   ],
   [
    "backend/src/juli_backend/services/execution/worker.py",
-   "cards"
-  ],
-  [
-   "backend/src/juli_backend/services/execution/write_kinds.py",
    "cards"
   ],
   [
@@ -17441,6 +17439,10 @@
    "tiktok"
   ],
   [
+   "backend/src/juli_backend/services/ingest/top_categories.py",
+   "connector"
+  ],
+  [
    "backend/src/juli_backend/services/ingest/unpaid_retry.py",
    "connector"
   ],
@@ -17638,6 +17640,10 @@
   ],
   [
    "backend/src/juli_backend/services/metrics/registry.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/services/metrics/top_categories.py",
    "metrics"
   ],
   [
@@ -22401,6 +22407,10 @@
    "pipeline"
   ],
   [
+   "eval/ratchet_base.py",
+   "pipeline"
+  ],
+  [
    "eval/ratchets.py",
    "pipeline"
   ],
@@ -22509,7 +22519,7 @@
    "pipeline"
   ],
   [
-   "fasttrack/bin/production_write_flag_check.py",
+   "fasttrack/bin/prepush.sh",
    "pipeline"
   ],
   [
@@ -23025,6 +23035,14 @@
    "landing"
   ],
   [
+   "fasttrack/guard_db_tests.txt",
+   "pipeline"
+  ],
+  [
+   "fasttrack/guard_list.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/guard_tests.txt",
    "pipeline"
   ],
@@ -23262,10 +23280,6 @@
   ],
   [
    "infra/scripts/obs1/check_runtime_role.py",
-   "infra"
-  ],
-  [
-   "infra/scripts/production-write-flag-vps.sh",
    "infra"
   ],
   [
@@ -24682,7 +24696,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "171_b15_tiktok_write_targets",
+  "alembic_head": "173_i2_category_capture",
   "levels": [
    "X",
    "L0",
@@ -24706,13 +24720,13 @@
  "migrations": {
   "count": 160,
   "heads": [
-   "171_b15_tiktok_write_targets"
+   "173_i2_category_capture"
   ]
  },
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 356,
+   "files": 352,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -24732,7 +24746,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 354,
+   "files": 359,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -24802,7 +24816,7 @@
   },
   {
    "description": "deploy workflows, nginx, runbooks, screenshots, deployment docs",
-   "files": 125,
+   "files": 124,
    "layer": "tooling",
    "level": "L6",
    "module": "infra",
@@ -24852,7 +24866,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 89,
+   "files": 90,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -24862,7 +24876,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 271,
+   "files": 274,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
@@ -30296,7 +30310,7 @@
      "run_baselines",
      "run_confirmations",
      "run_measurement_finals (touched by Shopee 1/2)",
-     "run_write_values (touched by Shopee 1/3)",
+     "run_write_values (touched by Shopee 1/2)",
      "sale_calendar",
      "settlements",
      "shop_channel_metrics_daily",
@@ -50238,6 +50252,11 @@
   ],
   [
    "metrics",
+   "ingest",
+   2
+  ],
+  [
+   "metrics",
    "shopee_profit",
    3
   ],
@@ -51588,7 +51607,7 @@
    "touched_by": []
   },
   {
-   "files": 21,
+   "files": 17,
    "imports": {
     "reviewer": 1
    },
@@ -51596,7 +51615,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 21
+    "total": 17
    },
    "service": "execution",
    "tables": [
@@ -51697,7 +51716,7 @@
    "touched_by": []
   },
   {
-   "files": 42,
+   "files": 43,
    "imports": {
     "analytics_kpi_cache": 1,
     "businesses": 1,
@@ -51715,8 +51734,8 @@
    "module": "connector",
    "platform": "both",
    "platform_files": {
-    "tagged": 42,
-    "total": 42
+    "tagged": 43,
+    "total": 43
    },
    "service": "ingest",
    "tables": [
@@ -51879,15 +51898,16 @@
    "touched_by": []
   },
   {
-   "files": 12,
+   "files": 13,
    "imports": {
+    "ingest": 2,
     "shopee_profit": 3
    },
    "module": "metrics",
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 12
+    "total": 13
    },
    "service": "metrics",
    "tables": [],
@@ -56698,6 +56718,11 @@
     },
     {
      "file": "backend/src/juli_backend/repositories/shopee_analytics.py",
+     "function": "MarketListingsReadRepo.latest_page1_category",
+     "module": "shopee"
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/shopee_analytics.py",
      "function": "MarketListingsReadRepo.top_titles",
      "module": "shopee"
     },
@@ -58832,18 +58857,12 @@
   "production_write_audit": {
    "read_sites": [
     {
-     "file": "backend/src/juli_backend/services/execution/tiktok_write_leg.py",
-     "function": "allowed_audit_id",
-     "module": "cards"
-    },
-    {
      "file": "backend/src/juli_backend/services/run_changes/recorder.py",
      "function": "SqlWriteValueRecorder._audit_id",
      "module": "shopee"
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/services/execution/tiktok_write_leg.py",
     "backend/src/juli_backend/services/run_changes/recorder.py"
    ],
    "write_sites": [
@@ -59820,11 +59839,6 @@
      "module": "cards"
     },
     {
-     "file": "backend/src/juli_backend/services/execution/price_handlers.py",
-     "function": "_recorded_prices",
-     "module": "cards"
-    },
-    {
      "file": "backend/src/juli_backend/services/lever_flows/measurement.py",
      "function": "_other_changes",
      "module": "shopee"
@@ -59859,7 +59873,6 @@
     "backend/src/juli_backend/services/card_events/natural.py",
     "backend/src/juli_backend/services/card_measure/tiktok_series.py",
     "backend/src/juli_backend/services/demo_decisions/card_view.py",
-    "backend/src/juli_backend/services/execution/price_handlers.py",
     "backend/src/juli_backend/services/lever_flows/measurement.py",
     "backend/src/juli_backend/services/product_history/store.py",
     "backend/src/juli_backend/services/run_changes/recorder.py",
@@ -59867,13 +59880,6 @@
     "backend/src/juli_backend/workers/tasks/card_events_backfill.py"
    ],
    "write_sites": [
-    {
-     "file": "backend/src/juli_backend/services/execution/price_handlers.py",
-     "function": "_record",
-     "module": "cards",
-     "op": "add",
-     "via_callers": []
-    },
     {
      "file": "backend/src/juli_backend/services/execution/production_write.py",
      "function": "record_listing_write_values",
@@ -59897,12 +59903,10 @@
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/services/execution/price_handlers.py",
     "backend/src/juli_backend/services/execution/production_write.py",
     "backend/src/juli_backend/services/run_changes/recorder.py"
    ],
    "writer_kinds": {
-    "backend/src/juli_backend/services/execution/price_handlers.py": "real",
     "backend/src/juli_backend/services/execution/production_write.py": "real",
     "backend/src/juli_backend/services/run_changes/recorder.py": "real",
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
@@ -66464,7 +66468,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 1,
-    "total": 3
+    "total": 2
    },
    "schema": "public",
    "table": "run_write_values",
@@ -67654,7 +67658,6 @@
     "packages": [
      {
       "files": [
-       "backend/src/juli_backend/services/execution/price_handlers.py",
        "backend/src/juli_backend/services/execution/production_write.py"
       ],
       "module": "cards",

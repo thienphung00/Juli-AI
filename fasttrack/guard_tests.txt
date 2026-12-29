@@ -1,18 +1,48 @@
-tests/integration/test_b15_write_targets_db.py
-tests/unit/test_alembic_autogenerate_guard.py
+# Tree-wide guard tests that need NO database: ONE definition, read by fasttrack/guard_list.py
+# (CI, predeploy.sh --guards) and by fasttrack/bin/prepush.sh (same parsing).
+# Whole-line comments only; one pytest node id per line; no spaces in an entry; sorted.
+# The unconditional `guards` job of fasttrack-pr.yml runs every entry on every PR, no skip allowed.
+# A new tree-wide guard test (one that scans the repo, not its own module) goes here; a new
+# *ratchet* test file must be listed (pinned by tests/unit/test_fasttrack_pr_guard_list.py).
+# A guard that needs Postgres goes in fasttrack/guard_db_tests.txt instead, never in both.
+tests/domains/stock_alert/test_stock_alert_email_split.py
+tests/integration/test_jobs_run_as_app_role.py::test_every_registered_job_is_classified
+tests/unit/analytics_agent/bank/test_bank_ratchet.py
+tests/unit/analytics_agent/test_chat_numbers_check.py
+tests/unit/test_architecture_ownership.py
 tests/unit/test_backend_no_web_reads.py
 tests/unit/test_brief_rules_w50.py
+tests/unit/test_campaign_metrics_daily_readers.py
 tests/unit/test_card_reactivation.py
 tests/unit/test_components_map.py
-tests/unit/test_dryrun_job.py
+tests/unit/test_contract_parity_producers.py
+tests/unit/test_core_money.py
+tests/unit/test_data_use_consents.py
+tests/unit/test_fasttrack_autotag_moved_items.py
+tests/unit/test_fasttrack_autotag_two_prs.py
+tests/unit/test_fasttrack_d778_ready_fast.py
 tests/unit/test_fasttrack_pr_guard_list.py
+tests/unit/test_fasttrack_w52_train.py
+tests/unit/test_ingest_reader_block_clear.py
 tests/unit/test_jobs_move.py
+tests/unit/test_llm_gate.py
 tests/unit/test_migration_additive_gate.py
 tests/unit/test_models_split.py
 tests/unit/test_platform_layering.py
+tests/unit/test_r3_import_linter_wrapper.py
+tests/unit/test_r3_layers_ratchet.py
+tests/unit/test_r3_shopmetrics_ratchet.py
+tests/unit/test_ratchet_base.py
 tests/unit/test_ratchets.py
+tests/unit/test_reviewer_no_write.py
+tests/unit/test_sample_shop_reset.py
+tests/unit/test_shop_chain_market_step.py
 tests/unit/test_shopee_ops_data_schema.py
+tests/unit/test_shopee_platform_literal_ratchet.py
+tests/unit/test_test_durations_paths.py
 tests/unit/test_test_quality.py
 tests/unit/test_threat_model_inventory.py
+tests/unit/test_w3_t1_shopee_unchanged.py
 tests/unit/test_workflow_run_reaper.py
+tests/web_owned/test_issue_397_demo_workspace_contract.py
 tests/web_owned/test_phase_2_5_deployment_docs.py

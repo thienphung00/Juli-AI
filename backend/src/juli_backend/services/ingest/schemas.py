@@ -1821,9 +1821,17 @@ class ShopeeMarketSearchRow(PeriodRowBase):
     data only -- there is no field for a buyer, a review or a reviewer. The keyword must be one of
     the shop's own keyword seeds (the gateway refuses others). Money is VND; ``pos`` is the
     card's true position on the page (ads included, ``is_ad`` true). The listing text is
-    ``title`` / ``shop_title`` (never a key containing ``name``: the privacy test)."""
+    ``title`` / ``shop_title`` (never a key containing ``name``: the privacy test).
 
-    keyword: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    ETL-I2 category half (Connector 0.3.57+, migration 173): a card of a Shopee category page
+    carries ``capture_kind: "category"`` and ``category_id`` (the leaf ``catid``) and no keyword;
+    the gateway checks the category against the shop's own leaf categories. A row without
+    ``capture_kind`` is a keyword card, exactly as before."""
+
+    #: Required on a keyword card, absent on a category card (``_kind_shape``).
+    keyword: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+    capture_kind: Literal["keyword", "category"] | None = None
+    category_id: ItemId | None = None
     sort: Literal["relevancy", "sales"] = "relevancy"
     page: Annotated[int, Field(ge=1, le=3)] = 1
     pos: Annotated[int, Field(ge=1, le=200)]
@@ -1857,6 +1865,18 @@ class ShopeeMarketSearchRow(PeriodRowBase):
     category_path: Annotated[list[ItemId], Field(min_length=1, max_length=8)] | None = None
 
     @model_validator(mode="after")
+    def _kind_shape(self) -> ShopeeMarketSearchRow:
+        if self.capture_kind == "category":
+            ok = self.category_id is not None and self.keyword is None
+        else:
+            ok = self.keyword is not None and self.category_id is None
+        if not ok:
+            raise ValueError(
+                "a keyword card has a keyword and no category_id; a category card the reverse"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _range_ordered(self) -> ShopeeMarketSearchRow:
         if (
             self.price_min is not None
@@ -1871,6 +1891,8 @@ class ShopeeMarketSearchRow(PeriodRowBase):
         return self
 
     def key(self) -> tuple[Any, ...]:
+        if self.capture_kind == "category":
+            return (f"category:{self.category_id}", self.sort, self.page, self.pos)
         return (self.keyword, self.sort, self.page, self.pos)
 
 
