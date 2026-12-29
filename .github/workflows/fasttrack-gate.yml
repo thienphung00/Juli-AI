@@ -59,6 +59,76 @@ env:
   GATE_REF: ${{ inputs.ref || inputs.sha || format('refs/pull/{0}/merge', inputs.pr) }}
 
 jobs:
+  classify:
+    name: Classify the changed paths (which lanes can fail)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      frontend: ${{ steps.lanes.outputs.frontend }}
+      unit: ${{ steps.lanes.outputs.unit }}
+      check: ${{ steps.lanes.outputs.check }}
+      reason_frontend: ${{ steps.lanes.outputs.reason_frontend }}
+      reason_unit: ${{ steps.lanes.outputs.reason_unit }}
+      reason_check: ${{ steps.lanes.outputs.reason_check }}
+    steps:
+      # B9: a merged PR's refs/pull/N/merge is deleted; gate its merge_commit_sha instead.
+      - name: Resolve the gate ref (merged PR)
+        # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
+        # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
+        if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
+        uses: actions/github-script@v8
+        env:
+          PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const sha = process.env.SHA;
+            const pr = process.env.PR;
+            if (sha) {
+              // a hand-picked commit must be 40 hex and already on the deploy branch
+              if (!/^[0-9a-f]{40}$/.test(sha)) {
+                core.setFailed('sha input must be 40 lowercase hex characters');
+              } else {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                  owner, repo, basehead: `fasttrack/optimize-product...${sha}`,
+                });
+                // behind / identical: the sha is an ancestor of (or is) the deploy-branch tip
+                if (data.status !== 'behind' && data.status !== 'identical') {
+                  core.setFailed(`${sha} is not an ancestor of fasttrack/optimize-product (${data.status})`);
+                }
+              }
+            } else if (!/^[0-9]+$/.test(pr)) {
+              core.setFailed('bad pr input');
+            } else {
+              try {
+                await github.rest.git.getRef({ owner, repo, ref: `pull/${pr}/merge` });
+              } catch (e) {
+                const { data } = await github.rest.pulls.get({ owner, repo, pull_number: Number(pr) });
+                if (!/^[0-9a-f]{40}$/.test(data.merge_commit_sha || '')) {
+                  core.setFailed(`PR #${pr} has no merge ref and no merge_commit_sha`);
+                } else {
+                  core.exportVariable('GATE_REF', data.merge_commit_sha);
+                  core.info(`refs/pull/${pr}/merge is gone; gating merge_commit_sha ${data.merge_commit_sha}`);
+                }
+              }
+            }
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.GATE_REF }}
+          # the diff base is the deploy tip: its history must be here
+          fetch-depth: 0
+      # fasttrack/ci_lanes.py: one classifier. An unknown path, an empty diff or a failed git call
+      # runs every lane. Lane jobs below run only on `run`; the gate job accepts a skipped lane only
+      # when this job succeeded and said `skip` for it.
+      - name: Classify (diff against the deploy tip, --no-renames)
+        id: lanes
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin fasttrack/optimize-product
+          python3 fasttrack/ci_lanes.py classify --base origin/fasttrack/optimize-product --head HEAD \
+            --github-output "${GITHUB_OUTPUT}" | tee -a "${GITHUB_STEP_SUMMARY}"
+
   heads:
     name: Exactly one alembic head
     runs-on: ubuntu-latest
@@ -123,6 +193,8 @@ jobs:
 
   frontend:
     name: Frontend checks (demo + landing)
+    needs: classify
+    if: ${{ needs.classify.outputs.frontend == 'run' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -200,6 +272,8 @@ jobs:
 
   backend-unit:
     name: Backend unit suite (no database, shard ${{ matrix.shard }}/8)
+    needs: classify
+    if: ${{ needs.classify.outputs.unit == 'run' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # P96 / W50 A10: eight shards of tests/unit, packed by recorded duration (fasttrack/ci/test-durations.json); each test file runs in exactly one shard.
@@ -368,6 +442,8 @@ jobs:
 
   check:
     name: fasttrack/check.sh (shard ${{ matrix.shard }}/8)
+    needs: classify
+    if: ${{ needs.classify.outputs.check == 'run' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # P96 (owner, 2026-11-06), 8 since W50 A10: parallel shards, each with its own database; every selected
@@ -485,9 +561,12 @@ jobs:
     name: Deploy gate (all five jobs passed)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [heads, frontend, backend-unit, static, check]
-    # Implicit success(): runs only when every gate job passed, so the artifact below
-    # exists only for a fully green tree. fasttrack/gate_status.py looks it up by name.
+    needs: [classify, heads, frontend, backend-unit, static, check]
+    # Not the implicit success(): a lane the classifier skipped is `skipped`. The Verdict step below
+    # accepts a skip only when `classify` succeeded and decided `skip` for that lane; heads and
+    # static must succeed; anything else (failed, cancelled, unexplained skip) fails the gate and no
+    # record is uploaded. fasttrack/gate_status.py looks the artifact up by name.
+    if: ${{ !cancelled() }}
     outputs:
       tree: ${{ steps.record.outputs.tree }}
     steps:
@@ -536,6 +615,27 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.GATE_REF }}
+      - name: Verdict (a skip counts only when the classifier decided it)
+        id: verdict
+        env:
+          CLASSIFY_RESULT: ${{ needs.classify.result }}
+          HEADS_RESULT: ${{ needs.heads.result }}
+          STATIC_RESULT: ${{ needs.static.result }}
+          LANE_FRONTEND_RESULT: ${{ needs.frontend.result }}
+          LANE_FRONTEND_DECISION: ${{ needs.classify.outputs.frontend }}
+          LANE_FRONTEND_REASON: ${{ needs.classify.outputs.reason_frontend }}
+          LANE_UNIT_RESULT: ${{ needs.backend-unit.result }}
+          LANE_UNIT_DECISION: ${{ needs.classify.outputs.unit }}
+          LANE_UNIT_REASON: ${{ needs.classify.outputs.reason_unit }}
+          LANE_CHECK_RESULT: ${{ needs.check.result }}
+          LANE_CHECK_DECISION: ${{ needs.classify.outputs.check }}
+          LANE_CHECK_REASON: ${{ needs.classify.outputs.reason_check }}
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/gate
+          if python3 fasttrack/ci_lanes.py verdict > /tmp/gate/lanes.json; then rc=0; else rc=$?; fi
+          cat /tmp/gate/lanes.json
+          [ "${rc}" -eq 0 ] || { echo "FAIL: the gate is not satisfied"; exit 1; }
       - name: Record the tested tree
         id: record
         env:
@@ -548,11 +648,15 @@ jobs:
           echo "TREE=${tree}" >> "${GITHUB_ENV}"
           echo "tree=${tree}" >> "${GITHUB_OUTPUT}"
           mkdir -p /tmp/gate
-          printf '{"tree":"%s","sha":"%s","gate_ref":"%s","event":"%s","caller_ref":"%s","run_id":%s,"jobs":["heads","frontend","static","unit","check"],"finished_at":"%s"}\n' \
+          # lanes: per job result, and for a skipped lane the classifier's decision and reason
+          # (gate_status.py reads it: a skip without decided_by=classifier is not valid).
+          printf '{"tree":"%s","sha":"%s","gate_ref":"%s","event":"%s","caller_ref":"%s","run_id":%s,"jobs":["heads","frontend","static","unit","check"],"lanes":%s,"finished_at":"%s"}\n' \
             "${tree}" "${sha}" "${GATE_REF}" "${EVENT}" "${CALLER_REF}" "${GITHUB_RUN_ID}" \
+            "$(python3 -c 'import json;print(json.dumps(json.load(open("/tmp/gate/lanes.json"))["lanes"],sort_keys=True))')" \
             "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /tmp/gate/gate.json
           cat /tmp/gate/gate.json
           echo "Deploy gate PASSED for tree ${tree} (commit ${sha})" >> "${GITHUB_STEP_SUMMARY}"
+          python3 -c 'import json;[print("- %s: %s%s" % (k, v["result"], " (" + v["reason"] + ")" if v.get("decided_by") else "")) for k, v in json.load(open("/tmp/gate/lanes.json"))["lanes"].items()]' >> "${GITHUB_STEP_SUMMARY}"
       - name: Upload the gate record
         uses: actions/upload-artifact@v7
         with:

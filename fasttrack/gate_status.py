@@ -59,6 +59,64 @@ ARTIFACT_PREFIX = "fasttrack-gate-"
 FAST_PREFIX = "fasttrack-fast-"  # W52 T2: the fast PR check's record (state.py ready)
 
 
+LANE_JOBS = ("frontend", "unit", "check")  # the lanes fasttrack/ci_lanes.py may skip
+
+
+def lanes_verdict(record: dict[str, Any]) -> tuple[bool, str]:
+    """(ok, detail) for a gate record's ``lanes``. A lane counts when it succeeded, or when it was
+    skipped and the classifier decided it (decided_by == "classifier" with a reason); the reason is
+    echoed so the record stays honest. Any other skip, failure or missing lane is not valid. A record
+    without ``lanes`` predates lane skipping: all five jobs ran, so it stands."""
+    lanes = record.get("lanes")
+    if lanes is None:
+        return True, "all jobs ran (no lane record)"
+    skipped: list[str] = []
+    for job in ("heads", "static", *LANE_JOBS):
+        lane = lanes.get(job) or {}
+        result = lane.get("result")
+        if result == "success":
+            continue
+        if (
+            job in LANE_JOBS
+            and result == "skipped"
+            and lane.get("decided_by") == "classifier"
+            and lane.get("reason")
+        ):
+            skipped.append(f"{job}: {lane['reason']}")
+            continue
+        return (
+            False,
+            f"NOT valid — lane {job} is {result or 'missing'} without a classifier decision",
+        )
+    return True, ("skipped by scope: " + "; ".join(skipped)) if skipped else "all lanes ran"
+
+
+def _github_record_reader(repo: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """Reads gate.json out of an artifact zip (curl + the token; raises on any failure)."""
+
+    def read(art: dict[str, Any]) -> dict[str, Any]:
+        import io
+        import zipfile
+
+        token = (
+            os.environ.get("GITHUB_TOKEN")
+            or subprocess.run(
+                ["gh", "auth", "token"], capture_output=True, text=True
+            ).stdout.strip()
+        )
+        cmd = [
+            "curl", "-sS", "-f", "-L", "-H", f"Authorization: Bearer {token}",
+            f"https://api.github.com/repos/{repo}/actions/artifacts/{art['id']}/zip",
+        ]  # fmt: skip
+        out = subprocess.run(cmd, capture_output=True, timeout=120)
+        if out.returncode != 0:
+            raise RuntimeError(f"artifact {art.get('id')}: {out.stderr.decode()[:120]}")
+        with zipfile.ZipFile(io.BytesIO(out.stdout)) as zf:
+            return json.loads(zf.read("gate.json"))
+
+    return read
+
+
 GitRunner = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
 
 
@@ -170,6 +228,7 @@ def _artifact_gate(
     prefix: str,
     kind_of: Callable[[dict[str, Any]], str | None],
     missing: str,
+    read_record: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> tuple[bool, str]:
     arts = get(f"/repos/{repo}/actions/artifacts?name={prefix}{tree}&per_page=20")
     rejected: list[str] = []
@@ -195,20 +254,31 @@ def _artifact_gate(
             # an older pass must not outvote a newer failure.
             return False, f"NOT valid — run {wr['id']} concluded {run.get('conclusion')}"
         prs = ",".join(f"#{pr.get('number')}" for pr in run.get("pull_requests") or [])
+        scope = ""
+        if read_record is not None:
+            lanes_ok, lanes_detail = lanes_verdict(read_record(art))
+            if not lanes_ok:
+                return False, lanes_detail
+            scope = f" [{lanes_detail}]"
         return True, (
-            f"PASS ({kind}) run {run['id']} {prs} {run.get('updated_at')} {run.get('html_url')}"
+            f"PASS ({kind}) run {run['id']} {prs} {run.get('updated_at')} {run.get('html_url')}{scope}"
         )
     if rejected:
         return False, "NOT valid — " + "; ".join(rejected)
     return False, missing
 
 
-def ci_gate(tree: str, get: Callable[[str], Any], repo: str) -> tuple[bool, str]:
+def ci_gate(
+    tree: str,
+    get: Callable[[str], Any],
+    repo: str,
+    read_record: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+) -> tuple[bool, str]:
     """(valid, detail) from GitHub: a full-gate record for this tree from a train run, a dispatch of
     fasttrack-gate.yml on the deploy branch, or (transition) an old full fasttrack-pr.yml run."""
     return _artifact_gate(
         tree, get, repo, ARTIFACT_PREFIX, gate_run_kind,
-        "MISSING — no passing train / full-gate run for this tree",
+        "MISSING — no passing train / full-gate run for this tree", read_record,
     )  # fmt: skip
 
 
@@ -228,11 +298,16 @@ def fast_gate(tree: str, get: Callable[[str], Any], repo: str) -> tuple[bool, st
     )
 
 
-def deploy_gate_mode(tree: str, get: Callable[[str], Any], repo: str) -> tuple[str, str]:
+def deploy_gate_mode(
+    tree: str,
+    get: Callable[[str], Any],
+    repo: str,
+    read_record: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+) -> tuple[str, str]:
     """("valid" | "none", detail) for the deploy workflow. Fails closed: only a confirmed full-gate
     record for exactly this tree gives "valid"; a missing artifact or any error gives "none"."""
     try:
-        ok, detail = ci_gate(tree, get, repo)
+        ok, detail = ci_gate(tree, get, repo, read_record)
     except Exception as exc:  # network, token, permissions, bad JSON: run the full gate
         return "none", f"could not check GitHub ({str(exc)[:160]}); full gate runs"
     return ("valid" if ok else "none"), detail
@@ -357,7 +432,9 @@ def main(argv: list[str] | None = None) -> int:
             mode, detail = "none", unresolved
         else:
             try:
-                mode, detail = deploy_gate_mode(tree, _github_get(), repo)
+                mode, detail = deploy_gate_mode(
+                    tree, _github_get(), repo, _github_record_reader(repo)
+                )
             except Exception as exc:
                 mode, detail = "none", f"could not build a GitHub client ({str(exc)[:160]})"
         print(f"deploy gate for tree {tree or a.ref}: {mode} — {detail}")
@@ -376,7 +453,10 @@ def main(argv: list[str] | None = None) -> int:
     ci_ok, ci_detail = False, "not checked (--no-ci)"
     if not a.no_ci:
         try:
-            ci_ok, ci_detail = ci_gate(tree, _github_get(), "thienphung00/Juli-AI")
+            ci_ok, ci_detail = ci_gate(
+                tree, _github_get(), "thienphung00/Juli-AI",
+                _github_record_reader("thienphung00/Juli-AI"),
+            )  # fmt: skip
         except Exception as exc:  # network / token: the local verdict still stands
             ci_detail = f"could not check GitHub: {str(exc)[:160]}"
     ok = ci_ok or local_ok
