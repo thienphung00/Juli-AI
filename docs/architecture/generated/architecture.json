@@ -56702,6 +56702,11 @@
    "read_sites": [
     {
      "file": "backend/src/juli_backend/features/market/repositories/pinned_cards.py",
+     "function": "PinnedCardsReadRepo._fixed_captures",
+     "module": "market"
+    },
+    {
+     "file": "backend/src/juli_backend/features/market/repositories/pinned_cards.py",
      "function": "PinnedCardsReadRepo.earlier_cards",
      "module": "market"
     },
