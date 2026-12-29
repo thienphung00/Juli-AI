@@ -316,7 +316,12 @@ def ensure_worker_session_factory(database_url: str) -> async_sessionmaker[Async
         engine = create_async_engine(database_url, poolclass=NullPool, **ENGINE_DEFAULTS)
         factory = create_session_factory(engine)
         _worker_factories[database_url] = factory
-        init_session_factory(factory)
+        # Publish it as get_session's factory only in a process that has none: a worker.
+        # The API sets its pooled factory at startup (api/main.py), and its SSE and /ask
+        # routes call this helper for the stream's own sessions; replacing the global
+        # there switched every later request to NullPool (a new connection per route).
+        if _session_factory is None:
+            init_session_factory(factory)
     return factory
 
 
