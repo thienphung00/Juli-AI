@@ -1166,7 +1166,6 @@
     "backend/src/juli_backend/services/run_changes/revert.py"
    ],
    "run_write_values": [
-    "backend/src/juli_backend/services/execution/price_handlers.py",
     "backend/src/juli_backend/services/execution/production_write.py",
     "backend/src/juli_backend/services/run_changes/recorder.py"
    ],
@@ -1326,7 +1325,6 @@
     "backend/src/juli_backend/services/run_changes/revert.py"
    ],
    "run_write_values": [
-    "backend/src/juli_backend/services/execution/price_handlers.py",
     "backend/src/juli_backend/services/execution/production_write.py",
     "backend/src/juli_backend/services/run_changes/recorder.py"
    ],
@@ -30344,7 +30342,7 @@
      "run_baselines",
      "run_confirmations",
      "run_measurement_finals (touched by Shopee 1/2)",
-     "run_write_values (touched by Shopee 1/3)",
+     "run_write_values (touched by Shopee 1/2)",
      "sale_calendar",
      "settlements",
      "shop_channel_metrics_daily",
@@ -59927,15 +59925,8 @@
    ],
    "write_sites": [
     {
-     "file": "backend/src/juli_backend/services/execution/price_handlers.py",
-     "function": "_record",
-     "module": "cards",
-     "op": "add",
-     "via_callers": []
-    },
-    {
      "file": "backend/src/juli_backend/services/execution/production_write.py",
-     "function": "record_listing_write_values",
+     "function": "record_run_write_values",
      "module": "cards",
      "op": "add",
      "via_callers": []
@@ -59956,12 +59947,10 @@
     }
    ],
    "writer_files": [
-    "backend/src/juli_backend/services/execution/price_handlers.py",
     "backend/src/juli_backend/services/execution/production_write.py",
     "backend/src/juli_backend/services/run_changes/recorder.py"
    ],
    "writer_kinds": {
-    "backend/src/juli_backend/services/execution/price_handlers.py": "real",
     "backend/src/juli_backend/services/execution/production_write.py": "real",
     "backend/src/juli_backend/services/run_changes/recorder.py": "real",
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
@@ -66523,7 +66512,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 1,
-    "total": 3
+    "total": 2
    },
    "schema": "public",
    "table": "run_write_values",
@@ -67713,7 +67702,6 @@
     "packages": [
      {
       "files": [
-       "backend/src/juli_backend/services/execution/price_handlers.py",
        "backend/src/juli_backend/services/execution/production_write.py"
       ],
       "module": "cards",

@@ -217,3 +217,24 @@ def test_the_deploy_passes_the_expected_value_and_reads_the_live_unit():
     assert "/etc/nginx/juli/api-upstream.conf" in script  # the deploy's own source of truth
     assert '--expect "${EXPECT_PRODUCTION_WRITE_ENABLED:-}"' in script
     assert "journalctl" in script
+
+
+def test_the_flag_check_is_its_own_gating_job_after_the_deploy():
+    """A failed flag check must fail the deploy run: deploy_watch records the tag's result from
+    the run's conclusion, so neither the job nor its step may continue on error."""
+    import yaml
+
+    wf = yaml.safe_load((REPO / ".github" / "workflows" / "fasttrack-deploy.yml").read_text())
+    job = wf["jobs"]["production-write-flag"]
+    assert job["needs"] == ["validate", "deploy"]
+    assert job["if"] == "${{ !cancelled() && needs.deploy.result == 'success' }}"
+    assert job["environment"] == "production"
+    assert "continue-on-error" not in job
+    [step] = job["steps"]
+    assert "continue-on-error" not in step
+    assert step["uses"] == "appleboy/ssh-action@v1.2.5"
+    assert step["with"]["envs"] == "EXPECT_PRODUCTION_WRITE_ENABLED"
+    assert "production-write-flag-vps.sh" in step["with"]["script"]
+    assert "run" not in step  # nothing runs on the runner
+    live = [s.get("with", {}).get("script", "") for s in wf["jobs"]["live-check"]["steps"]]
+    assert not any("production-write-flag" in s for s in live)
