@@ -192,12 +192,39 @@ if [ $i -lt "$N" ]; then
   esac
 fi
 
-is_bare_tree() {  # a top-level test tree: the whole suite (or a whole half of it)
-  local p="$1"
-  while :; do case "$p" in ./*) p="${p#./}" ;; *) break ;; esac; done
-  while :; do case "$p" in */) p="${p%/}" ;; *) break ;; esac; done
+CWD_P="$(pwd -P)"
+ROOT="$(git -C "${CWD_P}" rev-parse --show-toplevel 2>/dev/null || echo "${CWD_P}")"
+ROOT="$(cd "${ROOT}" 2>/dev/null && pwd -P || echo "${ROOT}")"
+
+repo_rel() {  # the target as a repo-relative path: absolute or cwd-relative, `.`/`..` folded
+  local p="$1" seg out="" n k
   case "$p" in
-    ""|.|tests|tests/unit|tests/integration|backend/tests|backend/tests/unit|backend/tests/integration) return 0 ;;
+    "${PWD}"|"${PWD}"/*) p="${CWD_P}${p#"${PWD}"}" ;;
+    /*) ;;
+    *) p="${CWD_P}/$p" ;;
+  esac
+  local parts=() stack=()
+  IFS=/ read -r -a parts <<<"$p"
+  for seg in ${parts[@]+"${parts[@]}"}; do
+    case "$seg" in
+      ""|.) ;;
+      ..) n=${#stack[@]}; [ "$n" -gt 0 ] && unset "stack[$((n - 1))]" && stack=(${stack[@]+"${stack[@]}"}) ;;
+      *) stack[${#stack[@]}]="$seg" ;;
+    esac
+  done
+  k=0
+  while [ "$k" -lt "${#stack[@]}" ]; do out="${out}/${stack[$k]}"; k=$((k + 1)); done
+  [ -n "$out" ] || out="/"
+  case "$out" in
+    "${ROOT}") echo "." ;;
+    "${ROOT}"/*) echo "${out#"${ROOT}"/}" ;;
+    *) echo "$out" ;;
+  esac
+}
+
+is_bare_tree() {  # a top-level test tree: the whole suite (or a whole half of it)
+  case "$(repo_rel "$1")" in
+    .|backend|tests|tests/unit|tests/integration|backend/tests|backend/tests/unit|backend/tests/integration) return 0 ;;
   esac
   return 1
 }
@@ -205,7 +232,6 @@ is_bare_tree() {  # a top-level test tree: the whole suite (or a whole half of i
 if [ -n "${KIND}" ] && [ "${FULL}" -eq 0 ]; then
   if [ "${KIND}" = pytest ]; then VL="${PYTEST_VAL_LONG}"; VS="${PYTEST_VAL_SHORT}"; else VL="${VITEST_VAL_LONG}"; VS="${VITEST_VAL_SHORT}"; fi
   NTARGETS=0
-  NNARROW=0
   BARE=""
   FIRSTPOS=1
   ENDOPTS=0
@@ -235,9 +261,9 @@ if [ -n "${KIND}" ] && [ "${FULL}" -eq 0 ]; then
     fi
     FIRSTPOS=0
     NTARGETS=$((NTARGETS + 1))
-    if is_bare_tree "${a%%::*}"; then BARE="${BARE:+${BARE} }$a"; else NNARROW=$((NNARROW + 1)); fi
+    if is_bare_tree "${a%%::*}"; then BARE="${BARE:+${BARE} }$a"; fi
   done
-  if [ "${NNARROW}" -eq 0 ]; then
+  if [ "${NTARGETS}" -eq 0 ] || [ -n "${BARE}" ]; then  # any bare tree runs that whole tree
     if [ "${NTARGETS}" -eq 0 ]; then
       echo "${PROG}: REFUSED: whole-suite ${KIND} run (no test file or node id after the options); name the test files, or pass --full for a deliberate whole-suite run" >&2
     else

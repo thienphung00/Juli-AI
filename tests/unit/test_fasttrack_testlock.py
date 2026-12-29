@@ -107,6 +107,41 @@ def test_d_two_bare_directories_are_still_whole_suite(tmp_path, env):
     assert_refused(run(tmp_path, env, "pytest", "tests/unit", "tests/integration"), env)
 
 
+# M1. an absolute path to a top-level tree is the same tree
+@pytest.mark.parametrize("rel", ["tests", "tests/unit", "tests/unit/", "backend/tests", "."])
+def test_m1_absolute_path_to_a_bare_tree_is_refused(tmp_path, env, rel):
+    assert_refused(run(tmp_path, env, "pytest", "-q", str(REPO / rel)), env)
+
+
+# M2. a bare tree next to a narrower target still runs the whole tree
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("tests/unit/test_x.py", "tests/unit"),
+        ("-p", "no:cacheprovider", "tests/unit", "tests/unit/test_x.py"),
+        ("tests/unit/sub/", "./tests"),
+    ],
+)
+def test_m2_a_bare_tree_mixed_with_a_narrow_target_is_refused(tmp_path, env, args):
+    assert_refused(run(tmp_path, env, "pytest", *args), env)
+
+
+# L1. `backend` is a top-level tree; `.` and `..` segments are normalised
+@pytest.mark.parametrize(
+    "target",
+    ["backend", "backend/", "tests/unit/../unit", "./tests/./unit", "tests/unit/sub/..",
+     "backend/../tests"],
+)  # fmt: skip
+def test_l1_backend_and_dot_segments_are_refused(tmp_path, env, target):
+    assert_refused(run(tmp_path, env, "pytest", target), env)
+
+
+def test_l1_a_dot_segment_path_to_a_narrow_target_passes(tmp_path, env):
+    cp = run(tmp_path, env, "pytest", "tests/unit/sub/../test_x.py")
+    assert cp.returncode == 0, cp.stderr
+    assert ran_with(env) == ["tests/unit/sub/../test_x.py"]
+
+
 # e. explicit files, a narrower directory and node ids pass
 @pytest.mark.parametrize(
     "args",
@@ -115,7 +150,8 @@ def test_d_two_bare_directories_are_still_whole_suite(tmp_path, env):
         ("-q", "tests/unit/sub/"),
         ("tests/unit/analytics_agent",),
         ("-q", "-k", "foo", "tests/unit/test_x.py::test_one"),
-        ("-p", "no:cacheprovider", "tests/unit", "tests/unit/test_x.py"),
+        ("-p", "no:cacheprovider", "tests/unit/sub", "tests/unit/test_x.py"),
+        ("backend/src/x_test.py",),
     ],
 )
 def test_e_files_narrow_dirs_and_node_ids_pass(tmp_path, env, args):
