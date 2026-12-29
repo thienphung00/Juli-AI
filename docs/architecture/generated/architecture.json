@@ -892,9 +892,7 @@
  ],
  "checks": {
   "backend_files_in_two_modules": [],
-  "backend_files_without_module": [
-   "backend/src/juli_backend/api/heavy_gate.py"
-  ],
+  "backend_files_without_module": [],
   "dynamic_deletes": [
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
@@ -13692,7 +13690,7 @@
   ],
   [
    "backend/src/juli_backend/api/heavy_gate.py",
-   null
+   "core"
   ],
   [
    "backend/src/juli_backend/api/main.py",
@@ -24788,7 +24786,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 729,
+   "files": 730,
    "layer": "contract",
    "level": "X",
    "module": "core",
