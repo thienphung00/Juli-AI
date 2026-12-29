@@ -29,7 +29,7 @@ _STAMP_RE = re.compile(r"^fasttrack-deploy-(\d{8}T\d{4,6}Z)")
 #: ALLOWLIST (skip only when EVERY changed file is on it): pipeline, docs and test paths that cannot
 #: change a dashboard number or a screen. Anything not listed runs the check, including a path
 #: nobody foresaw.
-SKIP_ALLOW_PREFIXES = ("docs/", "tests/", "design/", "work/", "fasttrack/", ".github/")
+SKIP_ALLOW_PREFIXES = ("docs/", "tests/", "design/", "work/", "fasttrack/")
 SKIP_ALLOW_SUFFIXES = (".md",)
 #: ALWAYS RUN, even when an allowlist pattern also matches (fasttrack/ and *.md above): the app and
 #: its infra, every migrations folder, and the live check itself.
@@ -103,13 +103,13 @@ def git_tags() -> list[str]:
 
 def git_changed(base: str, head: str) -> list[str]:
     out = subprocess.run(
-        ["git", "diff", "--name-only", base, head],
+        ["git", "diff", "--name-only", "--no-renames", "-z", base, head],
         capture_output=True,
         text=True,
         check=True,
         timeout=60,
     )
-    return [x for x in out.stdout.splitlines() if x]
+    return [x for x in out.stdout.split("\0") if x]
 
 
 def decide(tag: str, head: str) -> tuple[bool, str, int | None]:

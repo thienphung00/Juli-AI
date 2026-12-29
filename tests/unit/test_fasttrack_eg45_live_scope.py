@@ -120,7 +120,7 @@ def test_cli_rotate_needs_all_shops_and_a_positive_number() -> None:
         ["docs/architecture/x.md"],
         ["tests/unit/test_a.py", "tests/web_owned/test_b.py"],
         ["fasttrack/state.py", "fasttrack/bin/deploy_watch.py", "fasttrack/GLOSSARY.md"],
-        [".github/workflows/fasttrack-pr.yml", "README.md", "CLAUDE.md"],
+        ["README.md", "CLAUDE.md"],
     ],
 )
 def test_only_non_metric_paths_skip(paths: list[str]) -> None:
@@ -152,6 +152,50 @@ def test_any_metric_ui_or_unknown_path_runs(path: str) -> None:
     run, reason = scope.classify(["docs/a.md", path])
     assert run is True
     assert reason == f"metric or UI path changed: {path}"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".github/workflows/fasttrack-deploy.yml",
+        ".github/workflows/fasttrack-pr.yml",
+        ".github/CODEOWNERS",
+        ".github/actions/x/action.yml",
+    ],
+)
+def test_any_github_path_runs_the_check(path: str) -> None:
+    run, reason = scope.classify(["docs/a.md", path])
+    assert run is True
+    assert reason == f"metric or UI path changed: {path}"
+
+
+def test_git_changed_sees_both_sides_of_a_rename(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    def git(*a: str) -> None:
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *a],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "-q")
+    (tmp_path / "backend/src").mkdir(parents=True)
+    (tmp_path / "docs").mkdir()
+    body = "".join(f"line {i}\n" for i in range(40))
+    (tmp_path / "backend/src/x.py").write_text(body)
+    git("add", "-A")
+    git("commit", "-qm", "a")
+    git("mv", "backend/src/x.py", "docs/x.py")
+    git("commit", "-qm", "b")
+    monkeypatch.chdir(tmp_path)
+    paths = scope.git_changed("HEAD~1", "HEAD")
+    assert sorted(paths) == ["backend/src/x.py", "docs/x.py"]
+    run, _ = scope.classify(paths)
+    assert run is True
 
 
 def test_an_empty_diff_runs_the_check_because_it_cannot_prove_a_no_op() -> None:
@@ -388,7 +432,8 @@ def test_daily_workflow_runs_the_full_check_and_walk_on_a_schedule() -> None:
 
 def test_allowlist_and_always_run_sides_are_both_explicit() -> None:
     assert scope.is_skippable("docs/a/b.txt") and scope.is_skippable("fasttrack/state.py")
-    assert scope.is_skippable("tests/unit/x.py") and scope.is_skippable(".github/workflows/a.yml")
+    assert scope.is_skippable("tests/unit/x.py") and scope.is_skippable("design/a.md")
+    assert not scope.is_skippable(".github/workflows/a.yml")
     assert not scope.is_skippable("fasttrack/bin/live_check.py")
     assert not scope.is_skippable("brand_new_dir/file.py")
 
