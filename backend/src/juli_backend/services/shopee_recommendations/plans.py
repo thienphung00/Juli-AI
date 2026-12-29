@@ -230,8 +230,9 @@ async def _entries(
     session: AsyncSession, shop_id: uuid.UUID, rows: list[tuple[ShopRecoPlanCard, ShopProposal]]
 ) -> list[Entry]:
     out: list[Entry] = []
+    payloads = await store.card_payloads(session, shop_id, [p.id for _, p in rows])
     for row, p in rows:
-        payload = await store.card_payload(session, shop_id, p.id)
+        payload = payloads[p.id]
         if payload is None:
             continue
         base = {**payload, "code": p.code, "product_queue": p.product_queue}
@@ -533,8 +534,9 @@ async def get_plan(
         for m, c, p in by_group.get(g.id, []):
             member_of.setdefault(c.id, []).append({"letter": g.letter, "version": int(m.version)})
     payloads: dict[uuid.UUID, dict[str, Any]] = {}
+    stored = await store.card_payloads(session, shop_id, [p.id for _, p in rows])
     for row, p in rows:
-        payload = await store.card_payload(session, shop_id, p.id) or {}
+        payload = stored[p.id] or {}
         payloads[p.id] = payload
         vlist = versions.versions_of({**payload, "code": p.code})
         chosen = vlist[min(row.chosen_version, len(vlist)) - 1]
