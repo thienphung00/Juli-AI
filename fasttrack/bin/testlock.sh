@@ -1,0 +1,280 @@
+#!/usr/bin/env bash
+# fasttrack/bin/testlock.sh [--full] [--max-s N] [--lock PATH] [--wait-s N] -- <command...>
+#
+# The shared local test lock (GAP-test-lock-refuses-whole-suite). Every local pytest/vitest run
+# goes through it: `fasttrack/bin/testlock.sh -- python -m pytest tests/unit/test_x.py`.
+#
+# - Takes the lock with `lockf -k` (default $JULI_WORK_DIR/_tools/pytest.lock, JULI_WORK_DIR
+#   defaulting to ~/Juli-AI-v2/work as fasttrack/paths.py does). While waiting it prints who holds
+#   it, from the holder note (<lock>.holder) the wrapper writes while it runs and removes on exit.
+# - REFUSES (exit 2) a whole-suite pytest/vitest run unless --full: no file/node/dir target left
+#   after removing options and option values (`-k expr`, `-p plugin`, `--deselect x`, ...), or only
+#   a bare top-level test tree (tests, tests/unit, tests/integration, backend/tests). Seen
+#   2026-12-29: an empty file list (bash 3.2 has no mapfile) started the whole suite under the lock.
+# - Caps wall time FROM OUTSIDE by process group: --max-s (default 900). The command runs in its
+#   own process group; a watchdog sends TERM to the group, waits JULI_TESTLOCK_GRACE_S (10 s),
+#   then KILL; the wrapper exits 124 and the lock is free. pytest-timeout (SIGALRM) is not relied on.
+# - Otherwise the command's exit code passes through. stdin is /dev/null (the command is not in
+#   the terminal's foreground group). bash 3.2 compatible: no mapfile, no associative arrays.
+set -u
+
+PROG="testlock"
+usage() {
+  echo "usage: fasttrack/bin/testlock.sh [--full] [--max-s N] [--lock PATH] [--wait-s N] -- <command...>" >&2
+  exit 2
+}
+
+# ---- inner mode: runs under lockf, holds the lock while the command runs ---------------------
+if [ "${1:-}" = "--__inner" ]; then
+  shift
+  STARTED="$1" NOTE="$2" MAX_S="$3"
+  shift 3
+  : >"${STARTED}"
+  GRACE_S="${JULI_TESTLOCK_GRACE_S:-10}"
+  FLAG="${STARTED}.timeout"
+  printf 'pid=%s started=%s cwd=%s cmd=%s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${PWD}" "$*" >"${NOTE}"
+  CHILD=""
+  WD=""
+  # shellcheck disable=SC2329  # invoked by trap
+  cleanup() {
+    [ -n "${WD}" ] && kill "${WD}" 2>/dev/null
+    rm -f "${NOTE}"
+  }
+  trap cleanup EXIT
+  # shellcheck disable=SC2329  # invoked by trap
+  forward() { [ -n "${CHILD}" ] && kill -TERM -- "-${CHILD}" 2>/dev/null; }
+  trap forward INT TERM HUP
+  # The command leads its own process group (perl setpgrp), so the cap can kill all of it.
+  perl -e 'setpgrp(0, 0); exec { $ARGV[0] } @ARGV or die "testlock: cannot run $ARGV[0]: $!\n"' \
+    -- "$@" </dev/null &
+  CHILD=$!
+  # Watchdog in its own process group: it outlives a kill of this session's group.
+  perl -e '
+    setpgrp(0, 0);
+    my ($pg, $max, $grace, $flag) = @ARGV;
+    my $t = 0;
+    while ($t < $max) { exit 0 unless kill 0, -$pg; select(undef, undef, undef, 0.2); $t += 0.2; }
+    exit 0 unless kill 0, -$pg;
+    open(my $fh, ">", $flag); close $fh;
+    print STDERR "testlock: wall cap --max-s $max reached; TERM to process group $pg\n";
+    kill "TERM", -$pg;
+    my $g = 0;
+    while ($g < $grace) { exit 0 unless kill 0, -$pg; select(undef, undef, undef, 0.2); $g += 0.2; }
+    print STDERR "testlock: still running after ${grace}s; KILL to process group $pg\n";
+    kill "KILL", -$pg;
+  ' -- "${CHILD}" "${MAX_S}" "${GRACE_S}" "${FLAG}" </dev/null >/dev/null &
+  WD=$!
+  RC=0
+  while :; do
+    wait "${CHILD}"
+    RC=$?
+    kill -0 "${CHILD}" 2>/dev/null || break  # wait returned for a trapped signal: wait again
+  done
+  if [ -e "${FLAG}" ]; then
+    # Let the watchdog finish the group (TERM, grace, KILL) before the lock is released.
+    wait "${WD}" 2>/dev/null
+    WD=""
+    exit 124
+  fi
+  exit "${RC}"
+fi
+
+# ---- options ---------------------------------------------------------------------------------
+FULL=0
+MAX_S=900
+WAIT_S=3600
+LOCK=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --full) FULL=1; shift ;;
+    --max-s) [ $# -ge 2 ] || usage; MAX_S="$2"; shift 2 ;;
+    --max-s=*) MAX_S="${1#*=}"; shift ;;
+    --lock) [ $# -ge 2 ] || usage; LOCK="$2"; shift 2 ;;
+    --lock=*) LOCK="${1#*=}"; shift ;;
+    --wait-s) [ $# -ge 2 ] || usage; WAIT_S="$2"; shift 2 ;;
+    --wait-s=*) WAIT_S="${1#*=}"; shift ;;
+    -h|--help) usage ;;
+    --) shift; break ;;
+    -*) echo "${PROG}: unknown option $1" >&2; usage ;;
+    *) break ;;
+  esac
+done
+[ $# -gt 0 ] || usage
+case "${MAX_S}" in ''|*[!0-9]*) echo "${PROG}: --max-s needs whole seconds" >&2; exit 2 ;; esac
+case "${WAIT_S}" in ''|*[!0-9]*) echo "${PROG}: --wait-s needs whole seconds" >&2; exit 2 ;; esac
+if [ -z "${LOCK}" ]; then
+  WORK="${JULI_WORK_DIR:-${HOME}/Juli-AI-v2/work}"
+  LOCK="${WORK}/_tools/pytest.lock"
+fi
+
+# ---- whole-suite check -----------------------------------------------------------------------
+CMD=("$@")
+N=${#CMD[@]}
+# Options that take a separate value (the value is not a file argument).
+PYTEST_VAL_LONG=" --deselect --rootdir --timeout --ignore --ignore-glob --confcutdir --junitxml --junit-xml --basetemp --durations --durations-min --maxfail --tb --log-level --log-file --log-cli-level --log-format --cov --cov-report --cov-config --import-mode --override-ini --capture --dist --randomly-seed --config-file --show-capture --color --cache-show --numprocesses --max-worker-restart --timeout-method --report-log --strict-config-file "
+PYTEST_VAL_SHORT="kmpcoWnr"
+VITEST_VAL_LONG=" --testNamePattern --config --root --project --reporter --environment --dir --outputFile --pool --shard --mode --exclude --coverage.provider --maxWorkers --minWorkers --testTimeout --hookTimeout --retry --bail --sequence.seed --tags-filter "
+VITEST_VAL_SHORT="tcr"
+
+# Index of the first word after any env/VAR=x/perl/timeout prefixes.
+i=0
+while [ $i -lt "$N" ]; do
+  w="${CMD[$i]}"
+  b="${w##*/}"
+  case "$w" in
+    -*) ;;
+    [A-Za-z_]*=*) i=$((i + 1)); continue ;;
+  esac
+  case "$b" in
+    env)
+      i=$((i + 1))
+      while [ $i -lt "$N" ]; do
+        case "${CMD[$i]}" in
+          -u|-P|-S) i=$((i + 2)) ;;
+          -*|[A-Za-z_]*=*) i=$((i + 1)) ;;
+          *) break ;;
+        esac
+      done ;;
+    perl)
+      i=$((i + 1))
+      while [ $i -lt "$N" ]; do
+        case "${CMD[$i]}" in
+          -e|-E) i=$((i + 2)) ;;
+          --) i=$((i + 1)); break ;;
+          -*) i=$((i + 1)) ;;
+          *) break ;;
+        esac
+      done
+      while [ $i -lt "$N" ]; do
+        case "${CMD[$i]}" in --|[0-9]|[0-9]*[0-9]) i=$((i + 1)) ;; *) break ;; esac
+      done ;;
+    timeout|gtimeout|nice|nohup|caffeinate)
+      i=$((i + 1))
+      while [ $i -lt "$N" ]; do
+        case "${CMD[$i]}" in
+          -s|-k|-n|--signal|--kill-after) i=$((i + 2)) ;;
+          -*) i=$((i + 1)) ;;
+          *) break ;;
+        esac
+      done
+      case "$b" in timeout|gtimeout) i=$((i + 1)) ;; esac ;;  # the duration
+    *) break ;;
+  esac
+done
+
+KIND=""
+if [ $i -lt "$N" ]; then
+  b="${CMD[$i]##*/}"
+  case "$b" in
+    pytest|py.test) KIND=pytest; i=$((i + 1)) ;;
+    python|python[0-9]*)
+      j=$((i + 1))
+      while [ $j -lt "$N" ]; do
+        case "${CMD[$j]}" in
+          -m) [ "${CMD[$((j + 1))]:-}" = pytest ] && { KIND=pytest; i=$((j + 2)); }; break ;;
+          -mpytest) KIND=pytest; i=$((j + 1)); break ;;
+          -X|-W) j=$((j + 2)) ;;
+          -*) j=$((j + 1)) ;;
+          *) break ;;
+        esac
+      done ;;
+    vitest) KIND=vitest; i=$((i + 1)) ;;
+    npx|pnpm|yarn|bunx)
+      j=$((i + 1))
+      while [ $j -lt "$N" ]; do
+        case "${CMD[$j]}" in
+          -C|--dir|--filter|-F|--prefix|-p|--package) j=$((j + 2)) ;;
+          -*|exec|dlx) j=$((j + 1)) ;;
+          *) break ;;
+        esac
+      done
+      [ "${CMD[$j]:-}" = vitest ] && { KIND=vitest; i=$((j + 1)); } ;;
+  esac
+fi
+
+is_bare_tree() {  # a top-level test tree: the whole suite (or a whole half of it)
+  local p="$1"
+  while :; do case "$p" in ./*) p="${p#./}" ;; *) break ;; esac; done
+  while :; do case "$p" in */) p="${p%/}" ;; *) break ;; esac; done
+  case "$p" in
+    ""|.|tests|tests/unit|tests/integration|backend/tests|backend/tests/unit|backend/tests/integration) return 0 ;;
+  esac
+  return 1
+}
+
+if [ -n "${KIND}" ] && [ "${FULL}" -eq 0 ]; then
+  if [ "${KIND}" = pytest ]; then VL="${PYTEST_VAL_LONG}"; VS="${PYTEST_VAL_SHORT}"; else VL="${VITEST_VAL_LONG}"; VS="${VITEST_VAL_SHORT}"; fi
+  NTARGETS=0
+  NNARROW=0
+  BARE=""
+  FIRSTPOS=1
+  ENDOPTS=0
+  while [ $i -lt "$N" ]; do
+    a="${CMD[$i]}"
+    i=$((i + 1))
+    if [ "${ENDOPTS}" -eq 0 ]; then
+      case "$a" in
+        --) ENDOPTS=1; continue ;;
+        --*=*) continue ;;
+        --*) case "${VL}" in *" $a "*) i=$((i + 1)) ;; esac; continue ;;
+        -?*)
+          k=1
+          while [ $k -lt ${#a} ]; do
+            c="${a:$k:1}"
+            case "${VS}" in
+              *"$c"*) [ $((k + 1)) -ge ${#a} ] && i=$((i + 1)); break ;;  # value attached or next
+            esac
+            k=$((k + 1))
+          done
+          continue ;;
+      esac
+    fi
+    if [ "${KIND}" = vitest ] && [ "${FIRSTPOS}" -eq 1 ]; then
+      FIRSTPOS=0
+      case "$a" in run|watch|dev|related|bench) continue ;; esac
+    fi
+    FIRSTPOS=0
+    NTARGETS=$((NTARGETS + 1))
+    if is_bare_tree "${a%%::*}"; then BARE="${BARE:+${BARE} }$a"; else NNARROW=$((NNARROW + 1)); fi
+  done
+  if [ "${NNARROW}" -eq 0 ]; then
+    if [ "${NTARGETS}" -eq 0 ]; then
+      echo "${PROG}: REFUSED: whole-suite ${KIND} run (no test file or node id after the options); name the test files, or pass --full for a deliberate whole-suite run" >&2
+    else
+      echo "${PROG}: REFUSED: whole-suite ${KIND} run (${BARE} is a whole test tree); name narrower files or directories, or pass --full for a deliberate whole-suite run" >&2
+    fi
+    exit 2
+  fi
+fi
+
+# ---- take the lock, naming the holder while waiting ------------------------------------------
+mkdir -p "$(dirname "${LOCK}")" || exit 2
+NOTE="${LOCK}.holder"
+TMPD="$(mktemp -d "${TMPDIR:-/tmp}/testlock.XXXXXX")" || exit 2
+trap 'rm -rf "${TMPD}"' EXIT
+STARTED="${TMPD}/started"
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+POLL_S="${JULI_TESTLOCK_POLL_S:-30}"
+WAITED=0
+STEP=0
+while :; do
+  lockf -k -s -t "${STEP}" "${LOCK}" "${SELF}" --__inner "${STARTED}" "${NOTE}" "${MAX_S}" "${CMD[@]}"
+  RC=$?
+  [ -e "${STARTED}" ] && exit "${RC}"
+  if [ "${RC}" -ne 75 ]; then
+    echo "${PROG}: lockf failed on ${LOCK} (exit ${RC})" >&2
+    exit "${RC}"
+  fi
+  WAITED=$((WAITED + STEP))
+  if [ "${WAITED}" -ge "${WAIT_S}" ]; then
+    echo "${PROG}: gave up after ${WAITED}s waiting for ${LOCK}" >&2
+    exit 75
+  fi
+  if [ -s "${NOTE}" ]; then
+    echo "${PROG}: waiting for ${LOCK} (${WAITED}s), held by: $(head -c 400 "${NOTE}")" >&2
+  else
+    echo "${PROG}: waiting for ${LOCK} (${WAITED}s), held by an unknown process (no holder note: a raw lockf run)" >&2
+  fi
+  STEP="${POLL_S}"
+  [ $((WAITED + STEP)) -gt "${WAIT_S}" ] && STEP=$((WAIT_S - WAITED))
+done
