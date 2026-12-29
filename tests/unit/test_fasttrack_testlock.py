@@ -12,6 +12,7 @@ Every test uses a temp lock (tmp_path) and fake commands; no real suite, no data
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -20,6 +21,9 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "fasttrack" / "bin" / "testlock.sh"
+
+# testlock is local macOS tooling built on lockf(1); the ubuntu CI runners have no lockf.
+pytestmark = pytest.mark.skipif(shutil.which("lockf") is None, reason="needs lockf(1) (macOS)")
 
 
 @pytest.fixture
@@ -318,3 +322,105 @@ def test_k_a_waiting_run_names_the_holder(tmp_path, env):
         assert "held by" in cp.stderr and "sleep 3" in cp.stderr and "pid=" in cp.stderr
     finally:
         first.wait(timeout=20)
+
+
+# n. idle cap (GAP-prepush-hang): no output for --idle-s seconds = HUNG, killed by group, exit 124
+def test_n_idle_cap_kills_a_silent_command_and_frees_the_lock(tmp_path, env):
+    env["JULI_TESTLOCK_GRACE_S"] = "1"
+    pid_file = tmp_path / "child.pid"
+    t0 = time.monotonic()
+    cp = run(
+        tmp_path,
+        env,
+        "sh",
+        "-c",
+        f"echo last-words-before-the-hang; echo $$ > {pid_file}; exec sleep 30",
+        opts=("--idle-s", "2"),
+    )
+    took = time.monotonic() - t0
+    assert cp.returncode == 124, (cp.returncode, cp.stdout, cp.stderr)
+    assert 1.5 < took < 12, took
+    assert "testlock: HUNG: no output for 2 s" in cp.stderr
+    assert "last-words-before-the-hang" in cp.stdout  # streamed to the caller as it was written
+    hung_tail = cp.stderr.split("HUNG", 1)[1]
+    assert "last-words-before-the-hang" in hung_tail  # and repeated in the HUNG tail
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid_file.read_text()), 0)
+    t1 = time.monotonic()
+    again = run(tmp_path, env, "true")
+    assert again.returncode == 0 and time.monotonic() - t1 < 5, again.stderr
+
+
+def test_n_a_slow_but_live_command_is_not_killed(tmp_path, env):
+    t0 = time.monotonic()
+    cp = run(
+        tmp_path,
+        env,
+        "sh",
+        "-c",
+        "for i in 1 2 3 4 5; do echo tick $i; sleep 1; done; echo err-line >&2",
+        opts=("--idle-s", "2"),
+    )
+    assert cp.returncode == 0, (cp.returncode, cp.stderr)
+    assert time.monotonic() - t0 > 4  # ran longer in total than the idle cap
+    assert [ln for ln in cp.stdout.splitlines() if ln.startswith("tick")] == [
+        f"tick {i}" for i in range(1, 6)
+    ]
+    assert "err-line" in cp.stderr and "err-line" not in cp.stdout  # stderr stays stderr
+    assert "HUNG" not in cp.stderr
+
+
+def test_n_idle_s_needs_whole_seconds(tmp_path, env):
+    cp = run(tmp_path, env, "true", opts=("--idle-s", "1.5"))
+    assert cp.returncode == 2
+    assert "--idle-s" in cp.stderr
+
+
+# o. nested: lockf is not reentrant; a run that already holds the lock must not wait for itself
+def test_o_testlock_inside_testlock_on_the_same_lock_does_not_deadlock(tmp_path, env):
+    lock = str(tmp_path / "pytest.lock")
+    inner = [str(SCRIPT), "--lock", lock, "--wait-s", "3", "--"]
+    cp = subprocess.run(
+        [*inner[:-1], "--", *inner, "sh", "-c", 'echo inner-ran "$JULI_TESTLOCK_HELD"'],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert cp.returncode == 0, (cp.returncode, cp.stderr)
+    assert "inner-ran" in cp.stdout
+    assert lock.rsplit("/", 1)[1] in cp.stdout  # the marker names the held lock
+
+
+def test_o_a_nested_testlock_still_applies_its_caps(tmp_path, env):
+    env["JULI_TESTLOCK_GRACE_S"] = "1"
+    lock = str(tmp_path / "pytest.lock")
+    t0 = time.monotonic()
+    cp = subprocess.run(
+        [str(SCRIPT), "--lock", lock, "--", str(SCRIPT), "--lock", lock, "--wait-s", "3"]
+        + ["--idle-s", "1", "--", "sleep", "30"],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert cp.returncode == 124, (cp.returncode, cp.stderr)
+    assert "HUNG" in cp.stderr
+    assert time.monotonic() - t0 < 12
+
+
+def test_o_an_outer_raw_lockf_on_the_same_lock_is_detected(tmp_path, env):
+    lock = str(tmp_path / "pytest.lock")
+    cp = subprocess.run(
+        ["lockf", "-k", "-t", "5", lock, str(SCRIPT), "--lock", lock, "--wait-s", "3"]
+        + ["--", "echo", "under-raw-lockf"],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert cp.returncode == 0, (cp.returncode, cp.stderr)
+    assert "under-raw-lockf" in cp.stdout

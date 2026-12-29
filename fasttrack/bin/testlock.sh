@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fasttrack/bin/testlock.sh [--full] [--max-s N] [--lock PATH] [--wait-s N] -- <command...>
+# fasttrack/bin/testlock.sh [--full] [--max-s N] [--idle-s N] [--lock PATH] [--wait-s N] -- <command...>
 #
 # The shared local test lock (GAP-test-lock-refuses-whole-suite). Every local pytest/vitest run
 # goes through it: `fasttrack/bin/testlock.sh -- python -m pytest tests/unit/test_x.py`.
@@ -14,40 +14,114 @@
 # - Caps wall time FROM OUTSIDE by process group: --max-s (default 900). The command runs in its
 #   own process group; a watchdog sends TERM to the group, waits JULI_TESTLOCK_GRACE_S (10 s),
 #   then KILL; the wrapper exits 124 and the lock is free. pytest-timeout (SIGALRM) is not relied on.
+# - Idle cap (GAP-prepush-hang): --idle-s N (whole seconds, default 0 = off). The command's stdout
+#   and stderr pass through a relay that streams them live (stderr stays stderr); after N s with no
+#   output at all it prints `testlock: HUNG: no output for N s` and the last ~20 output lines to
+#   stderr, then TERM / grace / KILL to the group, exit 124. With the cap on, PYTHONUNBUFFERED=1 is
+#   exported so a Python child's output is seen when written, not at its 8 KB buffer flush. A long
+#   single test prints nothing while it runs: pick N above the longest healthy silent stretch.
+# - Nested runs (lockf is not reentrant): the inner part exports JULI_TESTLOCK_HELD=<lock path>.
+#   A testlock started under it on the same lock skips lockf (no holder note either) but still
+#   applies its own caps. A raw `lockf ... <same lock> ...` ancestor process (the old documented
+#   `lockf -k -t 3600 <lock> bash fasttrack/bin/prepush.sh` form) is found by walking our
+#   ancestors' argv with sysctl (macOS; works in the Claude sandbox, where ps is refused) and is
+#   treated the same way. If it cannot be seen, the wait is bounded by --wait-s and the waiting
+#   line says a raw lockf holds the lock.
 # - Otherwise the command's exit code passes through. stdin is /dev/null (the command is not in
 #   the terminal's foreground group). bash 3.2 compatible: no mapfile, no associative arrays.
 set -u
 
 PROG="testlock"
 usage() {
-  echo "usage: fasttrack/bin/testlock.sh [--full] [--max-s N] [--lock PATH] [--wait-s N] -- <command...>" >&2
+  echo "usage: fasttrack/bin/testlock.sh [--full] [--max-s N] [--idle-s N] [--lock PATH] [--wait-s N] -- <command...>" >&2
   exit 2
 }
 
 # ---- inner mode: runs under lockf, holds the lock while the command runs ---------------------
 if [ "${1:-}" = "--__inner" ]; then
   shift
-  STARTED="$1" NOTE="$2" MAX_S="$3"
-  shift 3
+  STARTED="$1" NOTE="$2" MAX_S="$3" IDLE_S="$4" HELD="$5"
+  shift 5
   : >"${STARTED}"
+  export JULI_TESTLOCK_HELD="${HELD}"  # a nested testlock on this lock must not wait for us
   GRACE_S="${JULI_TESTLOCK_GRACE_S:-10}"
   FLAG="${STARTED}.timeout"
-  printf 'pid=%s started=%s cwd=%s cmd=%s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${PWD}" "$*" >"${NOTE}"
+  [ "${NOTE}" = "-" ] || printf 'pid=%s started=%s cwd=%s cmd=%s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${PWD}" "$*" >"${NOTE}"
   CHILD=""
   WD=""
+  RELAY=""
   # shellcheck disable=SC2329  # invoked by trap
   cleanup() {
     [ -n "${WD}" ] && kill "${WD}" 2>/dev/null
-    rm -f "${NOTE}"
+    [ "${NOTE}" = "-" ] || rm -f "${NOTE}"
   }
   trap cleanup EXIT
   # shellcheck disable=SC2329  # invoked by trap
   forward() { [ -n "${CHILD}" ] && kill -TERM -- "-${CHILD}" 2>/dev/null; }
   trap forward INT TERM HUP
-  # The command leads its own process group (perl setpgrp), so the cap can kill all of it.
-  perl -e 'setpgrp(0, 0); exec { $ARGV[0] } @ARGV or die "testlock: cannot run $ARGV[0]: $!\n"' \
-    -- "$@" </dev/null &
-  CHILD=$!
+  if [ "${IDLE_S}" -gt 0 ]; then
+    # Idle cap: the command writes into two FIFOs; the relay streams them to our stdout/stderr,
+    # keeps the last 20 lines, and on N s of silence prints HUNG + that tail and ends the group.
+    export PYTHONUNBUFFERED=1
+    OUTF="${STARTED}.out" ERRF="${STARTED}.err" PGF="${STARTED}.pg"
+    mkfifo "${OUTF}" "${ERRF}" || exit 2
+    perl -e '
+      use strict; use warnings; use Time::HiRes qw(time);
+      my ($out, $err, $pgf, $idle, $grace, $flag) = @ARGV;
+      $| = 1;
+      open(my $o, "<", $out) or die "testlock: relay: $!\n";
+      open(my $e, "<", $err) or die "testlock: relay: $!\n";
+      my %fh = (fileno($o) => [$o, \*STDOUT], fileno($e) => [$e, \*STDERR]);
+      my @tail; my %part = (fileno($o) => "", fileno($e) => "");
+      my $last = time; my $pg = 0; my $hung = 0;
+      binmode STDOUT; binmode STDERR;
+      while (%fh) {
+        my $rin = ""; vec($rin, $_, 1) = 1 for keys %fh;
+        my $n = select(my $rout = $rin, undef, undef, 0.2);
+        if ($n > 0) {
+          for my $fd (keys %fh) {
+            next unless vec($rout, $fd, 1);
+            my $r = sysread($fh{$fd}[0], my $buf, 65536);
+            if (!$r) { delete $fh{$fd}; next; }
+            syswrite($fh{$fd}[1], $buf);
+            $last = time;
+            my @l = split /\n/, $part{$fd} . $buf, -1;
+            $part{$fd} = pop @l;
+            push @tail, @l; splice(@tail, 0, @tail - 20) if @tail > 20;
+          }
+        }
+        next if $hung;
+        if (!$pg && open(my $p, "<", $pgf)) { $pg = <$p> + 0; close $p; }
+        if ($idle > 0 && $pg && time - $last >= $idle) {
+          $hung = 1;
+          for my $fd (keys %part) { push @tail, $part{$fd} if length $part{$fd}; }
+          splice(@tail, 0, @tail - 20) if @tail > 20;
+          open(my $fl, ">", $flag); close $fl;
+          print STDERR "\ntestlock: HUNG: no output for $idle s; last output lines:\n";
+          print STDERR "testlock: | $_\n" for @tail;
+          print STDERR "testlock: TERM to process group $pg\n";
+          kill "TERM", -$pg;
+          my $g = 0;
+          while ($g < $grace && kill 0, -$pg) { select(undef, undef, undef, 0.2); $g += 0.2; }
+          if (kill 0, -$pg) {
+            print STDERR "testlock: still running after ${grace}s; KILL to process group $pg\n";
+            kill "KILL", -$pg;
+          }
+          last;  # the group is gone; a stray holder of the FIFOs must not keep us here
+        }
+      }
+    ' -- "${OUTF}" "${ERRF}" "${PGF}" "${IDLE_S}" "${GRACE_S}" "${FLAG}" </dev/null &
+    RELAY=$!
+    perl -e 'setpgrp(0, 0); exec { $ARGV[0] } @ARGV or die "testlock: cannot run $ARGV[0]: $!\n"' \
+      -- "$@" </dev/null >"${OUTF}" 2>"${ERRF}" &
+    CHILD=$!
+    echo "${CHILD}" >"${PGF}"
+  else
+    # The command leads its own process group (perl setpgrp), so the cap can kill all of it.
+    perl -e 'setpgrp(0, 0); exec { $ARGV[0] } @ARGV or die "testlock: cannot run $ARGV[0]: $!\n"' \
+      -- "$@" </dev/null &
+    CHILD=$!
+  fi
   # Watchdog in its own process group: it outlives a kill of this session's group.
   perl -e '
     setpgrp(0, 0);
@@ -70,6 +144,13 @@ if [ "${1:-}" = "--__inner" ]; then
     RC=$?
     kill -0 "${CHILD}" 2>/dev/null || break  # wait returned for a trapped signal: wait again
   done
+  if [ -n "${RELAY}" ]; then
+    # Let the relay drain the output (or finish TERM/grace/KILL after a HUNG) before we exit.
+    while :; do
+      wait "${RELAY}"
+      kill -0 "${RELAY}" 2>/dev/null || break
+    done
+  fi
   if [ -e "${FLAG}" ]; then
     # Let the watchdog finish the group (TERM, grace, KILL) before the lock is released.
     wait "${WD}" 2>/dev/null
@@ -82,6 +163,7 @@ fi
 # ---- options ---------------------------------------------------------------------------------
 FULL=0
 MAX_S=900
+IDLE_S=0
 WAIT_S=3600
 LOCK=""
 while [ $# -gt 0 ]; do
@@ -89,6 +171,8 @@ while [ $# -gt 0 ]; do
     --full) FULL=1; shift ;;
     --max-s) [ $# -ge 2 ] || usage; MAX_S="$2"; shift 2 ;;
     --max-s=*) MAX_S="${1#*=}"; shift ;;
+    --idle-s) [ $# -ge 2 ] || usage; IDLE_S="$2"; shift 2 ;;
+    --idle-s=*) IDLE_S="${1#*=}"; shift ;;
     --lock) [ $# -ge 2 ] || usage; LOCK="$2"; shift 2 ;;
     --lock=*) LOCK="${1#*=}"; shift ;;
     --wait-s) [ $# -ge 2 ] || usage; WAIT_S="$2"; shift 2 ;;
@@ -101,6 +185,7 @@ while [ $# -gt 0 ]; do
 done
 [ $# -gt 0 ] || usage
 case "${MAX_S}" in ''|*[!0-9]*) echo "${PROG}: --max-s needs whole seconds" >&2; exit 2 ;; esac
+case "${IDLE_S}" in ''|*[!0-9]*) echo "${PROG}: --idle-s needs whole seconds" >&2; exit 2 ;; esac
 case "${WAIT_S}" in ''|*[!0-9]*) echo "${PROG}: --wait-s needs whole seconds" >&2; exit 2 ;; esac
 if [ -z "${LOCK}" ]; then
   WORK="${JULI_WORK_DIR:-${HOME}/Juli-AI-v2/work}"
@@ -275,16 +360,69 @@ fi
 
 # ---- take the lock, naming the holder while waiting ------------------------------------------
 mkdir -p "$(dirname "${LOCK}")" || exit 2
+LOCK="$(cd "$(dirname "${LOCK}")" && pwd -P)/$(basename "${LOCK}")"  # one spelling for the marker
 NOTE="${LOCK}.holder"
 TMPD="$(mktemp -d "${TMPDIR:-/tmp}/testlock.XXXXXX")" || exit 2
 trap 'rm -rf "${TMPD}"' EXIT
 STARTED="${TMPD}/started"
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+
+same_lock() {  # same_lock <path as written> <cwd unknown>: does it name ${LOCK}?
+  local p="$1" d
+  case "$p" in /*) ;; *) return 1 ;; esac
+  d="$(cd "$(dirname "$p")" 2>/dev/null && pwd -P)" || return 1
+  [ "${d}/$(basename "$p")" = "${LOCK}" ]
+}
+
+ancestor_lockf_holds() {  # a raw `lockf [opts] <LOCK> ...` among our ancestors (macOS)
+  # ps/pgrep are refused inside the Claude sandbox; sysctl KERN_PROCARGS2 / KERN_PROC_PID (via
+  # perl's syscall, SYS___sysctl = 202 on Darwin) reads our own ancestors there too.
+  [ "$(uname -s)" = Darwin ] || return 1
+  local w
+  while IFS= read -r w; do
+    same_lock "$w" && return 0
+  done < <(perl -e '
+    sub sc { my ($mib, $sz) = @_; my $buf = "\0" x $sz; my $len = pack("Q", $sz);
+      return undef if syscall(202, $mib, length($mib) / 4, $buf, $len, 0, 0) != 0;
+      return substr($buf, 0, unpack("Q", $len)); }
+    sub pargs { my $b = sc(pack("i3", 1, 49, $_[0]), 262144); return () unless defined $b && length $b > 4;
+      my $argc = unpack("i", substr($b, 0, 4)); my @p = grep { length } split /\0/, substr($b, 4);
+      return @p[1 .. $argc]; }
+    sub ppid_of { my $b = sc(pack("i4", 1, 14, 1, $_[0]), 1024); return 0 unless defined $b && length $b >= 564;
+      return unpack("i", substr($b, 560, 4)); }  # kinfo_proc.kp_eproc.e_ppid
+    my $pid = getppid();  # this perl is a child of testlock: start at testlock, walk up
+    for (1 .. 30) {
+      last if $pid <= 1;
+      my @a = pargs($pid);
+      if (@a > 1 && $a[0] =~ m{(^|/)lockf$}) {
+        my $k = 1;
+        while ($k < @a) {
+          if ($a[$k] eq "-t") { $k += 2; next; }
+          if ($a[$k] =~ /^-/) { $k += 1; next; }
+          print "$a[$k]\n"; last;
+        }
+      }
+      $pid = ppid_of($pid);
+    }
+  ' 2>/dev/null)
+  return 1
+}
+
+# ---- already held by this process tree: run with the caps, without lockf ---------------------
+if [ -n "${JULI_TESTLOCK_HELD:-}" ] && same_lock "${JULI_TESTLOCK_HELD}"; then
+  "${SELF}" --__inner "${STARTED}" - "${MAX_S}" "${IDLE_S}" "${LOCK}" "${CMD[@]}"
+  exit $?
+fi
+if ancestor_lockf_holds; then
+  echo "${PROG}: ${LOCK} is held by an outer lockf in this process tree; running under it" >&2
+  "${SELF}" --__inner "${STARTED}" - "${MAX_S}" "${IDLE_S}" "${LOCK}" "${CMD[@]}"
+  exit $?
+fi
 POLL_S="${JULI_TESTLOCK_POLL_S:-30}"
 WAITED=0
 STEP=0
 while :; do
-  lockf -k -s -t "${STEP}" "${LOCK}" "${SELF}" --__inner "${STARTED}" "${NOTE}" "${MAX_S}" "${CMD[@]}"
+  lockf -k -s -t "${STEP}" "${LOCK}" "${SELF}" --__inner "${STARTED}" "${NOTE}" "${MAX_S}" "${IDLE_S}" "${LOCK}" "${CMD[@]}"
   RC=$?
   [ -e "${STARTED}" ] && exit "${RC}"
   if [ "${RC}" -ne 75 ]; then
@@ -299,7 +437,7 @@ while :; do
   if [ -s "${NOTE}" ]; then
     echo "${PROG}: waiting for ${LOCK} (${WAITED}s), held by: $(head -c 400 "${NOTE}")" >&2
   else
-    echo "${PROG}: waiting for ${LOCK} (${WAITED}s), held by an unknown process (no holder note: a raw lockf run)" >&2
+    echo "${PROG}: waiting for ${LOCK} (${WAITED}s), held by an unknown process (no holder note: a raw lockf run; if it is your own outer lockf, drop it: testlock takes the lock)" >&2
   fi
   STEP="${POLL_S}"
   [ $((WAITED + STEP)) -gt "${WAIT_S}" ] && STEP=$((WAIT_S - WAITED))
