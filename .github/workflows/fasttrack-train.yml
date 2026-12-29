@@ -7,7 +7,8 @@ name: Fast-track deploy train
 #            `state.py ready` / `state.py autotag approve` only when every slice is ready AND the owner
 #            approved auto-tag; fasttrack-train-label.yml removes it on any new push). Order: the
 #            `batches` input order, else PR number. Merge them onto the tip (--no-ff) as
-#            fasttrack/train-<UTC stamp>; a PR that conflicts is skipped, commented and unlabeled.
+#            fasttrack/train-<UTC stamp> (TP-1: at most `max_batch` PRs, default 3, and at most one that
+#            adds or changes a migration; the rest wait for the next train); a PR that conflicts is skipped, commented and unlabeled.
 #   gate0    the FULL gate (fasttrack-gate.yml, workflow_call) on the train commit.
 #   round1-3 only when red: bisect. Each round re-gates good+A and good+B (the halves of the
 #            suspects) in parallel; at most 3 extra rounds (fasttrack/train.py has the rules).
@@ -40,6 +41,14 @@ on:
         description: "optional: PR numbers or batch branch names, in merge order (space or comma separated)"
         type: string
         default: ""
+      max_batch:
+        description: "most PRs one train takes (default 3; at most one of them adds or changes a migration); the rest wait for the next train"
+        type: string
+        default: "3"
+      chain_depth:
+        description: "set by the train itself: how many trains were chained before this one (limit 5); leave at 0"
+        type: string
+        default: "0"
 
 concurrency:
   group: fasttrack-train
@@ -61,6 +70,7 @@ jobs:
       go: ${{ steps.plan.outputs.go }}
       sha: ${{ steps.plan.outputs.sha }}
       state: ${{ steps.plan.outputs.state }}
+      left_out: ${{ steps.plan.outputs.left_out }}
     steps:
       - name: The train token is configured
         env:
@@ -82,9 +92,11 @@ jobs:
           TRAIN_TOKEN: ${{ secrets.FASTTRACK_TRAIN_TOKEN }}
           SHIP_NOW: ${{ inputs.ship_now }}
           BATCHES: ${{ inputs.batches }}
+          MAX_BATCH: ${{ inputs.max_batch }}
         run: |
           set -o pipefail
           python3 fasttrack/train.py plan --ship-now "${SHIP_NOW}" --batches "${BATCHES}" \
+            --max-batch "${MAX_BATCH:-3}" \
             --github-output "${GITHUB_OUTPUT}" | tee -a "${GITHUB_STEP_SUMMARY}"
 
   gate0:
@@ -251,3 +263,46 @@ jobs:
           TRAIN_TOKEN: ${{ secrets.FASTTRACK_TRAIN_TOKEN }}
           NEEDS: ${{ toJSON(needs) }}
         run: python3 fasttrack/train.py ship --needs "${NEEDS}" | tee -a "${GITHUB_STEP_SUMMARY}"; exit "${PIPESTATUS[0]}"
+
+  next-train:
+    name: Start the next train for the PRs this one left out
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [plan, gate0, round1, gate1a, gate1b, round2, gate2a, gate2b, round3, gate3a, gate3b, ship]
+    # Only when the plan held PRs back (cap or migration rule). `train.py next` then dispatches only
+    # if this train made progress (shipped a PR) and chain_depth is below 5; otherwise it logs the
+    # left-out PRs and the reason and stops. The dispatch queues behind this run (concurrency
+    # group, never cancelled).
+    if: ${{ !cancelled() && needs.plan.outputs.left_out != '' }}
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: fasttrack/optimize-product
+      - name: Decide whether to chain another train
+        id: decide
+        env:
+          LEFT_OUT: ${{ needs.plan.outputs.left_out }}
+          DEPTH: ${{ inputs.chain_depth }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -o pipefail
+          python3 fasttrack/train.py next --left-out "${LEFT_OUT}" --depth "${DEPTH:-0}" \
+            --needs "${NEEDS}" --github-output "${GITHUB_OUTPUT}" | tee -a "${GITHUB_STEP_SUMMARY}"
+      - name: Dispatch fasttrack-train.yml again with the same inputs
+        if: ${{ steps.decide.outputs.dispatch == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BATCHES: ${{ inputs.batches }}
+          MAX_BATCH: ${{ inputs.max_batch }}
+          NEXT_DEPTH: ${{ steps.decide.outputs.depth }}
+        run: |
+          set -euo pipefail
+          body="$(python3 -c 'import json,os; print(json.dumps({"ref":"fasttrack/optimize-product","inputs":{"ship_now":"true","batches":os.environ["BATCHES"],"max_batch":os.environ["MAX_BATCH"] or "3","chain_depth":os.environ["NEXT_DEPTH"]}}))')"
+          curl -sS -f -X POST -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${REPO}/actions/workflows/fasttrack-train.yml/dispatches" \
+            -d "${body}"

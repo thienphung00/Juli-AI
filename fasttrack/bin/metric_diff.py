@@ -243,6 +243,7 @@ async def worker_main(args: argparse.Namespace) -> int:
     smoke = sys.modules["smoke_deploy"]
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
+    smoke.APPLICATION_NAME = "ro:metric_diff"
     eng = smoke.ro_engine()
     try:
         factory = async_sessionmaker(eng, expire_on_commit=False)
