@@ -82,11 +82,14 @@ Matches ``__all__`` — re-exports only:
   credential and any merchant a ``sandbox_write`` row carries; ``SandboxWriteClientFactory``
   requires ``credential_capability == "sandbox_write"`` (unset fails closed) and a non-empty merchant
 - **Production write (fast track P61-B, D71.2)** — ``ProductionWriteClientFactory``,
-  ``ProductionWriteResources`` (``products`` only). Builds a client for a seller's
+  ``ProductionWriteResources`` (``products`` and, since ETL-B15, ``promotion``). Builds a client for a seller's
   OWN shop; refuses a ``sandbox_write`` credential, a merchant a sandbox row carries, and an empty merchant id. Every client carries ``ProductionWriteGuard``
   (``PRODUCTION_WRITE_ALLOWED_REQUESTS``, ``is_production_write_allowed``: product detail / SEO /
-  suggestion GETs, the listing edit PUT, the image upload POST — a strict subset
-  of the sandbox allowlist; no price update, no product create, D13). Whether a
+  suggestion GETs, the listing edit PUT, the image upload POST and, since ETL-B15 (ADR-085
+  amendment 2026-12-24), the 202309 activity create / update / products / deactivate, the
+  202611 coupon create / update / deactivate and the 202309 Update Price — a strict subset
+  of the sandbox allowlist; no product create, no republish). ``PromotionResource`` gained
+  ``create_coupon`` / ``update_coupon`` / ``deactivate_coupon`` (202611). Whether a
   client may be built at all is decided above this layer
   (``services/execution/production_write.py``, the ADR-085 gates)
 - ``PRODUCTION_WRITE_ALLOWED_REQUESTS`` — the production write allowlist (P61-B, above)

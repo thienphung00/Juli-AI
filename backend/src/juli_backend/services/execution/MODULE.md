@@ -54,6 +54,64 @@ sandbox write guard contract, idempotency key threading, and error taxonomy.
   shop but Juli's writable TikTok sandbox; `resolve_write_capability` calls it first (so the
   sample shop never falls back to the sandbox merchant) and the agent worker calls it before
   building a runner. No-op for a seller
+- ETL-B15 (ADR-085 amendment 2026-12-24, D626): TikTok promotion, coupon, price and
+  variation production writes. `write_kinds.py` is the vocabulary (the eleven tool names, which
+  are the mutation kinds; `B15_KINDS`, `PRODUCT_LEVEL_KINDS`, `SHOP_LEVEL_KINDS`,
+  `activity_type_refusal`, `coupon_refusal`). `tiktok_write_leg.open_write_leg` is the listing
+  edit's production leg generalised: pre-resolver refusals (`mutation_shape_not_opened` always;
+  `product_level_without_product`, an activity on another product and `no_workflow_run` when
+  the write would go live), then `resolve_write_capability` with the tool's own name and the
+  call's `target_id`, then `load_production_write_resources`; `TikTokWriteLeg.outcome` stamps
+  `write_mode`. `promotion_handlers.py` registers `promotion.{create,update,delete}_activity`
+  (product-level), `promotion.{create,update,deactivate}_shipping_discount` and
+  `promotion.{create,update,deactivate}_coupon` (shop-level: no product, a target);
+  `price_handlers.py` registers `product.update_price` (records each SKU's price before the
+  write; `revert_of_run_id` restores the recorded price under a new authorization) and
+  `product.set_variations` (product PUT; records the SKUs it replaces). Every opening write
+  names its `closing` write in the outcome. `is_shop_production_write_enabled(...,
+  mutation_kind=)` / `production_write_possible(..., mutation_kind=)`: a `production_write_shops`
+  row decides (`enabled`); without one only the B15 kinds are on. `tool_routing.TIKTOK_STRATEGY_WRITES`
+  / `resolve_tiktok_strategy_write` map the engine v3 W* strategies to kinds;
+  `TIKTOK_RECOMMEND_ONLY_STRATEGIES` lists those with no write
+- ETL-B15 verify fixes (F1-F4). `write_kinds.activity_body` is THE activity body (the shape
+  check and the chain read the same object; `activity_body_refusal` refuses a call carrying
+  more than one of `activity` / `activity_body` / `update_body`; `activity_refusal` = both
+  checks). `variation_edit_refusal` (`VARIATION_EDIT_KEYS`, `VARIATION_SKU_KEYS`): a variation
+  set carries only `skus`; its PUT is the current listing read back plus the SKU list, an
+  existing SKU keeps its price and inventory, no SKU is dropped. `open_write_leg(...,
+  before_resolve=, read_before=)`: the hook runs before the resolver with read-only resources
+  on the shop's own credential (`production_write.load_production_read_resources`), so the
+  price write reads every target SKU's before-price with nothing consumed
+  (`before_value_unreadable` when any cannot be read; a revert refuses a SKU with no recorded
+  price). Every pre-resolver refusal on a live shop is audited via `record_refused_attempt`
+  (except `no_workflow_run`: the audit row's run is NOT NULL)
+- ETL-B15 re-verify (2026-12-28). `worker._tool_payload` drops every payload `_execution_*` key
+  before setting the record's (a payload cannot name a run). `ProductionWriteAuthorizationsRepo`:
+  a no-target lookup matches only `target_id IS NULL` rows; `issue` takes a target of ASCII digits
+  or `new` only. `write_kinds.tiktok_id_refusal` (ASCII digits, refused not normalised) guards
+  every product, target, SKU and activity-line id before the resolver (`product_lines_refusal`,
+  `price_update_refusal`). `KINDS_NOT_RELEASED_FOR_PRODUCTION` = {`product.set_variations`}:
+  refused on a live shop with `kind_not_released` (audited, nothing consumed), sandbox works.
+  `product.set_variations` is Partial Edit 202509 (`products.partial_edit`), body `skus` only,
+  existing SKUs copied whole from the read (`PARTIAL_EDIT_SKU_FIELDS`; `READ_ONLY_SKU_FIELDS`
+  not sent; anything else `variation_field_not_carried`). The before-read is skipped under the
+  kill switch, and a shop with no production write credential is refused
+  `no_production_credential` before the resolver
+- ETL-B15 rulings 2026-12-28 (2) / Re-verify 2. One DB-only credential predicate for every kind
+  before the resolver (`core.security.find_write_credential_for_shop`: the same eligibility as
+  `resolve_write_credential_for_shop`, no `_lazy_refresh`, no network): none ⇒
+  `no_production_credential`, audited. A variation set refuses a SKU with a non-empty
+  `combined_skus` or `global_listing_policy` (`SYNC_SKU_FIELDS`; `bundle_not_released`, the
+  sandbox path too); `status_info` is left out. Read prices are `sale_price` only (no
+  `tax_exclusive_price` fallback). The SKU ids sent equal the read's exactly (`sku_set_changed`
+  for a missing, new, unknown or duplicate id; no new-SKU path in B15); only `sales_attributes`
+  change. `kind_not_released` is checked again after the resolver (a flag flip between the two).
+  Every B15 write path builder takes ASCII-digit ids only (`constants._strict_tiktok_id`)
+- ETL-B15 Re-verify 3 (R3-3). A SKU's `sales_attributes` sent in a variation set must be a
+  non-empty list with the read's item count, each item an object carrying, non-blank, the id and
+  value fields the read's items show (`id`, `name`, `value_id`, `value_name`; at least `name` and
+  `value_name`), else `mutation_shape_not_opened`: an attribute cannot be blanked
+  (`price_handlers._checked_attributes`).
 - `build_sandbox_write_resources(config)` — lower-level guard entry when config is already resolved
 - `is_noop_tool(tool_name)` — smoke-test tools that skip TikTok write guards
 - `screen_and_reencode_image(image_bytes, filename)` — `file_screening.py`'s
@@ -177,6 +235,9 @@ Registered async tools in `leakage_handlers.py`:
 - `promotion.create_activity` — Create Activity → Update Activity Product (7a)
 - `promotion.update_activity` — Update Activity metadata/products (7c)
 - `promotion.delete_activity` — Get Activity → Deactivate (7b)
+
+ETL-B15 moved the three promotion tools to `promotion_handlers.py` (production writes behind
+ADR-085; the live deactivate skips the Get Activity read, which is not on the production list).
 
 Chain logic lives in `inventory_leakage.py` and `promotion_leakage.py`. Returns workflows
 (8a/8b/8c) and `replenish_inventory_3b` (FBT) are deferred to follow-up work — see
