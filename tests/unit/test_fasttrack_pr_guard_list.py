@@ -2,7 +2,9 @@
 
 #2467 passed the fast check and failed the full gate on tests that scan the whole tree
 (components map, celery/beat registry, dry-run jobs, web paths, ratchets, additive migration
-gate). `fasttrack/guard_tests.txt` names them and `fasttrack-pr.yml` runs that list.
+gate). `fasttrack/guard_tests.txt` names the static ones (run by the unconditional `guards` job of
+`fasttrack-pr.yml`) and `fasttrack/guard_db_tests.txt` the ones that need Postgres (run in the
+python job's shard 1); `fasttrack/guard_list.py` and `fasttrack/bin/prepush.sh` read both.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ def _load_guard_list():
 guard_list = _load_guard_list()
 
 LIST = REPO / "fasttrack" / "guard_tests.txt"
+DB_LIST = REPO / "fasttrack" / "guard_db_tests.txt"
 PR_TEXT = (REPO / ".github" / "workflows" / "fasttrack-pr.yml").read_text(encoding="utf-8")
 PR = yaml.safe_load(PR_TEXT)
 
@@ -81,12 +84,18 @@ def _static() -> list[str]:
     return guard_list.read(LIST)[0]
 
 
-#: The only entries that need Postgres. The db section cannot grow (or shrink) without this
-#: test changing: every other entry must run in the unconditional `guards` job.
+#: The only entries that need Postgres (guard_db_tests.txt). The db list cannot grow (or
+#: shrink) without this test changing: every other entry must run in the unconditional
+#: `guards` job.
 DB_ENTRIES = [
     "tests/unit/test_alembic_autogenerate_guard.py",
     "tests/unit/test_dryrun_job.py",
 ]
+
+
+def _files() -> list[str]:
+    """The listed paths without a ``::node`` suffix (a line may name one test of a file)."""
+    return sorted({entry.split("::", 1)[0] for entry in _listed()})
 
 
 def test_list_is_sorted_unique_and_names_the_2467_guards() -> None:
@@ -214,7 +223,7 @@ def test_the_trains_parallel_bisect_gates_do_not_share_a_concurrency_group() -> 
 
 #: GAP-fast-check-skips-ratchets-r1: static guards (no database, cheap) the full gate failed on
 #: after the fast check passed, because check.sh runs only the tests a PR touches. Rule: a static
-#: guard runs on every PR, so each is named here and must be in the one list.
+#: guard runs on every PR, so each is named here and must be in guard_tests.txt.
 STATIC_GUARDS_2026_12_27 = {
     "tests/unit/analytics_agent/bank/test_bank_ratchet.py",
     "tests/unit/test_architecture_ownership.py",  # committed architecture.json / index.html fresh
@@ -235,6 +244,21 @@ LEFT_OUT_2026_12_27 = {"tests/unit/test_runtime_env_report.py"}
 #: is found by name below, so a new one cannot be forgotten.
 
 
+#: batch-1227-harness-3 merge with #2522: each pins a function or workflow another PR may change,
+#: and the fast check selects tests by file name only, so it missed them. Static (no database).
+CROSS_PR_PINS_2026_12_29 = {
+    "tests/unit/test_fasttrack_autotag_moved_items.py",
+    "tests/unit/test_fasttrack_autotag_two_prs.py",
+    "tests/unit/test_fasttrack_d778_ready_fast.py",
+}
+
+
+def test_the_cross_pr_pins_are_static_guards() -> None:
+    static, db = guard_list.read()
+    assert sorted(CROSS_PR_PINS_2026_12_29 - set(static)) == []
+    assert not CROSS_PR_PINS_2026_12_29 & set(db)
+
+
 def test_every_ratchet_test_file_is_in_the_one_list() -> None:
     listed = {entry.split("::")[0] for entry in _static()}
     ratchets = {
@@ -246,7 +270,7 @@ def test_every_ratchet_test_file_is_in_the_one_list() -> None:
 
 def test_the_named_static_guards_are_in_the_one_list() -> None:
     assert sorted(STATIC_GUARDS_2026_12_27 - set(_static())) == []
-    assert guard_list.read(LIST)[1] == DB_ENTRIES
+    assert guard_list.read()[1] == DB_ENTRIES  # guard_db_tests.txt, the db list
 
 
 def test_a_left_out_guard_stays_out_on_purpose() -> None:
@@ -342,29 +366,132 @@ def test_the_verdict_runs_even_when_a_job_failed_and_bandit_is_in_guards() -> No
     assert bandit["if"] == "matrix.shard == 2"
 
 
-def _write_list(tmp_path, text: str):
+#: CF-2 (batch-1228-egress): pins that failed only in the full gate (ci-failure-causes.md,
+#: 14 days to 2026-12-28), cheap, no database. Each is listed, so the fast check runs it.
+GATE_ONLY_PINS_LISTED_2026_12_28 = {
+    "tests/unit/test_architecture_ownership.py",  # architecture.json fresh (4 gate runs)
+    "tests/unit/test_core_money.py",  # kernel shim importers do not grow (2)
+    "tests/unit/test_shopee_platform_literal_ratchet.py",  # platform-literal count ratchet
+    "tests/unit/test_r3_layers_ratchet.py",  # upward imports never grow
+    "tests/unit/analytics_agent/test_chat_numbers_check.py",  # no SQL query tool
+    "tests/domains/stock_alert/test_stock_alert_email_split.py",  # email contract pin
+    "tests/unit/test_fasttrack_w52_train.py",  # pins the PR workflow job list
+    "tests/unit/test_sample_shop_reset.py",  # new tables classified (8 runs)
+    "tests/unit/test_ingest_reader_block_clear.py",
+    "tests/unit/test_w3_t1_shopee_unchanged.py",
+    "tests/unit/test_campaign_metrics_daily_readers.py",  # every module naming the table
+    "tests/unit/test_test_durations_paths.py",  # every durations entry names a file
+    "tests/unit/test_contract_parity_producers.py",
+    "tests/unit/test_shop_chain_market_step.py",
+    "tests/unit/test_data_use_consents.py",  # cross-PR deferred-tail pin
+    "tests/unit/test_llm_gate.py",
+    "tests/unit/test_reviewer_no_write.py",  # every route as reviewer writes nothing
+    "tests/web_owned/test_issue_397_demo_workspace_contract.py",  # demo source reads only
+}
+#: One test of a file whose other cases need a database at head: only the no-DB case is listed.
+GATE_ONLY_NODE_PINS_2026_12_28 = {
+    "tests/integration/test_jobs_run_as_app_role.py::test_every_registered_job_is_classified"
+}
+#: Named in the evidence and left out on purpose, each with the reason.
+GATE_ONLY_PINS_EXCLUDED_2026_12_28 = {
+    "tests/domains/market_forecast/test_shopee_market_search.py": "131 s alone, a connector test",
+    "tests/unit/test_reviewer_seller_routes.py": "100 s alone, a consumer test of changed routes",
+    # test_forbidden_import_contracts.py was excluded here ("AST-walks the tree; passes its 30 s
+    # timeout only unloaded"); batch-1227-harness-3 lists it (STATIC_GUARDS_2026_12_27): the
+    # unconditional guards job runs with --timeout=120, the runner-sized timeout it needs.
+    "tests/unit/test_tba_business_tables_migration.py": (
+        "mixes database cases with its pins; kept in the full gate"
+    ),
+    "tests/integration/test_two_tenant_isolation_proof.py": (
+        "needs the database at head; the DB gate owns it"
+    ),
+    "tests/integration/test_source_daily_delete_grant_db.py": "database behaviour",
+    "tests/integration/test_b10_ingest_captured_at_grant_db.py": "database behaviour",
+    "tests/integration/test_change_attribution_db.py": "database behaviour",
+    "tests/integration/test_shopee_reco_db.py": "database behaviour",
+    "tests/integration/test_agent_events_streaming_matrix.py": "flaky redis-loss timing",
+    "tests/unit/test_b10_measure_frontend_a1.py": "consumer test of changed code",
+}
+
+
+def test_every_gate_only_pin_from_the_evidence_is_listed_or_excluded_with_a_reason() -> None:
+    listed = set(_listed())
+    assert GATE_ONLY_PINS_LISTED_2026_12_28 <= listed
+    assert GATE_ONLY_NODE_PINS_2026_12_28 <= listed
+    excluded = set(GATE_ONLY_PINS_EXCLUDED_2026_12_28)
+    assert not excluded & set(_files())
+    assert all(reason.strip() for reason in GATE_ONLY_PINS_EXCLUDED_2026_12_28.values())
+    for path in excluded | GATE_ONLY_PINS_LISTED_2026_12_28:
+        assert (REPO / path).is_file(), path
+
+
+def test_a_node_pin_names_a_test_that_exists_and_never_the_whole_database_file() -> None:
+    for entry in GATE_ONLY_NODE_PINS_2026_12_28:
+        path, name = entry.split("::")
+        assert f"def {name}(" in (REPO / path).read_text(encoding="utf-8")
+        # the whole file is not also listed: its database cases would run (and are not measured)
+        assert path not in _listed()
+
+
+def _write_lists(tmp_path, static: str, db: str | None = None):
     (tmp_path / "t.py").write_text("", encoding="utf-8")
-    lst = tmp_path / "list.txt"
-    lst.write_text(text, encoding="utf-8")
+    lst = tmp_path / "guard_tests.txt"
+    lst.write_text(static, encoding="utf-8")
+    if db is not None:
+        (tmp_path / "guard_db_tests.txt").write_text(db, encoding="utf-8")
     return lst
 
 
-def test_guard_list_reader_splits_at_the_marker(tmp_path) -> None:
-    lst = _write_list(tmp_path, "# c\nt.py\nt.py::a\n# [db]\nt.py::b\n")
+def test_guard_list_reader_reads_the_static_and_the_db_file(tmp_path) -> None:
+    lst = _write_lists(tmp_path, "# c\nt.py\n\nt.py::a\n", "# db\nt.py::b\n")
     assert guard_list.read(lst, tmp_path) == (["t.py", "t.py::a"], ["t.py::b"])
 
 
-def test_guard_list_reader_rejects_a_second_marker(tmp_path) -> None:
-    lst = _write_list(tmp_path, "t.py\n# [db]\n# [db]\n")
-    with pytest.raises(ValueError, match="second") as excinfo:
+def test_guard_list_reader_rejects_an_entry_in_both_files(tmp_path) -> None:
+    lst = _write_lists(tmp_path, "t.py::a\n", "t.py::a\n")
+    with pytest.raises(ValueError, match="both") as excinfo:
         guard_list.read(lst, tmp_path)
-    assert "'# [db]' marker" in str(excinfo.value)
+    assert "t.py::a" in str(excinfo.value)
 
 
 def test_guard_list_reader_rejects_a_missing_file_and_whitespace(tmp_path) -> None:
     with pytest.raises(ValueError, match="does not exist") as missing:
-        guard_list.read(_write_list(tmp_path, "gone.py\n"), tmp_path)
+        guard_list.read(_write_lists(tmp_path, "gone.py\n"), tmp_path)
     assert "gone.py" in str(missing.value)
     with pytest.raises(ValueError, match="whitespace") as spaced:
-        guard_list.read(_write_list(tmp_path, "t.py::a b\n"), tmp_path)
+        guard_list.read(_write_lists(tmp_path, "t.py::a b\n"), tmp_path)
     assert "t.py::a b" in str(spaced.value)
+    with pytest.raises(ValueError, match="does not exist") as db_missing:
+        guard_list.read(_write_lists(tmp_path, "t.py\n", "gone_db.py\n"), tmp_path)
+    assert "gone_db.py" in str(db_missing.value)
+
+
+def test_the_two_files_parse_with_no_marker_and_no_entry_in_both() -> None:
+    static, db = guard_list.read()
+    assert static == guard_list.read_one(LIST) and db == guard_list.read_one(DB_LIST)
+    assert static and db and not set(static) & set(db)
+    for path in (LIST, DB_LIST):
+        assert "# [db]" not in path.read_text(encoding="utf-8")  # the one-file marker is gone
+
+
+def _prepush_read(path: Path) -> list[str]:
+    """prepush.sh's read_list, run by bash on ``path`` (the same function, not a copy)."""
+    script = (REPO / "fasttrack" / "bin" / "prepush.sh").read_text(encoding="utf-8")
+    body = script[script.index("    read_list() {") :]
+    body = body[: body.index("\n    }\n") + len("\n    }\n")]
+    out = subprocess.run(
+        ["bash", "-c", body + 'read_list "$1"', "read_list", str(path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return [ln for ln in out.stdout.splitlines() if ln]
+
+
+def test_prepush_reads_the_same_two_lists_as_guard_list() -> None:
+    script = (REPO / "fasttrack" / "bin" / "prepush.sh").read_text(encoding="utf-8")
+    assert 'GUARD_LIST="${GUARD_LIST:-fasttrack/guard_tests.txt}"' in script
+    assert 'GUARD_DB_LIST="${GUARD_DB_LIST:-fasttrack/guard_db_tests.txt}"' in script
+    static, db = guard_list.read()
+    assert _prepush_read(LIST) == static
+    assert _prepush_read(DB_LIST) == db

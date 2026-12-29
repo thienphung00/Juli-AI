@@ -144,9 +144,9 @@ jobs:
           SHARD: ${{ matrix.shard }}/3
         run: PYTHON="$(command -v python)" ./fasttrack/check.sh --since "${SINCE}" --shard "${SHARD}"
       # GAP-pr-check-misses-guard-tests (#2467): check.sh runs only the tests a PR touches. The tree-wide
-      # guards live in fasttrack/guard_tests.txt (one definition, read by fasttrack/guard_list.py): the
-      # STATIC ones run in the unconditional `guards` job below; the entries under its "# [db]" marker
-      # need Postgres and run here, in shard 1, as before.
+      # guards live in two files read by fasttrack/guard_list.py (and fasttrack/bin/prepush.sh): the
+      # STATIC ones (fasttrack/guard_tests.txt) run in the unconditional `guards` job below; the ones
+      # that need Postgres (fasttrack/guard_db_tests.txt) run here, in shard 1, as before.
       # GP1: the alembic autogenerate guard builds a private database on the job's Postgres service
       # (it needs DATABASE_URL and JULI_TEST_DATABASE_DISPOSABLE=1; without either it skips).
       - name: Tree-wide guard tests that need Postgres (guard_list.py db)
@@ -177,9 +177,9 @@ jobs:
           # shellcheck disable=SC2046
           mypy --config-file backend/pyproject.toml $(cat /tmp/mypy_files.txt)
 
-  # GAP-fast-check-skips-ratchets-r1: the STATIC tree-wide guards (fasttrack/guard_tests.txt above its
-  # "# [db]" marker: ratchets, layering, import-linter, architecture freshness, test-quality merge-base
-  # mode, ...) run on EVERY PR, with no path filter and no database, in parallel with the other jobs.
+  # GAP-fast-check-skips-ratchets-r1: the STATIC tree-wide guards (fasttrack/guard_tests.txt: ratchets,
+  # layering, import-linter, architecture freshness, test-quality merge-base mode, ...; the Postgres
+  # ones are in guard_db_tests.txt) run on EVERY PR, with no path filter and no database, in parallel with the other jobs.
   # Before this they ran only when the python job started and their own files had changed, so they failed
   # the full gate ~35 min later. No skip is allowed here (a skipped guard did not run); on Actions the
   # test-quality ratchet fails, not skips, when it has no merge base (fetch-depth 0, GITHUB_BASE_REF set).

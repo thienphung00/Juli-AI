@@ -1,11 +1,13 @@
-"""Read fasttrack/guard_tests.txt, the one definition of the tree-wide guard tests.
+"""Read the tree-wide guard tests: fasttrack/guard_tests.txt (static) and guard_db_tests.txt (db).
 
 Usage: ``python fasttrack/guard_list.py static|db|all [N M]`` prints one pytest node id per
 line. With ``N M`` only shard N of M of the static entries is printed (every entry in exactly
 one shard, packed by fasttrack/ci_shard.py), so the shards together run the whole list.
 
-The file has whole-line ``#`` comments, blank lines and one marker line, ``# [db]``: entries
-before it are static (no database), entries after it need Postgres.
+Two files, one format: whole-line ``#`` comments, blank lines, one node id per line.
+``guard_tests.txt`` holds the static entries (no database), run by the unconditional
+``guards`` job of fasttrack-pr.yml; ``guard_db_tests.txt`` holds the entries that need
+Postgres, run in the python job's shard 1. fasttrack/bin/prepush.sh reads the same two files.
 """
 
 from __future__ import annotations
@@ -14,33 +16,44 @@ import sys
 from pathlib import Path
 
 LIST = Path(__file__).resolve().parent / "guard_tests.txt"
-DB_MARKER = "# [db]"
+DB_LIST = Path(__file__).resolve().parent / "guard_db_tests.txt"
 
 
-def read(path: Path | None = None, root: Path | None = None) -> tuple[list[str], list[str]]:
-    """The (static, db) entries of the list, in file order.
+def read_one(path: Path, root: Path | None = None) -> list[str]:
+    """The entries of one list file, in file order.
 
-    Raises ValueError for a second ``# [db]`` marker, an entry with whitespace, or an entry whose
-    file does not exist under ``root`` (default: the repo root).
+    Raises ValueError for an entry with whitespace or an entry whose file does not exist under
+    ``root`` (default: the repo root).
     """
     base = root or LIST.parent.parent
-    static: list[str] = []
-    db: list[str] = []
-    target = static
-    seen_marker = False
-    for raw in (path or LIST).read_text(encoding="utf-8").splitlines():
+    entries: list[str] = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
-        if line == DB_MARKER:
-            if seen_marker:
-                raise ValueError("a second '# [db]' marker")
-            seen_marker = True
-            target = db
-        elif line and not line.startswith("#"):
-            if any(ch.isspace() for ch in line):
-                raise ValueError(f"guard entry with whitespace: {line!r}")
-            if not (base / line.split("::")[0]).is_file():
-                raise ValueError(f"guard entry whose file does not exist: {line!r}")
-            target.append(line)
+        if not line or line.startswith("#"):
+            continue
+        if any(ch.isspace() for ch in line):
+            raise ValueError(f"guard entry with whitespace: {line!r}")
+        if not (base / line.split("::")[0]).is_file():
+            raise ValueError(f"guard entry whose file does not exist: {line!r}")
+        entries.append(line)
+    return entries
+
+
+def read(
+    path: Path | None = None, root: Path | None = None, db_path: Path | None = None
+) -> tuple[list[str], list[str]]:
+    """The (static, db) entries: ``path`` (default guard_tests.txt) and ``db_path`` (default
+    guard_db_tests.txt next to ``path``).
+
+    Raises ValueError for an entry listed in both files, plus the errors of ``read_one``.
+    """
+    static_path = path or LIST
+    db_file = db_path or static_path.parent / DB_LIST.name
+    static = read_one(static_path, root)
+    db = read_one(db_file, root) if db_file.is_file() else []
+    both = sorted(set(static) & set(db))
+    if both:
+        raise ValueError(f"guard entry in both the static and the db list: {both}")
     return static, db
 
 
