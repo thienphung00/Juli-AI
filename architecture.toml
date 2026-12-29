@@ -464,13 +464,6 @@ evidence = "backend/src/juli_backend/services/sample_shop/decisions.py:80 (if aw
 [[read_before_write_waiver]]
 reader = "sample-shop-reload"
 writer = "shop-chain-catchup"
-table = "ingest_raw_payloads"
-reason = "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows. The catch-up chain does not insert ingest_raw_payloads (extractor name-based over-attribution; the only inserters are the gateway and the reconcile)."
-evidence = "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop); backend/src/juli_backend/services/ingest/gateway.py:458 and backend/src/juli_backend/services/ingest/tiktok_canonical.py:602 (the only inserters)"
-
-[[read_before_write_waiver]]
-reader = "sample-shop-reload"
-writer = "shop-chain-catchup"
 table = "product_metrics_daily"
 reason = "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows."
 evidence = "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop)"
