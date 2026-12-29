@@ -17,7 +17,7 @@ Commands (all print a short human summary; --json for machine output):
   check --session S [--branch B]         refresh, then list BLOCKERS for S; exit 1 if any.
                                          Run before rebase / push / "ready" / tag.
   session S --role R [--owns a,b]        register or update a session
-  batch B --session S [--status X] [--pr N] [--note TEXT]
+  batch B --session S [--status X] [--pr N] [--note TEXT] [--later-track T[,T2]]
                                          register/update a batch branch (head/base from git)
   claim-migration N --session S --name NAME --branch B [--transfer-from S0 --approved-by WHO]
                                          a claim held by S0 moves to S only with both flags
@@ -37,7 +37,11 @@ Commands (all print a short human summary; --json for machine output):
   autotag approve B --approved-by "owner <date>" --quote "<owner words>"
                                          the ONLY way to approve auto-tag (a decide never does)
   autotag check B                        OK only if approved and every slice of B has a ready line
-                                         (used by tag-deploy.sh --auto)
+                                         (used by tag-deploy.sh --auto); judged for the batch's
+                                         current PR: a track of a LATER PR is skipped only when
+                                         recorded with `batch B --later-track T` (cleared by T's own
+                                         ready); the approval covers the PR it was given for
+                                         (AUTOTAG_APPROVAL_SCOPE)
   train-label B                          W52: put `train:ready` on B's PR when `autotag check B` is
                                          OK, else remove it (`ready` and `autotag approve` do this
                                          too); the deploy train merges only labeled PRs
@@ -946,6 +950,7 @@ def sync_train_label(batch: str) -> str:
     with locked_state(write=False) as st:
         problems = autotag_problems(st, batch)
         known = (st["batches"].get(batch) or {}).get("pr")
+        later = deferred_tracks(st, batch)
     try:
         tr = _load_train()
         tok = github_token()
@@ -959,7 +964,12 @@ def sync_train_label(batch: str) -> str:
     except Exception as exc:  # network / token: the recorded state still stands
         return f"train label: not synced ({str(exc)[:160]}); retry: state.py train-label {batch}"
     event("train-label", batch=batch, pr=pr, ready=not problems)
-    return "train label: " + msg + ("" if not problems else f" ({len(problems)} condition(s) open)")
+    return (
+        "train label: "
+        + msg
+        + ("" if not problems else f" ({len(problems)} condition(s) open)")
+        + (f"; deferred tracks (later PR): {', '.join(later)}" if later else "")
+    )
 
 
 def is_waived(evidence: str) -> bool:
@@ -2262,6 +2272,8 @@ def render_ledger(
         lines.append(f"owns: {', '.join(b['owns'])}")
     if b.get("components"):
         lines.append(f"components: {', '.join(b['components'])}")
+    if b.get("later_tracks"):
+        lines.append(f"later tracks (deferred to a later PR): {', '.join(b['later_tracks'])}")
     unread = unread_messages(st, message_recipients(st, batch))
     if unread:
         lines.append(f"UNREAD MESSAGES (state.py msg --read --batch {batch} when handled):")
@@ -2799,15 +2811,103 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     return 0
 
 
-def autotag_problems(st: dict[str, Any], batch: str) -> list[str]:
-    """What stops `tag-deploy.sh --auto` for this batch (state-side conditions only)."""
-    out: list[str] = []
+#: Whose PR an auto-tag approval covers. "pr" (default, conservative): the approval covers the PR it
+#: was recorded for; once that PR's tracks are all `done`, a later PR of the same batch needs the
+#: approval recorded again. "batch": one approval covers every PR of the batch. The owner's answer
+#: is this one line.
+AUTOTAG_APPROVAL_SCOPE = "pr"
+
+
+def deferred_tracks(st: dict[str, Any], batch: str) -> list[str]:
+    """Tracks recorded as shipping in a later PR (`state.py batch B --later-track T`)."""
+    return list((st["batches"].get(batch) or {}).get("later_tracks") or [])
+
+
+def later_track_problem(st: dict[str, Any], batch: str, track: str) -> str | None:
+    """Why `--later-track TRACK` is refused: a track with a ready/done line is not later."""
+    rec = st["slices"].get(f"{batch}/{track}", {})
+    if rec.get("state") in ("ready", "done"):
+        pr = f" for PR #{rec['pr']}" if rec.get("pr") else ""
+        return f"track {track} already has a {rec['state']} line{pr}; it is not a later track"
+    return None
+
+
+def clear_later_track(st: dict[str, Any], batch: str, track: str) -> bool:
+    """Remove TRACK from the batch's deferred list (called when it records its own `ready`)."""
+    b = st["batches"].get(batch)
+    if not b or track not in (b.get("later_tracks") or []):
+        return False
+    b["later_tracks"] = [t for t in b["later_tracks"] if t != track]
+    return True
+
+
+def bind_approval_to_pr(st: dict[str, Any], batch: str, pr: int | None) -> bool:
+    """An approval recorded before any PR existed (`pr: None`) binds to the first PR that records
+    `ready`. Old facts (no `pr` key) are never bound: they keep covering the whole batch."""
     fact = st["facts"].get(f"autotag:{batch}")
+    if _pr_num(pr) and fact and "pr" in fact and fact["pr"] is None:
+        fact["pr"] = _pr_num(pr)
+        return True
+    return False
+
+
+def _pr_num(value: Any) -> int | None:
+    """A recorded PR number as an int (a hand-edited "41" compares equal to 41); None if unset
+    or unreadable (callers that must tell the two apart use :func:`_pr_unreadable`)."""
+    try:
+        return int(value) if value not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _pr_unreadable(value: Any) -> bool:
+    return value not in (None, "") and _pr_num(value) is None
+
+
+def _approval_problem(st: dict[str, Any], batch: str, pr: int | None) -> str | None:
+    fact = st["facts"].get(f"autotag:{batch}")
+    cmd = f'state.py autotag approve {batch} --approved-by "owner <date>" --quote "<owner words>"'
     if not fact or fact.get("value") != "approved" or not fact.get("decision"):
-        out.append(
-            f"owner has not approved auto-tag for {batch} "
-            f'(state.py autotag approve {batch} --approved-by "owner <date>" --quote "<owner words>")'
+        return f"owner has not approved auto-tag for {batch} ({cmd})"
+    if AUTOTAG_APPROVAL_SCOPE != "pr" or not pr:
+        return None
+    if "pr" not in fact:
+        # Written by an old checkout: fine while the batch has only ever had one PR; a batch whose
+        # slices name another PR must be approved again (it must not become a batch-wide approval).
+        others = {
+            n
+            for k, v in st["slices"].items()
+            if k.startswith(f"{batch}/") and (n := _pr_num(v.get("pr"))) and n != pr
+        }
+        if others:
+            return (
+                f"the auto-tag approval for {batch} has no PR recorded and the batch has slices "
+                f"for PR #{sorted(others)[0]}; PR #{pr} needs it recorded again ({cmd})"
+            )
+        return None
+    approved_pr = _pr_num(fact.get("pr"))
+    if approved_pr is None and not _pr_unreadable(fact.get("pr")):
+        return None  # recorded before any PR existed: binds at the first `ready` with a PR
+    if approved_pr != pr:
+        return (
+            f"the auto-tag approval for {batch} was for PR #{approved_pr or fact.get('pr')}; "
+            f"PR #{pr} needs it recorded again ({cmd})"
         )
+    return None
+
+
+def autotag_problems(st: dict[str, Any], batch: str, pr: int | None = None) -> list[str]:
+    """What stops `tag-deploy.sh --auto` for this batch (state-side conditions only), judged for
+    PR `pr` (default: the batch record's current PR). A track is satisfied only by a ready/done
+    line recorded for THIS PR; a `ready` line for another PR must be re-recorded, a `done` line
+    for another PR is an earlier PR (ignored); a line with no recorded PR (old records) counts as
+    before. A track with no ready line refuses unless recorded as shipping in a later PR."""
+    if pr is None:
+        pr = _pr_num((st["batches"].get(batch) or {}).get("pr"))
+    out: list[str] = []
+    prob = _approval_problem(st, batch, pr)
+    if prob:
+        out.append(prob)
     tracks = {
         i.get("track")
         for i in st["items"]
@@ -2819,9 +2919,35 @@ def autotag_problems(st: dict[str, Any], batch: str) -> list[str]:
     tracks |= {k[len(batch) + 1 :] for k in st["slices"] if k.startswith(f"{batch}/")}
     if not tracks:
         out.append(f"batch {batch} has no slices recorded")
+    later = set(deferred_tracks(st, batch))
+    shipping = 0
+    track_problems = len(out)
     for t in sorted(tracks):
-        if st["slices"].get(f"{batch}/{t}", {}).get("state") not in ("ready", "done"):
-            out.append(f"slice {t} has no recorded ready line (state.py ready)")
+        rec = st["slices"].get(f"{batch}/{t}", {})
+        if rec.get("state") not in ("ready", "done"):
+            if t not in later:
+                out.append(
+                    f"slice {t} has no recorded ready line (state.py ready); if it ships in a "
+                    f"later PR: state.py batch {batch} --later-track {t}"
+                )
+            continue
+        got = _pr_num(rec.get("pr"))
+        if _pr_unreadable(rec.get("pr")):
+            out.append(f"slice {t} has an unreadable PR number {rec.get('pr')!r} (state.py ready)")
+        elif not pr or got is None or got == pr:
+            shipping += 1  # this PR, or no PR recorded (old record): as before
+        elif rec.get("state") == "ready":
+            out.append(
+                f"slice {t} is ready for PR #{got}, not PR #{pr}: record it ready for PR #{pr} "
+                f"(state.py ready {t} --pr {pr})"
+            )
+        # done for another PR: an earlier PR, ignored
+    if tracks and not shipping and len(out) == track_problems:
+        out.append(
+            f"batch {batch} has no ready slice for PR #{pr}"
+            if pr
+            else f"batch {batch} has no ready slice"
+        )
     return out
 
 
@@ -2855,9 +2981,15 @@ def autotag_approve(st: dict[str, Any], args: argparse.Namespace) -> int:
         "at": now(),
         "decision": nid,
         "quote": quote,
+        # the PR the approval is for; None = no PR yet, bound by the first `ready` (scope "pr")
+        "pr": (st["batches"].get(args.batch) or {}).get("pr"),
     }
     event("autotag-approved", batch=args.batch, by=args.approved_by, decision=nid, quote=quote)
-    print(f"autotag:{args.batch} approved by {args.approved_by} (D{nid})")
+    bound = st["facts"][f"autotag:{args.batch}"]["pr"]
+    print(
+        f"autotag:{args.batch} approved by {args.approved_by} (D{nid})"
+        + (f" for PR #{bound}" if bound else " (binds to the first PR that records ready)")
+    )
     return 0
 
 
@@ -3156,6 +3288,14 @@ def slice_command(args: argparse.Namespace) -> int:
             else []
         )
     problems: list[str] = list(missing_decisions)
+    if args.cmd == "ready" and args.pr and batch:
+        with locked_state(write=False) as st:
+            bpr = _pr_num((st["batches"].get(batch) or {}).get("pr"))
+        if bpr and bpr != args.pr:
+            problems.append(
+                f"--pr {args.pr} differs from the batch record's PR #{bpr}: set the new PR first "
+                f"(state.py batch {batch} --pr {args.pr}), then record ready"
+            )
     if blocking_items:
         problems.append(
             "open items for slice "
@@ -3215,7 +3355,13 @@ def slice_command(args: argparse.Namespace) -> int:
             session=args.session or cur.get("session", ""),
         )
         if args.cmd == "ready":
-            cur.update(sha=merge_sha, pr=args.pr, branch=args.branch)
+            cur.update(sha=merge_sha, pr=_pr_num(args.pr), branch=args.branch)
+            if batch:
+                bat = st["batches"].get(batch)
+                if bat is not None and args.pr and not bat.get("pr"):
+                    bat["pr"] = args.pr  # the batch record learns its PR from the first ready
+                clear_later_track(st, batch, args.slice)
+                bind_approval_to_pr(st, batch, args.pr)
             if any(r["id"].upper() == "SCREEN" for r in rows) and cur.get("screen") not in (
                 "due",
                 "done",
@@ -3237,6 +3383,10 @@ def slice_command(args: argparse.Namespace) -> int:
             f"ready: {key} {via} {passed}, {len(rows)} acceptance rows with evidence (LIVE after deploy)"
         )
         if batch:
+            with locked_state(write=False) as st2:
+                later = deferred_tracks(st2, batch)
+            if later:
+                print(f"later tracks (deferred to a later PR): {', '.join(later)}")
             print(sync_train_label(batch))
     else:
         print(
@@ -3775,6 +3925,12 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument(
         "--take-over", action="store_true", help="make --session the owner of an owned batch"
     )
+    b.add_argument(
+        "--later-track",
+        action="append",
+        help="track(s) of this batch that ship in a LATER PR (repeatable or comma-separated); "
+        "the train label ignores them for this PR; cleared when the track records `ready`",
+    )
     m = sub.add_parser("claim-migration")
     m.add_argument("number", type=int)
     m.add_argument("--session")
@@ -4041,9 +4197,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "autotag" and args.autotag_cmd == "check":
         with locked_state(write=False) as st:
             probs = autotag_problems(st, args.batch)
+            later = deferred_tracks(st, args.batch)
         for x in probs:
             print(f"REFUSED {x}", file=sys.stderr)
-        print("autotag: BLOCKED" if probs else f"autotag: OK {args.batch}")
+        print(
+            "autotag: BLOCKED"
+            if probs
+            else f"autotag: OK {args.batch}" + (f" (deferred: {', '.join(later)})" if later else "")
+        )
         return 1 if probs else 0
 
     if args.cmd in ("live-result", "live-waive", "live-gate"):
@@ -4066,6 +4227,19 @@ def main(argv: list[str] | None = None) -> int:
             if args.take_over and not args.session:
                 print("REFUSED --take-over needs --session", file=sys.stderr)
                 return 1
+            later_new: list[str] = []
+            for chunk in args.later_track or []:
+                for t in split_list(chunk):
+                    try:
+                        t = normalise_slice(t, args.branch)
+                    except ValueError as exc:
+                        print(f"REFUSED --later-track {t}: {exc}", file=sys.stderr)
+                        return 1
+                    why = later_track_problem(st, args.branch, t)
+                    if why:
+                        print(f"REFUSED --later-track {t}: {why}", file=sys.stderr)
+                        return 1
+                    later_new.append(t)
             wanted = args.component_set if args.component_set is not None else args.component
             if wanted:
                 comps = load_comps()
@@ -4114,6 +4288,11 @@ def main(argv: list[str] | None = None) -> int:
                 b["notes"].append({"at": now(), "text": args.note})
             if args.owns is not None:
                 b["owns"] = [x.strip() for x in args.owns.split(",") if x.strip()]
+            if later_new:
+                b["later_tracks"] = list(
+                    dict.fromkeys([*(b.get("later_tracks") or []), *later_new])
+                )
+                print(f"later tracks of {args.branch}: {b['later_tracks']}")
             if args.component_set is not None:
                 before = list(b.get("components") or [])
                 b["components"] = split_list(args.component_set)
