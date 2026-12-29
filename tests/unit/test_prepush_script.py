@@ -208,14 +208,20 @@ def test_a_serial_tail_test_runs_alone_after_the_parallel_pass(repo: Path) -> No
     assert _run(repo, "guards", "--jobs", "2").returncode == 1
 
 
-def test_a_postgres_worded_database_skip_is_tolerated(repo: Path) -> None:
-    _write(
-        repo / "tests/test_pg.py",
-        "import pytest\n\n\ndef test_a():\n    assert True\n\n\n"
-        "def test_b():\n    pytest.skip('needs a reachable Postgres DATABASE_URL')\n",
-    )
+def test_a_database_skip_is_tolerated_only_when_it_says_the_url_is_not_set(repo: Path) -> None:
+    """Same rule as fasttrack-pr.yml: only a 'DATABASE_URL is not set' skip passes."""
     _write(repo / "fasttrack/guard_tests.txt", "tests/test_pg.py\n")
-    assert _run(repo, "guards", "--serial").returncode == 0
+    body = (
+        "import pytest\n\n\ndef test_a():\n    assert True\n\n\n"
+        "def test_b():\n    pytest.skip({!r})\n"
+    )
+    for reason, code in (
+        ("DATABASE_URL points at a non-disposable database", 1),
+        ("needs a reachable Postgres DATABASE_URL", 1),
+        ("DATABASE_URL is not set to a reachable Postgres instance", 0),
+    ):
+        _write(repo / "tests/test_pg.py", body.format(reason))
+        assert _run(repo, "guards", "--serial").returncode == code, reason
 
 
 def test_the_real_script_reads_the_guard_list_instead_of_copying_it() -> None:

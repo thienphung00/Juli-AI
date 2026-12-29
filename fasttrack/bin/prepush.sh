@@ -129,8 +129,9 @@ if wants guards; then
             cat "${TMP}/guards_tail.txt" >>"${TMP}/guards.txt"
         fi
         tail -n 40 "${TMP}/guards.txt"
-        # A guard that skipped did not run. Tolerated (as in fasttrack-pr.yml): no database.
-        skipped="$(grep '^SKIPPED' "${TMP}/guards.txt" | grep -v 'DATABASE_URL' || true)"
+        # A guard that skipped did not run. Tolerated, exactly as in fasttrack-pr.yml: only a
+        # "DATABASE_URL is not set" skip (no database).
+        skipped="$(grep '^SKIPPED' "${TMP}/guards.txt" | grep -v 'DATABASE_URL is not set' || true)"
         if ! grep -qE '[0-9]+ passed' "${TMP}/guards.txt"; then
             record guards FAIL "pytest ran no passing test (exit ${rc})" "re-run the failing guard test by name"
         elif [ "${rc}" -ne 0 ]; then
