@@ -60,6 +60,7 @@ FAST_PREFIX = "fasttrack-fast-"  # W52 T2: the fast PR check's record (state.py 
 
 
 LANE_JOBS = ("frontend", "unit", "check")  # the lanes fasttrack/ci_lanes.py may skip
+ALWAYS_JOBS = ("heads", "static", "guards", "gitleaks")  # never skipped (GAP-tp2-tree)
 
 
 def lanes_verdict(record: dict[str, Any]) -> tuple[bool, str]:
@@ -71,7 +72,7 @@ def lanes_verdict(record: dict[str, Any]) -> tuple[bool, str]:
     if lanes is None:
         return True, "all jobs ran (no lane record)"
     skipped: list[str] = []
-    for job in ("heads", "static", *LANE_JOBS):
+    for job in (*ALWAYS_JOBS, *LANE_JOBS):
         lane = lanes.get(job) or {}
         result = lane.get("result")
         if result == "success":

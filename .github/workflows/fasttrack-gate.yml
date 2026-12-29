@@ -191,6 +191,155 @@ jobs:
           echo "heads: ${heads}"
           [ "$(printf '%s\n' "${heads}" | grep -c .)" -eq 1 ] || { echo "FAIL: expected exactly 1 alembic head"; exit 1; }
 
+  # GAP-tp2-tree: tree-wide guards and the secret scan are never skipped. They read the whole tree
+  # (git ls-files, every file), so a docs-only change can break them. No `needs`, no `if`.
+  guards:
+    name: Tree-wide guard tests ${{ matrix.shard }}/2 (always on, no database)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      # B9: a merged PR's refs/pull/N/merge is deleted; gate its merge_commit_sha instead.
+      - name: Resolve the gate ref (merged PR)
+        # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
+        # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
+        if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
+        uses: actions/github-script@v8
+        env:
+          PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const sha = process.env.SHA;
+            const pr = process.env.PR;
+            if (sha) {
+              // a hand-picked commit must be 40 hex and already on the deploy branch
+              if (!/^[0-9a-f]{40}$/.test(sha)) {
+                core.setFailed('sha input must be 40 lowercase hex characters');
+              } else {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                  owner, repo, basehead: `fasttrack/optimize-product...${sha}`,
+                });
+                // behind / identical: the sha is an ancestor of (or is) the deploy-branch tip
+                if (data.status !== 'behind' && data.status !== 'identical') {
+                  core.setFailed(`${sha} is not an ancestor of fasttrack/optimize-product (${data.status})`);
+                }
+              }
+            } else if (!/^[0-9]+$/.test(pr)) {
+              core.setFailed('bad pr input');
+            } else {
+              try {
+                await github.rest.git.getRef({ owner, repo, ref: `pull/${pr}/merge` });
+              } catch (e) {
+                const { data } = await github.rest.pulls.get({ owner, repo, pull_number: Number(pr) });
+                if (!/^[0-9a-f]{40}$/.test(data.merge_commit_sha || '')) {
+                  core.setFailed(`PR #${pr} has no merge ref and no merge_commit_sha`);
+                } else {
+                  core.exportVariable('GATE_REF', data.merge_commit_sha);
+                  core.info(`refs/pull/${pr}/merge is gone; gating merge_commit_sha ${data.merge_commit_sha}`);
+                }
+              }
+            }
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.GATE_REF }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install backend
+        run: pip install -e "./backend[dev]" -c backend/constraints.txt
+      # fasttrack/guard_tests.txt: one list, shared with the fast PR check. A skip is not a pass.
+      - name: Static guard tests (guard_list.py static)
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          GUARDS_OUT="$(python fasttrack/guard_list.py static "${SHARD}" 2)"
+          [ -n "${GUARDS_OUT}" ] || { echo "FAIL: the guard list read empty (pytest would run everything)"; exit 1; }
+          mapfile -t GUARDS <<<"${GUARDS_OUT}"
+          echo "guards shard ${SHARD}/2: ${#GUARDS[@]} entries"
+          python -m pytest "${GUARDS[@]}" -q -p no:cacheprovider -rs --tb=short --timeout=120 | tee /tmp/guards.txt
+          if grep '^SKIPPED' /tmp/guards.txt; then
+            echo "FAIL: a static guard test skipped (a skip is not a pass)"; exit 1
+          fi
+
+  # GAP-tp2-tree: gitleaks as its own job. The check shards pass --skip-gitleaks, so it runs once.
+  gitleaks:
+    name: gitleaks (always on)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITLEAKS_VERSION: 8.21.2
+    steps:
+      # B9: a merged PR's refs/pull/N/merge is deleted; gate its merge_commit_sha instead.
+      - name: Resolve the gate ref (merged PR)
+        # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
+        # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
+        if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
+        uses: actions/github-script@v8
+        env:
+          PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const sha = process.env.SHA;
+            const pr = process.env.PR;
+            if (sha) {
+              // a hand-picked commit must be 40 hex and already on the deploy branch
+              if (!/^[0-9a-f]{40}$/.test(sha)) {
+                core.setFailed('sha input must be 40 lowercase hex characters');
+              } else {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                  owner, repo, basehead: `fasttrack/optimize-product...${sha}`,
+                });
+                // behind / identical: the sha is an ancestor of (or is) the deploy-branch tip
+                if (data.status !== 'behind' && data.status !== 'identical') {
+                  core.setFailed(`${sha} is not an ancestor of fasttrack/optimize-product (${data.status})`);
+                }
+              }
+            } else if (!/^[0-9]+$/.test(pr)) {
+              core.setFailed('bad pr input');
+            } else {
+              try {
+                await github.rest.git.getRef({ owner, repo, ref: `pull/${pr}/merge` });
+              } catch (e) {
+                const { data } = await github.rest.pulls.get({ owner, repo, pull_number: Number(pr) });
+                if (!/^[0-9a-f]{40}$/.test(data.merge_commit_sha || '')) {
+                  core.setFailed(`PR #${pr} has no merge ref and no merge_commit_sha`);
+                } else {
+                  core.exportVariable('GATE_REF', data.merge_commit_sha);
+                  core.info(`refs/pull/${pr}/merge is gone; gating merge_commit_sha ${data.merge_commit_sha}`);
+                }
+              }
+            }
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.GATE_REF }}
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          curl -sSfL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
+          gitleaks version
+      # The same range check.sh scans: merge-base(origin/main, HEAD)..HEAD with .gitleaks.toml.
+      - name: gitleaks (commits since the merge base with origin/main)
+        run: |
+          set -euo pipefail
+          BASE="$(git merge-base origin/main HEAD)"
+          if [ "$(git rev-list --count "${BASE}..HEAD")" -gt 0 ]; then
+            gitleaks git --config .gitleaks.toml --redact --no-banner --log-opts="${BASE}..HEAD" .
+          else
+            echo "no commits past ${BASE:0:12}: nothing to scan"
+          fi
+
   frontend:
     name: Frontend checks (demo + landing)
     needs: classify
@@ -447,8 +596,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # P96 (owner, 2026-11-06), 8 since W50 A10: parallel shards, each with its own database; every selected
-    # test file runs in exactly one shard (fasttrack/ci_shard.py), isolation / gitleaks / ruff in
-    # shard 1. `needs: check` downstream waits for all eight; any failed shard fails `check`.
+    # test file runs in exactly one shard (fasttrack/ci_shard.py), isolation / ruff in
+    # shard 1 (gitleaks has its own always-on job). `needs: check` downstream waits for all eight; any failed shard fails `check`.
     strategy:
       fail-fast: false
       matrix:
@@ -470,7 +619,6 @@ jobs:
     env:
       # Created for this job and destroyed with it — check.sh wipes it.
       CHECK_DATABASE_URL: postgresql://postgres:test@localhost:5432/check_db
-      GITLEAKS_VERSION: 8.21.2
     steps:
       # B9: a merged PR's refs/pull/N/merge is deleted; gate its merge_commit_sha instead.
       - name: Resolve the gate ref (merged PR)
@@ -539,13 +687,6 @@ jobs:
         run: |
           pip install -e "./backend[dev]" -c backend/constraints.txt
           pip freeze | sort
-      - name: Install gitleaks
-        run: |
-          set -euo pipefail
-          curl -sSfL -o /tmp/gitleaks.tgz \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
-          gitleaks version
       - name: Run check.sh
         env:
           SINCE: origin/main
@@ -555,13 +696,13 @@ jobs:
           # test_destructive_migration_isolation pins for every pytest workflow
           # (P53, D62). It means nothing while DATABASE_URL is empty.
           JULI_TEST_DATABASE_DISPOSABLE: "1"
-        run: PYTHON="$(command -v python)" ./fasttrack/check.sh --since "${SINCE}" --shard "${{ matrix.shard }}/8"
+        run: PYTHON="$(command -v python)" ./fasttrack/check.sh --since "${SINCE}" --skip-gitleaks --shard "${{ matrix.shard }}/8"
 
   gate:
     name: Deploy gate (all five jobs passed)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [classify, heads, frontend, backend-unit, static, check]
+    needs: [classify, heads, guards, gitleaks, frontend, backend-unit, static, check]
     # Not the implicit success(): a lane the classifier skipped is `skipped`. The Verdict step below
     # accepts a skip only when `classify` succeeded and decided `skip` for that lane; heads and
     # static must succeed; anything else (failed, cancelled, unexplained skip) fails the gate and no
@@ -621,6 +762,8 @@ jobs:
           CLASSIFY_RESULT: ${{ needs.classify.result }}
           HEADS_RESULT: ${{ needs.heads.result }}
           STATIC_RESULT: ${{ needs.static.result }}
+          GUARDS_RESULT: ${{ needs.guards.result }}
+          GITLEAKS_RESULT: ${{ needs.gitleaks.result }}
           LANE_FRONTEND_RESULT: ${{ needs.frontend.result }}
           LANE_FRONTEND_DECISION: ${{ needs.classify.outputs.frontend }}
           LANE_FRONTEND_REASON: ${{ needs.classify.outputs.reason_frontend }}
@@ -650,7 +793,7 @@ jobs:
           mkdir -p /tmp/gate
           # lanes: per job result, and for a skipped lane the classifier's decision and reason
           # (gate_status.py reads it: a skip without decided_by=classifier is not valid).
-          printf '{"tree":"%s","sha":"%s","gate_ref":"%s","event":"%s","caller_ref":"%s","run_id":%s,"jobs":["heads","frontend","static","unit","check"],"lanes":%s,"finished_at":"%s"}\n' \
+          printf '{"tree":"%s","sha":"%s","gate_ref":"%s","event":"%s","caller_ref":"%s","run_id":%s,"jobs":["heads","guards","gitleaks","frontend","static","unit","check"],"lanes":%s,"finished_at":"%s"}\n' \
             "${tree}" "${sha}" "${GATE_REF}" "${EVENT}" "${CALLER_REF}" "${GITHUB_RUN_ID}" \
             "$(python3 -c 'import json;print(json.dumps(json.load(open("/tmp/gate/lanes.json"))["lanes"],sort_keys=True))')" \
             "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /tmp/gate/gate.json

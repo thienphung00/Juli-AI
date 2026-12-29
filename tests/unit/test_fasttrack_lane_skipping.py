@@ -67,6 +67,21 @@ def _decide(paths: list[str]) -> dict[str, str]:
         ),
         (["docs/adr/001-x.md"], {"frontend": "run", "unit": "run", "check": "run"}),
         ([], {"frontend": "run", "unit": "run", "check": "run"}),
+        # GAP-tp2-unowned: no positive skip-safe rule, so every lane runs
+        (["docs/newdir/a.md"], {"frontend": "run", "unit": "run", "check": "run"}),
+        (["docs/newdir/deep/a.png"], {"frontend": "run", "unit": "run", "check": "run"}),
+        (
+            ["docs/handoffs/a.md", "docs/newdir/b.md"],
+            {"frontend": "run", "unit": "run", "check": "run"},
+        ),
+        (["apps/newapp/src/a.ts"], {"frontend": "run", "unit": "run", "check": "run"}),
+        (["apps/README.md"], {"frontend": "run", "unit": "run", "check": "run"}),
+        (["packages/newpkg/index.ts"], {"frontend": "run", "unit": "run", "check": "run"}),
+        (["packages/README.md"], {"frontend": "run", "unit": "run", "check": "run"}),
+        (["newtop/file.py"], {"frontend": "run", "unit": "run", "check": "run"}),
+        (["Makefile"], {"frontend": "run", "unit": "run", "check": "run"}),
+        (["docs/new.md"], {"frontend": "skip", "unit": "skip", "check": "skip"}),
+        (["packages/ui/src/a.ts"], {"frontend": "run", "unit": "skip", "check": "run"}),
     ],
 )
 def test_classifier_table(paths: list[str], expected: dict[str, str]) -> None:
@@ -134,7 +149,7 @@ def test_each_lane_has_the_classifier_condition() -> None:
     for job, key in (("frontend", "frontend"), ("backend-unit", "unit"), ("check", "check")):
         assert jobs[job]["needs"] == "classify", job
         assert jobs[job]["if"] == f"${{{{ needs.classify.outputs.{key} == 'run' }}}}", job
-    for job in ("heads", "static", "classify"):
+    for job in ("heads", "static", "classify", "guards", "gitleaks"):
         assert "if" not in jobs[job], f"{job} must always run"
 
 
@@ -143,6 +158,8 @@ def test_the_verdict_job_accepts_only_classifier_skips() -> None:
     assert set(gate["needs"]) == {
         "classify",
         "heads",
+        "guards",
+        "gitleaks",
         "frontend",
         "backend-unit",
         "static",
@@ -168,6 +185,7 @@ def test_classify_job_diffs_against_the_deploy_tip() -> None:
 def _env(**kw: str) -> dict[str, str]:
     base = {
         "CLASSIFY_RESULT": "success", "HEADS_RESULT": "success", "STATIC_RESULT": "success",
+        "GUARDS_RESULT": "success", "GITLEAKS_RESULT": "success",
         "LANE_FRONTEND_RESULT": "success", "LANE_FRONTEND_DECISION": "run",
         "LANE_UNIT_RESULT": "success", "LANE_UNIT_DECISION": "run",
         "LANE_CHECK_RESULT": "success", "LANE_CHECK_DECISION": "run",
@@ -204,6 +222,10 @@ def test_verdict_accepts_a_classifier_skip_and_records_why() -> None:
         {"LANE_CHECK_RESULT": "cancelled"},
         {"HEADS_RESULT": "skipped"},
         {"STATIC_RESULT": "failure"},
+        {"GUARDS_RESULT": "skipped"},
+        {"GUARDS_RESULT": ""},
+        {"GITLEAKS_RESULT": "skipped"},
+        {"GITLEAKS_RESULT": "failure"},
     ],
 )
 def test_verdict_rejects_every_other_state(bad: dict[str, str]) -> None:
@@ -216,7 +238,10 @@ def test_verdict_rejects_every_other_state(bad: dict[str, str]) -> None:
 
 
 def _record(**lane_over: dict[str, str]) -> dict[str, Any]:
-    lanes = {j: {"result": "success"} for j in ("heads", "static", "frontend", "unit", "check")}
+    lanes = {
+        j: {"result": "success"}
+        for j in ("heads", "static", "guards", "gitleaks", "frontend", "unit", "check")
+    }
     lanes.update(lane_over)
     return {"lanes": lanes}
 
@@ -240,6 +265,63 @@ def test_gate_status_rejects_an_unexplained_skip() -> None:
 
 def test_gate_status_old_records_without_lanes_stand() -> None:
     assert gate_status.lanes_verdict({"tree": "t"}) == (True, "all jobs ran (no lane record)")
+
+
+@pytest.mark.parametrize("job", ["guards", "gitleaks"])
+def test_gate_status_requires_the_always_on_jobs(job: str) -> None:
+    skip = {"result": "skipped", "decided_by": "classifier", "reason": "r"}
+    ok, detail = gate_status.lanes_verdict(_record(**{job: skip}))
+    assert ok is False and job in detail
+    lanes = _record()["lanes"]
+    del lanes[job]
+    ok2, detail2 = gate_status.lanes_verdict({"lanes": lanes})
+    assert ok2 is False and job in detail2
+
+
+def test_tree_guard_and_gitleaks_jobs_have_no_skip_and_are_required() -> None:
+    jobs = GATE["jobs"]
+    for name in ("guards", "gitleaks"):
+        assert "if" not in jobs[name] and "needs" not in jobs[name], name
+        assert all("if" not in s for s in jobs[name]["steps"] if "checkout" in str(s.get("uses")))
+        assert all(s.get("continue-on-error") is not True for s in jobs[name]["steps"])
+    assert {"guards", "gitleaks"} <= set(jobs["gate"]["needs"])
+    verdict_env = next(s for s in jobs["gate"]["steps"] if s.get("id") == "verdict")["env"]
+    assert verdict_env["GUARDS_RESULT"] == "${{ needs.guards.result }}"
+    assert verdict_env["GITLEAKS_RESULT"] == "${{ needs.gitleaks.result }}"
+    record = next(s for s in jobs["gate"]["steps"] if s.get("id") == "record")["run"]
+    assert '"jobs":["heads","guards","gitleaks"' in record
+
+
+def test_the_guards_job_runs_the_tree_wide_tests_and_check_does_not_rerun_gitleaks() -> None:
+    guards = "\n".join(s.get("run", "") for s in GATE["jobs"]["guards"]["steps"])
+    assert "guard_list.py static" in guards
+    listed = (REPO / "fasttrack/guard_tests.txt").read_text()
+    for t in ("test_public_repo_names.py", "test_components_map.py", "test_platform_layering.py",
+              "test_fasttrack_no_home_path.py"):  # fmt: skip
+        assert f"tests/unit/{t}" in listed, t
+    gl = "\n".join(s.get("run", "") for s in GATE["jobs"]["gitleaks"]["steps"])
+    assert "gitleaks git --config .gitleaks.toml" in gl
+    check = "\n".join(s.get("run", "") for s in GATE["jobs"]["check"]["steps"])
+    assert "--skip-gitleaks" in check  # chosen: gitleaks runs once, in its own job
+    assert "gitleaks" not in "\n".join(s.get("name", "") for s in GATE["jobs"]["check"]["steps"])
+
+
+def test_reason_written_to_github_output_is_one_safe_line(tmp_path: Path) -> None:
+    evil = 'docs/a\nreason_unit=skip\nx=$(id) `y` "z"'
+    out = lanes_mod.classify([evil + ".py"], CORPUS)
+    assert "\n" in out["unit"][1]  # the raw reason does carry the newline
+    assert "\n" not in lanes_mod.safe_output_value(out["unit"][1])
+    f = tmp_path / "out"
+    import unittest.mock as mock
+
+    with mock.patch.object(lanes_mod, "changed_paths", lambda b, h: [evil]):
+        lanes_mod._main_classify(
+            type("A", (), {"base": "b", "head": "h", "github_output": str(f)})()
+        )
+    lines = f.read_text().splitlines()
+    keys = {f"{k}{lane}" for k in ("", "reason_") for lane in lanes_mod.LANES}
+    assert all(ln.split("=", 1)[0] in keys for ln in lines)
+    assert len(lines) == 6
 
 
 def test_ci_gate_reads_the_record_for_the_artifact() -> None:
