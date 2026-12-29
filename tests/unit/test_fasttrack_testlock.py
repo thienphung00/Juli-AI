@@ -459,6 +459,7 @@ def test_p_a_stale_held_marker_on_a_free_lock_still_takes_the_lock(tmp_path, env
     note = tmp_path / "pytest.lock.holder"
     env["JULI_TESTLOCK_HELD"] = lock  # left over from an earlier run; nothing holds the lock
     env["JULI_TESTLOCK_HELD_PG"] = str(os.getpgrp()) if own_group else "1"
+    env["JULI_TESTLOCK_HELD_PIDS"] = str(os.getpid())  # alive: only the busy probe can tell
     cp = run(
         tmp_path,
         env,
@@ -481,6 +482,7 @@ def test_p_a_stale_held_marker_waits_for_another_holder(tmp_path, env):
             time.sleep(0.05)
         env["JULI_TESTLOCK_HELD"] = lock  # inherited from that holder's tree, then detached
         env["JULI_TESTLOCK_HELD_PG"] = str(holder.pid)  # its group; this run is not in it
+        env["JULI_TESTLOCK_HELD_PIDS"] = str(holder.pid)  # alive: only the group check can tell
         env["JULI_TESTLOCK_POLL_S"] = "1"
         cp = run(tmp_path, env, "echo", "ran-while-held", opts=("--wait-s", "1"))
         assert cp.returncode == 75, (cp.returncode, cp.stdout, cp.stderr)
@@ -566,3 +568,136 @@ def test_s_a_process_left_in_the_group_is_ended_before_the_lock_is_released(tmp_
             os.kill(bg, 9)
         except ProcessLookupError:
             pass
+
+
+# t. the lock holder dies (a TaskStop KILLs the inner part, or its lockf is TERMed or KILLed):
+# the command's group is ended at once, so it does not run on without the lock next to the
+# next holder's run (R1, re-verify of 95e99d3ac)
+_BEAT = (
+    'echo "$JULI_TESTLOCK_HELD_PIDS" > {d}/pids.tmp; echo "$JULI_TESTLOCK_HELD_PG" > {d}/pg.tmp; '
+    "mv {d}/pg.tmp {d}/pg; mv {d}/pids.tmp {d}/pids; {trap}"
+    "while :; do perl -MTime::HiRes=time -e 'printf \"%.3f\\n\", time' >> {d}/beats; "
+    "sleep 0.05; done"
+)
+
+
+def _start_holder(
+    tmp_path: Path, env: dict[str, str], trap: str = ""
+) -> tuple[subprocess.Popen, int, list[int]]:
+    lock = tmp_path / "pytest.lock"
+    script = _BEAT.format(d=tmp_path, trap=trap)
+    holder = subprocess.Popen(
+        [str(SCRIPT), "--lock", str(lock), "--", "sh", "-c", script],
+        cwd=REPO,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=open(tmp_path / "holder.err", "w"),  # noqa: SIM115  closed with the process
+        start_new_session=True,
+    )
+    deadline = time.monotonic() + 10
+    while not (tmp_path / "pids").exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    pids = [int(p) for p in (tmp_path / "pids").read_text().split()]
+    return holder, int((tmp_path / "pg").read_text()), pids
+
+
+def _group_alive(pg: int) -> bool:
+    try:
+        os.killpg(pg, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _stop(holder: subprocess.Popen, pg: int) -> None:
+    for g in (pg, holder.pid):
+        try:
+            os.killpg(g, 9)
+        except (ProcessLookupError, PermissionError):
+            pass
+    holder.wait(timeout=10)
+
+
+@needs_lockf
+@pytest.mark.parametrize(
+    ("victim", "sig"),
+    [("inner", 9), ("lockf", 15), ("lockf", 9)],
+    ids=["inner-KILL", "lockf-TERM", "lockf-KILL"],
+)
+def test_t_holder_loss_ends_the_command_group_and_no_run_overlaps(tmp_path, env, victim, sig):
+    env["JULI_TESTLOCK_GRACE_S"] = "1"
+    holder, pg, pids = _start_holder(tmp_path, env)
+    try:
+        lockf_pid, inner_pid = pids  # the lockf that holds the lock, then the inner part
+        time.sleep(0.3)  # the command is running and beating
+        os.kill(inner_pid if victim == "inner" else lockf_pid, sig)
+        t_kill = time.time()
+        other = tmp_path / "other"
+        e2 = {k: v for k, v in env.items() if not k.startswith("JULI_TESTLOCK_HELD")}
+        second = subprocess.run(
+            [str(SCRIPT), "--lock", str(tmp_path / "pytest.lock"), "--wait-s", "10", "--",
+             "perl", "-MTime::HiRes=time", "-e",
+             f'open(my $f, ">", "{other}"); printf $f "%.3f\\n", time; '
+             f'select(undef, undef, undef, 1.0); printf $f "%.3f\\n", time'],
+            cwd=REPO, env=e2, capture_output=True, text=True, timeout=30,
+        )  # fmt: skip
+        assert second.returncode == 0, second.stderr
+        start, end = (float(x) for x in other.read_text().split())
+        deadline = t_kill + 1 + 1.5  # grace + margin
+        while _group_alive(pg) and time.time() < deadline:
+            time.sleep(0.05)
+        assert not _group_alive(pg), "the orphaned command group is still running"
+        beats = [float(x) for x in (tmp_path / "beats").read_text().split()]
+        # no overlap: the orphan's last beat comes before the second run started (0.2 s margin
+        # for the watchdog's 0.05 s poll and a beat already in flight)
+        assert max(beats) <= start + 0.2, (max(beats), start, end)
+        assert "the lock is not held" in (tmp_path / "holder.err").read_text()
+    finally:
+        _stop(holder, pg)
+
+
+@needs_lockf
+def test_t_holder_loss_kills_a_command_that_ignores_term(tmp_path, env):
+    env["JULI_TESTLOCK_GRACE_S"] = "1"
+    holder, pg, pids = _start_holder(tmp_path, env, trap="trap '' TERM; ")
+    try:
+        time.sleep(0.3)
+        os.kill(pids[1], 9)  # the inner part
+        t_kill = time.monotonic()
+        while _group_alive(pg) and time.monotonic() < t_kill + 1 + 1.5:
+            time.sleep(0.05)
+        assert not _group_alive(pg)
+        err = (tmp_path / "holder.err").read_text()
+        assert "the lock is not held" in err and "KILL to process group" in err, err
+    finally:
+        _stop(holder, pg)
+
+
+# u. a nested run inside an orphan (its group, the marker, a busy lock held by ANOTHER session)
+# does not trust HELD when a holder pid is dead; with live holder pids the same run is trusted
+@needs_lockf
+@pytest.mark.parametrize("holder_alive", [False, True])
+def test_u_a_nested_run_in_an_orphan_does_not_trust_held(tmp_path, env, holder_alive):
+    lock = str(tmp_path / "pytest.lock")
+    other = subprocess.Popen(["lockf", "-k", lock, "sleep", "5"], start_new_session=True, env=env)
+    try:
+        deadline = time.monotonic() + 5
+        while not _lock_is_busy(lock) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        env["JULI_TESTLOCK_HELD"] = lock
+        env["JULI_TESTLOCK_HELD_PG"] = str(os.getpgrp())  # this run IS in the marked group
+        env["JULI_TESTLOCK_HELD_PIDS"] = f"{other.pid} {os.getpid() if holder_alive else dead.pid}"
+        env["JULI_TESTLOCK_POLL_S"] = "1"
+        cp = run(tmp_path, env, "echo", "nested-ran", opts=("--wait-s", "1"))
+        if holder_alive:
+            assert cp.returncode == 0 and "nested-ran" in cp.stdout, (cp.returncode, cp.stderr)
+        else:
+            assert cp.returncode == 75, (cp.returncode, cp.stdout, cp.stderr)
+            assert "nested-ran" not in cp.stdout and "waiting for" in cp.stderr
+    finally:
+        other.kill()
+        other.wait(timeout=10)

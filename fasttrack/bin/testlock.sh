@@ -23,10 +23,12 @@
 # - Nested runs (lockf is not reentrant): the inner part exports JULI_TESTLOCK_HELD=<lock path>
 #   and the command gets JULI_TESTLOCK_HELD_PG=<its process group>. A testlock started under it
 #   on the same lock skips lockf (no holder note either) but still applies its own caps, only if
-#   it is still in that process group AND the lock is busy (see held_by_this_tree); a stale
-#   marker (a daemon that left the group, a holder that ended) takes the lock normally. When the
-#   command ends, any process left in its group is TERMed (grace, then KILL) before the lock is
-#   released, so nothing that trusted the marker outlives the lock. A raw `lockf ... <same lock> ...` ancestor process (the old documented
+#   it is still in that process group, the holder pids (JULI_TESTLOCK_HELD_PIDS) are alive AND
+#   the lock is busy (see held_by_this_tree); a stale marker (a daemon that left the group, a
+#   holder that ended or was killed) takes the lock normally. When the command ends, any process
+#   left in its group is TERMed (grace, then KILL) before the lock is released; if the holder is
+#   killed instead, the watchdog ends the group at once (exactly what holds: held_by_this_tree).
+#   A raw `lockf ... <same lock> ...` ancestor process (the old documented
 #   `lockf -k -t 3600 <lock> bash fasttrack/bin/prepush.sh` form) is found by walking our
 #   ancestors' argv with sysctl (macOS; works in the Claude sandbox, where ps is refused) and is
 #   treated the same way. If it cannot be seen, the wait is bounded by --wait-s and the waiting
@@ -48,6 +50,12 @@ if [ "${1:-}" = "--__inner" ]; then
   shift 5
   : >"${STARTED}"
   export JULI_TESTLOCK_HELD="${HELD}"  # a nested testlock on this lock must not wait for us
+  # The pids the lock depends on. Under lockf: lockf (our parent; it holds the lock) and us.
+  # Nested (HELD or ancestor mode): the outer chain we inherited, then us. A nested run trusts
+  # HELD only while every one is alive, and the watchdog ends the group when one is gone.
+  if [ "${NOTE}" = "-" ]; then HOLDERS="${JULI_TESTLOCK_HELD_PIDS:-} $$"; else HOLDERS="${PPID} $$"; fi
+  HOLDERS="${HOLDERS# }"
+  export JULI_TESTLOCK_HELD_PIDS="${HOLDERS}"
   GRACE_S="${JULI_TESTLOCK_GRACE_S:-10}"
   FLAG="${STARTED}.timeout"
   [ "${NOTE}" = "-" ] || printf 'pid=%s started=%s cwd=%s cmd=%s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${PWD}" "$*" >"${NOTE}"
@@ -126,24 +134,43 @@ if [ "${1:-}" = "--__inner" ]; then
       -- "$@" </dev/null &
     CHILD=$!
   fi
-  # Watchdog in its own process group: it outlives a kill of this session's group.
+  # Watchdog in its own process group: it outlives a kill of this session's group (a TaskStop,
+  # a KILL). Besides the wall cap it watches the lock holders: if this inner part dies (our pid
+  # is no longer its parent) or another pid in HOLDERS is gone (lockf TERMed or KILLed), the lock
+  # is free or about to be, so it ends the command's group at once: TERM, grace, KILL.
   perl -e '
+    use Time::HiRes qw(time);
     setpgrp(0, 0);
-    my ($pg, $max, $grace, $flag) = @ARGV;
+    my ($pg, $max, $grace, $flag, $inner, @holders) = @ARGV;
+    sub alive { kill(0, $_[0]) || $!{EPERM} }
+    sub holder_gone {
+      return "the testlock inner part (pid $inner)" if getppid() != $inner;
+      for my $h (@holders) { return "the lock holder pid $h" if $h != $inner && !alive($h); }
+      return "";
+    }
     # The child calls setpgrp itself, so its group may not exist yet when we start; until it
     # does, `kill 0, -$pg` fails and we would exit at once, leaving the run with no wall cap.
     select(undef, undef, undef, 0.01) while !kill(0, -$pg) && kill(0, $pg);
-    my $t = 0;
-    while ($t < $max) { exit 0 unless kill 0, -$pg; select(undef, undef, undef, 0.2); $t += 0.2; }
+    my $t0 = time; my $why = "";
+    while (time - $t0 < $max) {
+      exit 0 unless kill 0, -$pg;
+      $why = holder_gone();
+      last if $why;
+      select(undef, undef, undef, 0.05);
+    }
     exit 0 unless kill 0, -$pg;
     open(my $fh, ">", $flag); close $fh;
-    print STDERR "testlock: wall cap --max-s $max reached; TERM to process group $pg\n";
+    if ($why) {
+      print STDERR "testlock: $why is gone, the lock is not held; TERM to process group $pg\n";
+    } else {
+      print STDERR "testlock: wall cap --max-s $max reached; TERM to process group $pg\n";
+    }
     kill "TERM", -$pg;
-    my $g = 0;
-    while ($g < $grace) { exit 0 unless kill 0, -$pg; select(undef, undef, undef, 0.2); $g += 0.2; }
+    my $g0 = time;
+    while (time - $g0 < $grace) { exit 0 unless kill 0, -$pg; select(undef, undef, undef, 0.05); }
     print STDERR "testlock: still running after ${grace}s; KILL to process group $pg\n";
     kill "KILL", -$pg;
-  ' -- "${CHILD}" "${MAX_S}" "${GRACE_S}" "${FLAG}" </dev/null >/dev/null &
+  ' -- "${CHILD}" "${MAX_S}" "${GRACE_S}" "${FLAG}" "$$" ${HOLDERS} </dev/null >/dev/null &
   WD=$!
   RC=0
   while :; do
@@ -439,16 +466,26 @@ held_by_this_tree() {  # trust an inherited JULI_TESTLOCK_HELD only when it is p
   # 1. The marker names this lock, and we are still in the process group of the command that a
   #    holding testlock runs (JULI_TESTLOCK_HELD_PG): a daemon or session that inherited the env
   #    but left the group (setsid, its own job) fails here and takes the lock normally.
-  # 2. The lock is busy right now: `lockf -t 0 ... true` exits 75. If it gets the lock, the
-  #    holder is gone (killed, or the group number was reused) and the marker is stale.
-  # Why this cannot let two suites run at once: the holder releases the lock only after its
-  # command's group is empty (reap_group in the inner part). So a process that is in that group
-  # while the lock is busy runs under that holder's lock, and the holder keeps it until this
-  # process is gone. The busy probe alone would not do (another session's lock is busy too),
-  # and the group check alone would trust a group whose holder was SIGKILLed.
+  # 2. Every pid in JULI_TESTLOCK_HELD_PIDS (the lockf that holds the lock and the testlock inner
+  #    parts on the way down) is alive. If one was killed, the lock is free or about to be.
+  # 3. The lock is busy right now: `lockf -t 0 ... true` exits 75. If it gets the lock, the
+  #    holder is gone and the marker is stale.
+  # What is guaranteed: while the holder lives, it releases the lock only after its command's
+  # group is empty (reap_group), so a run that passes 1-3 runs under that holder's lock. If the
+  # holder is killed (the inner part KILLed, or its lockf TERMed or KILLed, e.g. a TaskStop),
+  # check 2 fails, so no nested run starts under a lost lock; and the watchdog (its own group)
+  # sees the loss within 0.05 s and ends the command's group: TERM, then KILL after the grace.
+  # What is NOT guaranteed: the lock comes free when lockf exits, so a command that is still
+  # dying (up to 0.05 s, or up to the grace if it ignores TERM) can overlap the next holder; and
+  # a command that leaves its group (setsid) or a KILLed watchdog is outside all of this.
+  # The busy probe alone would not do (another session's lock is busy too), and the group check
+  # alone would trust a group whose holder was killed.
   [ -n "${JULI_TESTLOCK_HELD:-}" ] && same_lock "${JULI_TESTLOCK_HELD}" || return 1
   case "${JULI_TESTLOCK_HELD_PG:-}" in ''|*[!0-9]*) return 1 ;; esac
   [ "$(perl -e 'print getpgrp()')" = "${JULI_TESTLOCK_HELD_PG}" ] || return 1
+  # shellcheck disable=SC2086  # a space-separated pid list
+  perl -e '@ARGV or exit 1; for (@ARGV) { exit 1 unless /^[1-9][0-9]*$/ && (kill(0, $_) || $!{EPERM}) } exit 0' \
+    -- ${JULI_TESTLOCK_HELD_PIDS:-} || return 1
   lockf -k -s -t 0 "${LOCK}" true
   [ $? -eq 75 ]
 }
@@ -460,7 +497,7 @@ if held_by_this_tree; then
 fi
 if ancestor_lockf_holds; then
   echo "${PROG}: ${LOCK} is held by an outer lockf in this process tree; running under it" >&2
-  "${SELF}" --__inner "${STARTED}" - "${MAX_S}" "${IDLE_S}" "${LOCK}" "${CMD[@]}"
+  JULI_TESTLOCK_HELD_PIDS="" "${SELF}" --__inner "${STARTED}" - "${MAX_S}" "${IDLE_S}" "${LOCK}" "${CMD[@]}"
   exit $?
 fi
 POLL_S="${JULI_TESTLOCK_POLL_S:-30}"

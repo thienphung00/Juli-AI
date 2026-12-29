@@ -303,6 +303,45 @@ def test_with_a_database_a_failing_or_unexpectedly_skipped_db_guard_still_fails(
 needs_lockf = pytest.mark.skipif(shutil.which("lockf") is None, reason="needs lockf(1) (macOS)")
 _HANG = {"PREPUSH_IDLE_S": "2", "PREPUSH_STEP_MAX_S": "60", "JULI_TESTLOCK_GRACE_S": "1"}
 
+# R2 (re-verify of 95e99d3ac): a real pytest can take longer to start than the 2 s idle cap (an
+# anaconda python with many plugins: 6.4 s of silence), so the idle tests never run a real
+# pytest. PYTHON is a /bin/sh stand-in: `-m pytest` runs a scenario script whose timing the test
+# sets (a `pytest -v` shaped stream); anything else (`--version`, `-c`) goes to the real python,
+# outside the idle cap.
+_HUNG_PYTEST = (
+    'echo "tests/test_hang.py::test_fine PASSED"\n'
+    'printf "tests/test_hang.py::test_sleeps_forever "\n'
+    "exec sleep 30\n"
+)
+_SLOW_PYTEST = (
+    'for i in 0 1 2 3; do sleep 1; echo "tests/test_slow.py::test_slow_$i PASSED"; done\n'
+    'echo "4 passed in 4.01s"\n'
+)
+_PLAIN_PYTEST = 'echo "tests/test_plain.py::test_p PASSED"\necho "1 passed in 0.01s"\n'
+
+
+def _fake_python(repo: Path, scenario: str) -> dict[str, str]:
+    fake = repo / "fakebin" / "python"
+    _write(
+        fake,
+        "#!/bin/sh\n"
+        'if [ "$1" = -m ] && [ "$2" = pytest ]; then\n'
+        "  shift 2\n"
+        '  case " $* " in *" --collect-only "*)\n'  # the database-guard count: two node ids
+        '    echo "tests/test_db.py::test_d1"; echo "tests/test_db.py::test_d2"; exit 0 ;;\n'
+        "  esac\n"
+        '  exec /bin/sh "$FAKE_PYTEST" "$@"\n'
+        "fi\n"
+        'exec "$REAL_PYTHON" "$@"\n',
+    )
+    fake.chmod(0o755)
+    _write(repo / "fakebin" / "pytest.sh", scenario)
+    return {
+        "PYTHON": str(fake),
+        "REAL_PYTHON": sys.executable,
+        "FAKE_PYTEST": str(repo / "fakebin" / "pytest.sh"),
+    }
+
 
 @needs_lockf
 def test_a_hung_guard_step_is_recorded_fail_hung_with_the_last_test(repo: Path) -> None:
@@ -313,7 +352,7 @@ def test_a_hung_guard_step_is_recorded_fail_hung_with_the_last_test(repo: Path) 
     )
     _write(repo / "fasttrack/guard_tests.txt", "tests/test_hang.py\n")
     t0 = time.monotonic()
-    done = _run(repo, "guards", "--serial", env_extra=_HANG)
+    done = _run(repo, "guards", "--serial", env_extra={**_HANG, **_fake_python(repo, _HUNG_PYTEST)})
     took = time.monotonic() - t0
     assert done.returncode == 1, done.stdout
     assert took < 20, took
@@ -326,7 +365,7 @@ def test_a_slow_but_live_guard_step_is_not_killed(repo: Path) -> None:
     body = "".join(f"\n\ndef test_slow_{i}():\n    time.sleep(1)\n" for i in range(4))
     _write(repo / "tests/test_slow.py", "import time\n" + body)
     _write(repo / "fasttrack/guard_tests.txt", "tests/test_slow.py\n")
-    done = _run(repo, "guards", "--serial", env_extra=_HANG)
+    done = _run(repo, "guards", "--serial", env_extra={**_HANG, **_fake_python(repo, _SLOW_PYTEST)})
     assert done.returncode == 0, done.stdout
     assert "guards      PASS" in done.stdout
     assert "4 passed" in done.stdout
@@ -360,7 +399,7 @@ def test_prepush_under_an_outer_lockf_on_the_same_lock_does_not_deadlock(repo: P
     assert "guards      PASS" in done.stdout
 
 
-def _under_outer_lockf(repo: Path) -> subprocess.CompletedProcess[str]:
+def _under_outer_lockf(repo: Path, fake: dict[str, str]) -> subprocess.CompletedProcess[str]:
     lock = repo / "work" / "_tools" / "pytest.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     return subprocess.run(
@@ -377,6 +416,7 @@ def _under_outer_lockf(repo: Path) -> subprocess.CompletedProcess[str]:
             "JULI_WORK_DIR": str(repo / "work"),
             "JULI_TESTLOCK_POLL_S": "1",
             **_HANG,
+            **fake,
         },
         timeout=60,
         check=False,
@@ -393,7 +433,7 @@ def test_a_hung_step_after_a_testlock_line_still_names_the_last_test(repo: Path)
         "def test_sleeps_forever():\n    time.sleep(30)\n",
     )
     _write(repo / "fasttrack/guard_tests.txt", "tests/test_hang.py\n")
-    done = _under_outer_lockf(repo)
+    done = _under_outer_lockf(repo, _fake_python(repo, _HUNG_PYTEST))
     assert done.returncode == 1, (done.stdout, done.stderr)
     record = done.stdout.split(">>> guards: FAIL", 1)[1].splitlines()[0]
     assert "last test seen: tests/test_hang.py::test_sleeps_forever" in record, record
@@ -404,7 +444,7 @@ def test_a_hung_step_after_a_testlock_line_still_names_the_last_test(repo: Path)
 @needs_lockf
 def test_the_db_guard_collect_step_shows_the_testlock_lines(repo: Path) -> None:
     _db_repo(repo, _DB_FAILS)
-    done = _under_outer_lockf(repo)
+    done = _under_outer_lockf(repo, _fake_python(repo, _PLAIN_PYTEST))
     assert done.returncode == 0, (done.stdout, done.stderr)
     assert "NOTE: 2 database guards not run locally" in done.stdout
     lines = [ln for ln in done.stderr.splitlines() if ln.startswith("testlock: ")]
