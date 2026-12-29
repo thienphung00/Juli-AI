@@ -77,15 +77,24 @@ describe("thực hiện có hỗ trợ · bảng thao tác", () => {
     expect(within(screen.getByTestId("sd-sheet")).getAllByRole("link")).toHaveLength(1);
   });
 
-  it("the save line shows once and a page with no link names the page only", async () => {
+  it("the save line shows once and a page with a link has exactly one button", async () => {
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: approved() }));
     await screen.findByTestId("sd-sheet");
     expect(screen.getAllByText(/Juli không bấm Lưu thay bạn/)).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Mở trang" })).toHaveLength(1);
+  });
+
+  // One render per case (as the readback cases below): two CardPage renders in one document share the
+  // read cache key `shop|card|id|tick`, so the second showed the FIRST one's cached sheet (with its
+  // link) until its own fetch landed, and the link count raced that fetch (gate run 52061773781).
+  it("a page with no link names the page only", async () => {
     const none = { ...SHEET_VOUCHER, page: { ...SHEET_VOUCHER.page, verified: false, deep_link: null, path: null } };
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: approved(voucherCard({ execution_sheet: none })) }));
-    await waitFor(() => expect(screen.getAllByTestId("sd-sheet")).toHaveLength(2));
+    const sheet = await screen.findByTestId("sd-sheet");
+    expect(within(sheet).getByTestId("sd-page")).toHaveTextContent("Marketing › Voucher của tôi");
     expect(screen.queryByText(/Chưa có đường dẫn/)).toBeNull();
-    expect(screen.getAllByRole("link", { name: "Mở trang" })).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: "Mở trang" })).toBeNull();
+    expect(screen.getAllByTestId("sd-sheet")).toHaveLength(1);
   });
 
   it("'Đã làm' needs the voucher id of a voucher, then calls the executed endpoint", async () => {
