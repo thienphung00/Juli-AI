@@ -66,7 +66,9 @@ def assert_refused(cp: subprocess.CompletedProcess[str], env: dict[str, str]) ->
 
 # a. no-arg pytest refused
 def test_a_pytest_with_no_arguments_is_refused(tmp_path, env):
-    assert_refused(run(tmp_path, env, "pytest"), env)
+    cp = run(tmp_path, env, "pytest")
+    assert (cp.returncode, "REFUSED" in cp.stderr) == (2, True)
+    assert_refused(cp, env)
 
 
 # b. options only, option values are not file arguments
@@ -82,12 +84,15 @@ def test_a_pytest_with_no_arguments_is_refused(tmp_path, env):
     ],
 )
 def test_b_pytest_with_only_options_and_option_values_is_refused(tmp_path, env, args):
-    assert_refused(run(tmp_path, env, "pytest", *args), env)
+    cp = run(tmp_path, env, "pytest", *args)
+    assert (cp.returncode, "REFUSED" in cp.stderr) == (2, True)
+    assert_refused(cp, env)
 
 
 # c. -p plugin and --deselect values are not targets
 def test_c_plugin_and_deselect_values_are_not_targets(tmp_path, env):
     cp = run(tmp_path, env, "pytest", "-p", "no:cacheprovider", "--deselect", "a::b")
+    assert (cp.returncode, "REFUSED" in cp.stderr) == (2, True)
     assert_refused(cp, env)
     cp = run(tmp_path, env, "pytest", "-c", "backend/pyproject.toml", "--deselect=a::b")
     assert_refused(cp, env)
@@ -100,17 +105,23 @@ def test_c_plugin_and_deselect_values_are_not_targets(tmp_path, env):
      "tests/unit/", "tests/integration", "tests/integration//"],
 )  # fmt: skip
 def test_d_bare_top_level_test_directory_is_refused(tmp_path, env, target):
-    assert_refused(run(tmp_path, env, "pytest", "-q", target), env)
+    cp = run(tmp_path, env, "pytest", "-q", target)
+    assert (cp.returncode, "REFUSED" in cp.stderr) == (2, True)
+    assert_refused(cp, env)
 
 
 def test_d_two_bare_directories_are_still_whole_suite(tmp_path, env):
-    assert_refused(run(tmp_path, env, "pytest", "tests/unit", "tests/integration"), env)
+    cp = run(tmp_path, env, "pytest", "tests/unit", "tests/integration")
+    assert (cp.returncode, "REFUSED" in cp.stderr) == (2, True)
+    assert_refused(cp, env)
 
 
 # M1. an absolute path to a top-level tree is the same tree
 @pytest.mark.parametrize("rel", ["tests", "tests/unit", "tests/unit/", "backend/tests", "."])
 def test_m1_absolute_path_to_a_bare_tree_is_refused(tmp_path, env, rel):
-    assert_refused(run(tmp_path, env, "pytest", "-q", str(REPO / rel)), env)
+    cp = run(tmp_path, env, "pytest", "-q", str(REPO / rel))
+    assert (cp.returncode, "REFUSED" in cp.stderr) == (2, True)
+    assert_refused(cp, env)
 
 
 # M2. a bare tree next to a narrower target still runs the whole tree
@@ -123,7 +134,9 @@ def test_m1_absolute_path_to_a_bare_tree_is_refused(tmp_path, env, rel):
     ],
 )
 def test_m2_a_bare_tree_mixed_with_a_narrow_target_is_refused(tmp_path, env, args):
-    assert_refused(run(tmp_path, env, "pytest", *args), env)
+    cp = run(tmp_path, env, "pytest", *args)
+    assert (cp.returncode, "REFUSED" in cp.stderr) == (2, True)
+    assert_refused(cp, env)
 
 
 # L1. `backend` is a top-level tree; `.` and `..` segments are normalised
@@ -133,7 +146,9 @@ def test_m2_a_bare_tree_mixed_with_a_narrow_target_is_refused(tmp_path, env, arg
      "backend/../tests"],
 )  # fmt: skip
 def test_l1_backend_and_dot_segments_are_refused(tmp_path, env, target):
-    assert_refused(run(tmp_path, env, "pytest", target), env)
+    cp = run(tmp_path, env, "pytest", target)
+    assert (cp.returncode, "REFUSED" in cp.stderr) == (2, True)
+    assert_refused(cp, env)
 
 
 def test_l1_a_dot_segment_path_to_a_narrow_target_passes(tmp_path, env):
@@ -174,7 +189,9 @@ def test_e_files_narrow_dirs_and_node_ids_pass(tmp_path, env, args):
     ],
 )
 def test_f_python_m_and_prefixes_are_recognised(tmp_path, env, cmd):
-    assert_refused(run(tmp_path, env, *cmd), env)
+    cp = run(tmp_path, env, *cmd)
+    assert (cp.returncode, "REFUSED" in cp.stderr) == (2, True)
+    assert_refused(cp, env)
 
 
 def test_f_prefixed_run_with_a_file_passes(tmp_path, env):
@@ -196,7 +213,9 @@ def test_f_prefixed_run_with_a_file_passes(tmp_path, env):
     ],
 )
 def test_g_vitest_with_no_file_is_refused(tmp_path, env, cmd):
-    assert_refused(run(tmp_path, env, *cmd), env)
+    cp = run(tmp_path, env, *cmd)
+    assert (cp.returncode, "REFUSED" in cp.stderr) == (2, True)
+    assert_refused(cp, env)
 
 
 def test_g_vitest_with_a_file_passes(tmp_path, env):
