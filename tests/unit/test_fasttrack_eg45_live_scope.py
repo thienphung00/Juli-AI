@@ -222,13 +222,15 @@ def test_scope_main_prints_outputs_and_a_dispatch_runs_in_full(
     tags = ["fasttrack-deploy-20261228T1000Z", TAG]
     monkeypatch.setattr(scope, "git_tags", lambda: tags)
     monkeypatch.setattr(scope, "git_changed", lambda base, head: ["docs/a.md", "tests/b.py"])
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(scope, "_api_get", _FakeApi({tags[0]: "success"}))
     out = tmp_path / "gh_output"
     buf = io.StringIO()
     with redirect_stdout(buf):
         assert scope.main(["--head", "a" * 40, "--tag", TAG, "--github-output", str(out)]) == 0
     assert out.read_text().splitlines() == [
         "skip=true",
-        "reason=no metric or UI path changed (2 file(s))",
+        f"reason=no metric or UI path changed (2 file(s)) since {tags[0]}",
         "rotation=2",
     ]
     out.write_text("")
@@ -243,6 +245,8 @@ def test_scope_main_prints_outputs_and_a_dispatch_runs_in_full(
 
 def test_scope_fails_open_when_git_cannot_diff(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(scope, "git_tags", lambda: ["fasttrack-deploy-20261228T1000Z", TAG])
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(scope, "_api_get", _FakeApi({"fasttrack-deploy-20261228T1000Z": "success"}))
 
     def boom(base: str, head: str) -> list[str]:
         raise RuntimeError("bad object")
@@ -253,6 +257,124 @@ def test_scope_fails_open_when_git_cannot_diff(monkeypatch: pytest.MonkeyPatch) 
         assert scope.main(["--head", "a" * 40, "--tag", TAG]) == 0
     assert buf.getvalue().splitlines()[0] == "skip=false"
     assert "could not diff" in buf.getvalue().splitlines()[1]
+
+
+# ------------------------------------------------------------------ diff base = last passing tag
+T_A = "fasttrack-deploy-20261228T0900Z"
+T_B = "fasttrack-deploy-20261228T1000Z"
+T_C = "fasttrack-deploy-20261228T1100Z"
+LIVE_NAME = "Live check on the VPS (counts only)"
+
+
+class _FakeApi:
+    """Fake GitHub REST: tag -> live step conclusion ("success", "failure", "skipped"); a tag that
+    is not in the map has no run. No network."""
+
+    def __init__(self, live: dict[str, str], *, error: bool = False) -> None:
+        self.live = live
+        self.error = error
+        self.paths: list[str] = []
+
+    def __call__(self, path: str) -> dict[str, Any]:
+        self.paths.append(path)
+        if self.error:
+            raise OSError("api down")
+        m = re.search(r"workflows/fasttrack-deploy.yml/runs\?branch=([^&]+)", path)
+        if m:
+            tag = m.group(1)
+            runs = (
+                [{"id": abs(hash(tag)) % 10**6, "head_branch": tag, "status": "completed"}]
+                if tag in self.live
+                else []
+            )
+            return {"workflow_runs": runs}
+        m = re.search(r"/runs/(\d+)/jobs", path)
+        assert m, path
+        tag = next(t for t in self.live if abs(hash(t)) % 10**6 == int(m.group(1)))
+        return {
+            "jobs": [
+                {"name": "validate", "steps": []},
+                {
+                    "name": LIVE_NAME,
+                    "steps": [
+                        {"name": "Unchanged - skipped", "conclusion": "skipped"},
+                        {"name": scope.LIVE_STEP, "conclusion": self.live[tag]},
+                    ],
+                },
+            ]
+        }
+
+
+def _decide(
+    monkeypatch: pytest.MonkeyPatch,
+    tags: list[str],
+    changed_by_base: dict[str, list[str]],
+    api: Any,
+    tag: str = T_B,
+) -> tuple[bool, str, int | None]:
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setattr(scope, "git_tags", lambda: tags)
+    monkeypatch.setattr(scope, "git_changed", lambda base, head: changed_by_base[base])
+    return scope.decide(tag, "a" * 40, api)
+
+
+@pytest.mark.parametrize("a_live", ["failure", "skipped"])
+def test_a_then_b_runs_because_a_backend_change_was_never_live_checked(
+    monkeypatch: pytest.MonkeyPatch, a_live: str
+) -> None:
+    """A (backend change) failed or skipped its live check; B changes only docs/fasttrack. The
+    last passing tag is the one BEFORE A, so the diff includes A's backend change: B runs."""
+    tags = [T_A, T_B, "fasttrack-deploy-20261228T1200Z"]
+    # T_A passed, T_B (backend, live failed/skipped), T_C: only docs
+    api = _FakeApi({T_A: "success", T_B: a_live})
+    skip, reason, _ = _decide(
+        monkeypatch,
+        tags,
+        {T_A: ["backend/src/x.py", "docs/y.md", "fasttrack/z.py"]},
+        api,
+        tag="fasttrack-deploy-20261228T1200Z",
+    )
+    assert skip is False
+    assert reason == f"metric or UI path changed: backend/src/x.py since {T_A}"
+
+
+def test_last_passing_tag_with_only_allowlisted_changes_since_skips(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tags = [T_A, T_B, T_C]
+    api = _FakeApi({T_A: "success", T_B: "skipped"})
+    skip, reason, rotation = _decide(
+        monkeypatch, tags, {T_A: ["docs/a.md", "fasttrack/b.py", "tests/c.py"]}, api, tag=T_C
+    )
+    assert skip is True and rotation == 3
+    assert reason.endswith(f"since {T_A}")
+
+
+def test_the_previous_tag_passing_is_the_base(monkeypatch: pytest.MonkeyPatch) -> None:
+    api = _FakeApi({T_A: "success", T_B: "success"})
+    skip, _, _ = _decide(monkeypatch, [T_A, T_B, T_C], {T_B: ["docs/a.md"]}, api, tag=T_C)
+    assert skip is True
+
+
+def test_a_failed_lookup_runs_the_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    skip, reason, _ = _decide(
+        monkeypatch, [T_A, T_B], {T_A: ["docs/a.md"]}, _FakeApi({}, error=True)
+    )
+    assert skip is False and "could not find the last passing live check" in reason
+
+
+def test_no_passing_tag_found_runs_the_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    api = _FakeApi({T_A: "failure", T_B: "skipped"})
+    skip, reason, _ = _decide(monkeypatch, [T_A, T_B, T_C], {}, api, tag=T_C)
+    assert skip is False and "no earlier deploy with a passing live check" in reason
+
+
+def test_missing_repository_or_token_runs_the_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    monkeypatch.setattr(scope, "git_tags", lambda: [T_A, T_B])
+    monkeypatch.setattr(scope, "git_changed", lambda base, head: ["docs/a.md"])
+    skip, reason, _ = scope.decide(T_B, "a" * 40, _FakeApi({T_A: "success"}))
+    assert skip is False and "could not find the last passing live check" in reason
 
 
 # ------------------------------------------------------------------ state: a skipped job
@@ -468,3 +590,17 @@ def test_done_refuses_a_tag_whose_live_check_was_skipped() -> None:
     )
     assert state.skipped_live_problem(_tag_rec(TAG, live_job="success")) is None
     assert state.skipped_live_problem(_tag_rec(TAG)) is None
+
+
+def test_the_scope_job_hands_the_api_token_and_repo_to_live_scope(
+    deploy_wf: dict[str, Any],
+) -> None:
+    """The diff base is the last passing live-check tag (from the API), not the previous tag."""
+    job = deploy_wf["jobs"]["live-scope"]
+    step = next(s for s in job["steps"] if s.get("id") == "scope")
+    assert step["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
+    assert step["env"]["GITHUB_REPOSITORY"] == "${{ github.repository }}"
+    assert deploy_wf["permissions"]["actions"] == "read"
+    src = Path(scope.__file__).read_text(encoding="utf-8")
+    assert "last_passing_tag(" in src and "previous_tag(tags, tag)" in src
+    assert "git_changed(prev, head)" not in src

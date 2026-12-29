@@ -770,7 +770,8 @@ jobs:
           echo "PASS: live API ${live:0:8}, tagged ${SHA:0:8}: no api-lane change between them"
 
   # EG-4 / EG-5 (batch-1228-egress): did this deploy change a metric or UI path, and which rotation
-  # number is it? fasttrack/bin/live_scope.py compares the previous deploy tag with this one: only
+  # number is it? fasttrack/bin/live_scope.py compares the LAST deploy tag whose live check passed with
+  # numbers (read from the Actions API; not the previous tag) with this one: only
   # allowlisted pipeline/docs/test paths -> skip=true (live-check and screen-walk print
   # "unchanged - skipped" and succeed; deploy_watch.py records them as skipped, never as a pass).
   # Any other path, no previous tag, or a failure here runs the checks. The rotation number picks
@@ -796,6 +797,8 @@ jobs:
         env:
           SHA: ${{ inputs.sha || github.sha }}
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: python3 fasttrack/bin/live_scope.py --head "${SHA}" --tag "${TAG}" --github-output "${GITHUB_OUTPUT}"
 
   # W52 T3 (owner D359/D360): after the deploy, are the live numbers right? live_check.py runs ON

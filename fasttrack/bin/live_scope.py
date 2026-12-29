@@ -10,7 +10,9 @@ did this deploy change a metric or UI path, and which rotation number is it?
   rotation=<N>      this tag's number among the deploy tags (live_check.py --rotate N); empty for a
                     dispatch (no deploy tag): a full check
 
-Fails open: no previous tag, an empty or unreadable diff, a tag that is not a deploy tag: skip=false.
+Diff base: the last deploy tag whose live check PASSED with numbers (GitHub API: its live-check job's
+ssh step succeeded), not the previous tag. Fails closed (skip=false): no such tag, a lookup error, no
+previous tag, an empty or unreadable diff, a tag that is not a deploy tag.
 The path lists live here and nowhere else (SKIP_ALLOW_*, ALWAYS_RUN_*): an allowlist, so a path not
 on it runs the check, and the always-run rules beat the allowlist. Stdlib only (the runner has
 no venv)."""
@@ -18,12 +20,22 @@ no venv)."""
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import re
 import subprocess
 import sys
+import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 DEPLOY_TAG_GLOB = "fasttrack-deploy-*"
+DEPLOY_WORKFLOW = "fasttrack-deploy.yml"
+#: the step of the live-check job that really reads numbers; its conclusion is `success` only when
+#: it ran (not skipped) and found no NEW mismatch (a failed check, or the skip line, never counts).
+LIVE_STEP = "live_check.py on the VPS"
+MAX_LOOKBACK = 25
 _STAMP_RE = re.compile(r"^fasttrack-deploy-(\d{8}T\d{4,6}Z)")
 
 #: ALLOWLIST (skip only when EVERY changed file is on it): pipeline, docs and test paths that cannot
@@ -90,6 +102,53 @@ def rotation_for(tags: list[str], tag: str) -> int | None:
     return ordered.index(tag) + 1 if tag in ordered else None
 
 
+def _api_get(path: str) -> dict[str, Any]:
+    """GET api.github.com<path> with the workflow token (permissions: actions: read)."""
+    req = urllib.request.Request(  # noqa: S310 - fixed https host
+        "https://api.github.com" + path,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def live_check_passed(tag: str, repo: str, fetch: Callable[[str], dict[str, Any]]) -> bool:
+    """True when a completed deploy run of `tag` ran live_check.py on the VPS and it succeeded.
+
+    A skipped step (the "unchanged - skipped" path), a failed one, or a tag with no run is False.
+    An API error raises, so the caller fails closed."""
+    runs = fetch(
+        f"/repos/{repo}/actions/workflows/{DEPLOY_WORKFLOW}/runs?branch={tag}&per_page=30"
+    ).get("workflow_runs", [])
+    for run in runs:
+        if run.get("head_branch") != tag or run.get("status") != "completed":
+            continue
+        jobs = fetch(f"/repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100").get("jobs", [])
+        for job in jobs:
+            if not str(job.get("name", "")).startswith("Live check on the VPS"):
+                continue
+            for step in job.get("steps", []):
+                if step.get("name") == LIVE_STEP and step.get("conclusion") == "success":
+                    return True
+    return False
+
+
+def last_passing_tag(
+    tags: list[str], tag: str, repo: str, fetch: Callable[[str], dict[str, Any]]
+) -> str | None:
+    """The newest deploy tag before `tag` whose live check passed with numbers, or None."""
+    ordered = sorted_tags(tags)
+    if tag not in ordered:
+        return None
+    for cand in reversed(ordered[: ordered.index(tag)][-MAX_LOOKBACK:]):
+        if live_check_passed(cand, repo, fetch):
+            return cand
+    return None
+
+
 def git_tags() -> list[str]:
     out = subprocess.run(
         ["git", "tag", "--list", DEPLOY_TAG_GLOB],
@@ -112,7 +171,9 @@ def git_changed(base: str, head: str) -> list[str]:
     return [x for x in out.stdout.split("\0") if x]
 
 
-def decide(tag: str, head: str) -> tuple[bool, str, int | None]:
+def decide(
+    tag: str, head: str, fetch: Callable[[str], dict[str, Any]] | None = None
+) -> tuple[bool, str, int | None]:
     """(skip, reason, rotation) for this deploy."""
     try:
         tags = git_tags()
@@ -121,13 +182,21 @@ def decide(tag: str, head: str) -> tuple[bool, str, int | None]:
     rotation = rotation_for(tags, tag)
     if rotation is None:
         return False, "not a deploy tag: full check", None
-    prev = previous_tag(tags, tag)
-    if prev is None:
+    if previous_tag(tags, tag) is None:
         return False, "no previous deploy tag: running the check", rotation
+    # The base is the last deploy whose live check PASSED with numbers, not the previous tag: an
+    # app change in a tag whose check failed or was skipped must still be read by a later one.
     try:
-        run, reason = classify(git_changed(prev, head))
+        base = last_passing_tag(tags, tag, os.environ["GITHUB_REPOSITORY"], fetch or _api_get)
+    except Exception as exc:  # noqa: BLE001 - any lookup failure fails closed
+        return False, f"could not find the last passing live check ({type(exc).__name__})", rotation
+    if base is None:
+        return False, "no earlier deploy with a passing live check: running the check", rotation
+    try:
+        run, reason = classify(git_changed(base, head))
     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
-        return False, f"could not diff against the previous tag ({type(exc).__name__})", rotation
+        return False, f"could not diff against {base} ({type(exc).__name__})", rotation
+    reason = f"{reason} since {base}"
     return not run, reason, rotation
 
 
