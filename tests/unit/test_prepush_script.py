@@ -1,0 +1,242 @@
+"""CF-1: fasttrack/bin/prepush.sh fails on a stale pin and prints the regenerate command.
+
+Each case builds a tiny temp repo that holds a copy of the script plus stub generators, so the
+exit code and the hint are the script's own behaviour (no full suite, no network).
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+SCRIPT = REPO / "fasttrack" / "bin" / "prepush.sh"
+
+
+def _write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _run(root: Path, only: str, *extra: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(root / "fasttrack/bin/prepush.sh"), "--only", only, *extra],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "PYTHON": sys.executable,
+            "HOME": str(root),
+            "TMPDIR": str(root),
+        },
+        timeout=120,
+        check=False,
+    )
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    dest = tmp_path / "fasttrack" / "bin" / "prepush.sh"
+    dest.parent.mkdir(parents=True)
+    shutil.copy(SCRIPT, dest)
+    return tmp_path
+
+
+def _contracts_stub(root: Path, stale: bool) -> None:
+    body = (
+        "import sys\n"
+        f"stale = {stale}\n"
+        "if '--check' in sys.argv and stale:\n"
+        "    print('stale: contracts/x.json')\n"
+        "    raise SystemExit(1)\n"
+    )
+    _write(root / "scripts/contracts/generate.py", body)
+
+
+def test_a_stale_contract_exits_nonzero_with_the_regenerate_command(repo: Path) -> None:
+    _contracts_stub(repo, stale=True)
+    done = _run(repo, "contracts")
+    assert done.returncode == 1
+    assert "HINT: fix with: python scripts/contracts/generate.py" in done.stdout
+    assert "contracts   FAIL" in done.stdout
+
+
+def test_a_fresh_contract_passes(repo: Path) -> None:
+    _contracts_stub(repo, stale=False)
+    done = _run(repo, "contracts")
+    assert done.returncode == 0
+    assert "contracts   PASS" in done.stdout
+    assert "HINT" not in done.stdout
+
+
+def test_a_stale_architecture_render_is_caught(repo: Path) -> None:
+    gen = repo / "docs/architecture/generated"
+    _write(gen / "architecture.json", '{"counts": 1}\n')
+    _write(gen / "index.html", "<html>old</html>")
+    _write(repo / "scripts/arch/extract.py", _ARCH_EXTRACT)
+    _write(repo / "scripts/arch/render.py", _ARCH_RENDER)
+    done = _run(repo, "arch")
+    assert done.returncode == 1
+    assert "python scripts/arch/extract.py && python scripts/arch/render.py" in done.stdout
+
+
+def test_a_fresh_architecture_render_passes(repo: Path) -> None:
+    gen = repo / "docs/architecture/generated"
+    _write(gen / "architecture.json", '{"counts": 2}\n')
+    _write(gen / "index.html", "<html>2</html>")
+    _write(repo / "scripts/arch/extract.py", _ARCH_EXTRACT)
+    _write(repo / "scripts/arch/render.py", _ARCH_RENDER)
+    done = _run(repo, "arch")
+    assert done.returncode == 0
+    assert "arch        PASS" in done.stdout
+
+
+def test_a_drifted_ratchet_baseline_is_caught_with_the_tighten_command(repo: Path) -> None:
+    _write(repo / "eval/__init__.py", "")
+    _write(repo / "eval/ratchets.py", "raise SystemExit(1)\n")
+    done = _run(repo, "ratchets")
+    assert done.returncode == 1
+    assert "python -m eval.ratchets tighten --write" in done.stdout
+
+
+def test_a_failing_guard_test_fails_the_script_and_a_passing_one_does_not(repo: Path) -> None:
+    _write(repo / "tests/test_ok.py", "def test_ok():\n    assert 1 + 1 == 2\n")
+    _write(repo / "tests/test_bad.py", "def test_bad():\n    assert 1 + 1 == 3\n")
+    _write(repo / "fasttrack/guard_tests.txt", "# comment\ntests/test_ok.py\n")
+    green = _run(repo, "guards")
+    assert green.returncode == 0
+    assert "guards      PASS" in green.stdout
+    _write(repo / "fasttrack/guard_tests.txt", "# comment\ntests/test_ok.py\ntests/test_bad.py\n")
+    red = _run(repo, "guards")
+    assert red.returncode == 1
+    assert "guards      FAIL" in red.stdout
+
+
+def test_an_empty_guard_list_is_a_failure_not_a_pass(repo: Path) -> None:
+    _write(repo / "fasttrack/guard_tests.txt", "# nothing listed\n")
+    done = _run(repo, "guards")
+    assert done.returncode == 1
+    assert "0 tests is a failure" in done.stdout
+
+
+def test_a_skipped_guard_is_a_failure_except_for_a_missing_database(repo: Path) -> None:
+    _write(
+        repo / "tests/test_skip.py",
+        "import pytest\n\n\ndef test_a():\n    assert True\n\n\n"
+        "def test_b():\n    pytest.skip('the base ref is not fetched')\n",
+    )
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_skip.py\n")
+    assert _run(repo, "guards").returncode == 1
+    _write(
+        repo / "tests/test_skip.py",
+        "import pytest\n\n\ndef test_a():\n    assert True\n\n\n"
+        "def test_b():\n    pytest.skip('DATABASE_URL is not set')\n",
+    )
+    assert _run(repo, "guards").returncode == 0
+
+
+def test_guards_run_in_parallel_with_xdist_and_serial_turns_it_off(repo: Path) -> None:
+    pytest.importorskip("xdist")
+    _write(repo / "tests/test_a.py", "def test_a():\n    assert True\n")
+    _write(repo / "tests/test_b.py", "def test_b():\n    assert True\n")
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_a.py\ntests/test_b.py\n")
+    fast = _run(repo, "guards", "--jobs", "2")
+    assert fast.returncode == 0
+    assert "pytest-xdist, 2 workers" in fast.stdout
+    assert "2 passed" in fast.stdout
+    slow = _run(repo, "guards", "--serial")
+    assert slow.returncode == 0
+    assert "guards: serial (one process)" in slow.stdout
+    assert "2 passed" in slow.stdout
+
+
+def test_the_safeties_still_hold_under_xdist(repo: Path) -> None:
+    pytest.importorskip("xdist")
+    _write(repo / "tests/test_ok.py", "def test_ok():\n    assert True\n")
+    _write(repo / "tests/test_bad.py", "def test_bad():\n    assert 1 == 2\n")
+    _write(
+        repo / "tests/test_skip.py",
+        "import pytest\n\n\ndef test_s():\n    pytest.skip('the base ref is not fetched')\n",
+    )
+    _write(
+        repo / "tests/test_db.py",
+        "import pytest\n\n\ndef test_d():\n    pytest.skip('DATABASE_URL is not set')\n",
+    )
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_ok.py\ntests/test_bad.py\n")
+    assert _run(repo, "guards", "--jobs", "2").returncode == 1
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_ok.py\ntests/test_skip.py\n")
+    skipped = _run(repo, "guards", "--jobs", "2")
+    assert skipped.returncode == 1
+    assert "a guard test skipped" in skipped.stdout
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_ok.py\ntests/test_db.py\n")
+    assert _run(repo, "guards", "--jobs", "2").returncode == 0
+    _write(repo / "fasttrack/guard_tests.txt", "# empty\n")
+    assert _run(repo, "guards", "--jobs", "2").returncode == 1
+
+
+def test_the_guard_list_can_come_from_another_path(repo: Path) -> None:
+    _write(repo / "tests/test_x.py", "def test_x():\n    assert True\n")
+    other = repo / "elsewhere" / "list.txt"
+    _write(other, "tests/test_x.py\n")
+    done = _run(repo, "guards", "--guards", str(other), "--serial")
+    assert done.returncode == 0
+    assert "1 passed" in done.stdout
+
+
+def test_a_serial_tail_test_runs_alone_after_the_parallel_pass(repo: Path) -> None:
+    pytest.importorskip("xdist")
+    _write(
+        repo / "tests/test_a.py",
+        "def test_a():\n    assert True\n\n\ndef test_t():\n    assert True\n",
+    )
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_a.py\n")
+    _write(repo / "fasttrack/guard_serial_tests.txt", "tests/test_a.py::test_t\n")
+    done = _run(repo, "guards", "--jobs", "2")
+    assert done.returncode == 0
+    assert "serial tail (1 test(s)" in done.stdout
+    assert "1 passed" in done.stdout
+    _write(
+        repo / "tests/test_a.py",
+        "def test_a():\n    assert True\n\n\ndef test_t():\n    assert 1 == 2\n",
+    )
+    assert _run(repo, "guards", "--jobs", "2").returncode == 1
+
+
+def test_a_postgres_worded_database_skip_is_tolerated(repo: Path) -> None:
+    _write(
+        repo / "tests/test_pg.py",
+        "import pytest\n\n\ndef test_a():\n    assert True\n\n\n"
+        "def test_b():\n    pytest.skip('needs a reachable Postgres DATABASE_URL')\n",
+    )
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_pg.py\n")
+    assert _run(repo, "guards", "--serial").returncode == 0
+
+
+def test_the_real_script_reads_the_guard_list_instead_of_copying_it() -> None:
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert "fasttrack/guard_tests.txt" in text
+    assert "tests/unit/test_ratchets.py" not in text
+
+
+_ARCH_EXTRACT = (
+    "import argparse, json\n"
+    "ap = argparse.ArgumentParser()\n"
+    "ap.add_argument('--out')\n"
+    "a = ap.parse_args()\n"
+    "open(a.out, 'w').write(json.dumps({'counts': 2}) + '\\n')\n"
+)
+_ARCH_RENDER = (
+    "import argparse, json\n"
+    "ap = argparse.ArgumentParser()\n"
+    "ap.add_argument('--in', dest='src')\n"
+    "ap.add_argument('--out')\n"
+    "a = ap.parse_args()\n"
+    "n = json.load(open(a.src))['counts']\n"
+    "open(a.out, 'w').write(f'<html>{n}</html>')\n"
+)
