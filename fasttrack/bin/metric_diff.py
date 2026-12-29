@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Old code vs new code, same data: the headline metrics at two commits (W50 A8, grill G4).
 
-    fasttrack/bin/metric_diff.py --base <sha> [--head <sha>] --shop ID [--shop ID2]
+    fasttrack/bin/metric_diff.py --base <sha> [--head <sha>] [--shop ID ...] [--full]
                                  --window 7d|28d [--end YYYY-MM-DD] [--reasons FILE] [--out F]
+
+EG-3: without `--shop` it reads the sample shop plus ONE real shop (discovered from `shops`,
+the same two on both sides), over the bounded window (7d default). `--shop` (repeatable) picks
+the shops; `--full` reads every sample and real shop and prints one FULL READ line. The last
+line, `ROWS_READ shops=N rows=M scope=...`, says what the run read (base + head).
 
 W49: verifiers found data-loss bugs after executors reported every row met. Before a data slice
 is ready, run it: the registry headline metrics (the `live_check.py` set: GMV, đơn, AOV, ads,
@@ -84,6 +89,8 @@ def _load(name: str) -> Any:
     spec.loader.exec_module(mod)
     return mod
 
+
+ro_scope = _load("ro_scope")
 
 Reader = Callable[[Any, uuid.UUID, Any], Awaitable[dict[str, Decimal | None]]]
 
@@ -204,7 +211,27 @@ def export_sha(sha: str, dest: Path) -> Path:
     return dest
 
 
-def run_worker(root: Path, args: argparse.Namespace, sha: str) -> list[dict[str, Any]]:
+def worker_command(py: str, args: argparse.Namespace) -> list[str]:
+    cmd = [py, str(Path(__file__).resolve()), "--worker", "--window", args.window]
+    cmd += ["--limit-seconds", str(args.limit_seconds)]
+    for s in args.shop:
+        cmd += ["--shop", s]
+    if args.full:
+        cmd.append("--full")
+    if args.end:
+        cmd += ["--end", args.end]
+    return cmd
+
+
+def encode_worker(payload: dict[str, Any]) -> str:
+    return json.dumps(payload)
+
+
+def decode_worker(stdout: str) -> dict[str, Any]:
+    return json.loads(stdout.splitlines()[-1])
+
+
+def run_worker(root: Path, args: argparse.Namespace, sha: str) -> dict[str, Any]:
     # a warm bytecode cache per commit: a repeat run of the same sha skips the cold compile
     pyc = Path(tempfile.gettempdir()) / "metric-diff-pyc" / sha[:40].replace("/", "_")
     env = {
@@ -215,12 +242,7 @@ def run_worker(root: Path, args: argparse.Namespace, sha: str) -> list[dict[str,
         "SUPABASE_JWT_SECRET": os.environ.get("SUPABASE_JWT_SECRET", "metric-diff-unused"),
         "SUPABASE_URL": os.environ.get("SUPABASE_URL", "https://metric-diff.invalid"),
     }
-    cmd = [PY, str(Path(__file__).resolve()), "--worker", "--window", args.window]
-    cmd += ["--limit-seconds", str(args.limit_seconds)]
-    for s in args.shop:
-        cmd += ["--shop", s]
-    if args.end:
-        cmd += ["--end", args.end]
+    cmd = worker_command(PY, args)
     done = subprocess.run(  # noqa: S603
         cmd, cwd=root, env=env, capture_output=True, text=True, check=False
     )
@@ -228,7 +250,7 @@ def run_worker(root: Path, args: argparse.Namespace, sha: str) -> list[dict[str,
         # stderr can name values or a DSN: print only the last line's exception type
         tail = (done.stderr.strip().splitlines() or ["?"])[-1].split(":")[0][:80]
         raise SystemExit(f"worker failed ({tail})")
-    return json.loads(done.stdout.splitlines()[-1])
+    return decode_worker(done.stdout)
 
 
 async def worker_main(args: argparse.Namespace) -> int:
@@ -241,30 +263,49 @@ async def worker_main(args: argparse.Namespace) -> int:
     lc = _load("live_check")
     win = lc.window_of(args.window, date.fromisoformat(args.end) if args.end else None)
     smoke = sys.modules["smoke_deploy"]
+    from sqlalchemy import text
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     smoke.APPLICATION_NAME = "ro:metric_diff"
     eng = smoke.ro_engine()
     try:
+        counter = ro_scope.RowCounter()
+        counter.attach(eng.sync_engine)
         factory = async_sessionmaker(eng, expire_on_commit=False)
+        async with factory() as s:
+            await s.execute(text("SET TRANSACTION READ ONLY"))
+            shops, _mode = await ro_scope.resolve_shops(
+                s, [uuid.UUID(x) for x in args.shop], full=args.full
+            )
+            await s.rollback()
         rows = await collect(
             factory,
-            [uuid.UUID(s) for s in args.shop],
+            shops,
             win,
             default_reader,
             limit_seconds=args.limit_seconds,
         )
     finally:
         await eng.dispose()
-    print(json.dumps(rows))
+    print(encode_worker({"rows": rows, "rows_read": counter.rows}))
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--base", help="commit to compare from")
     ap.add_argument("--head", default="HEAD", help="commit to compare to (default HEAD)")
-    ap.add_argument("--shop", action="append", required=True, help="shop id; repeat for a second")
+    ap.add_argument(
+        "--shop",
+        action="append",
+        default=[],
+        help="shop id, repeatable (default: the sample shop + one real shop)",
+    )
+    ap.add_argument(
+        "--full",
+        action="store_true",
+        help="every sample and real shop (the pre-EG-3 behaviour); prints a FULL READ line",
+    )
     ap.add_argument("--window", choices=("7d", "28d"), default="7d")
     ap.add_argument("--end", help="last day YYYY-MM-DD (default: yesterday, Vietnam)")
     ap.add_argument("--reasons", type=Path, help="file of `metric: reason` lines")
@@ -275,11 +316,16 @@ def main(argv: list[str] | None = None) -> int:
         "--limit-seconds", type=float, default=300, help="statement timeout per read (default 300)"
     )
     ap.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
-    args = ap.parse_args(argv)
+    return ap.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
     if args.worker:
         return asyncio.run(worker_main(args))
     if not args.base:
-        ap.error("--base is required")
+        print("usage error: --base is required", file=sys.stderr)
+        return 2
     try:
         for s in args.shop:
             uuid.UUID(s)
@@ -292,7 +338,16 @@ def main(argv: list[str] | None = None) -> int:
         sides = {}
         for name, sha in (("base", args.base), ("head", args.head)):
             sides[name] = run_worker(export_sha(sha, Path(tmp) / name), args, sha)
-    lines, code = compare(sides["base"], sides["head"], reasons, lc.METRICS)
+    base, head = sides["base"]["rows"], sides["head"]["rows"]
+    lines, code = compare(base, head, reasons, lc.METRICS)
+    if args.full and not args.shop:
+        lines.insert(0, ro_scope.full_read_line())
+    mode = "explicit" if args.shop else ("full" if args.full else "default")
+    lines.append(
+        ro_scope.scope_line(
+            len(base), sides["base"]["rows_read"] + sides["head"]["rows_read"], mode
+        )
+    )
     win = lc.window_of(args.window, date.fromisoformat(args.end) if args.end else None)
     report = "\n".join([f"base {args.base[:10]} -> head {args.head[:10]} | {win.text()}", *lines])
     print(report)
