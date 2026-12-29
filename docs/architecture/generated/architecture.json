@@ -22421,6 +22421,10 @@
    "pipeline"
   ],
   [
+   "eval/ratchet_base.py",
+   "pipeline"
+  ],
+  [
    "eval/ratchets.py",
    "pipeline"
   ],
@@ -22526,6 +22530,10 @@
   ],
   [
    "fasttrack/bin/pg-test.sh",
+   "pipeline"
+  ],
+  [
+   "fasttrack/bin/prepush.sh",
    "pipeline"
   ],
   [
@@ -23039,6 +23047,10 @@
   [
    "fasttrack/grill-content-plan.md",
    "landing"
+  ],
+  [
+   "fasttrack/guard_db_tests.txt",
+   "pipeline"
   ],
   [
    "fasttrack/guard_tests.txt",
@@ -24874,7 +24886,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 270,
+   "files": 273,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",

@@ -1,0 +1,5 @@
+# Guards that need a database (DATABASE_URL + JULI_TEST_DATABASE_DISPOSABLE=1 on a throwaway Postgres).
+# fasttrack/bin/prepush.sh: no DATABASE_URL -> not run locally (one NOTE line; CI runs them);
+# DATABASE_URL set -> run serially after the parallel pass. Every entry must also be in guard_tests.txt.
+tests/unit/test_dryrun_job.py
+tests/unit/test_alembic_autogenerate_guard.py
