@@ -103,7 +103,12 @@ async def default_reader(session: Any, shop: uuid.UUID, win: Any) -> dict[str, D
     platform = (
         await session.execute(text("select platform from shops where id=:s"), {"s": shop})
     ).scalar_one()
-    out = await lc.in_process_api(session, shop, platform, win)
+    try:
+        out = await lc.in_process_api(session, shop, platform, win)
+    except Exception as exc:  # a default-picked shop may hold no data in the window
+        if type(exc).__name__ != "NoShopeeData":
+            raise
+        out = {}
     out["_platform"] = platform  # type: ignore[assignment]
     return out
 

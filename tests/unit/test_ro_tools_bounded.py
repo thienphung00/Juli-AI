@@ -265,3 +265,21 @@ def test_metric_diff_worker_payload_round_trips_rows_read() -> None:
     payload = md.encode_worker({"rows": [{"platform": "shopee", "values": {}}], "rows_read": 12})
     got = md.decode_worker("noise\n" + payload)
     assert got["rows_read"] == 12 and got["rows"][0]["platform"] == "shopee"
+
+
+def test_metric_diff_reader_reports_a_shop_without_data_as_empty(monkeypatch: Any) -> None:
+    class NoShopeeData(Exception):
+        pass
+
+    class _Lc:
+        @staticmethod
+        async def in_process_api(*_a: Any) -> dict[str, Any]:
+            raise NoShopeeData
+
+    class _Sess:
+        async def execute(self, *_a: Any) -> Any:
+            return SimpleNamespace(scalar_one=lambda: "shopee")
+
+    monkeypatch.setattr(md, "_load", lambda _name: _Lc)
+    got = asyncio.run(md.default_reader(_Sess(), SAMPLE, None))
+    assert got == {"_platform": "shopee"}
