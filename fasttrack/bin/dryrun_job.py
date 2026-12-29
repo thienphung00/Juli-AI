@@ -46,6 +46,7 @@ for _p in (REPO / "backend" / "src", REPO):
         sys.path.insert(0, str(_p))
 
 DEFAULT_DSN_FILE = Path.home() / ".juli-prod-ro.dsn"
+APPLICATION_NAME = "ro:dryrun_job"  # pg_stat_activity label (EG-1)
 DEFAULT_LIMIT_SECONDS = 60
 APP_ROLE = "juli_app"
 #: right after SET TRANSACTION READ ONLY: a killed run must not leave its prod session open (W50:
@@ -532,7 +533,11 @@ async def run(
 
         from juli_backend.core.config.runtime import async_database_url
 
-        engine = create_async_engine(async_database_url(url), poolclass=NullPool)
+        engine = create_async_engine(
+            async_database_url(url),
+            poolclass=NullPool,
+            connect_args={"server_settings": {"application_name": APPLICATION_NAME}},
+        )
 
         @event.listens_for(engine.sync_engine, "before_cursor_execute", retval=True)
         def _inline(_conn, _cursor, statement, parameters, _context, _many):
@@ -544,6 +549,7 @@ async def run(
 
         async with engine.connect() as conn:
             await conn.execute(text("SET TRANSACTION READ ONLY"))
+            await conn.execute(text(f"SET application_name = '{APPLICATION_NAME}'"))  # Supavisor
             for setting in RO_SESSION_SETTINGS:
                 await conn.execute(text(setting))
             await conn.execute(

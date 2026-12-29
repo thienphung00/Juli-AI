@@ -22513,6 +22513,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/db_usage_snapshot.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/deploy_watch.py",
    "pipeline"
   ],

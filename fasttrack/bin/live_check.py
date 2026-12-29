@@ -920,6 +920,7 @@ async def collect(
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
+    smoke.APPLICATION_NAME = "ro:live_check"
     eng = smoke.ro_engine()
     factory = async_sessionmaker(eng, expire_on_commit=False)
     results: list[ShopResult] = []
