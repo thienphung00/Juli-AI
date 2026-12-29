@@ -769,6 +769,32 @@ jobs:
           fi
           echo "PASS: live API ${live:0:8}, tagged ${SHA:0:8}: no api-lane change between them"
 
+  # ETL-B15: its own job so live-check keeps its one pinned ssh step (test_w52_live_check).
+  production-write-flag:
+    name: Production write flag matches the expected value (VPS boot log)
+    runs-on: ubuntu-latest
+    needs: [validate, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    environment: production
+    timeout-minutes: 5
+    steps:
+      # ETL-B15 rulings 2026-12-28 (3)/(4): the live API's boot line (`production_write_flag
+      # enabled=...`, read from the journal of the live unit's current invocation; not /health,
+      # which is public) must equal the repo VARIABLE EXPECT_PRODUCTION_WRITE_ENABLED (unset/empty =
+      # false). One public log line. Exit 1 = mismatch either way; exit 2 = NOT VERIFIED.
+      - name: Production write flag matches the expected value (boot log, on the VPS)
+        uses: appleboy/ssh-action@v1.2.5
+        env:
+          EXPECT_PRODUCTION_WRITE_ENABLED: ${{ vars.EXPECT_PRODUCTION_WRITE_ENABLED }}
+        with:
+          host: ${{ secrets.VPS_SSH_HOST }}
+          username: ${{ secrets.VPS_SSH_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_SSH_PORT || 22 }}
+          command_timeout: 2m
+          envs: EXPECT_PRODUCTION_WRITE_ENABLED
+          script: bash "${HOME}/Juli-AI-v2/infra/scripts/production-write-flag-vps.sh"
+
   # W52 T3 (owner D359/D360): after the deploy, are the live numbers right? live_check.py runs ON
   # THE VPS (the deploy's SSH action and secrets), in-process over the VPS's read-only DSN file,
   # for every shop it discovers itself (D364: `--all-shops`, active shops of kind sample/real, at
@@ -800,26 +826,6 @@ jobs:
           command_timeout: 15m
           envs: SHA,TAG
           script: bash "${HOME}/Juli-AI-v2/infra/scripts/live-check-vps.sh" live "${TAG}" "${SHA}"
-      # ETL-B15 ruling 2026-12-28 (3): the live API booted with PRODUCTION_WRITE_ENABLED off. Reads
-      # the API's own boot line (`production_write_flag enabled=...`) from the journal of the
-      # active candidate unit's current invocation (not /health: that endpoint is public). One
-      # public log line; fails when the flag reads true or no boot line is found.
-      # ETL-B15: the live API's boot line must equal the repo VARIABLE (not a secret)
-      # EXPECT_PRODUCTION_WRITE_ENABLED; unset/empty = false. A mismatch either way fails.
-      - name: Production write flag matches the expected value (boot log, on the VPS)
-        if: ${{ !cancelled() }}
-        uses: appleboy/ssh-action@v1.2.5
-        env:
-          EXPECT_PRODUCTION_WRITE_ENABLED: ${{ vars.EXPECT_PRODUCTION_WRITE_ENABLED }}
-        with:
-          host: ${{ secrets.VPS_SSH_HOST }}
-          username: ${{ secrets.VPS_SSH_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_SSH_PORT || 22 }}
-          command_timeout: 2m
-          envs: EXPECT_PRODUCTION_WRITE_ENABLED
-          script: bash "${HOME}/Juli-AI-v2/infra/scripts/production-write-flag-vps.sh"
-
   # W52 T6: a headless Chromium walk of the seller screens on the PUBLIC site with the SAMPLE shop
   # login (VPS env file), after the live check (pass or fail): Tổng quan headline vs the API values
   # live_check wrote, then the main tabs, screenshots in ~/live-checks/<tag>/ on the VPS. b9: then the
