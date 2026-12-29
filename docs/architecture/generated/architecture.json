@@ -1095,7 +1095,7 @@
    "POST /v1/ops/shops/{shop_id}/simulation/compute",
    "POST /v1/ops/shops/{shop_id}/simulation/refresh",
    "POST /v1/ops/shops/{shop_id}/view-session",
-   "POST /webhooks/tiktok",
+   "POST {?}",
    "PUT /v1/demo/content-analysis/{analysis_id}/file",
    "PUT /v1/ops/shops/{shop_id}/competitor-pins",
    "PUT /v1/ops/shops/{shop_id}/openai-cap",
@@ -22491,6 +22491,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/db_usage_snapshot.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/deploy_watch.py",
    "pipeline"
   ],
@@ -22523,6 +22527,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/ro_scope.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/session_preflight.sh",
    "pipeline"
   ],
@@ -22536,10 +22544,6 @@
   ],
   [
    "fasttrack/bin/tag-deploy.sh",
-   "pipeline"
-  ],
-  [
-   "fasttrack/bin/testlock.sh",
    "pipeline"
   ],
   [
@@ -24880,7 +24884,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 275,
+   "files": 276,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
@@ -29895,7 +29899,7 @@
      "POST /v1/shop-invites/preview",
      "POST /v1/shops/shopee",
      "POST /v1/trial-signups",
-     "POST /webhooks/tiktok",
+     "POST {?}",
      "PUT /v1/demo/content-analysis/{analysis_id}/file",
      "PUT /v1/demo/rules/{rule_key}",
      "PUT /v1/ops/costs/system-cap",
@@ -49509,7 +49513,7 @@
    "fn": "handle_tiktok_webhook",
    "method": "POST",
    "module": "core",
-   "path": "/webhooks/tiktok",
+   "path": "{?}",
    "platform": "shared",
    "services": [
     "webhook"
@@ -68252,6 +68256,5 @@
    "platform": "shopee",
    "task": "shopee_returns_pull"
   }
- ],
- "unresolved_routes": []
+ ]
 }
