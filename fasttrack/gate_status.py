@@ -41,6 +41,7 @@ from a batch branch) and any API error, is ``none`` and runs the full gate. Alwa
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import importlib.util
 import json
 import os
@@ -280,6 +281,40 @@ def gate(tree: str, state_dir: Path) -> tuple[bool, list[tuple[str, str]]]:
     return ok, rows
 
 
+def dispatch_check(
+    pr: int,
+    merge_sha: str,
+    get: Callable[[str], Any],
+    repo: str,
+    *,
+    run: GitRunner | None = None,
+) -> tuple[bool, str]:
+    """(dispatch, why): False when a full gate for this PR merge commit's tree is already VALID or
+    is queued / running (a run of this PR that started after the merge commit was made tested it).
+    D778: a PR needs no full gate before ready; this stops a duplicate for the urgent single-PR
+    path. An error means "not checked" and returns True (dispatching is then the owner's call)."""
+    git = run or _git
+    try:
+        tree = resolve_tree(merge_sha, pr=pr, run=git)
+        ok, detail = ci_gate(tree, get, repo)
+        if ok:
+            return False, f"already VALID for tree {tree[:12]}: {detail}"
+        ct = git(["show", "-s", "--format=%ct", merge_sha]).stdout.strip()
+        made = dt.datetime.fromtimestamp(int(ct), dt.timezone.utc)
+        for status in ("in_progress", "queued"):
+            runs = get(
+                f"/repos/{repo}/actions/workflows/fasttrack-gate.yml/runs?status={status}&per_page=50"
+            )
+            for r in runs.get("workflow_runs", []):
+                title = str(r.get("display_title") or r.get("name") or "")
+                started = dt.datetime.fromisoformat(str(r["created_at"]).replace("Z", "+00:00"))
+                if title.startswith(f"Full gate PR {pr} ") and started >= made:
+                    return False, f"run {r.get('id')} ({status}) started after this merge commit"
+    except Exception as exc:
+        return True, f"dispatch not checked, dispatching ({str(exc)[:160]})"
+    return True, f"no VALID record and no running gate for tree {tree[:12]}"
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -293,7 +328,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--pr", type=int, help="the PR whose merge commit this is: fetched when not local"
     )
+    p.add_argument(
+        "--dispatch-check",
+        action="store_true",
+        help="with --pr N and the PR merge sha: DISPATCH, or DO NOT DISPATCH when a full gate for "
+        "that tree is already VALID or running (exit 1)",
+    )
     a = p.parse_args(argv)
+    if a.dispatch_check:
+        if a.pr is None:
+            print("gate_status: --dispatch-check needs --pr N", file=sys.stderr)
+            return 2
+        go, why = dispatch_check(a.pr, a.ref, _github_get(), "thienphung00/Juli-AI")
+        print(("DISPATCH: " if go else "DO NOT DISPATCH: ") + why)
+        return 0 if go else 1
     try:
         tree = resolve_tree(a.ref, pr=a.pr)
     except UnresolvedRef as exc:
