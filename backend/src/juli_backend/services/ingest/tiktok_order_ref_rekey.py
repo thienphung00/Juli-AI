@@ -38,6 +38,7 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, func, select, text, update
@@ -153,8 +154,13 @@ async def _rekey_table(
             )
             out.merged += len(drop)
         dropped = set(drop)
+        # GAP-updated-at-not-bumped-by-fills: a re-keyed row changed, so its change time moves
+        # (app clock in UTC: an ORM bulk UPDATE by key binds values, not a SQL now())
+        moved_at = datetime.now(UTC)
         moves = [
-            {"id": row[0], "order_ref": ref_of(row[1])} for row in rows if row[0] not in dropped
+            {"id": row[0], "order_ref": ref_of(row[1]), "updated_at": moved_at}
+            for row in rows
+            if row[0] not in dropped
         ]
         if moves:
             # ORM bulk UPDATE by primary key: one statement, executemany.
