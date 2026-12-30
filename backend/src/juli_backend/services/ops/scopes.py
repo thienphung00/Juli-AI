@@ -26,12 +26,15 @@ from __future__ import annotations
 import os
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.models.models import TikTokCredential
+from juli_backend.models.ingest import IngestToken
+from juli_backend.models.models import Shop, TikTokCredential
+from juli_backend.models.shopee_credentials import ShopeeCredential
 
 #: scope → what Juli uses it for (Ops shows the purpose next to a missing scope).
 DEFAULT_REQUIRED_SCOPES: dict[str, str] = {
@@ -159,3 +162,68 @@ def status_from_credentials(rows: list[tuple[str | None, str]]) -> ScopeStatus:
         return ScopeStatus(NOT_CONNECTED, (), authorization_expired=bool(rows))
     best = max(live, key=lambda s: len(s or ""))
     return status_of(best)
+
+
+async def shop_permissions(session: AsyncSession, shop: Shop) -> dict[str, Any]:
+    """The seller permissions body (``GET /v1/shops/me/permissions``).
+
+    One rule on top of the scope status: for an ACTIVE shop, ``needs_reconnect`` is also true
+    whenever the shop cannot poll (no live credential for its platform). An inactive shop keeps
+    the scope-only answer. ``status_from_credentials`` (shared with the Ops overview) is untouched,
+    so the Ops permissions cell does not change; only the JSON key the seller strip reads does.
+    """
+    body = (await shop_scope_status(session, shop.id)).to_json()
+    if not shop.is_active:
+        return body
+    now = datetime.now(UTC).replace(tzinfo=None)
+    if shop.platform == "shopee":
+        # the scope list is TikTok's: a Shopee shop reconnects only when nothing can feed it
+        body["needs_reconnect"] = not await _shopee_can_poll(session, shop.id, now)
+    elif not await _tiktok_can_poll(session, shop.id, now):
+        body["needs_reconnect"] = True
+    return body
+
+
+async def _tiktok_can_poll(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -> bool:
+    """A live credential: not ``needs_reauth`` and its refresh token not expired."""
+    rows = (
+        await session.execute(
+            select(TikTokCredential.status, TikTokCredential.refresh_token_expires_at).where(
+                TikTokCredential.shop_id == shop_id
+            )
+        )
+    ).all()
+    return any(
+        status != NEEDS_REAUTH and (expires is None or expires > now) for status, expires in rows
+    )
+
+
+async def _shopee_can_poll(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -> bool:
+    """A live Connector ingest token (not revoked, not expired: the Ops overview's test) or an
+    active, unexpired Shopee API grant."""
+    token = (
+        await session.execute(
+            select(IngestToken.id)
+            .where(
+                IngestToken.shop_id == shop_id,
+                IngestToken.revoked_at.is_(None),
+                IngestToken.expires_at > now,
+            )
+            .limit(1)
+        )
+    ).first()
+    if token is not None:
+        return True
+    grant = (
+        await session.execute(
+            select(ShopeeCredential.id)
+            .where(
+                ShopeeCredential.shop_id == shop_id,
+                ShopeeCredential.status == ACTIVE,
+                (ShopeeCredential.grant_expires_at.is_(None))
+                | (ShopeeCredential.grant_expires_at > now),
+            )
+            .limit(1)
+        )
+    ).first()
+    return grant is not None
