@@ -99,7 +99,9 @@ def test_find_batch_pr_queries_the_batch_head_and_never_returns_an_apiwatch_pr()
 def test_candidate_selection_leaves_out_an_unlabelled_apiwatch_pr() -> None:
     apiwatch = _pr(77, label=False, ref=APIWATCH_HEAD)
     prs = [apiwatch, _pr(80)]
-    trusted = lambda n: (True, "")  # noqa: E731 - the label check must not even be reached
+
+    def trusted(n: int) -> tuple[bool, str]:  # the label check must not even be reached
+        return True, ""
 
     cands, notes = train.select_candidates(prs, "o/r", [], trusted)
     assert [p["number"] for p in cands] == [80]
