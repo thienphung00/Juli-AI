@@ -183,7 +183,10 @@ class TikTokBusinessClient:
         if not access_token:
             raise ValueError("access_token is required")
         self._token = access_token
-        self._base = (base_url or c.DEFAULT_BASE_URL).rstrip("/") + c.API_PREFIX
+        raw_base = base_url or c.DEFAULT_BASE_URL
+        # The write guard compares the base AS GIVEN to the pinned sandbox value: no normalising.
+        self._sandbox = raw_base == c.SANDBOX_BASE_URL
+        self._base = raw_base.rstrip("/") + c.API_PREFIX
         self._http = http or requests.Session()
         self._bucket: RateBucket = bucket or MinuteRateBucket(sleep=sleep)
         self._sleep = sleep
@@ -257,7 +260,7 @@ class TikTokBusinessClient:
     # -- guarded writes (B16) ------------------------------------------------
 
     def _is_sandbox(self) -> bool:
-        return self._base == c.SANDBOX_BASE_URL + c.API_PREFIX
+        return self._sandbox
 
     def _write(
         self,
