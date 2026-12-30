@@ -26,9 +26,7 @@ from typing import Any
 
 import pytest
 
-from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.bottleneck_signals import JUDGED_METRIC
-from juli_backend.models.decision_cards import DecisionReadSwitch
 from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
 from juli_backend.repositories.shop_diagnosis import ShopDiagnosisReportsRepo
 from juli_backend.services import bottleneck_signals as signals_read
@@ -105,13 +103,9 @@ async def _seed(session, shop_id) -> None:
 
 
 async def switch_on(session, shop_id) -> None:
-    """D690: the shop's decisions read switch (``decision_read_switches``), which gates the
-    signals read on every screen. Only the backfill sets it in production."""
-    session.add(
-        DecisionReadSwitch(
-            shop_id=shop_id, switched_at=datetime(2026, 10, 8), cards=0, by_status={}
-        )
-    )
+    """D853: the shop's ``bottleneck_engine`` switch, which gates the signals read on every
+    screen. Only the Ops route sets it in production (``test_b5_d853_engine_switch.py``)."""
+    await shop_rules.set_bottleneck_engine(session, shop_id, on=True, user_id=None)
     await session.commit()
 
 
@@ -225,7 +219,7 @@ async def _screens(session, seeded) -> dict[str, Any]:
         shop_name="Mẫu",
         now=datetime(2026, 10, 8),
         as_of=CUR_END,
-        signals_switch=decisions.reader.mirrored,
+        signals_switch=shop_rules.bottleneck_engine_on,
     )
     return {
         "analysis": analysis.json(),

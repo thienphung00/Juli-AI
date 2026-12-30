@@ -1,5 +1,6 @@
-"""ETL-B5 t1, D690: the signals read applies only to a shop whose decisions read switch is on
-(``decision_read_switches``, ``decisions.reader.mirrored``).
+"""ETL-B5 t1, D690 as implemented by D853: the signals read applies only to a shop whose
+``bottleneck_engine`` switch is on (``shop_rules.rules.bottleneck_engine_on``; an Ops-only shop
+rule, off by default -- not ``decision_read_switches``, which the decisions backfill sets).
 
 A shop that is not switched on gets exactly today's answer from today's picker on every switched
 route, even with signal rows stored that name another bottleneck:
@@ -24,11 +25,11 @@ from fastapi.encoders import jsonable_encoder
 
 from juli_backend.api.routes.shopee_analytics_common import window_args
 from juli_backend.core.request_memo import request_memo
-from juli_backend.domains.decisions import facade as decisions
 from juli_backend.domains.exports.services import collect
 from juli_backend.domains.exports.services import report_sheets as rs
 from juli_backend.services import bottleneck_signals as signals_read
 from juli_backend.services.bottleneck_signals import reads
+from juli_backend.services.shop_rules import rules as shop_rules
 from juli_backend.services.shopee_analytics import channel_split, metric_view, queries
 from tests.support.api import authenticate, build_app, client_for
 from tests.support.shopee_analytics import CUR_END, seed_shopee_shop
@@ -102,7 +103,7 @@ async def test_unswitched_exports_keep_the_old_critical_read(session, unswitched
         shop_name="Mẫu",
         now=datetime(2026, 10, 8),
         as_of=CUR_END,
-        signals_switch=decisions.reader.mirrored,
+        signals_switch=shop_rules.bottleneck_engine_on,
     )
     window = await queries.resolve_window(session, unswitched.shop_id, as_of=CUR_END)
     crit = await queries.critical(
@@ -154,7 +155,7 @@ async def test_an_unswitched_request_makes_no_signals_read(session, unswitched, 
     await _get(session, unswitched, "/v1/demo/analysis")
     await collect.collect_tong_quan(
         session, unswitched.shop_id, shop_name="Mẫu", now=datetime(2026, 10, 8), as_of=CUR_END,
-        signals_switch=decisions.reader.mirrored,
+        signals_switch=shop_rules.bottleneck_engine_on,
     )  # fmt: skip
     assert signal_reads == [], "an unswitched shop read the signals table"
 
@@ -164,11 +165,11 @@ async def test_the_signals_step_looks_the_switch_up_once_per_request(
     session, unswitched, monkeypatch, on
 ):
     """Counted are the lookups made through the signals step (``reads.switched_on`` on the
-    stack); the card read's own ETL-R5 switch read (``card_source``) is not this step's."""
+    stack); another reader of the switch (t3's card sync) is not this step's."""
     if on:
         await switch_on(session, unswitched.shop_id)
     calls: list[Any] = []
-    real = decisions.reader.mirrored
+    real = shop_rules.bottleneck_engine_on
 
     async def counting(s: Any, shop_id: Any) -> bool:
         frames = {f.f_code for f in _frames()}
@@ -176,7 +177,7 @@ async def test_the_signals_step_looks_the_switch_up_once_per_request(
             calls.append(shop_id)
         return await real(s, shop_id)
 
-    monkeypatch.setattr(decisions.reader, "mirrored", counting)
+    monkeypatch.setattr(shop_rules, "bottleneck_engine_on", counting)
     for path, params in (
         (f"{DEMO}/metric-view", PARAMS),
         (f"{DEMO}/channel-split/products", PARAMS),
