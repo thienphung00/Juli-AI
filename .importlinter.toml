@@ -132,6 +132,7 @@ internals = [
   "juli_backend.domains.decisions.writer",
   "juli_backend.domains.decisions.reader",
   "juli_backend.domains.decisions.backfill",
+  "juli_backend.domains.decisions.card_sync",
   "juli_backend.domains.decisions.jobs",
 ]
 ignore_importers = []

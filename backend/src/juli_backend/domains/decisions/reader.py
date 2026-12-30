@@ -117,3 +117,22 @@ async def expired_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
         )
     )
     return {str(i) for i in rows.all()}
+
+
+async def open_keyed_cards(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str
+) -> list[DecisionCard]:
+    """The shop's open cards of one platform that name a metric (so a D690 key), every origin:
+    the bottleneck card sync's view of which keys are held (rule 6 and rule 9)."""
+    rows = await session.scalars(
+        select(DecisionCard)
+        .where(
+            DecisionCard.shop_id == shop_id,
+            DecisionCard.platform == platform,
+            DecisionCard.metric.is_not(None),
+            DecisionCard.status.in_(states.OPEN_STATUSES),
+            DecisionCard.closed_at.is_(None),
+        )
+        .order_by(DecisionCard.created_at, DecisionCard.id)
+    )
+    return list(rows.all())

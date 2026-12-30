@@ -25,6 +25,15 @@ One card table and one plan state table, one status set and one writer. Tables (
 - `reader.py`: the reads of the W5 surfaces (Quyết định, Ops proposals, Chat cards; D708 ask 5)
   and `mirrored`: a shop reads the new tables only once its read switch
   (`decision_read_switches`) is set (GAP-decision-read-switch, Q278 answer A).
+- `card_sync.py` (ETL-B5, spec G-1217-bottleneck-engine v3 rule 6, S1-S17): the bottleneck
+  engine's cards by key from one judged signal day and the day before (passed in by
+  `jobs/card_sync`): create + send through `create_bottleneck_card`, numbers updated in place
+  (`writer.refresh_bottleneck_card`, tagged "nặng hơn" when worse), `withdrawn` with reason
+  `resolved` (2 clear days in a row), `expired` (one window length unanswered; stale days do not
+  count) or `window_changed` (`writer.move_bottleneck_card`). No new card on stale data, on a key
+  whose card is running (`approved` / `planned` / `executed`: what `lifecycle.derive` calls
+  running or measuring) or held by another open card (manual / Chat, rule 9, or an old generator's
+  card). No new status, no migration. Reads its open cards through `reader.open_keyed_cards`.
 - `backfill.py` / `jobs.py`: the copy of a shop's legacy cards and plans, all or nothing per
   shop; every card is kept and written `key_enforced = false` (D714), with its counts per
   status. It is the one writer of the read switch: after a complete run whose `decision_cards`

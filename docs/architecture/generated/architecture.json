@@ -55347,6 +55347,11 @@
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/reader.py",
+     "function": "open_keyed_cards",
+     "module": "cards"
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/reader.py",
      "function": "shopee_cards",
      "module": "cards"
     },
@@ -55413,6 +55418,20 @@
      "function": "mirror_existing",
      "module": "cards",
      "op": "add",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "move_bottleneck_card",
+     "module": "cards",
+     "op": "update",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "refresh_bottleneck_card",
+     "module": "cards",
+     "op": "update",
      "via_callers": []
     },
     {
@@ -65746,7 +65765,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 8
+    "total": 10
    },
    "schema": "public",
    "table": "decision_cards",
