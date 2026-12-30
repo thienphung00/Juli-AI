@@ -235,6 +235,8 @@ describe("market (F1, F4)", () => {
   it("F1: a CAPTCHA page seen at a late wake is a wall (cool-down), not a timeout that opens the next page", async () => {
     const storage = new MemoryStorage();
     storage.data.token = TOKEN;
+    // 0.3.56 (t2 F4): today's reader pass ran here, so market may run
+    storage.data.readers = { lastRunDay: "2026-11-03" };
     const opened: { id: number; url: string }[] = [];
     const inspection = new Map<number, { open: boolean; url?: string }>();
     const clock = { now: T0 };
@@ -265,7 +267,7 @@ describe("market (F1, F4)", () => {
     expect((await loadState(storage)).market?.blocked?.reason).toBe("captcha");
   });
 
-  it("F4: a card marked only by display_ad_tag, deduction_info or item_data.adsid is an ad; an empty marker is not", () => {
+  it("F4 (0.3.56): a card marked by a non-zero display_ad_tag (card, item_data or asset) is an ad; deduction_info, adsid and an empty tag are not", () => {
     const card = (extra: Record<string, unknown>, data: Record<string, unknown> = {}) => ({
       itemid: 1,
       shopid: 2,
@@ -275,12 +277,13 @@ describe("market (F1, F4)", () => {
     });
     const isAdOf = (c: unknown) => mapMarketSearch("k", { error: null, items: [c, card({}), card({})] }, T0).rows[0]?.is_ad;
     expect(isAdOf(card({ display_ad_tag: { text: "Ad" } }))).toBe(true);
-    expect(isAdOf(card({ deduction_info: { id: 9 } }))).toBe(true);
-    expect(isAdOf(card({}, { adsid: 77 }))).toBe(true);
-    expect(isAdOf(card({ deduction_info: {} }))).toBe(false);
+    expect(isAdOf(card({}, { display_ad_tag: 1 }))).toBe(true);
+    expect(isAdOf(card({ deduction_info: { id: 9 } }))).toBe(false);
+    expect(isAdOf(card({}, { adsid: 77 }))).toBe(false);
+    expect(isAdOf(card({ display_ad_tag: 0 }))).toBe(false);
     expect(isAdOf(card({}))).toBe(false);
-    // the trim keeps the marker so the server can tell later
+    // the trim carries the tag itself, so the server reads the same verdict
     const trimmed = trimSearchBody({ error: null, items: [card({ display_ad_tag: { text: "Ad" } })] }) as { items: Record<string, unknown>[] };
-    expect(trimmed.items[0]?.adsid).toBe(1);
+    expect(trimmed.items[0]?.display_ad_tag).toEqual({ text: "Ad" });
   });
 });

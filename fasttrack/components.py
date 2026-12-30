@@ -6,6 +6,12 @@ repo-relative posix path): ``*`` stays inside one directory, ``**`` crosses dire
 ``?`` is one character, ``{a,b}`` is alternation. A component matches a path when one of its
 ``paths`` globs matches and none of its ``exclude`` globs does.
 
+Directory fallback (CF-4): a component may also list ``fallback`` globs (conventionally ``dir/*``,
+one directory deep). They answer only for a file that no component's ``paths`` matches, so a new
+file in a directory the component already owns is covered without editing components.toml, and
+they never change who owns a file a ``paths`` glob already matches. A file in a directory no
+component lists still has no owner (the map test fails on it and names ``closest_component``).
+
 API (track t2 imports it): ``load_components``, ``component_of``, ``docs_for``, ``load_rules``.
 """
 
@@ -33,11 +39,18 @@ class Component:
     description: str = ""
     keywords: tuple[str, ...] = ()
     ui: bool = False
+    fallback: tuple[str, ...] = ()
+    _fallback_re: tuple[re.Pattern[str], ...] = field(default=(), repr=False, compare=False)
     _paths_re: tuple[re.Pattern[str], ...] = field(default=(), repr=False, compare=False)
     _exclude_re: tuple[re.Pattern[str], ...] = field(default=(), repr=False, compare=False)
 
     def matches(self, path: str) -> bool:
         if not any(p.fullmatch(path) for p in self._paths_re):
+            return False
+        return not any(p.fullmatch(path) for p in self._exclude_re)
+
+    def matches_fallback(self, path: str) -> bool:
+        if not any(p.fullmatch(path) for p in self._fallback_re):
             return False
         return not any(p.fullmatch(path) for p in self._exclude_re)
 
@@ -95,6 +108,7 @@ def load_components(root: str | Path) -> dict[str, Component]:
     for name, body in data.get("component", {}).items():
         paths = tuple(body.get("paths", ()))
         exclude = tuple(body.get("exclude", ()))
+        fallback = tuple(body.get("fallback", ()))
         comps[name] = Component(
             name=name,
             paths=paths,
@@ -106,6 +120,8 @@ def load_components(root: str | Path) -> dict[str, Component]:
             description=str(body.get("description", "")),
             keywords=tuple(str(k) for k in body.get("keywords", ())),
             ui=bool(body.get("ui", False)),
+            fallback=fallback,
+            _fallback_re=tuple(glob_to_regex(g) for g in fallback),
             _paths_re=tuple(glob_to_regex(g) for g in paths),
             _exclude_re=tuple(glob_to_regex(g) for g in exclude),
         )
@@ -117,7 +133,34 @@ def owners_of(path: str, comps: dict[str, Component]) -> list[str]:
     norm = (
         path.replace("\\", "/").lstrip("./") if path.startswith("./") else path.replace("\\", "/")
     )
-    return [name for name, comp in comps.items() if comp.matches(norm)]
+    found = [name for name, comp in comps.items() if comp.matches(norm)]
+    if found:
+        return found
+    return [name for name, comp in comps.items() if comp.matches_fallback(norm)]
+
+
+def _literal_dir(glob: str) -> str:
+    """The directory part of ``glob`` before its first wildcard (``a/b/{c,d}/**`` -> ``a/b``)."""
+    head = re.split(r"[*?{]", glob, maxsplit=1)[0]
+    return head.rsplit("/", 1)[0] if "/" in head else ""
+
+
+def closest_component(path: str, comps: dict[str, Component]) -> tuple[str, str] | None:
+    """``(component, directory)`` whose globs share the longest directory prefix with ``path``.
+
+    A hint for a file nobody owns: the component to add a glob or ``fallback`` to. None when no
+    component's globs share even the top-level directory (a brand-new area).
+    """
+    folder = path.replace("\\", "/").rsplit("/", 1)[0] if "/" in path else ""
+    best: tuple[str, str] | None = None
+    for name, comp in comps.items():
+        for glob in (*comp.paths, *comp.fallback):
+            prefix = _literal_dir(glob)
+            if not prefix or not (folder == prefix or folder.startswith(prefix + "/")):
+                continue
+            if best is None or len(prefix) > len(best[1]):
+                best = (name, prefix)
+    return best
 
 
 def component_of(path: str, comps: dict[str, Component]) -> str | None:
@@ -288,14 +331,20 @@ def assign_test(
     root: str | Path,
     tracked: frozenset[str],
     explicit: dict[str, str] | None = None,
+    source: str | None = None,
 ) -> tuple[str | None, str]:
-    """``(component, how)`` for a file under ``tests/``; how is core-fixed, import, keyword, explicit or none."""
+    """``(component, how)`` for a file under ``tests/``; how is core-fixed, import, keyword, explicit,
+    fallback (the directory fallback of components.toml, tried last) or none.
+
+    ``source`` replaces reading the file (a probe path that does not exist yet).
+    """
     if _fixed_core(path):
         return "core", "core-fixed"
     explicit = load_test_assignments(root) if explicit is None else explicit
     if path.endswith(".py") and path.rsplit("/", 1)[-1].startswith("test_"):
         votes: dict[str, int] = {}
-        source = (Path(root) / path).read_text(encoding="utf-8", errors="replace")
+        if source is None:
+            source = (Path(root) / path).read_text(encoding="utf-8", errors="replace")
         for mod in _imports(source):
             if not (mod.startswith(("juli_backend", "fasttrack", "scripts"))):
                 continue
@@ -329,6 +378,9 @@ def assign_test(
     for pattern, comp in explicit.items():
         if glob_to_regex(pattern).fullmatch(path):
             return comp, "explicit"
+    fallback = [n for n, c in comps.items() if c.matches_fallback(path)]
+    if len(fallback) == 1:
+        return fallback[0], "fallback"
     return None, "none"
 
 

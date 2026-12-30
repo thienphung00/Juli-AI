@@ -38,7 +38,7 @@ import hashlib
 import json
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -437,6 +437,22 @@ def _insert(session: AsyncSession) -> Any:
     from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
     return sqlite_insert
+
+
+async def insert_raw_captures(
+    session: AsyncSession, rows: Sequence[Mapping[str, Any]], *, chunk: int
+) -> None:
+    """Insert API captures (``tiktok_canonical.record_captures``) in chunks of ``chunk``; a row
+    whose ``(shop_id, content_hash)`` is already stored is skipped, so a concurrent identical
+    capture resolves to the first row. The gateway is the one writer of ``ingest_raw_payloads``
+    (w5-r5 t1, D708 ask 3); the caller builds the rows and reads their ids back."""
+    insert = _insert(session)
+    for start in range(0, len(rows), chunk):
+        await session.execute(
+            insert(IngestRawPayload)
+            .values(list(rows[start : start + chunk]))
+            .on_conflict_do_nothing(index_elements=["shop_id", "content_hash"])
+        )
 
 
 async def _store_raw(
@@ -1271,16 +1287,33 @@ async def ingest(
         from juli_backend.services.shop_keywords import roles
 
         await roles.assign_missing(session, shop_id, platform, now=now)
+        typed = _typed(rows, ShopeeMarketSearchRow) if rows else []
+        # ETL-I2 category half: a category page (no keyword) is judged on its category instead
+        pages = [r for r in typed if r.capture_kind == "category"]
         allowed = await market_search.allowed_keywords(session, shop_id)
-        unknown = sorted(
-            {r.keyword for r in _typed(rows, ShopeeMarketSearchRow)} if rows else set()
-        )
+        unknown = sorted({r.keyword for r in typed if r.keyword is not None})
         bad = [k for k in unknown if market_search.fold(k) not in allowed]
         if bad:
             raise IngestRejected(
                 "market_keyword_unknown",
                 [{"loc": ["rows", "keyword"], "msg": "keyword is not one of the shop's seeds"}],
             )
+        if pages:
+            if body.source == SOURCE_EXTENSION and not market_search.reads_categories(
+                body.source_version
+            ):
+                raise IngestRejected("market_search_version", status=403)
+            own = await market_search.own_leaf_categories(session, shop_id)
+            if any(r.category_id not in own for r in pages):
+                raise IngestRejected(
+                    "market_category_unknown",
+                    [
+                        {
+                            "loc": ["rows", "category_id"],
+                            "msg": "category is not one of the shop's own leaf categories",
+                        }
+                    ],
+                )
 
     status = (
         await session.execute(

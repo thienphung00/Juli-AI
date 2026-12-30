@@ -8,12 +8,15 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
     String,
     Text,
     func,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -22,6 +25,30 @@ from juli_backend.orm_base import Base
 #: ADR-116 §6 (migration 106): the platform of a production-write row; every row
 #: written before phase 2 (Shopee) is a TikTok row.
 WRITE_PLATFORM_TIKTOK = "tiktok"
+
+#: ADR-085 amendment 2026-12-24 §3 (ETL-B15, migration 171): the mutation kinds that cover the
+#: whole shop (a coupon, a shipping discount) and so name no product. Their authorization and
+#: audit rows leave the product empty and name a ``target_id`` (the coupon / activity id, or
+#: :data:`TARGET_NEW` for a create). Every other kind must name a product; the CHECK below and
+#: migration 171's carry this exact list.
+SHOP_LEVEL_MUTATION_KINDS: tuple[str, ...] = (
+    "promotion.create_coupon",
+    "promotion.update_coupon",
+    "promotion.deactivate_coupon",
+    "promotion.create_shipping_discount",
+    "promotion.update_shipping_discount",
+    "promotion.deactivate_shipping_discount",
+)
+#: The target of a create: the coupon or activity does not exist yet.
+TARGET_NEW = "new"
+
+
+def _shop_level_product_check(table: str) -> CheckConstraint:
+    kinds = ", ".join(f"'{kind}'" for kind in SHOP_LEVEL_MUTATION_KINDS)
+    return CheckConstraint(
+        f"tiktok_product_id IS NOT NULL OR mutation_kind IN ({kinds})",
+        name=f"ck_{table}_product_or_shop_level",
+    )
 
 
 class ProductionWriteAuthorization(Base):
@@ -39,7 +66,8 @@ class ProductionWriteAuthorization(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"), nullable=False)
-    tiktok_product_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    #: Empty only for a shop-level kind (:data:`SHOP_LEVEL_MUTATION_KINDS`, migration 171).
+    tiktok_product_id: Mapped[str | None] = mapped_column(String(100))
     #: ADR-116 §6 (migration 106): the platform and its product id. Written beside
     #: ``tiktok_product_id``; reads prefer ``platform_product_id`` and fall back to it.
     platform: Mapped[str] = mapped_column(
@@ -47,6 +75,9 @@ class ProductionWriteAuthorization(Base):
     )
     platform_product_id: Mapped[str | None] = mapped_column(String(100))
     mutation_kind: Mapped[str] = mapped_column(String(100), nullable=False)
+    #: ETL-B15 (migration 171): the coupon / activity id the mutation acts on, or ``new`` for
+    #: a create. NULL for the listing edit and the product-level kinds without a target.
+    target_id: Mapped[str | None] = mapped_column(String(100))
     authorized_by: Mapped[str] = mapped_column(String(255), nullable=False)
     reason: Mapped[str | None] = mapped_column(Text)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
@@ -71,6 +102,7 @@ class ProductionWriteAuthorization(Base):
             "platform_product_id",
             "mutation_kind",
         ),
+        _shop_level_product_check("production_write_authorizations"),
     )
 
 
@@ -85,6 +117,11 @@ class ProductionWriteShop(Base):
     a shop's writes stay on the sandbox even with the global flag on. Turning a
     shop off again = deleting its row.
 
+    ETL-B15 (D626, migration 171): for the B15 TikTok kinds the enable is ON by default --
+    no row counts as enabled -- and ``enabled = false`` is the explicit off row. "On" still
+    writes nothing without that mutation's authorization row. The listing edit keeps the
+    opt-in row above (an off row turns it off too).
+
     Tenant treatment: direct shop_id.
     """
 
@@ -92,6 +129,9 @@ class ProductionWriteShop(Base):
 
     shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"), primary_key=True)
     enabled_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=true()
+    )
     reason: Mapped[str | None] = mapped_column(Text)
     enabled_at: Mapped[datetime] = mapped_column(server_default=func.now(), nullable=False)
 
@@ -118,13 +158,16 @@ class ProductionWriteAudit(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workflow_runs.id"), nullable=False)
     shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"), nullable=False)
-    tiktok_product_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    #: Empty only for a shop-level kind (migration 171), as on the authorization.
+    tiktok_product_id: Mapped[str | None] = mapped_column(String(100))
     #: ADR-116 §6 (migration 106), as on ``production_write_authorizations``.
     platform: Mapped[str] = mapped_column(
         String(32), nullable=False, default=WRITE_PLATFORM_TIKTOK, server_default="tiktok"
     )
     platform_product_id: Mapped[str | None] = mapped_column(String(100))
     mutation_kind: Mapped[str] = mapped_column(String(100), nullable=False)
+    #: ETL-B15 (migration 171): the target the attempt named (see the authorization).
+    target_id: Mapped[str | None] = mapped_column(String(100))
     authorization_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("production_write_authorizations.id")
     )
@@ -136,4 +179,5 @@ class ProductionWriteAudit(Base):
         Index("ix_production_write_audit_shop_id", "shop_id"),
         Index("ix_production_write_audit_run_id", "run_id"),
         Index("ix_production_write_audit_created_at", "created_at"),
+        _shop_level_product_check("production_write_audit"),
     )

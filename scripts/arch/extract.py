@@ -101,6 +101,28 @@ HELPER_WRITE = (
 )
 SA_PREFIXES = ("sa", "sqlalchemy", "pg", "postgresql", "sqlite")
 DYNAMIC_DELETE = "delete_dynamic"
+# Writer kinds (GAP-w5-one-writer-test-missing, D708): only ``real`` writers count toward the
+# one-writer rule. ``reset`` is the sample-shop reset (delete_dynamic), ``sample_seed`` a
+# sample-shop file that writes the sample shop's rows, ``build`` a file whose only site is a
+# factory returning an unsaved row. Migrations, models and tests are never scanned.
+WRITER_REAL = "real"
+WRITER_BUILD = "build"
+WRITER_SAMPLE_SEED = "sample_seed"
+WRITER_RESET = "reset"
+SAMPLE_SHOP_DIR = "/services/sample_shop/"
+
+
+def writer_kind(file: str, ops: set[str]) -> str:
+    """The kind of one file's writes to one table (see ``WRITER_REAL``)."""
+    if ops <= {DYNAMIC_DELETE}:
+        return WRITER_RESET
+    if SAMPLE_SHOP_DIR in file:
+        return WRITER_SAMPLE_SEED
+    if ops <= {"build", DYNAMIC_DELETE}:
+        return WRITER_BUILD
+    return WRITER_REAL
+
+
 # Code levels, lowest first (D459; design/architecture/target.md level table).
 LEVELS = ("X", "L0", "L1", "L1b", "L2", "L3", "L4", "L5a", "L5b", "L6")
 JOB_DEPTH = 6  # call hops followed from a beat task to the table sites it reaches
@@ -198,6 +220,12 @@ def _scopes(tree: ast.AST):
     yield from walk(tree, "")
 
 
+def _session_like(n: ast.AST) -> bool:
+    """``session``, ``s``, ``db``, ``self._session``: a receiver that adds a row to the ORM."""
+    name = n.id if isinstance(n, ast.Name) else getattr(n, "attr", "")
+    return "session" in name.lower() or name in ("s", "db", "sess")
+
+
 def _call_name(call: ast.Call) -> str | None:
     f = call.func
     if isinstance(f, ast.Name):
@@ -222,7 +250,10 @@ def table_access_of(
     ``name_to_table``: names this file can use for a model (imports and its own classes).
     ``unique_attr``: model class name -> table, only where the class name is unique in the tree.
     ``known_tables``: raw-SQL spelling (bare or schema.table, lower case) -> table.
-    Static and best effort: a row reached through a helper's return value is not followed.
+    A row is also followed through a same-file helper whose return annotation names models
+    (``-> M | None``, ``-> tuple[A, B]``, ``-> list[tuple[A, B]]``; tuples unpack by position)
+    and through a ``for`` loop over a list of rows loaded in the function (w5-r5 t1).
+    Static and best effort: a helper in another file is not followed.
     """
     writes: set[tuple[str, str, str]] = set()
     reads: set[tuple[str, str]] = set()
@@ -251,6 +282,35 @@ def table_access_of(
                     return name_to_table[n.value.id]  # a column: Model.col
                 return unique_attr.get(n.attr)  # module.Model
         return None
+
+    def returned_rows(ann: ast.AST | None) -> tuple[str | None, ...] | None:
+        """The rows a return annotation names: ``(t,)`` for one model (or a list of it), one
+        entry per position for ``tuple[A, B]`` (or a list of such tuples)."""
+        if isinstance(ann, ast.Constant) and isinstance(ann.value, str):
+            try:
+                ann = ast.parse(ann.value, mode="eval").body
+            except SyntaxError:
+                return None
+        if isinstance(ann, ast.BinOp) and isinstance(ann.op, ast.BitOr):
+            return returned_rows(ann.left) or returned_rows(ann.right)
+        if isinstance(ann, ast.Subscript):
+            outer = getattr(ann.value, "id", None) or getattr(ann.value, "attr", "")
+            if outer == "tuple" and isinstance(ann.slice, ast.Tuple):
+                shape = tuple(annotated_table(e) for e in ann.slice.elts)
+                return shape if any(shape) else None
+            if outer in ("Optional", "list", "List", "Sequence", "Iterable", "Iterator"):
+                return returned_rows(ann.slice)
+            return None
+        t = annotated_table(ann)
+        return (t,) if t else None
+
+    returns: dict[str, tuple[str | None, ...] | None] = {}
+    for qual, scope in _scopes(tree):
+        if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            short = qual.split(".")[-1]
+            shape = returned_rows(scope.returns)
+            # two helpers with one short name and different shapes: follow neither
+            returns[short] = shape if returns.get(short, shape) == shape else None
 
     def tables_in(expr: ast.AST) -> set[str]:
         out: set[str] = set()
@@ -284,26 +344,58 @@ def table_access_of(
             for arg in [*a.posonlyargs, *a.args, *a.kwonlyargs]:
                 if t := annotated_table(arg.annotation):
                     loaded[arg.arg] = t  # a row passed in by the caller (GAP-arch-writer-param)
-        for n in nodes:
-            targets: list[ast.AST] = []
-            value: ast.AST | None = None
-            if isinstance(n, ast.Assign):
-                targets, value = n.targets, n.value
-            elif isinstance(n, ast.AnnAssign) and n.value is not None:
-                targets, value = [n.target], n.value
-            elif isinstance(n, (ast.For, ast.AsyncFor)):
-                targets, value = [n.target], n.iter
-            if value is None:
-                continue
-            names = [t.id for t in targets if isinstance(t, ast.Name)]
-            core = value.value if isinstance(value, ast.Await) else value
-            if isinstance(core, ast.Call) and isinstance(core.func, ast.Name):
-                if t := name_to_table.get(core.func.id):
-                    built.update(dict.fromkeys(names, t))
+        # names bound to a list of row tuples (or one tuple) by a typed helper: name -> shape
+        shaped: dict[str, tuple[str | None, ...]] = {}
+
+        def helper_shape(core: ast.AST) -> tuple[str | None, ...] | None:
+            if isinstance(core, ast.Name):
+                if core.id in shaped:
+                    return shaped[core.id]
+                return (loaded[core.id],) if core.id in loaded else None
+            if isinstance(core, ast.Call):
+                f = core.func
+                if isinstance(f, ast.Name):
+                    return returns.get(f.id)
+                if isinstance(f, ast.Attribute) and getattr(f.value, "id", "") in ("self", "cls"):
+                    return returns.get(f.attr)
+            return None
+
+        # two passes: the walk is not in source order, and a loop may precede its list's binding
+        for _ in range(2):
+            for n in nodes:
+                targets: list[ast.AST] = []
+                value: ast.AST | None = None
+                if isinstance(n, ast.Assign):
+                    targets, value = n.targets, n.value
+                elif isinstance(n, ast.AnnAssign) and n.value is not None:
+                    targets, value = [n.target], n.value
+                elif isinstance(n, (ast.For, ast.AsyncFor)):
+                    targets, value = [n.target], n.iter
+                if value is None:
                     continue
-            found = tables_in(value)
-            if len(found) == 1:
-                loaded.update(dict.fromkeys(names, next(iter(found))))
+                names = [t.id for t in targets if isinstance(t, ast.Name)]
+                core = value.value if isinstance(value, ast.Await) else value
+                if isinstance(core, ast.Call) and isinstance(core.func, ast.Name):
+                    if t := name_to_table.get(core.func.id):
+                        built.update(dict.fromkeys(names, t))
+                        continue
+                found = tables_in(value)
+                if len(found) == 1:
+                    loaded.update(dict.fromkeys(names, next(iter(found))))
+                    continue
+                shape = helper_shape(core)
+                if not shape:
+                    continue
+                for tg in targets:
+                    if isinstance(tg, ast.Name):
+                        if len(shape) == 1 and shape[0]:
+                            loaded[tg.id] = shape[0]
+                        elif len(shape) > 1:
+                            shaped[tg.id] = shape
+                    elif isinstance(tg, ast.Tuple) and len(tg.elts) == len(shape):
+                        for elt, t in zip(tg.elts, shape, strict=True):
+                            if isinstance(elt, ast.Name) and t:
+                                loaded[elt.id] = t
         rows = {**built, **loaded}
         # local names bound to model classes: ``t = Model`` and ``for model in (A, B):``
         aliases: dict[str, set[str]] = defaultdict(set)
@@ -323,15 +415,25 @@ def table_access_of(
                 return aliases[n.id]
             return {t} if (t := ref(n)) else set()
 
-        def row_tables(arg: ast.AST) -> set[str]:
+        def row_tables(arg: ast.AST, receiver: ast.AST) -> set[str]:
+            """The rows ``session.add(arg)`` adds. A row named inside another model's
+            constructor (``Card(proposal_id=p.id)``) or inside any other call is only read;
+            a loaded row counts only when handed to a session (``seen.add(row)`` is a set),
+            a row built here counts with any receiver (``repo.add(row)``)."""
+            if isinstance(arg, ast.Call) and isinstance(arg.func, ast.Name):
+                if t := name_to_table.get(arg.func.id):
+                    return {t}
             out: set[str] = set()
             for c in ast.walk(arg):
                 if isinstance(c, ast.Call) and isinstance(c.func, ast.Name):
                     if t := name_to_table.get(c.func.id):
                         out.add(t)
-                elif isinstance(c, ast.Name) and c.id in rows:
-                    out.add(rows[c.id])
-            return out
+            if out:
+                return out
+            items = arg.elts if isinstance(arg, (ast.List, ast.Tuple, ast.Set)) else [arg]
+            names = [i.id for i in items if isinstance(i, ast.Name)]
+            session = _session_like(receiver)
+            return {rows[i] for i in names if i in built or (session and i in rows)}
 
         upsert_here = False
         for n in nodes:
@@ -364,7 +466,7 @@ def table_access_of(
                     ):
                         writes.add((qual, attr, t))  # Model.__table__.insert()
                     if attr in ORM_WRITE and n.args:
-                        for t in row_tables(n.args[0]):
+                        for t in row_tables(n.args[0], val):
                             writes.add((qual, ORM_WRITE[attr], t))
                     if attr in BULK_WRITE and n.args and (t := ref(n.args[0])):
                         writes.add((qual, BULK_WRITE[attr], t))
@@ -604,6 +706,62 @@ def target_diff(target: dict | None, modules: list, tables: list, table_access: 
         extra_writers=extra_writers,
         pending=pending,
     )
+
+
+RBW_WAIVERS = "read_before_write_waiver"
+
+
+def apply_rbw_waivers(pairs: list[dict], waivers: list[dict], jobs: set[str]) -> list[dict]:
+    """Mark each read-before-write pair waived or not, and return the stale waivers.
+
+    A waiver is keyed by (reader, writer, table), never by run time: times change, the reason a
+    pair is harmless does not. It needs a ``reason`` and an ``evidence`` (the file:line that makes
+    the pair harmless); both job names must be beat entries and the key must be unique, else
+    ValueError. A waiver that matches no found pair is stale and returned (the gate fails on it).
+    ``pairs`` is changed in place: ``waived`` on every row, ``reason`` and ``evidence`` on waived
+    rows."""
+    by_key: dict[tuple[str, str, str], dict] = {}
+    for i, w in enumerate(waivers):
+        where = f"architecture.toml [[{RBW_WAIVERS}]] #{i + 1}"
+        for field in ("reader", "writer", "table", "reason", "evidence"):
+            if not str(w.get(field, "")).strip():
+                raise ValueError(f"{where}: missing {field}")
+        for field in ("reader", "writer"):
+            if w[field] not in jobs:
+                raise ValueError(f"{where}: {field} {w[field]!r} is not a beat entry")
+        key = (w["reader"], w["writer"], w["table"])
+        if key in by_key:
+            raise ValueError(f"{where}: duplicate of {key}")
+        by_key[key] = w
+    used: set[tuple[str, str, str]] = set()
+    for p in pairs:
+        key = (p["reader"], p["writer"], p["table"])
+        w = by_key.get(key)
+        p["waived"] = w is not None
+        if w is not None:
+            used.add(key)
+            p["reason"], p["evidence"] = w["reason"], w["evidence"]
+    return [
+        dict(reader=k[0], writer=k[1], table=k[2], reason=w["reason"])
+        for k, w in sorted(by_key.items())
+        if k not in used
+    ]
+
+
+def read_before_write_problems(checks: dict) -> list[str]:
+    """What the V4 gate fails on: an unwaived pair, a stale waiver. The one assertion shared by
+    the real-tree test and the planted-pair tests."""
+    out = [
+        f"unwaived: {p['reader']} ({p['reader_vn']}) reads {p['table']} before "
+        f"{p['writer']} ({p['writer_vn']}) writes it"
+        for p in checks["read_before_write"]
+        if not p["waived"]
+    ]
+    out += [
+        f"stale waiver: {w['reader']} / {w['writer']} / {w['table']} matches no pair"
+        for w in checks["stale_waivers"]
+    ]
+    return out
 
 
 def extract(root: Path, config: Path | None = None) -> dict:
@@ -1014,6 +1172,10 @@ def extract(root: Path, config: Path | None = None) -> dict:
         body["writer_files"] = sorted(
             {s["file"] for s in body["write_sites"] if s["op"] != DYNAMIC_DELETE}
         )
+        ops_of: dict[str, set[str]] = defaultdict(set)
+        for site in body["write_sites"]:
+            ops_of[site["file"]].add(site["op"])
+        body["writer_kinds"] = {f: writer_kind(f, ops) for f, ops in sorted(ops_of.items())}
         body["reader_files"] = sorted({s["file"] for s in body["read_sites"]})
 
     # ------------------------------------------------- levels and upward imports (ETL-V3)
@@ -1698,6 +1860,9 @@ def extract(root: Path, config: Path | None = None) -> dict:
                         )
                     )
     read_before_write.sort(key=lambda x: (x["reader_vn"], x["reader"], x["table"], x["writer"]))
+    stale_waivers = apply_rbw_waivers(
+        read_before_write, CFG.get(RBW_WAIVERS, []), {b["entry"] for b in beat}
+    )
 
     # ------------------------------------------------------------ checks
     page_rows = [p for p in pages if p["url"] != "(app shell)"]
@@ -1716,6 +1881,12 @@ def extract(root: Path, config: Path | None = None) -> dict:
         migration_heads=heads,
         tables_with_multiple_writers={
             t: b["writer_files"] for t, b in table_access.items() if len(b["writer_files"]) > 1
+        },
+        # the one-writer gate's input (tests/unit/test_one_writer.py): real writers only
+        tables_with_multiple_real_writers={
+            t: real
+            for t, b in table_access.items()
+            if len(real := [f for f, k in b["writer_kinds"].items() if k == WRITER_REAL]) > 1
         },
         tables_written_never_read=sorted(
             t for t, b in table_access.items() if b["writer_files"] and not b["reader_files"]
@@ -1736,6 +1907,7 @@ def extract(root: Path, config: Path | None = None) -> dict:
         modules_without_level=modules_without_level,
         upward_imports=sorted(upward_imports, key=lambda e: (e["importer"], e["imported"])),
         read_before_write=read_before_write,
+        stale_waivers=stale_waivers,
     )
     task_platform = {t["task"]: t["platform"] for t in tasks}
     for b in beat:

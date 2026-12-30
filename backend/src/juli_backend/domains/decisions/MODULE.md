@@ -1,0 +1,47 @@
+# Decisions (ETL-R5, spec v10 §6.4 L4 / L5a)
+
+One card table and one plan state table, one status set and one writer. Tables (migration 169):
+`decision_cards`, `decision_plans`, `decision_plan_cards`, all tenant-direct with RLS and
+`business_id` (D684 rule 5). Outside code imports `facade` only (D684 rule 1).
+
+- `states.py`: the ten statuses (the `shop_proposals.status` values), every named transition
+  today's writers make (`send`, `plan_add`, `plan_remove`, `approve`, `reject`,
+  `request_change`, `revise`, `withdraw`, `reset`, `reopen_expired`, `execute`, `measure`), the
+  lifecycle markers (`mark_overdue`, `replan`, `close`: typed columns over the status, never a
+  status: a closed measured card stays `measured`), the origin map (Q274: engine / manual /
+  chat, an unknown origin raises) and the level map (item = product; shop and campaign = shop).
+  Pure.
+- `writer.py`: the one writer of the three tables, and of nothing else (t1's one-writer gate). The
+  legacy tables keep their own one writer until R6 (W6): `shop_proposals` = `services/shop_proposals/
+  cycle.py`, the Shopee `action_cards` row = `shopee_recommendations.store` (and `result_store`,
+  `stale`), `shop_reco_plans*` = the plans service. Each calls this writer for the same move (Q272,
+  as routed after t1): `cycle`'s every move -> `transition` / `set_fields` / `measure` /
+  `mirror_new`, `store.save_card` -> `create_card` (its one call), the metadata writers ->
+  `follow_meta`, `lifecycle_sweep` -> `mark`, the plans service -> `mirror_plan` (`plans.mirror`).
+  A move the transition table does not name is refused before the legacy row moves (`cycle`
+  answers 409); this closed GAP-plan-approve-no-guard. `create_bottleneck_card` (the bottleneck
+  engine's path, S4) is the one place that writes `key_enforced = true` (D714;
+  `test_key_enforced_one_setter` scans for a second).
+- `reader.py`: the reads of the W5 surfaces (Quyết định, Ops proposals, Chat cards; D708 ask 5)
+  and `mirrored`: a shop reads the new tables only once its read switch
+  (`decision_read_switches`) is set (GAP-decision-read-switch, Q278 answer A).
+- `backfill.py` / `jobs.py`: the copy of a shop's legacy cards and plans, all or nothing per
+  shop; every card is kept and written `key_enforced = false` (D714), with its counts per
+  status. It is the one writer of the read switch: after a complete run whose `decision_cards`
+  per status equal the shop's `shop_proposals` per status (TikTok rows included) and whose plans
+  all have their rows, it inserts the shop's switch row; a dry run, a raise or a mismatch leaves
+  it unset, and a later run never moves it. Triggered by the per-shop
+  chain's Shopee `cards` step (`jobs/shop_chain._cards`) and by the off-beat task
+  `juli_backend.decisions_backfill` (`workers/tasks/decisions_backfill.py`, dry run:
+  `fasttrack/bin/dryrun_job.py decisions_backfill`).
+
+The D690 key `(shop, platform, level, item, metric)` is unique among open `key_enforced` cards
+only (D714): the bottleneck engine's cards. Queued reco-engine cards on one key, manual and Chat
+cards are not enforced; the index guards nothing until S4's path writes cards. `platform` admits `tiktok`
+but nothing writes a TikTok row in W5 (D395 fence). Which platforms are mirrored is asked of the
+capability registry (`states.mirrors` / `mirrored_platforms`: `reads_seller_centre`), never a
+platform-name comparison (`tests/unit/test_platform_layering.py`).
+
+A card whose shop is not backfilled yet may have no row: the writer checks the move and leaves
+the row to the backfill. A new card gets its row from `store.save_card`, but the shop keeps the
+legacy read until its backfill sets the switch.

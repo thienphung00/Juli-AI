@@ -166,7 +166,10 @@ def render_timeline(data: dict) -> str:
     beat = [b for b in data.get("beat", []) if "first_vn" in b]
     if not beat:
         return ""
-    red = data.get("checks", {}).get("read_before_write", [])
+    pairs = data.get("checks", {}).get("read_before_write", [])
+    red = [r for r in pairs if not r.get("waived")]
+    waived = [r for r in pairs if r.get("waived")]
+    stale = data.get("checks", {}).get("stale_waivers", [])
     red_readers = {r["reader"] for r in red}
     rows = sorted(beat, key=lambda b: (b["first_vn"] or "99", b["entry"]))
     height = 34 + TL_ROW * len(rows)
@@ -244,6 +247,29 @@ def render_timeline(data: dict) -> str:
                 f"<td>{''.join(_tag(t) for t in sorted(tables))}</td></tr>"
             )
         out.append("</tbody></table></div>")
+    if stale:
+        out.append(f'<p class="bad">{len(stale)} stale waivers (they match no pair)</p><ul>')
+        for w in stale:
+            out.append(
+                f"<li><b>{escape(w['reader'])}</b> / {escape(w['writer'])} / "
+                f"{_tag(w['table'])}: {escape(w['reason'])}</li>"
+            )
+        out.append("</ul>")
+    if waived:
+        out.append(
+            f"<details><summary>{len(waived)} waived read-before-write orders "
+            "(architecture.toml, with the reason)</summary>"
+            '<div class="tw"><table><thead><tr><th>Reader (last run, VN)</th>'
+            "<th>Writer (first run, VN)</th><th>Table</th><th>Reason</th><th>Evidence</th>"
+            "</tr></thead><tbody>"
+        )
+        for r in waived:
+            out.append(
+                f"<tr><td><b>{escape(r['reader'])}</b> {r['reader_vn']}</td>"
+                f"<td>{escape(r['writer'])} {r['writer_vn']}</td><td>{_tag(r['table'])}</td>"
+                f"<td>{escape(r['reason'])}</td><td>{escape(r['evidence'])}</td></tr>"
+            )
+        out.append("</tbody></table></div></details>")
     return "".join(out)
 
 

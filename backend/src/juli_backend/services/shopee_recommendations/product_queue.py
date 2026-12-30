@@ -37,6 +37,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.card_events import (
     EVENT_EXPIRED,
     EVENT_IMPACT_FINAL,
@@ -226,6 +227,8 @@ async def requeue_products(
         new = places[str(p.id)]
         if p.product_queue != new:
             p.product_queue = new
+            # ETL-R5: the card row's queue place follows (``set_fields``: no status, no stamp)
+            await decisions.writer.set_fields(session, p, product_queue=new)
             changed += 1
     if changed:
         await session.flush()

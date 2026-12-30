@@ -624,6 +624,7 @@ async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Wi
         end=window.end,
         streams=["total"],
         order_types=[CONFIRMED],
+        lean=True,
     )
     by_day: dict[date, tuple[Decimal, Decimal]] = {}
     for r in rows:
@@ -651,6 +652,8 @@ async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Wi
         start=window.start,
         end=window.end,
         order_types=[CONFIRMED],
+        lean=True,
+        with_extra=False,
     )
     exact = [p for p in prows if (p.period_start, p.period_end) == (window.start, window.end)]
     if exact:
@@ -729,6 +732,7 @@ async def load_cancel_rate(
         end=window.end,
         streams=["total"],
         order_types=[PLACED, CONFIRMED],
+        lean=True,
     )
     return cancel_rate_of(rows)
 
@@ -774,6 +778,8 @@ async def load_shop_traffic(
         end=window.end,
         streams=streams,
         order_types=[CONFIRMED],
+        lean=True,
+        with_extra=False,
     )
     days = {r.day for r in rows if r.stream == "product_card" and r.segment == "all"}
     if len(days) == window.days:
@@ -785,6 +791,8 @@ async def load_shop_traffic(
         start=window.start,
         end=window.end,
         order_types=[CONFIRMED],
+        lean=True,
+        with_extra=False,
     )
     exact = [
         p
@@ -844,6 +852,7 @@ async def _connector_ad_days(
         start=window.start,
         end=window.end,
         streams=["ads"],
+        lean=True,
     )
     chosen: dict[tuple[date, str], Any] = {}
     covered: set[date] = set()
@@ -911,6 +920,7 @@ async def _daily_report_ad_days(
         end=window.end,
         streams=["ads"],
         order_types=[PLACED],
+        lean=True,
     )
     per_day: dict[date, dict[str, list[Decimal | None]]] = defaultdict(dict)
     totals: dict[date, dict[str, list[Decimal | None]]] = {}
@@ -1004,6 +1014,7 @@ async def _period_ad_windows(
             start=window.start,
             end=window.end,
             order_types=[PLACED],
+            lean=True,
         )
     )
     with_products = {(p.segment, _period_key(p)) for p in rows if p.item_id}
@@ -1189,6 +1200,8 @@ async def load_product_flows(
         streams=[*STREAM_TO_SOURCE],
         order_types=[CONFIRMED],
         any_item=True,
+        lean=True,
+        with_extra=False,
     )
     daily = once_per_product_day(r for r in daily if r.item_id)
     by_item: dict[str, dict[Any, Agg]] = defaultdict(lambda: defaultdict(Agg))
@@ -1200,6 +1213,8 @@ async def load_product_flows(
         start=window.start,
         end=window.end,
         order_types=[CONFIRMED],
+        lean=True,
+        with_extra=False,
     )
     src_rows = [p for p in prows if p.dataset == ITEM_SOURCE_PERIOD and p.item_id]
     total_rows = [
@@ -1380,6 +1395,7 @@ async def load_ads_reports(session: AsyncSession, shop_id: uuid.UUID, window: Wi
         start=window.start,
         end=window.end,
         order_types=[PLACED],
+        lean=True,
     )
     camp_rows, camp_choice = _pick_report_rows(
         window, [p for p in rows if p.dataset == "ads_campaign_period"]
@@ -1406,6 +1422,7 @@ async def load_resolved_ad_spend(
         start=window.start,
         end=window.end,
         streams=["ads"],
+        lean=True,
     )
     covered = {r.day for r in daily}
     days = [
@@ -1461,6 +1478,7 @@ async def load_vouchers(session: AsyncSession, shop_id: uuid.UUID, window: Windo
         start=window.start,
         end=window.end,
         order_types=[CONFIRMED],
+        lean=True,
     )
     choice = choose_periods(window, {(p.period_start, p.period_end) for p in prom})
     chosen = set(choice.periods)
@@ -1509,6 +1527,8 @@ async def load_promotions(
         start=window.start,
         end=window.end,
         order_types=[CONFIRMED],
+        lean=True,
+        with_extra=False,
     )
     choice = choose_periods(window, {(p.period_start, p.period_end) for p in prom})
     chosen = set(choice.periods)
@@ -1561,6 +1581,7 @@ async def load_affiliate(
         start=window.start,
         end=window.end,
         any_item=True,
+        lean=True,
     )
     partners = [p for p in rows if p.dataset == "affiliate_partner_period"]
     products = [p for p in rows if p.dataset == "affiliate_product_period"]
@@ -1751,6 +1772,8 @@ async def load_product_daily(
         streams=[*STREAM_TO_SOURCE],
         order_types=[CONFIRMED],
         item_id=item_id,
+        lean=True,
+        with_extra=False,
     )
     by_day: dict[date, ProductDay] = {}
     for r in once_per_product_day(rows):
@@ -1830,6 +1853,8 @@ async def load_flow_series(
         end=end,
         streams=[*STREAM_TO_SOURCE],
         order_types=[CONFIRMED],
+        lean=True,
+        with_extra=False,
     )
     Day = tuple[float, float, float, float]
     card: dict[date, Day] = {}
@@ -1884,6 +1909,7 @@ async def load_product_ads_input(
         start=window.start,
         end=window.end,
         streams=["ads"],
+        lean=True,
     )
     chosen: dict[tuple[str, date], Any] = {}
     covered: set[date] = set()
@@ -1901,6 +1927,7 @@ async def load_product_ads_input(
         start=window.start - reach,
         end=window.end + reach,
         order_types=[PLACED],
+        lean=True,
     )
     # registry ads_spend_product: each campaign-day's spend is scaled to the part of the day's ONE
     # total that belongs to its ad class, so the products' ad costs add up to the dashboard's ad

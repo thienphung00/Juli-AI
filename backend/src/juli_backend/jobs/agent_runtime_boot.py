@@ -113,6 +113,7 @@ already on `api/routes/agent_runs.py`'s router) -- also zero import needed.
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import TYPE_CHECKING
 
@@ -132,6 +133,8 @@ if TYPE_CHECKING:
 AGENT_RUN_ROUTE_TAG = "agent-runs"
 
 _DEFAULT_CELERY_BROKER_URL = "memory://"
+
+logger = logging.getLogger(__name__)
 
 
 def assert_agent_runtime_config(
@@ -191,9 +194,24 @@ def assert_agent_runtime_config(
         if app is not None:
             _assert_zero_unauthenticated_agent_route_groups(app)
 
+    # ETL-B15 ruling 2026-12-28 (3): the flag check 7 reads, logged once per boot, beside it.
+    log_production_write_flag()
     # Check 7: RLS preconditions for production-write capability (issue #1330).
     # Runs independently, not gated by agent_workflows_enabled.
     _assert_non_owner_role_rls_preconditions()
+
+
+def log_production_write_flag() -> None:
+    """One structured line at boot: event ``production_write_flag``, ``enabled`` (a bool),
+    nothing else. The message repeats the boolean (``enabled=true|false``) so a journal grep
+    reads it even where the JSON extras are dropped (Celery workers do not configure JSON
+    logging). ``fasttrack/bin/production_write_flag_check.py`` gates the deploy on it."""
+    enabled = is_production_write_enabled()
+    logger.info(
+        "production_write_flag enabled=%s",
+        "true" if enabled else "false",
+        extra={"event": "production_write_flag", "enabled": enabled},
+    )
 
 
 def _assert_supabase_jwks_url_usable() -> None:

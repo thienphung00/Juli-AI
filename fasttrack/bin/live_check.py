@@ -38,6 +38,10 @@ those lines ready to copy.
 D364 (owner 2026-12-08): no hard-coded shops, never one shop. `--all-shops` discovers the shops
 itself in a READ ONLY transaction (`shops`: every `is_active` shop of kind sample or real; sandbox
 only with `--include-sandbox`), sample shops first (the screen walk reads index 0), then by id.
+EG-4 (batch-1228-egress): `--rotate N` (with --all-shops) checks the sample and sandbox shops plus
+`--real-per-deploy` (2) real shops, picked from the deploy number N so every real shop is covered
+within ceil(R/2) deploys; the table notes list the rotated-out shops. Without `--rotate` every shop
+is checked (the daily full sweep, a manual run).
 Fewer than 2 discovered shops: refuse (exit 2, says why). A shop with no orders in the window is
 listed `skipped (no data)`, never a mismatch. `--max-shops N` (default 50) caps the list, with a
 note in the table. Discovered shops are labelled `<kind> <id prefix> (<platform>)` (VPS only).
@@ -86,6 +90,9 @@ _MARGINS = {"margin_gross", "margin_contribution", "margin"}
 #: D364 shop discovery: the kinds checked by default (sample first: the screen walk reads index 0)
 DISCOVER_KINDS = ("sample", "real")
 SANDBOX_KIND = "sandbox"
+REAL_KIND = "real"
+#: EG-4: a deploy reads the sample and sandbox shops plus this many real shops (`--rotate`).
+DEFAULT_REAL_PER_DEPLOY = 2
 MIN_SHOPS = 2
 DEFAULT_MAX_SHOPS = 50
 SKIPPED_NO_DATA = "skipped (no data)"
@@ -856,12 +863,37 @@ def discovery_kinds(include_sandbox: bool) -> tuple[str, ...]:
     return DISCOVER_KINDS + ((SANDBOX_KIND,) if include_sandbox else ())
 
 
+def _label(row: dict[str, Any]) -> str:
+    return f"{row['kind']} {str(row['id'])[:8]} ({row['platform']})"
+
+
+def rotate_rows(
+    rows: list[dict[str, Any]], rotation: int | None, per: int = DEFAULT_REAL_PER_DEPLOY
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """EG-4: (checked, rotated out). Every non-real shop (sample, sandbox) is always checked; of the
+    real shops, sorted by id, `per` consecutive ones starting at `rotation * per` (wrapping), so
+    all R real shops are covered within ceil(R / per) consecutive rotation numbers. No rotation,
+    or no more real shops than `per`: nothing is rotated out."""
+    real = sorted((r for r in rows if r["kind"] == REAL_KIND), key=lambda r: str(r["id"]))
+    if rotation is None or len(real) <= per:
+        return list(rows), []
+    start = (rotation * per) % len(real)
+    chosen = {str(real[(start + i) % len(real)]["id"]) for i in range(per)}
+    kept = [r for r in rows if r["kind"] != REAL_KIND or str(r["id"]) in chosen]
+    return kept, [r for r in real if str(r["id"]) not in chosen]
+
+
 def pick_shops(
-    rows: list[dict[str, Any]], kinds: tuple[str, ...], max_shops: int
+    rows: list[dict[str, Any]],
+    kinds: tuple[str, ...],
+    max_shops: int,
+    rotation: int | None = None,
+    per: int = DEFAULT_REAL_PER_DEPLOY,
 ) -> tuple[list[Shop], list[str]]:
     """The discovered rows (id, kind, platform; already active and of `kinds`) in check order:
     kind order of `kinds` (sample first), then id. Returns the shops and the table notes.
-    Raises TooFewShops below MIN_SHOPS; caps at `max_shops` with a note."""
+    Raises TooFewShops below MIN_SHOPS; caps at `max_shops` with a note. With `rotation` (EG-4)
+    only `per` real shops are checked; the note lists the others as rotated out."""
     rank = {k: i for i, k in enumerate(kinds)}
     found = sorted(
         (r for r in rows if r["kind"] in rank), key=lambda r: (rank[r["kind"]], str(r["id"]))
@@ -872,20 +904,21 @@ def pick_shops(
             f"{', '.join(kinds)}; the live check needs at least {MIN_SHOPS} (D364)"
         )
     notes = [f"discovered {len(found)} active shop(s) of kind {', '.join(kinds)}"]
+    found_rows, out_rows = rotate_rows(found, rotation, per)
+    if out_rows:
+        n_real = sum(1 for r in found if r["kind"] == REAL_KIND)
+        notes.append(
+            f"rotation {rotation}: checked {n_real - len(out_rows)} of {n_real} real shop(s); "
+            f"rotated out: {', '.join(_label(r) for r in out_rows)}"
+        )
+        found = found_rows
     if len(found) > max_shops:
         notes.append(
             f"capped: checked the first {max_shops} of {len(found)} discovered shops "
             f"(--max-shops {max_shops}); the rest were not checked"
         )
         found = found[:max_shops]
-    shops = [
-        Shop(
-            uuid.UUID(str(r["id"])),
-            f"{r['kind']} {str(r['id'])[:8]} ({r['platform']})",
-            str(r["platform"]),
-        )
-        for r in found
-    ]
+    shops = [Shop(uuid.UUID(str(r["id"])), _label(r), str(r["platform"])) for r in found]
     return shops, notes
 
 
@@ -920,6 +953,7 @@ async def collect(
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
+    smoke.APPLICATION_NAME = "ro:live_check"
     eng = smoke.ro_engine()
     factory = async_sessionmaker(eng, expire_on_commit=False)
     results: list[ShopResult] = []
@@ -931,7 +965,11 @@ async def collect(
                 rows = await discover_shops(s, kinds)
                 await s.rollback()
             shops, found_notes = pick_shops(
-                rows, kinds, getattr(args, "max_shops", DEFAULT_MAX_SHOPS)
+                rows,
+                kinds,
+                getattr(args, "max_shops", DEFAULT_MAX_SHOPS),
+                getattr(args, "rotate", None),
+                getattr(args, "real_per_deploy", DEFAULT_REAL_PER_DEPLOY),
             )
             if notes is not None:
                 notes.extend(found_notes)
@@ -1022,6 +1060,19 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_MAX_SHOPS,
         help=f"--all-shops: check at most N shops (default {DEFAULT_MAX_SHOPS}; a note says so)",
     )
+    ap.add_argument(
+        "--rotate",
+        type=int,
+        help="EG-4, --all-shops: check the sample and sandbox shops plus --real-per-deploy real "
+        "shops chosen by this deploy number (every real shop is covered within a few deploys); "
+        "omit for a full sweep of every shop",
+    )
+    ap.add_argument(
+        "--real-per-deploy",
+        type=int,
+        default=DEFAULT_REAL_PER_DEPLOY,
+        help=f"--rotate: real shops checked per deploy (default {DEFAULT_REAL_PER_DEPLOY})",
+    )
     ap.add_argument("--window", choices=("7d", "28d"), default="7d")
     ap.add_argument("--end", help="last day YYYY-MM-DD (default: yesterday, Vietnam)")
     ap.add_argument("--base-url", help="deployed API; omit for in-process")
@@ -1052,6 +1103,12 @@ def main(argv: list[str] | None = None) -> int:
         ap.error(f"--max-shops must be at least {MIN_SHOPS} (D364: never a one-shop check)")
     if args.include_sandbox and not args.all_shops:
         ap.error("--include-sandbox needs --all-shops")
+    if args.rotate is not None and not args.all_shops:
+        ap.error("--rotate needs --all-shops")
+    if args.rotate is not None and args.rotate < 0:
+        ap.error("--rotate must be 0 or more")
+    if args.real_per_deploy < 1:
+        ap.error("--real-per-deploy must be at least 1")
     return asyncio.run(smoke.with_wall_limit(amain(args), args.limit_seconds))
 
 

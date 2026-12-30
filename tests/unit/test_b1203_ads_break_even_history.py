@@ -62,13 +62,19 @@ def test_a_non_ads_result_leaves_no_history_and_the_cap_holds():
 
 async def test_save_keeps_the_history_when_the_result_is_overwritten(monkeypatch):
     shop_id, card_id = uuid.uuid4(), uuid.uuid4()
-    row = SimpleNamespace(metadata_json="{}")
+    # the ``action_cards`` row's shape: ``save`` hands its shop and id to the decisions mirror
+    row = SimpleNamespace(metadata_json="{}", shop_id=shop_id, id=card_id)
     state = {"row": row}
+    mirrored: list[tuple[Any, Any, dict]] = []
 
     async def fake_row(_s: Any, _shop: Any, _card: Any) -> Any:
         return state["row"]
 
+    async def follow_meta(_s: Any, shop: Any, card: Any, meta: Any) -> None:
+        mirrored.append((shop, card, json.loads(json.dumps(meta, default=str))))
+
     monkeypatch.setattr(rs, "_row", fake_row)
+    monkeypatch.setattr(rs.decisions.writer, "follow_meta", follow_meta)
     first, second = _ads_block("e1", 2.9944), _ads_block("e2", 3.1)
     await rs.save(None, shop_id, card_id, {}, {1: first}, status=None)
     await rs.save(None, shop_id, card_id, {}, {1: second}, status=None)
@@ -83,6 +89,9 @@ async def test_save_keeps_the_history_when_the_result_is_overwritten(monkeypatch
         "e1",
         "e2",
     ]
+    # each save mirrors the whole stored metadata, history included (ETL-R5 follow_meta)
+    assert [(s, c) for s, c, _ in mirrored] == [(shop_id, card_id)] * 2
+    assert mirrored[-1][2] == meta
 
 
 def test_a_junk_break_even_is_none_and_adds_no_row():

@@ -457,6 +457,46 @@ def test_vps_script_passes_only_the_counts_line_and_live_checks_exit(vps: dict[s
     assert "traceback 42" in (home / "live-checks" / f"{TAG}.err").read_text()
 
 
+def _vps_args(v: dict[str, Any], *extra: str) -> list[str]:
+    home = v["home"]
+    (home / ".juli-prod-ro.dsn").write_text("postgresql://ro@example.invalid/db\n")
+    (home / "juli-live-check.env").write_text("LIVE_SCREEN_EMAIL=a\n")
+    v["py"].write_text(
+        "#!/usr/bin/env bash\n"
+        'echo "$@" > "$HOME/args.txt"\n'
+        f"echo 'LIVE_CHECK tag={TAG} shops=4 metrics=16 new=0 pre_existing=0 unverifiable=0'\n"
+    )
+    v["py"].chmod(0o755)
+    r = subprocess.run(
+        ["bash", str(REPO / "infra/scripts/live-check-vps.sh"), "live", TAG, v["sha"], *extra],
+        env=v["env"], capture_output=True, text=True,
+    )  # fmt: skip
+    assert r.returncode == 0, r.stdout + r.stderr
+    return (home / "args.txt").read_text().split()
+
+
+def test_vps_script_rotates_with_a_numeric_fourth_argument(vps: dict[str, Any]) -> None:
+    args = _vps_args(vps, "7")
+    assert args[args.index("--rotate") + 1] == "7"
+    assert "--all-shops" in args
+
+
+@pytest.mark.parametrize("extra", [(), ("",), ("x7",)])
+def test_vps_script_without_a_numeric_rotation_checks_every_shop(
+    vps: dict[str, Any], extra: tuple[str, ...]
+) -> None:
+    assert "--rotate" not in _vps_args(vps, *extra)
+
+
+def test_vps_script_current_sha_resolves_the_live_release(vps: dict[str, Any]) -> None:
+    (vps["home"] / "releases" / "r1").rename(vps["home"] / "releases" / vps["sha"][:7])
+    (vps["home"] / "releases" / "current").unlink()
+    (vps["home"] / "releases" / "current").symlink_to(vps["home"] / "releases" / vps["sha"][:7])
+    vps["py"] = vps["home"] / "releases" / vps["sha"][:7] / ".venv" / "bin" / "python"
+    args = _vps_args({**vps, "sha": "current"})
+    assert "--all-shops" in args and "--rotate" not in args
+
+
 def test_vps_script_without_readonly_dsn_refuses(vps: dict[str, Any]) -> None:
     (vps["home"] / "juli-live-check.env").write_text("LIVE_SCREEN_EMAIL=a\n")
     r = _vps(vps)
@@ -870,8 +910,8 @@ WF = REPO / ".github" / "workflows" / "fasttrack-deploy.yml"
 @pytest.mark.parametrize(
     ("job", "mode", "needs"),
     [
-        ("live-check", "live", ["validate", "deploy"]),
-        ("screen-walk", "screen", ["validate", "deploy", "live-check"]),
+        ("live-check", "live", ["validate", "deploy", "live-scope"]),
+        ("screen-walk", "screen", ["validate", "deploy", "live-check", "live-scope"]),
     ],
 )
 def test_workflow_runs_the_vps_script_over_the_deploy_ssh_action(
@@ -883,17 +923,19 @@ def test_workflow_runs_the_vps_script_over_the_deploy_ssh_action(
     assert j["needs"] == needs
     assert j["if"] == "${{ !cancelled() && needs.deploy.result == 'success' }}"
     assert j["environment"] == "production"
-    assert [s.get("uses") for s in j["steps"]] == ["appleboy/ssh-action@v1.2.5"]
-    step = j["steps"][0]
+    # EG-5: a runner-side "unchanged - skipped" step, then the ssh action (the only step with data)
+    assert [s.get("uses") for s in j["steps"]] == [None, "appleboy/ssh-action@v1.2.5"]
+    step = j["steps"][1]
     deploy_ssh = next(
         s for s in jobs["deploy"]["steps"] if s.get("uses") == "appleboy/ssh-action@v1.2.5"
     )
     for k in ("host", "username", "key", "port"):
         assert step["with"][k] == deploy_ssh["with"][k]
     assert step["with"]["script"] == (
-        f'bash "${{HOME}}/Juli-AI-v2/infra/scripts/live-check-vps.sh" {mode} "${{TAG}}" "${{SHA}}"'
+        f'bash "${{HOME}}/Juli-AI-v2/infra/scripts/live-check-vps.sh" {mode} "${{TAG}}" "${{SHA}}" '
+        '"${ROTATION}"'
     )
-    assert step["with"]["envs"] == "SHA,TAG"
+    assert step["with"]["envs"] == "SHA,TAG,ROTATION"
     assert "run" not in step  # nothing runs on the runner: no shop data can reach the log
     assert j["name"].startswith((state.LIVE_JOB_PREFIX, state.SCREEN_JOB_PREFIX))
     assert jobs["deploy"]["name"] == state.DEPLOY_JOB_NAME
