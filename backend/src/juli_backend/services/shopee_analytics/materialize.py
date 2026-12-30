@@ -886,100 +886,99 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
     wanted = sorted(set(days))
     if not wanted:
         return 0
-    # EG-7: the period / promotion rows overlapping these days are read once per run of days
+    # EG-7: the period / promotion rows overlapping these days are read once per run of days.
+    # The body stays in this function: the architecture map follows JOB_DEPTH calls from a beat.
     with period_span_reads(shop_id, wanted):
-        return await _rebuild_sorted(session, shop_id, wanted)
-
-
-async def _rebuild_sorted(session: AsyncSession, shop_id: uuid.UUID, wanted: list[date]) -> int:
-    ctx0 = await loaders.load_context(session, shop_id)
-    shop = await session.get(Shop, shop_id)
-    settlement_only = shop is not None and shop.platform in tiktok_days.SETTLEMENT_ONLY_PLATFORMS
-    # P101 W3 (M-5), B6-2: a TikTok order's fees are its settlement's; an order with no settlement
-    # yet is estimated from the rates learned on this shop's own settled orders (load_context, the
-    # one context the live path reads too); no rate learned = unknown (below)
-    no_rate = settlement_only and ctx0.settled_stamp == "none"
-    series: dict[period_spread.Period, dict[date, ShopDay]] = {}  # one read per period
-    # P101 W3: a shop's daily analytics (none for a Shopee shop: nothing below changes for it)
-    analytics = await tiktok_days.load_days(session, shop_id, wanted)
-    analytics_known = await tiktok_days.headline_days(session, shop_id)
-    untrusted = await read_days.untrusted_overview_days(
-        session,
-        shop_id=shop_id,
-        platform=shop.platform if shop is not None else "shopee",
-        start=wanted[0],
-        end=wanted[-1],
-    )
-    for day in wanted:
-        ctx = replace(ctx0, rules=ctx0.rules.for_month(f"{day:%Y-%m}"))
-        view = await service.load_view(session, shop_id, ctx, Window(day, day))
-        shop_days: dict[date, ShopDay] = {}
-        for period in period_spread.periods_to_load(view.data.product_flows, day):
-            if period not in series:
-                series[period] = await period_spread.load_shop_days(session, shop_id, period)
-            shop_days.update(series[period])
-        rows = day_rows(
-            view,
-            shop_id,
-            day,
-            await _traffic_tag(session, shop_id, day),
-            await _ads_day(session, shop_id, day),
-            period_spread.for_view(view, day, shop_days),
+        ctx0 = await loaders.load_context(session, shop_id)
+        shop = await session.get(Shop, shop_id)
+        settlement_only = (
+            shop is not None and shop.platform in tiktok_days.SETTLEMENT_ONLY_PLATFORMS
         )
-        built = rows
-        rows = _with_analytics(rows, analytics, analytics_known, shop_id, day)
-        # the TikTok analytics overlay rebuilds the rows: the channel cells stay the day's own
-        rows = replace(rows, channels=built.channels, product_channels=built.product_channels)
-        if day in untrusted:
-            rows = with_unknown_overview(rows)
-        if tiktok_days.unsettled_items(view):
-            rows.shop["detail"] = {
-                **(rows.shop.get("detail") or {}),
-                FEE_RATE_KEY: ctx0.fee_stamp,
-            }
-        if settlement_only and shop is not None:
-            if no_rate:  # no learned rate: an unsettled order's fee is unknown, not guessed
-                rows = tiktok_days.settled_profit_only(rows, tiktok_days.unsettled_items(view))
-            rows = tiktok_days.without_ads_profit(rows, shop.platform)  # owner W3-Q5 = a
-        have = set(
-            (
-                await session.execute(
-                    select(ShopeeProductMetricsDaily.item_id).where(
-                        ShopeeProductMetricsDaily.shop_id == shop_id,
-                        ShopeeProductMetricsDaily.day == day,
-                        ShopeeProductMetricsDaily.order_type == ORDER_TYPE,
+        # P101 W3 (M-5), B6-2: a TikTok order's fees are its settlement's; an order with no
+        # settlement yet is estimated from the rates learned on this shop's own settled orders
+        # (load_context, the one context the live path reads too); no rate learned = unknown
+        no_rate = settlement_only and ctx0.settled_stamp == "none"
+        series: dict[period_spread.Period, dict[date, ShopDay]] = {}  # one read per period
+        # P101 W3: a shop's daily analytics (none for a Shopee shop: nothing below changes for it)
+        analytics = await tiktok_days.load_days(session, shop_id, wanted)
+        analytics_known = await tiktok_days.headline_days(session, shop_id)
+        untrusted = await read_days.untrusted_overview_days(
+            session,
+            shop_id=shop_id,
+            platform=shop.platform if shop is not None else "shopee",
+            start=wanted[0],
+            end=wanted[-1],
+        )
+        for day in wanted:
+            ctx = replace(ctx0, rules=ctx0.rules.for_month(f"{day:%Y-%m}"))
+            view = await service.load_view(session, shop_id, ctx, Window(day, day))
+            shop_days: dict[date, ShopDay] = {}
+            for period in period_spread.periods_to_load(view.data.product_flows, day):
+                if period not in series:
+                    series[period] = await period_spread.load_shop_days(session, shop_id, period)
+                shop_days.update(series[period])
+            rows = day_rows(
+                view,
+                shop_id,
+                day,
+                await _traffic_tag(session, shop_id, day),
+                await _ads_day(session, shop_id, day),
+                period_spread.for_view(view, day, shop_days),
+            )
+            built = rows
+            rows = _with_analytics(rows, analytics, analytics_known, shop_id, day)
+            # the TikTok analytics overlay rebuilds the rows: the channel cells stay the day's own
+            rows = replace(rows, channels=built.channels, product_channels=built.product_channels)
+            if day in untrusted:
+                rows = with_unknown_overview(rows)
+            if tiktok_days.unsettled_items(view):
+                rows.shop["detail"] = {
+                    **(rows.shop.get("detail") or {}),
+                    FEE_RATE_KEY: ctx0.fee_stamp,
+                }
+            if settlement_only and shop is not None:
+                if no_rate:  # no learned rate: an unsettled order's fee is unknown, not guessed
+                    rows = tiktok_days.settled_profit_only(rows, tiktok_days.unsettled_items(view))
+                rows = tiktok_days.without_ads_profit(rows, shop.platform)  # owner W3-Q5 = a
+            have = set(
+                (
+                    await session.execute(
+                        select(ShopeeProductMetricsDaily.item_id).where(
+                            ShopeeProductMetricsDaily.shop_id == shop_id,
+                            ShopeeProductMetricsDaily.day == day,
+                            ShopeeProductMetricsDaily.order_type == ORDER_TYPE,
+                        )
                     )
                 )
+                .scalars()
+                .all()
             )
-            .scalars()
-            .all()
-        )
-        now_items = {r["item_id"] for r in rows.products}
-        for gone in sorted(have - now_items):  # left the day: zeroed, not deleted
-            rows.products.append(
-                {
-                    "shop_id": shop_id, "day": day, "order_type": ORDER_TYPE, "item_id": gone,
-                    "variation_id": None, "gmv": ZERO, "orders": 0, "units": 0, "views": None,
-                    "clicks": None, "ads_spend": None, "profit": None, "line_gmv": ZERO,
-                    "line_orders": 0, "source": "order_lines", "scaled_to_totals": False,
-                    **tiktok_days.ZERO_COMPONENTS,
-                }
-            )  # fmt: skip
-        for p_row in rows.products:  # a zeroed or overlaid row: no flagged line of its own
-            p_row.setdefault("affiliate_gmv", ZERO)
-        await _upsert(
-            session, ShopeeShopMetricsDaily, [rows.shop], ("shop_id", "day", "order_type")
-        )
-        await _upsert(
-            session,
-            ShopeeProductMetricsDaily,
-            rows.products,
-            ("shop_id", "day", "order_type", "item_id"),
-        )
-        await _upsert_sources(session, shop_id, day, rows.sources)
-        await _write_channels(session, shop_id, day, rows)
-    await session.flush()
-    return len(wanted)
+            now_items = {r["item_id"] for r in rows.products}
+            for gone in sorted(have - now_items):  # left the day: zeroed, not deleted
+                rows.products.append(
+                    {
+                        "shop_id": shop_id, "day": day, "order_type": ORDER_TYPE, "item_id": gone,
+                        "variation_id": None, "gmv": ZERO, "orders": 0, "units": 0, "views": None,
+                        "clicks": None, "ads_spend": None, "profit": None, "line_gmv": ZERO,
+                        "line_orders": 0, "source": "order_lines", "scaled_to_totals": False,
+                        **tiktok_days.ZERO_COMPONENTS,
+                    }
+                )  # fmt: skip
+            for p_row in rows.products:  # a zeroed or overlaid row: no flagged line of its own
+                p_row.setdefault("affiliate_gmv", ZERO)
+            await _upsert(
+                session, ShopeeShopMetricsDaily, [rows.shop], ("shop_id", "day", "order_type")
+            )
+            await _upsert(
+                session,
+                ShopeeProductMetricsDaily,
+                rows.products,
+                ("shop_id", "day", "order_type", "item_id"),
+            )
+            await _upsert_sources(session, shop_id, day, rows.sources)
+            await _write_channels(session, shop_id, day, rows)
+        await session.flush()
+        return len(wanted)
 
 
 async def _write_channels(

@@ -357,28 +357,6 @@ async def _post_days(
     return days, rate_stale
 
 
-async def _rebuild_posts(
-    session: AsyncSession,
-    shop_id: uuid.UUID,
-    eligible: set[tuple[Any, ...]],
-    groups: dict[tuple[Any, ...], set[str]],
-) -> set[date]:
-    """:func:`apply_gold`'s rebuild: the posts' days, then ONE ``rebuild_days`` over them."""
-    from juli_backend.services.shopee_analytics import materialize
-
-    union: set[date] = set()
-    async with session.begin_nested():
-        rate_stale: list[date] | None = None
-        for key in sorted(eligible, key=lambda k: (k[2], k[3], k[0], k[1])):
-            days, rate_stale = await _post_days(
-                materialize, session, shop_id, key, groups[key], rate_stale
-            )
-            union.update(days)
-    async with session.begin_nested():
-        await materialize.rebuild_days(session, shop_id, sorted(union))
-    return union
-
-
 async def apply_gold(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -413,8 +391,18 @@ async def apply_gold(
     fallback = sorted({d for k in eligible for d in materialize.days_between(k[2], k[3])[-cap:]})
     union: set[date] = set()
     try:
-        with loaders.fee_learning_scope():  # EG-8a: the rate-stale days and the rebuild learn once
-            union = await _rebuild_posts(session, shop_id, eligible, groups)
+        # EG-8a: the rate-stale days and the rebuild learn the shop's fees once. Inline, not a
+        # helper: the architecture map follows JOB_DEPTH calls from the beat to the table sites
+        with loaders.fee_learning_scope():
+            async with session.begin_nested():
+                rate_stale: list[date] | None = None
+                for key in sorted(eligible, key=lambda k: (k[2], k[3], k[0], k[1])):
+                    days, rate_stale = await _post_days(
+                        materialize, session, shop_id, key, groups[key], rate_stale
+                    )
+                    union.update(days)
+            async with session.begin_nested():
+                await materialize.rebuild_days(session, shop_id, sorted(union))
     except (
         SQLAlchemyError,
         RuntimeError,
