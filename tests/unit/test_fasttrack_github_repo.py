@@ -80,11 +80,11 @@ def _gate_status(monkeypatch):
     monkeypatch.setattr(mod, "resolve_tree", lambda *a, **k: "t" * 40)
     monkeypatch.setattr(mod, "gate", lambda *a, **k: (False, []))
 
-    def ci_gate(tree, get, repo):
+    def ci_gate(tree, get, repo, read_record=None):
         calls["ci_gate"] = repo
         return False, "x"
 
-    def deploy_gate_mode(tree, get, repo):
+    def deploy_gate_mode(tree, get, repo, read_record=None):
         calls["deploy"] = repo
         return "none", "x"
 
