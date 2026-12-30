@@ -2098,9 +2098,20 @@ def parse_spec_row_waves(text: str) -> dict[str, str]:
             continue
         words = cells[ids_col].replace("**", "").replace("`", "").split()
         rid = words[0] if words else ""
-        if _SPEC_ROW_ID.fullmatch(rid) and rid not in out:
+        if (
+            _SPEC_ROW_ID.fullmatch(rid)
+            and rid not in out
+            and not _successor_ref(cells, ids_col, rid)
+        ):
             out[rid] = cells[wave_col].replace("**", "").replace("`", "").strip()
     return out
+
+
+def _successor_ref(cells: list[str], ids_col: int, rid: str) -> bool:
+    """PS-7: the row only points at `rid` as its successor (a gap row `superseded by ETL-B9 |
+    ETL-B9 | W4`, where ETL-B9 is another spec's row), so its Wave cell is not `rid`'s wave."""
+    pattern = re.compile(rf"superseded by\s+[*`]*{re.escape(rid)}\b", re.IGNORECASE)
+    return any(pattern.search(c) for i, c in enumerate(cells) if i != ids_col)
 
 
 def _wave_number(cell: str) -> int | None:

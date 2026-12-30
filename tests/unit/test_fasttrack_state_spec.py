@@ -173,6 +173,20 @@ def test_parse_spec_row_waves_reads_the_wave_cell_of_each_row():
     }
 
 
+def test_parse_spec_row_waves_skips_a_row_id_named_only_as_a_successor():
+    # PS-7: a gap row that points at another spec's row ("superseded by ETL-B9") gives that id
+    # no wave, so spec-check --wave never reports it unclaimed; a gap row's own item keeps its wave
+    text = (
+        "## 11. Items and orchestration order\n"
+        "| Gap | What | Under the new design | Item | Wave |\n"
+        "|---|---|---|---|---|\n"
+        "| 12 | no per-product ads attribution | superseded by ETL-B9 | ETL-B9 | W4 |\n"
+        "| 20 | cost ratios | superseded by **ETL-B8** plus ratios | ETL-B8 | W4 |\n"
+        "| 14 | a pack variation bug | a standalone bug | **ETL-G3** | W1 |\n"
+    )
+    assert state.parse_spec_row_waves(text) == {"ETL-G3": "W1"}
+
+
 def test_spec_check_batch_reports_only_what_the_batch_items_claim(env, capsys):
     _add("X-A1", "--spec", SPEC, "--row", "X-A1", "--wave", "1")
     _add("GAP-x", "--spec", SPEC, "--wave", "1")  # no row: a legitimate follow-up
