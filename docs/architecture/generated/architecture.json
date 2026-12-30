@@ -341,7 +341,6 @@
    "platform": "shopee",
    "reads": [
     "action_cards",
-    "analytics_performance_intervals",
     "card_events",
     "ingest_dataset_status",
     "ingest_raw_payloads",
@@ -364,15 +363,12 @@
    "writes": [
     "ingest_dataset_status",
     "platform_item_snapshots",
-    "product_channel_metrics_daily",
     "product_metrics_daily",
-    "shop_channel_metrics_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_rule_versions",
     "shop_rules",
     "shops",
-    "source_metrics_daily",
     "users"
    ]
   },
@@ -384,7 +380,6 @@
    "platform": "shared",
    "reads": [
     "action_cards",
-    "analytics_performance_intervals",
     "bronze.order_raw_payloads",
     "card_events",
     "external_changes",
@@ -424,19 +419,16 @@
     "action_cards",
     "card_events",
     "external_changes",
-    "product_channel_metrics_daily",
     "product_metrics_daily",
     "product_snapshots",
     "promotion_activities",
     "promotion_activity_products",
-    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposals",
     "shop_reco_change_sets",
     "shop_reco_plan_cards",
     "shop_reco_plans",
     "shopee_fill_jobs",
-    "source_metrics_daily",
     "workflow_runs"
    ]
   },
@@ -464,20 +456,17 @@
     "analytics_performance_intervals",
     "bronze.order_raw_payloads",
     "ingest_raw_payloads",
-    "market_keyword_metrics",
     "order_cost_fetches",
     "order_finance_transactions",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
-    "platform_fee_formulas",
     "product_metrics_daily",
     "shop_ingestion_state",
     "shop_metrics_daily",
     "shops",
     "silver.orders",
     "silver.returns",
-    "source_metrics_daily",
     "tiktok_credentials",
     "users"
    ],
@@ -803,20 +792,17 @@
     "analytics_performance_intervals",
     "bronze.order_raw_payloads",
     "ingest_raw_payloads",
-    "market_keyword_metrics",
     "order_cost_fetches",
     "order_finance_transactions",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
-    "platform_fee_formulas",
     "product_metrics_daily",
     "shop_ingestion_state",
     "shop_metrics_daily",
     "shops",
     "silver.orders",
     "silver.returns",
-    "source_metrics_daily",
     "tiktok_credentials",
     "users"
    ],
@@ -974,16 +960,6 @@
     "writer_vn": "02:00"
    },
    {
-    "evidence": "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop)",
-    "reader": "sample-shop-reload",
-    "reader_vn": "00:30",
-    "reason": "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows.",
-    "table": "source_metrics_daily",
-    "waived": true,
-    "writer": "shop-chain-catchup",
-    "writer_vn": "02:00"
-   },
-   {
     "evidence": "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop); backend/src/juli_backend/services/sample_shop/loader.py:99 (check_target refuses a non-Shopee shop); backend/src/juli_backend/workers/tasks/shop_ingestion.py:648-665 (reconcile walks only pollable TikTok shops); backend/src/juli_backend/workers/tasks/shop_ingestion.py:992 and :1008 (the two inner go)",
     "reader": "sample-shop-reload",
     "reader_vn": "00:30",
@@ -1135,7 +1111,14 @@
    "PUT /v1/ops/shops/{shop_id}/shopee/keywords/seeds/{seed_id}"
   ],
   "routes_without_module": [],
-  "stale_waivers": [],
+  "stale_waivers": [
+   {
+    "reader": "sample-shop-reload",
+    "reason": "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows.",
+    "table": "source_metrics_daily",
+    "writer": "shop-chain-catchup"
+   }
+  ],
   "tables_with_multiple_real_writers": {
    "action_cards": [
     "backend/src/juli_backend/services/action_cards/emission_budget.py",
@@ -58994,12 +58977,12 @@
     },
     {
      "file": "backend/src/juli_backend/services/shopee_analytics/materialize.py",
-     "function": "data_days",
+     "function": "_rebuild_sorted",
      "module": "shopee"
     },
     {
      "file": "backend/src/juli_backend/services/shopee_analytics/materialize.py",
-     "function": "rebuild_days",
+     "function": "data_days",
      "module": "shopee"
     },
     {
@@ -59037,7 +59020,7 @@
     },
     {
      "file": "backend/src/juli_backend/services/shopee_analytics/materialize.py",
-     "function": "rebuild_days",
+     "function": "_rebuild_sorted",
      "module": "shopee",
      "op": "upsert",
      "via_callers": []
@@ -60955,16 +60938,16 @@
     },
     {
      "file": "backend/src/juli_backend/services/shopee_analytics/materialize.py",
-     "function": "mark_outdated",
+     "function": "_rebuild_sorted",
      "module": "shopee",
-     "op": "update",
+     "op": "upsert",
      "via_callers": []
     },
     {
      "file": "backend/src/juli_backend/services/shopee_analytics/materialize.py",
-     "function": "rebuild_days",
+     "function": "mark_outdated",
      "module": "shopee",
-     "op": "upsert",
+     "op": "update",
      "via_callers": []
     }
    ],
@@ -63542,12 +63525,12 @@
     },
     {
      "file": "backend/src/juli_backend/services/shopee_analytics/materialize.py",
-     "function": "current_fee_stamp",
+     "function": "_rebuild_sorted",
      "module": "shopee"
     },
     {
      "file": "backend/src/juli_backend/services/shopee_analytics/materialize.py",
-     "function": "rebuild_days",
+     "function": "current_fee_stamp",
      "module": "shopee"
     },
     {
