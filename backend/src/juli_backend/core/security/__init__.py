@@ -8,6 +8,7 @@ from juli_backend.core.security.credential_resolver import (
     SandboxCollisionRefused,
     SandboxCredentialRefused,
     SandboxWriteOwner,
+    find_write_credential_for_shop,
     refuse_cross_shop_sandbox_collision,
     resolve_read_credential_for_shop,
     resolve_sandbox_write_credential,
@@ -122,6 +123,7 @@ __all__ = [
     # failure (services/execution/production_write.py).
     "NoWriteCredentialForShop",
     "resolve_write_credential_for_shop",
+    "find_write_credential_for_shop",
     # Fast track P64 (D73): which shop holds the sandbox credential, for the
     # reviewer pin check (services/reviewer, capped at depth 2).
     "SandboxWriteOwner",

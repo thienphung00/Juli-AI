@@ -117,15 +117,17 @@ class SandboxWriteResources:
 
 @dataclass(frozen=True)
 class ProductionWriteResources:
-    """A seller's own-shop write resources (fast track P61-B, D71.2).
+    """A seller's own-shop write resources (fast track P61-B, D71.2; ETL-B15).
 
-    Only ``products``: the listing edit, the cover upload and the reads around
-    them (``ProductionWriteGuard``'s allowlist). Reachable only through
-    ``ProductionWriteClientFactory``, which ``services/execution`` builds only
-    after every ADR-085 gate has passed for this shop and this mutation.
+    ``products`` (the listing edit, the cover upload, price update and the variation
+    set) and ``promotion`` (activities and coupons, ADR-085 amendment 2026-12-24), both
+    on one client carrying ``ProductionWriteGuard``'s allowlist. Reachable only through
+    ``ProductionWriteClientFactory``, which ``services/execution`` builds only after every
+    ADR-085 gate has passed for this shop and this mutation.
     """
 
     products: ProductsResource
+    promotion: PromotionResource
 
 
 class ProductionReadClientFactory:
@@ -238,7 +240,7 @@ class ProductionWriteClientFactory:
     one layer up (``resolve_write_credential_for_shop``: only a row the shop itself owns), and
     whether a client may be built at all (``services/execution/production_write.py``: the
     ADR-085 gates). Every client carries ``ProductionWriteGuard``, which rejects anything
-    outside the listing edit allowlist before signing.
+    outside the production write allowlist before signing.
     """
 
     def create(self, config: ClientFactoryConfig) -> GuardedTikTokClient:
@@ -262,4 +264,7 @@ class ProductionWriteClientFactory:
         )
 
     def create_resources(self, config: ClientFactoryConfig) -> ProductionWriteResources:
-        return ProductionWriteResources(products=ProductsResource(self.create(config)))
+        client = self.create(config)
+        return ProductionWriteResources(
+            products=ProductsResource(client), promotion=PromotionResource(client)
+        )

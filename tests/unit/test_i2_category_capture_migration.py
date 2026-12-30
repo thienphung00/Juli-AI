@@ -74,7 +74,13 @@ def test_173_fits_alembic_is_the_one_head_and_the_tail_follows_it():
     assert mig.revision == "173_i2_category_capture"
     assert len(mig.revision) <= 32
     assert mig.down_revision == "169_r5_decision_cards"
-    assert versions_head() == "173_i2_category_capture"
+    # one head, 173 on its chain (a later migration may sit on top, as 168's and 169's tests allow)
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    script = ScriptDirectory.from_config(Config(str(REPO / "alembic.ini")))
+    assert len(script.get_heads()) == 1
+    assert mig.revision in {rev.revision for rev in script.walk_revisions()}
     assert deferred_tail_down_revision() in DEFERRED.read_text("utf-8")
     assert f"Revises: {versions_head()}" in DEFERRED.read_text("utf-8")
 
