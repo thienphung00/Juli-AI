@@ -108,6 +108,7 @@ from juli_backend.services.ingest.rank_guard import (
     not_older,
     ranked_set,
     ranked_where,
+    with_change_time,
     writer_wins,
 )
 from juli_backend.services.ingest.read_days import SETTLING_DATASETS, refused_captures
@@ -639,7 +640,12 @@ async def _upsert(
             for column in values[0]
             if column not in key_columns and column not in ("id", "created_at")
         ]
-        set_ = ranked_set(table, stmt.excluded, mutable, _PROVENANCE_COLUMNS)
+        set_ = with_change_time(
+            table,
+            ranked_set(table, stmt.excluded, mutable, _PROVENANCE_COLUMNS),
+            _PROVENANCE_COLUMNS,
+            bumped=stmt.excluded.updated_at,
+        )
         where = ranked_where(table, stmt.excluded)
         if merge_extra is not False and "extra" in mutable:
             merging = true() if merge_extra is True else merge_extra(stmt.excluded)
@@ -651,6 +657,11 @@ async def _upsert(
             set_["extra"] = case((merging, merged), else_=set_["extra"])
             where = or_(
                 where, and_(merging, json_adds_keys(table, stmt.excluded, "extra", dialect))
+            )
+            # the change time over the FINAL values (the merge rewrote them); the post's own
+            # stamp, so the change count below reads it back
+            set_ = with_change_time(
+                table, set_, _PROVENANCE_COLUMNS, bumped=stmt.excluded.updated_at
             )
         reporting = report_changes and "updated_at" in set_
         if reporting:
