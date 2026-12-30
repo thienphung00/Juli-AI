@@ -161,6 +161,12 @@ SEED_TABLES = frozenset(
         # writes the week's fixed read once (a same-week reload writes nothing), so a reload has
         # nothing to replace and migration 150's function stays as is
         "sc_keyword_snapshots", "sc_competitor_matches", "sc_read_log",
+        # ETL-G4 (migration 170): the agent day tables, built by the per-shop chain's windows
+        # step. Not GENERATED, as metric_windows above: migration 150's reload function lists
+        # exactly GENERATED_TABLES, so a reload keeps them as they were until the next chain run
+        # or scripts/rebuild_agent_tables.py
+        "basket_mix_daily", "order_value_bands_daily", "product_pairs_daily",
+        "sales_by_hour_daily", "pack_prices_daily",
     )
 )  # fmt: skip
 

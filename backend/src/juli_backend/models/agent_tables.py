@@ -68,7 +68,7 @@ class _Common:
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     shop_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("shops.id"))
-    #: the shop's business at write time; NULL while the shop has none (as campaign_metrics_daily)
+    #: the shop's business at write time; NULL while the shop has none (as the ads day tables)
     business_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("businesses.id"), nullable=True
     )
