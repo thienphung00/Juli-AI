@@ -33,6 +33,7 @@ from juli_backend.api.reviewer import (
     audit_reviewer_confirmation,
     sandbox_run_viewer,
 )
+from juli_backend.api.shop_scope import ShopScope, seller_or_ops
 from juli_backend.core.security import get_current_user
 from juli_backend.database import Shop, User, get_session
 from juli_backend.database.database import ensure_worker_session_factory
@@ -353,18 +354,31 @@ class WorkflowRunListResponse(BaseModel):
     data: list[WorkflowRunListItem]
 
 
+#: ETL-R6 (D819): the runs list is one handler for the seller (``/v1/demo/runs``) and Ops'
+#: "Xem như shop" (``/v1/ops/shops/{shop_id}/view/runs``, mounted in ``api/routes/ops.py``).
+#: Seller ``get_active_shop``; Ops ``viewer``. No capability gate today.
+RUNS_READ = seller_or_ops(None, None)
+
+
 @router.get("", response_model=WorkflowRunListResponse)
 async def list_demo_runs(
     request: Request,
-    shop: Shop = Depends(get_active_shop),
-    user: User = Depends(get_current_user),
+    scope: ShopScope = Depends(RUNS_READ.seller),
     session: AsyncSession = Depends(get_session),
     limit: int = Query(default=100, ge=1, le=1000),
 ) -> WorkflowRunListResponse | dict[str, object]:
-    """The shop's runs, newest first (ADR-083 T4); a failed read polls empty, no 5xx (#1310)."""
+    """The shop's runs, newest first (ADR-083 T4); a failed read polls empty, no 5xx (#1310).
+
+    P82: a few-second Redis cache, named by the seller's ``X-Shop-Id`` header (a seller write
+    drops it, ``api/middleware``). Ops (``/view/runs``) reads as at the tip: no reviewer viewer
+    filter and no cache -- its request has no header for the middleware to drop.
+    """
+    shop = scope.shop
+    if scope.is_staff:
+        return await runs_list_response(shop=shop, session=session, limit=limit)
     viewer = sandbox_run_viewer(request)
-    return await agent_runs.read_through_runs_list(  # P82: a few-second Redis cache
-        agent_runs.runs_list_cache_key(request.headers, shop.id, user.id, viewer, limit),
+    return await agent_runs.read_through_runs_list(
+        agent_runs.runs_list_cache_key(request.headers, shop.id, scope.actor.id, viewer, limit),
         lambda: runs_list_response(shop=shop, session=session, limit=limit, viewer=viewer),
     )
 
