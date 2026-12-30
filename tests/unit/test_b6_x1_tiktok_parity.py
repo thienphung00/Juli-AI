@@ -275,7 +275,10 @@ async def test_the_stored_and_the_live_tiktok_profit_of_a_day_are_equal(session)
 
 #: sha256 of the Shopee fixture's stored day rows (below), taken on the deploy tip 007facfa
 #: re-pinned on batch-1208-b7 (7-C C1): the shop day now writes the nine ladder columns
-SHOPEE_ROWS_DIGEST = "dfddbf28f3f0fcc6c5ec2a6f4e06ef57d09542c983fe58b06738a05b99f7a8b7"
+#: re-pinned on owner-screen-1226 (ROWS_VERSION 23, D696 rule 9): `affiliate_gmv` is the flagged
+#: lines' GMV, so a day whose lines carry no flag stores 0.00 (was NULL: the traffic report the
+#: fixture lacks); no other column moved
+SHOPEE_ROWS_DIGEST = "1e7da306b65f0ba170706844965c254ce8fcc2725634a456f7a941746e652bcf"
 
 
 def _digest(rows) -> str:
@@ -308,11 +311,12 @@ async def test_shopee_stored_rows_are_byte_identical_to_the_deploy_tip(session):
 
 
 def test_the_old_rows_version_is_outdated_so_the_re_pin_is_proven():
-    assert materialize.ROWS_VERSION == 22  # D490 (20), G3 (21), then ETL-B8
+    assert materialize.ROWS_VERSION == 23  # D490 (20), G3 (21), ETL-B8 (22), then §6.7 / D696
     old = {materialize.ROWS_VERSION_KEY: 20}
     assert materialize._is_outdated(old, "none")
     assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 21}, "none")  # ETL-B8, D663
-    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 22}, "none")
+    assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 22}, "none")  # §6.7 channels
+    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 23}, "none")
 
 
 async def test_the_stored_and_the_live_profit_of_a_no_rate_day_are_both_unknown(session):

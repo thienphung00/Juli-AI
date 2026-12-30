@@ -45,6 +45,7 @@ from juli_backend.models.shopee_plans import (
 from juli_backend.models.shopee_profit import AdsChangeLog
 from juli_backend.repositories import PlatformDailyMetricsRepo, PlatformPromotionsRepo
 from juli_backend.services.card_measure import reader
+from juli_backend.services.ingest import read_days
 from juli_backend.services.ingest.item_ids import is_placeholder_item
 from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.shop_proposals import lifecycle
@@ -296,16 +297,27 @@ async def reconcile_ad_spend(
     return days
 
 
+async def _unknown_overview(
+    session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
+) -> set[date]:
+    """D712: the shop_overview days S5's marker distrusts (the gold writer's same function)."""
+    return await read_days.untrusted_overview_days(
+        session, shop_id=shop_id, platform="shopee", start=first, end=last
+    )
+
+
 async def load_shop_days(
     session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
 ) -> dict[date, DayAgg]:
-    """The shop's confirmed orders and Doanh số per day (Shopee's own daily overview)."""
+    """The shop's confirmed orders and Doanh số per day (Shopee's own daily overview). A day
+    S5's marker distrusts (D712) is left out: no baseline or window reads it."""
     rows = await PlatformDailyMetricsRepo(session).window(
         shop_id, datasets=["shop_overview"], start=first, end=last, order_types=["confirmed"]
     )
+    unknown = await _unknown_overview(session, shop_id, first, last)
     out: dict[date, DayAgg] = {}
     for r in rows:
-        if r.stream == "total" and r.segment == "all":
+        if r.stream == "total" and r.segment == "all" and r.day not in unknown:
             a = out.setdefault(r.day, DayAgg())
             a.orders = float(r.orders or 0)
             a.gmv = float(r.gmv or 0)
@@ -320,10 +332,16 @@ async def load_traffic_controls(
     them is orders per unit of traffic (a conversion), not seasonality."""
     repo = PlatformDailyMetricsRepo(session)
     out: dict[str, dict[date, float]] = defaultdict(dict)
+    unknown = await _unknown_overview(session, shop_id, first, last)
     for r in await repo.window(
         shop_id, datasets=["shop_overview"], start=first, end=last, order_types=["confirmed"]
     ):
-        if r.stream == "total" and r.segment == "all" and r.visitors is not None:
+        if (
+            r.stream == "total"
+            and r.segment == "all"
+            and r.visitors is not None
+            and r.day not in unknown
+        ):
             out["visitors_overview"][r.day] = float(r.visitors)
     for r in await repo.window(shop_id, datasets=["shop_traffic"], start=first, end=last):
         if r.stream == "total" and r.visitors is not None:

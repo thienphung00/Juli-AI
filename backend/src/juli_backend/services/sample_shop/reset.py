@@ -157,6 +157,9 @@ SEED_TABLES = frozenset(
         # gold through materialize.backfill_shop, not the chain, so a reload keeps them as they
         # were until the next windows run or scripts/rebuild_metric_windows.py
         "metric_windows", "metric_baselines",
+        # ETL-B4 (migration 172): the bottleneck step's stored engine result, built from the
+        # windows above by the chain (and the deploy backfill), kept for the same reason
+        "bottleneck_signals",
         # SCA-S1 (migration 165): the Seller Centre advisor reads, dated snapshots; the loader
         # writes the week's fixed read once (a same-week reload writes nothing), so a reload has
         # nothing to replace and migration 150's function stays as is

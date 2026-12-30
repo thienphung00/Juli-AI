@@ -114,6 +114,10 @@ def _verify(tq_data, kh_data, sources) -> None:
             got = sum(d.gmv[ch] or 0 for d in tq_data.days)
             assert abs(got - (now.channel(ch).gmv or 0)) < 1, ch
     days_split = sum(d.gmv[ch] or 0 for d in tq_data.days for ch in split)
+    # A2 (v10 §6.7 rule 2): a day's Quảng cáo is its capped part, the period's the platform
+    # figure; the period's named overlap line is the difference (days + overlap = period)
+    over = now.channels.get(tong_quan_xlsx.OVERLAP)
+    days_split += (over.gmv or 0) if over is not None else 0
     assert abs(days_split - sum(now.channel(ch).gmv or 0 for ch in split)) < 1, "organic+ads"
     _verify_channels(tq_data, sources)
     assert abs(sum(d.ads_cost or 0 for d in tq_data.days) - (now.ads_cost or 0)) < 1
@@ -167,8 +171,11 @@ def _verify_channels(tq_data, sources) -> None:
         got = sum(raw_days[d.day][ch] or 0 for d in tq_data.days)
         assert abs(got - (period[ch] or 0)) < 1, ch
         assert abs((tq_data.now.channel(ch).gmv or 0) - (period[ch] or 0)) < 1, ch
-    now = tq_data.now  # Organic = the period's GMV less the two other channels (partition)
-    rest = (now.gmv or 0) - (period["ads"] or 0) - (period["affiliate"] or 0)
+    # Organic = the period's GMV less the two other channels, plus the named overlap line the
+    # Quảng cáo platform figure double counts (v10 §6.7 rule 2: organic + ads + TTLK − overlap)
+    now = tq_data.now
+    over = (period.get(channel_split.OVERLAP) or 0) if channel_split.OVERLAP in period else 0
+    rest = (now.gmv or 0) - (period["ads"] or 0) - (period["affiliate"] or 0) + over
     assert abs((now.channel("organic").gmv or 0) - rest) < 1, "organic"
 
 

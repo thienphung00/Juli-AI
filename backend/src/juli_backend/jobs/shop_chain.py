@@ -11,6 +11,9 @@ catch-up (02:00 VN). A step never runs before the step it reads:
    shop's whole window (14 days Shopee, 90 days TikTok with the A-34 re-read), every night;
 3. ``windows``: windows and baselines (the Shopee KPI forecast of a contract shop);
 4. ``data_check``: the freshness check (read-only; the Ops mail stays its own beat);
+4b. ``bottleneck`` (ETL-B4): the bottleneck engine on the newest stored windows, 7 / 30 / 90 days,
+   stored in ``bottleneck_signals`` with ``data_check``'s stale flag (both platforms; logged and
+   recorded in the context, never a stop);
 5. ``signals``: the Shopee recommendation refresh (stale cards re-run on the new gold);
 6. ``cards``: the Shopee daily cards; the TikTok card lifecycle tick;
 7. ``measurement``: proposal results, the pilot learning, the impact readings (before ``alerts``:
@@ -38,6 +41,7 @@ runs of one shop never overlap: the event chains and the catch-up share the shop
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
@@ -65,6 +69,7 @@ STEPS: tuple[str, ...] = (
     "gold",
     "windows",
     "data_check",
+    "bottleneck",
     "signals",
     "cards",
     "measurement",
@@ -551,6 +556,43 @@ async def _data_check(factory: SessionFactory, ctx: dict[str, Any], now: datetim
     ctx["stale"] = alert is not None
 
 
+# -- 4b. bottleneck --------------------------------------------------------------------------
+
+
+async def _bottleneck(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    """ETL-B4: per window, run the engine on the newest stored end day and replace its rows in
+    ``bottleneck_signals`` (one transaction per window). ``stale`` is ``data_check``'s answer
+    when it judged the shop (Shopee), else NULL (not checked). A failed window is logged (type
+    and frames only) and recorded in ``ctx["bottleneck"]``; it never stops the chain
+    (G-NOBLOCK)."""
+    from juli_backend.jobs import bottleneck_signals
+    from juli_backend.models.metric_windows import WINDOW_SIZES
+
+    shop_id = _shop(ctx)
+    stale = ctx.get("stale")
+    started = time.perf_counter()
+    out: dict[str, Any] = {}
+    for n in WINDOW_SIZES:
+        try:
+            async with factory() as session:
+                async with with_shop_scope(session, shop_id):
+                    wrote = await bottleneck_signals.write_newest(
+                        session, shop_id, ctx["platform"], n, stale=stale
+                    )
+                    if wrote is not None:
+                        await session.commit()
+            out[str(n)] = None if wrote is None else wrote.as_json()
+        except Exception as exc:  # type + frames only: a message can carry client values
+            out[str(n)] = {"failed": type(exc).__name__}
+            logger.error(
+                "shop_chain_bottleneck_failed %s",
+                failure_text(exc),
+                extra={"shop_id": str(shop_id), "window_days": n, "error_type": type(exc).__name__},
+            )
+    out["seconds"] = round(time.perf_counter() - started, 3)
+    ctx["bottleneck"] = out
+
+
 # -- 5. signals, 6. cards --------------------------------------------------------------------
 
 
@@ -766,6 +808,7 @@ STEP_FNS: dict[str, StepFn] = {
     "gold": _gold,
     "windows": _windows,
     "data_check": _data_check,
+    "bottleneck": _bottleneck,
     "signals": _signals,
     "cards": _cards,
     "measurement": _measurement,

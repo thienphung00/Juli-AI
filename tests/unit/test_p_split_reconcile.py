@@ -138,7 +138,7 @@ def test_the_plans_split_block_adds_up_to_the_same_kpi_totals():
         orders=shop.orders,
         split=lambda pid: NS(gmv=p2_gmv, orders=int(p2_orders)) if pid == "P2" else None,
     )
-    env = NS(view=view)
+    env = NS(view=view, channel_cells=None)  # RecoEnv's default: no stored channel days
     j = NS(result_basis=1, horizon=1, leaves=[], counted={})
     block = _split_block(env, j, None)
     assert block is not None

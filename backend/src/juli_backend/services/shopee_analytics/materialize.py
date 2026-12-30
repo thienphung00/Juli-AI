@@ -33,7 +33,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from operator import attrgetter
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -45,6 +45,8 @@ from juli_backend.models.models import Shop
 from juli_backend.models.shopee_metrics import (
     FUNNEL_SOURCES,
     RESIDUAL_ITEM,
+    ProductChannelMetricsDaily,
+    ShopChannelMetricsDaily,
     ShopeeProductMetricsDaily,
     ShopeeShopMetricsDaily,
     ShopeeSourceMetricsDaily,
@@ -56,8 +58,12 @@ from juli_backend.models.shopee_profit import (
 )
 from juli_backend.repositories import PlatformDailyMetricsRepo
 from juli_backend.repositories.shopee_analytics import period_span_reads
+from juli_backend.services.ingest import read_days
 from juli_backend.services.kpi_cache.data_version import bump_after_commit
+from juli_backend.services.metrics.allocation import channel_day
+from juli_backend.services.metrics.registry import CHANNEL_ADS_GMV, CHANNEL_ADS_ORDERS
 from juli_backend.services.shopee_analytics import (
+    channel_split,
     funnel_check,
     loaders,
     period_spread,
@@ -66,6 +72,7 @@ from juli_backend.services.shopee_analytics import (
     stored,
     tiktok_days,
 )
+from juli_backend.services.shopee_analytics.channel_split import flagged_affiliate
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_analytics.metrics import (
     SPLIT_PRODUCT_PERIOD,
@@ -116,9 +123,11 @@ logger = logging.getLogger(__name__)
 #: GMV / đơn / AOV are the order-line figures on every day (analytics no longer override); 21
 #: (G3, owner 2026-12-20): a pack-unknown line keeps an assumed cost until the seller sets its
 #: pack, per line; 22 (ETL-B8/B11, D663): product rows store the nine ladder components (the shop
-#: row's rule, D662). Bump it to rebuild every shop's stored days automatically
+#: row's rule, D662); 23 (w5-r5 GAP-channel-split-daily-writer, D684/D695): the day's channel cells
+#: (``shop_channel_metrics_daily`` / ``product_channel_metrics_daily``) and gold ``affiliate_gmv``
+#: (the flagged lines) are written. Bump it to rebuild every shop's stored days automatically
 #: (:func:`rebuild_outdated`).
-ROWS_VERSION = 22
+ROWS_VERSION = 23
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
@@ -207,6 +216,10 @@ class DayRows:
     products: list[dict[str, Any]]
     #: ``shopee_source_metrics_daily`` rows (shop rows have ``item_id`` None)
     sources: list[dict[str, Any]] = field(default_factory=list)
+    #: GAP-channel-split-daily-writer: the day's ``shop_channel_metrics_daily`` cells and
+    #: ``product_channel_metrics_daily`` cells (:func:`channel_cells`)
+    channels: list[dict[str, Any]] = field(default_factory=list)
+    product_channels: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -357,6 +370,23 @@ def _ads_gmv(view: PeriodView) -> Decimal:
     return view.data.ads_daily.gmv
 
 
+#: D712: ``sources["gmv"]`` of a day whose shop_overview the marker distrusts
+OVERVIEW_UNKNOWN = "overview_unknown"
+
+
+def with_unknown_overview(rows: DayRows) -> DayRows:
+    """D712 (narrows D708 ask 7): a day whose ``shop_overview`` S5's marker distrusts (a one-day
+    Connector post before 0.3.54 stored the last hour only) is written with its overview figures
+    unknown: gold ``gmv`` / ``orders`` / ``aov`` NULL, ``complete`` false, so every gold reader
+    (windows, baselines, the anchor) treats it as a day without totals. The line figures stay.
+    The channel cells that stand on the overview total (Organic, Quảng cáo) go too; TTLK (the
+    flagged lines) stays."""
+    shop = {**rows.shop, "gmv": None, "orders": None, "aov": None, "complete": False}
+    shop["sources"] = {**(shop.get("sources") or {}), "gmv": OVERVIEW_UNKNOWN}
+    channels = [c for c in rows.channels if c["channel"] == "affiliate"]
+    return replace(rows, shop=shop, channels=channels)
+
+
 def _no_order_day_profit(view: PeriodView, day: date) -> Decimal | None:
     """A stored day without a known-cost profit (no order, orders cancelled, in transit or
     without costs, order data missing) stores ``-spend``: the window headline charges every day's
@@ -442,6 +472,8 @@ def day_rows(
         # batch 7 C1: the day's ladder components (registry ids, the known orders' sums), written
         # as the Tổng quan margins read them; a day with no known order stores 0, never NULL
         **{k: _money(v) for k, v in components_of(view.pairs).items()},
+        # D684 / D696 rule 9: the stored affiliate GMV is the flagged lines'
+        "affiliate_gmv": _money(flagged_affiliate(view.pairs)[0]),
         "sources": sources,
         "detail": {
             "aov_sc_net_gmv": None if not m.line_orders else str(net_gmv),
@@ -570,7 +602,117 @@ def day_rows(
                 item_id=item_id,
                 ads=_product_ads(view, item_id),
             )
-    return DayRows(shop, products, funnel)
+    # D684: each product row's stored affiliate GMV is its flagged lines'; the residual row holds
+    # the flagged GMV of lines no product row owns, so the rows add up to the shop's
+    owned = ZERO
+    for p_row in products:
+        if p_row["item_id"] == RESIDUAL_ITEM:
+            continue
+        p_row["affiliate_gmv"] = _money(flagged_affiliate(view.pairs, p_row["item_id"])[0])
+        owned += p_row["affiliate_gmv"] or ZERO
+    for p_row in products:
+        if p_row["item_id"] == RESIDUAL_ITEM:
+            p_row["affiliate_gmv"] = _money(flagged_affiliate(view.pairs)[0] - owned)
+    channels = channel_cells(
+        shop_id,
+        day,
+        view.pairs,
+        gmv=m.gmv,
+        orders=m.orders,
+        # Q276: Quảng cáo through the one named input (channel_split.channel_ads_input)
+        ads_gmv=channel_split.channel_ads_input(view)[CHANNEL_ADS_GMV],
+        ads_orders=channel_split.channel_ads_input(view)[CHANNEL_ADS_ORDERS],
+        ads_spend=cast("Decimal | None", shop["ads_spend"]),
+        commission=cast("Decimal | None", shop.get("affiliate_commission")),
+    )
+    product_channels: list[dict[str, Any]] = []
+    for item_id, s in sorted(m.splits.items()):
+        if item_id == RESIDUAL_ITEM:
+            continue
+        pads = _product_ads(view, item_id)
+        product_channels += channel_cells(
+            shop_id,
+            day,
+            view.pairs,
+            item_id=item_id,
+            gmv=s.gmv,
+            orders=Decimal(s.orders),
+            # Shopee posts no per-product daily ad đơn: Organic / Quảng cáo stay unknown (no
+            # cell); TTLK, from the product's flagged lines, is always written
+            ads_gmv=pads.gmv if pads else None,
+            ads_orders=None,
+            ads_spend=pads.spend if pads else None,
+            commission=per_item[item_id].get("affiliate_commission"),
+        )
+    return DayRows(shop, products, funnel, channels, product_channels)
+
+
+#: the cells' discount state: the channel cells are channel aggregates (Quảng cáo and Organic have
+#: no order line behind them), so no with / without split is derived yet
+CHANNEL_DISCOUNTED = "unknown"
+
+
+def channel_cells(
+    shop_id: uuid.UUID,
+    day: date,
+    pairs: Sequence[tuple[Any, Any]],
+    *,
+    gmv: Decimal | None,
+    orders: Decimal | int | None,
+    ads_gmv: Decimal | None,
+    ads_orders: Decimal | None,
+    ads_spend: Decimal | None,
+    commission: Decimal | None,
+    item_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """GAP-channel-split-daily-writer (v10 §6.7 rule 2): one day's (or one product day's)
+    Organic / Quảng cáo / TTLK cells, from the registry's channel rule
+    (:func:`metrics.allocation.channel_day`) over the day's total, the flagged affiliate lines
+    and the ads figure the registry names (:data:`CHANNEL_ADS_GMV`). The Quảng cáo cell holds
+    the capped part, ``capped_gmv`` what the cap took off (the overlap line); the TTLK cell the
+    day's whole settlement commission (D695 rule 1 and 7). A known 0 is a cell; a channel the
+    rule leaves unknown (no ads figure) has none. Pure."""
+    aff_gmv, aff_orders = flagged_affiliate(pairs, item_id)
+    known_orders = None if orders is None else Decimal(orders)
+    got = channel_day(
+        {
+            "gmv": gmv,
+            "orders": known_orders,
+            "affiliate_gmv": aff_gmv,
+            "affiliate_orders": Decimal(aff_orders),
+            CHANNEL_ADS_GMV: ads_gmv,
+            CHANNEL_ADS_ORDERS: ads_orders,
+        }
+    )
+    base: dict[str, Any] = {
+        "shop_id": shop_id,
+        "day": day,
+        **({} if item_id is None else {"item_id": item_id}),
+        "discounted": CHANNEL_DISCOUNTED,
+        "derivation_version": str(ROWS_VERSION),
+        "affiliate_commission": None,
+        "ads_spend": None,
+        "capped_gmv": None,
+    }
+    out: list[dict[str, Any]] = [
+        {
+            **base,
+            "channel": "affiliate",
+            "gmv": _money(aff_gmv),
+            "orders": aff_orders,
+            "affiliate_commission": _money(commission),
+        }
+    ]
+    for ch in ("ads", "organic"):
+        g, o = got.gmv.get(ch), got.orders.get(ch)
+        if g is None or o is None:
+            continue
+        cell: dict[str, Any] = {**base, "channel": ch, "gmv": _money(g), "orders": int(o)}
+        if ch == "ads":
+            cell["ads_spend"] = _money(ads_spend)
+            cell["capped_gmv"] = _money(got.overlap_gmv)
+        out.append(cell)
+    return out
 
 
 def product_components(
@@ -761,6 +903,13 @@ async def _rebuild_sorted(session: AsyncSession, shop_id: uuid.UUID, wanted: lis
     # P101 W3: a shop's daily analytics (none for a Shopee shop: nothing below changes for it)
     analytics = await tiktok_days.load_days(session, shop_id, wanted)
     analytics_known = await tiktok_days.headline_days(session, shop_id)
+    untrusted = await read_days.untrusted_overview_days(
+        session,
+        shop_id=shop_id,
+        platform=shop.platform if shop is not None else "shopee",
+        start=wanted[0],
+        end=wanted[-1],
+    )
     for day in wanted:
         ctx = replace(ctx0, rules=ctx0.rules.for_month(f"{day:%Y-%m}"))
         view = await service.load_view(session, shop_id, ctx, Window(day, day))
@@ -777,7 +926,12 @@ async def _rebuild_sorted(session: AsyncSession, shop_id: uuid.UUID, wanted: lis
             await _ads_day(session, shop_id, day),
             period_spread.for_view(view, day, shop_days),
         )
+        built = rows
         rows = _with_analytics(rows, analytics, analytics_known, shop_id, day)
+        # the TikTok analytics overlay rebuilds the rows: the channel cells stay the day's own
+        rows = replace(rows, channels=built.channels, product_channels=built.product_channels)
+        if day in untrusted:
+            rows = with_unknown_overview(rows)
         if tiktok_days.unsettled_items(view):
             rows.shop["detail"] = {
                 **(rows.shop.get("detail") or {}),
@@ -811,6 +965,8 @@ async def _rebuild_sorted(session: AsyncSession, shop_id: uuid.UUID, wanted: lis
                     **tiktok_days.ZERO_COMPONENTS,
                 }
             )  # fmt: skip
+        for p_row in rows.products:  # a zeroed or overlaid row: no flagged line of its own
+            p_row.setdefault("affiliate_gmv", ZERO)
         await _upsert(
             session, ShopeeShopMetricsDaily, [rows.shop], ("shop_id", "day", "order_type")
         )
@@ -821,8 +977,38 @@ async def _rebuild_sorted(session: AsyncSession, shop_id: uuid.UUID, wanted: lis
             ("shop_id", "day", "order_type", "item_id"),
         )
         await _upsert_sources(session, shop_id, day, rows.sources)
+        await _write_channels(session, shop_id, day, rows)
     await session.flush()
     return len(wanted)
+
+
+async def _write_channels(
+    session: AsyncSession, shop_id: uuid.UUID, day: date, rows: DayRows
+) -> None:
+    """The ONE writer of the channel tables (GAP-channel-split-daily-writer, D684 rule 5): the
+    day's cells replace the stored ones (a cell that became empty or unknown is removed)."""
+    # one statement per table model, so the writer map sees this module as each table's writer
+    shop_ch, product_ch = ShopChannelMetricsDaily, ProductChannelMetricsDaily
+    await session.execute(
+        delete(ShopChannelMetricsDaily).where(shop_ch.shop_id == shop_id, shop_ch.day == day)
+    )
+    await _upsert(
+        session,
+        ShopChannelMetricsDaily,
+        rows.channels,
+        ("shop_id", "day", "channel", "discounted"),
+    )
+    await session.execute(
+        delete(ProductChannelMetricsDaily).where(
+            product_ch.shop_id == shop_id, product_ch.day == day
+        )
+    )
+    await _upsert(
+        session,
+        ProductChannelMetricsDaily,
+        rows.product_channels,
+        ("shop_id", "day", "item_id", "channel", "discounted"),
+    )
 
 
 def _with_analytics(
