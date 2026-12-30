@@ -1,0 +1,38 @@
+# Dry run of the @thienphung00/contracts release (D440, D804, D829).
+# Dispatch only. `npm publish --dry-run` is hard-coded and no secret is used: nothing is published.
+# A real publish needs the owner (D804): they add the publish step and its token themselves.
+# Permissions below are the ones a real publish to GitHub Packages will need.
+name: contracts-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install contracts dependency graph
+        run: pnpm install --frozen-lockfile --filter "./packages/contracts..."
+      - name: Type-check and test
+        run: |
+          pnpm --filter "./packages/contracts" run lint
+          pnpm --filter "./packages/contracts" run test
+      - name: Build the publish copy
+        run: node scripts/contracts/pack.mjs --build
+      - name: npm publish (dry run only)
+        working-directory: packages/contracts/publish
+        run: npm publish --dry-run

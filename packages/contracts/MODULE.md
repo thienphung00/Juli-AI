@@ -59,3 +59,21 @@ remains in app-level libs until a later migration.
 
 - domain: web
 - code: `packages/contracts/`
+
+## Publishing (D440, D804, D829)
+
+The workspace name stays `@juli/contracts` (apps import it). Each release can be published to GitHub
+Packages as `@thienphung00/contracts` from a generated copy: `node scripts/contracts/pack.mjs --build`
+writes `packages/contracts/publish/` (gitignored: compiled JS and `.d.ts` from `tsconfig.build.json`, plus a
+generated `package.json`). The `contracts-release` workflow only dry-runs it; a real publish needs the owner.
+
+A consumer outside this workspace keeps its imports by aliasing the published name:
+
+```json
+"@juli/contracts": "npm:@thienphung00/contracts@^x.y.z"
+```
+
+Version rule (semver): an additive contract change bumps minor, a removal or rename bumps major, a fix
+bumps patch. `tests/unit/test_contracts_semver.py` compares the names exported from `src/index.ts` with
+`api-surface.json` and fails a removal without a major bump or an addition without a minor bump. Refresh
+the baseline at release: `python scripts/contracts/api_surface.py --update`.
