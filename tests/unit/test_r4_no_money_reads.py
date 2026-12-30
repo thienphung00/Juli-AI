@@ -1423,7 +1423,8 @@ def test_the_dataset_key_rule_catches_the_attribute_the_ingest_constant_and_sql_
         "    q = \"select gmv from platform_daily_metrics where dataset = 'ads_hourly'\"\n"
         "    return s.execute(q)\n"
     )
-    assert scan(sql_text, money) == {"h": {"dataset:ads_hourly"}}
+    # the dataset key and, as the SQL also selects gmv, the report-table read (tip rule)
+    assert scan(sql_text, money) == {"h": {"dataset:ads_hourly", "sql:platform_daily_metrics"}}
     for planted in (attribute, ingest_const, sql_text):
         scoped = reads_of({BE + "services/planted.py": ("L4", planted)}, money)
         assert _new_and_gone(scoped)[0] != []

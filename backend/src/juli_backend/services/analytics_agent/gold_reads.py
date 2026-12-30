@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -554,7 +554,8 @@ async def read_ads_by_hour(
     )
     if got is None:
         return None
-    hours = [{"hour": h.hour, "orders": h.orders, "gmv": h.gmv, "cost": h.cost} for h in got.hours]
+    # the loader's own typed hours, handed on whole (hour, orders, gmv, cost)
+    hours = [asdict(h) for h in got.hours]
     return {"hours": hours, "days": got.days, "days_skipped": got.days_skipped}
 
 
