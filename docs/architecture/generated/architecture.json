@@ -23101,6 +23101,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/github_repo.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/grill-content-plan.md",
    "landing"
   ],
@@ -23138,6 +23142,38 @@
   ],
   [
    "fasttrack/state.py",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/README.md",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-connector/fast-check.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-connector/gate.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-platform/fast-check.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-platform/gate.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-web/deploy.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-web/fast-check.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-web/gate.yml.tmpl",
    "pipeline"
   ],
   [
@@ -24970,7 +25006,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 280,
+   "files": 289,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
