@@ -26,6 +26,7 @@ fallback = [
   "tests/domains/*",
   "tests/domains/exports/*",
   "tests/fixtures/redis_key_prefixes/synthetic/*",
+  "tests/fixtures/r6_routes/*",
   "tests/integration/*",
   "tests/integration/analytics_agent/*",
   "tests/support/*",

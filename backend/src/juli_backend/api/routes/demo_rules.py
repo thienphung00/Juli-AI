@@ -22,6 +22,11 @@ the value is taken from the request and only checked against that allowlist;
 
 Auth and tenant scope as every ``/v1/demo`` route: ``get_current_user`` +
 ``get_active_shop``. Rules are read and written for the caller's shop only.
+
+ETL-R6 (D819): each handler here is also the Ops handler. ``api/routes/ops.py`` mounts it at
+``/v1/ops/shops/{shop_id}/rules`` (GET, PUT, DELETE) and ``/view/rules`` (GET) through
+``shop_scope.mount_ops``; the scope (``seller_or_ops``) decides who acts. A staff write is
+``set_by: "team"`` and is audited in ``ops_audit_log`` in the rule's own transaction.
 """
 
 from __future__ import annotations
@@ -36,13 +41,19 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop
-from juli_backend.core.security import get_current_user
-from juli_backend.database import Shop, User, get_session
+from juli_backend.api.shop_scope import ShopScope, seller_or_ops
+from juli_backend.database import get_session
 from juli_backend.services import lever_flows, shop_inputs, shop_rules
+from juli_backend.services.ops import audit
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/demo/rules", tags=["demo"])
+
+#: The rules reads: seller ``get_active_shop``; Ops ``viewer``. No capability gate today.
+RULES_READ = seller_or_ops(None, None)
+#: The rules writes: seller ``get_active_shop`` (no read-only-shop check today); Ops ``operator``.
+RULES_WRITE = seller_or_ops(None, None, write=True, seller_shop=get_active_shop)
 
 
 class RuleValueItem(BaseModel):
@@ -129,9 +140,11 @@ def _optional(value: shop_rules.RuleValue | None) -> RuleValueItem | None:
 
 @router.get("", response_model=ShopRulesResponse)
 async def get_shop_rules(
-    shop: Shop = Depends(get_active_shop),
+    scope: ShopScope = Depends(RULES_READ.seller),
     session: AsyncSession = Depends(get_session),
 ) -> ShopRulesResponse:
+    """Every rule; the seller's Quy tắc page and Ops (Cài đặt shop, Xem như shop) read this."""
+    shop = scope.shop
     rules = await shop_rules.get_rules(session, shop.id)
     return ShopRulesResponse(
         data=ShopRulesData(
@@ -162,14 +175,47 @@ async def get_shop_rules(
     )
 
 
+async def _rule_snapshot(
+    session: AsyncSession, shop_id: uuid.UUID, rule_key: str, scope_ref: str | None
+) -> Any:
+    """The stored rule before a staff write, for the audit row (``None`` when unset)."""
+    from sqlalchemy import select
+
+    from juli_backend.models.run_changes import ShopRule
+
+    row = (
+        await session.execute(
+            select(ShopRule).where(
+                ShopRule.shop_id == shop_id,
+                ShopRule.rule_key == rule_key,
+                ShopRule.scope_ref == (scope_ref or "").strip(),
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    return {"value": row.value, "set_by": row.set_by}
+
+
 @router.put("/{rule_key}", response_model=RuleWriteResponse)
 async def put_shop_rule(
     rule_key: str,
     body: RuleWriteRequest,
-    shop: Shop = Depends(get_active_shop),
-    user: User = Depends(get_current_user),
+    scope: ShopScope = Depends(RULES_WRITE.seller),
     session: AsyncSession = Depends(get_session),
 ) -> RuleWriteResponse:
+    """Set one rule. A seller's ``set_by`` comes from the body; staff always write ``team``.
+
+    A staff write and its audit row commit in ONE transaction: a failure between them rolls
+    both back, so no rule change made by the team is ever left unaudited.
+    """
+    shop, staff = scope.shop, scope.staff
+    set_by = "team" if staff is not None else body.set_by
+    before = (
+        await _rule_snapshot(session, shop.id, rule_key, body.scope_ref)
+        if staff is not None
+        else None
+    )
     try:
         row = await shop_inputs.write_rule(
             session,
@@ -177,23 +223,46 @@ async def put_shop_rule(
             rule_key=rule_key,
             scope_ref=body.scope_ref,
             value=body.value,
-            actor=shop_inputs.Actor(set_by=body.set_by, user_id=user.id),
+            actor=shop_inputs.Actor(set_by=set_by, user_id=scope.actor.id),
         )
+        if staff is not None:
+            await audit.record(
+                session,
+                staff.staff.actor,
+                "rule_set",
+                shop_id=shop.id,
+                field=f"{rule_key}:{(body.scope_ref or '').strip()}",
+                before={"rule_key": rule_key, "scope_ref": body.scope_ref, "rule": before},
+                after={
+                    "rule_key": rule_key,
+                    "scope_ref": body.scope_ref,
+                    "rule": {"value": row.value, "set_by": "team"},
+                },
+            )
         await session.commit()
     except (shop_rules.RuleValidationError, shop_inputs.VersionError) as exc:
         await session.rollback()
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from None
-    logger.info(
-        "shop_rule_set",
-        extra={
-            "shop_id": str(shop.id),
-            "rule_key": rule_key,
-            "set_by": body.set_by,
-            "user_id": str(user.id),
-        },
-    )
+    except Exception:
+        await session.rollback()
+        raise
+    if staff is not None:
+        logger.info(
+            "ops_shop_rule_set",
+            extra={"shop_id": str(shop.id), "rule_key": rule_key, "staff_id": str(staff.staff.id)},
+        )
+    else:
+        logger.info(
+            "shop_rule_set",
+            extra={
+                "shop_id": str(shop.id),
+                "rule_key": rule_key,
+                "set_by": set_by,
+                "user_id": str(scope.actor.id),
+            },
+        )
     return RuleWriteResponse(
         data=RuleWriteData(
             rule_key=row.rule_key,
@@ -210,22 +279,52 @@ async def put_shop_rule(
 async def delete_shop_rule(
     rule_key: str,
     scope_ref: str | None = Query(default=None),
-    shop: Shop = Depends(get_active_shop),
+    scope: ShopScope = Depends(RULES_WRITE.seller),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
+    """Unset one rule; its default applies again. 404 when nothing was set.
+
+    A staff delete and its audit row commit together.
+    """
+    shop, staff = scope.shop, scope.staff
+    before = (
+        await _rule_snapshot(session, shop.id, rule_key, scope_ref) if staff is not None else None
+    )
     try:
         existed = await shop_rules.delete_rule(
             session, shop.id, rule_key=rule_key, scope_ref=scope_ref
         )
-        if existed:  # P99c: the stored rows follow the rule (the default applies again)
-            await shop_inputs.rules_changed(session, shop.id, [rule_key])
+        if not existed:
+            # As at the tip: the Ops copy rolled back, the seller's committed (a no-op).
+            await (session.rollback() if staff else session.commit())
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not set")
+        # P99c: the stored rows follow the rule (the default applies again)
+        await shop_inputs.rules_changed(session, shop.id, [rule_key])
+        if staff is not None:
+            await audit.record(
+                session,
+                staff.staff.actor,
+                "rule_unset",
+                shop_id=shop.id,
+                before={"rule_key": rule_key, "scope_ref": scope_ref, "rule": before},
+                after=None,
+            )
         await session.commit()
     except shop_rules.RuleValidationError as exc:
         await session.rollback()
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from None
-    if not existed:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rule not set")
-    logger.info("shop_rule_unset", extra={"shop_id": str(shop.id), "rule_key": rule_key})
+    except HTTPException:
+        raise
+    except Exception:
+        await session.rollback()
+        raise
+    if staff is not None:
+        logger.info(
+            "ops_shop_rule_unset",
+            extra={"shop_id": str(shop.id), "rule_key": rule_key, "staff_id": str(staff.staff.id)},
+        )
+    else:
+        logger.info("shop_rule_unset", extra={"shop_id": str(shop.id), "rule_key": rule_key})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
