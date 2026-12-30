@@ -21,7 +21,7 @@ let started = false;
 let bootShop: string | null = null;
 
 /** Starts the data calls of the current route. Once per page load. Returns the shop id it used, or null. */
-export function startBootCalls(options: { pathname?: string; fetchImpl?: typeof fetch } = {}): string | null {
+export function startBootCalls(options: { pathname?: string; search?: string; fetchImpl?: typeof fetch } = {}): string | null {
   if (started || typeof window === "undefined") return null;
   const tab = TAB_OF_PATH[(options.pathname ?? window.location.pathname).replace(/\/+$/, "") || "/"];
   const session = readAuthSession();
@@ -29,7 +29,8 @@ export function startBootCalls(options: { pathname?: string; fetchImpl?: typeof 
   if (!tab || !session || !shop) return null;
   started = true;
   bootShop = shop.id;
-  warmTabs([tab], sellerApis({ token: session.accessToken, shopId: shop.id, fetchImpl: options.fetchImpl }));
+  // the window the screen will ask for (walk n15): the URL's, not the default one
+  warmTabs([tab], sellerApis({ token: session.accessToken, shopId: shop.id, fetchImpl: options.fetchImpl }), options.search ?? window.location.search);
   return shop.id;
 }
 

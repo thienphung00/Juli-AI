@@ -62,7 +62,9 @@ W50 batch ledger (grill 2026-12-07 G1/G2/G3/G7): ownership is by BATCH, `--sessi
 optional everywhere (old forms keep working; session-keyed claims are still honoured).
   item add BATCH ID --track SLICE --text T [--decision D<n>] [--severity critical|normal]
   item set ID --status todo|doing|waiting|done [--evidence E] [--batch B]
-  drop ID --approved-by "owner <date>" [--batch B]
+  drop ID --approved-by "owner <date>" (--successor ITEM | --decision D<n>) [--batch B]
+                                         a drop names the item that replaces it, or the decision
+                                         that retires it (stored on the item); never a silent move
                                          items gate `ready`/`done` of their track (slice)
   ask TEXT --batch B --rec R [--scope]   prints Q<n>; a near-duplicate exits 3 with the
                                          earlier answer ("duplicate of Q<n>: ...") or
@@ -109,6 +111,13 @@ G-1217-workspace v3 §3b L1-L5 (batch-1217-workspace-tools):
                                          rows of the spec's §10/§11 tables with no item, items of
                                          the spec whose row is not in it; exit 1 if any, 2 if the
                                          spec ($JULI_DESIGN_DIR/grills/<id>/v<N>.md) is missing
+  spec-carry SPEC@vOLD SPEC@vNEW [--apply]
+                                         PS-4: relink every non-dropped item of OLD whose row is
+                                         in NEW (dry run unless --apply); prints the rows new in
+                                         NEW (need items) and the rows removed (decide)
+  ready ... --spec-waive D<n>            PS-2: ready refuses while spec-check --batch is not clean
+                                         for a spec the batch's items name; D<n> waives that
+  live-dupes                             PS-3: LIVE ids with more than one open row (read-only)
   next --batch B                         todo items whose --depends are all verified or done,
                                          by wave then id
   (stale) a doing/review item with no event for 24 h is [STALE] in `ledger` and a BLOCKED
@@ -170,6 +179,7 @@ ITEM_CLOSED = ("done", "dropped")
 # G-1217-workspace v3 §3b L2: a verified item no longer holds back its slice's ready/done
 # (old items are never verified, so they keep today's rule: done or dropped).
 ITEM_PASSES_SLICE = (*ITEM_CLOSED, "verified")
+OPEN_ITEM_STATUSES = ("todo", "doing", "waiting", "review")  # not yet done, verified or dropped
 ITEM_STALE_STATUSES = ("doing", "review")  # L3: no event for STALE_HOURS = a blocker
 DEPS_MET = ("verified", "done")  # L4: `next` dispatches an item once these hold for its depends
 SPEC_REF_RE = re.compile(r"G-\d{4}-[a-z0-9-]+@v\d+")
@@ -2056,18 +2066,85 @@ def parse_spec_acceptance(text: str) -> tuple[list[str], dict[str, set[str]]]:
     return ten, named
 
 
+def parse_spec_row_waves(text: str) -> dict[str, str]:
+    """{row id: its Wave cell} for the spec's `## 10.` and `## 11.` tables that have a column
+    headed Wave (the id column is read as in parse_spec_rows). A row in a table with no Wave
+    column has no entry. Fenced blocks are skipped."""
+    out: dict[str, str] = {}
+    in_fence = in_scope = in_table = False
+    ids_col: int | None = None
+    wave_col: int | None = None
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = _SPEC_SECTION.match(line)
+        if m:
+            in_scope, in_table = m.group(2) in ("10", "11"), False
+            continue
+        row = _ROW_RE.match(line) if in_scope else None
+        if not row:
+            in_table = False
+            continue
+        cells = split_cells(row.group(1))
+        if not in_table:
+            in_table = True
+            ids_col = _row_id_column(cells)
+            names = [c.replace("**", "").strip().lower() for c in cells]
+            wave_col = names.index("wave") if "wave" in names else None
+            continue
+        if _SEP_RE.match(line) or ids_col is None or wave_col is None:
+            continue
+        if ids_col >= len(cells) or wave_col >= len(cells):
+            continue
+        words = cells[ids_col].replace("**", "").replace("`", "").split()
+        rid = words[0] if words else ""
+        if (
+            _SPEC_ROW_ID.fullmatch(rid)
+            and rid not in out
+            and not _successor_ref(cells, ids_col, rid)
+        ):
+            out[rid] = cells[wave_col].replace("**", "").replace("`", "").strip()
+    return out
+
+
+def _successor_ref(cells: list[str], ids_col: int, rid: str) -> bool:
+    """PS-7: the row only points at `rid` as its successor (a gap row `superseded by ETL-B9 |
+    ETL-B9 | W4`, where ETL-B9 is another spec's row), so its Wave cell is not `rid`'s wave."""
+    pattern = re.compile(rf"superseded by\s+[*`]*{re.escape(rid)}\b", re.IGNORECASE)
+    return any(pattern.search(c) for i, c in enumerate(cells) if i != ids_col)
+
+
+def _wave_number(cell: str) -> int | None:
+    """`W3` (or `3`) -> 3; a range, a list or prose (`W3–W6`, `W3 (removals)`) -> None, so a
+    row is never required of a batch by a wave cell that is not exactly that batch's wave."""
+    m = re.fullmatch(r"[Ww]?(\d+)", cell.strip())
+    return int(m.group(1)) if m else None
+
+
 def spec_check(
     st: dict[str, Any],
     ref: str,
     rows: list[str],
     batch: str | None,
     acceptance: tuple[list[str], dict[str, set[str]]] | None = None,
+    row_waves: dict[str, str] | None = None,
+    wave: int | None = None,
 ) -> tuple[list[str], list[dict[str, Any]]]:
     """(spec rows with no item, items of this spec whose row is not in it).
 
     With `acceptance` (parse_spec_acceptance), a §10 row is also covered when a §11 item that has
-    a ledger item in scope names it in its Acceptance cell; under `batch`, a §10 row is required
-    only when such an in-batch item names it (other waves' acceptance rows are not missing)."""
+    a ledger item in scope names it in its Acceptance cell.
+
+    With `batch` (PS-1, orchestrator review of #2511): a batch is answerable only for the rows its
+    own items claim, so no row is missing for it; only its items whose row is not in the spec are
+    reported. An item with no row (a GAP follow-up) is legitimate and never reported.
+
+    With `wave` and `row_waves` (parse_spec_row_waves): the wave-level view (D752). A row whose
+    Wave cell is exactly that wave, or a §10 row such a §11 row names, is missing when no item of
+    this spec in ANY batch claims it. Without either this is the whole-spec view."""
     mine = [
         i
         for i in st["items"]
@@ -2077,14 +2154,66 @@ def spec_check(
     ten, named = acceptance if acceptance else ([], {})
     via = set().union(*(named.get(r, set()) for r in covered)) if named else set()
     gone = covered | via
-    missing = []
-    for r in rows:
-        if r in gone:
-            continue
-        if named and batch is not None and r in ten:
-            continue  # a §10 row no in-batch item names belongs to another wave
-        missing.append(r)
+    if batch is not None:
+        return [], [i for i in mine if i.get("row") is not None and i.get("row") not in rows]
+    in_wave: set[str] | None = None
+    if wave is not None:
+        cells = row_waves or {}
+        in_wave = {r for r in rows if _wave_number(cells.get(r, "")) == wave}
+        in_wave |= set().union(*(named.get(r, set()) for r in in_wave)) if named else set()
+    missing = [r for r in rows if r not in gone and (in_wave is None or r in in_wave)]
     return missing, [i for i in mine if i.get("row") not in rows]
+
+
+def spec_report(
+    st: dict[str, Any], ref: str, batch: str | None, wave: int | None = None
+) -> dict[str, Any] | None:
+    """Everything spec-check prints for one spec ref, or None when the spec file is absent."""
+    path = spec_path(ref)
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8")
+    rows, skipped = parse_spec_rows(text)
+    acceptance = parse_spec_acceptance(text)
+    missing, stray = spec_check(
+        st, ref, rows, batch, acceptance, row_waves=parse_spec_row_waves(text), wave=wave
+    )
+    return {
+        "path": path,
+        "rows": rows,
+        "skipped": skipped,
+        "acceptance": acceptance,
+        "missing": missing,
+        "stray": stray,
+    }
+
+
+def spec_gate_problems(st: dict[str, Any], batch: str | None) -> list[str]:
+    """PS-2: one line per spec named by an item of `batch` whose spec-check --batch is not clean."""
+    if not batch:
+        return []
+    out = []
+    for ref in sorted(
+        {str(i["spec"]) for i in st["items"] if i.get("batch") == batch and i.get("spec")}
+    ):
+        if not SPEC_REF_RE.fullmatch(ref):
+            continue
+        rep = spec_report(st, ref, batch)
+        if rep is None or not (rep["missing"] or rep["stray"]):
+            continue
+        parts = []
+        if rep["missing"]:
+            parts.append(f"rows with no item ({len(rep['missing'])}): {', '.join(rep['missing'])}")
+        if rep["stray"]:
+            parts.append(
+                f"items with no row ({len(rep['stray'])}): "
+                + ", ".join(f"{i['id']} ({i.get('row')})" for i in rep["stray"])
+            )
+        out.append(
+            f"spec {ref} is not clean for {batch}: {'; '.join(parts)} "
+            f"(state.py spec-check {ref} --batch {batch}; add the items, or --spec-waive D<n>)"
+        )
+    return out
 
 
 def spec_check_command(st: dict[str, Any], args: argparse.Namespace) -> int:
@@ -2093,16 +2222,18 @@ def spec_check_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     if not SPEC_REF_RE.fullmatch(args.spec):
         print(f"REFUSED {args.spec!r} is not G-<MMDD>-<slug>@v<N>", file=sys.stderr)
         return 2
-    path = spec_path(args.spec)
-    if not path.is_file():
-        print(f"REFUSED spec {args.spec} not found at {path}", file=sys.stderr)
+    wave = getattr(args, "wave", None)
+    if wave is not None and args.batch:
+        print("REFUSED spec-check takes --batch or --wave, not both", file=sys.stderr)
         return 2
-    spec_text = path.read_text(encoding="utf-8")
-    rows, skipped = parse_spec_rows(spec_text)
-    acceptance = parse_spec_acceptance(spec_text)
-    missing, stray = spec_check(st, args.spec, rows, args.batch, acceptance)
-    scope = f" in {args.batch}" if args.batch else ""
-    print(f"spec {args.spec}: {len(rows)} rows in §10/§11 ({path})")
+    rep = spec_report(st, args.spec, args.batch, wave)
+    if rep is None:
+        print(f"REFUSED spec {args.spec} not found at {spec_path(args.spec)}", file=sys.stderr)
+        return 2
+    rows, skipped, acceptance = rep["rows"], rep["skipped"], rep["acceptance"]
+    missing, stray = rep["missing"], rep["stray"]
+    scope = f" in {args.batch}" if args.batch else (f" in wave W{wave}" if wave is not None else "")
+    print(f"spec {args.spec}: {len(rows)} rows in §10/§11 ({rep['path']})")
     for header in skipped:
         print(f"  skipped table: {header}")
     print(f"rows with no item{scope} ({len(missing)}): {', '.join(missing) or '-'}")
@@ -2121,6 +2252,59 @@ def spec_check_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     bad = bool(missing or stray)
     print("spec-check: MISSING" if bad else "spec-check: OK")
     return 1 if bad else 0
+
+
+def _split_ref(ref: str) -> tuple[str, int]:
+    spec_id, version = ref.rsplit("@v", 1)
+    return spec_id, int(version)
+
+
+def spec_carry_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """PS-4: after a spec version bump, relink the old version's items to the new one.
+
+    Every non-dropped item whose `spec` is OLD and whose `row` is still a row of NEW gets
+    `spec` = NEW (only with --apply; the default is a dry run). Printed: the carried items, the
+    rows new in NEW (they need items) and the rows removed from OLD (their items need a decision).
+    Exit 2 when a ref is malformed, the two are not versions of one spec, or a file is missing."""
+    old, new = args.old, args.new
+    for ref in (old, new):
+        if not SPEC_REF_RE.fullmatch(ref):
+            print(f"REFUSED {ref!r} is not G-<MMDD>-<slug>@v<N>", file=sys.stderr)
+            return 2
+    if _split_ref(old)[0] != _split_ref(new)[0] or old == new:
+        print(f"REFUSED {old} and {new} must be two versions of one spec", file=sys.stderr)
+        return 2
+    texts = {}
+    for ref in (old, new):
+        path = spec_path(ref)
+        if not path.is_file():
+            print(f"REFUSED spec {ref} not found at {path}", file=sys.stderr)
+            return 2
+        texts[ref] = parse_spec_rows(path.read_text(encoding="utf-8"))[0]
+    old_rows, new_rows = texts[old], texts[new]
+    mine = [i for i in st["items"] if i.get("spec") == old and i.get("status") != "dropped"]
+    carried = [i for i in mine if i.get("row") in new_rows]
+    orphaned = [i for i in mine if i.get("row") not in new_rows]
+    fresh_rows = [r for r in new_rows if r not in old_rows]
+    removed = [r for r in old_rows if r not in new_rows]
+    verb = "carried" if args.apply else "would carry"
+    print(f"spec-carry {old} -> {new}: {verb} {len(carried)} item(s) ({len(mine)} linked to {old})")
+    for i in carried:
+        print(f"  {i['id']} ({i['batch']}) row {i.get('row')}")
+    print(f"rows new in {new} (need items) ({len(fresh_rows)}): {', '.join(fresh_rows) or '-'}")
+    print(f"rows removed from {old} ({len(removed)}): {', '.join(removed) or '-'}")
+    for i in orphaned:
+        print(
+            f"  needs a decision: {i['id']} ({i['batch']}) row {i.get('row') or '-'} not in {new}"
+        )
+    if not args.apply:
+        print("spec-carry: dry run (add --apply to write)")
+        return 0
+    for i in carried:
+        i.update(spec=new, updated_at=now())
+    event("spec-carry", old=old, new=new, carried=[i["id"] for i in carried])
+    print(f"spec-carry: {len(carried)} item(s) relinked to {new}")
+    return 0
 
 
 def _event_lines(path: Path) -> int:
@@ -3152,6 +3336,34 @@ def _verified_problem(it: dict[str, Any], args: argparse.Namespace) -> str | Non
     return None
 
 
+def open_children(st: dict[str, Any], it: dict[str, Any]) -> list[dict[str, Any]]:
+    """PS-6: items that list `it` in their `depends` and are already started or parked (doing,
+    review, waiting). A `todo` dependent is NOT a child that blocks: it waits for `it` to be
+    done, which is what `next` (L4) is for, and refusing it would stop any chain A -> B."""
+    return [
+        c
+        for c in st["items"]
+        if it["id"] in (c.get("depends") or [])
+        and c.get("status") in OPEN_ITEM_STATUSES
+        and c.get("status") != "todo"
+        and c is not it
+    ]
+
+
+def _children_problem(st: dict[str, Any], it: dict[str, Any], status: str | None) -> str | None:
+    """PS-6: an umbrella is not done or verified while a started or parked item depends on it."""
+    if status not in ("done", "verified"):
+        return None
+    kids = open_children(st, it)
+    if not kids:
+        return None
+    return (
+        f"item {it['id']} cannot be {status}: {len(kids)} open item(s) depend on it: "
+        + ", ".join(f"{c['id']} ({c.get('status')}, {c.get('batch')})" for c in kids)
+        + " (finish, move or drop them first)"
+    )
+
+
 def item_set(st: dict[str, Any], args: argparse.Namespace) -> int:
     found = find_items(st, args.item_id, args.batch)
     if len(found) != 1:
@@ -3162,9 +3374,11 @@ def item_set(st: dict[str, Any], args: argparse.Namespace) -> int:
     if args.status is None and args.evidence is None and all(x is None for x in link):
         print("REFUSED item set needs --status or a field to set", file=sys.stderr)
         return 1
-    problem = spec_link_problem(
-        args.spec, args.row, args.wave, has_spec=bool(it.get("spec"))
-    ) or _verified_problem(it, args)
+    problem = (
+        spec_link_problem(args.spec, args.row, args.wave, has_spec=bool(it.get("spec")))
+        or _children_problem(st, it, args.status)
+        or _verified_problem(it, args)
+    )
     if problem:
         print(f"REFUSED {problem}", file=sys.stderr)
         return 1
@@ -3183,6 +3397,31 @@ def item_set(st: dict[str, Any], args: argparse.Namespace) -> int:
         event("item-link", id=it["id"], batch=it["batch"], spec=it.get("spec"), row=it.get("row"))
         print(f"item {it['id']} updated")
     return 0
+
+
+def drop_problem(
+    st: dict[str, Any], it: dict[str, Any], successor: str | None, decision: str | None
+) -> str | None:
+    """PS-5: a drop names where the work went (an existing other item) or the decision that ends
+    it; a silent drop is how work was moved and lost."""
+    if not successor and not decision:
+        return (
+            f"drop {it['id']} needs --successor <item id> (where the work went) or "
+            "--decision D<n> (the decision that retires it)"
+        )
+    if successor:
+        if successor == it["id"]:
+            return "--successor cannot be the dropped item itself"
+        if not any(i["id"] == successor and i.get("status") != "dropped" for i in st["items"]):
+            return f"--successor {successor}: no such live item in the ledger"
+    if decision:
+        try:
+            did = parse_did(decision)
+        except ValueError:
+            return f"--decision {decision!r} is not a decision id (D<n>)"
+        if not any(d["id"] == did for d in st["decisions"]):
+            return f"--decision D{did}: no such decision"
+    return None
 
 
 def item_command(st: dict[str, Any], args: argparse.Namespace) -> int:
@@ -3259,6 +3498,19 @@ def slice_prefix_batch(slice_id: str) -> str | None:
     return m.group(1) if m else None
 
 
+def _spec_waive_problem(st: dict[str, Any], raw: str | None) -> str | None:
+    """PS-2: `--spec-waive D<n>` must name a recorded decision, or the waiver is refused."""
+    if raw is None:
+        return None
+    try:
+        did = parse_did(raw)
+    except ValueError:
+        return f"--spec-waive {raw!r} is not a decision id (D<n>)"
+    if not any(d["id"] == did for d in st["decisions"]):
+        return f"--spec-waive D{did}: no such decision (state.py decide)"
+    return None
+
+
 def slice_command(args: argparse.Namespace) -> int:
     """`ready` / `done`: every check runs first (outside the state lock: the gate may call
     GitHub); the record is written only when none failed. Prints one line to quote."""
@@ -3290,7 +3542,16 @@ def slice_command(args: argparse.Namespace) -> int:
             if args.cmd == "ready" and rec.get("state") not in ("ready", "done")
             else []
         )
+        spec_problems = spec_gate_problems(st, batch) if args.cmd == "ready" else []
+        waive_problem = _spec_waive_problem(st, getattr(args, "spec_waive", None))
     problems: list[str] = list(missing_decisions)
+    if spec_problems:
+        if waive_problem:
+            problems.append(waive_problem)
+        if getattr(args, "spec_waive", None) and not waive_problem:
+            print(f"NOTE spec check waived by {args.spec_waive}: " + " | ".join(spec_problems))
+        elif not waive_problem:
+            problems += spec_problems
     if args.cmd == "ready" and args.pr and batch:
         with locked_state(write=False) as st:
             bpr = _pr_num((st["batches"].get(batch) or {}).get("pr"))
@@ -3307,7 +3568,7 @@ def slice_command(args: argparse.Namespace) -> int:
                 f"{i['id']} ({i.get('status')}{', needs verified' if i.get('spec') else ''})"
                 for i in blocking_items
             )
-            + " (state.py item set / drop --approved-by)"
+            + " (state.py item set / drop --approved-by … --successor|--decision)"
         )
     if args.cmd == "ready":
         try:
@@ -3636,6 +3897,45 @@ def batches_in_tag(st: dict[str, Any], tag: str) -> tuple[list[str], list[str]]:
     return contained, fresh
 
 
+def _merged_sort_key(st: dict[str, Any], name: str) -> tuple[str, int]:
+    """(when the batch last changed, its head commit time): newest sorts last."""
+    b = st["batches"].get(name) or {}
+    ct = git("log", "-1", "--format=%ct", str(b.get("head") or ""), check=False) or "0"
+    return str(b.get("updated_at") or ""), int(ct) if ct.isdigit() else 0
+
+
+def live_targets(st: dict[str, Any], fresh: list[str], contained: list[str]) -> list[str]:
+    """PS-3: the batches a NEW live mismatch is filed on: only those newly contained by the tag
+    (`fresh`); when none is, the one most recently merged of the contained batches. Filing on
+    every contained batch gave 316 open rows for 12 distinct ids."""
+    if fresh:
+        return list(fresh)
+    if not contained:
+        return []
+    return [max(contained, key=lambda n: (_merged_sort_key(st, n), n))]
+
+
+def live_dupes(st: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """PS-3: {LIVE id: its open rows} for each LIVE id with more than one open row (read-only)."""
+    by_id: dict[str, list[dict[str, Any]]] = {}
+    for i in st["items"]:
+        if str(i.get("id", "")).startswith("LIVE-") and i.get("status") in OPEN_ITEM_STATUSES:
+            by_id.setdefault(i["id"], []).append(i)
+    return {k: v for k, v in sorted(by_id.items()) if len(v) > 1}
+
+
+def live_dupes_command(st: dict[str, Any]) -> int:
+    """Print the duplicate LIVE rows. Never writes: the owner decides the cleanup."""
+    dupes = live_dupes(st)
+    open_rows = sum(len(v) for v in dupes.values())
+    print(f"live-dupes: {len(dupes)} LIVE ids with more than one open row ({open_rows} rows)")
+    for item_id, rows in dupes.items():
+        print(
+            f"  {item_id} ({len(rows)} open rows): " + ", ".join(sorted(r["batch"] for r in rows))
+        )
+    return 0
+
+
 def record_live_result(
     st: dict[str, Any],
     tag: str,
@@ -3651,8 +3951,8 @@ def record_live_result(
     """Record the tag's live result. new == 0: every `ready` slice of every batch the tag contains
     becomes `done` with evidence `live-check run R: metrics K new 0` (the LIVE row), except slices
     with open items or that need a SCREEN row. new > 0: a critical item `LIVE-<tag time>` on each
-    batch the tag brought (no metric->component map exists in components.toml or the registry, so
-    attribution is every such batch). Returns the lines to print."""
+    batch the tag newly brought (live_targets; no metric->component map exists in components.toml
+    or the registry, so attribution is every such batch). Returns the lines to print."""
     i = _tag_index(st, tag)
     if i is None:
         return [f"REFUSED tag {tag} is not recorded (state.py tag-record)"]
@@ -3700,7 +4000,7 @@ def record_live_result(
                 lines.append(f"done: {key} tag {tag} ({evidence})")
         return lines
     item_id = "LIVE-" + tag.rsplit("-", 1)[-1]
-    for name in fresh or contained:
+    for name in live_targets(st, fresh, contained):
         if find_items(st, item_id, name):
             continue
         rec_item: dict[str, Any] = {
@@ -4079,6 +4379,8 @@ def main(argv: list[str] | None = None) -> int:
     dr.add_argument("item_id")
     dr.add_argument("--approved-by", required=True, help="e.g. 'owner 2026-12-07'")
     dr.add_argument("--batch")
+    dr.add_argument("--successor", metavar="ITEM", help="the item that replaces the dropped one")
+    dr.add_argument("--decision", metavar="D<n>", help="the decision that retires it")
     dc = sub.add_parser("decisions", help="print decisions in full (by component or batch)")
     dc.add_argument("--component")
     dc.add_argument("--batch")
@@ -4096,7 +4398,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     sc = sub.add_parser("spec-check", help="L1: spec rows with no item, items with no row")
     sc.add_argument("spec", help="G-<MMDD>-<slug>@v<N>")
-    sc.add_argument("--batch", help="only this batch's items")
+    sc.add_argument("--batch", help="only this batch's items: rows they claim (no missing rows)")
+    sc.add_argument(
+        "--wave", type=int, help="D752: rows of this wave that no item in any batch claims"
+    )
+    sk = sub.add_parser("spec-carry", help="PS-4: relink items from one spec version to the next")
+    sk.add_argument("old", help="G-<MMDD>-<slug>@v<old>")
+    sk.add_argument("new", help="G-<MMDD>-<slug>@v<new>")
+    sk.add_argument("--apply", action="store_true", help="write (default: dry run)")
+    sub.add_parser("live-dupes", help="PS-3: LIVE ids with more than one open row (read-only)")
     nx = sub.add_parser("next", help="L4: todo items whose depends are verified or done")
     nx.add_argument("--batch", required=True)
     md = sub.add_parser("migrate-dir", help="L5: copy the state to DEST and check the counts")
@@ -4131,6 +4441,12 @@ def main(argv: list[str] | None = None) -> int:
                 "--sha",
                 help="a MERGE commit sha (the gate is keyed by the merge commit's tree; a PR "
                 "head sha is refused when the base has moved: use --pr)",
+            )
+            rd.add_argument(
+                "--spec-waive",
+                metavar="D<n>",
+                help="PS-2: ready is refused while spec-check --batch is not clean for a spec "
+                "the batch's items name; a recorded decision id waives that",
             )
             rd.add_argument(
                 "--branch",
@@ -4178,6 +4494,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "spec-check":
         with locked_state(write=False) as st:
             return spec_check_command(st, args)
+
+    if args.cmd == "live-dupes":
+        with locked_state(write=False) as st:
+            return live_dupes_command(st)
+
+    if args.cmd == "spec-carry" and not args.apply:
+        with locked_state(write=False) as st:
+            return spec_carry_command(st, args)
 
     if args.cmd == "next":
         with locked_state(write=False) as st:
@@ -4470,6 +4794,8 @@ def main(argv: list[str] | None = None) -> int:
             return decide_command(st, args)
         elif args.cmd == "decisions-label":
             return decisions_label_command(st, args)
+        elif args.cmd == "spec-carry":
+            return spec_carry_command(st, args)
         elif args.cmd == "msg":
             return msg_command(st, args)
         elif args.cmd == "autotag":
@@ -4484,11 +4810,27 @@ def main(argv: list[str] | None = None) -> int:
             if not args.approved_by.strip():
                 print("REFUSED drop needs --approved-by (owner approval)", file=sys.stderr)
                 return 1
-            found[0].update(status="dropped", approved_by=args.approved_by, updated_at=now())
-            event(
-                "item-drop", id=args.item_id, batch=found[0]["batch"], approved_by=args.approved_by
+            problem = drop_problem(st, found[0], args.successor, args.decision)
+            if problem:
+                print(f"REFUSED {problem}", file=sys.stderr)
+                return 1
+            link: dict[str, Any] = {}
+            if args.successor:
+                link["successor"] = args.successor
+            if args.decision:
+                link["drop_decision"] = parse_did(args.decision)
+            found[0].update(
+                status="dropped", approved_by=args.approved_by, updated_at=now(), **link
             )
-            print(f"item {args.item_id} dropped ({args.approved_by})")
+            event(
+                "item-drop",
+                id=args.item_id,
+                batch=found[0]["batch"],
+                approved_by=args.approved_by,
+                **link,
+            )
+            via = f"successor {args.successor}" if args.successor else f"decision {args.decision}"
+            print(f"item {args.item_id} dropped ({args.approved_by}; {via})")
         elif args.cmd == "handover":
             if args.src == args.dst:
                 print("REFUSED --from and --to are the same session", file=sys.stderr)

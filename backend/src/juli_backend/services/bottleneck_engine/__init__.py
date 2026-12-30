@@ -1,6 +1,6 @@
 """Bottleneck engine core (ETL-B1): pure, windows in, ranked signals out. See MODULE.md."""
 
-from .engine import run_engine
+from .engine import ENGINE_VERSION, run_engine
 from .inputs import (
     CardKey,
     EngineInput,
@@ -16,6 +16,7 @@ from .inputs import (
 )
 
 __all__ = [
+    "ENGINE_VERSION",
     "CardKey",
     "EngineInput",
     "EngineParams",

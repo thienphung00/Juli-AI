@@ -210,6 +210,75 @@ async def test_a_connector_row_is_never_overwritten(factory):
     assert [(r.source, r.spend) for r in kept] == [(None, Decimal("7"))]
 
 
+def _campaign_day(**values: Any) -> tiktok_ads.CampaignDay:
+    base: dict[str, Any] = {
+        "campaign_id": "c-merge",
+        "day": dt.date(2026, 3, 9),
+        "ad_type": tiktok_ads.AD_TYPE_AUCTION,
+        "spend": None,
+        "gmv": None,
+        "orders": None,
+    }
+    return tiktok_ads.CampaignDay(**{**base, **values})
+
+
+FULL_DAY = {
+    "spend": Decimal("100.50"),
+    "gmv": Decimal("420"),
+    "orders": 3,
+    "impressions": 900,
+    "clicks": 12,
+    "roas_target": Decimal("4.5"),
+    "currency": "VND",
+}
+
+
+async def _upsert_one(factory, shop, day: tiktok_ads.CampaignDay, *, business_id) -> int:
+    async with factory() as session:
+        written = await tiktok_ads.upsert_campaign_days(
+            session, shop.id, [day], business_id=business_id
+        )
+        await session.commit()
+    return written
+
+
+def _stored(row: CampaignMetricsDaily) -> dict[str, Any]:
+    return {name: getattr(row, name) for name in (*FULL_DAY, "business_id")}
+
+
+async def test_a_reingest_without_a_value_keeps_the_stored_one(factory):
+    """GAP-tiktok-campaign-days-extra-wipe (S5 t6c audit): a value the new report does not
+    state (None: a missing or '-' metric, an unknown currency or business) keeps the stored
+    value; it never wipes it. The stated spend still replaces."""
+    shop = await _linked_shop(factory)
+    assert await _upsert_one(factory, shop, _campaign_day(**FULL_DAY), business_id=shop.business_id)
+    assert await _upsert_one(factory, shop, _campaign_day(spend=Decimal("120")), business_id=None)
+    (row,) = await _rows(factory, shop.id)
+    assert _stored(row) == {
+        **FULL_DAY,
+        "spend": Decimal("120"),
+        "business_id": shop.business_id,
+    }
+    assert (row.source, row.platform) == ("api", "tiktok")
+
+
+async def test_a_stated_value_replaces_the_stored_one_zero_included(factory):
+    shop = await _linked_shop(factory)
+    await _upsert_one(factory, shop, _campaign_day(**FULL_DAY), business_id=shop.business_id)
+    restated = {
+        "spend": Decimal("80"),
+        "gmv": Decimal("0"),
+        "orders": 0,
+        "impressions": 0,
+        "clicks": 0,
+        "roas_target": Decimal("3"),
+        "currency": "USD",
+    }
+    await _upsert_one(factory, shop, _campaign_day(**restated), business_id=shop.business_id)
+    (row,) = await _rows(factory, shop.id)
+    assert _stored(row) == {**restated, "business_id": shop.business_id}
+
+
 async def test_a_shop_without_a_grant_is_skipped_and_never_calls_tiktok(factory):
     shop = await _linked_shop(factory, grant=False)
     client = FakeClient()

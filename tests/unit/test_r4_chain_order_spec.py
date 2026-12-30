@@ -31,6 +31,7 @@ SPEC_ORDER = (
     "gold",
     "windows",
     "data_check",
+    "bottleneck",
     "signals",
     "cards",
     "measurement",

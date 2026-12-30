@@ -7,9 +7,10 @@ are ÷ doanh thu thực, ROI = lợi nhuận ròng ÷ Tổng chi phí (``cost_to
 The components come from the scope's **covered** order lines (every cost known, outside the
 profit base excluded: the same lines as ``shop_profit``): ``net_revenue_known`` = revenue after
 VAT, ``cogs`` = giá vốn less the input VAT credited, ``shipping_net`` = the income export's other
-costs, ``affiliate_commission`` the lines' commission, the three offers the lines' discounts. The
-ads spend and the other marketing are the scope's (the caller's resolver), and the shown profit is
-handed in as a value, so the ladder ends on the very figure the screen shows.
+costs, ``affiliate_commission`` the lines' settlement commission (every line, D695), the three
+offers the lines' discounts. The ads spend and the other marketing are the scope's (the caller's
+resolver), and the shown profit is handed in as a value, so the ladder ends on the very figure the
+screen shows.
 """
 
 from __future__ import annotations
@@ -69,18 +70,45 @@ def offers_cost(
     return None if counted and not known else sum(known, ZERO)
 
 
+def _known_lines(
+    pairs: Sequence[tuple[Any, Any]], basis: Sequence[tuple[Any, Any]] | None
+) -> list[tuple[Any, Any]]:
+    unknown = unknown_orders(pairs if basis is None else basis)
+    return [(ln, pb) for ln, pb in pairs if covered(pb) and ln.order_id not in unknown]
+
+
 def affiliate_cost(
     pairs: Sequence[tuple[Any, Any]], *, basis: Sequence[tuple[Any, Any]] | None = None
 ) -> Decimal | None:
-    """THE affiliate cost (registry ``cost_affiliate``, decision #55 Q2): the commission of the
-    affiliate lines of the ORDERS in the profit basis (delivered / settled, every counted line of
-    the order has its costs: the orders ``known_cost_profit`` / Lợi nhuận ròng uses). KPI, channel
-    split, exports and Chat all read this one sum. ``basis`` = the full pairs when ``pairs`` is a
-    slice (affiliate lines, one product, one day): an order is known by all its lines, not by the
-    slice. ``None`` when no affiliate line is in the basis."""
-    unknown = unknown_orders(pairs if basis is None else basis)
-    lines = [pb for ln, pb in pairs if ln.affiliate and covered(pb) and ln.order_id not in unknown]
-    return sum((pb.commission or ZERO for pb in lines), ZERO) if lines else None
+    """THE affiliate cost (registry ``cost_affiliate``; D695 rule 1, v10 §6.7): what the platform
+    deducted in settlement, i.e. the commission of EVERY line of the orders in the profit basis
+    (delivered / settled, every counted line of the order has its costs), flagged affiliate or
+    not (rule 7: a settlement commission on an order without the affiliate flag stays in it).
+    The same sum as the ladder's ``affiliate_commission`` component and the gold day rows. KPI,
+    channel split, exports and Chat all read this one sum. ``basis`` = the full pairs when
+    ``pairs`` is a slice (one product, one day): an order is known by all its lines, not by the
+    slice. ``None`` when no known line is flagged affiliate or carries a commission."""
+    lines = _known_lines(pairs, basis)
+    if not any(ln.affiliate or (pb.commission or ZERO) > 0 for ln, pb in lines):
+        return None
+    return sum((pb.commission or ZERO for _, pb in lines), ZERO)
+
+
+def unflagged_commission_orders(
+    pairs: Sequence[tuple[Any, Any]], *, basis: Sequence[tuple[Any, Any]] | None = None
+) -> int:
+    """D695 rule 7 / E20: how many orders of the profit basis carry a settlement commission
+    without an affiliate flag on any line (their commission is in :func:`affiliate_cost`, their
+    GMV is not in the flagged affiliate lines; v10 Q15 is finding why)."""
+    lines = _known_lines(pairs, basis)
+    flagged = {ln.order_id for ln, _ in lines if ln.affiliate}
+    return len(
+        {
+            ln.order_id
+            for ln, pb in lines
+            if ln.order_id not in flagged and (pb.commission or ZERO) > 0
+        }
+    )
 
 
 @dataclass(frozen=True)

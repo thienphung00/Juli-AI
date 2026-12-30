@@ -5,11 +5,12 @@ The unit shards of fasttrack-pr.yml upload junit XML (artifact ``junit-unit-<sha
 the file OCCASIONALLY (when shards drift apart by more than ~1.3x), never per branch, so it does
 not become a new merge-conflict file:
 
-    python fasttrack/bin/update_test_durations.py --run <fasttrack-pr.yml run id> --write
+    python fasttrack/bin/update_test_durations.py --run <run id> [<run id> ...] --write
     python fasttrack/bin/update_test_durations.py --junit a.xml b.xml --write   # local files
 
-``--run`` downloads the run's ``junit-unit-*`` artifacts with GITHUB_TOKEN (or ``gh auth token``)
-through the REST API. Files the junit does not mention keep their old figure. Without ``--write``
+``--run`` downloads the run's ``junit-unit-*`` artifacts (fasttrack-pr.yml or fasttrack-gate.yml, both
+upload them) with GITHUB_TOKEN (or ``gh auth token``) through the REST API. Give several green runs
+and each file gets the mean over them. Files the junit does not mention keep their old figure. Without ``--write``
 the new JSON is printed. Stdlib only.
 """
 
@@ -55,6 +56,15 @@ def durations_from_junit(junit_paths: list[Path], known_files: list[str]) -> dic
     return out
 
 
+def average_durations(runs: list[dict[str, float]]) -> dict[str, float]:
+    """Mean seconds per file over the runs that measured it (one noisy run must not skew a shard)."""
+    seen: dict[str, list[float]] = {}
+    for run in runs:
+        for name, secs in run.items():
+            seen.setdefault(name, []).append(secs)
+    return {name: round(sum(v) / len(v), 3) for name, v in seen.items()}
+
+
 def _token() -> str:
     tok = os.environ.get("GITHUB_TOKEN", "")
     if not tok:
@@ -96,7 +106,9 @@ def junit_from_run(run_id: int, dest: Path, repo: str | None = None) -> list[Pat
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--run", type=int, help="fasttrack-pr.yml run id to read junit artifacts from")
+    p.add_argument(
+        "--run", nargs="+", type=int, help="run id(s) (pr or gate) to read junit artifacts from"
+    )
     p.add_argument("--junit", nargs="+", type=Path, help="local junit XML files")
     p.add_argument(
         "--repo", help="GitHub owner/name (default: env JULI_GITHUB_REPO, GITHUB_REPOSITORY)"
@@ -115,9 +127,12 @@ def main(argv: list[str] | None = None) -> int:
     if a.run:
         import tempfile
 
-        with tempfile.TemporaryDirectory() as tmp:
-            fresh = durations_from_junit(junit_from_run(a.run, Path(tmp), repo), known)
-        source = f"junit of fasttrack-pr.yml run {a.run}"
+        measured = []
+        for run_id in a.run:
+            with tempfile.TemporaryDirectory() as tmp:
+                measured.append(durations_from_junit(junit_from_run(run_id, Path(tmp), repo), known))
+        fresh = average_durations(measured)
+        source = "mean of junit of runs " + ", ".join(str(r) for r in a.run)
     else:
         fresh = durations_from_junit(a.junit, known)
         source = "junit " + ", ".join(x.name for x in a.junit)
