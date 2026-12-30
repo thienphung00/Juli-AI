@@ -32,7 +32,6 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.core.security.shopee_credential_refresh import has_live_shopee_grant
 from juli_backend.models.models import Shop, TikTokCredential
 from juli_backend.services.capabilities import reads_seller_centre
 
@@ -202,7 +201,9 @@ async def _tiktok_can_poll(session: AsyncSession, shop_id: uuid.UUID, now: datet
 async def _shopee_can_poll(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -> bool:
     """A live Connector ingest token (the Ops overview's own test) or an active, unexpired
     Shopee API grant."""
-    # lazy: overview imports this module the same way (no import cycle at load)
+    # lazy, both: overview imports this module the same way, and the Shopee credential module
+    # reaches back into core.security.credential_refresh (an import cycle at load time)
+    from juli_backend.core.security.shopee_credential_refresh import has_live_shopee_grant
     from juli_backend.services.ops.overview import has_live_ingest_token
 
     if await has_live_ingest_token(session, shop_id, now):
