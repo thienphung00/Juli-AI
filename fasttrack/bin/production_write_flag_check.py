@@ -10,8 +10,11 @@ either direction fails.
 Two commands:
 
 ``check [--expect X] < journal-text``
-    The API logs one line at boot (``jobs/agent_runtime_boot.log_production_write_flag``):
-    ``production_write_flag enabled=true|false``. Decides on the LAST such line, the live
+    The API logs one line at boot (``jobs/agent_runtime_boot.log_production_write_flag``). The
+    API's JSON formatter writes it as ``{"event": "production_write_flag", "enabled": false, ...}``
+    (the ``extra`` event replaces the formatted message, so ``enabled=...`` is not in the text);
+    a process without JSON logging writes ``production_write_flag enabled=true|false``. Both
+    forms are read. Decides on the LAST such line, the live
     process's boot. Prints ONE line starting ``PRODUCTION_WRITE_FLAG``. Exit 0 when it equals the
     expected value, 1 on a mismatch (``expected X, boot line says Y``), 2 when no boot line was
     found (the check could not run: not a pass). ``check`` is the default command.
@@ -31,11 +34,13 @@ can write to sellers' shops is not something to publish there.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from collections.abc import Iterable
 
 _LINE = re.compile(r"production_write_flag enabled=(true|false)\b")
+_EVENT = "production_write_flag"
 # deploy.sh live_port_of: awk match(/server[[:space:]]+127\.0\.0\.1:[0-9]+;/), first match.
 _UPSTREAM_SERVER = re.compile(r"server\s+127\.0\.0\.1:([0-9]+);")
 _UNIT_PREFIX = "juli-api-candidate-"
@@ -48,12 +53,36 @@ def parse_expected(raw: str | None) -> bool:
     return (raw or "").strip().lower() in ("true", "1", "yes")
 
 
+def _json_reading(line: str) -> str | None:
+    """The JSON form: event ``production_write_flag`` and ``enabled`` a real boolean."""
+    start = line.find("{")
+    if start < 0:
+        return None
+    try:
+        record = json.loads(line[start:])
+    except ValueError:
+        return None
+    if not isinstance(record, dict) or record.get("event") != _EVENT:
+        return None
+    enabled = record.get("enabled")
+    if not isinstance(enabled, bool):
+        return None
+    return "true" if enabled else "false"
+
+
+def reading_of(line: str) -> str | None:
+    match = _LINE.search(line)
+    if match:
+        return match.group(1)
+    return _json_reading(line)
+
+
 def last_reading(lines: Iterable[str]) -> str | None:
     found = None
     for line in lines:
-        match = _LINE.search(line)
-        if match:
-            found = match.group(1)
+        reading = reading_of(line)
+        if reading is not None:
+            found = reading
     return found
 
 
