@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AUTH_SESSION_STORAGE_KEY } from "../../../lib/supabase-auth";
-import { PermissionStrip } from "../../app-shell/permission-strip";
+import { PermissionStrip, RECONNECT_COPY, SHOPEE_RECONNECT_COPY } from "../../app-shell/permission-strip";
 import { OpsOverview } from "../ops-overview";
 import { OpsRules } from "../ops-rules";
 import { ME, OVERVIEW, SHOP_ID } from "./fixtures";
@@ -77,13 +77,38 @@ describe("permission status (D25.15)", () => {
 
   it("the seller sees the reconnect strip only when a scope is missing", async () => {
     const yes = vi.fn(async () => new Response(JSON.stringify({ data: { needs_reconnect: true } }), { status: 200 }));
-    const { unmount } = render(<PermissionStrip fetchImpl={yes as unknown as typeof fetch} shopId="s" token="t" />);
+    const { unmount } = render(<PermissionStrip fetchImpl={yes as unknown as typeof fetch} platform="tiktok" shopId="s" token="t" />);
     expect(await screen.findByTestId("permission-strip")).toHaveTextContent("Kết nối lại TikTok Shop để cấp quyền mới");
     expect(screen.getByRole("link", { name: "Kết nối lại ›" })).toHaveAttribute("href", "/auth/connect-shop");
     unmount();
     const no = vi.fn(async () => new Response(JSON.stringify({ data: { needs_reconnect: false } }), { status: 200 }));
-    render(<PermissionStrip fetchImpl={no as unknown as typeof fetch} shopId="s" token="t" />);
+    render(<PermissionStrip fetchImpl={no as unknown as typeof fetch} platform="tiktok" shopId="s" token="t" />);
     await waitFor(() => expect(no).toHaveBeenCalledWith("/v1/shops/me/permissions", expect.anything()));
+    expect(screen.queryByTestId("permission-strip")).toBeNull();
+  });
+
+  const answer = (needs: boolean) =>
+    vi.fn(async () => new Response(JSON.stringify({ data: { needs_reconnect: needs } }), { status: 200 })) as unknown as typeof fetch;
+
+  it("a Shopee shop that needs to reconnect sees the Shopee text and never the TikTok text", async () => {
+    render(<PermissionStrip fetchImpl={answer(true)} platform="shopee" shopId="s" token="t" />);
+    const strip = await screen.findByTestId("permission-strip");
+    expect(strip).toHaveTextContent(SHOPEE_RECONNECT_COPY);
+    expect(strip).toHaveTextContent("Kết nối lại Shopee để cập nhật dữ liệu");
+    expect(strip).not.toHaveTextContent("TikTok");
+  });
+
+  it("a TikTok shop that needs to reconnect sees the TikTok text and never the Shopee text", async () => {
+    render(<PermissionStrip fetchImpl={answer(true)} platform="tiktok" shopId="s" token="t" />);
+    const strip = await screen.findByTestId("permission-strip");
+    expect(strip).toHaveTextContent(RECONNECT_COPY);
+    expect(strip).not.toHaveTextContent("Shopee");
+  });
+
+  it.each(["tiktok", "shopee"] as const)("a %s shop with needs_reconnect=false shows nothing", async (platform) => {
+    const fetchImpl = answer(false);
+    render(<PermissionStrip fetchImpl={fetchImpl} platform={platform} shopId="s" token="t" />);
+    await waitFor(() => expect(fetchImpl).toHaveBeenCalled());
     expect(screen.queryByTestId("permission-strip")).toBeNull();
   });
 });
