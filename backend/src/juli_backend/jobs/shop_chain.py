@@ -13,9 +13,11 @@ catch-up (02:00 VN). A step never runs before the step it reads:
 4. ``data_check``: the freshness check (read-only; the Ops mail stays its own beat);
 5. ``signals``: the Shopee recommendation refresh (stale cards re-run on the new gold);
 6. ``cards``: the Shopee daily cards; the TikTok card lifecycle tick;
-7. ``alerts``: the Shopee stock alert's day, computed through the stock_alert facade and marked
+7. ``measurement``: proposal results, the pilot learning, the impact readings (before ``alerts``:
+   a card that flips executed -> measured here is out of the alert's card windows when the day is
+   computed, so the chain's ready row is the day the 07:00 sender computes);
+8. ``alerts``: the Shopee stock alert's day, computed through the stock_alert facade and marked
    ready (never sent: the 07:00 GMT+7 beat ``stock-alert-daily`` is the only sender);
-8. ``measurement``: proposal results, the pilot learning, the impact readings;
 9. ``market`` (ETL-I3, D602): the market gold (product groups, keyword demand, category price
    bands) of the days the shop's own keywords have new listing rows (Shopee; no new rows: skipped,
    nothing written; the gold is shared, so a day another shop's chain built is skipped too);
@@ -65,8 +67,8 @@ STEPS: tuple[str, ...] = (
     "data_check",
     "signals",
     "cards",
-    "alerts",
     "measurement",
+    "alerts",
     "market",
     "record",
 )
@@ -566,40 +568,7 @@ async def _cards(factory: SessionFactory, ctx: dict[str, Any], now: datetime) ->
         await run_shop(factory, shop_id, now=_naive(now))
 
 
-# -- 7. alerts -------------------------------------------------------------------------------
-
-
-async def _alerts(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
-    """Compute the shop's stock alert day (Shopee; a shop with the e-mail off does nothing) and
-    mark it ready. It sends nothing: ``stock-alert-daily`` at 07:00 GMT+7 is the only sender and
-    computes the day itself for a shop this step did not reach."""
-    if ctx["platform"] != SHOPEE:
-        return
-    from juli_backend.domains.stock_alert import facade as stock_alert
-
-    shop_id = _shop(ctx)
-    moment = _naive(now)
-    try:  # a failed compute is logged, never a stop: measurement and record still run
-        async with factory() as session:
-            async with with_shop_scope(session, shop_id):
-                day = await stock_alert.day.compute_day(session, shop_id, now=moment)
-                await session.commit()
-        if not day.sends:
-            return
-        async with factory() as session:
-            if await stock_alert.day.ready_today(session, shop_id, day.day):
-                return  # one mark per shop per GMT+7 day
-            await stock_alert.day.mark_ready(session, shop_id, day, at=moment)
-            await session.commit()
-    except Exception as exc:  # type + frames only: a message can carry client values
-        logger.error(
-            "shop_chain_alerts_failed %s",
-            failure_text(exc),
-            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
-        )
-
-
-# -- 8. measurement --------------------------------------------------------------------------
+# -- 7. measurement --------------------------------------------------------------------------
 
 
 async def _measurement(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
@@ -638,6 +607,39 @@ async def _learning(factory: SessionFactory, shop_id: uuid.UUID, moment: datetim
                 await measure.run_learning(session, shop_id, now=moment, checkpoint=checkpoint)
             await measure.rebuild_outdated_isolated(session, shop_id, None)
             await session.commit()
+
+
+# -- 8. alerts -------------------------------------------------------------------------------
+
+
+async def _alerts(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    """Compute the shop's stock alert day (Shopee; a shop with the e-mail off does nothing) and
+    mark it ready. It sends nothing: ``stock-alert-daily`` at 07:00 GMT+7 is the only sender and
+    computes the day itself for a shop this step did not reach."""
+    if ctx["platform"] != SHOPEE:
+        return
+    from juli_backend.domains.stock_alert import facade as stock_alert
+
+    shop_id = _shop(ctx)
+    moment = _naive(now)
+    try:  # a failed compute is logged, never a stop: market and record still run
+        async with factory() as session:
+            async with with_shop_scope(session, shop_id):
+                day = await stock_alert.day.compute_day(session, shop_id, now=moment)
+                await session.commit()
+        if not day.sends:
+            return
+        async with factory() as session:
+            if await stock_alert.day.ready_today(session, shop_id, day.day):
+                return  # one mark per shop per GMT+7 day
+            await stock_alert.day.mark_ready(session, shop_id, day, at=moment)
+            await session.commit()
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "shop_chain_alerts_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
 
 
 # -- 9. market -------------------------------------------------------------------------------
@@ -751,8 +753,8 @@ STEP_FNS: dict[str, StepFn] = {
     "data_check": _data_check,
     "signals": _signals,
     "cards": _cards,
-    "alerts": _alerts,
     "measurement": _measurement,
+    "alerts": _alerts,
     "market": _market,
     "record": _record,
 }
