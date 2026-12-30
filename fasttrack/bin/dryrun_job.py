@@ -59,6 +59,8 @@ _spec.loader.exec_module(ro_scope)
 SCOPE: contextvars.ContextVar[frozenset[uuid.UUID] | None] = contextvars.ContextVar(
     "dryrun_scope", default=None
 )
+#: extra lines a read path reports (counts only, never an id; t6a); cleared by run().
+NOTES: list[str] = []
 
 DEFAULT_DSN_FILE = Path.home() / ".juli-prod-ro.dsn"
 APPLICATION_NAME = "ro:dryrun_job"  # pg_stat_activity label (EG-1)
@@ -346,13 +348,37 @@ async def _sale_calendar_days(session: Any) -> list[uuid.UUID]:
 
 async def _chain_catchup(session: Any) -> list[uuid.UUID]:
     """The shop chain's nightly catch-up (batch 1217 ETL-R2): one entry per shop its plan
-    covers (the Ops shop list: every active shop)."""
-    from datetime import UTC, datetime
+    covers (the Ops shop list: every active shop). t6a: its gold step's extra re-derive is
+    counted too, one note per Shopee full catch-up shop ("rederive shop N: D days / K keys
+    (names)", never the shop id or a value), whether its switch is on or off; a close-rules-only
+    run has no gold step."""
+    from datetime import UTC, datetime, timedelta
 
+    from juli_backend.database import tenant_context
+    from juli_backend.services.ingest import extra_rederive
     from juli_backend.workers import shop_chain
 
-    plan = await shop_chain.catchup_plan(session, now=datetime.now(UTC))
-    return scoped([shop_id for shop_id, _platform, _mode in plan])
+    now = datetime.now(UTC)
+    plan = await shop_chain.catchup_plan(session, now=now)
+    shops = scoped([shop_id for shop_id, _platform, _mode in plan])
+    chosen = set(shops)
+    today = (now + timedelta(hours=7)).date()  # the chain's VN calendar day
+    gold = [
+        shop_id
+        for shop_id, platform, mode in plan
+        if shop_id in chosen and platform == shop_chain.SHOPEE and mode == shop_chain.MODE_CATCHUP
+    ]
+    for n, shop_id in enumerate(gold, start=1):
+        async with tenant_context.with_shop_scope(session, shop_id):
+            done = await extra_rederive.plan_detail(session, shop_id, today=today)
+        # MED-2: the key names (never a value or an id), what the owner approves; reported
+        # whether ``EXTRA_REDERIVE_ENABLED`` is on or off (S1, D684)
+        names = ", ".join(sorted(done.key_names))
+        NOTES.append(
+            f"rederive shop {n}: {len(done.days)} days / {done.keys} keys"
+            + (f" ({names})" if names else "")
+        )
+    return shops
 
 
 async def _shopee_grants_live(session: Any) -> bool:
@@ -537,6 +563,7 @@ class Outcome:
             f"wall_seconds: {self.seconds:.2f}",
             "writes: none (read-only transaction, rolled back)",
         ]
+        out.extend(NOTES)  # read-path notes (counts only, never an id)
         if self.scope == "full":
             out.append(ro_scope.full_read_line())
         out.append(
@@ -568,6 +595,7 @@ async def run(
 ) -> Outcome:
     started = time.monotonic()
     out = Outcome(code=1)
+    NOTES.clear()
     fns: dict[str, InlineFn] = {}
     inlined: list[str] = []
     engine = None

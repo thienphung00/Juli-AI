@@ -304,8 +304,9 @@ def _by_source(source: str, captured_at: str, order: list[str], **metrics: Any) 
     "order", [[ADS_SOURCE, CARD_SOURCE], [CARD_SOURCE, ADS_SOURCE]], ids=["ads_first", "card_first"]
 )
 async def test_d560_a_mixed_post_merges_extra_on_its_ads_rows_only(session, order):
-    """``item_by_source`` mixes streams: each ads row merges ``extra`` key by key, each other row
-    has its ``extra`` replaced whole, whichever row the post lists first."""
+    """``item_by_source`` mixes streams: each ads row merges ``extra`` key by key, whichever row
+    the post lists first. S1 ruling 2026-12-30 (t6a point 1): every other row merges too (an absent
+    key is "not stated", never a wipe), so the card row keeps the Connector key as well."""
     shop = await _shop(session)
     for body in (
         _by_source(
@@ -328,7 +329,7 @@ async def test_d560_a_mixed_post_merges_extra_on_its_ads_rows_only(session, orde
     assert (ads.source, card.source) == ("api", "api")
     assert (ads.gmv, card.gmv) == (Decimal(120), Decimal(120))
     assert (ads.extra or {}).get("unique_product_clicks") == 9  # merged: the Connector key stays
-    assert "unique_product_clicks" not in (card.extra or {})  # replaced whole
+    assert (card.extra or {}).get("unique_product_clicks") == 9  # t6a: merged on every stream
 
 
 @pytest.mark.parametrize(

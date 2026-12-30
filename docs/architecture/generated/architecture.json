@@ -17357,6 +17357,10 @@
    "connector"
   ],
   [
+   "backend/src/juli_backend/services/ingest/extra_rederive.py",
+   "connector"
+  ],
+  [
    "backend/src/juli_backend/services/ingest/freshness.py",
    "connector"
   ],
@@ -24816,7 +24820,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 359,
+   "files": 360,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -51786,7 +51790,7 @@
    "touched_by": []
   },
   {
-   "files": 43,
+   "files": 44,
    "imports": {
     "analytics_kpi_cache": 1,
     "businesses": 1,
@@ -51804,8 +51808,8 @@
    "module": "connector",
    "platform": "both",
    "platform_files": {
-    "tagged": 43,
-    "total": 43
+    "tagged": 44,
+    "total": 44
    },
    "service": "ingest",
    "tables": [
@@ -55954,6 +55958,16 @@
     {
      "file": "backend/src/juli_backend/services/ingest/gateway.py",
      "function": "_store_raw",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/gateway.py",
+     "function": "metric_raw_ids",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/gateway.py",
+     "function": "reapply_missing_extra",
      "module": "connector"
     },
     {

@@ -8,7 +8,9 @@ catch-up (02:00 VN). A step never runs before the step it reads:
    stored (``record_title_edits``, D665), the Connector readers a read unblocks;
 2. ``gold``: the gold rebuild (layer-4 ``*_metrics_daily``) of the days the posts changed
    (``materialize.after_ingest``, which bumps the read cache); the catch-up also rebuilds the
-   shop's whole window (14 days Shopee, 90 days TikTok with the A-34 re-read), every night;
+   shop's whole window (14 days Shopee, 90 days TikTok with the A-34 re-read), every night; a
+   Shopee catch-up first restores the ``extra`` keys a later post wiped from the raw payloads
+   (``services/ingest/extra_rederive``, t6a) and rebuilds those days;
 3. ``windows``: windows and baselines (the Shopee KPI forecast of a contract shop);
 4. ``data_check``: the freshness check (read-only; the Ops mail stays its own beat);
 5. ``signals``: the Shopee recommendation refresh (stale cards re-run on the new gold);
@@ -432,12 +434,55 @@ async def _gold(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> 
         ctx["gold_days"] = sorted(d.isoformat() for d in rebuilt)
     if ctx["mode"] == MODE_CATCHUP:
         if ctx["platform"] == SHOPEE:
+            # t6a (S1 ruling 2026-12-30): the ``extra`` keys a later post wiped come back from
+            # the raw payloads first (their days rebuilt inside), so the window rebuild reads them
+            from juli_backend.services.ingest import extra_rederive
+
+            # S1 (D684): the first real heal writes to prod, so it runs only once the owner
+            # turns ``EXTRA_REDERIVE_ENABLED`` on; off, the catch-up is exactly base's
+            if extra_rederive.enabled():
+                restored = await extra_rederive.run_shop(factory, shop_id, now=now)
+            else:
+                logger.info("rederive: off (awaiting owner approval)")
+                restored = extra_rederive.RederiveResult()
+            if restored.days:
+                await _rebuild_restored(factory, shop_id, sorted(restored.days))
+                days = set(ctx.get("gold_days", [])) | {d.isoformat() for d in restored.days}
+                ctx["gold_days"] = sorted(days)
             await _shopee_catchup_gold(factory, shop_id, now=now)
         else:
             from juli_backend.workers.tasks.shop_ingestion import layer4_rebuild_one
 
             await layer4_rebuild_one(factory, shop_id, full=True, now=now)
     await data_version.flush_pending()
+
+
+async def _rebuild_restored(factory: SessionFactory, shop_id: uuid.UUID, days: list[date]) -> None:
+    """t6a: the gold rebuild of the days the extra re-derive restored (some lie before the 14-day
+    window). A failed rebuild is logged and its days marked outdated for the outdated rebuild
+    (as ``apply_gold``); the restore is already committed."""
+    from juli_backend.services.shopee_analytics import materialize
+
+    async with factory() as session:
+        async with with_shop_scope(session, shop_id):
+            try:
+                async with session.begin_nested():
+                    await materialize.rebuild_days(session, shop_id, days)
+            except (
+                SQLAlchemyError,
+                RuntimeError,
+                ArithmeticError,
+                LookupError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                logger.error(
+                    "shop_chain_rederive_rebuild_failed %s",
+                    failure_text(exc),
+                    extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+                )
+                await materialize.mark_failed(session, shop_id, days)
+            await session.commit()
 
 
 async def _shopee_catchup_gold(
