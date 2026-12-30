@@ -23,9 +23,13 @@ async def test_the_top_level_channels_add_up_to_the_shop_and_ttlk_is_not_zero(se
         session, seeded.shop_id, period="custom", start=CUR_START, end=CUR_END
     )
     top = {r["key"]: r for r in body["rows"] if r.get("parent") is None}
+    # D696 (v10 §6.7 rule 2) supersedes the 3-row partition: Quảng cáo keeps the platform figure
+    # and the overlap is a named line, subtracted (old: set(top) == the 3 channels, plain sum)
+    overlap = top.pop("channel_overlap", None)
     assert set(top) == {"organic", "ads", "affiliate"}
     for col in ("gmv", "orders"):
         parts = sum(D(str(r[col] or 0)) for r in top.values())
+        parts -= D(str((overlap or {}).get(col) or 0))
         assert parts == D(str(body["kpis"][col])), (col, parts, body["kpis"][col])
     assert top["affiliate"]["orders"] > 0
     assert top["affiliate"]["gmv"] > 0

@@ -17,7 +17,7 @@
 export type ResourceKind = "figures" | "cards" | "other";
 
 /** The endpoint tag of a screen key (`<shop>|<tag>|…`), by data kind. */
-const FIGURE_TAGS: ReadonlySet<string> = new Set(["cs", "cs-products", "pt", "ptk", "pl", "sp", "products", "plan-products"]);
+const FIGURE_TAGS: ReadonlySet<string> = new Set(["cs", "cs-products", "pt", "ptk", "pl", "sp", "products", "product-names", "plan-products"]);
 const CARD_TAGS: ReadonlySet<string> = new Set(["list", "plan-count", "exec-count", "card", "th-page", "thuc-hien", "do-luong", "plan-stock"]);
 
 export function kindOfKey(key: string): ResourceKind {

@@ -157,23 +157,31 @@ def bank_world(tmp_path_factory: pytest.TempPathFactory) -> tuple[Any, Any]:
     return path, build_sqlite(path)
 
 
-async def test_shop_affiliate_orders_and_gmv_equal_the_kol_cell(
+async def test_shop_affiliate_orders_and_gmv_equal_the_tong_quan_ttlk_row(
     bank_world: tuple[Any, Any],
 ) -> None:
-    from tests.unit.analytics_agent.bank import runner
     from tests.unit.analytics_agent.bank.sqlite_data import SqliteServiceData
     from tests.unit.analytics_agent.bank.world import sqlite_factory
 
     path, shop_id = bank_world
     a, b = date(2026, 10, 1), date(2026, 10, 7)
-    span = {"from": a.isoformat(), "to": b.isoformat()}
     async with sqlite_factory(path) as factory:
         data = SqliteServiceData(factory, shop_id)
         got = await data.entity_totals("affiliate", a, b)
-        orders = await runner.screen_value(factory, shop_id, {"screen": "kol.orders", **span})
-        gmv = await runner.screen_value(factory, shop_id, {"screen": "kol.gmv", **span})
+        # D696 rule 9 (v10 §6.7) supersedes the KOL-cell basis: Chat's shop TTLK đơn / GMV are the
+        # Tổng quan TTLK row, the flagged order lines (old: == kol.orders / kol.gmv, the traffic
+        # report)
+        [flagged] = await data._q(
+            "SELECT COUNT(DISTINCT order_ref) AS orders, SUM(deal_price * qty) AS gmv"
+            " FROM order_lines WHERE shop_id = :s AND affiliate AND day >= :a AND day <= :b"
+            " AND (status IS NULL OR status NOT IN ('cancelled', 'refunded_accepted',"
+            " 'refunded_not_received', 'returned'))",
+            a=a,
+            b=b,
+        )
         lines = await data.entity_totals("affiliate", a, b, item="1001")
-    assert float(got["orders"]) == float(orders) and float(got["gmv"]) == float(gmv)
+    assert float(got["orders"]) == float(flagged["orders"])
+    assert float(got["gmv"]) == float(flagged["gmv"])
     assert "cost" in got  # the commission still comes from affiliate_lines
     assert lines["orders"] is not None  # one product keeps its own order lines
 

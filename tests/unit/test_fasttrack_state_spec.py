@@ -152,8 +152,72 @@ def test_spec_check_passes_when_every_row_has_an_item(env, capsys):
 def test_spec_check_batch_limits_the_item_side(env, capsys):
     for rid in ("E1", "E2", "X-A1", "X-A2", "X-MC", "T1-1"):
         _add(rid, "--spec", SPEC, "--row", rid, batch="b-other")
+    # a batch with no wave and no linked item owns none of the spec's rows (PS-1)
+    assert state.main(["spec-check", SPEC, "--batch", BATCH]) == 0
+    out = capsys.readouterr().out
+    assert f"rows with no item in {BATCH} (0)" in out and "spec-check: OK" in out
+    # the whole-spec view without --batch still lists every row of the other batch's items
+    assert state.main(["spec-check", SPEC]) == 0
+
+
+def test_parse_spec_row_waves_reads_the_wave_cell_of_each_row():
+    text = (FIXTURE_DESIGN / "grills" / "G-0101-sample" / "v2.md").read_text()
+    waves = state.parse_spec_row_waves(text)
+    assert waves == {
+        "E1": "W1",
+        "E2": "W2",
+        "X-A1": "W1",
+        "X-A2": "W1",
+        "X-MC": "W2",
+        "T1-1": "W1",
+    }
+
+
+def test_parse_spec_row_waves_skips_a_row_id_named_only_as_a_successor():
+    # PS-7: a gap row that points at another spec's row ("superseded by ETL-B9") gives that id
+    # no wave, so spec-check --wave never reports it unclaimed; a gap row's own item keeps its wave
+    text = (
+        "## 11. Items and orchestration order\n"
+        "| Gap | What | Under the new design | Item | Wave |\n"
+        "|---|---|---|---|---|\n"
+        "| 12 | no per-product ads attribution | superseded by ETL-B9 | ETL-B9 | W4 |\n"
+        "| 20 | cost ratios | superseded by **ETL-B8** plus ratios | ETL-B8 | W4 |\n"
+        "| 14 | a pack variation bug | a standalone bug | **ETL-G3** | W1 |\n"
+    )
+    assert state.parse_spec_row_waves(text) == {"ETL-G3": "W1"}
+
+
+def test_spec_check_batch_reports_only_what_the_batch_items_claim(env, capsys):
+    _add("X-A1", "--spec", SPEC, "--row", "X-A1", "--wave", "1")
+    _add("GAP-x", "--spec", SPEC, "--wave", "1")  # no row: a legitimate follow-up
+    assert state.main(["spec-check", SPEC, "--batch", BATCH]) == 0
+    out = capsys.readouterr().out
+    # W1 rows nobody claims (E1, X-A2, T1-1) are the wave's to check, not this batch's (D752)
+    assert (
+        f"rows with no item in {BATCH} (0): -" in out and f"items with no row in {BATCH} (0)" in out
+    )
+    _add("X-OLD", "--spec", SPEC, "--row", "X-Z9")
     assert state.main(["spec-check", SPEC, "--batch", BATCH]) == 1
-    assert f"rows with no item in {BATCH} (6)" in capsys.readouterr().out
+    assert "X-OLD (X-Z9)" in capsys.readouterr().out
+
+
+def test_spec_check_wave_lists_the_wave_rows_no_batch_claims(env, capsys):
+    _add("X-A1", "--spec", SPEC, "--row", "X-A1", "--wave", "1")
+    _add("E1", "--spec", SPEC, "--row", "E1", "--wave", "1", batch="b-other")
+    assert state.main(["spec-check", SPEC, "--wave", "1"]) == 1
+    out = capsys.readouterr().out
+    # E1 and X-A1 are claimed (in any batch); E2 and X-MC are W2 rows
+    assert "rows with no item in wave W1 (2): X-A2, T1-1" in out
+    assert state.main(["spec-check", SPEC, "--wave", "2"]) == 1
+    assert "rows with no item in wave W2 (2): E2, X-MC" in capsys.readouterr().out
+    # the whole-spec view is unchanged
+    assert state.main(["spec-check", SPEC]) == 1
+    assert "rows with no item (4): E2, X-A2, X-MC, T1-1" in capsys.readouterr().out
+
+
+def test_spec_check_refuses_batch_and_wave_together(env, capsys):
+    assert state.main(["spec-check", SPEC, "--batch", BATCH, "--wave", "1"]) == 2
+    assert "--batch or --wave" in capsys.readouterr().err
 
 
 def test_spec_check_exits_2_on_a_missing_spec_or_bad_ref(env, capsys):
@@ -407,13 +471,14 @@ def test_spec_check_covers_section_10_rows_through_the_acceptance_column(env, ca
 
 
 def test_spec_check_batch_only_requires_the_rows_of_that_batchs_items(env, capsys):
-    _add("c1", "--spec", ACC, "--row", "ACC-C1")
+    _add("c1", "--spec", ACC, "--row", "ACC-C1", "--wave", "2")
     _add("r1", "--spec", ACC, "--row", "ACC-R1", batch="b-other")
     capsys.readouterr()
     state.main(["spec-check", ACC, "--batch", BATCH])
     out = capsys.readouterr().out
-    # A4 belongs to another batch's item, A5 to nobody in this batch: neither is MISSING here
-    assert f"rows with no item in {BATCH} (2): ACC-R1, ACC-D1" in out
+    # A batch is answerable only for the rows its items claim: A4 (another batch's item) and A5
+    # (nobody's) are not MISSING here; unclaimed rows are checked per wave (--wave, D752)
+    assert f"rows with no item in {BATCH} (0): -" in out
     assert "A4" not in out.split("rows with no item")[1].split("\n")[0]
 
 
@@ -424,3 +489,114 @@ def test_spec_check_without_an_acceptance_column_is_unchanged(env, capsys):
     out = capsys.readouterr().out
     assert "rows with no item (5): E2, X-A1, X-A2, X-MC, T1-1" in out
     assert "covered through" not in out
+
+
+# ---- PS-4 spec-carry ---------------------------------------------------------------------
+
+CARRY_V1 = """---
+id: G-0202-carry
+version: v1
+---
+## 11. Items
+| Item | What | Wave |
+|---|---|---|
+| C-A | stays | W1 |
+| C-B | removed in v2 | W1 |
+| C-C | stays too | W2 |
+"""
+CARRY_V2 = (
+    CARRY_V1.replace("v1", "v2").replace("| C-B | removed in v2 | W1 |\n", "")
+    + "| C-D | new in v2 | W2 |\n"
+)
+
+
+@pytest.fixture()
+def carry(env):
+    d = env / "design" / "grills" / "G-0202-carry"
+    d.mkdir(parents=True)
+    (d / "v1.md").write_text(CARRY_V1)
+    (d / "v2.md").write_text(CARRY_V2)
+    return d
+
+
+def test_spec_carry_dry_run_reports_and_writes_nothing(carry, env, capsys):
+    for rid in ("C-A", "C-B", "C-C"):
+        _add(rid, "--spec", "G-0202-carry@v1", "--row", rid)
+    before = _state()
+    capsys.readouterr()
+    assert state.main(["spec-carry", "G-0202-carry@v1", "G-0202-carry@v2"]) == 0
+    out = capsys.readouterr().out
+    assert "would carry 2 item(s) (3 linked to G-0202-carry@v1)" in out
+    assert "rows new in G-0202-carry@v2 (need items) (1): C-D" in out
+    assert "rows removed from G-0202-carry@v1 (1): C-B" in out
+    assert "needs a decision: C-B" in out and "dry run" in out
+    assert _state()["items"] == before["items"]
+
+
+def test_spec_carry_apply_relinks_only_items_whose_row_survives(carry, env, capsys):
+    for rid in ("C-A", "C-B", "C-C"):
+        _add(rid, "--spec", "G-0202-carry@v1", "--row", rid)
+    _add("C-OLD", "--spec", "G-0202-carry@v1", "--row", "C-A")
+    state.main(["drop", "C-OLD", "--approved-by", "owner", "--successor", "C-A"])
+    assert state.main(["spec-carry", "G-0202-carry@v1", "G-0202-carry@v2", "--apply"]) == 0
+    assert {i["id"]: i["spec"] for i in _state()["items"]} == {
+        "C-A": "G-0202-carry@v2",
+        "C-B": "G-0202-carry@v1",  # row removed: left for a decision
+        "C-C": "G-0202-carry@v2",
+        "C-OLD": "G-0202-carry@v1",  # dropped: never relinked
+    }
+    ev = [e for e in _events() if e["kind"] == "spec-carry"][-1]
+    assert ev["carried"] == ["C-A", "C-C"]
+    capsys.readouterr()
+    assert state.main(["spec-check", "G-0202-carry@v2"]) == 1
+    assert "rows with no item (1): C-D" in capsys.readouterr().out
+
+
+def test_spec_carry_refuses_bad_refs_other_specs_and_missing_files(carry, env, capsys):
+    assert state.main(["spec-carry", "G-0202-carry@v1", "G-0202-carry@v1"]) == 2
+    assert state.main(["spec-carry", "G-0202-carry@v1", "G-0101-sample@v2"]) == 2
+    assert "two versions of one spec" in capsys.readouterr().err
+    assert state.main(["spec-carry", "G-0202-carry@v1", "G-0202-carry@v9"]) == 2
+    assert "not found" in capsys.readouterr().err
+    assert state.main(["spec-carry", "nope", "G-0202-carry@v2"]) == 2
+
+
+# ---- PS-6 an umbrella is not done while open items depend on it ---------------------------
+
+
+def test_umbrella_cannot_be_done_while_an_open_child_depends_on_it(env, capsys):
+    _add("UMB")
+    _add("KID1", "--depends", "UMB")
+    _add("KID2", "--depends", "UMB,OTHER")
+    state.main(["item", "set", "KID1", "--status", "doing"])
+    state.main(["item", "set", "KID2", "--status", "waiting"])
+    capsys.readouterr()
+    assert state.main(["item", "set", "UMB", "--status", "done"]) == 1
+    err = capsys.readouterr().err
+    assert "REFUSED" in err and "KID1 (doing" in err and "KID2 (waiting" in err
+    assert _item("UMB")["status"] == "todo"
+    state.main(["item", "set", "KID1", "--status", "done"])
+    state.main(["drop", "KID2", "--approved-by", "owner", "--successor", "KID1"])
+    assert state.main(["item", "set", "UMB", "--status", "done"]) == 0
+    assert _item("UMB")["status"] == "done"
+
+
+def test_a_child_of_a_review_umbrella_also_blocks_verified(env, capsys):
+    report = env / "r.md"
+    report.write_text("x\n")
+    _add("UMB")
+    _add("KID", "--depends", "UMB")
+    state.main(["item", "set", "KID", "--status", "doing"])
+    state.main(["item", "set", "UMB", "--status", "review"])
+    capsys.readouterr()
+    rc = state.main(["item", "set", "UMB", "--status", "verified", "--report", str(report)])
+    assert rc == 1
+    assert "KID" in capsys.readouterr().err and _item("UMB")["status"] == "review"
+
+
+def test_a_todo_dependent_does_not_block_its_prerequisite_from_done(env):
+    """`next` waits on done/verified prerequisites: a todo dependent must not pin them open."""
+    _add("PRE")
+    _add("NEXT1", "--depends", "PRE")
+    assert state.main(["item", "set", "PRE", "--status", "done"]) == 0
+    assert _item("PRE")["status"] == "done"

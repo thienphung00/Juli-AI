@@ -153,6 +153,17 @@ def test_campaign_metrics_daily_has_its_one_writer() -> None:
     }
 
 
+@pytest.mark.parametrize("table", ["shop_channel_metrics_daily", "product_channel_metrics_daily"])
+def test_the_channel_tables_have_their_one_writer(table: str) -> None:
+    """GAP-channel-split-daily-writer (v10 §6.7, D684 rule 5): the channel-split materializer is
+    each channel table's one real writer (it left PENDING_WRITER when it landed)."""
+    body = _tree()["table_access"][table]
+    real = [s for s in body["write_sites"] if body["writer_kinds"][s["file"]] == "real"]
+    assert {(s["file"].removeprefix(PREFIX), s["function"]) for s in real} == {
+        ("services/shopee_analytics/materialize.py", "_write_channels")
+    }
+
+
 def test_documented_exceptions_still_exist_beside_one_writer() -> None:
     found = real_writers(_tree()["table_access"])
     for doc in DOCUMENTED:

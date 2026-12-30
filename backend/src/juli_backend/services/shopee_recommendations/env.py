@@ -21,6 +21,7 @@ from decimal import Decimal
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
+from juli_backend.facts.channel_days import ChannelCells
 from juli_backend.services.shopee_analytics.compute import PeriodView, campaign_of
 from juli_backend.services.shopee_analytics.loaders import ShopContext
 from juli_backend.services.shopee_profit.fees import FeeSchedule
@@ -127,6 +128,9 @@ class RecoEnv:
     banned_terms: tuple[str, ...] = ()
     #: P91 D-9: the KOL facts the KOL cards forecast from (``kol_cards``); None = not loaded
     kol: KolPool | None = None
+    #: G-ONE-CALC: the window's stored channel days (``channel_split.shop_channel_cells``), so the
+    #: plan card's split shows the Tổng quan table's Organic / Quảng cáo / TTLK; None = not loaded
+    channel_cells: ChannelCells | None = None
     #: P92 B-3: how this product's (and the shop's other products') orders answered a price cut in
     #: the shop's own history; empty until the builder loads it (``shopee_builder.response``).
     response_by_item: dict[str, DiscountResponse] = field(default_factory=dict)

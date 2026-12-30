@@ -35,8 +35,9 @@ class SqliteData(ServiceData):
             res = await s.execute(text(sql), {"s": self.shop.hex, **p})
             return [dict(r._mapping) for r in res]
 
-    async def affiliate_flow(self, a: date, b: date) -> dict[str, Any] | None:
-        # order-line tables only, no traffic report: the flow is tested in test_b10_chat_leftovers
+    async def affiliate_row(self, a: date, b: date) -> dict[str, Any] | None:
+        # order-line tables only, no stored channel days: the shop TTLK row is tested in
+        # test_b10_chat_leftovers and test_g7_screen_payload
         return None
 
 

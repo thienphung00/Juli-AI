@@ -9,22 +9,19 @@ the Shopee residual are not part of it). Every figure is invented.
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
-from sqlalchemy import delete, update
+from sqlalchemy import update
 
 from juli_backend.database import Shop
-from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.platform_data import (
     PlatformItem,
     PlatformPeriodMetric,
     PlatformPromotion,
 )
-from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily, ShopeeSourceMetricsDaily
 from juli_backend.models.shopee_profit import PlatformItemSnapshot, ShopeeOrderLine
 from tests.support.api import authenticate, build_app, client_for
 from tests.support.shopee_analytics import seed_shopee_shop
+from tests.support.tiktok_shop import seed_tiktok_shop
 
 DEMO = "/v1/demo/shopee"
 PARAMS = {"period": "7d"}
@@ -42,49 +39,11 @@ ROUTES = (
     "metric-view",
     "kol-section",
 )
-IN_TOTAL = ("the_san_pham_khac", "video", "live", "lien_ket")
 
 
 @pytest.fixture
 async def tiktok(session):
-    seeded = await seed_shopee_shop(session, rules=True)
-    sid = seeded.shop_id
-    # the shop's order lines are its own platform's rows (canonical ``order_lines``)
-    await session.execute(
-        update(ShopeeOrderLine).where(ShopeeOrderLine.shop_id == sid).values(platform="tiktok")
-    )
-    for model in (PlatformItem, PlatformItemSnapshot, PlatformPeriodMetric, PlatformPromotion):
-        await session.execute(update(model).where(model.shop_id == sid).values(platform="tiktok"))
-    await session.execute(delete(PlatformDailyMetric).where(PlatformDailyMetric.shop_id == sid))
-    await session.execute(
-        delete(ShopeeSourceMetricsDaily).where(
-            ShopeeSourceMetricsDaily.shop_id == sid,
-            ShopeeSourceMetricsDaily.source == "chenh_lech_nguon",
-        )
-    )
-    await session.execute(update(Shop).where(Shop.id == sid).values(platform="tiktok"))
-    sources = (
-        await session.execute(
-            ShopeeSourceMetricsDaily.__table__.select().where(
-                ShopeeSourceMetricsDaily.shop_id == sid,
-                ShopeeSourceMetricsDaily.item_id.is_(None),
-            )
-        )
-    ).all()
-    per_day: dict[Any, tuple[int, int]] = {}
-    for row in sources:
-        if row.source in IN_TOTAL:
-            gmv, orders = per_day.get(row.day, (0, 0))
-            per_day[row.day] = (gmv + int(row.gmv), orders + int(row.orders))
-    for day, (gmv, orders) in per_day.items():
-        await session.execute(
-            update(ShopeeShopMetricsDaily)
-            .where(ShopeeShopMetricsDaily.shop_id == sid, ShopeeShopMetricsDaily.day == day)
-            .values(gmv=gmv, orders=orders, aov=gmv / orders if orders else None)
-        )
-    await session.commit()
-    await session.refresh(seeded.shop)
-    return seeded
+    return await seed_tiktok_shop(session)
 
 
 @pytest.fixture
@@ -115,9 +74,11 @@ async def test_the_same_gmv_and_orders_on_every_endpoint(client):
     rows = {r["key"]: r for r in split["rows"]}
     assert overview["gmv"] == split["kpis"]["gmv"] == gmv_view["total"]["now"]
     assert overview["orders"] == split["kpis"]["orders"] == orders_view["total"]["now"]
-    # the four sources add up to the shop total; the shop tab is beside them (decision #7)
-    assert rows["organic"]["gmv"] + rows["affiliate"]["gmv"] == overview["gmv"]
-    assert rows["organic"]["orders"] + rows["affiliate"]["orders"] == overview["orders"]
+    # rule 9 (coordinator ruling 2026-12-26): TTLK đơn / GMV read unknown on TikTok (no flagged
+    # lines; old: organic + TTLK = the shop total, decision #7), on the table and on Phân tích
+    assert (rows["affiliate"]["gmv"], rows["affiliate"]["orders"]) == (None, None)
+    # Organic = Thẻ sản phẩm + Video + LIVE; the 350,000 lien_ket source closes the total
+    assert (rows["organic"]["gmv"], overview["gmv"]) == (1_330_000, 1_680_000)
     by_channel = {c["key"]: c["now"] for c in gmv_view["channels"]}
     assert by_channel["the_san_pham"] == rows["organic_card"]["gmv"]
     assert by_channel["video"] == rows["organic_video"]["gmv"]
@@ -139,6 +100,17 @@ async def test_what_tiktok_lacks_is_none_with_a_reason_never_zero(client):
     assert orders_view["unavailable"]["ads_product"] == "ads_scope_missing"
     ads = {c["key"]: c["now"] for c in orders_view["channels"]}
     assert ads["ads_product"] is None and ads["trang_shop"] is None
+
+
+async def test_e19_tiktok_rows_are_labelled_and_invent_no_overlap_line(client):
+    """ETL-G7 E19 (v10 §6.7 rule 8): on TikTok Quảng cáo stays unknown (never 0), so no overlap
+    line is invented and no row is closed against it; every row carries its backend label."""
+    split = (await client.get(f"{DEMO}/channel-split", params=PARAMS)).json()
+    rows = {r["key"]: r for r in split["rows"]}
+    assert rows["ads"]["gmv"] is None and rows["ads"]["orders"] is None
+    assert "channel_overlap" not in rows
+    assert all(r.get("label") and r["label"] != r["key"] for r in split["rows"])
+    assert not split.get("profit_split")
 
 
 async def test_a_tiktok_shop_without_any_rows_is_409_no_tiktok_data(session):
@@ -215,7 +187,6 @@ async def test_a_shopee_shop_reads_exactly_its_shopee_lines(session):
 
 
 async def test_a_product_name_containing_shopee_survives_unchanged(session):
-    from juli_backend.models.platform_data import PlatformItem
 
     seeded = await seed_shopee_shop(session, rules=True)
     sid = seeded.shop_id

@@ -82,8 +82,12 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: order stores 0). With the version forced back to 21 and those nine product columns left out the
 #: digest is the previous pin (d5cbe5ea...): only the product rows' nine columns and every shop
 #: row's ``detail.rows_v`` moved; no shop row column moved.
-PREVIOUS_DIGEST = "d5cbe5eaf293349429840e2af6bc6b429a74a2f3c1d0a02f269bbc7ad512a688"  # at 21
-BASE_DIGEST = "68038f9cf7018123cb4e846f015843265c0c923b62ed109e33942f7569596011"  # ETL-B8
+#: Re-pinned on owner-screen-1226 (v10 §6.7, D696 rule 9): ROWS_VERSION 22 -> 23. The shop row
+#: and the product rows now write ``affiliate_gmv`` (the flagged lines' GMV; was one of migration
+#: 140's unwritten columns). With the version forced back to 22 and ``affiliate_gmv`` left out the
+#: digest is the previous pin (68038f9c...): only that column and ``detail.rows_v`` moved.
+PREVIOUS_DIGEST = "68038f9cf7018123cb4e846f015843265c0c923b62ed109e33942f7569596011"  # at 22
+BASE_DIGEST = "566efd85b5459575f1d4856ffd4078775ba3a4222235f3537311018811110ae7"  # §6.7
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it
@@ -97,7 +101,6 @@ _UNWRITTEN_140 = {
             "ads_spend_known",
             "ads_views",
             "affiliate_commission_known",
-            "affiliate_gmv",
             "cogs_known_gmv",
             "derivation_version",
             "net_revenue",
@@ -114,7 +117,6 @@ _UNWRITTEN_140 = {
             "ads_spend_known",
             "ads_views",
             "affiliate_commission_known",
-            "affiliate_gmv",
             "cogs_known_gmv",
             "derivation_version",
             "net_revenue",
@@ -141,12 +143,16 @@ _WRITTEN_BY_C1 = frozenset(
 )
 
 
-def _plain(row, ignore: frozenset[str] = frozenset()) -> dict:
+def _plain(
+    row, ignore: frozenset[str] = frozenset(), shop_ignore: frozenset[str] = frozenset()
+) -> dict:
     out = {}
     for col in type(row).__table__.columns:
         if col.name in _SKIP:
             continue
         if type(row).__name__ == "ShopeeProductMetricsDaily" and col.name in ignore:
+            continue
+        if type(row).__name__ == "ShopeeShopMetricsDaily" and col.name in shop_ignore:
             continue
         if col.name in _UNWRITTEN_140[type(row).__name__]:
             assert getattr(row, col.name) is None, col.name
@@ -155,7 +161,12 @@ def _plain(row, ignore: frozenset[str] = frozenset()) -> dict:
     return out
 
 
-async def rows_digest(session, shop_id, ignore: frozenset[str] = frozenset()) -> str:
+async def rows_digest(
+    session,
+    shop_id,
+    ignore: frozenset[str] = frozenset(),
+    shop_ignore: frozenset[str] = frozenset(),
+) -> str:
     parts = []
     for model, order in (
         (ShopeeShopMetricsDaily, (ShopeeShopMetricsDaily.day,)),
@@ -175,7 +186,7 @@ async def rows_digest(session, shop_id, ignore: frozenset[str] = frozenset()) ->
         rows = (
             await session.execute(select(model).where(model.shop_id == shop_id).order_by(*order))
         ).scalars()
-        parts.append([_plain(r, ignore) for r in rows])
+        parts.append([_plain(r, ignore, shop_ignore) for r in rows])
     blob = json.dumps(parts, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()
 
@@ -190,9 +201,10 @@ async def test_the_shopee_fixture_rows_are_byte_identical_to_the_base(session):
 async def test_with_the_rows_version_forced_back_the_digest_is_the_previous_pin(
     session, monkeypatch
 ):
-    monkeypatch.setattr(materialize, "ROWS_VERSION", 21)
+    monkeypatch.setattr(materialize, "ROWS_VERSION", 22)
     seeded = await seed_shopee_shop(session, materialized=False)
     await materialize.backfill_shop(session, seeded.shop_id)
-    # ETL-B8: the product rows' nine components did not exist at 21; leave them out
-    digest = await rows_digest(session, seeded.shop_id, _WRITTEN_BY_C1)
+    # §6.7: the shop row's affiliate_gmv was not written at 22; leave it out
+    gone = frozenset({"affiliate_gmv"})
+    digest = await rows_digest(session, seeded.shop_id, gone, shop_ignore=gone)
     assert digest == PREVIOUS_DIGEST

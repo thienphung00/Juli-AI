@@ -60,6 +60,7 @@ from juli_backend.models.shopee_metrics import (
 )
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily as Day
 from juli_backend.models.shopee_metrics import ShopeeSourceMetricsDaily as SourceDay
+from juli_backend.models.shopee_profit import ShopeeOrderLine as OrderLine
 from juli_backend.services.analytics_agent import gold_reads
 from juli_backend.services.metrics.registry import Level, Platform
 from juli_backend.services.shopee_analytics import channel_split, materialize, queries
@@ -399,7 +400,9 @@ CHANNEL_ROWS = {
     "organic_shop": ("trang_shop", ("gmv", "orders", "views", "clicks")),
     "organic_video": ("video", ("gmv", "orders", "views", "clicks")),
     "organic_live": ("live", ("gmv", "orders", "views", "clicks")),
-    "affiliate": ("lien_ket", ("gmv", "orders", "clicks")),
+    # v11 rule 9 (D696): TTLK đơn / GMV are the flagged order lines (test below); the traffic
+    # report's lien_ket keeps only the funnel-only clicks
+    "affiliate": ("lien_ket", ("clicks",)),
 }
 SOURCE_COLS = ("gmv", "orders", "views", "clicks")
 TRAFFIC = ("clicks", "views")
@@ -431,6 +434,41 @@ async def test_channel_row_is_the_sum_of_its_source_days(session, case_id, row_k
     )
 
 
+async def _flagged(session, shop_id, span: Span = SHOPEE_SPAN) -> tuple[D, D]:
+    """(GMV, đơn) of the window's flagged affiliate lines, read from the stored order lines on
+    their own (not through the code under test): not cancelled, placed in the window."""
+    lines = (
+        (
+            await session.execute(
+                select(OrderLine).where(
+                    OrderLine.shop_id == shop_id,
+                    OrderLine.affiliate.is_(True),
+                    OrderLine.status != "cancelled",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    lines = [ln for ln in lines if span[0] <= ln.ordered_at.date() <= span[1]]
+    return sum((ln.deal_price * ln.qty for ln in lines), D(0)), D(
+        len({ln.order_ref for ln in lines})
+    )
+
+
+@pytest.mark.parametrize(
+    "case_id,cell", [_case(f"channel_affiliate_lines_{c}", c) for c in ("gmv", "orders")]
+)
+async def test_affiliate_row_is_the_flagged_order_lines(session, case_id, cell):
+    """v11 rule 9 (D696): TTLK đơn / GMV = the flagged order lines, never the traffic report."""
+    seeded = await seed_shopee_shop(session, rules=True)
+    body = await _rows_of(session, seeded.shop_id)
+    gmv, orders = await _flagged(session, seeded.shop_id)
+    expected = {"gmv": gmv, "orders": orders}[cell]
+    assert expected > 0  # the seed has a flagged line, so the check is not vacuous
+    assert _off(body["affiliate"][cell], expected) <= ONE, (cell, body["affiliate"][cell], expected)
+
+
 @pytest.mark.parametrize(
     "case_id,row_key,cell",
     [_case(f"channel_ads_{c}", "ads", c) for c in ("gmv", "orders", "views", "clicks")],
@@ -455,6 +493,21 @@ async def test_organic_card_row_is_card_plus_residual_minus_ads_summed_over_days
     body = await _rows_of(session, sid)
     sources = await _source_days(session, sid)
     card, gap = sources["the_san_pham_khac"], sources.get("chenh_lech_nguon", [])
+    if cell in ("gmv", "orders"):
+        # (2c option A): with stored channel days the Organic parent is the one-calc figure and
+        # Thẻ sản phẩm is its rest after the report's Trang shop, Video and LIVE (never < 0)
+        others = sum(
+            (_total(sources.get(s, []), cell) or D(0) for s in ("trang_shop", "video", "live")),
+            D(0),
+        )
+        expected = max(D(str(body["organic"][cell])) - others, D(0))
+        assert others > 0  # the report's sub-rows carry figures, so the rest is not the parent
+        assert _off(body["organic_card"][cell], expected) <= ONE, (
+            cell,
+            body["organic_card"][cell],
+            expected,
+        )
+        return
     if cell in ("views", "clicks"):
         gap = []  # the residual row carries no traffic
     ads_col = f"ads_{cell}"
@@ -501,8 +554,13 @@ async def test_channel_rates_are_rates_of_the_summed_source_days(session, case_i
     days = (await _source_days(session, sid))[CHANNEL_ROWS[row_key][0]]
     gmv, orders = _total(days, "gmv"), _total(days, "orders")
     views, clicks = _total(days, "views"), _total(days, "clicks")
+    if row_key == "affiliate":  # v11 rule 9: TTLK đơn / GMV are the flagged lines
+        gmv, orders = await _flagged(session, sid)
     assert _off(row["aov"], _div(gmv, orders)) <= ONE, (row["aov"], _div(gmv, orders))
-    assert _off(row["ctor"], _div(orders, clicks)) <= RATE, (row["ctor"], _div(orders, clicks))
+    if row_key == "affiliate":  # (2d): flagged đơn over the report's clicks mixes two bases
+        assert row["ctor"] is None, row["ctor"]
+    else:
+        assert _off(row["ctor"], _div(orders, clicks)) <= RATE, (row["ctor"], _div(orders, clicks))
     if row_key != "affiliate":  # Tiếp thị liên kết shows no views by rule (channel_split docstring)
         assert _off(row["ctr"], _div(clicks, views)) <= RATE, (row["ctr"], _div(clicks, views))
         daily = [_div(_total([d], "clicks"), _total([d], "views")) for d in days]
@@ -648,7 +706,9 @@ TT_CHANNEL_ROWS = {
     "organic_shop": ("trang_shop", ("gmv", "views", "clicks")),  # its đơn column is 0 by schema
     "organic_video": ("video", ("gmv", "orders", "views", "clicks")),
     "organic_live": ("live", ("gmv", "orders", "views", "clicks")),
-    "affiliate": ("lien_ket", ("gmv", "orders", "views", "clicks")),
+    # rule 9 + rule 8: TikTok lines carry no affiliate flag, so TTLK đơn / GMV read unknown
+    # (test below); the traffic report keeps the funnel-only views / clicks
+    "affiliate": ("lien_ket", ("views", "clicks")),
     "chenh_lech_nguon": ("chenh_lech_nguon", ("gmv", "orders")),
 }
 
@@ -672,6 +732,19 @@ async def test_tiktok_channel_row_is_the_sum_of_its_source_days(session, case_id
         body[row_key][cell],
         expected,
     )
+
+
+@pytest.mark.parametrize(
+    "case_id,cell", [_case(f"tiktok_affiliate_{c}", c) for c in ("gmv", "orders")]
+)
+async def test_tiktok_affiliate_orders_and_gmv_read_unknown(session, case_id, cell):
+    """v11 rules 8 and 9, D693 Q4: no affiliate flag on TikTok lines, so TTLK đơn / GMV are
+    unknown, never the traffic report's figure and never 0."""
+    shop = await _tiktok(session)
+    body = await _rows_of(session, shop.id, TT_SPAN, platform="tiktok")
+    lien_ket = (await _source_days(session, shop.id, TT_SPAN)).get("lien_ket", [])
+    assert _total(lien_ket, cell), "the traffic report has a TTLK figure, so None is a choice"
+    assert body["affiliate"][cell] is None, (cell, body["affiliate"][cell])
 
 
 @pytest.mark.parametrize(

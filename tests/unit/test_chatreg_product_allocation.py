@@ -16,6 +16,7 @@ from juli_backend.services.shopee_analytics import channel_split as cs
 from juli_backend.services.shopee_analytics import loaders, service
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_profit import shop_profit
+from juli_backend.services.shopee_recommendations import loader as reco_loader
 from tests.support.shopee_analytics import CUR_END, CUR_START
 from tests.unit.analytics_agent.bank.world import build_sqlite, sqlite_factory
 
@@ -49,7 +50,20 @@ async def _load(path: Path, shop_id: Any, mp: pytest.MonkeyPatch) -> dict[str, A
             for p in pids
         }
         figs = {p: await cs.split_figures(session, shop_id, view, window, p) for p in [None, *pids]}
-    return {"view": view, "shop": shop, "prods": prods, "figs": figs, "pids": pids}
+        cells = await cs.load_channel_window(session, shop_id, window.start, window.end)
+        env = await reco_loader.load_floor_env(session, shop_id)
+        assert env is not None
+        env_window = env.view.window
+        env_cells = await cs.load_channel_window(session, shop_id, env_window.start, env_window.end)
+    return {
+        "view": view,
+        "shop": shop,
+        "prods": prods,
+        "figs": figs,
+        "pids": pids,
+        "cells": cells,
+        "env": (env, env_cells),
+    }
 
 
 @pytest.fixture
@@ -124,10 +138,20 @@ async def test_the_shop_screen_keeps_the_whole_ads_spend_on_quang_cao(
 
 
 async def test_the_plan_card_today_is_the_screens_table(world: dict[str, Any]) -> None:
-    got = cs.view_profit_split(world["view"], None)
+    """G-ONE-CALC: the card reads the stored channel days the screen reads (``RecoEnv``)."""
+    cells = world["cells"]
+    assert cells is not None
+    got = cs.view_profit_split(world["view"], None, cells=cells)
     assert got == world["shop"]["profit_split"]
     pid = world["pids"][0]
-    assert cs.view_profit_split(world["view"], pid) == world["prods"][pid]["profit_split"]
+    got_p = cs.view_profit_split(world["view"], pid, cells=cells)
+    assert got_p == world["prods"][pid]["profit_split"]
+
+
+async def test_the_reco_env_carries_its_windows_stored_channel_days(world: dict[str, Any]) -> None:
+    """The producer of the card's ``cells``: the env loads its own window's channel days."""
+    env, expected = world["env"]
+    assert expected is not None and env.channel_cells == expected
 
 
 async def test_the_guard_leaves_the_products_on_the_49_basis(
@@ -213,9 +237,12 @@ async def test_a_products_channel_rows_plus_khac_are_its_total_row(world: dict[s
         assert all(v is None for k, v in khac.items() if k != "profit")
     # the seeded shop's plugs (net ~0 over the products): old channel rows vs the product total
     got = {p: round(_d(r["profit_split"][cs.KHAC]["profit"])) for p, r in world["prods"].items()}
-    assert [abs(a - b) <= 1 for a, b in zip(sorted(got.values()), [-39356, -25662, 65018])] == [
+    # owner-screen-1226 (G-ONE-CALC): the allocation's Quảng cáo is the stored capped share (the
+    # overlap is the named line, not Quảng cáo's), so the plugs moved from -39,356 / -25,662 /
+    # +65,018; they still net to 0 over the products
+    assert [abs(a - b) <= 1 for a, b in zip(sorted(got.values()), [-39028, -30301, 69329])] == [
         True
-    ] * 3  # +65,018.x / -39,356.x / -25,662.x
+    ] * 3  # +69,329.x / -39,028.x / -30,301.x
     assert sorted(got) == sorted(world["pids"])
     assert abs(sum(got.values())) <= 1  # rounded to whole dong
 
@@ -243,7 +270,7 @@ async def test_the_plan_card_today_has_the_same_khac_row_as_the_screen(
     world: dict[str, Any],
 ) -> None:
     for pid, r in world["prods"].items():
-        today = cs.view_profit_split(world["view"], pid)
+        today = cs.view_profit_split(world["view"], pid, cells=world["cells"])
         assert today is not None
         assert today[cs.KHAC] == r["profit_split"][cs.KHAC]
     assert cs.KHAC not in world["shop"]["profit_split"]  # the shop has no Khác row

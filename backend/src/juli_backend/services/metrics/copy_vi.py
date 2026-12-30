@@ -101,6 +101,12 @@ COPY_VI: Mapping[str, MetricCopy] = MappingProxyType(
             ("GMV trùng", "GMV tính hai lần"),
             "GMV quảng cáo (đơn đặt) + GMV tiếp thị liên kết − GMV shop, không âm: phần cả hai kênh cùng ghi nhận",
         ),
+        # Q275 (S1, 2026-12-26): drafted on the GMV line's approved copy; owner review asked
+        "channel_overlap_orders": MetricCopy(
+            "Đơn trùng kênh",
+            ("đơn trùng", "đơn tính hai lần"),
+            "Đơn quảng cáo (đơn đặt) + đơn tiếp thị liên kết − đơn của shop, không âm: phần cả hai kênh cùng ghi nhận",
+        ),
         "channel_profit_ads": MetricCopy(
             "LN Quảng cáo",
             ("lợi nhuận quảng cáo", "lãi từ quảng cáo"),
@@ -197,7 +203,7 @@ COPY_VI: Mapping[str, MetricCopy] = MappingProxyType(
         "cost_affiliate": MetricCopy(
             "Hoa hồng TTLK",
             ("hoa hồng KOL", "hoa hồng affiliate", "hoa hồng tiếp thị liên kết"),
-            "Hoa hồng trả cho KOL trên các đơn tiếp thị liên kết",
+            "Hoa hồng tiếp thị liên kết sàn đã trừ khi đối soát, trên mọi đơn đủ chi phí (cả đơn chưa gắn cờ tiếp thị liên kết)",
         ),
         "cost_affiliate_pct": MetricCopy(
             "Hoa hồng TTLK %",

@@ -50,6 +50,8 @@ GROUPS = ("channel", "campaign_type", "kol")
 GROUP_LABELS = {"channel": "Kênh", "campaign_type": "Loại chiến dịch", "kol": "KOL"}
 BASIS_KOL = {"key": "kol_conversion_report", "label": "Theo báo cáo chuyển đổi KOL"}
 BASIS_FLOWS = {"key": "traffic_sources", "label": "Theo nguồn lưu lượng"}
+#: D696 rule 9: TTLK đơn / GMV are the flagged order lines on every surface
+BASIS_LINES = {"key": "order_lines", "label": "Theo dòng đơn tiếp thị liên kết"}
 BASIS_ADS = {"key": "ads_report", "label": "Theo báo cáo quảng cáo (đơn đã đặt)"}
 COST_LABEL = "Hoa hồng Shopee thu (chi phí trong báo cáo, gồm 8 % phí trên hoa hồng)"
 ORGANIC_FLOWS = (Flow.THE_SAN_PHAM_KHAC, Flow.TRANG_SHOP, Flow.VIDEO, Flow.LIVE)
@@ -175,9 +177,12 @@ def _stream(
 
 
 def stream_strip(view: PeriodView, model: KolModel) -> dict[str, Any]:
-    """Affiliate vs Ads vs the shop's own flows, same window, each with its basis."""
-    table = view.flows.shop if view.flows else None
-    aff_row = table.row(Flow.LIEN_KET.value) if table else None
+    """Affiliate vs Ads vs the shop's own flows, same window, each with its basis. TTLK đơn /
+    GMV are the flagged lines (D696 rule 9; local import: channel_split reads the service)."""
+    from juli_backend.services.shopee_analytics.channel_split import flagged_affiliate
+
+    table = view.flows.shop if view.flows else None  # the organic stream's traffic flows
+    aff_gmv, aff_orders = flagged_affiliate(view.pairs)
     kol_total = _Group("total", "", list(model.rows)).json(sum((r.gmv for r in model.rows), ZERO))
     kol_gmv = Decimal(str(kol_total["gmv"] or 0))
     kol_cost = Decimal(str(kol_total["cost"] or 0))
@@ -186,9 +191,9 @@ def stream_strip(view: PeriodView, model: KolModel) -> dict[str, Any]:
     affiliate = _stream(
         "affiliate",
         "Tiếp thị liên kết",
-        gmv=aff_row.gmv if aff_row else None,
-        orders=aff_row.orders if aff_row else None,
-        basis=BASIS_FLOWS,
+        gmv=aff_gmv,
+        orders=aff_orders,
+        basis=BASIS_LINES,
         cost=aff_cost,
         cost_basis=BASIS_KOL,
         # cost ÷ the conversion report's own GMV: the two bases are never mixed in one ratio
@@ -199,7 +204,7 @@ def stream_strip(view: PeriodView, model: KolModel) -> dict[str, Any]:
         profit_reason=None
         if sample is not None
         else "Có mẫu KOL chưa tính được chi phí (thiếu giá vốn).",
-        reason=None if aff_row else NO_FLOWS,
+        reason=None,
         note="Chi phí = hoa hồng + chi phí mẫu; % chi phí và lợi nhuận tính trên GMV và đơn "
         "theo báo cáo chuyển đổi KOL.",
     )
