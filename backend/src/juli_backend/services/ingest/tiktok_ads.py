@@ -320,7 +320,8 @@ async def upsert_campaign_days(
     business_id: uuid.UUID | None,
 ) -> int:
     """Insert or update one ``campaign_metrics_daily`` row per (shop, day, campaign) that spent
-    or sold. Idempotent: a second run with the same report writes the same values. A row the
+    or sold. Idempotent: a second run with the same report writes the same values. On an update
+    a stated value replaces the stored one and an unstated (None) value keeps it. A row the
     Connector owns (``source`` NULL) is left alone. The caller holds the shop scope."""
     active = {(d.campaign_id, d.day): d for d in days if d.has_activity}
     if not active:
@@ -367,8 +368,12 @@ async def upsert_campaign_days(
             logger.warning("tiktok_ads_daily_connector_row_kept", extra={"shop_id": str(shop_id)})
             continue
         else:
+            # A value the report states replaces the stored one (0 included). None means the
+            # report did not state it (a missing or '-' metric, an unknown currency or
+            # business): it keeps the stored value and never wipes it (S5 t6c audit).
             for name, value in values.items():
-                setattr(row, name, value)
+                if value is not None:
+                    setattr(row, name, value)
         written += 1
     await session.flush()
     return written

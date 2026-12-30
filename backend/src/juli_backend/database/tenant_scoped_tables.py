@@ -217,6 +217,8 @@ TABLE_CLASSIFICATION_MAP = {
     # ETL-B18 (migration 162): the L3 windows and baselines built from the gold day rows.
     ("public", "metric_windows"): "tenant_direct",
     ("public", "metric_baselines"): "tenant_direct",
+    # ETL-B4 (migration 172): the bottleneck engine's stored result per (shop, window, end day).
+    ("public", "bottleneck_signals"): "tenant_direct",
     # Data layer (migration 140, decision #62): campaign facts per day and every card candidate
     # of the daily run with its outcome.
     ("public", "product_channel_metrics_daily"): "tenant_direct",
