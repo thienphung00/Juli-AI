@@ -112,6 +112,10 @@ def test_gate_status_default_mode_exits_1_for_a_fast_only_tree(monkeypatch, tmp_
 def test_gate_status_default_mode_passes_a_full_gate_tree(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(gate_status, "resolve_tree", lambda ref, pr=None, run=None: TREE)
     monkeypatch.setattr(gate_status, "_github_get", lambda: _get({FULL: 6}))
+    # TP-2: the record is now read; a full-gate record has every job (always-on and lanes) green
+    jobs = (*gate_status.ALWAYS_JOBS, *gate_status.LANE_JOBS)
+    record = {"lanes": {j: {"result": "success"} for j in jobs}}
+    monkeypatch.setattr(gate_status, "_github_record_reader", lambda repo: lambda art: record)
     assert gate_status.main([MERGE, "--state-dir", str(tmp_path)]) == 0
     assert "VALID for tag" in capsys.readouterr().out
 

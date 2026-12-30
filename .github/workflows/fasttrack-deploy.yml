@@ -4,7 +4,7 @@ name: Fast-track deploy
 # ACCEPTANCE AC-0.5). `main` is frozen while the fast track runs, so release.yml
 # (push-to-main) never fires; this is the only way the branch reaches production.
 #
-# W50 A9 (owner, 2026-12-07): when fasttrack-pr.yml already passed all five gate jobs for the
+# W50 A9 (owner, 2026-12-07): when fasttrack-pr.yml already passed all eight gate jobs (D816) for the
 # EXACT tree being deployed (artifact fasttrack-gate-<tree>, the rule fasttrack/gate_status.py
 # uses), `validate` outputs gate=valid and the test jobs (frontend, backend-unit, static,
 # check) are skipped: validate -> build -> plan -> backup -> deploy. Any other tree (no PR

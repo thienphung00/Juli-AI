@@ -30,6 +30,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core import request_memo
 from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.card_events import (
     ACTOR_JULI,
@@ -230,8 +231,9 @@ async def _entries(
     session: AsyncSession, shop_id: uuid.UUID, rows: list[tuple[ShopRecoPlanCard, ShopProposal]]
 ) -> list[Entry]:
     out: list[Entry] = []
+    payloads = await store.card_payloads(session, shop_id, [p.id for _, p in rows])
     for row, p in rows:
-        payload = await store.card_payload(session, shop_id, p.id)
+        payload = payloads[p.id]
         if payload is None:
             continue
         base = {**payload, "code": p.code, "product_queue": p.product_queue}
@@ -441,6 +443,22 @@ async def get_plan(
     now: datetime,
     audience: str = "ops",
 ) -> dict[str, Any]:
+    """:func:`_get_plan`, made once per read request (``core.request_memo``): one Tổng quan
+    request asked for the same executed plan about ten times (T1 section timing, D787)."""
+    return await request_memo.memoised(
+        ("plans.get_plan", shop_id, plan_id, now, audience),
+        lambda: _get_plan(session, shop_id, plan_id, now=now, audience=audience),
+    )
+
+
+async def _get_plan(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    plan_id: uuid.UUID | None = None,
+    *,
+    now: datetime,
+    audience: str = "ops",
+) -> dict[str, Any]:
     """The plan with its cards, its groups and the aggregates. ``plan_id`` None = the shop's draft
     (an empty answer when there is none). A draft is re-aggregated on its frozen base; a confirmed
     plan returns the aggregates it was confirmed with.
@@ -533,8 +551,9 @@ async def get_plan(
         for m, c, p in by_group.get(g.id, []):
             member_of.setdefault(c.id, []).append({"letter": g.letter, "version": int(m.version)})
     payloads: dict[uuid.UUID, dict[str, Any]] = {}
+    stored = await store.card_payloads(session, shop_id, [p.id for _, p in rows])
     for row, p in rows:
-        payload = await store.card_payload(session, shop_id, p.id) or {}
+        payload = stored[p.id] or {}
         payloads[p.id] = payload
         vlist = versions.versions_of({**payload, "code": p.code})
         chosen = vlist[min(row.chosen_version, len(vlist)) - 1]
