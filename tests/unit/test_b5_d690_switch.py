@@ -142,10 +142,13 @@ async def test_unswitched_ops_twins_answer_todays_values(session, unswitched, mo
 
 
 async def test_an_unswitched_request_makes_no_signals_read(session, unswitched, monkeypatch):
-    async def no_read(*a: Any, **kw: Any) -> Any:
-        raise AssertionError("an unswitched shop read the signals table")
+    signal_reads: list[Any] = []
 
-    monkeypatch.setattr(reads, "_read", no_read)
+    async def recording_read(*a: Any, **kw: Any) -> Any:
+        signal_reads.append(a)
+        return []
+
+    monkeypatch.setattr(reads, "_read", recording_read)
     for path in (f"{DEMO}/metric-view", f"{DEMO}/channel-split/products"):
         await _get(session, unswitched, path, PARAMS)
     await _get(session, unswitched, "/v1/demo/analysis")
@@ -153,6 +156,7 @@ async def test_an_unswitched_request_makes_no_signals_read(session, unswitched, 
         session, unswitched.shop_id, shop_name="Mẫu", now=datetime(2026, 10, 8), as_of=CUR_END,
         signals_switch=decisions.reader.mirrored,
     )  # fmt: skip
+    assert signal_reads == [], "an unswitched shop read the signals table"
 
 
 @pytest.mark.parametrize("on", [False, True])
