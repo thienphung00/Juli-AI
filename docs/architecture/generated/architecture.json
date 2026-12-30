@@ -24872,7 +24872,7 @@
    "module": "exports",
    "platform": "shared",
    "platform_source": "none",
-   "repo": "juli-web"
+   "repo": "juli-backend"
   },
   {
    "description": "forecast service, backtests",
