@@ -378,7 +378,9 @@ async def test_a_failed_write_fails_the_window_and_writes_no_marker(session, mon
 def test_the_step_sits_between_data_check_and_the_reco_signals_step():
     steps = shop_chain.STEPS
     assert steps.index("bottleneck") == steps.index("data_check") + 1
-    assert steps.index("signals") == steps.index("bottleneck") + 1
+    # ETL-B5: card sync reads what this step wrote, right after it
+    assert steps.index("card_sync") == steps.index("bottleneck") + 1
+    assert steps.index("signals") == steps.index("card_sync") + 1
     assert shop_chain.STEP_FNS["bottleneck"].__name__ == "_bottleneck"
 
 
