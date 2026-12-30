@@ -304,6 +304,27 @@ async def _tiktok_raw_refs(session: Any) -> list[uuid.UUID]:
     return out
 
 
+async def _bottleneck_end_days(session: Any) -> list[uuid.UUID]:
+    """The bottleneck_signals deploy backfill (ETL-B4): one entry per (window, end day) each
+    active shop's run would write (read under the shop's scope; 0 once every stored end day holds
+    rows of the current engine version). Before migration 172 is live there is no table: the
+    read path answers nothing, as the task does not run before the deploy that creates it."""
+    from sqlalchemy import text
+
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.jobs import bottleneck_signals, shop_chain
+
+    if not await session.scalar(
+        text("SELECT to_regclass('public.bottleneck_signals') IS NOT NULL")
+    ):
+        return []
+    out: list[uuid.UUID] = []
+    for shop_id, _platform in await shop_chain.chain_shops(session):
+        async with with_shop_scope(session, shop_id):
+            out.extend([shop_id] * len(await bottleneck_signals.pending_end_days(session, shop_id)))
+    return out
+
+
 async def _rederive_rows(session: Any) -> list[uuid.UUID]:
     """The item KPI re-derive (batch 1215 R0.B4): one entry per stored ``item_performance`` row
     a run would fill from its ``extra`` alias names (read under each Shopee shop's scope)."""
@@ -459,6 +480,7 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.stock_alert_daily": _shopee,
     "juli_backend.connector_freshness_alert": _connector_shops,
     "juli_backend.tiktok_order_ref_rekey_backfill": _tiktok_raw_refs,
+    "juli_backend.bottleneck_signals_backfill": _bottleneck_end_days,
     "juli_backend.tiktok_ads_daily": _tiktok_ads_targets,
     "juli_backend.sample_shop_reload": _sample_shop,
     "juli_backend.ingest_rederive": _rederive_rows,
@@ -487,6 +509,10 @@ NOT_DRY_RUNNABLE: dict[str, str] = {
     "worker_ready:juli_backend.workers.tasks.tiktok_order_ref_rekey._rekey_at_worker_start": (
         "queues juli_backend.tiktok_order_ref_rekey_backfill: dry-run that task"
     ),
+    (
+        "worker_ready:juli_backend.workers.tasks.bottleneck_signals_backfill."
+        "_backfill_at_worker_start"
+    ): "queues juli_backend.bottleneck_signals_backfill: dry-run that task",
     "juli_backend.content_analysis_sweep": "deletes upload files from storage; no database read",
     "juli_backend.ops_audit_retention": "Ops audit retention as juli_ops; no shop enumeration",
     "juli_backend.processed_events_retention": "ETL dedup ledger retention; no shop rows",

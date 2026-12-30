@@ -11,6 +11,11 @@ from .cost import item_cost_signals, shop_cost_cards
 from .inputs import CardKey, EngineInput, EngineResult, ItemSeries, Signal, Skipped
 from .values import add, profit_per_gmv
 
+#: ETL-B4: stamps every stored ``bottleneck_signals`` row. Bump it when a rule, a constant or what a
+#: Signal carries changes: the deploy backfill (``jobs/bottleneck_signals``) then rewrites the
+#: stored end days of the older version, with no manual step.
+ENGINE_VERSION = "b4.1"
+
 
 def _tie_key(s: Signal) -> float:
     return s.delta_gmv if s.delta_gmv is not None else s.rank_value

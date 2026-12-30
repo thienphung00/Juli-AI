@@ -135,6 +135,9 @@ class TestRepositoryExemplarShape:
         "metric_windows.py:MetricWindowsRepo.baselines",  # select on metric_baselines, not _model
         "metric_windows.py:MetricWindowsRepo.replace_baselines",  # bulk DELETE
         "metric_windows.py:MetricWindowsRepo.clear_shop",  # bulk DELETE
+        "metric_windows.py:MetricWindowsRepo.newest_end_days",  # DISTINCT end_day, not _model
+        # ETL-B4 (bottleneck_signals.py): a bulk DELETE is not select(self._model)
+        "bottleneck_signals.py:BottleneckSignalsRepo.replace",  # bulk DELETE
     }
 
     def test_hand_written_tenant_filters_are_exactly_the_sanctioned_ones(self) -> None:

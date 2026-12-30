@@ -119,6 +119,73 @@ def test_the_check_compares_the_boot_line_with_the_expected_value(
         assert f"expected {want}, boot line says {got}" in line
 
 
+JSON_OFF = (
+    '{"timestamp": "2026-12-29T18:20:00+0000", "level": "INFO", '
+    '"logger": "juli_backend.jobs.agent_runtime_boot", '
+    '"event": "production_write_flag", "enabled": false}\n'
+)
+JSON_ON = JSON_OFF.replace('"enabled": false', '"enabled": true')
+
+
+@pytest.mark.parametrize(
+    ("expected", "journal", "code"),
+    [
+        # GAP-flag-boot-line-not-found: the API's journal carries the JSON form only
+        pytest.param("false", JSON_OFF, 0, id="json-off=pass"),
+        pytest.param("true", JSON_ON, 0, id="json-on=pass"),
+        pytest.param("false", JSON_ON, 1, id="json-on-unexpected=fail"),
+        pytest.param("false", JSON_ON + OFF, 0, id="plain-after-json-decides"),
+        pytest.param("false", OFF + JSON_ON, 1, id="json-after-plain-decides"),
+        # the boolean must be a real one, and the event must be this one
+        pytest.param(
+            "true", JSON_ON.replace('"enabled": true', '"enabled": "true"'), 2, id="string-bool"
+        ),
+        pytest.param("false", JSON_OFF.replace(', "enabled": false', ""), 2, id="no-enabled"),
+        pytest.param(
+            "false", JSON_OFF.replace('"production_write_flag"', '"other"'), 2, id="other-event"
+        ),
+        pytest.param("false", "{not json production_write_flag\n", 2, id="broken-json"),
+    ],
+)
+def test_the_check_reads_the_json_boot_line(expected, journal, code, capsys):
+    check = _check_module()
+    assert check.main(["check", "--expect", expected], stdin_text=journal) == code
+    (line,) = capsys.readouterr().out.strip().splitlines()
+    assert line.startswith("PRODUCTION_WRITE_FLAG ")
+
+
+@pytest.mark.parametrize(("flag", "expected"), [(None, "false"), ("true", "true")])
+def test_the_real_boot_line_through_the_api_formatter_passes_the_check(
+    monkeypatch, capsys, flag, expected
+):
+    """Producer to consumer: the line the API actually writes, rendered by the API's own
+    JsonFormatter, is what the deploy check reads. The 2026-12-29 deploy failed with
+    no-boot-line because every other test fed the check a hand-written line."""
+    import io
+
+    from juli_backend.core.observability.logging import JsonFormatter
+    from juli_backend.jobs import agent_runtime_boot
+
+    _boot_env(monkeypatch, flag)
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(JsonFormatter())
+    boot_logger = logging.getLogger(agent_runtime_boot.logger.name)
+    monkeypatch.setattr(boot_logger, "level", logging.INFO)
+    boot_logger.addHandler(handler)
+    try:
+        agent_runtime_boot.log_production_write_flag()
+    finally:
+        boot_logger.removeHandler(handler)
+    journal = stream.getvalue()
+    assert journal.count("\n") == 1
+    check = _check_module()
+    assert check.main(["check", "--expect", expected], stdin_text=journal) == 0
+    assert capsys.readouterr().out.strip() == (
+        f"PRODUCTION_WRITE_FLAG enabled={expected} expected={expected}"
+    )
+
+
 def test_the_expected_value_parses_like_runtime(monkeypatch):
     from juli_backend.core.config import is_production_write_enabled
 
