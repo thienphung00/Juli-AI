@@ -13,13 +13,13 @@ here, so they all name the same one (A1). Rules:
   "chưa có phân tích" (restate D684 decision 3). Never a fallback to an old picker.
 - **Read once per request** (``core.request_memo``, as the T1 routes do, #2537): two consumers of
   one request share the read.
-- **D690: only a switched-on shop reads it.** The shop's decisions read switch
-  (``decision_read_switches``) gates every screen: a shop that is not switched on gets state
-  ``off`` (:data:`OFF_SIGNALS`) and its screens keep today's picker. The switch is read by the
-  caller's ``SwitchRead`` (the screens pass ``decisions.reader.mirrored`` through the domain
-  facade; this package does not import it, so its import closure stays the one the exports
-  contract pins), once per request (:func:`switched_on`), and nothing else is read for an
-  unswitched shop. No switch given = off.
+- **D690 / D853: only a switched-on shop reads it.** The shop's ``bottleneck_engine`` switch
+  (an Ops-only shop rule, off by default; ``shop_rules.rules.bottleneck_engine_on``) gates every
+  screen: a shop that is not switched on gets state ``off`` (:data:`OFF_SIGNALS`) and its
+  screens keep today's picker. The switch is read by the caller's ``SwitchRead`` (the screens
+  pass ``bottleneck_engine_on``), once per request (:func:`switched_on`), and nothing else is
+  read for an unswitched shop. No switch given = off. It is NOT ``decision_read_switches`` (the
+  ETL-R5 cut-over the decisions backfill sets by itself).
 - The read service never commits.
 """
 
@@ -42,9 +42,9 @@ from juli_backend.services.shop_rules.rules import DEFAULT_ENGINE_WINDOW, ENGINE
 State = Literal["judged", "not_judged", "off"]
 JUDGED: State = "judged"
 NOT_JUDGED: State = "not_judged"
-#: D690: the shop's decisions read switch is not on; its screens keep today's picker
+#: D690 / D853: the shop's bottleneck_engine switch is off; its screens keep today's picker
 OFF: State = "off"
-#: the shop's decisions read switch (``decisions.reader.mirrored``), given by the caller
+#: the shop's switch read (``shop_rules.rules.bottleneck_engine_on``), given by the caller
 SwitchRead = Callable[[AsyncSession, uuid.UUID], Awaitable[bool]]
 #: the engine's funnel steps: the builder's "Điểm nghẽn" names one of these per product
 FUNNEL_METRICS: frozenset[str] = frozenset({"views", "ctr", "ctor", "aov"})

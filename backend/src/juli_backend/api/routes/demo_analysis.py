@@ -11,9 +11,10 @@ Response: ``{"as_of", "built_at", "ranking", "report", "bottleneck"}`` where
 ``report`` is exactly the ``report.json`` dict the shop diagnosis package
 produces -- the contract the Phân tích screen renders -- and ``bottleneck``
 (ETL-B5) is the stored signals block of ``services.bottleneck_signals``: the
-bottleneck the screen names comes from the signals table, not the report. D690:
-only for a shop whose decisions read switch is on; any other shop gets the block
-in state ``off`` (no window, no signals) and the report as today.
+bottleneck the screen names comes from the signals table, not the report. D690 /
+D853: only for a shop whose ``bottleneck_engine`` switch is on (an Ops-only shop
+rule, off by default); any other shop gets the block in state ``off`` (no window,
+no signals) and the report as today.
 404 when the shop has no report yet
 (also the answer for any other shop's data: nothing here can name one).
 
@@ -44,13 +45,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop
 from juli_backend.database import Shop, get_session
-from juli_backend.domains.decisions import facade as decisions
 from juli_backend.services.bottleneck_signals import screen_signals
 from juli_backend.services.shop_diagnosis import STREAM_METRICS, Channel, Metric, Ranking
 from juli_backend.services.shop_diagnosis_daily import (
     latest_metric_ranking,
     latest_shop_diagnosis,
 )
+from juli_backend.services.shop_rules import rules as shop_rules
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +77,7 @@ async def get_demo_analysis(
     try:
         stored = await latest_shop_diagnosis(session, shop.id, ranking)
         signals = (
-            await screen_signals(session, shop.id, decisions.reader.mirrored)  # D690 switch
+            await screen_signals(session, shop.id, shop_rules.bottleneck_engine_on)  # D853
             if stored is not None
             else None
         )

@@ -788,10 +788,10 @@ async def _critical_items(
 ) -> list[Mapping[str, Any]]:
     """The critical items, once: product cause/fix and the analysis sheet both read this list.
 
-    A shop whose decisions read switch is on (D690) reads the stored signals (ETL-B5, the one
-    bottleneck every screen names) in the engine's rank order; nothing judged -> empty (no
-    recompute, G-ONE-CALC). Any other shop (or no switch given) keeps today's read: Phân tích's
-    critical metrics of this window (``queries.critical``)."""
+    A shop whose ``bottleneck_engine`` switch is on (D690 / D853) reads the stored signals
+    (ETL-B5, the one bottleneck every screen names) in the engine's rank order; nothing judged
+    -> empty (no recompute, G-ONE-CALC). Any other shop (or no switch given) keeps today's
+    read: Phân tích's critical metrics of this window (``queries.critical``)."""
     read = await screen_signals(session, shop_id, switch, item_id=product_id)
     if read.window_days is not None:  # switched on (judged or not judged)
         return [critical_item_of(s, names, read.window_days) for s in read.signals]

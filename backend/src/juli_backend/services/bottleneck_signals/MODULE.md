@@ -9,12 +9,14 @@ Phân tích (`/v1/demo/shopee/metric-view`), the builder's "Điểm nghẽn"
 (`/channel-split/products` `weakest_metric`), their Ops twins, and the exports' critical items.
 Level L4 (module `cards`).
 
-D690: only a shop whose decisions read switch is on (`decision_read_switches`,
-`decisions.reader.mirrored`, passed in by the caller as a `SwitchRead`) reads the signals. Any
-other shop gets state `off` and its screens keep today's picker (builder `weakest_metric` from
-`channel_split`, exports' `queries.critical`). The switch is looked up once per request and
-nothing else is read for an unswitched shop. This package does not import the decisions facade:
-its import closure stays the one `[forbidden.exports]` pins.
+D690 / D853: only a shop whose `bottleneck_engine` switch is on (an Ops-only shop rule, off by
+default: `shop_rules.rules.bottleneck_engine_on`, passed in by the caller as a `SwitchRead`)
+reads the signals. Any other shop gets state `off` and its screens keep today's picker (builder
+`weakest_metric` from `channel_split`, exports' `queries.critical`). The switch is looked up once
+per request and nothing else is read for an unswitched shop. It is not `decision_read_switches`
+(the ETL-R5 cut-over, set by the decisions backfill). Its one writer is
+`shop_rules.rules.set_bottleneck_engine`, called only by `PUT /v1/ops/shops/{id}/bottleneck-engine`,
+which writes an Ops audit row (`bottleneck_engine_set`) for every change.
 
 ## Public API
 
