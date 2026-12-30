@@ -25,7 +25,8 @@
 #   --skip-migrations    skip step 1. Step 2 then runs only if CHECK_DATABASE_URL
 #                        points at a database already at head; otherwise it is
 #                        reported SKIPPED.
-#   --skip-gitleaks      skip step 3 (local use only; the deploy never passes it).
+#   --skip-gitleaks      skip step 3 (local use, and the gate's check shards: fasttrack-gate.yml runs
+#                        gitleaks in its own always-on job; the deploy never passes it).
 #   --shard N/M          run as shard N of M (the deploy runs 8 in parallel): every shard
 #                        migrates its own database; steps 2-4 run in shard 1 only; step 5
 #                        runs this shard's part of the selected files (fasttrack/ci_shard.py:
