@@ -15467,6 +15467,10 @@
    "tiktok"
   ],
   [
+   "backend/src/juli_backend/integrations/tiktok/business/SCOPES.md",
+   "tiktok"
+  ],
+  [
    "backend/src/juli_backend/integrations/tiktok/business/__init__.py",
    "tiktok"
   ],
@@ -25028,7 +25032,7 @@
   },
   {
    "description": "TikTok adapter: OAuth, webhooks, canonical mapper, API docs, apiwatch",
-   "files": 192,
+   "files": 193,
    "layer": "platform",
    "level": "L0",
    "module": "tiktok",

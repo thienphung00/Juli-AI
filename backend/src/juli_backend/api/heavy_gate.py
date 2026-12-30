@@ -39,10 +39,27 @@ HEAVY_ROUTES: tuple[str, ...] = (
 )
 _HEAVY = frozenset(HEAVY_ROUTES)
 
+
+def env_knob(name: str, default: float, *, minimum: float, maximum: float) -> float:
+    """A gate setting from the environment; a value that is not a number or lies outside
+    [minimum, maximum] keeps the default (logged), so a typo never stops the API or gates all."""
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        value = float("nan")
+    if not minimum <= value <= maximum:
+        logger.warning("heavy_route_gate_bad_setting", extra={"setting": name})
+        return default
+    return value
+
+
 #: Heavy requests running at once per process; the other connections of the 5 + 4 pool stay free.
-HEAVY_LIMIT = int(os.getenv("API_HEAVY_ROUTE_LIMIT", "6"))
+HEAVY_LIMIT = int(env_knob("API_HEAVY_ROUTE_LIMIT", 6, minimum=1, maximum=9))
 #: Longest wait for a slot, under the proxy's and the client's timeouts.
-HEAVY_WAIT_SECONDS = float(os.getenv("API_HEAVY_ROUTE_WAIT_SECONDS", "20"))
+HEAVY_WAIT_SECONDS = env_knob("API_HEAVY_ROUTE_WAIT_SECONDS", 20.0, minimum=1, maximum=60)
 RETRY_AFTER_SECONDS = 5
 REJECTED_EVENT = "heavy_route_gate_rejected"
 

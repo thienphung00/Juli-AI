@@ -184,16 +184,14 @@ async def _history(session: Any) -> list[uuid.UUID]:
 
 
 async def _shopee(session: Any) -> list[uuid.UUID]:
-    from juli_backend.services.ops.overview import list_shops
-
-    return scoped([s.shop_id for s in await list_shops(session) if s.platform == "shopee"])
+    return scoped(
+        [s.shop_id for s in await ro_scope.list_shop_refs(session) if s.platform == "shopee"]
+    )
 
 
 async def _tiktok_listed(session: Any) -> list[uuid.UUID]:
     """TikTok shops as the TikTok card lifecycle lists them (services/tiktok_cards/fleet.py)."""
-    from juli_backend.services.ops.overview import list_shops
-
-    return [s.shop_id for s in await list_shops(session) if s.platform == "tiktok"]
+    return [s.shop_id for s in await ro_scope.list_shop_refs(session) if s.platform == "tiktok"]
 
 
 async def _tiktok_ads_targets(session: Any) -> list[uuid.UUID]:
@@ -350,13 +348,12 @@ async def _sale_calendar_days(session: Any) -> list[uuid.UUID]:
     from juli_backend.database.tenant_context import with_shop_scope
     from juli_backend.facts import calendar
     from juli_backend.services import sale_calendar_check
-    from juli_backend.services.ops.overview import list_shops
 
     if await session.scalar(text("SELECT to_regclass('public.sale_calendar') IS NOT NULL")):
         await calendar.load(session)
     first, last = sale_calendar_check.window(date.today())
     out: list[uuid.UUID] = []
-    for shop in scoped_shops(await list_shops(session)):
+    for shop in scoped_shops(await ro_scope.list_shop_refs(session)):
         async with with_shop_scope(session, shop.shop_id):
             days = await sale_calendar_check.stored_gmv(
                 session, shop.shop_id, first=first, last=last
