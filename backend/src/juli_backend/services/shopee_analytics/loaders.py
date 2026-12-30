@@ -18,7 +18,9 @@ from __future__ import annotations
 import re
 import uuid
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -280,8 +282,39 @@ async def _item_rates(session: AsyncSession, shop_id: uuid.UUID) -> fee_table.It
     )
 
 
+#: EG-8a: inside :func:`fee_learning_scope`, each shop's learning is computed once
+_FEE_SCOPE: ContextVar[dict[uuid.UUID, fee_table.FeeLearning] | None] = ContextVar(
+    "fee_learning_scope", default=None
+)
+
+
+@contextmanager
+def fee_learning_scope() -> Iterator[None]:
+    """EG-8a: one unit of a shop's rebuild work (a chain run's gold step, an outdated-days pass,
+    a catch-up pass) learns each shop's fees once: :func:`fee_learning` inside the block returns
+    the first result for that shop. The block must not write settlements or order lines (the
+    rebuilds write gold days only); the next block reads them again. Outside a block nothing is
+    kept."""
+    token = _FEE_SCOPE.set({})
+    try:
+        yield
+    finally:
+        _FEE_SCOPE.reset(token)
+
+
 async def fee_learning(session: AsyncSession, shop_id: uuid.UUID) -> fee_table.FeeLearning:
-    """Everything the shop's settlements teach the fee estimate (never hard-coded per shop)."""
+    """Everything the shop's settlements teach the fee estimate (never hard-coded per shop).
+    Computed once per shop inside :func:`fee_learning_scope` (EG-8a)."""
+    held = _FEE_SCOPE.get()
+    if held is not None and shop_id in held:
+        return held[shop_id]
+    learning = await _learn_fees(session, shop_id)
+    if held is not None:
+        held[shop_id] = learning
+    return learning
+
+
+async def _learn_fees(session: AsyncSession, shop_id: uuid.UUID) -> fee_table.FeeLearning:
     items = await _item_rates(session, shop_id)
     return fee_table.FeeLearning(
         await _service_rate(session, shop_id),
