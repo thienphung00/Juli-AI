@@ -257,11 +257,11 @@ async def _keys_of_group(
             )
         )
     ).all()
+    missing = [r.proposal_id for _, r in rows if r.proposal_id not in payloads]
+    for pid, payload in (await store.card_payloads(session, shop_id, missing)).items():
+        payloads[pid] = payload or {}
     for _, card_row in rows:
-        pid = card_row.proposal_id
-        if pid not in payloads:
-            payloads[pid] = await store.card_payload(session, shop_id, pid) or {}
-        held |= {(f, s) for f, s, _ in exclusive_keys(payloads[pid])}
+        held |= {(f, s) for f, s, _ in exclusive_keys(payloads[card_row.proposal_id])}
     cache[group.id] = held
     return held
 
@@ -438,8 +438,9 @@ async def entries_of(
     """The plan math's entries of a group: one per (card, version), the card's what-if inputs on the
     version they were set for."""
     out: list[Entry] = []
+    payloads = await store.card_payloads(session, shop_id, [p.id for _, _, p in rows])
     for m, card_row, p in rows:
-        payload = await store.card_payload(session, shop_id, p.id)
+        payload = payloads[p.id]
         if payload is None:
             continue
         base = {**payload, "code": p.code, "product_queue": p.product_queue}
