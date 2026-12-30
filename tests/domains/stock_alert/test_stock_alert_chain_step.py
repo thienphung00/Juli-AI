@@ -1,6 +1,7 @@
 """Stock alert as a chain step (ETL v7 §6.3, A4): compute in the chain, send at 07:00 VN.
 
-The chain's ``alerts`` step (after facts and gold) computes the day per shop and marks it ready.
+The chain's ``alerts`` step (after facts, gold and measurement) computes the day per shop and
+marks it ready.
 The 07:00 beat ``stock-alert-daily`` stays the ONLY sender: it sends for the shops whose compute
 ran today and computes first for a shop that has none. One send row per (shop, day) means a shop
 is never mailed twice.
@@ -42,11 +43,12 @@ async def _alerts(session, shop_id, platform="shopee"):
     return ctx
 
 
-def test_alerts_run_after_facts_and_gold_and_before_the_record():
+def test_alerts_run_after_facts_gold_and_measurement_and_before_the_record():
     steps = shop_chain.STEPS
 
     assert steps.index("facts") < steps.index("gold") < steps.index("alerts")
-    assert steps.index("cards") < steps.index("alerts") < steps.index("record")
+    assert steps.index("cards") < steps.index("measurement") < steps.index("alerts")
+    assert steps.index("alerts") < steps.index("record")
     assert "alerts" in shop_chain.STEP_FNS
 
 

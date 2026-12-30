@@ -61,6 +61,10 @@ export interface MarketPlan {
   products?: { item_id?: string; keywords?: string[] }[];
   due_keywords?: string[];
   last_collected?: Record<string, string>;
+  /** 0.3.56 (t4): the server's due period in days (a keyword collected more recently is not due). */
+  due_after_days?: number;
+  /** 0.3.56 (t4): the server could not read last_collected (its class name); `due_keywords` is then empty. */
+  last_collected_error?: string | null;
 }
 
 const fold = (keyword: string) => keyword.normalize("NFC").trim().toLowerCase();
@@ -71,28 +75,47 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * The keywords to read today: each product's first 1-3 keywords (de-duplicated across products),
- * only those the server says are due (when it says) and that this browser has not read in the
- * last MARKET_MIN_DAYS_BETWEEN_READS days, at most MARKET_MAX_KEYWORDS_PER_RUN.
+ * only those the server says are due (when it says, and then in the server's order: never collected
+ * first, then the oldest snapshot), never one the server collected less than `due_after_days` ago
+ * (`last_collected`, a client-side floor) and none this browser read in the last
+ * MARKET_MIN_DAYS_BETWEEN_READS days, at most MARKET_MAX_KEYWORDS_PER_RUN.
  */
 export function pickKeywords(plan: MarketPlan, lastRead: Record<string, string>, today: string): string[] {
   if (plan.enabled !== true) return [];
   const perProduct = Math.max(1, Math.min(Number(plan.max_per_product) || MARKET_MAX_PER_PRODUCT, MARKET_MAX_PER_PRODUCT));
-  const due = Array.isArray(plan.due_keywords) ? new Set(plan.due_keywords.map(fold)) : null;
   const local = new Map(Object.entries(lastRead).map(([k, day]) => [fold(k), day]));
-  const picked: string[] = [];
-  const seen = new Set<string>();
+  const collected = new Map(
+    Object.entries(isRecord(plan.last_collected) ? plan.last_collected : {})
+      .filter((entry): entry is [string, string] => typeof entry[1] === "string" && /^\d{4}-\d{2}-\d{2}/.test(entry[1]))
+      .map(([k, day]) => [fold(k), day.slice(0, 10)]),
+  );
+  const floorDays = Number.isInteger(plan.due_after_days) && (plan.due_after_days as number) > 0 ? (plan.due_after_days as number) : MARKET_MIN_DAYS_BETWEEN_READS;
+  // the products' keywords, in plan order, de-duplicated by fold (first spelling wins)
+  const candidates = new Map<string, string>();
   for (const product of plan.products ?? []) {
     for (const raw of (product.keywords ?? []).slice(0, perProduct)) {
       const keyword = typeof raw === "string" ? raw.trim() : "";
       const key = fold(keyword);
-      if (!keyword || keyword.length > 200 || seen.has(key)) continue;
-      seen.add(key);
-      if (due && !due.has(key)) continue;
-      const read = local.get(key);
-      if (read !== undefined && daysBetween(read, today) < MARKET_MIN_DAYS_BETWEEN_READS) continue;
-      picked.push(keyword);
-      if (picked.length >= MARKET_MAX_KEYWORDS_PER_RUN) return picked;
+      if (!keyword || keyword.length > 200 || candidates.has(key)) continue;
+      candidates.set(key, keyword);
     }
+  }
+  // 0.3.56: the server's due list sets the order when it is there (it ranks by need); else plan order
+  const order = Array.isArray(plan.due_keywords)
+    ? plan.due_keywords.filter((k): k is string => typeof k === "string").map(fold)
+    : [...candidates.keys()];
+  const picked: string[] = [];
+  const seen = new Set<string>();
+  for (const key of order) {
+    const keyword = candidates.get(key);
+    if (keyword === undefined || seen.has(key)) continue;
+    seen.add(key);
+    const server = collected.get(key);
+    if (server !== undefined && daysBetween(server, today) < floorDays) continue;
+    const read = local.get(key);
+    if (read !== undefined && daysBetween(read, today) < MARKET_MIN_DAYS_BETWEEN_READS) continue;
+    picked.push(keyword);
+    if (picked.length >= MARKET_MAX_KEYWORDS_PER_RUN) return picked;
   }
   return picked;
 }
@@ -319,18 +342,49 @@ export function marketCardCount(body: unknown): number {
   return Math.min(cardsOf(body)?.length ?? 0, MARKET_MAX_CARDS);
 }
 
-/**
- * An ad card carries an ad id / campaign / keyword next to (not inside) the item. The current answer
- * has the keys `adsid`, `campaignid`, `ads_keyword`, all null on the capture: no ad card observed yet.
- */
-function isAd(card: Record<string, unknown>): boolean {
-  const basic = basicOf(card);
-  const marked = (v: unknown) => v !== undefined && v !== null && v !== 0 && v !== "" && v !== false && !(isRecord(v) && Object.keys(v).length === 0);
-  // F4: the other markers Shopee puts on a promoted card (the tag, the deduction info, an ad id inside the item data)
+/** The ad tag a card carries: `display_ad_tag` on the card, its item_data or its displayed asset (first non-zero one, as is). */
+function adTagOf(card: Record<string, unknown>): unknown {
   const data = isRecord(card.item_data) ? card.item_data : {};
   const asset = isRecord(card.item_card_displayed_asset) ? card.item_card_displayed_asset : {};
-  const others = [card.display_ad_tag, card.deduction_info, data.adsid, data.display_ad_tag, data.deduction_info, asset.display_ad_tag];
-  return [card.adsid, card.campaignid, card.ads_keyword, card.ad_keyword, basic.adsid, basic.is_ad, ...others].some(marked);
+  // 0.3.56 (t3 verify note): a numeric-string zero ("0", " 0 ") or a blank string marks nothing, like the number 0
+  const marked = (v: unknown) =>
+    v !== undefined && v !== null && v !== 0 && v !== false && !(typeof v === "string" && /^\s*(0+(\.0*)?)?\s*$/.test(v)) && !(isRecord(v) && Object.keys(v).length === 0);
+  return [card.display_ad_tag, data.display_ad_tag, asset.display_ad_tag].find(marked);
+}
+
+/** The answer's own count of ads (`total_ads_count`), or undefined when it has none. */
+function totalAdsOf(body: unknown): number | undefined {
+  if (!isRecord(body)) return undefined;
+  const n = body.total_ads_count ?? (isRecord(body.data) ? body.data.total_ads_count : undefined);
+  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+/**
+ * A card is an ad when it carries a non-zero `display_ad_tag` (capture 2026-12-27: `adsid`, `campaignid`
+ * and `deduction_info` are filled on organic cards of a body with `total_ads_count` 0 and no on-screen
+ * label, so they mark nothing). A body whose `total_ads_count` is 0 marks no card.
+ * INFERRED, not observed: a real ad card has the tag set and is counted in `total_ads_count`.
+ */
+function isAd(card: Record<string, unknown>, totalAds?: number): boolean {
+  if (totalAds === 0) return false;
+  return adTagOf(card) !== undefined;
+}
+
+/** Per keyword, for the run report: cards read, cards carrying the ad tag, the answer's `total_ads_count` (absent = -1). */
+export interface MarketAdStats {
+  cards: number;
+  tagged: number;
+  total: number;
+}
+
+export function marketAdStats(body: unknown): MarketAdStats {
+  const cards = (cardsOf(body) ?? []).slice(0, MARKET_MAX_CARDS);
+  return { cards: cards.length, tagged: cards.filter((card) => adTagOf(card) !== undefined).length, total: totalAdsOf(body) ?? -1 };
+}
+
+/** The answer says it holds ads, and no card carries the tag: the rule and the page disagree. */
+export function marketAdMismatch(stats: MarketAdStats): boolean {
+  return stats.total > 0 && stats.tagged === 0;
 }
 
 const BASIC_KEYS = [
@@ -357,9 +411,13 @@ export function trimSearchBody(body: unknown): unknown {
   if (!isRecord(body)) return null;
   const cards = cardsOf(body);
   const out: Record<string, unknown> = { error: body.error ?? null };
+  const total = totalAdsOf(body);
+  if (total !== undefined) out.total_ads_count = total;
   if (cards === null) return out;
   out.items = cards.slice(0, MARKET_MAX_CARDS).map((card) => {
-    const ad = isAd(card) ? { adsid: 1 } : {};
+    // the tag as is (never a made-up marker): the mapper reads the trimmed card as it reads the full one
+    const tag = adTagOf(card);
+    const ad = tag !== undefined ? { display_ad_tag: tag } : {};
     if (isCurrentCard(card)) return { ...trimCurrent(card), ...ad };
     const basic = basicOf(card);
     const kept: Record<string, unknown> = {};
@@ -397,6 +455,7 @@ export function mapMarketSearch(keyword: string, body: unknown, capturedAt: numb
   const unexpected: string[] = [];
   const rows: Row[] = [];
   const cards = cardsOf(body);
+  const totalAds = totalAdsOf(body);
   if (cards === null) missing.push("items");
   /** Names the required fields a card lacks (once each). */
   const need = (fields: Record<string, unknown>) => {
@@ -412,7 +471,7 @@ export function mapMarketSearch(keyword: string, body: unknown, capturedAt: numb
       need({ itemid: item_id, name: title });
       if (price === undefined) unpriced += 1; // this card only: never a price of an unverified shape
       if (item_id === undefined || title === undefined || price === undefined) continue;
-      const row: Row = { keyword, sort: MARKET_SORT, page: 1, pos: index + 1, is_ad: isAd(card), item_id, title, price };
+      const row: Row = { keyword, sort: MARKET_SORT, page: 1, pos: index + 1, is_ad: isAd(card, totalAds), item_id, title, price };
       for (const [key, value] of Object.entries(optional)) if (value !== undefined) row[key] = value;
       rows.push(row);
       continue;
@@ -423,7 +482,7 @@ export function mapMarketSearch(keyword: string, body: unknown, capturedAt: numb
     const price = vnd(basic.price) ?? vnd(basic.price_min);
     need({ itemid: itemId, name, price });
     if (itemId === undefined || name === undefined || price === undefined) continue;
-    const row: Row = { keyword, sort: MARKET_SORT, page: 1, pos: index + 1, is_ad: isAd(card), item_id: itemId, title: name, price };
+    const row: Row = { keyword, sort: MARKET_SORT, page: 1, pos: index + 1, is_ad: isAd(card, totalAds), item_id: itemId, title: name, price };
     const put = (key: string, value: unknown) => {
       if (value !== undefined) row[key] = value;
     };

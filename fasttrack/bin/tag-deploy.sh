@@ -63,7 +63,7 @@ git merge-base --is-ancestor "${SHA}" "${TIP}" || fail "${SHA:0:8} is not on ori
 [ "${SHA}" = "${TIP}" ] || echo "WARN: ${SHA:0:8} is behind the tip ${TIP:0:8}; deploying an older commit"
 
 echo "== deploy gate (full gate on GitHub: train or dispatched fasttrack-gate.yml; or local predeploy.sh)"
-"${PY}" fasttrack/gate_status.py "${SHA}" || fail "the full gate is not complete for this tree — let the deploy train ship it, or run it for one PR: gh workflow run fasttrack-gate.yml --ref ${DEPLOY_BRANCH} -f pr=<N> (merge the tip into the batch branch first if the base moved), or run fasttrack/predeploy.sh"
+"${PY}" fasttrack/gate_status.py "${SHA}" || fail "the full gate is not complete for this tree — let the deploy train ship it (its gate0 is the full gate; no per-PR full gate before ready, D778). Urgent single PR only: gate_status.py <merge-sha> --pr <N> --dispatch-check must say DISPATCH, then gh workflow run fasttrack-gate.yml --ref ${DEPLOY_BRANCH} -f pr=<N>, or run fasttrack/predeploy.sh"
 
 echo "== shared state"
 "${PY}" fasttrack/state.py check --session "${SESSION}" >"${TMPDIR:-/tmp}/tag-deploy-check.$$" 2>&1; RC=$?

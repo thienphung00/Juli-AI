@@ -54,6 +54,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.core.money import micro_to_vnd
 from juli_backend.core.ops_access import ops_role
 from juli_backend.features.market.models.market import (
+    CAPTURE_KEYWORD,
     MarketCategoryBand,
     MarketKeywordDemand,
     MarketListingSnapshot,
@@ -142,7 +143,8 @@ async def new_days(
     listing = MarketListingSnapshot
     stmt = (
         select(listing.keyword, listing.collected_at, func.max(listing.created_at))
-        .where(listing.platform == platform)
+        # migration 173: category captures (keyword NULL) are not keyword demand
+        .where(listing.platform == platform, listing.capture_kind == CAPTURE_KEYWORD)
         .group_by(listing.keyword, listing.collected_at)
     )
     if only is None:
@@ -246,6 +248,7 @@ async def _latest_listings(
             await session.execute(
                 select(MarketListingSnapshot).where(
                     MarketListingSnapshot.platform == platform,
+                    MarketListingSnapshot.capture_kind == CAPTURE_KEYWORD,
                     MarketListingSnapshot.platform_item_id.in_(items[at : at + LOOKUP_CHUNK]),
                     MarketListingSnapshot.collected_at >= start - timedelta(days=LOOKBACK_DAYS),
                     MarketListingSnapshot.collected_at < end,
@@ -334,6 +337,8 @@ async def rebuild_day(
             await session.execute(
                 select(MarketListingSnapshot).where(
                     MarketListingSnapshot.platform == platform,
+                    # migration 173: the gold tables are built from keyword pages only
+                    MarketListingSnapshot.capture_kind == CAPTURE_KEYWORD,
                     MarketListingSnapshot.collected_at >= start,
                     MarketListingSnapshot.collected_at < end,
                 )

@@ -309,7 +309,7 @@ ext = _p97.ext
 
 async def test_a_voucher_readback_ingest_verifies_the_card_at_once(session, shop, generous_gate):
     """ETL-R2: the post emits ``shop.ingested``; its chain's facts step verifies the card (the
-    same run, not the 01:17Z beat)."""
+    same run, not the 18:17Z beat)."""
     from juli_backend.services.ingest import events
     from juli_backend.workers import shop_chain
 
@@ -350,7 +350,7 @@ async def test_a_voucher_readback_ingest_verifies_the_card_at_once(session, shop
     )
     assert await _verification_events(session, ids[0]) == [], "ingest verifies nothing inline"
     await shop_chain.apply_facts(session, seeded.shop_id, events.take_pending(session))
-    assert await _verification_events(session, ids[0]) == ["verified"]  # not at 01:17Z
+    assert await _verification_events(session, ids[0]) == ["verified"]  # not at 18:17Z
 
 
 async def _verification_events(session, card_id):

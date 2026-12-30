@@ -123,7 +123,8 @@ content hash. Every other `has_order_type=False` dataset still refuses one. The 
 - **Re-derive job** `juli_backend.ingest_rederive` (beat hourly at :17): fills NULL
   `item_performance` clicks / impressions / add-to-cart from their alias names in `extra`
   (never replaces a value, never writes 0), per shop in batches of 500, then rebuilds the touched
-  days. Idempotent; dry-run with `fasttrack/bin/dryrun_job.py juli_backend.ingest_rederive`.
+  days. Idempotent; dry-run with `fasttrack/bin/dryrun_job.py juli_backend.ingest_rederive --full`
+  (the default checks only the sample shop and one real shop; `--full` counts the whole fleet).
 
 ## Juli Connector (Chrome extension)
 

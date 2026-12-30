@@ -31,11 +31,14 @@ active but still has open cards (R1, owner 2026-12-20) gets the close rules only
 catch-up (`catchup_plan` mode `close_rules`, `shop_chain.run_close_rules`: TikTok the sweep (quá
 hạn, không kết luận, the overdue close) and the stored fields; Shopee the 7-day card expiry and
 the lifecycle sweep), no data rebuild and no other step; a failure is logged by type and stops no
-other shop. The `alerts` step logs a failed stock compute and goes on (measurement and record
+other shop. The `alerts` step logs a failed stock compute and goes on (market and record
 still run) and writes the ready mark once per shop per GMT+7 day. The Connector's
 daily-run tick and the sample-shop load hand the shop's chain an event instead of calling a
 job. `shop_chain.OFF_BEAT_JOBS` lists the tasks the chain replaced on the beat; they stay
-registered for a manual run. The 07:00 stock alert
+registered for a manual run. ETL-R5: the Shopee `cards` step first copies the shop's legacy cards
+and plans into `decision_cards` / `decision_plans` (`domains/decisions` backfill, also the off-beat
+task `juli_backend.decisions_backfill`); a failed copy is logged and never stops the generation.
+The 07:00 stock alert
 keeps its own beat for now. TikTok cards (Q187, owner 2026-12-20): the full lifecycle tick
 (`juli_backend.tiktok_card_lifecycle`: start-time writes, write retries, the quá hạn / close
 rules, the stored API fields) is the chain's `cards` step, so it runs after each ingest and in the

@@ -255,7 +255,8 @@ paths = [
   "backend/src/juli_backend/services/card_change_verification.py",
   "backend/src/juli_backend/api/routes/{action_cards,agent_runs,executions,outcomes,recommendations,workflow_outcomes,products,orders,creators,demo_execution,demo_decisions,demo_planned_changes,demo_run_changes,demo_run_flows,demo_rules}.py",
   "backend/src/juli_backend/api/agent_run_sse.py",
-  "backend/src/juli_backend/models/{card_groups,card_content_specs,decision_reasons}.py",
+  "backend/src/juli_backend/models/{card_groups,card_content_specs,decision_reasons,decision_cards}.py",
+  "backend/src/juli_backend/domains/decisions/**",
   "backend/src/juli_backend/workers/tasks/{action_card_refresh,agent_workflow,card_change_verification,tool_execution}.py",
   "docs/product/agent-workflow-execution/**",
   "backend/src/juli_backend/ai/**",
@@ -314,6 +315,8 @@ paths = [
   "backend/src/juli_backend/jobs/**",
   "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper,shop_chain}.py{,i}",
   "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper,shop_chain}.py{,i}",
+  # the ETL-R5 backfill task: Celery glue over the decisions facade (L6 -> L4, downward)
+  "backend/src/juli_backend/workers/tasks/decisions_backfill.py",
 ]
 
 [module.forecast]
@@ -431,6 +434,102 @@ exclude = [
   "infra/apiwatch/**",
   "docs/runbooks/{ingest-gateway-runbook,tiktok-pixel-runbook,apiwatch,app-review-runbook,content-analysis-runbook,frontend-deploy-runbook,demo-deploy-runbook,reviewer-login-runbook}.md",
 ]
+
+# V4 read-before-write waivers (scripts/arch/extract.py, tests/unit/test_arch_read_before_write_gate.py).
+# One entry per waived pair, keyed by reader, writer and table (never by run time). `reason` says why
+# the pair is harmless; `evidence` is the file:line that makes it so. The gate test fails on an
+# unwaived pair, on a stale waiver (matches no pair the check finds) and on a malformed entry.
+
+[[read_before_write_waiver]]
+reader = "sample-shop-reload"
+writer = "card-change-verification"
+table = "card_events"
+reason = "Card tables are kept across reloads and the reload reads them only through has_proposals, a count > 0 that later writers (which only add rows) cannot flip back; with no proposals the same run's seed step wrote what read_back and propose read."
+evidence = "backend/src/juli_backend/services/sample_shop/decisions.py:80 (if await has_proposals); backend/src/juli_backend/services/sample_shop/seed.py:147-153; backend/src/juli_backend/services/sample_shop/reset.py:103 (REVIEWER_TABLES)"
+
+[[read_before_write_waiver]]
+reader = "sample-shop-reload"
+writer = "shop-chain-catchup"
+table = "action_cards"
+reason = "Card tables are kept across reloads and the reload reads them only through has_proposals, a count > 0 that later writers (which only add rows) cannot flip back; with no proposals the same run's seed step wrote what read_back and propose read."
+evidence = "backend/src/juli_backend/services/sample_shop/decisions.py:80 (if await has_proposals); backend/src/juli_backend/services/sample_shop/seed.py:147-153; backend/src/juli_backend/services/sample_shop/reset.py:103 (REVIEWER_TABLES)"
+
+[[read_before_write_waiver]]
+reader = "sample-shop-reload"
+writer = "shop-chain-catchup"
+table = "card_events"
+reason = "Card tables are kept across reloads and the reload reads them only through has_proposals, a count > 0 that later writers (which only add rows) cannot flip back; with no proposals the same run's seed step wrote what read_back and propose read."
+evidence = "backend/src/juli_backend/services/sample_shop/decisions.py:80 (if await has_proposals); backend/src/juli_backend/services/sample_shop/seed.py:147-153; backend/src/juli_backend/services/sample_shop/reset.py:103 (REVIEWER_TABLES)"
+
+[[read_before_write_waiver]]
+reader = "sample-shop-reload"
+writer = "shop-chain-catchup"
+table = "product_metrics_daily"
+reason = "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows."
+evidence = "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop)"
+
+[[read_before_write_waiver]]
+reader = "sample-shop-reload"
+writer = "shop-chain-catchup"
+table = "shop_proposals"
+reason = "Card tables are kept across reloads and the reload reads them only through has_proposals, a count > 0 that later writers (which only add rows) cannot flip back; with no proposals the same run's seed step wrote what read_back and propose read."
+evidence = "backend/src/juli_backend/services/sample_shop/decisions.py:80 (if await has_proposals); backend/src/juli_backend/services/sample_shop/seed.py:147-153; backend/src/juli_backend/services/sample_shop/reset.py:103 (REVIEWER_TABLES)"
+
+[[read_before_write_waiver]]
+reader = "sample-shop-reload"
+writer = "shop-chain-catchup"
+table = "source_metrics_daily"
+reason = "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows."
+evidence = "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop)"
+
+[[read_before_write_waiver]]
+reader = "sample-shop-reload"
+writer = "tiktok-canonical-reconcile"
+table = "ingest_raw_payloads"
+reason = "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows. The sample shop is pinned to Shopee, so the TikTok reconcile never touches it."
+evidence = "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop); backend/src/juli_backend/services/sample_shop/loader.py:99 (check_target refuses a non-Shopee shop); backend/src/juli_backend/workers/tasks/shop_ingestion.py:648-665 (reconcile walks only pollable TikTok shops)"
+
+[[read_before_write_waiver]]
+reader = "sample-shop-reload"
+writer = "tiktok-canonical-reconcile"
+table = "product_metrics_daily"
+reason = "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows. The sample shop is pinned to Shopee, so the TikTok reconcile never touches it. The extractor attributes this write to the reconcile through an inner function name collision (`go` in tiktok_canonical_reconcile and tiktok_layer4_rebuild): false attribution, tracked as GAP-arch-extract-inner-function-name-collision; remove this waiver when that item lands."
+evidence = "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop); backend/src/juli_backend/services/sample_shop/loader.py:99 (check_target refuses a non-Shopee shop); backend/src/juli_backend/workers/tasks/shop_ingestion.py:648-665 (reconcile walks only pollable TikTok shops); backend/src/juli_backend/workers/tasks/shop_ingestion.py:992 and :1008 (the two inner go)"
+
+[[read_before_write_waiver]]
+reader = "sample-shop-reload"
+writer = "tiktok-canonical-reconcile"
+table = "source_metrics_daily"
+reason = "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows. The sample shop is pinned to Shopee, so the TikTok reconcile never touches it. The extractor attributes this write to the reconcile through an inner function name collision (`go` in tiktok_canonical_reconcile and tiktok_layer4_rebuild): false attribution, tracked as GAP-arch-extract-inner-function-name-collision; remove this waiver when that item lands."
+evidence = "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop); backend/src/juli_backend/services/sample_shop/loader.py:99 (check_target refuses a non-Shopee shop); backend/src/juli_backend/workers/tasks/shop_ingestion.py:648-665 (reconcile walks only pollable TikTok shops); backend/src/juli_backend/workers/tasks/shop_ingestion.py:992 and :1008 (the two inner go)"
+
+[[read_before_write_waiver]]
+reader = "shop-chain-catchup"
+writer = "tiktok-canonical-reconcile"
+table = "ingest_raw_payloads"
+reason = "Bounded staleness: the reconcile emits shop.ingested for the days it repaired (record_touched_days); the 45 newest repaired days are rebuilt inline by after_ingest (HOOK_MAX_DAYS), older repaired days are marked outdated and wait for the next 02:00 catch-up, whose 90-day rebuild equals the reconcile's 90-day window. Worst case about 21 h (04:39 to the next 02:00)."
+evidence = "backend/src/juli_backend/services/ingest/tiktok_canonical.py:223 (record_touched_days); backend/src/juli_backend/services/shopee_analytics/materialize.py:162 (HOOK_MAX_DAYS=45), :1066 (after_ingest), :1097-1108; backend/src/juli_backend/services/onboarding/history.py:26 (DEFAULT_CONNECT_DAYS=90); backend/src/juli_backend/workers/tasks/shop_ingestion.py:794 (layer4_rebuild_one full)"
+
+[[read_before_write_waiver]]
+reader = "shop-chain-catchup"
+writer = "tiktok-canonical-reconcile"
+table = "order_settlements"
+reason = "Bounded staleness: the reconcile emits shop.ingested for the days it repaired (record_touched_days); the 45 newest repaired days are rebuilt inline by after_ingest (HOOK_MAX_DAYS), older repaired days are marked outdated and wait for the next 02:00 catch-up, whose 90-day rebuild equals the reconcile's 90-day window. Worst case about 21 h (04:39 to the next 02:00)."
+evidence = "backend/src/juli_backend/services/ingest/tiktok_canonical.py:223 (record_touched_days); backend/src/juli_backend/services/shopee_analytics/materialize.py:162 (HOOK_MAX_DAYS=45), :1066 (after_ingest), :1097-1108; backend/src/juli_backend/services/onboarding/history.py:26 (DEFAULT_CONNECT_DAYS=90); backend/src/juli_backend/workers/tasks/shop_ingestion.py:794 (layer4_rebuild_one full)"
+
+[[read_before_write_waiver]]
+reader = "shop-chain-catchup"
+writer = "tiktok-canonical-reconcile"
+table = "product_metrics_daily"
+reason = "Bounded staleness: the reconcile emits shop.ingested for the days it repaired (record_touched_days); the 45 newest repaired days are rebuilt inline by after_ingest (HOOK_MAX_DAYS), older repaired days are marked outdated and wait for the next 02:00 catch-up, whose 90-day rebuild equals the reconcile's 90-day window. Worst case about 21 h (04:39 to the next 02:00). The extractor attributes this write to the reconcile through an inner function name collision (`go` in tiktok_canonical_reconcile and tiktok_layer4_rebuild): false attribution, tracked as GAP-arch-extract-inner-function-name-collision; remove this waiver when that item lands."
+evidence = "backend/src/juli_backend/services/ingest/tiktok_canonical.py:223 (record_touched_days); backend/src/juli_backend/services/shopee_analytics/materialize.py:162 (HOOK_MAX_DAYS=45), :1066 (after_ingest), :1097-1108; backend/src/juli_backend/services/onboarding/history.py:26 (DEFAULT_CONNECT_DAYS=90); backend/src/juli_backend/workers/tasks/shop_ingestion.py:794 (layer4_rebuild_one full); backend/src/juli_backend/workers/tasks/shop_ingestion.py:992 and :1008 (the two inner go)"
+
+[[read_before_write_waiver]]
+reader = "shop-chain-catchup"
+writer = "tiktok-canonical-reconcile"
+table = "shop_metrics_daily"
+reason = "Bounded staleness: the reconcile emits shop.ingested for the days it repaired (record_touched_days); the 45 newest repaired days are rebuilt inline by after_ingest (HOOK_MAX_DAYS), older repaired days are marked outdated and wait for the next 02:00 catch-up, whose 90-day rebuild equals the reconcile's 90-day window. Worst case about 21 h (04:39 to the next 02:00). The extractor attributes this write to the reconcile through an inner function name collision (`go` in tiktok_canonical_reconcile and tiktok_layer4_rebuild): false attribution, tracked as GAP-arch-extract-inner-function-name-collision; remove this waiver when that item lands."
+evidence = "backend/src/juli_backend/services/ingest/tiktok_canonical.py:223 (record_touched_days); backend/src/juli_backend/services/shopee_analytics/materialize.py:162 (HOOK_MAX_DAYS=45), :1066 (after_ingest), :1097-1108; backend/src/juli_backend/services/onboarding/history.py:26 (DEFAULT_CONNECT_DAYS=90); backend/src/juli_backend/workers/tasks/shop_ingestion.py:794 (layer4_rebuild_one full); backend/src/juli_backend/workers/tasks/shop_ingestion.py:992 and :1008 (the two inner go)"
 
 [web]
 api_prefixes = ["demo", "ops", "ingest", "connector", "shops", "me", "reviewer", "businesses", "shop-invites", "auth", "trial-signups", "stock-alert"]

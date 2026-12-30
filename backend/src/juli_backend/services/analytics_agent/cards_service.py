@@ -73,27 +73,19 @@ class ServiceCardEngine:
 
     async def _stored(self, env: Any, kind: str, item: str | None) -> dict[str, Any] | None:
         """The newest open card of (kind, item) whose stored results are all fresh on ``env``."""
-        from sqlalchemy import select
-
-        from juli_backend.models.models import ActionCard
-        from juli_backend.models.shop_proposals import ShopProposal
-        from juli_backend.services.shopee_recommendations import result_store, store, versions
+        from juli_backend.services.shopee_recommendations import (
+            card_source,
+            result_store,
+            versions,
+        )
 
         async with self._f() as s:
             try:
-                ids = await s.scalars(
-                    select(ShopProposal.id)
-                    .join(ActionCard, ActionCard.id == ShopProposal.id)
-                    .where(
-                        ShopProposal.shop_id == self.shop,
-                        ActionCard.status == store.CARD_STATUS,
-                        ShopProposal.status.in_(list(result_store.OPEN)),
-                    )
-                    .order_by(ShopProposal.created_at.desc())
-                )
-                for card_id in ids.all():
-                    card = await store.card_payload(s, self.shop, card_id)
-                    if card is None or card.get("change_kind") != kind:
+                # ETL-R5: decision_cards once the shop is mirrored (newest first, as before)
+                src = await card_source.source(s, self.shop)
+                rows = await src.list_cards(s, statuses=list(result_store.OPEN))
+                for _row, card in rows:
+                    if card.get("change_kind") != kind:
                         continue
                     if item is not None and item not in result_store.scope_items(card):
                         continue
@@ -118,25 +110,30 @@ class ServiceCardEngine:
         (``Hết hạn``, b1201d-fix1 D6)."""
         from sqlalchemy import select
 
+        from juli_backend.domains.decisions import facade as decisions_facade
         from juli_backend.models.shop_proposals import ShopProposal
-        from juli_backend.services.shopee_recommendations import codes, store
+        from juli_backend.services.shopee_recommendations import card_source, codes
 
         parsed = codes.parse_code(code)
         if parsed is None:
             return {"ok": False}
         async with self._f() as s:
             try:
-                p = await s.scalar(
-                    select(ShopProposal).where(
-                        ShopProposal.shop_id == self.shop, ShopProposal.code == parsed[0]
+                src = await card_source.source(s, self.shop)  # ETL-R5 read switch
+                if src.decisions:
+                    p: Any = await decisions_facade.reader.card_by_code(s, self.shop, parsed[0])
+                else:
+                    p = await s.scalar(
+                        select(ShopProposal).where(
+                            ShopProposal.shop_id == self.shop, ShopProposal.code == parsed[0]
+                        )
                     )
-                )
                 if p is None:
                     return {"ok": False}
-                expired = str(p.id) in await store.expired_card_ids(s, self.shop)
+                expired = str(p.id) in await src.expired_card_ids(s)
                 if p.status in ("withdrawn", "superseded") and not expired:
                     return {"ok": False}
-                card = await store.card_payload(s, self.shop, p.id)
+                card = await src.card_payload(s, p.id)
                 if card is None:
                     return {"ok": False}
                 out = {**card, "code": parsed[0]}

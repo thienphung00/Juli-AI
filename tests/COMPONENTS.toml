@@ -22,6 +22,7 @@
 "tests/unit/test_no_role_scoping_via_connect_event.py" = "core"
 "tests/unit/test_repositories_base.py" = "core"
 "tests/unit/test_users_get_or_create_call_site.py" = "core"
+"tests/unit/test_arch_read_before_write_gate.py" = "core"
 "tests/unit/_impact_gate_support.py" = "metrics"
 "tests/unit/income_workbooks.py" = "shopee"
 "tests/unit/test_agent_llm_sdk_containment.py" = "cards"
@@ -73,3 +74,8 @@
 # split Phase 2 (domains/): the generic [forbidden.*] checker and the tests/domains root
 "tests/unit/test_forbidden_import_contracts.py" = "core"
 "tests/domains/test_domains_conftest_parity.py" = "core"
+# w5-r5: t1's one-writer gate (an architecture check, like test_arch_table_access) and t2's
+# key_enforced scan (reads the decisions source as text, so no import names its component)
+"tests/unit/test_one_writer.py" = "core"
+"tests/unit/one_writer_allowlist.py" = "core"
+"tests/domains/decisions/test_key_enforced_one_setter.py" = "cards"

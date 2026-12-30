@@ -248,6 +248,8 @@ export interface ReaderSchedule {
   adsHistory?: AdsHistory;
   /** The 06:30 stock run: its GMT+7 day, attempts that day, and the last outcome. */
   stock?: { day: string; attempts: number; at?: string; outcome?: string };
+  /** 0.3.56 (t2 round 3): the GMT+7 day a start ended before the lease / role step (blocked, session_dead). */
+  lastOutcomeDay?: string;
   lastRunDay?: string;
   lastRun?: { day: string; at: string; outcomes: Record<string, string>; blocked?: ReaderBlockReason };
   run?: ReaderRun;
@@ -359,6 +361,18 @@ export interface MarketSchedule {
   blocked?: { at: string; reason: ReaderBlockReason; until: number };
   /** keyword -> the GMT+7 day it was last read and accepted (trimmed). */
   lastRead: Record<string, string>;
+  /** 0.3.56: keyword -> the Connector version that made that read (absent = an older Connector: it holds nothing back). */
+  lastReadBy?: Record<string, string>;
+  /** 0.3.56 (row iv): search tabs opened on this GMT+7 day, against MARKET_DAILY_CAP. */
+  tabs?: { day: string; count: number };
+  /** 0.3.56 (row ii): the skip results already told to Juli on this GMT+7 day (once per day each). */
+  skipReported?: { day: string; keys: string[] };
+  /** 0.3.56: a failed plan or a server last_collected_error: the catch-up asks again after this time (ms). */
+  retryAt?: number;
+  /** 0.3.56 (item 8): set by the FIRST pairing of a shop on this computer; the first tick after it reads nothing and closes the day. */
+  pairedAt?: number;
+  /** 0.3.56 (F5): the shops paired on this computer (a re-pair of one of them does not skip the day's run). */
+  shops?: string[];
 }
 
 export interface MarketRun {
@@ -371,6 +385,8 @@ export interface MarketRun {
   outcomes: Record<string, string>;
   /** What the run read and saved so far, for its report (absent in a run an older version began). */
   tally?: MarketTally;
+  /** 0.3.56: per plan index (never the keyword): `cards/tagged/total_ads_count` (-1 = the answer had none). */
+  ads?: Record<string, string>;
 }
 
 /** Counts only: keywords whose answer was read, their cards, cards Juli accepted, cards queued. */
@@ -400,6 +416,8 @@ export interface State {
   fill?: FillJobsState;
   /** 0.3.55: the VN day the hole-day re-read ran (its reserve is released). */
   holeReread?: { day: string };
+  /** 0.3.56 (t2 F2): no daily-sync catch-up before this time (ms), after a sync that sent nothing. */
+  syncRetryAt?: number;
 }
 
 
@@ -438,6 +456,7 @@ export async function loadState(storage: Storage): Promise<State> {
     "budget",
     "fill",
     "holeReread",
+    "syncRetryAt",
   ])) as Partial<State>;
   return {
     token: raw.token,
@@ -454,6 +473,7 @@ export async function loadState(storage: Storage): Promise<State> {
     budget: raw.budget,
     fill: raw.fill,
     holeReread: raw.holeReread,
+    syncRetryAt: raw.syncRetryAt,
   };
 }
 

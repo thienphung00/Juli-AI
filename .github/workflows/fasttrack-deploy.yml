@@ -769,6 +769,64 @@ jobs:
           fi
           echo "PASS: live API ${live:0:8}, tagged ${SHA:0:8}: no api-lane change between them"
 
+  # EG-4 / EG-5 (batch-1228-egress): did this deploy change a metric or UI path, and which rotation
+  # number is it? fasttrack/bin/live_scope.py compares the LAST deploy tag whose live check passed with
+  # numbers (read from the Actions API; not the previous tag) with this one: only
+  # allowlisted pipeline/docs/test paths -> skip=true (live-check and screen-walk print
+  # "unchanged - skipped" and succeed; deploy_watch.py records them as skipped, never as a pass).
+  # Any other path, no previous tag, or a failure here runs the checks. The rotation number picks
+  # the 2 real shops live_check.py reads (all real shops within a few deploys). A dispatch or a
+  # missing tag runs the full check; fasttrack-live-daily.yml sweeps every shop once a day.
+  live-scope:
+    name: Did this deploy change a metric or UI path?
+    runs-on: ubuntu-latest
+    needs: [validate, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    outputs:
+      skip: ${{ steps.scope.outputs.skip }}
+      reason: ${{ steps.scope.outputs.reason }}
+      rotation: ${{ steps.scope.outputs.rotation }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Classify the changed paths
+        id: scope
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 fasttrack/bin/live_scope.py --head "${SHA}" --tag "${TAG}" --github-output "${GITHUB_OUTPUT}"
+
+  # ETL-B15: its own job so live-check keeps its one pinned ssh step (test_w52_live_check).
+  production-write-flag:
+    name: Production write flag matches the expected value (VPS boot log)
+    runs-on: ubuntu-latest
+    needs: [validate, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    environment: production
+    timeout-minutes: 5
+    steps:
+      # ETL-B15 rulings 2026-12-28 (3)/(4): the live API's boot line (`production_write_flag
+      # enabled=...`, read from the journal of the live unit's current invocation; not /health,
+      # which is public) must equal the repo VARIABLE EXPECT_PRODUCTION_WRITE_ENABLED (unset/empty =
+      # false). One public log line. Exit 1 = mismatch either way; exit 2 = NOT VERIFIED.
+      - name: Production write flag matches the expected value (boot log, on the VPS)
+        uses: appleboy/ssh-action@v1.2.5
+        env:
+          EXPECT_PRODUCTION_WRITE_ENABLED: ${{ vars.EXPECT_PRODUCTION_WRITE_ENABLED }}
+        with:
+          host: ${{ secrets.VPS_SSH_HOST }}
+          username: ${{ secrets.VPS_SSH_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_SSH_PORT || 22 }}
+          command_timeout: 2m
+          envs: EXPECT_PRODUCTION_WRITE_ENABLED
+          script: bash "${HOME}/Juli-AI-v2/infra/scripts/production-write-flag-vps.sh"
+
   # W52 T3 (owner D359/D360): after the deploy, are the live numbers right? live_check.py runs ON
   # THE VPS (the deploy's SSH action and secrets), in-process over the VPS's read-only DSN file,
   # for every shop it discovers itself (D364: `--all-shops`, active shops of kind sample/real, at
@@ -782,24 +840,34 @@ jobs:
   live-check:
     name: Live check on the VPS (counts only)
     runs-on: ubuntu-latest
-    needs: [validate, deploy]
+    needs: [validate, deploy, live-scope]
     if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     environment: production
     timeout-minutes: 20
     steps:
+      - name: Unchanged - skipped
+        if: ${{ needs.live-scope.outputs.skip == 'true' }}
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('dispatch-{0}', github.run_id) }}
+          REASON: ${{ needs.live-scope.outputs.reason }}
+        run: |
+          echo "LIVE_CHECK tag=${TAG} skipped=unchanged - skipped"
+          echo "${REASON}"
       - name: live_check.py on the VPS
+        if: ${{ needs.live-scope.outputs.skip != 'true' }}
         uses: appleboy/ssh-action@v1.2.5
         env:
           SHA: ${{ inputs.sha || github.sha }}
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('dispatch-{0}', github.run_id) }}
+          ROTATION: ${{ needs.live-scope.outputs.rotation }}
         with:
           host: ${{ secrets.VPS_SSH_HOST }}
           username: ${{ secrets.VPS_SSH_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_SSH_PORT || 22 }}
           command_timeout: 15m
-          envs: SHA,TAG
-          script: bash "${HOME}/Juli-AI-v2/infra/scripts/live-check-vps.sh" live "${TAG}" "${SHA}"
+          envs: SHA,TAG,ROTATION
+          script: bash "${HOME}/Juli-AI-v2/infra/scripts/live-check-vps.sh" live "${TAG}" "${SHA}" "${ROTATION}"
 
   # W52 T6: a headless Chromium walk of the seller screens on the PUBLIC site with the SAMPLE shop
   # login (VPS env file), after the live check (pass or fail): Tổng quan headline vs the API values
@@ -810,21 +878,31 @@ jobs:
   screen-walk:
     name: Screen walk on the VPS (counts only)
     runs-on: ubuntu-latest
-    needs: [validate, deploy, live-check]
+    needs: [validate, deploy, live-check, live-scope]
     if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     environment: production
     timeout-minutes: 20
     steps:
+      - name: Unchanged - skipped
+        if: ${{ needs.live-scope.outputs.skip == 'true' }}
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('dispatch-{0}', github.run_id) }}
+          REASON: ${{ needs.live-scope.outputs.reason }}
+        run: |
+          echo "SCREEN_WALK tag=${TAG} skipped=unchanged - skipped"
+          echo "${REASON}"
       - name: Playwright screen walk on the VPS
+        if: ${{ needs.live-scope.outputs.skip != 'true' }}
         uses: appleboy/ssh-action@v1.2.5
         env:
           SHA: ${{ inputs.sha || github.sha }}
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('dispatch-{0}', github.run_id) }}
+          ROTATION: ${{ needs.live-scope.outputs.rotation }}
         with:
           host: ${{ secrets.VPS_SSH_HOST }}
           username: ${{ secrets.VPS_SSH_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_SSH_PORT || 22 }}
           command_timeout: 15m
-          envs: SHA,TAG
-          script: bash "${HOME}/Juli-AI-v2/infra/scripts/live-check-vps.sh" screen "${TAG}" "${SHA}"
+          envs: SHA,TAG,ROTATION
+          script: bash "${HOME}/Juli-AI-v2/infra/scripts/live-check-vps.sh" screen "${TAG}" "${SHA}" "${ROTATION}"

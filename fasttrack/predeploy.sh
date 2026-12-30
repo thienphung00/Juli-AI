@@ -23,6 +23,7 @@
 # Usage:
 #   fasttrack/predeploy.sh                 full gate (serial; ~45-70 min). Required before "ready".
 #   fasttrack/predeploy.sh --fast          changed-files iteration loop (NOT valid for a tag)
+#   fasttrack/predeploy.sh --fast --guards  --fast plus the static guard tests (guard_tests.txt; minutes)
 #   fasttrack/predeploy.sh --jobs a,b      run only some jobs (NOT valid for a tag)
 #   fasttrack/predeploy.sh --dry-run       print the plan and preflight only
 #
@@ -47,12 +48,13 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}" || exit 2
 DEPLOY_BRANCH="fasttrack/optimize-product"
 ALL_JOBS=(heads frontend static unit check)
-MODE="full"; JOBS=("${ALL_JOBS[@]}"); DRY=0
+MODE="full"; JOBS=("${ALL_JOBS[@]}"); DRY=0; GUARDS=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --fast) MODE="fast"; shift ;;
     --jobs) [ $# -ge 2 ] || { echo "--jobs needs a list" >&2; exit 2; }; IFS=, read -r -a JOBS <<<"$2"; MODE="partial"; shift 2 ;;
+    --guards) GUARDS=1; shift ;;
     --dry-run) DRY=1; shift ;;
     -h|--help) sed -n '2,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -232,6 +234,14 @@ job_unit_xdist() {
 job_unit_fast() {
   local files=()
   while IFS= read -r f; do [ -f "$f" ] && files+=("$f"); done < <(git diff --name-only "origin/${DEPLOY_BRANCH}"...HEAD -- 'tests/unit/**/test_*.py' 'tests/unit/test_*.py')
+  # --guards (GAP-fast-check-skips-ratchets-r1): also the tree-wide guard tests of
+  # fasttrack/guard_tests.txt (what fasttrack-pr.yml's `guards` job runs on every PR). Slow (minutes).
+  if [ "${GUARDS}" = 1 ]; then
+    local out
+    out="$("${PYTHON}" fasttrack/guard_list.py static)" || return 1
+    [ -n "${out}" ] || { echo "FAIL: the guard list read empty" >&2; return 1; }
+    while IFS= read -r g; do files+=("$g"); done <<<"${out}"
+  fi
   [ "${#files[@]}" -gt 0 ] || { echo "no changed unit test files"; echo "0 passed"; return 0; }
   "${PYTHON}" -m pytest "${files[@]}" -m "not live" -q --tb=short -p no:cacheprovider
 }

@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from eval.ratchet_base import base_tree, judge, pin_at_base, resolve_merge_base
 from juli_backend.core import money as kernel
 from juli_backend.services.shopee_profit import money as old_money
 
@@ -272,11 +273,11 @@ _OLD_PATH_TEXT = {
 }
 
 
-def _importer_count(path: str) -> int:
+def _importer_count(path: str, root: Path = REPO) -> int:
     count = 0
     for base in ("backend/src", "tests"):
-        for file in (REPO / base).rglob("*.py"):
-            rel = file.relative_to(REPO).as_posix()
+        for file in (root / base).rglob("*.py"):
+            rel = file.relative_to(root).as_posix()
             if rel in SHIM_FILES or rel.startswith("backend/src/juli_backend/core/"):
                 continue
             source = file.read_text(encoding="utf-8")
@@ -298,7 +299,19 @@ SHIM_IMPORTER_CEILING = {"money": 61, "windows": 78, "access": 37}
 
 @pytest.mark.parametrize("path", sorted(SHIM_IMPORTER_CEILING))
 def test_kernel_shim_importers_do_not_grow(path: str) -> None:
-    assert _importer_count(path) <= SHIM_IMPORTER_CEILING[path]
+    sha = resolve_merge_base(REPO)
+    tree = base_tree(REPO, sha) if sha else None
+    base_ceilings = pin_at_base(REPO, sha, "tests/unit/test_core_money.py", "SHIM_IMPORTER_CEILING")
+    verdict = judge(
+        _importer_count(path),
+        SHIM_IMPORTER_CEILING[path],
+        None if tree is None else _importer_count(path, tree),
+        what=f"{path} shim importers",
+        lower_to="(SHIM_IMPORTER_CEILING in tests/unit/test_core_money.py)",
+        base_pinned=base_ceilings.get(path) if isinstance(base_ceilings, dict) else None,
+    )
+    assert verdict.ok is True, verdict.message
+    verdict.warn_hint()
 
 
 #: The kernel modules R1 added. (``core.security`` predates R1 and imports ``integrations``;
