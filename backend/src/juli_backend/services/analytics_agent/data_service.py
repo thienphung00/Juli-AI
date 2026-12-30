@@ -1114,13 +1114,16 @@ class ServiceData:
         from juli_backend.services.shopee_analytics import loaders, service
         from juli_backend.services.shopee_recommendations.env import RecoEnv
 
-        window = await service.resolve(s, self.shop, period="custom", start=a, end=b)
+        window = await service.resolve(
+            s, self.shop, period="custom", start=a, end=b, to_anchor=True
+        )
         if window is None:
             return None
         ctx = await loaders.load_context(s, self.shop)
         ctx = replace(ctx, rules=ctx.rules.for_month(f"{window.end:%Y-%m}"))
         view = await service.load_view(s, self.shop, ctx, window, funnel=True, rows="soft")
-        return RecoEnv(ctx=ctx, view=view, as_of=b)
+        # D828: the env ends where the resolved window does (a custom range stops at the anchor)
+        return RecoEnv(ctx=ctx, view=view, as_of=window.end)
 
     async def product_profit(self, item: str, a: date, b: date) -> dict[str, Any] | None:
         if await self._ads_closed(a, b):
