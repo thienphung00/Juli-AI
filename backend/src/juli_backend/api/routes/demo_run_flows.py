@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop
+from juli_backend.api.shop_scope import ShopScope, seller_or_ops
 from juli_backend.database import Shop, get_session
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.models.models import Product
@@ -180,13 +181,20 @@ def _iso(value: Any) -> str | None:
     return value.isoformat() if value is not None else None
 
 
+#: ETL-R6 (D819): one run is one handler for the seller (``/v1/demo/runs/{run_id}``) and Ops'
+#: "Xem như shop" (``/v1/ops/shops/{shop_id}/view/runs/{run_id}``, mounted in ``ops.py``).
+#: Seller ``get_active_shop``; Ops ``viewer``. No capability gate today.
+RUN_READ = seller_or_ops(None, None)
+
+
 @router.get("/runs/{run_id}", response_model=RunDetailResponse)
 async def get_demo_run(
     run_id: uuid.UUID,
-    shop: Shop = Depends(get_active_shop),
+    scope: ShopScope = Depends(RUN_READ.seller),
     session: AsyncSession = Depends(get_session),
 ) -> RunDetailResponse:
     """One run, as the runs list shows it, plus what the seller must do next."""
+    shop = scope.shop
     run = await _owned_run(session, shop, run_id)
     product = await session.get(Product, run.product_id) if run.product_id else None
     awaiting = lever_flows.awaiting_of(run)

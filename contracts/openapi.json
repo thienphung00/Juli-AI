@@ -14197,6 +14197,7 @@
     },
     "/v1/demo/rules": {
       "get": {
+        "description": "Every rule; the seller's Quy tắc page and Ops (Cài đặt shop, Xem như shop) read this.",
         "operationId": "get_shop_rules_v1_demo_rules_get",
         "parameters": [
           {
@@ -14244,6 +14245,7 @@
     },
     "/v1/demo/rules/{rule_key}": {
       "delete": {
+        "description": "Unset one rule; its default applies again. 404 when nothing was set.\n\nA staff delete and its audit row commit together.",
         "operationId": "delete_shop_rule_v1_demo_rules__rule_key__delete",
         "parameters": [
           {
@@ -14307,6 +14309,7 @@
         ]
       },
       "put": {
+        "description": "Set one rule. A seller's ``set_by`` comes from the body; staff always write ``team``.\n\nA staff write and its audit row commit in ONE transaction: a failure between them rolls\nboth back, so no rule change made by the team is ever left unaudited.",
         "operationId": "put_shop_rule_v1_demo_rules__rule_key__put",
         "parameters": [
           {
@@ -14373,7 +14376,7 @@
     },
     "/v1/demo/runs": {
       "get": {
-        "description": "The shop's runs, newest first (ADR-083 T4); a failed read polls empty, no 5xx (#1310).",
+        "description": "The shop's runs, newest first (ADR-083 T4); a failed read polls empty, no 5xx (#1310).\n\nP82: a few-second Redis cache, named by the seller's ``X-Shop-Id`` header (a seller write\ndrops it, ``api/middleware``). Ops (``/view/runs``) reads as at the tip: no reviewer viewer\nfilter and no cache -- its request has no header for the middleware to drop.",
         "operationId": "list_demo_runs_v1_demo_runs_get",
         "parameters": [
           {
@@ -27998,7 +28001,7 @@
     },
     "/v1/ops/shops/{shop_id}/rules": {
       "get": {
-        "description": "The shop's rules exactly as the seller's Quy tắc page reads them.",
+        "description": "Every rule; the seller's Quy tắc page and Ops (Cài đặt shop, Xem như shop) read this.",
         "operationId": "ops_get_rules_v1_ops_shops__shop_id__rules_get",
         "parameters": [
           {
@@ -28032,9 +28035,7 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {
-                  "title": "Response Ops Get Rules V1 Ops Shops  Shop Id  Rules Get"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"
@@ -28063,9 +28064,18 @@
     },
     "/v1/ops/shops/{shop_id}/rules/{rule_key}": {
       "delete": {
-        "description": "Unset one seller rule; the delete and its audit row commit together.",
+        "description": "Unset one rule; its default applies again. 404 when nothing was set.\n\nA staff delete and its audit row commit together.",
         "operationId": "ops_delete_rule_v1_ops_shops__shop_id__rules__rule_key__delete",
         "parameters": [
+          {
+            "in": "path",
+            "name": "rule_key",
+            "required": true,
+            "schema": {
+              "title": "Rule Key",
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "shop_id",
@@ -28073,15 +28083,6 @@
             "schema": {
               "format": "uuid",
               "title": "Shop Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "rule_key",
-            "required": true,
-            "schema": {
-              "title": "Rule Key",
               "type": "string"
             }
           },
@@ -28144,9 +28145,18 @@
         ]
       },
       "put": {
-        "description": "Set one seller rule as the team (same storage and validation as the seller's).\n\nThe rule row and its audit row are written in ONE transaction: a failure\nbetween them rolls both back, so no rule change is ever left unaudited.",
+        "description": "Set one rule. A seller's ``set_by`` comes from the body; staff always write ``team``.\n\nA staff write and its audit row commit in ONE transaction: a failure between them rolls\nboth back, so no rule change made by the team is ever left unaudited.",
         "operationId": "ops_put_rule_v1_ops_shops__shop_id__rules__rule_key__put",
         "parameters": [
+          {
+            "in": "path",
+            "name": "rule_key",
+            "required": true,
+            "schema": {
+              "title": "Rule Key",
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "shop_id",
@@ -28154,15 +28164,6 @@
             "schema": {
               "format": "uuid",
               "title": "Shop Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "rule_key",
-            "required": true,
-            "schema": {
-              "title": "Rule Key",
               "type": "string"
             }
           },
@@ -28197,9 +28198,7 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {
-                  "title": "Response Ops Put Rule V1 Ops Shops  Shop Id  Rules  Rule Key  Put"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"
@@ -38121,6 +38120,7 @@
     },
     "/v1/ops/shops/{shop_id}/view/rules": {
       "get": {
+        "description": "Every rule; the seller's Quy tắc page and Ops (Cài đặt shop, Xem như shop) read this.",
         "operationId": "ops_view_rules_v1_ops_shops__shop_id__view_rules_get",
         "parameters": [
           {
@@ -38154,9 +38154,7 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {
-                  "title": "Response Ops View Rules V1 Ops Shops  Shop Id  View Rules Get"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"
@@ -38185,6 +38183,7 @@
     },
     "/v1/ops/shops/{shop_id}/view/runs": {
       "get": {
+        "description": "The shop's runs, newest first (ADR-083 T4); a failed read polls empty, no 5xx (#1310).\n\nP82: a few-second Redis cache, named by the seller's ``X-Shop-Id`` header (a seller write\ndrops it, ``api/middleware``). Ops (``/view/runs``) reads as at the tip: no reviewer viewer\nfilter and no cache -- its request has no header for the middleware to drop.",
         "operationId": "ops_view_runs_v1_ops_shops__shop_id__view_runs_get",
         "parameters": [
           {
@@ -38230,9 +38229,7 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {
-                  "title": "Response Ops View Runs V1 Ops Shops  Shop Id  View Runs Get"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"
@@ -38261,18 +38258,9 @@
     },
     "/v1/ops/shops/{shop_id}/view/runs/{run_id}": {
       "get": {
+        "description": "One run, as the runs list shows it, plus what the seller must do next.",
         "operationId": "ops_view_run_v1_ops_shops__shop_id__view_runs__run_id__get",
         "parameters": [
-          {
-            "in": "path",
-            "name": "shop_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Shop Id",
-              "type": "string"
-            }
-          },
           {
             "in": "path",
             "name": "run_id",
@@ -38280,6 +38268,16 @@
             "schema": {
               "format": "uuid",
               "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shop_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Shop Id",
               "type": "string"
             }
           },
@@ -38304,9 +38302,7 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {
-                  "title": "Response Ops View Run V1 Ops Shops  Shop Id  View Runs  Run Id  Get"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"
