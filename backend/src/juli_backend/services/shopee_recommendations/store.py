@@ -409,6 +409,47 @@ async def card_payload(
     return result_store.apply(copy.deepcopy(dict(ev.payload)), json.loads(meta or "{}"))
 
 
+async def card_payloads(
+    session: AsyncSession, shop_id: uuid.UUID, card_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any] | None]:
+    """:func:`card_payload` for many cards in two reads: one per card was 2 statements each, 428
+    of a 636-statement Tổng quan request on a real shop (T1 section timing, D787)."""
+    wanted = list(dict.fromkeys(card_ids))
+    if not wanted:
+        return {}
+    events = {
+        ev.card_id: ev
+        for ev in (
+            await session.scalars(
+                select(CardEvent).where(
+                    CardEvent.shop_id == shop_id,
+                    CardEvent.card_id.in_(wanted),
+                    CardEvent.event_type == EVENT_PROPOSED,
+                )
+            )
+        ).all()
+    }
+    metas: dict[uuid.UUID, str | None] = {}
+    if events:
+        rows = await session.execute(
+            select(ActionCard.id, ActionCard.metadata_json).where(
+                ActionCard.id.in_(list(events)), ActionCard.shop_id == shop_id
+            )
+        )
+        metas = {cid: meta for cid, meta in rows.all()}
+    out: dict[uuid.UUID, dict[str, Any] | None] = {}
+    for cid in wanted:
+        ev = events.get(cid)
+        out[cid] = (
+            None
+            if ev is None
+            else result_store.apply(
+                copy.deepcopy(dict(ev.payload)), json.loads(metas.get(cid) or "{}")
+            )
+        )
+    return out
+
+
 async def list_cards(
     session: AsyncSession,
     shop_id: uuid.UUID,

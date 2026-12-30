@@ -13724,6 +13724,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/api/heavy_gate.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/api/main.py",
    "core"
   ],
@@ -14121,6 +14125,10 @@
   ],
   [
    "backend/src/juli_backend/core/privacy/errors.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/core/request_memo.py",
    "core"
   ],
   [
@@ -15489,6 +15497,10 @@
   ],
   [
    "backend/src/juli_backend/integrations/tiktok/auth.py",
+   "tiktok"
+  ],
+  [
+   "backend/src/juli_backend/integrations/tiktok/business/SCOPES.md",
    "tiktok"
   ],
   [
@@ -24909,7 +24921,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 731,
+   "files": 733,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -25049,7 +25061,7 @@
   },
   {
    "description": "TikTok adapter: OAuth, webhooks, canonical mapper, API docs, apiwatch",
-   "files": 192,
+   "files": 193,
    "layer": "platform",
    "level": "L0",
    "module": "tiktok",
@@ -53577,6 +53589,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
+     "function": "card_payloads",
+     "module": "shopee"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
      "function": "find_open_campaign",
      "module": "shopee"
     },
@@ -55043,6 +55060,11 @@
     {
      "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
      "function": "card_payload",
+     "module": "shopee"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
+     "function": "card_payloads",
      "module": "shopee"
     },
     {

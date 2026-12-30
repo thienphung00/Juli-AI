@@ -1,4 +1,4 @@
-"""TikTok API for Business (Marketing API v1.3): read-only client (R0).
+"""TikTok API for Business (Marketing API v1.3): client: R0 reads and guarded B16 writes.
 
 A separate app, token, host and rate limit from the TikTok Shop Partner API in the
 parent package. Import callers from this package root only.
@@ -14,6 +14,8 @@ from juli_backend.integrations.tiktok.business.client import (
     TikTokBusinessClient,
     TikTokBusinessThrottledError,
     TikTokBusinessTokenInvalidError,
+    TikTokBusinessWriteRefusedError,
+    WriteAuthorization,
     day_chunks,
     redact,
 )
@@ -23,6 +25,8 @@ from juli_backend.integrations.tiktok.business.constants import (
     GMV_MAX_PROMOTION_LIVE,
     GMV_MAX_PROMOTION_PRODUCT,
     REPORT_MAX_DAYS,
+    SANDBOX_BASE_URL,
+    WRITE_ENDPOINTS,
 )
 
 __all__ = [
@@ -31,6 +35,8 @@ __all__ = [
     "GMV_MAX_PROMOTION_LIVE",
     "GMV_MAX_PROMOTION_PRODUCT",
     "REPORT_MAX_DAYS",
+    "SANDBOX_BASE_URL",
+    "WRITE_ENDPOINTS",
     "MinuteRateBucket",
     "RateBucket",
     "RedisRateBucket",
@@ -38,6 +44,8 @@ __all__ = [
     "TikTokBusinessClient",
     "TikTokBusinessThrottledError",
     "TikTokBusinessTokenInvalidError",
+    "TikTokBusinessWriteRefusedError",
+    "WriteAuthorization",
     "day_chunks",
     "redact",
 ]

@@ -1,4 +1,4 @@
-"""Read-only client for TikTok API for Business (Marketing API v1.3), R0.
+"""Client for TikTok API for Business (Marketing API v1.3): R0 reads, B16 guarded writes.
 
 - Auth: the advertiser grant's long-term token in the ``Access-Token`` header.
 - Envelope ``{code, message, request_id, data}``; ``code != 0`` raises
@@ -13,6 +13,10 @@
   keeps the app under its per-minute limits.
 
 GET arrays and objects go as JSON strings in the query (documented encoding).
+
+Writes (B16) are POST JSON bodies. A write needs a :class:`WriteAuthorization` or a client whose
+host is exactly ``SANDBOX_BASE_URL``; otherwise it raises before any HTTP call. A write is never
+retried: throttle and transport errors are raised. Logs carry path, code and request_id only.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ import json
 import logging
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 import requests
@@ -44,6 +49,31 @@ class TikTokBusinessAPIError(Exception):
 
     def __reduce__(self) -> tuple[Any, ...]:
         return (type(self), (self.code, self.message, self.request_id))
+
+
+class TikTokBusinessWriteRefusedError(Exception):
+    """A write was refused by the guard before any HTTP call."""
+
+
+@dataclass(frozen=True)
+class WriteAuthorization:
+    """The production-write grant a write method accepts (built from B15's capability marker).
+
+    ``integrations`` cannot import ``services``, so the execution layer passes the resolver's marker
+    through :meth:`from_marker`; nothing else builds one.
+    """
+
+    authorization_id: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.authorization_id, str) or not self.authorization_id:
+            raise TikTokBusinessWriteRefusedError("authorization_id is required")
+
+    @classmethod
+    def from_marker(cls, marker: Mapping[str, Any] | None) -> WriteAuthorization:
+        if not isinstance(marker, Mapping) or marker.get("capability") != "production_write":
+            raise TikTokBusinessWriteRefusedError("not a production_write capability")
+        return cls(authorization_id=marker.get("authorization_id") or "")
 
 
 class TikTokBusinessThrottledError(TikTokBusinessAPIError):
@@ -137,7 +167,7 @@ class RedisRateBucket:
 
 
 class TikTokBusinessClient:
-    """GET-only Business API client for one advertiser grant."""
+    """Business API client for one advertiser grant: reads, plus guarded writes."""
 
     def __init__(
         self,
@@ -153,7 +183,10 @@ class TikTokBusinessClient:
         if not access_token:
             raise ValueError("access_token is required")
         self._token = access_token
-        self._base = (base_url or c.DEFAULT_BASE_URL).rstrip("/") + c.API_PREFIX
+        raw_base = base_url or c.DEFAULT_BASE_URL
+        # The write guard compares the base AS GIVEN to the pinned sandbox value: no normalising.
+        self._sandbox = raw_base == c.SANDBOX_BASE_URL
+        self._base = raw_base.rstrip("/") + c.API_PREFIX
         self._http = http or requests.Session()
         self._bucket: RateBucket = bucket or MinuteRateBucket(sleep=sleep)
         self._sleep = sleep
@@ -223,6 +256,140 @@ class TikTokBusinessClient:
         if not isinstance(body, dict):
             raise TikTokBusinessAPIError(0, "TikTok Business response is not an object")
         return body
+
+    # -- guarded writes (B16) ------------------------------------------------
+
+    def _is_sandbox(self) -> bool:
+        return self._sandbox
+
+    def _write(
+        self,
+        endpoint: str,
+        body: JSON,
+        *,
+        advertiser_id: str,
+        authorization: WriteAuthorization | None,
+    ) -> JSON:
+        """One POST of a mapped write; guard first, no retry. Returns ``data``."""
+        if not (isinstance(authorization, WriteAuthorization) or self._is_sandbox()):
+            logger.warning("tiktok_business_write_refused", extra={"endpoint": endpoint})
+            raise TikTokBusinessWriteRefusedError(
+                f"{endpoint}: needs the production-write capability or the sandbox host"
+            )
+        _, path = c.WRITE_ENDPOINTS[endpoint]
+        self._bucket.acquire(endpoint)
+        try:
+            resp = self._http.post(
+                self._base + path,
+                json=body,
+                headers={"Access-Token": self._token, "Content-Type": "application/json"},
+                timeout=self._timeout,
+            )
+            answer = resp.json()
+        except (requests.RequestException, ValueError) as exc:
+            logger.warning(
+                "tiktok_business_write_transport_failed",
+                extra={"path": path, "error": type(exc).__name__},
+            )
+            raise TikTokBusinessAPIError(0, "TikTok Business write failed") from exc
+        if not isinstance(answer, dict):
+            raise TikTokBusinessAPIError(0, "TikTok Business response is not an object")
+        code = int(answer.get("code", 0) or 0)
+        request_id = answer.get("request_id")
+        logger.info(
+            "tiktok_business_write",
+            extra={"path": path, "code": code, "request_id": request_id},
+        )
+        if code == 0:
+            data = answer.get("data")
+            return data if isinstance(data, dict) else {}
+        message = str(answer.get("message") or "")
+        if code == c.THROTTLE_CODE:
+            err = TikTokBusinessThrottledError(code, message, request_id)
+            err.retry_at = next_utc_midnight(self._now())
+            raise err
+        if c.TOKEN_INVALID_MESSAGE in message.lower():
+            raise TikTokBusinessTokenInvalidError(code, message, request_id)
+        raise TikTokBusinessAPIError(code, message, request_id)
+
+    def gmv_max_update(
+        self,
+        advertiser_id: str,
+        campaign_id: str,
+        *,
+        budget: float | None = None,
+        roas_bid: float | None = None,
+        authorization: WriteAuthorization | None = None,
+    ) -> JSON:
+        """Update a GMV Max campaign's daily budget and/or ROI target (``roas_bid``)."""
+        fields = {"budget": budget, "roas_bid": roas_bid}
+        changes = {k: v for k, v in fields.items() if v is not None}
+        if not changes:
+            raise ValueError("gmv_max_update needs budget or roas_bid")
+        return self._write(
+            "gmv_max_campaign_update",
+            {"advertiser_id": advertiser_id, "campaign_id": campaign_id, **changes},
+            advertiser_id=advertiser_id,
+            authorization=authorization,
+        )
+
+    def campaign_status(
+        self,
+        advertiser_id: str,
+        campaign_ids: Sequence[str],
+        operation_status: str,
+        *,
+        authorization: WriteAuthorization | None = None,
+    ) -> JSON:
+        """Turn 1-20 campaigns ENABLE or DISABLE. DELETE is refused."""
+        if operation_status not in c.WRITE_STATUSES:
+            raise ValueError("operation_status must be ENABLE or DISABLE")
+        if not 1 <= len(campaign_ids) <= c.WRITE_BATCH_MAX:
+            raise ValueError(f"campaign_ids takes 1-{c.WRITE_BATCH_MAX} ids")
+        return self._write(
+            "campaign_status_update",
+            {
+                "advertiser_id": advertiser_id,
+                "campaign_ids": list(campaign_ids),
+                "operation_status": operation_status,
+            },
+            advertiser_id=advertiser_id,
+            authorization=authorization,
+        )
+
+    def campaign_update(
+        self,
+        advertiser_id: str,
+        campaign_id: str,
+        *,
+        budget: float,
+        authorization: WriteAuthorization | None = None,
+    ) -> JSON:
+        """Update a manual campaign's budget."""
+        return self._write(
+            "campaign_update",
+            {"advertiser_id": advertiser_id, "campaign_id": campaign_id, "budget": budget},
+            advertiser_id=advertiser_id,
+            authorization=authorization,
+        )
+
+    def adgroup_budget_update(
+        self,
+        advertiser_id: str,
+        budgets: Sequence[Mapping[str, Any]],
+        *,
+        authorization: WriteAuthorization | None = None,
+    ) -> JSON:
+        """Set the lifetime budget of 1-20 ad groups (``budget[]`` of ``{adgroup_id, budget}``)."""
+        if not 1 <= len(budgets) <= c.WRITE_BATCH_MAX:
+            raise ValueError(f"budgets takes 1-{c.WRITE_BATCH_MAX} rows")
+        rows = [{"adgroup_id": b["adgroup_id"], "budget": b["budget"]} for b in budgets]
+        return self._write(
+            "adgroup_budget_update",
+            {"advertiser_id": advertiser_id, "budget": rows},
+            advertiser_id=advertiser_id,
+            authorization=authorization,
+        )
 
     def _pages(
         self, endpoint: str, params: Mapping[str, Any], *, page_size: int, advertiser_id: str
