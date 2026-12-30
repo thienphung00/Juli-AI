@@ -48,8 +48,9 @@ def test_exported_names_reads_blocks_aliases_and_declarations():
     "line", ['export * from "./types";', 'export * as ns from "./x";', "export default thing;"]
 )
 def test_exported_names_refuses_forms_it_cannot_name(line):
-    with pytest.raises(ValueError, match="name the exports instead"):
+    with pytest.raises(ValueError) as excinfo:
         surface.exported_names(f"export const A = 1;\n{line}\n")
+    assert "name the exports instead" in str(excinfo.value)
 
 
 def test_unchanged_surface_needs_no_bump():
