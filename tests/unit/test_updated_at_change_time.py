@@ -30,6 +30,10 @@ from tests.unit.test_shopee_file_datasets import _shop
 #: a change time no write in these tests stamps: "moved" = no longer this
 OLD = datetime(2026, 1, 1, 0, 0)
 LATER = "2026-11-05T03:00:00.000Z"
+#: a second order in a re-post: the gateway skips a post whose content hash it already holds
+#: (``captured_at`` is not in the hash), so a re-post of the SAME rows never reaches the writer;
+#: another order makes the post new while the order under test posts the same values again
+OTHER = "fedcba9876543210fedcba9876543210"
 
 
 @pytest.fixture(autouse=True)
@@ -48,6 +52,15 @@ async def _times(session, model, shop) -> list[datetime]:
     got = await session.execute(
         select(model.updated_at)
         .where(model.shop_id == shop.id)
+        .execution_options(populate_existing=True)
+    )
+    return [t.replace(tzinfo=None) for t in got.scalars().all()]
+
+
+async def _time_of(session, model, shop, ref: str = REF) -> list[datetime]:
+    got = await session.execute(
+        select(model.updated_at)
+        .where(model.shop_id == shop.id, model.order_ref == ref)
         .execution_options(populate_existing=True)
     )
     return [t.replace(tzinfo=None) for t in got.scalars().all()]
@@ -99,8 +112,12 @@ async def test_a_no_op_settlement_re_post_keeps_its_change_time(session):
     shop = await _shop(session)
     await _ingest(session, shop, "order_income", _post())
     await _age(session, ShopeeOrderIncome, shop)
-    await _ingest(session, shop, "order_income", _post(captured_at=LATER))
-    assert await _times(session, ShopeeOrderIncome, shop) == [OLD]
+    again = _post(captured_at=LATER)  # same rank, newer capture: it wins, and changes nothing
+    again["rows"].append({**again["rows"][0], "order_ref": OTHER})
+    result = await _ingest(session, shop, "order_income", again)
+    assert not result.duplicate  # the post reaches the writer
+    assert await _time_of(session, ShopeeOrderIncome, shop) == [OLD]
+    assert await _time_of(session, ShopeeOrderIncome, shop, OTHER) != [OLD]  # inserted
 
 
 # -- order lines: writers.upsert_line_values (_ranked_set) ---------------------------------------
@@ -136,8 +153,27 @@ async def test_a_no_op_line_re_post_keeps_its_change_time(session):
     shop = await _shop(session)
     await _ingest(session, shop, "order_lines", _lines_body([_line(0, 100_000)]))
     await _age(session, ShopeeOrderLine, shop)
-    await _ingest(session, shop, "order_lines", _lines_body([_line(0, 100_000)], captured_at=LATER))
-    assert await _times(session, ShopeeOrderLine, shop) == [OLD]
+    rows = [_line(0, 100_000), _line(0, 100_000, order_ref=OTHER)]
+    again = _lines_body(rows, captured_at=LATER)
+    result = await _ingest(session, shop, "order_lines", again)
+    assert not result.duplicate  # the post reaches the writer
+    assert await _time_of(session, ShopeeOrderLine, shop) == [OLD]
+    assert await _time_of(session, ShopeeOrderLine, shop, OTHER) != [OLD]  # inserted
+
+
+async def test_a_status_the_guard_keeps_leaves_the_change_time(session):
+    """The change time reads the FINAL SET, after ``_keep_forward_status``: a newer equal-rank
+    re-post that says ``in_transit`` over a stored ``delivered`` keeps ``delivered``, so nothing
+    changed (comparing the post's own value would call it a change)."""
+    shop = await _shop(session)
+    await _ingest(session, shop, "order_lines", _lines_body([_line(0, 100_000)]))
+    await _age(session, ShopeeOrderLine, shop)
+    rows = [_line(0, 100_000, status="in_transit"), _line(0, 100_000, order_ref=OTHER)]
+    result = await _ingest(session, shop, "order_lines", _lines_body(rows, captured_at=LATER))
+    assert not result.duplicate
+    (line,) = [ln for ln in await _lines(session, shop) if ln.order_ref == REF]
+    assert line.status == "delivered"
+    assert await _time_of(session, ShopeeOrderLine, shop) == [OLD]
 
 
 # -- the voucher re-split (income.resplit_order_vouchers) ----------------------------------------
