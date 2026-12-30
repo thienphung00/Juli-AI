@@ -33,8 +33,9 @@ export function buildPublishManifest(source) {
     types: "./src/index.d.ts",
     exports: {
       ".": { types: "./src/index.d.ts", default: "./src/index.js" },
+      "./web-client": { types: "./web-client/openapi.d.ts" },
     },
-    files: ["src", "seller-copy-banned-patterns.json"],
+    files: ["src", "web-client", "seller-copy-banned-patterns.json"],
     publishConfig: { registry: REGISTRY },
     repository: { type: "git", url: REPOSITORY_URL, directory: "packages/contracts" },
   };
@@ -55,6 +56,12 @@ function main() {
   rmSync(publishDir, { recursive: true, force: true });
   mkdirSync(publishDir, { recursive: true });
   cpSync(buildDir, publishDir, { recursive: true });
+  // The generated web client (types only): `import type { paths } from "@juli/contracts/web-client"`.
+  mkdirSync(join(publishDir, "web-client"), { recursive: true });
+  cpSync(
+    join(root, "contracts", "web-client", "openapi.ts"),
+    join(publishDir, "web-client", "openapi.d.ts"),
+  );
   writeFileSync(
     join(publishDir, "package.json"),
     JSON.stringify(buildPublishManifest(source), null, 2) + "\n",
