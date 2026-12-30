@@ -3,7 +3,7 @@ name: Fast-track full gate
 # session cancelled another's gate on 2026-12-26: every run showed only the deploy branch).
 run-name: ${{ inputs.pr && format('Full gate PR {0} {1}', inputs.pr, inputs.sha) || 'Fast-track full gate' }}
 
-# W52 T2 (owner D359/D360, 2026-12-08): the FULL deploy gate, the five jobs of
+# W52 T2 (owner D359/D360, 2026-12-08): the FULL deploy gate, the eight jobs (D816) of
 # fasttrack/predeploy.sh: heads, frontend, static, unit (8 shards) and check (8 shards, each
 # with its own throwaway Postgres service). Until W52 these ran on every PR in
 # fasttrack-pr.yml; now fasttrack-pr.yml is the fast check and this file runs the full gate:
@@ -30,7 +30,7 @@ on:
         type: string
     outputs:
       tree:
-        description: "the gated tree (set only when all five jobs passed)"
+        description: "the gated tree (set only when all eight jobs passed, D816)"
         value: ${{ jobs.gate.outputs.tree }}
   workflow_dispatch:
     inputs:

@@ -67,7 +67,7 @@ def lanes_verdict(record: dict[str, Any]) -> tuple[bool, str]:
     """(ok, detail) for a gate record's ``lanes``. A lane counts when it succeeded, or when it was
     skipped and the classifier decided it (decided_by == "classifier" with a reason); the reason is
     echoed so the record stays honest. Any other skip, failure or missing lane is not valid. A record
-    without ``lanes`` predates lane skipping: all five jobs ran, so it stands."""
+    without ``lanes`` predates lane skipping: all jobs ran (five then; eight since D816), so it stands."""
     lanes = record.get("lanes")
     if lanes is None:
         return True, "all jobs ran (no lane record)"
