@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
-# infra/scripts/live-check-vps.sh live|screen <tag> <full-sha>
+# infra/scripts/live-check-vps.sh live|screen <tag> <full-sha|current> [rotation]
+#
+# EG-4: a numeric 4th argument (the deploy number, from live_scope.py) rotates the real shops:
+# live_check.py --rotate N checks the sample and sandbox shops plus 2 real shops. No 4th argument
+# (manual run, the daily full run): every shop. EG-5: `current` as the sha = the live release's own
+# commit (the daily full run has no deploy sha).
 #
 # W52 T3/T6 (owner D359/D360): after a fast-track deploy, ON THE VPS, check the live numbers
 # (`live`: fasttrack/bin/live_check.py, dashboard figures vs a READ ONLY SQL read, window 7d) and
@@ -78,11 +83,15 @@ json_escape() {
   printf '%s' "${s}"
 }
 
-MODE="${1:-}"; TAG="${2:-}"; SHA="${3:-}"
+MODE="${1:-}"; TAG="${2:-}"; SHA="${3:-}"; ROTATION="${4:-}"
 NAME="LIVE_CHECK"; [ "${MODE}" = "screen" ] && NAME="SCREEN_WALK"
 [[ "${TAG}" =~ ^[A-Za-z0-9._-]{1,80}$ ]] || { echo "${NAME} tag=invalid error=bad-tag"; exit 2; }
 NOTE=""
 say() { echo "${NAME} tag=${TAG} $*${NOTE}"; }
+if [ "${SHA}" = "current" ]; then
+  SHA="$(git -C "${CANONICAL_ROOT:-${HOME}/Juli-AI-v2}" rev-parse \
+    "$(basename "$(readlink -f "${RELEASES_ROOT:-${HOME}/releases}/current" 2>/dev/null)")" 2>/dev/null || true)"
+fi
 [[ "${SHA}" =~ ^[0-9a-f]{40}$ ]] || { say "error=bad-sha"; exit 2; }
 case "${MODE}" in live|screen) ;; *) say "error=bad-mode"; exit 2 ;; esac
 
@@ -124,6 +133,7 @@ if [ "${MODE}" = "live" ]; then
   [ -r "${DSN}" ] || { say "error=no-readonly-dsn"; exit 2; }
   [ -x "${PY}" ] || { say "error=no-release-venv"; exit 2; }
   ARGS=(--all-shops --include-sandbox)
+  [[ "${ROTATION}" =~ ^[0-9]{1,9}$ ]] && ARGS+=(--rotate "${ROTATION}")
   [ -n "${LIVE_CHECK_BASE_URL:-}" ] && ARGS+=(--base-url "${LIVE_CHECK_BASE_URL}")
   OUT="$(cd "${SRC}" && "${PY}" fasttrack/bin/live_check.py "${ARGS[@]}" --window 7d \
     --summary-only --tag "${TAG}" --dsn-file "${DSN}" \

@@ -44,7 +44,10 @@ other shop. The `alerts` step logs a failed stock compute and goes on (market an
 still run) and writes the ready mark once per shop per GMT+7 day. The Connector's
 daily-run tick and the sample-shop load hand the shop's chain an event instead of calling a
 job. `shop_chain.OFF_BEAT_JOBS` lists the tasks the chain replaced on the beat; they stay
-registered for a manual run. The 07:00 stock alert
+registered for a manual run. ETL-R5: the Shopee `cards` step first copies the shop's legacy cards
+and plans into `decision_cards` / `decision_plans` (`domains/decisions` backfill, also the off-beat
+task `juli_backend.decisions_backfill`); a failed copy is logged and never stops the generation.
+The 07:00 stock alert
 keeps its own beat for now. TikTok cards (Q187, owner 2026-12-20): the full lifecycle tick
 (`juli_backend.tiktok_card_lifecycle`: start-time writes, write retries, the quá hạn / close
 rules, the stored API fields) is the chain's `cards` step, so it runs after each ingest and in the

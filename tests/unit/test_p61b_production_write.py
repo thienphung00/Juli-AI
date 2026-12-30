@@ -244,16 +244,19 @@ async def _consumed(session, authorization) -> bool:
         ("POST", "/product/202309/images/upload", True),
         ("GET", "/product/202309/products/seo_words", True),
         ("GET", "/product/202309/products/suggestions", True),
-        # D13: price is a recommendation only; Juli never reverts a price.
-        ("POST", f"/product/202309/products/{PRODUCT_B}/prices/update", False),
+        # ADR-085 amendment 2026-12-24 (ETL-B15) replaces D13 for TikTok: Update Price and
+        # the 202309 activity create are production writes now, each its own mutation kind
+        # (tests/unit/test_b15_tiktok_prod_writes.py). Product create stays closed.
+        ("POST", f"/product/202309/products/{PRODUCT_B}/prices/update", True),
         ("POST", "/product/202309/products", False),
         ("POST", f"/product/202309/products/{PRODUCT_B}/inventory/update", False),
-        ("POST", "/promotion/202309/activities", False),
+        ("POST", "/promotion/202309/activities", True),
+        ("POST", "/promotion/202607/activities/1/republish", False),
         ("POST", "/fulfillment/202309/packages/ship", False),
         ("DELETE", f"/product/202309/products/{PRODUCT_B}", False),
     ],
 )
-def test_the_production_guard_signs_only_the_listing_edit(method, path, allowed):
+def test_the_production_guard_signs_only_the_opened_writes(method, path, allowed):
     assert is_production_write_allowed(method, path) is allowed
 
 
@@ -265,7 +268,10 @@ def test_production_is_a_strict_subset_of_the_sandbox_allowlist():
     }
     sandbox = {(method, pattern.pattern) for method, pattern in SANDBOX_ALLOWED_REQUESTS}
     assert production < sandbox
-    assert not any("prices" in pattern for _method, pattern in production)
+    # ETL-B15: the one price entry is the exact 202309 Update Price.
+    assert [p for _m, p in production if "prices" in p] == [
+        r"^/product/202309/products/\d+/prices/update$"
+    ]
 
 
 def _config(merchant: str) -> ClientFactoryConfig:
@@ -289,8 +295,6 @@ def test_the_factory_refuses_the_sandbox_merchant_and_an_empty_one():
         ProductionWriteClientFactory().create(_config(""))
     resources = ProductionWriteClientFactory().create_resources(_config("merchant-b"))
     assert isinstance(resources, ProductionWriteResources)
-    with pytest.raises(TransportGuardError):
-        resources.products.update_prices(product_id=PRODUCT_B, body={"skus": []})
     with pytest.raises(TransportGuardError):
         resources.products.create(body={})
 
@@ -732,8 +736,10 @@ def test_migration_097_pins_the_model_and_stays_under_the_cleanup():
     from juli_backend.database.tenant_scoped_tables import TABLE_CLASSIFICATION_MAP
 
     assert TABLE_CLASSIFICATION_MAP[("public", "production_write_shops")] == "tenant_direct"
+    # ETL-B15 (migration 171, D626): ``enabled`` is the explicit off row.
     assert {c.name for c in ProductionWriteShop.__table__.columns} == {
         "shop_id",
+        "enabled",
         "enabled_by",
         "reason",
         "enabled_at",

@@ -23,6 +23,7 @@ from juli_backend.integrations.tiktok.constants import (
     category_attributes_path,
     product_detail_path,
     product_edit_path,
+    product_partial_edit_path,
     product_prices_update_path,
 )
 from juli_backend.integrations.tiktok.guarded_client import GuardedTikTokClient
@@ -122,6 +123,11 @@ class ProductsResource:
     def edit(self, *, product_id: str, body: dict[str, Any]) -> dict:
         """Partial edit a product (Layer 2 sandbox write — contract-collection.md §18)."""
         return self._client.put(product_edit_path(product_id), body=body)
+
+    def partial_edit(self, *, product_id: str, body: dict[str, Any]) -> dict:
+        """Partial Edit Product (202509): each top-level property in ``body`` replaces the
+        product's; an omitted one stays unchanged (bundled OAS). The B15 variation set."""
+        return self._client.post(product_partial_edit_path(product_id), body=body)
 
     def get_categories(self) -> dict:
         """List product categories from the V2 tree (contract-collection.md §A-21)."""

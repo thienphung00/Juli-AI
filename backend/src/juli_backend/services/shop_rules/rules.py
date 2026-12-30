@@ -99,13 +99,14 @@ import io
 import json
 import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import ScalarSelect, select
+from sqlalchemy import ScalarSelect, delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.run_changes import SET_BY_VALUES, ShopRule
@@ -983,3 +984,149 @@ async def import_product_costs_csv(
             continue
         imported += 1
     return CostImportResult(imported=imported, errors=errors)
+
+
+# ------------------------------------------- internal keys (w5-r5 t1, D708 ask 2, D684 rule 5)
+# rules.py is the one writer of ``shop_rules``. Rows that are not a seller's rule (Ops tunables,
+# the OpenAI cap, stock-alert settings, the board import job, the reviewer's draft quota) are
+# written here too, through these functions, which skip ``validate_rule``: their callers
+# validate their own values. A seller rule key is refused here, so a seller value can only come
+# in through ``set_rule``. Each keeps its caller's old columns exactly (``update_keeps``).
+
+#: columns an update may leave as they were (the callers' old behaviour differs per key)
+KEEPABLE = frozenset({"set_by", "set_by_user_id"})
+
+
+def _internal_key(rule_key: str) -> str:
+    if rule_key in RULE_KEYS:
+        raise RuleValidationError(f"{rule_key!r} is a seller rule: use set_rule")
+    return rule_key
+
+
+async def _internal_row(
+    session: AsyncSession, shop_id: uuid.UUID, rule_key: str, scope_ref: str
+) -> ShopRule | None:
+    return (
+        await session.execute(
+            select(ShopRule).where(
+                ShopRule.shop_id == shop_id,
+                ShopRule.rule_key == rule_key,
+                ShopRule.scope_ref == scope_ref,
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def internal_values(
+    session: AsyncSession, shop_id: uuid.UUID, rule_keys: Iterable[str]
+) -> dict[str, Any]:
+    """The shop-wide values (``scope_ref`` empty) of internal keys, by key; a key never set is
+    absent."""
+    keys = [_internal_key(k) for k in rule_keys]
+    rows = (
+        await session.execute(
+            select(ShopRule.rule_key, ShopRule.value).where(
+                ShopRule.shop_id == shop_id,
+                ShopRule.rule_key.in_(keys),
+                ShopRule.scope_ref == "",
+            )
+        )
+    ).all()
+    return {r.rule_key: r.value for r in rows}
+
+
+async def put_internal_rule(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    rule_key: str,
+    value: Any,
+    set_by: str,
+    set_by_user_id: uuid.UUID | None,
+    set_at: datetime,
+    scope_ref: str = "",
+    update_keeps: frozenset[str] = frozenset(),
+) -> ShopRule:
+    """Insert or replace one internal row; an update leaves the ``update_keeps`` columns as
+    they were. Flush, no commit."""
+    _internal_key(rule_key)
+    if not update_keeps <= KEEPABLE:
+        raise ValueError(f"update_keeps may only name {sorted(KEEPABLE)}")
+    row = await _internal_row(session, shop_id, rule_key, scope_ref)
+    if row is None:
+        row = ShopRule(
+            shop_id=shop_id,
+            rule_key=rule_key,
+            scope_ref=scope_ref,
+            value=value,
+            set_by=set_by,
+            set_by_user_id=set_by_user_id,
+            set_at=set_at,
+        )
+        session.add(row)
+    else:
+        row.value = value
+        if "set_by" not in update_keeps:
+            row.set_by = set_by
+        if "set_by_user_id" not in update_keeps:
+            row.set_by_user_id = set_by_user_id
+        row.set_at = set_at
+    await session.flush()
+    return row
+
+
+async def delete_internal_rule(
+    session: AsyncSession, shop_id: uuid.UUID, *, rule_key: str, scope_ref: str = ""
+) -> bool:
+    """Remove one internal row; returns whether it existed. Flush, no commit."""
+    row = await _internal_row(session, shop_id, _internal_key(rule_key), scope_ref)
+    if row is None:
+        return False
+    await session.delete(row)
+    await session.flush()
+    return True
+
+
+async def claim_internal_rule(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    rule_key: str,
+    scope_ref: str,
+    value: Any,
+    set_by: str,
+    set_by_user_id: uuid.UUID | None,
+    set_at: datetime,
+) -> bool:
+    """Insert one row only if its key is free (a counter slot): ``False`` when the unique key
+    already holds it, under a savepoint so the caller's transaction goes on."""
+    _internal_key(rule_key)
+    try:
+        async with session.begin_nested():
+            session.add(
+                ShopRule(
+                    shop_id=shop_id,
+                    rule_key=rule_key,
+                    scope_ref=scope_ref,
+                    value=value,
+                    set_by=set_by,
+                    set_by_user_id=set_by_user_id,
+                    set_at=set_at,
+                )
+            )
+    except IntegrityError:
+        return False
+    return True
+
+
+async def release_internal_rule(
+    session: AsyncSession, shop_id: uuid.UUID, *, rule_key: str, scope_ref: str
+) -> None:
+    """Give a claimed slot back (a Core delete; no commit)."""
+    await session.execute(
+        delete(ShopRule).where(
+            ShopRule.shop_id == shop_id,
+            ShopRule.rule_key == _internal_key(rule_key),
+            ShopRule.scope_ref == scope_ref,
+        )
+    )

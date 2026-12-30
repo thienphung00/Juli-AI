@@ -967,7 +967,7 @@ describe("P97: shared daily request budget", () => {
     expect(await ctx.scheduler.tick()).toBe("opened");
   });
 
-  it("a job that runs the budget dry (budget_spent from the page) closes the tab and the rest waits", async () => {
+  it("a job that hits its cap (budget_spent from the page) closes the tab and the rest waits", async () => {
     const ctx = setup({ readers: ["shop_totals", "orders"] });
     await ctx.scheduler.tick();
     const tab = ctx.tabs.current;
@@ -975,7 +975,8 @@ describe("P97: shared daily request budget", () => {
     await ctx.scheduler.onResult(tab.id, { job: "shop_totals", status: "budget_spent", responses: [] });
     expect(ctx.tabs.closed).toContain(tab.id);
     expect((await ctx.read())?.run).toBeUndefined();
-    expect((await ctx.read())?.lastRun?.outcomes).toMatchObject({ shop_totals: "waiting_budget", orders: "waiting_budget" });
+    // 0.3.56 (D733): the day has room (a fresh budget), so the page's stop is its lane / job cap: waiting_lane
+    expect((await ctx.read())?.lastRun?.outcomes).toMatchObject({ shop_totals: "waiting_lane", orders: "waiting_lane" });
   });
 });
 
@@ -1864,6 +1865,8 @@ describe("0.3.32: one outcome per reader in a run (C2)", () => {
     expect(outcomeRank("no_orders")).toBe(1);
     expect(outcomeRank("blocked:login")).toBe(2);
     expect(outcomeRank("waiting_budget")).toBe(2);
+    expect(outcomeRank("waiting_lane")).toBe(2);
+    expect(outcomeRank("waiting_lane|done:a=posted")).toBe(2);
     expect(outcomeRank("done:ads_campaign_daily:2026-11-02=rejected")).toBe(3);
     expect(outcomeRank("timeout")).toBe(3);
     expect(mergeOutcome(undefined, "done:a=posted")).toBe("done:a=posted");

@@ -13,13 +13,20 @@ The credential is the shop's OWN (``resolve_write_credential_for_shop``), and it
 is checked again here against the shop the capability was issued for: a
 credential that belongs to any other shop is refused before a client exists.
 The client carries ``ProductionWriteGuard``: the listing edit, the cover upload
-and the reads around them, nothing else (no price, D13).
+and the reads around them, and -- ETL-B15 (ADR-085 amendment 2026-12-24) -- the
+TikTok promotion activity, coupon and price writes; nothing else.
+
+Per-shop enable (``production_write_shops``): a row turns the shop on unless it is
+the explicit off row (``enabled = false``). Without a row the listing edit stays
+off (D71.2 opt-in) and the B15 kinds are ON by default (D626); either way "on" writes
+nothing without the mutation's own authorization row.
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -29,11 +36,14 @@ from juli_backend.core.config import is_production_write_enabled
 from juli_backend.core.security import resolve_write_credential_for_shop
 from juli_backend.integrations.tiktok import (
     ClientFactoryConfig,
+    ProductionReadClientFactory,
+    ProductionReadResources,
     ProductionWriteClientFactory,
     ProductionWriteResources,
     refuse_reviewer_production_write,
 )
 from juli_backend.models.models import ProductionWriteShop
+from juli_backend.services.execution.write_kinds import B15_KINDS
 
 #: The ``capability`` value of the resolver's production marker.
 PRODUCTION_WRITE_CAPABILITY = "production_write"
@@ -48,15 +58,26 @@ def is_production_capability(value: object) -> bool:
     return isinstance(value, Mapping) and value.get("capability") == PRODUCTION_WRITE_CAPABILITY
 
 
-async def is_shop_production_write_enabled(session: AsyncSession, shop_id: uuid.UUID) -> bool:
-    """Whether the owner turned production writes on for this shop (``production_write_shops``)."""
+async def is_shop_production_write_enabled(
+    session: AsyncSession, shop_id: uuid.UUID, *, mutation_kind: str | None = None
+) -> bool:
+    """Whether this shop's writes of ``mutation_kind`` go to its own shop (module docstring).
+
+    The shop's row decides when there is one (``enabled``); without one, only the B15 kinds
+    are on (D626).
+    """
     found = await session.execute(
-        select(ProductionWriteShop.shop_id).where(ProductionWriteShop.shop_id == shop_id)
+        select(ProductionWriteShop.enabled).where(ProductionWriteShop.shop_id == shop_id)
     )
-    return found.scalar_one_or_none() is not None
+    enabled = found.scalar_one_or_none()
+    if enabled is not None:
+        return bool(enabled)
+    return mutation_kind in B15_KINDS
 
 
-async def production_write_possible(session: AsyncSession, shop_id: uuid.UUID) -> bool:
+async def production_write_possible(
+    session: AsyncSession, shop_id: uuid.UUID, *, mutation_kind: str | None = None
+) -> bool:
     """Whether this shop's writes are routed to its own shop rather than the sandbox.
 
     The routing half of the gate set only (global flag AND the shop's enable
@@ -66,7 +87,7 @@ async def production_write_possible(session: AsyncSession, shop_id: uuid.UUID) -
     """
     if not is_production_write_enabled():
         return False
-    return await is_shop_production_write_enabled(session, shop_id)
+    return await is_shop_production_write_enabled(session, shop_id, mutation_kind=mutation_kind)
 
 
 async def load_production_write_resources(
@@ -104,6 +125,40 @@ async def load_production_write_resources(
         credential_capability=credential.capability,
     )
     return (factory or ProductionWriteClientFactory()).create_resources(config)
+
+
+async def load_production_read_resources(
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    app_key: str,
+    app_secret: str,
+    factory: ProductionReadClientFactory | None = None,
+) -> ProductionReadResources:
+    """Read-only resources on the shop's OWN write credential, for a read BEFORE the resolver.
+
+    ETL-B15 verify F2/F3: a price or variation write reads the values it must record (and
+    validate) before the authorization is consumed, so a write that could not be reverted is
+    refused with nothing spent. The credential is the one the write will be signed with
+    (``resolve_write_credential_for_shop``, the shop's own row); the client is the read-only
+    factory, so ``ReadOnlyTransportGuard`` refuses any mutation before signing. Needs no marker:
+    it writes nothing.
+    """
+    refuse_reviewer_production_write("load_production_read_resources")
+    credential = await resolve_write_credential_for_shop(session, shop_id)
+    if credential.shop_id != shop_id or not credential.merchant_authorization_id:
+        raise ProductionWriteBindingError(
+            f"The write credential resolved for shop {shop_id} does not belong to it"
+        )
+    config = ClientFactoryConfig(
+        app_key=app_key,
+        app_secret=app_secret,
+        access_token=credential.access_token,
+        merchant_auth_id=credential.merchant_authorization_id,
+        shop_cipher=credential.shop_cipher,
+        credential_capability=credential.capability,
+    )
+    return (factory or ProductionReadClientFactory()).create_resources(config)
 
 
 #: The listing fields a production listing edit can change, and how their value
@@ -183,25 +238,53 @@ async def record_listing_write_values(
     ``run_write_values``), in the caller's transaction. Returns the rows written.
     Recorded under the agent's listing operation name, so a "Hoàn tác" reads one
     shape whichever path wrote."""
+    writes = diff_listing_write(before=before, after=after, intended=intended)
+    return await record_run_write_values(
+        session,
+        shop_id=shop_id,
+        workflow_run_id=workflow_run_id,
+        tool_call_id=tool_call_id,
+        tool_name=LISTING_WRITE_TOOL_NAME,
+        tiktok_product_id=tiktok_product_id,
+        rows=writes,
+    )
+
+
+async def record_run_write_values(
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    workflow_run_id: uuid.UUID,
+    tool_call_id: str,
+    tool_name: str,
+    tiktok_product_id: str,
+    rows: Sequence[tuple[str, Any, Any, str]],
+    before_read_at: datetime | None = None,
+    production_write_audit_id: uuid.UUID | None = None,
+) -> int:
+    """The production path's one insert into ``run_write_values`` (one-writer rule): one row per
+    ``(field, before, after, after_source)``, in the caller's transaction. Used by the listing
+    edit above and by the B15 price write (before-price recorded ahead of the write)."""
     from juli_backend.models.run_changes import RunWriteValue
 
-    writes = diff_listing_write(before=before, after=after, intended=intended)
-    for field, old, new, source in writes:
+    for field, old, new, source in rows:
         session.add(
             RunWriteValue(
                 shop_id=shop_id,
                 workflow_run_id=workflow_run_id,
                 tool_call_id=tool_call_id,
-                tool_name=LISTING_WRITE_TOOL_NAME,
+                tool_name=tool_name,
                 tiktok_product_id=tiktok_product_id,
                 field=field,
                 before_value=old,
                 after_value=new,
                 after_source=source,
+                before_read_at=before_read_at,
+                production_write_audit_id=production_write_audit_id,
             )
         )
     await session.flush()
-    return len(writes)
+    return len(rows)
 
 
 __all__ = [
@@ -209,9 +292,11 @@ __all__ = [
     "ProductionWriteBindingError",
     "is_production_capability",
     "is_shop_production_write_enabled",
+    "load_production_read_resources",
     "load_production_write_resources",
     "production_write_possible",
     "diff_listing_write",
     "listing_field_values",
     "record_listing_write_values",
+    "record_run_write_values",
 ]

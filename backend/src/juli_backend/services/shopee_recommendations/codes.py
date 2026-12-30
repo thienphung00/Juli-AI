@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.dml import ReturningUpdate
 
 from juli_backend.models.shop_proposals import ShopProposal, ShopProposalCodeCounter
+from juli_backend.services.shop_proposals import cycle as proposals
 from juli_backend.services.shopee_recommendations import config
 
 CODE_RE = re.compile(
@@ -128,7 +129,7 @@ async def backfill_codes(session: AsyncSession, shop_id: uuid.UUID, now: datetim
     n = 0
     for p in rows:
         seq = first if n == 0 else await next_seq(session, shop_id, now)
-        p.code = format_code(p.created_at or now, seq)
+        await proposals.assign_code(session, p, format_code(p.created_at or now, seq))
         n += 1
     if not rows:  # lost the race: give the number back (the lock is still ours)
         await session.execute(

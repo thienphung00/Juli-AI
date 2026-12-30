@@ -106,7 +106,6 @@ outbound_baseline = [
   "juli_backend.api.routes.ops",
   "juli_backend.models.ingest",
   "juli_backend.models.models",
-  "juli_backend.models.run_changes",
   "juli_backend.models.shop_proposals",
   "juli_backend.models.shopee_profit",
   "juli_backend.services.metrics.registry",
@@ -114,12 +113,46 @@ outbound_baseline = [
   "juli_backend.services.reviewer.config",
   "juli_backend.services.sample_shop.catalog",
   "juli_backend.services.shop_proposals.cycle",
+  "juli_backend.services.shop_rules.rules",
   "juli_backend.services.shop_team",
   "juli_backend.services.shopee_analytics.catalog",
   "juli_backend.services.shopee_analytics.loaders",
   "juli_backend.services.shopee_recommendations",
   "juli_backend.workers.celery_app",
   "juli_backend.workers.tasks.database",
+]
+
+# ---- [forbidden.decisions]: L4 / L5a one card table and plan state table (ETL-R5, D684 rule 1) ---
+# Outside code imports juli_backend.domains.decisions.facade only. Both lists are baselines: they
+# may only shrink.
+[forbidden.decisions]
+domain = "juli_backend.domains.decisions"
+internals = [
+  "juli_backend.domains.decisions.states",
+  "juli_backend.domains.decisions.writer",
+  "juli_backend.domains.decisions.reader",
+  "juli_backend.domains.decisions.backfill",
+  "juli_backend.domains.decisions.jobs",
+]
+ignore_importers = []
+allowed = [
+  "juli_backend.core",
+  "juli_backend.database",
+  "juli_backend.orm_base",
+  # contract change (#2506, S1 2026-12-27): the platform rule (which platforms have a decision
+  # card) is asked of the capability registry, as test_platform_layering requires of a feature
+  # component; the package imports nothing from juli_backend outside itself
+  # (tests/unit/test_capabilities_registry.py::test_the_package_imports_nothing_outside_itself),
+  # so this entry is not a door into services/
+  "juli_backend.services.capabilities",
+]
+outbound_baseline = [
+  "juli_backend.models.card_events",
+  "juli_backend.models.decision_cards",
+  "juli_backend.models.models",
+  "juli_backend.models.shop_proposals",
+  "juli_backend.models.shopee_plans",
+  "juli_backend.services.ops",
 ]
 
 # ---- [forbidden.stock_alert_email]: the e-mail surface inside module 8 (ETL-M8 rest, D461) ------

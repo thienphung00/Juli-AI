@@ -23,6 +23,11 @@ logger = logging.getLogger(__name__)
 def _tool_payload(record: ToolExecution, payload: dict[str, Any]) -> dict[str, Any]:
     """Merge persisted execution metadata into the handler payload."""
     enriched = dict(payload)
+    # B15 re-verify F7: the server-held execution keys come from the record only. A payload
+    # naming a run would otherwise pass the no_workflow_run guard and link the consumed
+    # authorization, the audit row and run_write_values to a run of its choosing.
+    for key in [k for k in enriched if k.startswith("_execution_")]:
+        enriched.pop(key)
     if record.idempotency_key:
         enriched["idempotency_key"] = record.idempotency_key
     # Thread shop_id so write handlers can access it for the production write resolver

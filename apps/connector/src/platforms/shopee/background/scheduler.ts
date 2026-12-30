@@ -738,6 +738,8 @@ function refusalReasons(posted: Record<string, string>): string {
 /** Outcomes that count as one failed reader run today (0.3.31); reread and skip reasons do not. */
 const READER_FAIL_SKIP = new Set([
   "waiting_budget",
+  // 0.3.56 (D733): a stop on a lane / job cap (the day still has room)
+  "waiting_lane",
   // 0.3.39 (D379): the tab did not open (Chrome, not the page), and the page has no data yet
   "open_failed",
   "waiting_data",
@@ -932,6 +934,16 @@ export class ReaderScheduler {
     return !(sched.stock?.day === today && sched.stock.attempts >= STOCK_MAX_ATTEMPTS_PER_DAY);
   }
 
+  /**
+   * 0.3.56 (t2 round 3/4): today's start ended before the lease / role step (blocked, session_dead; not fill_busy, a
+   * 5-min retry). The
+   * market lane reads this as "today's readers are known" and decides from the stored role instead of waiting.
+   */
+  private async noteOutcomeDay(day: string): Promise<void> {
+    const { sched } = await this.load();
+    if (sched.lastOutcomeDay !== day) await this.save({ ...sched, lastOutcomeDay: day });
+  }
+
   /** A start from rest: the stock run when due, else today's run; or why nothing started. */
   private async start(options: { manual?: boolean; kickReason?: string }): Promise<string> {
     let { state, sched } = await this.load();
@@ -940,16 +952,20 @@ export class ReaderScheduler {
     if (!state.token) return "unpaired";
     if (!schedulerActive(shopId)) return "off";
     if (state.consentBlocked) return "consent_required";
-    if (sched.blocked && sched.blocked.until > now) return "blocked";
+    const today = gmt7Date(Math.floor(now / 1000));
+    if (sched.blocked && sched.blocked.until > now) {
+      await this.noteOutcomeDay(today);
+      return "blocked";
+    }
     // 0.3.28 (F5.4): never two Shopee automations at once: a fill tab is open, try again soon
     if (await this.deps.fillTabOpen?.()) {
       await this.setKick(sched.readback ? "readback" : "fill_busy", READER_KICK_RETRY_MINUTES);
       return "fill_busy";
     }
-    const today = gmt7Date(Math.floor(now / 1000));
     // 0.3.55: the readers' second no-response today stopped them for the VN day (a data call lifts it): no tab opens
     if (await stoppedToday(this.deps.storage, "readers", today)) {
       await this.reportDead("readers");
+      await this.noteOutcomeDay(today);
       return "session_dead";
     }
     // 0.3.27 (contract C): a read-back's pages first, in a run of their own (the day's run is untouched)
@@ -1692,7 +1708,7 @@ export class ReaderScheduler {
     // (order_income: room for its page load, which its cap counts)
     if (this.jobRoom(state, sched, run, job) < (PAGE_LOAD_IN_CAP.has(job.id) ? READER_PAGE_LOAD_COST : 1)) {
       const quiet = job.lane === "catchup" || job.lane === "history";
-      const skipped: ReaderRun = { ...run, outcomes: quiet ? run.outcomes : withOutcome(run.outcomes, job.id, "waiting_budget", job.retry === true), index: run.index + 1 };
+      const skipped: ReaderRun = { ...run, outcomes: quiet ? run.outcomes : withOutcome(run.outcomes, job.id, "waiting_lane", job.retry === true), index: run.index + 1 };
       return skipped.index >= skipped.jobs.length ? this.finishRun(sched, skipped) : this.startNext(sched, skipped);
     }
     if (await this.deps.fillTabOpen?.()) {
@@ -2146,7 +2162,9 @@ export class ReaderScheduler {
   /** The day's request budget is spent: this job and the rest wait for tomorrow's run. */
   private async budgetSpent(sched: ReaderSchedule, run: ReaderRun, result: "budget_spent" | "lane_cap" = "budget_spent"): Promise<string> {
     const outcomes = { ...run.outcomes };
-    for (const job of run.jobs.slice(run.index)) outcomes[job.id] = mergeOutcome(outcomes[job.id], "waiting_budget");
+    // 0.3.56 (D733): a lane cap names its jobs waiting_lane; only a spent day budget is waiting_budget
+    const waiting = result === "lane_cap" ? "waiting_lane" : "waiting_budget";
+    for (const job of run.jobs.slice(run.index)) outcomes[job.id] = mergeOutcome(outcomes[job.id], waiting);
     return this.finishRun(sched, { ...run, outcomes }, undefined, result);
   }
 
@@ -2420,7 +2438,7 @@ export class ReaderScheduler {
         return true;
       }
       // 0.3.38 (contract 4, R5): a reader that stopped on its budget hands back what it read: that is posted
-      // (the cut day incomplete) like a finished read, and the job ends as waiting_budget.
+      // (the cut day incomplete) like a finished read, and the job ends as waiting_lane (0.3.56).
       // Only against a v2 backend (the run's read-days answer had contract >= 2): a v1 backend / postReader knows no cut day,
       // so there the answer is dropped as in 0.3.37 (the day's budget check ends the run).
       const cut = run.v2 === true && status === "budget_spent" && Array.isArray(message.responses) && message.responses.length > 0;
@@ -2431,10 +2449,10 @@ export class ReaderScheduler {
         const dayHasRoom = this.requestsLeftFor((await this.load()).state, run) > READER_PAGE_LOAD_COST;
         // the page never read anything: its page load is given back (a lane cap hit by the load itself is not a spend)
         if (dayHasRoom && !(Array.isArray(message.responses) && message.responses.length > 0)) run = await this.refundLoad(run);
-        // 0.3.39 (D379, owner 2026-12-08): a stop on the job's own lane cap ends that job only (waiting_budget); the
+        // 0.3.39 (D379, owner 2026-12-08): a stop on the job's own lane cap ends that job only (waiting_lane, 0.3.56); the
         // run goes on while the day's budget has room for another page (lane caps are contract 8: a v2 run only)
         if (run.v2 === true && dayHasRoom) {
-          await this.finishJob(sched, run, "waiting_budget");
+          await this.finishJob(sched, run, "waiting_lane");
           return true;
         }
         if (run.current) await this.deps.tabs.close(run.current.tabId).catch(() => undefined);
@@ -2552,8 +2570,8 @@ export class ReaderScheduler {
       // 0.3.39 (D379): and the hole days Shopee refused with an error code
       const unavailable = run.v2 ? [...unavailableDays(posted), ...refusedDays(job, responses)] : [];
       let outcome = jobOutcome(job.id, posted, summary, note, responses);
-      // a cut read keeps what it posted but is not final: waiting_budget leads (the second pass reads it again)
-      if (cut) outcome = mergeOutcome("waiting_budget", outcome);
+      // a cut read keeps what it posted but is not final: waiting_lane leads (the second pass reads it again)
+      if (cut) outcome = mergeOutcome("waiting_lane", outcome);
       // 0.3.29 (F4.6): an affiliate period answered "empty" while the programme showed data in this run is a failed read
       let waitingData = false;
       if (AFFILIATE_PERIOD_READERS.has(job.id) && run.affiliateData && /=empty\b/.test(outcome) && !/=posted\b/.test(outcome)) {
@@ -2961,7 +2979,7 @@ const OUTCOME_MAX = 160;
 /** 3 error, 2 blocked, 1 empty, 0 ok: the status of an outcome's head (what precedes the first "|"). */
 export function outcomeRank(outcome: string): number {
   const head = outcome.split("|")[0]?.trim() ?? "";
-  if (head.startsWith("blocked:") || head === "waiting_budget") return 2;
+  if (head.startsWith("blocked:") || head === "waiting_budget" || head === "waiting_lane") return 2;
   if (OUTCOME_EMPTY.has(head)) return 1;
   if (head === "fresh" || head === "skipped") return 0;
   if (head === "done" || head.startsWith("done:")) {

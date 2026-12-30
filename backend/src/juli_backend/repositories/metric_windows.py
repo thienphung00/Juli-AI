@@ -23,6 +23,7 @@ from sqlalchemy import delete, exists, func, insert, or_, select, union
 
 from juli_backend.models.metric_windows import MetricBaseline, MetricWindow
 from juli_backend.models.shopee_metrics import (
+    RESIDUAL_ITEM,
     ProductChannelMetricsDaily,
     ShopChannelMetricsDaily,
     ShopeeProductMetricsDaily,
@@ -131,6 +132,27 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
         shop_rows = list((await self._session.execute(shop_stmt)).scalars().all())
         prod_rows = list((await self._session.execute(prod_stmt)).scalars().all())
         return shop_rows, prod_rows
+
+    async def units_by_item(
+        self, shop_id: uuid.UUID, start: date, end: date
+    ) -> dict[str, tuple[int, Decimal]]:
+        """ETL-I2 (D753): per product, the registry's summable ``units`` and ``gmv`` of its gold
+        day rows from ``start`` to ``end`` (one grouped query; the ``__residual__`` row is not a
+        product)."""
+        prod = ShopeeProductMetricsDaily
+        stmt = (
+            select(prod.item_id, func.sum(prod.units), func.sum(prod.gmv))
+            .where(
+                prod.shop_id == shop_id,
+                prod.order_type == GOLD_ORDER_TYPE,
+                prod.day >= start,
+                prod.day <= end,
+                prod.item_id != RESIDUAL_ITEM,
+            )
+            .group_by(prod.item_id)
+        )
+        rows = (await self._session.execute(stmt)).all()
+        return {str(item): (int(units or 0), Decimal(str(gmv or 0))) for item, units, gmv in rows}
 
     async def channel_days(self, shop_id: uuid.UUID, start: date, end: date) -> ChannelDays:
         """ETL-B3: the affiliate GMV and đơn per day from the channel tables (silver, never order

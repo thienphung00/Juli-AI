@@ -255,7 +255,8 @@ paths = [
   "backend/src/juli_backend/services/card_change_verification.py",
   "backend/src/juli_backend/api/routes/{action_cards,agent_runs,executions,outcomes,recommendations,workflow_outcomes,products,orders,creators,demo_execution,demo_decisions,demo_planned_changes,demo_run_changes,demo_run_flows,demo_rules}.py",
   "backend/src/juli_backend/api/agent_run_sse.py",
-  "backend/src/juli_backend/models/{card_groups,card_content_specs,decision_reasons}.py",
+  "backend/src/juli_backend/models/{card_groups,card_content_specs,decision_reasons,decision_cards}.py",
+  "backend/src/juli_backend/domains/decisions/**",
   # ETL-B4: the stored engine result (bottleneck_signals) and its one writer
   "backend/src/juli_backend/models/bottleneck_signals.py",
   "backend/src/juli_backend/repositories/bottleneck_signals.py",
@@ -317,6 +318,8 @@ paths = [
   "backend/src/juli_backend/jobs/**",
   "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper,shop_chain}.py{,i}",
   "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper,shop_chain}.py{,i}",
+  # the ETL-R5 backfill task: Celery glue over the decisions facade (L6 -> L4, downward)
+  "backend/src/juli_backend/workers/tasks/decisions_backfill.py",
   # ETL-B4: the bottleneck_signals deploy backfill (queued at worker start)
   "backend/src/juli_backend/workers/tasks/bottleneck_signals_backfill.py",
 ]
@@ -462,13 +465,6 @@ writer = "shop-chain-catchup"
 table = "card_events"
 reason = "Card tables are kept across reloads and the reload reads them only through has_proposals, a count > 0 that later writers (which only add rows) cannot flip back; with no proposals the same run's seed step wrote what read_back and propose read."
 evidence = "backend/src/juli_backend/services/sample_shop/decisions.py:80 (if await has_proposals); backend/src/juli_backend/services/sample_shop/seed.py:147-153; backend/src/juli_backend/services/sample_shop/reset.py:103 (REVIEWER_TABLES)"
-
-[[read_before_write_waiver]]
-reader = "sample-shop-reload"
-writer = "shop-chain-catchup"
-table = "ingest_raw_payloads"
-reason = "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows. The catch-up chain does not insert ingest_raw_payloads (extractor name-based over-attribution; the only inserters are the gateway and the reconcile)."
-evidence = "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop); backend/src/juli_backend/services/ingest/gateway.py:458 and backend/src/juli_backend/services/ingest/tiktok_canonical.py:602 (the only inserters)"
 
 [[read_before_write_waiver]]
 reader = "sample-shop-reload"
