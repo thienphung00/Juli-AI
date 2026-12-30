@@ -131,6 +131,7 @@ def _write_calls(c: TikTokBusinessClient, **kw: Any):
         "https://sandbox-ads.tiktok.com:8443",
         "http://sandbox-ads.tiktok.com",
         "https://sandbox-ads.tiktok.com/extra",
+        "https://sandbox-ads.tiktok.com/",  # trailing slash: not the pinned value (verify F1)
         "https://other.example.test",  # an env-overridden host
     ],
 )
