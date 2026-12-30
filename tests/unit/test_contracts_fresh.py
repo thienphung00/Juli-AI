@@ -10,7 +10,10 @@ import importlib.util
 import json
 from pathlib import Path
 
+from tests.support import fresh_compare as fc
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
+REGEN = "python scripts/contracts/generate.py"
 GENERATE = REPO_ROOT / "scripts" / "contracts" / "generate.py"
 
 
@@ -52,7 +55,9 @@ def test_output_is_deterministic() -> None:
     generate = _load_generate()
     first = {p.OUTPUT: generate.render(p.build()) for p in generate.load_producers()}
     second = {p.OUTPUT: generate.render(p.build()) for p in generate.load_producers()}
-    assert first == second
+    assert {k: fc.digest(v) for k, v in first.items()} == {
+        k: fc.digest(v) for k, v in second.items()
+    }
 
 
 # --- generated web client (split Phase 2 Wave B, B1) ---------------------------------------
@@ -84,7 +89,10 @@ def test_json_contracts_are_byte_identical_to_the_committed_files() -> None:
         if not producer.OUTPUT.endswith(".json"):
             continue
         committed = (REPO_ROOT / "contracts" / producer.OUTPUT).read_text(encoding="utf-8")
-        assert generate.render(producer.build()) == committed, producer.OUTPUT
+        rendered = generate.render(producer.build())
+        assert fc.digest(rendered) == fc.digest(committed), fc.stale_message(
+            f"contracts/{producer.OUTPUT}", committed, rendered, REGEN
+        )
     assert generate.main(["--check"]) == 0
 
 
@@ -102,7 +110,10 @@ def test_web_client_is_generated_typed_and_whitelisted() -> None:
     assert text.count("operationId") == 0
     assert "/v1/demo/" not in text
     # deterministic: no timestamp, same bytes twice
-    assert text == generate.render(producer.build())
+    again = generate.render(producer.build())
+    assert fc.digest(text) == fc.digest(again), fc.stale_message(
+        WEB_CLIENT_OUTPUT, text, again, REGEN
+    )
     assert not any(token in text for token in ("2026-", "Generated at", "generatedAt"))
 
 
@@ -120,4 +131,6 @@ def test_web_client_changes_when_the_sync_status_schema_changes() -> None:
     assert before != after
     assert "late: string;" in after
     committed = (REPO_ROOT / "contracts" / WEB_CLIENT_OUTPUT).read_text(encoding="utf-8")
-    assert committed == before
+    assert fc.digest(committed) == fc.digest(before), fc.stale_message(
+        f"contracts/{WEB_CLIENT_OUTPUT}", committed, before, REGEN
+    )

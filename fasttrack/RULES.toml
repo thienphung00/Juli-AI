@@ -265,10 +265,10 @@ components = ["pipeline"]
 
 [[rule]]
 id = "R33"
-text = "One full local suite at a time; whole suites run on GitHub; every pytest lock command carries lockf -k."
-terms = ["suite", "lockf", "pytest", "lock", "full suite"]
+text = "One full local suite at a time; whole suites run on GitHub; every local pytest/vitest run goes through fasttrack/bin/testlock.sh (lockf -k, whole-suite refusal without --full, wall cap by process group)."
+terms = ["suite", "lockf", "pytest", "lock", "full suite", "testlock"]
 source = "fasttrack/PIPELINE.md:56,59; memory fasttrack-test-lock-needs-lockf-k.md"
-check = "state.py suite-lock (lockf -k not verified)"
+check = "state.py suite-lock; fasttrack/bin/testlock.sh refuses whole-suite runs"
 components = ["pipeline"]
 
 [[rule]]
