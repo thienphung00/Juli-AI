@@ -1,9 +1,10 @@
 """Celery beat task: the daily sale-calendar check (R1-S1, D470, D487 Q-D).
 
-``juli_backend.sale_calendar_check`` (default queue, 01:33 UTC = 08:33 GMT+7, after the night's
-rebuilds): seeds the base rows of a (platform, year) with none, then logs a
-``sale_calendar_spike`` line per shop day whose GMV is above 3x its baseline on a day the calendar
-misses (``services/sale_calendar_check.py``). Log lines only; no card, no number changed.
+``juli_backend.sale_calendar_check`` (default queue, 23:33 UTC = 06:33 GMT+7, after the night's
+rebuilds and before the 07:00 stock alert): seeds the base rows of a (platform, year) with none,
+then logs a ``sale_calendar_spike`` line per shop day whose GMV is above 3x its baseline on a day
+the calendar misses (``services/sale_calendar_check.py``). Log lines only; no card, no number
+changed.
 """
 
 from __future__ import annotations
