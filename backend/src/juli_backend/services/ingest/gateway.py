@@ -39,7 +39,7 @@ import json
 import logging
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, TypeVar
@@ -58,6 +58,7 @@ from juli_backend.models.ingest import (
     IngestDatasetStatus,
     IngestRawPayload,
     PlatformDailyMetric,
+    effective_rank,
 )
 from juli_backend.models.platform_data import (
     ITEM_LEVEL_VARIATION,
@@ -75,7 +76,6 @@ from juli_backend.services.ingest.mapping import (
     KPI_COLUMNS,
     MAPPER_VERSION,
     SHOPEE_PROMO_TYPES,
-    STREAM_ADS,
     WRITE_ADS_LOG,
     WRITE_AFFILIATE_LINES,
     WRITE_DAILY,
@@ -674,25 +674,20 @@ async def _upsert(
 async def _upsert_metrics(session: AsyncSession, values: list[dict[str, Any]]) -> int:
     """The rows inserted or changed (D416: an identical re-read changes none).
 
-    D560 (SAPI-R2): an ads-stream row merges ``extra`` key by key (the ``platform_promotions``
-    rule, ``merge_extra``). The Shopee API outranks the Connector but posts counts and money
-    only; a whole-``extra`` replace would erase the Connector's cpc, add-to-cart and budget. A
-    post may mix streams (``item_by_source`` / ``item_traffic_sources`` carry the ads source next
-    to the others), so the rule is chosen per row inside the one statement
-    (``excluded.stream = 'ads'``): one conflict count and one upsert per post (G-SPEED)."""
+    ``extra`` merges key by key on EVERY stream (``merge_extra``; t6a, S1 ruling 2026-12-30,
+    owner rule 2026-12-28): a key the post does not state is "not stated", so the stored figure
+    stays -- never a wipe, never 0. D560 (SAPI-R2) introduced it for the ads stream (the Shopee
+    API posts counts and money only and must not erase the Connector's cpc / budget); the 0.3.46
+    shop_overview post that lacked ``cancelled_*`` showed every stream needs it. One conflict
+    count and one upsert per post (G-SPEED)."""
     return await _upsert_ranked(
         session,
         PlatformDailyMetric,
         _KEY_COLUMNS,
         values,
-        merge_extra=_ads_rows,
+        merge_extra=True,
         report_changes=True,
     )
-
-
-def _ads_rows(excluded: Any) -> Any:
-    """SQL: the incoming row is an ads-stream row (D560's per-row merge)."""
-    return excluded.stream == STREAM_ADS
 
 
 async def _upsert_ranked(
@@ -1094,11 +1089,13 @@ async def _write(
                 )
         return [], await _upsert_metrics(session, values) > 0
     elif spec.writes == WRITE_PERIOD:
+        # t6a: ``extra`` merges key by key on the period path too (S1 ruling 2026-12-30)
         await _upsert_ranked(
             session,
             PlatformPeriodMetric,
             _PERIOD_KEY_COLUMNS,
             _metric_values(spec, rows, body, order_type, provenance),
+            merge_extra=True,
         )
         await _upsert_items(session, _item_values(rows, body, provenance))
     elif spec.writes == WRITE_ITEMS:
@@ -1121,7 +1118,8 @@ async def _write(
             for row in rows
             if isinstance(row, ShopeeProductFlagRow)
         ]
-        await _upsert(session, PlatformProductFlag, _FLAG_KEY_COLUMNS, flags)
+        # t6a: a later flag post never erases an ``extra`` key it does not state
+        await _upsert(session, PlatformProductFlag, _FLAG_KEY_COLUMNS, flags, merge_extra=True)
     elif spec.writes == WRITE_PROMOTIONS:
         promotions = [
             {
@@ -1427,3 +1425,173 @@ async def ingest(
         content_hash=hashed,
         warnings=tuple(warnings),
     )
+
+
+# --- t6a: re-apply the ``extra`` keys a later post wiped (the re-derive job's write step) ---
+
+
+@dataclass
+class ExtraReapplied:
+    """What :func:`reapply_missing_extra` restored (or, ``apply=False``, would) from a batch of
+    raw payloads: the posted values (key columns, provenance, KPIs None, only the missing keys in
+    ``extra``; a daily value has ``day``), and the raws an older schema wrote (nothing to read)."""
+
+    values: list[dict[str, Any]] = field(default_factory=list)
+    skipped_raw: int = 0
+
+
+async def metric_raw_ids(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    platform: str,
+    datasets: frozenset[str],
+    since: datetime,
+) -> list[uuid.UUID]:
+    """t6a: the shop's raw payloads of ``datasets`` received since ``since``, in the order the
+    re-derive reads them: the highest rank first, then the newest capture (verifier LOW-1), so a
+    missing key takes the figure of the best-ranked, latest raw that states it."""
+    rank = case(
+        *[(IngestRawPayload.source == source, value) for source, value in SOURCE_RANK.items()],
+        else_=0,
+    )
+    stmt = (
+        select(IngestRawPayload.id)
+        .where(
+            IngestRawPayload.shop_id == shop_id,
+            IngestRawPayload.platform == platform,
+            IngestRawPayload.dataset.in_(sorted(datasets)),
+            IngestRawPayload.received_at >= since,
+        )
+        .order_by(rank.desc(), IngestRawPayload.captured_at.desc(), IngestRawPayload.id)
+    )
+    return list((await session.execute(stmt)).scalars())
+
+
+def _never_wins(stored: Any, value: dict[str, Any]) -> bool:
+    """The raw row would not be the row's winning writer: a lower rank, or the same rank with a
+    strictly older capture (coordinator 2026-12-30). The stored rank is read as the SQL reads it
+    (``effective_rank`` / ``rank_guard.stored_rank``, verifier LOW-2)."""
+    held = effective_rank(stored.source, stored.source_rank or 0)
+    if value["source_rank"] < held:
+        return True
+    return value["source_rank"] == held and value["captured_at"] < stored.captured_at
+
+
+async def _stored_extra(
+    session: AsyncSession, model: Any, columns: tuple[str, ...], values: list[dict[str, Any]]
+) -> dict[tuple[Any, ...], Any]:
+    """The stored rows on the values' keys (one read per raw payload)."""
+    first = values[0]
+    table = model.__table__
+    stmt = select(
+        *(table.c[c] for c in columns),
+        table.c.extra,
+        table.c.source,
+        table.c.source_rank,
+        table.c.captured_at,
+    ).where(
+        table.c.shop_id == first["shop_id"],
+        table.c.platform == first["platform"],
+        table.c.dataset == first["dataset"],
+    )
+    if model is PlatformDailyMetric:
+        stmt = stmt.where(table.c.day.in_({v["day"] for v in values}))
+    else:
+        stmt = stmt.where(
+            table.c.period_start == first["period_start"],
+            table.c.period_end == first["period_end"],
+        )
+    rows = (await session.execute(stmt)).all()
+    return {tuple(getattr(r, c) for c in columns): r for r in rows}
+
+
+def _missing_extra(
+    stored: dict[tuple[Any, ...], Any],
+    columns: tuple[str, ...],
+    values: list[dict[str, Any]],
+    keep_key: Callable[[str], bool],
+    claimed: dict[tuple[Any, ...], set[str]],
+) -> list[dict[str, Any]]:
+    """Each raw value cut to the ``keep_key`` keys its stored row lacks (KPIs None), when the raw
+    never wins. A key the stored ``extra`` holds, an explicit null included, is stated: never
+    touched. ``claimed``: the keys an earlier raw of this run already restores (a dry run writes
+    nothing, so it must not count a key twice)."""
+    out = []
+    for value in values:
+        key = tuple(value[c] for c in columns)
+        row = stored.get(key)
+        if row is None or not _never_wins(row, value):
+            continue
+        held = set(row.extra or {}) | claimed.get(key, set())
+        missing = {k: v for k, v in (value["extra"] or {}).items() if k not in held and keep_key(k)}
+        if missing:
+            claimed.setdefault(key, set()).update(missing)
+            out.append({**value, **dict.fromkeys(KPI_COLUMNS), "extra": missing})
+    return out
+
+
+def _raw_provenance(raw: IngestRawPayload, body: IngestBody) -> dict[str, Any]:
+    return {
+        "shop_id": raw.shop_id,
+        "platform": raw.platform,
+        "source": body.source,
+        "source_rank": SOURCE_RANK[body.source],
+        "source_version": body.source_version,
+        "mapper_version": MAPPER_VERSION,
+        "raw_payload_id": raw.id,
+        "captured_at": body.captured_at.astimezone(UTC).replace(tzinfo=None),
+        "updated_at": datetime.now(UTC).replace(tzinfo=None),
+    }
+
+
+async def reapply_missing_extra(
+    session: AsyncSession,
+    raw_ids: Sequence[uuid.UUID],
+    *,
+    keep_key: Callable[[str], bool],
+    claimed: dict[tuple[Any, ...], set[str]],
+    apply: bool,
+) -> ExtraReapplied:
+    """t6a (S1 ruling 2026-12-30): re-read the metric raw payloads ``raw_ids`` (in that order) and
+    put back, on their stored rows, the ``extra`` keys (``keep_key``) the rows lack, through this
+    module's own upsert (``merge_extra``), so the rank rules hold: only a raw that never wins is
+    re-applied, its post carries no KPI value and only the missing keys, and every provenance and
+    KPI column stays the stored row's. The raw is never edited.
+
+    The gateway's write guards run as on a post: a Connector capture the all-zero rule refuses
+    (``read_days.refused_captures``) is never re-applied (verifier MED-1). ``apply=False`` reads
+    only (the dry run)."""
+    out = ExtraReapplied()
+    loaded = await session.execute(
+        select(IngestRawPayload).where(IngestRawPayload.id.in_(list(raw_ids)))
+    )
+    raws = {raw.id: raw for raw in loaded.scalars()}
+    for raw_id in raw_ids:
+        raw = raws.get(raw_id)
+        spec = None if raw is None else dataset_spec(raw.platform, raw.dataset)
+        if raw is None or spec is None or spec.writes not in (WRITE_DAILY, WRITE_PERIOD):
+            continue
+        try:
+            body = IngestBody.model_validate(raw.payload)
+            rows = validate_rows(spec, body, raw.received_at)
+        except (ValidationError, IngestRejected):
+            out.skipped_raw += 1  # a raw an older schema wrote: nothing to re-apply from it
+            continue
+        order_type = effective_order_type(spec, body.order_type)
+        values = _metric_values(spec, rows, body, order_type, _raw_provenance(raw, body))
+        daily = spec.writes == WRITE_DAILY
+        if daily and body.source == SOURCE_EXTENSION:
+            values, _refused = await refused_captures(session, values)
+        if not values:
+            continue
+        model = PlatformDailyMetric if daily else PlatformPeriodMetric
+        columns = _KEY_COLUMNS if daily else _PERIOD_KEY_COLUMNS
+        stored = await _stored_extra(session, model, columns, values)
+        restore = _missing_extra(stored, columns, values, keep_key, claimed)
+        if not restore:
+            continue
+        out.values.extend(restore)
+        if apply:
+            await _upsert(session, model, columns, restore, merge_extra=True)
+    return out

@@ -777,8 +777,9 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "platform_daily_metrics",
         "UPDATE",
         "backend/src/juli_backend/services/ingest/gateway.py",
-        "merge_extra=_ads_rows,",
-        "the ranked ingest upsert (on_conflict_do_update; ads merge extra, D560) (granted by 088)",
+        "PlatformDailyMetric,\n        _KEY_COLUMNS,\n        values,\n        merge_extra=True,",
+        "the ranked ingest upsert (on_conflict_do_update; extra merged on every stream, D560 + "
+        "t6a S1 ruling 2026-12-30) (granted by 088)",
     ),
     MutationSite(
         "public",
@@ -801,7 +802,7 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "platform_product_flags",
         "UPDATE",
         "backend/src/juli_backend/services/ingest/gateway.py",
-        "await _upsert(session, PlatformProductFlag, _FLAG_KEY_COLUMNS, flags)",
+        "await _upsert(session, PlatformProductFlag, _FLAG_KEY_COLUMNS, flags, merge_extra=True)",
         "the ranked ingest upsert of product flags (granted by 108)",
     ),
     MutationSite(
@@ -941,7 +942,7 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "sku_metrics_daily",
         "UPDATE",
         "backend/src/juli_backend/services/ingest/writers.py",
-        "_upsert_silver(session, SkuMetricsDaily, _SKU_KEY, values)",
+        "_upsert_silver(session, SkuMetricsDaily, _SKU_KEY, values, merge_extra=True)",
         "R0 silver ranked ingest upsert (on_conflict_do_update) (granted by 154)",
     ),
     MutationSite(
