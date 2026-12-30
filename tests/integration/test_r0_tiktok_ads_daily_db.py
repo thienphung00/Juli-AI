@@ -77,6 +77,34 @@ async def test_the_upsert_is_idempotent_and_updates_in_place(two_tenants):
     )
 
 
+async def test_a_reingest_without_a_value_keeps_the_stored_one(two_tenants):
+    """GAP-tiktok-campaign-days-extra-wipe: as juli_app under RLS, a re-ingest whose report
+    leaves gmv, orders and currency unstated keeps the stored values; the stated spend wins."""
+    a, _b = two_tenants
+    day = date(2026, 11, 5)
+    await _upsert(a.shop_id, _days(day, "100.00"))
+    unstated = tiktok_ads.CampaignDay(
+        campaign_id="cmp-synthetic-1",
+        day=day,
+        ad_type=tiktok_ads.AD_TYPE_GMV_MAX_PRODUCT,
+        spend=Decimal("130.00"),
+        gmv=None,
+        orders=None,
+        currency=None,
+    )
+    assert await _upsert(a.shop_id, [unstated]) == 1
+    (row,) = await _read(a.shop_id, day)
+    assert row == (
+        "cmp-synthetic-1",
+        Decimal("130.00"),
+        Decimal("300.00"),
+        3,
+        "tiktok",
+        "api",
+        "VND",
+    )
+
+
 async def test_another_tenant_never_sees_the_rows(two_tenants):
     a, b = two_tenants
     day = date(2026, 11, 3)
