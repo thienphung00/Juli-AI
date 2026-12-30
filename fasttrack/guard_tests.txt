@@ -22,6 +22,7 @@ tests/unit/test_data_use_consents.py
 tests/unit/test_fasttrack_autotag_moved_items.py
 tests/unit/test_fasttrack_autotag_two_prs.py
 tests/unit/test_fasttrack_d778_ready_fast.py
+tests/unit/test_fasttrack_no_home_path.py
 tests/unit/test_fasttrack_pr_guard_list.py
 tests/unit/test_fasttrack_w52_train.py
 tests/unit/test_ingest_reader_block_clear.py
@@ -30,6 +31,7 @@ tests/unit/test_llm_gate.py
 tests/unit/test_migration_additive_gate.py
 tests/unit/test_models_split.py
 tests/unit/test_platform_layering.py
+tests/unit/test_public_repo_names.py
 tests/unit/test_r3_import_linter_wrapper.py
 tests/unit/test_r3_layers_ratchet.py
 tests/unit/test_r3_shopmetrics_ratchet.py
