@@ -126,6 +126,28 @@ describe("B7e: boot waterfall", () => {
     expect(first("/v1/demo/shopee/channel-split")).toBeLessThan(first("/v1/shops/me"));
   });
 
+  it("walk n15: a reload of a chosen window warms that window, so the screen's channel-split is one request", async () => {
+    signIn("shop-last");
+    window.history.pushState({}, "", "/tong-quan?ky=30d");
+    const { calls } = stubFetch();
+    expect(startBootCalls()).toBe("shop-last");
+    const screen = createShopeeApi({ base: "/v1/demo/shopee", token: "tok", shopId: "shop-last" });
+    await screen.channelSplit({ period: "30d" }, null);
+    await screen.channelSplitProducts({ period: "30d" });
+    const split = calls.filter((u) => u.startsWith("/v1/demo/shopee/channel-split?"));
+    const products = calls.filter((u) => u.startsWith("/v1/demo/shopee/channel-split/products?"));
+    expect(split).toHaveLength(1);
+    expect(products).toHaveLength(1);
+    expect(split[0]).toContain("period=30d");
+  });
+
+  it("walk n15: the idle prefetch warms the window on screen, carried to the other tabs", async () => {
+    const { calls } = stubFetch();
+    warmTabs(["tong-quan"], sellerApis({ token: "t", shopId: "s1" }), "?ky=90d");
+    await waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2));
+    expect(calls.every((u) => u.includes("period=90d"))).toBe(true);
+  });
+
   it("each route starts its own tab's calls; an unknown route starts none", () => {
     signIn("shop-last");
     for (const [path, expected] of [

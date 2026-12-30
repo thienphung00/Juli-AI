@@ -294,7 +294,7 @@ export function ThucHienView({ onCount, loadGrants }: { readonly onCount?: (n: n
   const [kept, setKept] = useState<{ readonly shop: string; readonly data: ExecutionStates } | null>(null);
   if (res.status === "ready" && kept?.data !== res.data) setKept({ shop: host.shopKey, data: res.data });
   const shown: Resource<ExecutionStates> = res.status === "loading" && kept && kept.shop === host.shopKey ? { status: "ready", data: kept.data } : res;
-  const names = useResource(async () => new Map((await (host.products?.() ?? Promise.resolve([]))).map((p) => [p.id, p.name])), `${host.shopKey}|products`);
+  const names = useResource(async () => new Map((await (host.products?.() ?? Promise.resolve([]))).map((p) => [p.id, p.name])), `${host.shopKey}|product-names`); // a Map: never the |products array Đề xuất caches (live 2026-12-29)
   const [asking, setAsking] = useState(false);
   const reconcile = async () => {
     setAsking(true);

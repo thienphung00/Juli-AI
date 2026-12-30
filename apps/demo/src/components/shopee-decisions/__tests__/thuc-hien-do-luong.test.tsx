@@ -1,11 +1,12 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DoLuongView } from "../do-luong";
 import { ThucHienView, detailOf, readerBlockText, valueText } from "../thuc-hien";
 import { fakeReco } from "../../../lib/shopee-decisions/__tests__/fixtures";
 import type { ExecutionCard, ExecutionStates, MeasurementCard, MeasurementStates } from "../../../lib/shopee-decisions/types";
 import { renderReco } from "./harness";
+import { clearAllCaches, writeCached } from "../../../lib/cache/store";
 import { metricLabel } from "../../../lib/metrics";
 
 const exec = (over: Partial<ExecutionCard>): ExecutionCard => ({
@@ -322,5 +323,26 @@ describe("Đối chiếu ngay", () => {
     renderReco(<ThucHienView />, fakeReco({ execution: line({}) }), { readOnly: true });
     await screen.findByTestId("sd-th-bar");
     expect(screen.queryByRole("button", { name: "Đối chiếu ngay" })).toBeNull();
+  });
+});
+
+describe("live 2026-12-29: the product list cached by Đề xuất", () => {
+  // decisions-view caches the product ARRAY under `${shopKey}|products`; these tabs keep a Map of names
+  afterEach(() => clearAllCaches());
+
+  it("Đo lường opened after Đề xuất renders, with the product's name", async () => {
+    const m = meas([measure({ card_id: "run" })]);
+    writeCached("shop-1|products", [{ id: "P1", name: "Găng tay sinh học" }]);
+    writeCached("shop-1|do-luong", m); // the tab's cards are on hand at the first render (prefetch)
+    renderReco(<DoLuongView />, fakeReco({ measurements: m }));
+    expect(await screen.findByTestId("sd-dl-run")).toBeInTheDocument();
+  });
+
+  it("Thực hiện opened after Đề xuất renders", async () => {
+    const e = states([exec({})]);
+    writeCached("shop-1|products", [{ id: "P1", name: "Găng tay sinh học" }]);
+    writeCached("shop-1|thuc-hien|0", e);
+    renderReco(<ThucHienView />, fakeReco({ execution: e }));
+    expect(await screen.findByTestId("sd-th-bar")).toBeInTheDocument();
   });
 });
