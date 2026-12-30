@@ -880,7 +880,6 @@
   "tests/unit/test_recommendations.py": 7.285,
   "tests/unit/test_registry_single_source.py": 12.541,
   "tests/unit/test_reject_route_idempotent.py": 12.692,
-  "tests/unit/test_release_shape_gate.py": 0.094,
   "tests/unit/test_repositories_base.py": 4.226,
   "tests/unit/test_repositories_commerce.py": 3.162,
   "tests/unit/test_repositories_credentials.py": 6.282,
