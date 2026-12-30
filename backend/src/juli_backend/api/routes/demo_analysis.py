@@ -7,9 +7,12 @@ same as ``GET /v1/demo/decisions`` (``api/routes/demo_decisions.py``):
 ownership-checked ``X-Shop-Id`` header and its tenant GUC is set for the
 request. There is no ``shop_id`` parameter.
 
-Response: ``{"as_of", "built_at", "ranking", "report"}`` where ``report`` is
-exactly the ``report.json`` dict the shop diagnosis package produces -- the
-contract the Phân tích screen renders. 404 when the shop has no report yet
+Response: ``{"as_of", "built_at", "ranking", "report", "bottleneck"}`` where
+``report`` is exactly the ``report.json`` dict the shop diagnosis package
+produces -- the contract the Phân tích screen renders -- and ``bottleneck``
+(ETL-B5) is the stored signals block of ``services.bottleneck_signals``: the
+bottleneck the screen names comes from the signals table, not the report.
+404 when the shop has no report yet
 (also the answer for any other shop's data: nothing here can name one).
 
 ``?ranking=60d`` (default) or ``30d`` picks the hero ranking mode; both are
@@ -23,8 +26,8 @@ payload (stream figures, ``down`` / ``up`` rows, ``closing`` rows). 422 for a
 metric that is not clickable on that stream (ADR-109 d.4), 404 when none is
 stored.
 
-Read-only: it reads ``shop_diagnosis_reports`` / ``shop_metric_rankings`` rows
-and computes nothing live.
+Read-only: it reads ``shop_diagnosis_reports`` / ``shop_metric_rankings`` /
+``bottleneck_signals`` rows and computes nothing live.
 """
 
 from __future__ import annotations
@@ -39,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop
 from juli_backend.database import Shop, get_session
+from juli_backend.services.bottleneck_signals import read_signals
 from juli_backend.services.shop_diagnosis import STREAM_METRICS, Channel, Metric, Ranking
 from juli_backend.services.shop_diagnosis_daily import (
     latest_metric_ranking,
@@ -55,6 +59,8 @@ class DemoAnalysisResponse(BaseModel):
     built_at: datetime
     ranking: str
     report: dict[str, Any]
+    #: ETL-B5: the stored signals (state, window_days, end_day, stale, signals by rank)
+    bottleneck: dict[str, Any]
 
 
 @router.get("", response_model=DemoAnalysisResponse)
@@ -66,13 +72,14 @@ async def get_demo_analysis(
     """The latest shop diagnosis report for the caller's own shop, or 404."""
     try:
         stored = await latest_shop_diagnosis(session, shop.id, ranking)
+        signals = await read_signals(session, shop.id) if stored is not None else None
     except Exception:
         logger.exception("demo_analysis_read_failed", extra={"shop_id": str(shop.id)})
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to read the shop analysis",
         ) from None
-    if stored is None:
+    if stored is None or signals is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No analysis yet")
     logger.info(
         "demo_analysis_read",
@@ -83,6 +90,7 @@ async def get_demo_analysis(
         built_at=stored.built_at,
         ranking=stored.ranking,
         report=seller_report(stored.report),
+        bottleneck=signals.as_json(),
     )
 
 

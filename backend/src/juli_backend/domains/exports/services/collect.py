@@ -34,11 +34,12 @@ from juli_backend.domains.stock_alert.facade import forecast as stock_forecast
 from juli_backend.domains.stock_alert.facade import stock_basis
 from juli_backend.facts import calendar as sale_calendar
 from juli_backend.models.shopee_plans import PLAN_DRAFT, PLAN_EXECUTED
+from juli_backend.services.bottleneck_signals import StoredSignal, read_signals
 from juli_backend.services.shopee_analytics import (
-    NoShopeeData,
     RowsNotMaterialized,
     channel_split,
     cost_rules,
+    critical,
     funnel,
     loaders,
     metric_view,
@@ -520,7 +521,7 @@ async def collect_tong_quan(
     shop_prev = await figures(pview, prv, None, prev_rows)
 
     # One critical read feeds both the product cause/fix columns and Phân tích & đề xuất.
-    critical_items = await _critical_items(session, shop_id, cur, product_id)
+    critical_items = await _critical_items(session, shop_id, product_id, names)
     product_notes = rs.product_issue_texts(critical_items)
     rows: list[tq.ProductRow] = []
     ids = [product_id] if product_id else sorted(names, key=lambda i: -_gmv_of(listing, i))
@@ -747,21 +748,46 @@ async def _koc(
     return rs.koc_rows(section), share
 
 
+#: ETL-B5: an engine metric -> the critical-item kpi key the report sheets label and explain
+KPI_OF_SIGNAL_METRIC: dict[str, str] = {
+    "views": "views", "ctr": "ctr", "ctor": "ctor", "aov": "aov", "margin": "bien",
+    "offers_ratio": "bien", "price_floor": "floor", "ads_ratio": "roas", "ads_roas": "roas",
+    "affiliate_ratio": "lien_ket", "affiliate_rate": "lien_ket",
+}  # fmt: skip
+
+
+def critical_item_of(s: StoredSignal, names: Mapping[str, str], window_days: int) -> dict[str, Any]:
+    """One stored signal as a critical item of the report sheets (the keys they read). Nothing is
+    re-picked: the figures are the row's; the deviation is the signed drop (a cost signal rises),
+    the at-stake per day the row's ΔGMV (Δprofit for a cost row without one) over the window."""
+    kpi = KPI_OF_SIGNAL_METRIC.get(s.metric, s.metric)
+    stake = s.delta_gmv if s.delta_gmv is not None else s.delta_profit
+    sign = 1 if s.kind == "cost" else -1
+    return {
+        "level": s.level,
+        "product_id": s.item_id,
+        "name": names.get(s.item_id, s.item_id) if s.item_id else None,
+        "kpi": kpi,
+        "current": s.current,
+        "reference": {"value": s.reference},
+        "deviation_pct": None if s.drop_pct is None else round(sign * s.drop_pct * 100, 1),
+        "at_stake_per_day": None if stake is None else stake / window_days,
+        "cause": {"text": critical.CAUSE_TEXT.get(kpi, "")},
+        "change_kinds": critical.CHANGE_KINDS.get(kpi, []),
+    }
+
+
 async def _critical_items(
     session: AsyncSession,
     shop_id: uuid.UUID,
-    window: Window,
     product_id: str | None,
+    names: Mapping[str, str],
 ) -> list[Mapping[str, Any]]:
-    """Phân tích's critical metrics for this window, once. Product cause/fix and the analysis
-    sheet both read this list."""
-    try:
-        crit = await queries.critical(
-            session, shop_id, period="custom", start=window.start, end=window.end
-        )
-    except (RowsNotMaterialized, NoShopeeData):
-        return []
-    return [it for it in crit["items"] if product_id is None or it.get("product_id") == product_id]
+    """The stored signals (ETL-B5, the one bottleneck every screen names), once, in the engine's
+    rank order. Product cause/fix and the analysis sheet both read this list; nothing judged ->
+    empty (no recompute, G-ONE-CALC)."""
+    read = await read_signals(session, shop_id, item_id=product_id)
+    return [critical_item_of(s, names, read.window_days) for s in read.signals]
 
 
 def _goal_rows_for_products(items: Sequence[Mapping[str, Any]]) -> dict[str, tuple[str, str]]:
