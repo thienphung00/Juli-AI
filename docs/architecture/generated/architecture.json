@@ -889,7 +889,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "171_b15_tiktok_write_targets"
+   "170_g4_agent_tables"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1473,12 +1473,17 @@
    "ads_keyword_metrics_daily",
    "ads_keyword_settings",
    "analytics_kpi_envelopes",
+   "basket_mix_daily",
    "llm_call_log",
    "market_category_bands",
    "market_keyword_demand",
    "metric_windows",
+   "order_value_bands_daily",
+   "pack_prices_daily",
    "pooled_contributor_sets",
    "product_image_assets",
+   "product_pairs_daily",
+   "sales_by_hour_daily",
    "sc_competitor_matches",
    "sc_keyword_snapshots",
    "sc_read_log",
@@ -3995,12 +4000,12 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 161,
+  "migrations": 162,
   "modules": 19,
   "pages": 52,
   "routes": 372,
   "services": 75,
-  "tables": 175,
+  "tables": 180,
   "tasks": 65
  },
  "file_modules": [
@@ -14853,6 +14858,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/170_g4_agent_tables.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/migrations/versions/171_b15_tiktok_write_targets.py",
    "core"
   ],
@@ -14875,6 +14884,26 @@
   [
    "backend/src/juli_backend/domains/__init__.py",
    "core"
+  ],
+  [
+   "backend/src/juli_backend/domains/agent_tables/MODULE.md",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/domains/agent_tables/__init__.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/domains/agent_tables/compute.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/domains/agent_tables/repository.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/domains/agent_tables/writer.py",
+   "metrics"
   ],
   [
    "backend/src/juli_backend/domains/decisions/MODULE.md",
@@ -15182,6 +15211,10 @@
   ],
   [
    "backend/src/juli_backend/facts/__init__.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/facts/ads_hours.py",
    "metrics"
   ],
   [
@@ -15647,6 +15680,10 @@
   [
    "backend/src/juli_backend/models/agent_chat.py",
    "chat"
+  ],
+  [
+   "backend/src/juli_backend/models/agent_tables.py",
+   "metrics"
   ],
   [
    "backend/src/juli_backend/models/businesses.py",
@@ -18558,6 +18595,10 @@
   ],
   [
    "backend/src/juli_backend/services/shopee_analytics/ads_gate.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/services/shopee_analytics/agent_lines.py",
    "shopee"
   ],
   [
@@ -24593,6 +24634,10 @@
    "shopee"
   ],
   [
+   "scripts/rebuild_agent_tables.py",
+   "data"
+  ],
+  [
    "scripts/rebuild_metric_windows.py",
    "data"
   ],
@@ -24766,7 +24811,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "171_b15_tiktok_write_targets",
+  "alembic_head": "170_g4_agent_tables",
   "levels": [
    "X",
    "L0",
@@ -24788,9 +24833,9 @@
   ]
  },
  "migrations": {
-  "count": 161,
+  "count": 162,
   "heads": [
-   "171_b15_tiktok_write_targets"
+   "170_g4_agent_tables"
   ]
  },
  "modules": [
@@ -24826,7 +24871,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 729,
+   "files": 730,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -24846,7 +24891,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 142,
+   "files": 143,
    "layer": "contract",
    "level": "L2",
    "module": "data",
@@ -24936,7 +24981,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 90,
+   "files": 97,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -24956,7 +25001,7 @@
   },
   {
    "description": "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)",
-   "files": 467,
+   "files": 468,
    "layer": "platform",
    "level": "L4",
    "module": "shopee",
@@ -30313,6 +30358,7 @@
      "alert_history",
      "analytics_kpi_envelopes",
      "analytics_performance_intervals",
+     "basket_mix_daily",
      "bronze.ctor_performance_raw_payloads",
      "bronze.live_hours_raw_payloads",
      "bronze.order_raw_payloads",
@@ -30365,10 +30411,13 @@
      "order_finance_transactions",
      "order_items",
      "order_price_details",
+     "order_value_bands_daily",
+     "pack_prices_daily",
      "platform_fee_formulas",
      "pooled_contributor_sets",
      "processed_events",
      "product_channel_metrics_daily",
+     "product_pairs_daily",
      "product_snapshots",
      "production_write_audit (touched by Shopee 1/2)",
      "production_write_authorizations",
@@ -30382,6 +30431,7 @@
      "run_measurement_finals (touched by Shopee 1/2)",
      "run_write_values (touched by Shopee 1/2)",
      "sale_calendar",
+     "sales_by_hour_daily",
      "settlements",
      "shop_channel_metrics_daily",
      "shop_competitor_pins",
@@ -49783,7 +49833,7 @@
   [
    "analytics_agent",
    "capabilities",
-   2
+   3
   ],
   [
    "analytics_agent",
@@ -49793,7 +49843,7 @@
   [
    "analytics_agent",
    "metrics",
-   22
+   23
   ],
   [
    "analytics_agent",
@@ -50863,7 +50913,7 @@
   [
    "shopee_analytics",
    "shopee_profit",
-   102
+   103
   ],
   [
    "shopee_analytics",
@@ -51326,9 +51376,9 @@
    "files": 38,
    "imports": {
     "agent": 1,
-    "capabilities": 2,
+    "capabilities": 3,
     "ingest": 1,
-    "metrics": 22,
+    "metrics": 23,
     "shop_diagnosis": 2,
     "shopee_analytics": 16,
     "shopee_builder": 17,
@@ -51344,7 +51394,12 @@
    },
    "service": "analytics_agent",
    "tables": [
+    "basket_mix_daily",
+    "order_value_bands_daily",
+    "pack_prices_daily",
     "product_metrics_daily",
+    "product_pairs_daily",
+    "sales_by_hour_daily",
     "shop_metrics_daily",
     "shop_proposals",
     "shops",
@@ -52499,7 +52554,7 @@
    "touched_by": []
   },
   {
-   "files": 46,
+   "files": 47,
    "imports": {
     "capabilities": 1,
     "ingest": 5,
@@ -52510,15 +52565,15 @@
     "shop_inputs": 2,
     "shopee_builder": 6,
     "shopee_kpi": 1,
-    "shopee_profit": 102,
+    "shopee_profit": 103,
     "shopee_recommendations": 6,
     "stock_alert": 1
    },
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 46,
-    "total": 46
+    "tagged": 47,
+    "total": 47
    },
    "service": "shopee_analytics",
    "tables": [
@@ -54251,6 +54306,32 @@
    "writer_files": [],
    "writer_kinds": {
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
+   }
+  },
+  "basket_mix_daily": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.replace_days",
+     "module": "metrics",
+     "op": "upsert",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/domains/agent_tables/repository.py"
+   ],
+   "writer_kinds": {
+    "backend/src/juli_backend/domains/agent_tables/repository.py": "real"
    }
   },
   "bronze.ctor_performance_raw_payloads": {
@@ -58029,6 +58110,58 @@
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
    }
   },
+  "order_value_bands_daily": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.replace_days",
+     "module": "metrics",
+     "op": "upsert",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/domains/agent_tables/repository.py"
+   ],
+   "writer_kinds": {
+    "backend/src/juli_backend/domains/agent_tables/repository.py": "real"
+   }
+  },
+  "pack_prices_daily": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.replace_days",
+     "module": "metrics",
+     "op": "upsert",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/domains/agent_tables/repository.py"
+   ],
+   "writer_kinds": {
+    "backend/src/juli_backend/domains/agent_tables/repository.py": "real"
+   }
+  },
   "planned_change_imports": {
    "read_sites": [
     {
@@ -58859,6 +58992,32 @@
    "writer_kinds": {
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset",
     "backend/src/juli_backend/services/shopee_analytics/materialize.py": "real"
+   }
+  },
+  "product_pairs_daily": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.replace_days",
+     "module": "metrics",
+     "op": "upsert",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/domains/agent_tables/repository.py"
+   ],
+   "writer_kinds": {
+    "backend/src/juli_backend/domains/agent_tables/repository.py": "real"
    }
   },
   "product_snapshots": {
@@ -60025,6 +60184,32 @@
    ],
    "writer_kinds": {
     "backend/src/juli_backend/facts/calendar.py": "real"
+   }
+  },
+  "sales_by_hour_daily": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.replace_days",
+     "module": "metrics",
+     "op": "upsert",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/domains/agent_tables/repository.py"
+   ],
+   "writer_kinds": {
+    "backend/src/juli_backend/domains/agent_tables/repository.py": "real"
    }
   },
   "sc_competitor_facts": {
@@ -63067,6 +63252,11 @@
      "module": "shopee"
     },
     {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.business_of",
+     "module": "metrics"
+    },
+    {
      "file": "backend/src/juli_backend/domains/decisions/backfill.py",
      "function": "backfill_shop",
      "module": "cards"
@@ -63374,6 +63564,7 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/api/routes/ops_proposals.py",
+    "backend/src/juli_backend/domains/agent_tables/repository.py",
     "backend/src/juli_backend/domains/decisions/backfill.py",
     "backend/src/juli_backend/domains/decisions/writer.py",
     "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
@@ -65343,6 +65534,19 @@
    "touched_by": []
   },
   {
+   "file": "backend/src/juli_backend/models/agent_tables.py",
+   "model": "BasketMixDaily",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "basket_mix_daily",
+   "touched_by": []
+  },
+  {
    "file": "backend/src/juli_backend/models/businesses.py",
    "model": "BusinessInvite",
    "module": "core",
@@ -66151,6 +66355,32 @@
    ]
   },
   {
+   "file": "backend/src/juli_backend/models/agent_tables.py",
+   "model": "OrderValueBandDaily",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "order_value_bands_daily",
+   "touched_by": []
+  },
+  {
+   "file": "backend/src/juli_backend/models/agent_tables.py",
+   "model": "PackPriceDaily",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "pack_prices_daily",
+   "touched_by": []
+  },
+  {
    "file": "backend/src/juli_backend/models/planned_changes.py",
    "model": "PlannedChangeImport",
    "module": "shopee",
@@ -66351,6 +66581,19 @@
    "touched_by": [
     "shopee"
    ]
+  },
+  {
+   "file": "backend/src/juli_backend/models/agent_tables.py",
+   "model": "ProductPairDaily",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "product_pairs_daily",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/history.py",
@@ -66570,6 +66813,19 @@
    },
    "schema": "public",
    "table": "sale_calendar",
+   "touched_by": []
+  },
+  {
+   "file": "backend/src/juli_backend/models/agent_tables.py",
+   "model": "SalesByHourDaily",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "sales_by_hour_daily",
    "touched_by": []
   },
   {
@@ -67488,7 +67744,7 @@
  ],
  "target_diff": {
   "counts": {
-   "extra": 156,
+   "extra": 161,
    "extra_writers": 9,
    "missing": 3,
    "pending": 15,
@@ -67532,6 +67788,7 @@
     "alert_configs",
     "alert_history",
     "analytics_performance_intervals",
+    "basket_mix_daily",
     "business_invites",
     "business_members",
     "businesses",
@@ -67583,6 +67840,8 @@
     "order_items",
     "order_price_details",
     "order_settlements",
+    "order_value_bands_daily",
+    "pack_prices_daily",
     "planned_change_imports",
     "planned_change_refs",
     "platform_daily_metrics",
@@ -67595,6 +67854,7 @@
     "pooled_contributor_sets",
     "processed_events",
     "product_image_assets",
+    "product_pairs_daily",
     "product_snapshots",
     "production_write_audit",
     "production_write_authorizations",
@@ -67605,6 +67865,7 @@
     "run_confirmations",
     "run_lever_photos",
     "run_revert_questions",
+    "sales_by_hour_daily",
     "sc_competitor_facts",
     "sc_competitor_matches",
     "sc_competitor_products",
@@ -67872,7 +68133,7 @@
    }
   ],
   "present": true,
-  "unclassified_tables": 134,
+  "unclassified_tables": 139,
   "wrong_level": []
  },
  "tasks": [
