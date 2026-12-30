@@ -1418,6 +1418,13 @@ async def rebuild_outdated_isolated(
     """F7.10 at the learning job's call site: the stored days an older rule built are rebuilt in
     one SAVEPOINT; when that fails it is logged (type / step / frames) and each day is retried in
     its own SAVEPOINT, so one bad day never holds back the rest (r4: Jan-Feb stayed v4/v5)."""
+    with loaders.fee_learning_scope():  # EG-8a: the stamp check and the rebuilds learn once
+        return await _rebuild_outdated_isolated(session, shop_id, failures)
+
+
+async def _rebuild_outdated_isolated(
+    session: AsyncSession, shop_id: uuid.UUID, failures: isolation.Failures | None
+) -> int:
     days = (await materialize.outdated_days(session, shop_id))[-materialize.OUTDATED_DAYS_PER_RUN :]
     if not days:
         return 0
