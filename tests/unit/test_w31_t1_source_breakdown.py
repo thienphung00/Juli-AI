@@ -101,7 +101,9 @@ def test_a_mixed_window_sums_the_breakdown_days_and_the_gap_takes_the_rest():
     table = _by(split_rows(base, platform=TIKTOK))
     assert table["organic_card"]["gmv"] == 400_000 and table["organic_video"]["gmv"] == 200_000
     assert table["organic_live"]["gmv"] == 0 and "unavailable" not in table["organic_card"]
-    assert table["affiliate"]["gmv"] == 300_000
+    # rule 9 (coordinator ruling 2026-12-26): TikTok has no flagged lines, so TTLK đơn / GMV read
+    # unknown; the 300,000 / 1 đơn lien_ket source still closes the sum below
+    assert (table["affiliate"]["gmv"], table["affiliate"]["orders"]) == (None, None)
     gap = table["chenh_lech_nguon"]
     assert (gap["orders"], gap["gmv"]) == (9, 950_000)
     total_gmv = 900_000 + 950_000  # D1: 4 sources 900k + gap 50k; D2: all in the gap

@@ -15,3 +15,11 @@ Moved in split Phase 2 (ETL-M13, D453) by the pattern in `domains/stock_alert/MO
 Stock alert is read through `domains/stock_alert/facade.py` only (`data`, `forecast`,
 `stock_basis`, `restock`). Routes stay in `api/routes/shopee_analytics_common.py`.
 `scripts/exports/make_examples.py` builds the two example reports from the sample shop.
+
+A Tổng row never sums over a "—" cell (GAP-walk-e4): on Theo sản phẩm and Theo ngày, a column
+with an unknown row takes the period's own figure (the overview's), else "—"; a product row whose
+GMV and a channel are unknown, and "Cả shop" of a period with an incomplete cancelled total (owner
+Q95), show "—" rather than a sum of their channels. Theo ngày's shop days read
+`channel_split.load_channel_day_cells` (the screen's per-day channel answer; a day without a
+current cell is "—", never re-split on the traffic basis) and `gold_window.day_profit_shown` (the
+day's profit as the screen shows that day as its window).

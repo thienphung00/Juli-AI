@@ -656,7 +656,7 @@
       ],
       "basis": "estimated",
       "components": [
-        "placed_ad_gmv",
+        "ads_gmv_platform",
         "affiliate_gmv",
         "gmv"
       ],
@@ -667,7 +667,7 @@
           "sub",
           [
             "sum",
-            "placed_ad_gmv",
+            "ads_gmv_platform",
             "affiliate_gmv"
           ],
           "gmv"
@@ -697,6 +697,51 @@
       },
       "summable": false,
       "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_overlap_orders": {
+      "aliases_vi": [
+        "đơn trùng",
+        "đơn tính hai lần"
+      ],
+      "basis": "estimated",
+      "components": [
+        "ads_orders_platform",
+        "ads_orders_capped"
+      ],
+      "coverage": null,
+      "formula": [
+        "clamp0",
+        [
+          "sub",
+          "ads_orders_platform",
+          "ads_orders_capped"
+        ]
+      ],
+      "formula_text": "Đơn quảng cáo (đơn đặt) + đơn tiếp thị liên kết − đơn của shop, không âm: phần cả hai kênh cùng ghi nhận",
+      "id": "channel_overlap_orders",
+      "label_vi": "Đơn trùng giữa các kênh",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "ads orders - the ads orders the channel rule kept; per day that is max(0, ads orders + affiliate orders - shop orders), and the form is linear, so a window evaluates on its sums",
+      "rounding": "whole",
+      "short_vi": "Đơn trùng kênh",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "count",
       "window": "anchor_day"
     },
     "channel_profit_ads": {
@@ -1429,7 +1474,7 @@
       ],
       "coverage": null,
       "formula": "affiliate_commission",
-      "formula_text": "Hoa hồng trả cho KOL trên các đơn tiếp thị liên kết",
+      "formula_text": "Hoa hồng tiếp thị liên kết sàn đã trừ khi đối soát, trên mọi đơn đủ chi phí (cả đơn chưa gắn cờ tiếp thị liên kết)",
       "id": "cost_affiliate",
       "label_vi": "Hoa hồng tiếp thị liên kết",
       "levels": [
@@ -1447,9 +1492,9 @@
             "shopee",
             "tiktok"
           ],
-          "dataset": "affiliate_lines",
-          "field": "commission",
-          "note": "commission of the affiliate lines in the profit basis (delivered / settled, every cost known): one sum, channel_split.affiliate_cost",
+          "dataset": "order_income",
+          "field": "affiliate_commission",
+          "note": "D695 rule 1: what the platform deducted in settlement, every line of the orders in the profit basis (delivered / settled, every cost known), flagged affiliate or not (rule 7): one sum, ladder.affiliate_cost",
           "order_basis": "confirmed"
         }
       },

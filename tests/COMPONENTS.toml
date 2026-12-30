@@ -79,3 +79,4 @@
 "tests/unit/test_one_writer.py" = "core"
 "tests/unit/one_writer_allowlist.py" = "core"
 "tests/domains/decisions/test_key_enforced_one_setter.py" = "cards"
+"tests/unit/test_b4_bottleneck_signals_one_writer.py" = "cards"

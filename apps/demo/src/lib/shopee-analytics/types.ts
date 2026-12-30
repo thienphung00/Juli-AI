@@ -686,7 +686,37 @@ export interface ProductPage {
 }
 
 /** P100 Tổng quan: `GET …/channel-split` (backend `services/shopee_analytics/channel_split.py`). */
-export type ChannelKey = "organic" | "organic_card" | "organic_shop" | "organic_video" | "organic_live" | "ads" | "ads_product" | "ads_shop" | "affiliate" | "chenh_lech_nguon";
+export type ChannelKey =
+  | "organic"
+  | "organic_card"
+  | "organic_shop"
+  | "organic_video"
+  | "organic_live"
+  | "ads"
+  | "ads_product"
+  | "ads_shop"
+  | "ads_livestream"
+  | "ads_other"
+  | "affiliate"
+  | "channel_overlap"
+  | "chenh_lech_nguon";
+
+/** Every row key the backend can send (`channel_split.ROW_LABELS` + the overlap line): the label test walks it. */
+export const CHANNEL_KEYS: readonly ChannelKey[] = [
+  "organic",
+  "organic_card",
+  "organic_shop",
+  "organic_video",
+  "organic_live",
+  "ads",
+  "ads_product",
+  "ads_shop",
+  "ads_livestream",
+  "ads_other",
+  "affiliate",
+  "channel_overlap",
+  "chenh_lech_nguon",
+];
 export type AdBase = "traffic_overview" | "ads_report";
 
 export interface ChannelRow {
@@ -701,6 +731,10 @@ export interface ChannelRow {
   readonly gmv: number | null;
   readonly orders: number | null;
   readonly ad_base: AdBase | null;
+  /** v10 §6.7 rule 6: the row's Vietnamese label, from the backend (the registry's for the overlap line). */
+  readonly label?: string;
+  /** v10 §6.7 rule 2: the Quảng cáo row's stored capped GMV (its share of the shop total; `gmv` is the platform figure). Not shown. */
+  readonly capped_gmv?: number | null;
   /** Share of the total GMV on the traffic-overview base (a fraction); null for ads-report rows. */
   readonly share?: number | null;
   /** The same cells over the previous period of the same length (null = no previous data). */
@@ -772,11 +806,16 @@ export type SplitChannel = "organic" | "ads" | "affiliate";
 export type SplitColumn = "gmv" | "orders" | "net_revenue" | "cost_offers" | "contribution" | "cost_ads" | "cost_affiliate" | "profit";
 export type SplitRow = Readonly<Record<SplitColumn, number | null>>;
 
-/** Track P: the profit split of a scope; `total` = the rows (and `unattributed` at shop level) added up. */
+/** E20: the TTLK row names how many orders carry a settlement commission without the affiliate flag. */
+export type SplitChannelRow = SplitRow & { readonly unflagged_orders?: number; readonly capped_gmv?: number | null };
+
+/** Track P: the profit split of a scope; `total` = the rows (and `unattributed` at shop level) added up, GMV / đơn less the overlap line. */
 export interface ProfitSplit {
   readonly level: "shop" | "product";
   readonly columns: readonly SplitColumn[];
-  readonly rows: Readonly<Record<SplitChannel, SplitRow>>;
+  readonly rows: Readonly<Record<SplitChannel, SplitChannelRow>>;
+  /** v10 §6.7 rule 2: GMV / đơn both Quảng cáo and TTLK count (the named line, subtracted); null/absent = none. */
+  readonly channel_overlap?: { readonly gmv: number | null; readonly orders: number | null } | null;
   readonly unattributed: SplitRow | null;
   /** A product's own total less its channel rows (profit only); present on the registry basis. */
   readonly khac?: SplitRow;

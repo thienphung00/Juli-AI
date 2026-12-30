@@ -623,8 +623,9 @@ async def _shopee_digest() -> str:
 # prompt's registry lists the 3 channel_profit_before_discount_* ids; nothing else moved. Re-pinned
 # after the rebase on t2 (batch-1222-w4-r3): the prompt's two t2 (Q233) labels (clicks "Lượt nhấp",
 # flash_sale_product_units "Số lượng bán ...") and the 3 ids above; no event, stop, cost or Jev
-# call moved.
-SHOPEE_GOLDEN = "0935ea95539cd74ff73028804ef0130055e71aca82dc88fb2491c294914b450e"
+# call moved. Re-pinned on owner-screen-1226 (v10 §6.7, D696): the parser prompt's registry lists
+# channel_overlap_orders; no event, stop, cost or Jev call moved.
+SHOPEE_GOLDEN = "cc02b678f00b80cfa421c1b4bcac66cf1e881ea5b29b3c7a0451d598919ef3d7"
 
 
 async def test_shopee_chat_is_byte_identical_events_and_prompts(

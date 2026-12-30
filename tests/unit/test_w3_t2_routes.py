@@ -106,15 +106,21 @@ def test_tab_cua_hang_has_no_orders_ctor_or_aov_on_tiktok() -> None:
 def test_the_four_sources_add_up_to_the_total_and_the_tab_is_beside_them() -> None:
     base = base_from_rows(_rows(), "shop")
     rows = _by_key(channel_split.split_rows(base, platform="tiktok"))
-    assert rows["organic"]["gmv"] + rows["affiliate"]["gmv"] == TOTAL[3]
-    assert rows["organic"]["orders"] + rows["affiliate"]["orders"] == TOTAL[2]
+    # rule 9 (coordinator ruling 2026-12-26): TTLK đơn / GMV are flagged order lines, so the
+    # row reads unknown on TikTok (old: rows["affiliate"] gmv / orders = the lien_ket source and
+    # organic + TTLK = TOTAL); the four sources still make the total the KPI shows
+    assert (rows["affiliate"]["gmv"], rows["affiliate"]["orders"]) == (None, None)
+    assert rows["organic"]["gmv"] + BLOCKS["lien_ket"][3] == TOTAL[3]
+    assert rows["organic"]["orders"] + BLOCKS["lien_ket"][2] == TOTAL[2]
     assert rows["organic"]["views"] + rows["affiliate"]["views"] == TOTAL[0]
     assert rows["organic"]["clicks"] + rows["affiliate"]["clicks"] == TOTAL[1]
     assert rows["organic_shop"]["gmv"] == BLOCKS["trang_shop"][3]
     children = sum(rows[k]["gmv"] for k in ("organic_card", "organic_video", "organic_live"))
     assert children == rows["organic"]["gmv"]  # the tab is not a child of the sum
     # shares are of the 4-source total, so the tab's share is of that total, not part of it
-    assert rows["organic"]["share"] + rows["affiliate"]["share"] == pytest.approx(1.0, abs=0.001)
+    # old: organic share + TTLK share = 1; TTLK's share is unknown now, Organic's stays of the total
+    assert rows["affiliate"]["share"] is None
+    assert rows["organic"]["share"] == pytest.approx(rows["organic"]["gmv"] / TOTAL[3], abs=0.001)
 
 
 def test_tab_orders_ctor_aov_are_none_with_the_reason_never_zero() -> None:
@@ -173,11 +179,13 @@ def test_metric_view_cells_equal_the_channel_split_cells_on_tiktok() -> None:
     for channel, key in keys.items():
         cell = metric_view.channel_cell(base, channel, platform="tiktok")
         assert cell is not None
-        assert cell.gmv == split[key]["gmv"], channel
+        assert cell.gmv == split[key]["gmv"], channel  # lien_ket: None == None (rule 9)
+        assert cell.orders == split[key]["orders"], channel
         assert cell.clicks == split[key]["clicks"], channel
     whole = metric_view.channel_cell(base, "all", platform="tiktok")
     assert whole is not None and whole.gmv == TOTAL[3] and whole.orders == TOTAL[2]
-    assert whole.gmv == split["organic"]["gmv"] + split["affiliate"]["gmv"]
+    # old: whole = organic + split TTLK; TTLK reads unknown on TikTok (rule 9), the source makes it
+    assert whole.gmv == split["organic"]["gmv"] + BLOCKS["lien_ket"][3]
     assert metric_view.channel_cell(base, "ads", platform="tiktok") is None
 
 

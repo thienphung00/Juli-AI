@@ -1737,7 +1737,13 @@ def _split_block(env: RecoEnv, j: Joint, product_id: str | None) -> dict[str, An
             kpi_gmv = None if part.gmv is None else Decimal(part.gmv)
             kpi_orders = None if part.orders is None else Decimal(part.orders)
     return {
-        "today": view_profit_split(env.view, product_id, kpi_gmv=kpi_gmv, kpi_orders=kpi_orders),
+        "today": view_profit_split(
+            env.view,
+            product_id,
+            kpi_gmv=kpi_gmv,
+            kpi_orders=kpi_orders,
+            cells=env.channel_cells,
+        ),
         "delta_p50": split_delta(j.counted, results),
     }
 

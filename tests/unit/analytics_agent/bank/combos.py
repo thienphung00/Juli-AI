@@ -896,13 +896,6 @@ GAP_RULES: tuple[GapRule, ...] = (
         pending=True,
     ),
     R(
-        "entity_ignores_metric",
-        "a voucher / affiliate / campaign question on a metric the entity "
-        "has no figure for gets the entity's default figures (any cost word = the entity's own "
-        "cost; no metric = đơn / all voucher figures; a campaign = its table)",
-        lambda p, s, m, o: SCOPE[s].kind in ENTITY and not _entity_fig(s, m),
-    ),
-    R(
         "entity_ignores_output",
         "a ranking / split / daily trend / why / verdict of a voucher, "
         "affiliate or campaign answers the entity's total (or the campaign table)",
@@ -1037,11 +1030,6 @@ GAP_RULES = GAP_RULES + (
         "card model's validation text ('Value error, discount_pct …') shown to the seller",
         lambda c: _is(c, "create") and _d(c)["card_type"] == "product_discount",
         (r"internal keys", r"none of"),
-    ),
-    _rule(
-        "card_explain",
-        "no card-explain path: a pasted card or a card code is unsupported",
-        lambda c: _is(c, "explain"),
     ),
 )
 
