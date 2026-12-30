@@ -72,6 +72,11 @@ class ItemSeries:
     #: ETL-B3: the product's SKUs with a price and a floor (current window only); ``None`` = not
     #: read or no SKU has both (unknown)
     sku_prices: tuple[SkuPrice, ...] | None = None
+    #: ETL-B5 t5 (D846): the current window's per-day funnel sums (``views``, ``clicks``,
+    #: ``orders``, ``gmv``, ``end_day`` = the day), oldest first, read only for a product whose
+    #: rule 1 reaches (a); they pick and remove the worst day (``dips``), never replace the stored
+    #: window. ``None`` = not read or unavailable: the (a) check does not apply
+    day_sums: tuple[PeriodSums, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -162,6 +167,9 @@ class EngineResult:
 
     signals: tuple[Signal, ...]
     skipped: tuple[Skipped, ...]
+    #: ETL-B5 t5: (a) candidates whose single-day check could not run (no or mismatching per-day
+    #: sums): kept as before. A count only, logged by the caller
+    a_leave_one_out_unavailable: int = 0
 
     @property
     def funnel_signals(self) -> tuple[Signal, ...]:

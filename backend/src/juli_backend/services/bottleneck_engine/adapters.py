@@ -204,6 +204,33 @@ def engine_input(
     )
 
 
+#: the per-day funnel columns of the daily product table (ETL-B5 t5, D846)
+DAY_FIELDS = ("views", "clicks", "orders", "gmv")
+
+
+def with_day_sums(
+    inp: EngineInput, item_ids: Iterable[str], rows: Iterable[WindowRow]
+) -> EngineInput:
+    """ETL-B5 t5 (D846): the current window's per-day funnel sums (daily rows ``item_id``,
+    ``day`` and :data:`DAY_FIELDS`, plain mappings) on the asked products, oldest first. An
+    asked product without a row gets ``()`` (the engine's check is then unavailable, edge 5);
+    a product not asked keeps ``None``. Unknown stays ``None``."""
+    asked = set(item_ids)
+    by_item: dict[str, list[PeriodSums]] = {i: [] for i in asked}
+    for row in rows:
+        if row["item_id"] in asked:
+            by_item[row["item_id"]].append(
+                PeriodSums(**{f: _num(row, f) for f in DAY_FIELDS}, end_day=row["day"])
+            )
+    products = tuple(
+        replace(p, day_sums=tuple(sorted(by_item[p.item_id], key=lambda d: d.end_day or date.min)))
+        if p.item_id in asked
+        else p
+        for p in inp.products
+    )
+    return replace(inp, products=products)
+
+
 def partial_marks(
     window_days: WindowDays, end_day: date, rows: Iterable[WindowRow]
 ) -> dict[str | None, PartialMark]:
@@ -264,6 +291,7 @@ def baseline_rows(
 
 __all__ = [
     "BASELINE_DEPTH",
+    "DAY_FIELDS",
     "STEP_DAYS",
     "PLACEHOLDER_PREFIX",
     "PartialMark",
@@ -278,4 +306,5 @@ __all__ = [
     "partial_marks",
     "period_sums",
     "window_is_partial",
+    "with_day_sums",
 ]

@@ -31,6 +31,10 @@ ETL-B3 (D688): the engine's cost inputs. Read only where ``capabilities.reads_se
 - :func:`load_engine_input` hands the engine each product's SKU prices and floors from the
   existing floor rule (``shopee_recommendations.loader.floor_prices``, D688 2).
 
+ETL-B5 t5 (D846): :func:`load_engine_input` also hands the engine the current window's per-day
+funnel sums of the products whose rule 1 reaches (a) (``a_candidate_items``), read in ONE
+statement over those products and the window's days only; none read when there is no candidate.
+
 Imports point down only: jobs (L6) -> the engine adapters (cards, L4), the floor rule
 (``shopee_recommendations``, L4) and the gold day mapping (``shopee_analytics.stored``, L4) -> the
 metrics repository and window sums (L3) -> the B9 ads read (L2).
@@ -54,6 +58,7 @@ from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, Shopee
 from juli_backend.repositories.metric_windows import ChannelDays, MetricWindowsRepo
 from juli_backend.repositories.shopee_product_ads import ProductAdsDay, product_ads_days
 from juli_backend.services.bottleneck_engine import EngineInput, adapters
+from juli_backend.services.bottleneck_engine.engine import a_candidate_items
 from juli_backend.services.bottleneck_engine.inputs import Platform, SkuPrice, WindowDays
 from juli_backend.services.capabilities import reads_seller_centre
 from juli_backend.services.metrics.registry import DERIVATION_VERSION
@@ -441,7 +446,7 @@ async def load_engine_input(
     rows = await MetricWindowsRepo(session).windows(shop_id, window_days, keys)
     seller_centre = reads_seller_centre(platform)
     prices = await _sku_prices(session, shop_id, window_days, end_day) if seller_centre else None
-    return adapters.engine_input(
+    inp = adapters.engine_input(
         platform,
         window_days,
         end_day,
@@ -449,6 +454,20 @@ async def load_engine_input(
         ads_read=seller_centre,
         sku_prices=prices,
     )
+    return await _with_day_sums(session, shop_id, inp)
+
+
+async def _with_day_sums(
+    session: AsyncSession, shop_id: uuid.UUID, inp: EngineInput
+) -> EngineInput:
+    """ETL-B5 t5 (D846): the per-day funnel sums of the products whose rule 1 reaches (a), over
+    the current window's days only, in ONE statement; no candidate, no read (egress, S1)."""
+    items = a_candidate_items(inp)
+    if not items:
+        return inp
+    start = inp.end_day - timedelta(days=inp.window_days - 1)
+    days = await MetricWindowsRepo(session).funnel_days(shop_id, items, start, inp.end_day)
+    return adapters.with_day_sums(inp, items, days)
 
 
 async def _sku_prices(

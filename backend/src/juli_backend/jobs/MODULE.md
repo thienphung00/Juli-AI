@@ -27,6 +27,10 @@ backfill (`workers/tasks/bottleneck_signals_backfill.py`, queued at `worker_read
 two end days before the newest per shop and window (the newest is the chain step's, which knows
 `stale`), skipping end days stamped with the current `ENGINE_VERSION`, re-checked under the key's
 advisory lock.
+ETL-B5 t5 (D846): the engine input (`metric_windows.load_engine_input`) also carries the per-day
+funnel sums of the products whose rule 1 reaches (a), one extra statement per engine run when
+there is such a product, none otherwise; candidates whose check could not run are logged as a
+count (`a_leave_one_out_unavailable`).
 `card_sync` (ETL-B5, `card_sync.py` + `domains/decisions/card_sync.py`) runs only for a platform
 the setting `BOTTLENECK_CARD_SYNC_PLATFORMS` names (`core/config/card_sync.py`, read per call;
 default empty = OFF, today's behaviour; the flip is the owner's). It reads the shop's Settings

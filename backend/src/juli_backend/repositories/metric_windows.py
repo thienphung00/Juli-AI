@@ -154,6 +154,31 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
         rows = (await self._session.execute(stmt)).all()
         return {str(item): (int(units or 0), Decimal(str(gmv or 0))) for item, units, gmv in rows}
 
+    async def funnel_days(
+        self, shop_id: uuid.UUID, item_ids: Sequence[str], start: date, end: date
+    ) -> list[dict[str, Any]]:
+        """ETL-B5 t5 (D846): the gold funnel columns (``views``, ``clicks``, ``orders``, ``gmv``)
+        per day of these products from ``start`` to ``end``, in ONE statement (the engine's (a)
+        candidates of one run, a handful of items: no chunking, so never a second statement).
+        Served by ``ix_product_metrics_daily_item``. No item asked: no statement."""
+        if not item_ids:
+            return []
+        stmt = select(
+            ShopeeProductMetricsDaily.item_id,
+            ShopeeProductMetricsDaily.day,
+            ShopeeProductMetricsDaily.views,
+            ShopeeProductMetricsDaily.clicks,
+            ShopeeProductMetricsDaily.orders,
+            ShopeeProductMetricsDaily.gmv,
+        ).where(
+            ShopeeProductMetricsDaily.shop_id == shop_id,
+            ShopeeProductMetricsDaily.order_type == GOLD_ORDER_TYPE,
+            ShopeeProductMetricsDaily.item_id.in_(sorted(set(item_ids))),
+            ShopeeProductMetricsDaily.day >= start,
+            ShopeeProductMetricsDaily.day <= end,
+        )
+        return [dict(r._mapping) for r in (await self._session.execute(stmt)).all()]
+
     async def channel_days(self, shop_id: uuid.UUID, start: date, end: date) -> ChannelDays:
         """ETL-B3: the affiliate GMV and đơn per day from the channel tables (silver, never order
         lines), summed over the discount cells; one query per table."""

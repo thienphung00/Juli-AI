@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import timedelta
 
-from .chain import product_signals, shop_signals
+from .chain import product_signals, reaches_a, shop_signals
 from .conflicts import attach_strategies
 from .cost import item_cost_signals, shop_cost_cards
 from .inputs import CardKey, EngineInput, EngineResult, ItemSeries, Signal, Skipped
@@ -14,7 +14,7 @@ from .values import add, profit_per_gmv
 #: ETL-B4: stamps every stored ``bottleneck_signals`` row. Bump it when a rule, a constant or what a
 #: Signal carries changes: the deploy backfill (``jobs/bottleneck_signals``) then rewrites the
 #: stored end days of the older version, with no manual step.
-ENGINE_VERSION = "b4.1"
+ENGINE_VERSION = "b4.2"  # b4.2: ETL-B5 t5, (a) leaves out the worst day (D846)
 
 
 def _tie_key(s: Signal) -> float:
@@ -43,6 +43,25 @@ def _overlaps(inp: EngineInput, series: ItemSeries) -> bool:
     return any(w.end_day is not None and w.end_day >= start for w in series.baseline_windows)
 
 
+def _period_gmv(inp: EngineInput) -> float | None:
+    gmv = inp.shop.window.gmv
+    return None if gmv is None or gmv <= 0 else float(gmv)
+
+
+def a_candidate_items(inp: EngineInput) -> tuple[str, ...]:
+    """ETL-B5 t5 (D846): the products whose rule 1 reaches (a) on this input (no critical
+    signal, at least one (a) candidate), in input order. The caller reads the per-day sums of
+    these products only (``ItemSeries.day_sums``), and none when this is empty (egress, S1)."""
+    period_gmv = _period_gmv(inp)
+    if period_gmv is None or _overlaps(inp, inp.shop):
+        return ()
+    return tuple(
+        p.item_id
+        for p in inp.products
+        if p.item_id is not None and not _overlaps(inp, p) and reaches_a(inp, p, period_gmv)
+    )
+
+
 def run_engine(inp: EngineInput) -> EngineResult:
     skipped: list[Skipped] = []
     if _overlaps(inp, inp.shop):
@@ -58,16 +77,17 @@ def run_engine(inp: EngineInput) -> EngineResult:
         else:
             kept.append(p)
     inp = replace(inp, products=tuple(kept))
-    period_gmv_raw = inp.shop.window.gmv
-    if period_gmv_raw is None or period_gmv_raw <= 0:
+    period_gmv = _period_gmv(inp)
+    if period_gmv is None:
         return EngineResult((), (Skipped(CardKey("shop", None, "gmv"), "unknown_input"),))
-    period_gmv = float(period_gmv_raw)
+    unavailable = 0
     product_f: list[Signal] = []
     product_c: list[Signal] = []
     for p in inp.products:
-        sigs, sk = product_signals(inp, p, period_gmv)
+        sigs, sk, missing_days = product_signals(inp, p, period_gmv)
         product_f += sigs
         skipped += sk
+        unavailable += missing_days
         csigs, csk = item_cost_signals(inp, p, "product", period_gmv)
         product_c += csigs
         skipped += csk
@@ -86,4 +106,4 @@ def run_engine(inp: EngineInput) -> EngineResult:
     if ppg is not None:
         cost = [replace(s, rank_value=s.rank_value / ppg) for s in cost]
     ranked = _rank(funnel + cost, inp.params.similar_value_share, ppg is not None)
-    return EngineResult(tuple(ranked), tuple(skipped))
+    return EngineResult(tuple(ranked), tuple(skipped), unavailable)
