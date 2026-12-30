@@ -692,6 +692,48 @@ def test_live_result_new_mismatch_adds_a_critical_item_to_the_batches_the_tag_br
     assert len([i for i in _st()["items"] if i["id"] == "LIVE-20261208T1200Z"]) == 1
 
 
+def test_live_mismatch_goes_only_to_fresh_batches_not_every_contained_one(repo: dict) -> None:
+    """PS-3: batch-old is contained in the tag but the previous tag already had it."""
+    state.main(["live-result", TAG, "--new", "3", "--pre", "0", "--metrics", "9", "--run-id", "2"])
+    rows = [i for i in _st()["items"] if i["id"].startswith("LIVE-")]
+    assert [i["batch"] for i in rows] == ["fasttrack/batch-new"]
+
+
+def test_live_mismatch_with_no_fresh_batch_files_one_row_on_the_latest_merged(repo: dict) -> None:
+    with state.locked_state() as st:
+        st["tags"][0]["sha"] = repo["new"]  # the previous tag already contains both batches
+        st["batches"]["fasttrack/batch-old"]["updated_at"] = "2026-12-01T00:00:00Z"
+        st["batches"]["fasttrack/batch-new"]["updated_at"] = "2026-12-05T00:00:00Z"
+    state.main(["live-result", TAG, "--new", "1", "--pre", "0", "--metrics", "9", "--run-id", "2"])
+    rows = [i for i in _st()["items"] if i["id"].startswith("LIVE-")]
+    assert [i["batch"] for i in rows] == ["fasttrack/batch-new"]
+
+
+def test_live_dupes_lists_ids_with_several_open_rows_and_writes_nothing(
+    repo: dict, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def row(item_id: str, batch: str, status: str) -> dict[str, Any]:
+        return {"id": item_id, "batch": batch, "track": "live", "status": status}
+
+    with state.locked_state() as st:
+        st["items"] += [
+            row("LIVE-A", "b1", "todo"),
+            row("LIVE-A", "b2", "doing"),
+            row("LIVE-A", "b3", "done"),
+            row("LIVE-B", "b1", "todo"),
+            row("LIVE-C", "b1", "todo"),
+            row("LIVE-C", "b2", "todo"),
+        ]
+    before = (state.state_dir() / "STATE.json").read_text()
+    capsys.readouterr()
+    assert state.main(["live-dupes"]) == 0
+    out = capsys.readouterr().out
+    assert "2 LIVE ids with more than one open row (4 rows)" in out
+    assert "LIVE-A (2 open rows): b1, b2" in out and "LIVE-C (2 open rows): b1, b2" in out
+    assert "LIVE-B" not in out
+    assert (state.state_dir() / "STATE.json").read_text() == before
+
+
 def test_live_result_for_an_unknown_tag_is_refused(repo: dict) -> None:
     assert state.main(["live-result", "nope", "--new", "0", "--pre", "0", "--metrics", "1"]) == 1
 

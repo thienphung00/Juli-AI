@@ -364,7 +364,9 @@
    "writes": [
     "ingest_dataset_status",
     "platform_item_snapshots",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_keyword_seeds",
     "shop_metrics_daily",
     "shop_rule_versions",
@@ -422,10 +424,12 @@
     "action_cards",
     "card_events",
     "external_changes",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
     "product_snapshots",
     "promotion_activities",
     "promotion_activity_products",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposals",
     "shop_reco_change_sets",
@@ -485,7 +489,9 @@
     "decision_emission_novelty_ledger",
     "ingest_raw_payloads",
     "order_settlements",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "source_metrics_daily"
    ]
@@ -824,7 +830,9 @@
     "decision_emission_novelty_ledger",
     "ingest_raw_payloads",
     "order_settlements",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "source_metrics_daily"
    ]
@@ -889,7 +897,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "171_b15_tiktok_write_targets"
+   "172_b4_bottleneck_signals"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1120,7 +1128,7 @@
    "POST /v1/ops/shops/{shop_id}/simulation/compute",
    "POST /v1/ops/shops/{shop_id}/simulation/refresh",
    "POST /v1/ops/shops/{shop_id}/view-session",
-   "POST {?}",
+   "POST /webhooks/tiktok",
    "PUT /v1/demo/content-analysis/{analysis_id}/file",
    "PUT /v1/ops/shops/{shop_id}/competitor-pins",
    "PUT /v1/ops/shops/{shop_id}/openai-cap",
@@ -1454,10 +1462,8 @@
    "livestreams",
    "order_items",
    "platform_fee_formulas",
-   "product_channel_metrics_daily",
    "production_write_shops",
    "settlements",
-   "shop_channel_metrics_daily",
    "shop_competitor_pins",
    "shop_diagnosis_reports",
    "shop_facts_status",
@@ -1473,10 +1479,10 @@
    "ads_keyword_metrics_daily",
    "ads_keyword_settings",
    "analytics_kpi_envelopes",
+   "bottleneck_signals",
    "llm_call_log",
    "market_category_bands",
    "market_keyword_demand",
-   "metric_windows",
    "pooled_contributor_sets",
    "product_image_assets",
    "sc_competitor_matches",
@@ -3995,13 +4001,13 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 161,
+  "migrations": 162,
   "modules": 19,
   "pages": 52,
   "routes": 372,
   "services": 75,
-  "tables": 175,
-  "tasks": 65
+  "tables": 176,
+  "tasks": 66
  },
  "file_modules": [
   [
@@ -7209,6 +7215,10 @@
    "demo"
   ],
   [
+   "apps/demo/src/components/shopee-analytics/__tests__/owner-screen-1226.test.tsx",
+   "demo"
+  ],
+  [
    "apps/demo/src/components/shopee-analytics/__tests__/pack-unknown.test.tsx",
    "demo"
   ],
@@ -7258,6 +7268,10 @@
   ],
   [
    "apps/demo/src/components/shopee-analytics/__tests__/tiktok-screens.test.tsx",
+   "demo"
+  ],
+  [
+   "apps/demo/src/components/shopee-analytics/__tests__/tong-quan-range.test.tsx",
    "demo"
   ],
   [
@@ -8086,6 +8100,10 @@
   ],
   [
    "apps/demo/src/lib/metrics/__tests__/metrics.test.ts",
+   "demo"
+  ],
+  [
+   "apps/demo/src/lib/metrics/channel-labels.generated.ts",
    "demo"
   ],
   [
@@ -13705,6 +13723,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/api/heavy_gate.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/api/main.py",
    "core"
   ],
@@ -14102,6 +14124,10 @@
   ],
   [
    "backend/src/juli_backend/core/privacy/errors.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/core/request_memo.py",
    "core"
   ],
   [
@@ -14857,6 +14883,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/172_b4_bottleneck_signals.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/migrations/versions/173_i2_category_capture.py",
    "core"
   ],
@@ -15193,6 +15223,10 @@
    "metrics"
   ],
   [
+   "backend/src/juli_backend/facts/channel_days.py",
+   "metrics"
+  ],
+  [
    "backend/src/juli_backend/facts/order_status.py",
    "metrics"
   ],
@@ -15437,6 +15471,10 @@
    "tiktok"
   ],
   [
+   "backend/src/juli_backend/integrations/tiktok/business/SCOPES.md",
+   "tiktok"
+  ],
+  [
    "backend/src/juli_backend/integrations/tiktok/business/__init__.py",
    "tiktok"
   ],
@@ -15589,6 +15627,10 @@
    "jobs"
   ],
   [
+   "backend/src/juli_backend/jobs/bottleneck_signals.py",
+   "jobs"
+  ],
+  [
    "backend/src/juli_backend/jobs/celery_app.py",
    "jobs"
   ],
@@ -15647,6 +15689,10 @@
   [
    "backend/src/juli_backend/models/agent_chat.py",
    "chat"
+  ],
+  [
+   "backend/src/juli_backend/models/bottleneck_signals.py",
+   "cards"
   ],
   [
    "backend/src/juli_backend/models/businesses.py",
@@ -15871,6 +15917,10 @@
   [
    "backend/src/juli_backend/repositories/backfill.py",
    "data"
+  ],
+  [
+   "backend/src/juli_backend/repositories/bottleneck_signals.py",
+   "cards"
   ],
   [
    "backend/src/juli_backend/repositories/bronze.py",
@@ -19785,6 +19835,10 @@
    "cards"
   ],
   [
+   "backend/src/juli_backend/workers/tasks/bottleneck_signals_backfill.py",
+   "jobs"
+  ],
+  [
    "backend/src/juli_backend/workers/tasks/businesses_backfill.py",
    "data"
   ],
@@ -22609,6 +22663,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/testlock.sh",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/update_test_durations.py",
    "pipeline"
   ],
@@ -22626,6 +22684,10 @@
   ],
   [
    "fasttrack/ci/test-durations.json",
+   "pipeline"
+  ],
+  [
+   "fasttrack/ci_lanes.py",
    "pipeline"
   ],
   [
@@ -24770,7 +24832,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "171_b15_tiktok_write_targets",
+  "alembic_head": "172_b4_bottleneck_signals",
   "levels": [
    "X",
    "L0",
@@ -24792,15 +24854,15 @@
   ]
  },
  "migrations": {
-  "count": 161,
+  "count": 162,
   "heads": [
-   "171_b15_tiktok_write_targets"
+   "172_b4_bottleneck_signals"
   ]
  },
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 356,
+   "files": 358,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -24830,7 +24892,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 729,
+   "files": 732,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -24860,7 +24922,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)",
-   "files": 891,
+   "files": 894,
    "layer": "surface",
    "level": "L6",
    "module": "demo",
@@ -24910,7 +24972,7 @@
   },
   {
    "description": "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)",
-   "files": 46,
+   "files": 48,
    "layer": "feature",
    "level": "L6",
    "module": "jobs",
@@ -24940,7 +25002,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 90,
+   "files": 91,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -24950,7 +25012,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 279,
+   "files": 281,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
@@ -24970,7 +25032,7 @@
   },
   {
    "description": "TikTok adapter: OAuth, webhooks, canonical mapper, API docs, apiwatch",
-   "files": 192,
+   "files": 193,
    "layer": "platform",
    "level": "L0",
    "module": "tiktok",
@@ -24993,10 +25055,10 @@
   {
    "app": "demo",
    "file": "",
-   "files_reached": 170,
+   "files_reached": 171,
    "label": "loaded on every page",
    "module": null,
-   "own_files": 170,
+   "own_files": 171,
    "routes": [
     "DELETE /v1/me/deletion",
     "GET /v1/businesses",
@@ -25158,7 +25220,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/analytics/page.tsx",
-   "files_reached": 187,
+   "files_reached": 188,
    "label": "",
    "module": "demo",
    "own_files": 25,
@@ -25201,7 +25263,7 @@
     "apps/demo/src/lib/supabase-auth.ts"
    ],
    "file": "apps/demo/src/app/auth/callback/page.tsx",
-   "files_reached": 165,
+   "files_reached": 166,
    "label": "",
    "module": "demo",
    "own_files": 3,
@@ -25238,7 +25300,7 @@
     "apps/demo/src/lib/supabase-auth.ts"
    ],
    "file": "apps/demo/src/app/auth/connect-shop/page.tsx",
-   "files_reached": 172,
+   "files_reached": 173,
    "label": "",
    "module": "demo",
    "own_files": 7,
@@ -25321,7 +25383,7 @@
     "apps/demo/src/lib/trial-signup-copy.ts"
    ],
    "file": "apps/demo/src/app/auth/email/page.tsx",
-   "files_reached": 171,
+   "files_reached": 172,
    "label": "",
    "module": "demo",
    "own_files": 9,
@@ -25417,7 +25479,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/decisions/page.tsx",
-   "files_reached": 297,
+   "files_reached": 298,
    "label": "Quyết định",
    "module": "demo",
    "own_files": 135,
@@ -25661,7 +25723,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/don-hang/page.tsx",
-   "files_reached": 192,
+   "files_reached": 193,
    "label": "Dữ liệu shop · Đơn hàng",
    "module": "demo",
    "own_files": 22,
@@ -25794,7 +25856,7 @@
    "app": "demo",
    "clients": [],
    "file": "apps/demo/src/app/huy-email/page.tsx",
-   "files_reached": 165,
+   "files_reached": 166,
    "label": "",
    "module": "demo",
    "own_files": 3,
@@ -25825,7 +25887,7 @@
     "apps/demo/src/lib/shopee-decisions/measure-lifecycle.ts"
    ],
    "file": "apps/demo/src/app/juli/page.tsx",
-   "files_reached": 177,
+   "files_reached": 178,
    "label": "Juli",
    "module": "demo",
    "own_files": 15,
@@ -25887,7 +25949,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/luong-san-pham/page.tsx",
-   "files_reached": 192,
+   "files_reached": 193,
    "label": "Dữ liệu shop · Luồng",
    "module": "demo",
    "own_files": 22,
@@ -26024,7 +26086,7 @@
     "apps/demo/src/lib/supabase-auth.ts"
    ],
    "file": "apps/demo/src/app/nhan-shop/page.tsx",
-   "files_reached": 165,
+   "files_reached": 166,
    "label": "",
    "module": "demo",
    "own_files": 3,
@@ -26063,7 +26125,7 @@
     "apps/demo/src/lib/ops/types.ts"
    ],
    "file": "apps/demo/src/app/ops/chi-phi/page.tsx",
-   "files_reached": 175,
+   "files_reached": 176,
    "label": "Ops",
    "module": "demo",
    "own_files": 5,
@@ -26135,7 +26197,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/dang-ky-dung-thu/page.tsx",
-   "files_reached": 176,
+   "files_reached": 177,
    "label": "Ops",
    "module": "demo",
    "own_files": 6,
@@ -26201,7 +26263,7 @@
     "apps/demo/src/lib/supabase-auth.ts"
    ],
    "file": "apps/demo/src/app/ops/dang-nhap/page.tsx",
-   "files_reached": 164,
+   "files_reached": 165,
    "label": "Ops",
    "module": "demo",
    "own_files": 2,
@@ -26237,7 +26299,7 @@
     "apps/demo/src/lib/shop-platform.ts"
    ],
    "file": "apps/demo/src/app/ops/mo-phong/page.tsx",
-   "files_reached": 177,
+   "files_reached": 178,
    "label": "Ops",
    "module": "demo",
    "own_files": 7,
@@ -26311,7 +26373,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/nhan-vien/page.tsx",
-   "files_reached": 175,
+   "files_reached": 176,
    "label": "Ops",
    "module": "demo",
    "own_files": 5,
@@ -26383,7 +26445,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/nhat-ky/page.tsx",
-   "files_reached": 175,
+   "files_reached": 176,
    "label": "Ops",
    "module": "demo",
    "own_files": 5,
@@ -26455,7 +26517,7 @@
     "apps/demo/src/lib/shop-platform.ts"
    ],
    "file": "apps/demo/src/app/ops/page.tsx",
-   "files_reached": 175,
+   "files_reached": 176,
    "label": "Ops",
    "module": "demo",
    "own_files": 5,
@@ -26525,7 +26587,7 @@
     "apps/demo/src/lib/platform-labels.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/chu-ky/page.tsx",
-   "files_reached": 174,
+   "files_reached": 175,
    "label": "Ops",
    "module": "demo",
    "own_files": 4,
@@ -26599,7 +26661,7 @@
     "apps/demo/src/lib/shop-platform.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/mo-phong/page.tsx",
-   "files_reached": 176,
+   "files_reached": 177,
    "label": "Ops",
    "module": "demo",
    "own_files": 6,
@@ -26695,7 +26757,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/page.tsx",
-   "files_reached": 208,
+   "files_reached": 209,
    "label": "Ops",
    "module": "demo",
    "own_files": 38,
@@ -26934,7 +26996,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/de-xuat/page.tsx",
-   "files_reached": 273,
+   "files_reached": 274,
    "label": "Ops",
    "module": "demo",
    "own_files": 103,
@@ -27100,7 +27162,7 @@
     "apps/demo/src/lib/shopee-analytics/format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/don-hang/page.tsx",
-   "files_reached": 183,
+   "files_reached": 184,
    "label": "Ops",
    "module": "demo",
    "own_files": 13,
@@ -27177,7 +27239,7 @@
     "apps/demo/src/lib/shopee-analytics/format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/lech-so-lieu/page.tsx",
-   "files_reached": 176,
+   "files_reached": 177,
    "label": "Ops",
    "module": "demo",
    "own_files": 6,
@@ -27281,7 +27343,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/phan-tich/page.tsx",
-   "files_reached": 212,
+   "files_reached": 213,
    "label": "Ops",
    "module": "demo",
    "own_files": 42,
@@ -27447,7 +27509,7 @@
     "apps/demo/src/lib/shopee-analytics/format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/quang-cao/page.tsx",
-   "files_reached": 177,
+   "files_reached": 178,
    "label": "Ops",
    "module": "demo",
    "own_files": 7,
@@ -27525,7 +27587,7 @@
     "apps/demo/src/lib/shopee-analytics/format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/san-pham/page.tsx",
-   "files_reached": 179,
+   "files_reached": 180,
    "label": "Ops",
    "module": "demo",
    "own_files": 9,
@@ -27602,7 +27664,7 @@
     "apps/demo/src/lib/shopee-analytics/format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/shopee/tu-khoa/page.tsx",
-   "files_reached": 177,
+   "files_reached": 178,
    "label": "Ops",
    "module": "demo",
    "own_files": 7,
@@ -27742,7 +27804,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/xem/page.tsx",
-   "files_reached": 334,
+   "files_reached": 335,
    "label": "Ops",
    "module": "demo",
    "own_files": 164,
@@ -27964,7 +28026,7 @@
     "apps/demo/src/lib/ops/types.ts"
    ],
    "file": "apps/demo/src/app/ops/thoi-han/page.tsx",
-   "files_reached": 175,
+   "files_reached": 176,
    "label": "Ops",
    "module": "demo",
    "own_files": 5,
@@ -28048,7 +28110,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/page.tsx",
-   "files_reached": 186,
+   "files_reached": 187,
    "label": "",
    "module": "demo",
    "own_files": 24,
@@ -28112,7 +28174,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/phan-tich/page.tsx",
-   "files_reached": 200,
+   "files_reached": 201,
    "label": "Phân tích",
    "module": "demo",
    "own_files": 38,
@@ -28282,7 +28344,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/quang-cao/page.tsx",
-   "files_reached": 192,
+   "files_reached": 193,
    "label": "Dữ liệu shop · Dịch vụ hiển thị",
    "module": "demo",
    "own_files": 22,
@@ -28441,7 +28503,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/san-pham/[itemId]/page.tsx",
-   "files_reached": 200,
+   "files_reached": 201,
    "label": "Dữ liệu shop · Sản phẩm",
    "module": "demo",
    "own_files": 38,
@@ -28614,7 +28676,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/san-pham/page.tsx",
-   "files_reached": 201,
+   "files_reached": 202,
    "label": "Dữ liệu shop · Sản phẩm",
    "module": "demo",
    "own_files": 39,
@@ -28803,7 +28865,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/settings/page.tsx",
-   "files_reached": 213,
+   "files_reached": 214,
    "label": "Cài đặt",
    "module": "demo",
    "own_files": 43,
@@ -29047,7 +29109,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/tong-quan/page.tsx",
-   "files_reached": 202,
+   "files_reached": 203,
    "label": "Tổng quan",
    "module": "demo",
    "own_files": 40,
@@ -29221,7 +29283,7 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/tu-khoa/page.tsx",
-   "files_reached": 192,
+   "files_reached": 193,
    "label": "Dữ liệu shop · Từ khóa",
    "module": "demo",
    "own_files": 22,
@@ -29965,7 +30027,7 @@
      "POST /v1/shop-invites/preview",
      "POST /v1/shops/shopee",
      "POST /v1/trial-signups",
-     "POST {?}",
+     "POST /webhooks/tiktok",
      "PUT /v1/demo/content-analysis/{analysis_id}/file",
      "PUT /v1/demo/rules/{rule_key}",
      "PUT /v1/ops/costs/system-cap",
@@ -30317,6 +30379,7 @@
      "alert_history",
      "analytics_kpi_envelopes",
      "analytics_performance_intervals",
+     "bottleneck_signals",
      "bronze.ctor_performance_raw_payloads",
      "bronze.live_hours_raw_payloads",
      "bronze.order_raw_payloads",
@@ -30372,7 +30435,6 @@
      "platform_fee_formulas",
      "pooled_contributor_sets",
      "processed_events",
-     "product_channel_metrics_daily",
      "product_snapshots",
      "production_write_audit (touched by Shopee 1/2)",
      "production_write_authorizations",
@@ -30387,7 +30449,6 @@
      "run_write_values (touched by Shopee 1/2)",
      "sale_calendar",
      "settlements",
-     "shop_channel_metrics_daily",
      "shop_competitor_pins",
      "shop_daily_products",
      "shop_daily_streams",
@@ -30441,6 +30502,7 @@
      "platform_period_metrics",
      "platform_product_flags",
      "platform_promotions",
+     "product_channel_metrics_daily",
      "product_image_assets",
      "product_metrics_daily",
      "run_lever_flows",
@@ -30451,6 +30513,7 @@
      "sc_competitor_products",
      "sc_keyword_snapshots",
      "sc_read_log",
+     "shop_channel_metrics_daily",
      "shop_health_daily",
      "shop_keyword_seeds",
      "shop_metrics_daily",
@@ -30492,6 +30555,7 @@
     "shared": [
      "juli_backend.analyze_content_upload",
      "juli_backend.bootstrap_shop",
+     "juli_backend.bottleneck_signals_backfill",
      "juli_backend.build_shop_diagnosis",
      "juli_backend.businesses_backfill",
      "juli_backend.capture_run_baseline",
@@ -34396,7 +34460,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -34459,7 +34525,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -34522,7 +34590,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -34578,7 +34648,9 @@
     "order_settlements",
     "platform_daily_metrics",
     "platform_items",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -34625,7 +34697,9 @@
     "order_settlements",
     "platform_daily_metrics",
     "platform_items",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -34672,7 +34746,9 @@
     "order_settlements",
     "platform_daily_metrics",
     "platform_items",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -34719,7 +34795,9 @@
     "order_settlements",
     "platform_daily_metrics",
     "platform_items",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -34950,7 +35028,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -35001,7 +35081,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -35194,7 +35276,9 @@
     "order_settlements",
     "platform_daily_metrics",
     "platform_items",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -35248,7 +35332,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -35305,7 +35391,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -35362,7 +35450,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -35425,7 +35515,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -35488,7 +35580,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -35549,7 +35643,9 @@
     "order_settlements",
     "platform_daily_metrics",
     "platform_items",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -35604,7 +35700,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -35667,7 +35765,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -35724,7 +35824,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -35807,7 +35909,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42457,7 +42561,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42513,7 +42619,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42569,7 +42677,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42625,7 +42735,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42679,7 +42791,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42733,7 +42847,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42789,7 +42905,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42845,7 +42963,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42915,7 +43035,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42971,7 +43093,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -43025,7 +43149,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -43081,7 +43207,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -44093,7 +44221,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -44143,7 +44273,9 @@
     "platform_item_snapshots",
     "platform_items",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -44446,8 +44578,10 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_image_assets",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -44510,8 +44644,10 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_image_assets",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -44574,8 +44710,10 @@
     "platform_period_metrics",
     "platform_product_flags",
     "platform_promotions",
+    "product_channel_metrics_daily",
     "product_image_assets",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
@@ -49579,7 +49717,7 @@
    "fn": "handle_tiktok_webhook",
    "method": "POST",
    "module": "core",
-   "path": "{?}",
+   "path": "/webhooks/tiktok",
    "platform": "shared",
    "services": [
     "webhook"
@@ -49807,7 +49945,7 @@
   [
    "analytics_agent",
    "shopee_analytics",
-   16
+   19
   ],
   [
    "analytics_agent",
@@ -49817,7 +49955,7 @@
   [
    "analytics_agent",
    "shopee_profit",
-   12
+   11
   ],
   [
    "analytics_agent",
@@ -50117,7 +50255,7 @@
   [
    "exports",
    "shopee_analytics",
-   8
+   9
   ],
   [
    "exports",
@@ -50827,7 +50965,7 @@
   [
    "shopee_analytics",
    "ingest",
-   5
+   6
   ],
   [
    "shopee_analytics",
@@ -50837,7 +50975,7 @@
   [
    "shopee_analytics",
    "metrics",
-   22
+   24
   ],
   [
    "shopee_analytics",
@@ -50867,7 +51005,7 @@
   [
    "shopee_analytics",
    "shopee_profit",
-   102
+   101
   ],
   [
    "shopee_analytics",
@@ -50927,6 +51065,11 @@
   [
    "shopee_builder",
    "stock_alert",
+   1
+  ],
+  [
+   "shopee_kpi",
+   "ingest",
    1
   ],
   [
@@ -51032,7 +51175,7 @@
   [
    "shopee_recommendations",
    "ingest",
-   12
+   13
   ],
   [
    "shopee_recommendations",
@@ -51334,9 +51477,9 @@
     "ingest": 1,
     "metrics": 22,
     "shop_diagnosis": 2,
-    "shopee_analytics": 16,
+    "shopee_analytics": 19,
     "shopee_builder": 17,
-    "shopee_profit": 12,
+    "shopee_profit": 11,
     "shopee_recommendations": 25,
     "stock_alert": 3
    },
@@ -51701,7 +51844,7 @@
    "files": 11,
    "imports": {
     "metrics": 7,
-    "shopee_analytics": 8,
+    "shopee_analytics": 9,
     "shopee_profit": 5,
     "shopee_recommendations": 3
    },
@@ -52506,15 +52649,15 @@
    "files": 46,
    "imports": {
     "capabilities": 1,
-    "ingest": 5,
+    "ingest": 6,
     "kpi_cache": 3,
-    "metrics": 22,
+    "metrics": 24,
     "ops": 2,
     "shop_diagnosis": 3,
     "shop_inputs": 2,
     "shopee_builder": 6,
     "shopee_kpi": 1,
-    "shopee_profit": 102,
+    "shopee_profit": 101,
     "shopee_recommendations": 6,
     "stock_alert": 1
    },
@@ -52531,7 +52674,9 @@
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
+    "product_channel_metrics_daily",
     "product_metrics_daily",
+    "shop_channel_metrics_daily",
     "shop_metrics_daily",
     "source_metrics_daily",
     "stock_history"
@@ -52589,6 +52734,7 @@
   {
    "files": 7,
    "imports": {
+    "ingest": 1,
     "ops": 3
    },
    "module": "shopee",
@@ -52710,7 +52856,7 @@
     "card_measure": 2,
     "content_cards": 1,
     "forecast": 3,
-    "ingest": 12,
+    "ingest": 13,
     "kpi_cache": 5,
     "metrics": 8,
     "ops": 3,
@@ -53400,6 +53546,11 @@
     {
      "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
      "function": "card_payload",
+     "module": "shopee"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
+     "function": "card_payloads",
      "module": "shopee"
     },
     {
@@ -54257,6 +54408,44 @@
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
    }
   },
+  "bottleneck_signals": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/bottleneck_signals.py",
+     "function": "BottleneckSignalsRepo.replace",
+     "module": "cards",
+     "op": "delete",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/bottleneck_signals.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/bottleneck_signals.py",
+     "function": "BottleneckSignalsRepo.replace",
+     "module": "cards",
+     "op": "insert",
+     "via_callers": [
+      "backend/src/juli_backend/jobs/bottleneck_signals.py"
+     ]
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/repositories/bottleneck_signals.py"
+   ],
+   "writer_kinds": {
+    "backend/src/juli_backend/repositories/bottleneck_signals.py": "real",
+    "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
+   }
+  },
   "bronze.ctor_performance_raw_payloads": {
    "read_sites": [
     {
@@ -54798,6 +54987,11 @@
     {
      "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
      "function": "card_payload",
+     "module": "shopee"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_recommendations/store.py",
+     "function": "card_payloads",
      "module": "shopee"
     },
     {
@@ -56783,6 +56977,11 @@
    "read_sites": [
     {
      "file": "backend/src/juli_backend/features/market/repositories/pinned_cards.py",
+     "function": "PinnedCardsReadRepo._fixed_captures",
+     "module": "market"
+    },
+    {
+     "file": "backend/src/juli_backend/features/market/repositories/pinned_cards.py",
      "function": "PinnedCardsReadRepo.earlier_cards",
      "module": "market"
     },
@@ -56962,8 +57161,16 @@
    }
   },
   "metric_windows": {
-   "read_sites": [],
-   "reader_files": [],
+   "read_sites": [
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.newest_end_days",
+     "module": "metrics"
+    }
+   ],
+   "reader_files": [
+    "backend/src/juli_backend/repositories/metric_windows.py"
+   ],
    "write_sites": [
     {
      "file": "backend/src/juli_backend/repositories/metric_windows.py",
@@ -58755,11 +58962,28 @@
      "module": "shopee",
      "op": "delete_dynamic",
      "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_analytics/materialize.py",
+     "function": "_write_channels",
+     "module": "shopee",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_analytics/materialize.py",
+     "function": "_write_channels",
+     "module": "shopee",
+     "op": "upsert",
+     "via_callers": []
     }
    ],
-   "writer_files": [],
+   "writer_files": [
+    "backend/src/juli_backend/services/shopee_analytics/materialize.py"
+   ],
    "writer_kinds": {
-    "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
+    "backend/src/juli_backend/services/sample_shop/reset.py": "reset",
+    "backend/src/juli_backend/services/shopee_analytics/materialize.py": "real"
    }
   },
   "product_image_assets": {
@@ -60235,10 +60459,16 @@
      "file": "backend/src/juli_backend/repositories/metric_windows.py",
      "function": "MetricWindowsRepo.channel_days",
      "module": "metrics"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_analytics/channel_split.py",
+     "function": "load_channel_days",
+     "module": "shopee"
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/repositories/metric_windows.py"
+    "backend/src/juli_backend/repositories/metric_windows.py",
+    "backend/src/juli_backend/services/shopee_analytics/channel_split.py"
    ],
    "write_sites": [
     {
@@ -60247,11 +60477,28 @@
      "module": "shopee",
      "op": "delete_dynamic",
      "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_analytics/materialize.py",
+     "function": "_write_channels",
+     "module": "shopee",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_analytics/materialize.py",
+     "function": "_write_channels",
+     "module": "shopee",
+     "op": "upsert",
+     "via_callers": []
     }
    ],
-   "writer_files": [],
+   "writer_files": [
+    "backend/src/juli_backend/services/shopee_analytics/materialize.py"
+   ],
    "writer_kinds": {
-    "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
+    "backend/src/juli_backend/services/sample_shop/reset.py": "reset",
+    "backend/src/juli_backend/services/shopee_analytics/materialize.py": "real"
    }
   },
   "shop_competitor_pins": {
@@ -60673,6 +60920,16 @@
      "module": "data"
     },
     {
+     "file": "backend/src/juli_backend/services/shopee_analytics/channel_split.py",
+     "function": "load_channel_day_cells",
+     "module": "shopee"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shopee_analytics/channel_split.py",
+     "function": "load_channel_window",
+     "module": "shopee"
+    },
+    {
      "file": "backend/src/juli_backend/services/shopee_analytics/default_period.py",
      "function": "load_day_shares",
      "module": "shopee"
@@ -60722,6 +60979,7 @@
     "backend/src/juli_backend/repositories/metric_windows.py",
     "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/sale_calendar_check.py",
+    "backend/src/juli_backend/services/shopee_analytics/channel_split.py",
     "backend/src/juli_backend/services/shopee_analytics/default_period.py",
     "backend/src/juli_backend/services/shopee_analytics/funnel.py",
     "backend/src/juli_backend/services/shopee_analytics/funnel_check.py",
@@ -65357,6 +65615,19 @@
    "touched_by": []
   },
   {
+   "file": "backend/src/juli_backend/models/bottleneck_signals.py",
+   "model": "BottleneckSignal",
+   "module": "cards",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "bottleneck_signals",
+   "touched_by": []
+  },
+  {
    "file": "backend/src/juli_backend/models/businesses.py",
    "model": "BusinessInvite",
    "module": "core",
@@ -66327,14 +66598,16 @@
    "file": "backend/src/juli_backend/models/shopee_metrics.py",
    "model": "ProductChannelMetricsDaily",
    "module": "metrics",
-   "platform": "shared",
+   "platform": "shopee",
    "platform_files": {
-    "tagged": 0,
-    "total": 0
+    "tagged": 2,
+    "total": 2
    },
    "schema": "public",
    "table": "product_channel_metrics_daily",
-   "touched_by": []
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/models/shopee_profit.py",
@@ -66678,14 +66951,16 @@
    "file": "backend/src/juli_backend/models/shopee_metrics.py",
    "model": "ShopChannelMetricsDaily",
    "module": "metrics",
-   "platform": "shared",
+   "platform": "shopee",
    "platform_files": {
-    "tagged": 0,
-    "total": 0
+    "tagged": 2,
+    "total": 2
    },
    "schema": "public",
    "table": "shop_channel_metrics_daily",
-   "touched_by": []
+   "touched_by": [
+    "shopee"
+   ]
   },
   {
    "file": "backend/src/juli_backend/features/market/models/market.py",
@@ -67502,7 +67777,7 @@
  ],
  "target_diff": {
   "counts": {
-   "extra": 156,
+   "extra": 157,
    "extra_writers": 9,
    "missing": 3,
    "pending": 15,
@@ -67546,6 +67821,7 @@
     "alert_configs",
     "alert_history",
     "analytics_performance_intervals",
+    "bottleneck_signals",
     "business_invites",
     "business_members",
     "businesses",
@@ -67886,7 +68162,7 @@
    }
   ],
   "present": true,
-  "unclassified_tables": 134,
+  "unclassified_tables": 135,
   "wrong_level": []
  },
  "tasks": [
@@ -67903,6 +68179,13 @@
    "module": "data",
    "platform": "shared",
    "task": "juli_backend.bootstrap_shop"
+  },
+  {
+   "file": "backend/src/juli_backend/workers/tasks/bottleneck_signals_backfill.py",
+   "fn": "bottleneck_signals_backfill",
+   "module": "jobs",
+   "platform": "shared",
+   "task": "juli_backend.bottleneck_signals_backfill"
   },
   {
    "file": "backend/src/juli_backend/workers/tasks/shop_diagnosis.py",
@@ -68345,5 +68628,6 @@
    "platform": "shopee",
    "task": "shopee_returns_pull"
   }
- ]
+ ],
+ "unresolved_routes": []
 }

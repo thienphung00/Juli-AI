@@ -19,13 +19,18 @@ TikTok without an ads spend source, W3-Q5) stays on the line computation: its st
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 
 from juli_backend.core.money import ZERO, pct_points
 from juli_backend.services.metrics.window_sum import window_value
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_profit.ladder import LADDER_METRICS, Ladder
-from juli_backend.services.shopee_profit.shop_profit import KnownCostProfit
+from juli_backend.services.shopee_profit.shop_profit import (
+    KnownCostProfit,
+    gate_profit,
+    stored_day_profit_trusted,
+)
 
 Components = dict[str, Decimal | None]
 
@@ -106,4 +111,39 @@ def gold_ladder(
     return Ladder(comps, values)
 
 
-__all__ = ["gold_ladder", "gold_window", "offers_of", "on_gold_days"]
+def day_profit_shown(view: PeriodView, day: date) -> Decimal | None:
+    """GAP-walk-e3 (G-ONE-CALC): one stored day's profit as the screen's profit card shows that
+    day as its own window: the gold day's profit and known-cost share (:func:`on_gold_days`)
+    behind the reliability gate (``shop_profit.gate_profit``, the gate of
+    ``shared.shop_profit_of``). ``None`` ("—") when the day has no stored row, the view keeps
+    the line computation, the stored day is not trusted (R1, ``stored_day_profit_trusted``: an
+    in-transit order that day, or a known-cost share outside 70-100 %), or the gate withholds it."""
+    stored = view.data.stored
+    if gold_window(view) is None or stored is None:
+        return None
+    comps = stored.day_components.get(day)
+    if comps is None or comps.get("profit") is None:
+        return None
+    gmv = comps.get("gmv")
+    # R1: a stored day row written before the in-transit fix holds -ads for a day of in-transit
+    # orders, and a day whose known-cost share is outside 70-100 % is not shown either
+    if not stored_day_profit_trusted(view.pairs, day, gmv):
+        return None
+    known = comps.get("known_cost_gmv")
+    share = None
+    if gmv is not None and gmv > 0 and known is not None:
+        share = (known * 100 / gmv).quantize(Decimal("0.1"))
+    orders = comps.get("orders")
+    kp = KnownCostProfit(
+        profit=comps.get("profit"),
+        margin_pct=None,
+        orders=0 if orders is None else int(orders),
+        gmv=known or ZERO,
+        gmv_share_pct=share,
+        ads_known=view.ads.known_spend is not None,
+        shop_gmv_shown=gmv is not None,
+    )
+    return gate_profit(kp).profit
+
+
+__all__ = ["day_profit_shown", "gold_ladder", "gold_window", "offers_of", "on_gold_days"]

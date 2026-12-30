@@ -53,7 +53,6 @@ from juli_backend.services.shopee_profit.flows import (
 )
 from juli_backend.services.shopee_profit.ladder import affiliate_cost
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
-from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 from juli_backend.services.shopee_profit.sources import CellStats, PriceLever
 
 LEVER_LABELS: dict[str, str] = {
@@ -430,8 +429,13 @@ def _vouchers_block(view: PeriodView, ctx: ShopContext) -> dict[str, Any]:
 
 
 def _affiliate_block(view: PeriodView) -> dict[str, Any]:
+    # D696 rule 9 / D695: đơn / GMV = the flagged, kept lines (the one TTLK figure); the
+    # commission = the settlement deduction on every covered line (local import: channel_split
+    # reads the service that builds this block)
+    from juli_backend.services.shopee_analytics.channel_split import flagged_affiliate
+
     a = view.data.affiliate
-    lines = [(ln, pb) for ln, pb in view.pairs if ln.affiliate and counts_in_sales(ln)]
+    gmv, orders = flagged_affiliate(view.pairs)
     return {
         "basis": a.choice.json(),
         "kols": len(a.partners),
@@ -439,9 +443,9 @@ def _affiliate_block(view: PeriodView) -> dict[str, Any]:
         "partner_orders": num(sum((p.orders for p in a.partners), ZERO)),
         "est_commission": num(sum((p.est_commission for p in a.partners), ZERO)),
         "order_lines": {
-            "orders": len({ln.order_id for ln, _ in lines}),
-            "gmv": num(sum((ln.order_value for ln, _ in lines), ZERO)),
-            "commission": num(affiliate_cost(lines, basis=view.pairs) or ZERO),
+            "orders": orders,
+            "gmv": num(gmv),
+            "commission": num(affiliate_cost(view.pairs) or ZERO),
         },
     }
 

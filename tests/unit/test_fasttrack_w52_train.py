@@ -132,7 +132,8 @@ def test_gate_workflow_checks_out_the_requested_ref_in_every_job():
     assert (
         "inputs.ref" in GATE["env"]["GATE_REF"] and "refs/pull/{0}/merge" in GATE["env"]["GATE_REF"]
     )
-    assert sorted(GATE["jobs"]) == sorted([*FIVE, "gate"])
+    # TP-2: the gate adds the classifier job and the always-on guards and gitleaks jobs
+    assert sorted(GATE["jobs"]) == sorted([*FIVE, "classify", "guards", "gitleaks", "gate"])
     for name, job in GATE["jobs"].items():
         co = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout@"))
         assert co["with"]["ref"] == "${{ env.GATE_REF }}", name
@@ -1012,3 +1013,45 @@ def test_build_train_skips_when_the_generator_fails(tmp_path, monkeypatch):
     )
     assert (merged, skipped) == ([1], [2])
     assert g("status", "--porcelain") == ""
+
+
+# ---- TP-1c: a red train with nothing green still tells every PR and ends cleanly -----------
+
+
+def _nothing_green_ship(monkeypatch, write_api):
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+
+    def read(method: str, path: str, body: Any = None):
+        return {"workflow_runs": [], "jobs": []}
+
+    monkeypatch.setattr(train, "_env_api", lambda var: read if var == "GITHUB_TOKEN" else write_api)
+    st = {"good": [], "good_sha": "", "culprits": [2515], "deferred": [2516]}
+    st.update(base="base0", stamp="s")
+    monkeypatch.setattr(train, "final_state", lambda needs: st)
+    calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(train, "git", _git_stub(calls))
+    return calls, train.argparse.Namespace(needs="{}", dry_run=False)
+
+
+def test_nothing_green_comments_every_pr_exits_zero_and_never_tags(monkeypatch, capsys):
+    posted: list[tuple[str, str]] = []
+
+    def write(method: str, path: str, body: Any = None):
+        posted.append((method, path))
+        return [{"name": train.LABEL}] if method == "GET" else {}
+
+    calls, args = _nothing_green_ship(monkeypatch, write)
+    assert train.cmd_ship(args) == 0
+    assert ("POST", "/repos/o/r/issues/2515/comments") in posted
+    assert ("POST", "/repos/o/r/issues/2516/comments") in posted
+    assert any(m == "DELETE" and "/issues/2515/labels/" in p for m, p in posted)
+    assert not any(c[:1] in (("push",), ("tag",)) for c in calls)
+    assert "nothing green to ship; told #2515 #2516" in capsys.readouterr().out
+
+
+def test_nothing_green_with_a_refused_comment_fails_naming_the_pr(monkeypatch, capsys):
+    calls, args = _nothing_green_ship(monkeypatch, _refusing_write_api)
+    assert train.cmd_ship(args) == 1
+    assert not any(c[:1] in (("push",), ("tag",)) for c in calls)
+    assert "could not notify (token scope?): #2515 #2516" in capsys.readouterr().out

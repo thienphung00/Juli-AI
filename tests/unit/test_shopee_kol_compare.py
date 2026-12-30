@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from juli_backend.facts.order_status import OrderStatus
 from juli_backend.services.shopee_analytics import kol, kol_compare, queries
 from juli_backend.services.shopee_analytics.kol_labels import (
     campaign_type_label,
@@ -159,19 +160,34 @@ def _view(*, ads_days=30, spend=Decimal(300_000), flows=True):
     daily = SimpleNamespace(
         days_covered=ads_days, window_days=30, gmv=Decimal(1_200_000), orders=Decimal(12)
     )
+    # D696 rule 9: the flagged affiliate lines, 15 orders x 100,000, one cancelled line left out
+    lines = [
+        SimpleNamespace(
+            affiliate=True, status=None, product_id="1", order_id=f"o{i}",
+            order_value=Decimal(100_000),
+        )
+        for i in range(15)
+    ] + [
+        SimpleNamespace(
+            affiliate=True, status=OrderStatus.CANCELLED, product_id="1", order_id="x",
+            order_value=Decimal(100_000),
+        )
+    ]  # fmt: skip
     return SimpleNamespace(
         flows=SimpleNamespace(shop=table) if flows else None,
         ads=SimpleNamespace(total_spend=spend if ads_days else Decimal(0), campaigns=[]),
         data=SimpleNamespace(ads_daily=daily),
+        pairs=[(ln, None) for ln in lines],
     )
 
 
 def test_the_stream_strip_names_each_basis_and_never_mixes_them():
     strip = kol_compare.stream_strip(_view(), _model(ROWS))
     aff, ads, organic = strip["rows"]
-    # GMV / orders from the traffic stream; cost and its % from the conversion report
+    # GMV / orders from the flagged lines (D696 rule 9; old: the traffic stream, "Theo nguồn
+    # lưu lượng"); cost and its % from the conversion report
     assert (aff["gmv"], aff["orders"]) == (1_500_000, 15)
-    assert aff["basis"]["label"] == "Theo nguồn lưu lượng"
+    assert aff["basis"]["label"] == "Theo dòng đơn tiếp thị liên kết"
     assert aff["cost_basis"]["label"] == "Theo báo cáo chuyển đổi KOL"
     assert aff["cost"] == 27_000 + 50_000
     assert aff["cost_pct_gmv"] == pytest.approx(77_000 / 1_800_000 * 100, abs=0.1)
@@ -186,7 +202,10 @@ def test_the_stream_strip_names_each_basis_and_never_mixes_them():
 def test_missing_sources_are_null_with_a_reason():
     strip = kol_compare.stream_strip(_view(ads_days=0, flows=False), _model(ROWS))
     aff, ads, organic = strip["rows"]
-    assert aff["gmv"] is None and aff["reason"] and aff["cost"] == 77_000
+    # D696 rule 9: TTLK stands on the order lines, so missing traffic no longer blanks it
+    # (old: aff["gmv"] is None with a reason)
+    assert (aff["gmv"], aff["orders"], aff["reason"]) == (1_500_000, 15, None)
+    assert aff["cost"] == 77_000
     assert ads["cost"] is None and ads["reason"] == kol_compare.NO_ADS
     assert organic["gmv"] is None and organic["cost"] is None and organic["reason"]
 

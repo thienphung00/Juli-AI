@@ -6,22 +6,28 @@ The split moves classes between files and nothing else. Three proofs:
 * ``Base.metadata`` (every table, column, key, index and constraint) and the
   mapper relationships equal the snapshot taken on the batch base.
 * every public name ``models.models`` exported on the base is still exported.
+
+After a deliberate model change: ``JULI_WRITE_FIXTURES=1 pytest tests/unit/test_models_split.py``
+and commit the snapshot.
 """
 
 from __future__ import annotations
 
 import ast
 import json
+import os
 from pathlib import Path
 from typing import Any
 
 import juli_backend.models.models as models_shim  # runs models/__init__: every model
 from juli_backend.orm_base import Base
+from tests.support import fresh_compare as fc
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SNAPSHOT = FIXTURES / "models_metadata_snapshot.txt"
 NAMES = FIXTURES / "models_models_public_names.json"
 SHIM_SOURCE = Path(models_shim.__file__)
+REGEN = "JULI_WRITE_FIXTURES=1 pytest tests/unit/test_models_split.py"
 
 
 def _default(value: Any) -> Any:
@@ -139,7 +145,15 @@ def _is_all(node: ast.Assign) -> bool:
 
 
 def test_metadata_equals_the_base_snapshot() -> None:
-    assert render(dump_metadata()) == SNAPSHOT.read_text()
+    rendered = render(dump_metadata())
+    if os.environ.get("JULI_WRITE_FIXTURES") == "1":
+        SNAPSHOT.write_text(rendered, encoding="utf-8")
+    committed = SNAPSHOT.read_text(encoding="utf-8")
+
+    # Digests, never a bare == on the 300 KB snapshot: pytest's ndiff of it can hang.
+    assert fc.digest(committed) == fc.digest(rendered), fc.stale_message(
+        "tests/unit/fixtures/models_metadata_snapshot.txt", committed, rendered, REGEN
+    )
 
 
 def test_every_base_public_name_is_still_exported() -> None:

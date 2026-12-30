@@ -875,10 +875,26 @@
    "area": "data"
   },
   {
-   "id": "paid.data.this_week.channel_ads.roas_direct.breakdown.typo",
-   "combo_id": "data.this_week.channel_ads.roas_direct.breakdown",
+   "id": "paid.data.this_week.channel_ads.channel_overlap_orders.breakdown.typo",
+   "combo_id": "data.this_week.channel_ads.channel_overlap_orders.breakdown",
    "text_kind": "typo",
-   "question": "roass trựcc tiếpp từ quảngg cáo tuầnn này theoo từngg kênhh?",
+   "question": "đơn trùngg giữaa các kênhh từ quảngg cáo tuầnn này theoo từngg kênhh?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.last_week.dvht_product.roas_direct.trend.english_mix",
+   "combo_id": "data.last_week.dvht_product.roas_direct.trend",
+   "text_kind": "english_mix",
+   "question": "roas roas direct dịch vụ hiển DVHT product ads tuần last week theo per day?",
    "expect": {
     "stop_in": [
      "needs_choice",
@@ -894,26 +910,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.last_week.dvht_product.roas_break_even.trend.english_mix",
-   "combo_id": "data.last_week.dvht_product.roas_break_even.trend",
-   "text_kind": "english_mix",
-   "question": "roas roas break even dịch vụ hiển DVHT product ads tuần last week theo per day?",
-   "expect": {
-    "stop": [
-     "not_applicable"
-    ],
-    "no_events": [
-     "data_answer"
-    ]
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.this_vs_last_week.dvht_shop.roi_kol.why.shorthand",
-   "combo_id": "data.this_vs_last_week.dvht_shop.roi_kol.why",
+   "id": "paid.data.this_vs_last_week.dvht_shop.roas_break_even.why.shorthand",
+   "combo_id": "data.this_vs_last_week.dvht_shop.roas_break_even.why",
    "text_kind": "shorthand",
-   "question": "roi kol dịch vụ hiển thị shop+ tuần này so với tuần trc vì sao thay đổi?",
+   "question": "roas hoà vốn dịch vụ hiển thị shop+ tuần này so với tuần trc vì sao thay đổi?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -926,10 +926,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.7d.ads_live.card_return.verdict.accent",
-   "combo_id": "data.7d.ads_live.card_return.verdict",
+   "id": "paid.data.7d.ads_live.roi_kol.verdict.accent",
+   "combo_id": "data.7d.ads_live.roi_kol.verdict",
    "text_kind": "accent",
-   "question": "δgmv / chi phí quảng cáo livestream 7 ngày qua đang lãi hay lỗ?",
+   "question": "roi kol quảng cáo livestream 7 ngày qua đang lãi hay lỗ?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -942,27 +942,26 @@
    "area": "data"
   },
   {
-   "id": "paid.data.14d.ads_other.views.value.no_accent",
-   "combo_id": "data.14d.ads_other.views.value",
+   "id": "paid.data.14d.ads_other.card_return.value.no_accent",
+   "combo_id": "data.14d.ads_other.card_return.value",
    "text_kind": "no_accent",
-   "question": "luot xem quang cao khac 14 ngay qua bao nhieu?",
+   "question": "δgmv / chi phi quang cao khac 14 ngay qua bao nhieu?",
    "expect": {
+    "stop": [
+     "not_applicable"
+    ],
     "no_events": [
      "data_answer"
-    ],
-    "stop_in": [
-     "needs_choice"
-    ],
-    "needs_choice_item": "window"
+    ]
    },
    "paid": true,
    "area": "data"
   },
   {
-   "id": "paid.data.30d.shop.clicks.comparison.typo",
-   "combo_id": "data.30d.shop.clicks.comparison",
+   "id": "paid.data.30d.shop.views.comparison.typo",
+   "combo_id": "data.30d.shop.views.comparison",
    "text_kind": "typo",
-   "question": "lượtt nhấpp cả shopp 30 ngàyy qua so với kỳ trướcc thế nào?",
+   "question": "lượtt xem cả shopp 30 ngàyy qua so với kỳ trướcc thế nào?",
    "expect": {
     "stop": [
      "data_answer"
@@ -971,10 +970,10 @@
      {
       "window": "08/09–07/10",
       "kind": "metric_total",
-      "screen": "overview.clicks",
+      "screen": "overview.views",
       "from": "2026-09-08",
       "to": "2026-10-07",
-      "before_screen": "overview.clicks",
+      "before_screen": "overview.views",
       "prev_from": "2026-08-09",
       "prev_to": "2026-09-07"
      }
@@ -984,10 +983,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.90d.product_name.ctr.top.english_mix",
-   "combo_id": "data.90d.product_name.ctr.top",
+   "id": "paid.data.90d.product_name.clicks.top.english_mix",
+   "combo_id": "data.90d.product_name.clicks.top",
    "text_kind": "english_mix",
-   "question": "ctr ctr găng găng tay product 90 last 90 days sản phẩm top products?",
+   "question": "lượt clicks găng găng tay product 90 last 90 days sản phẩm top products?",
    "expect": {
     "no_events": [
      "data_answer"
@@ -1001,10 +1000,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.this_month.product_id.ctor.decline.shorthand",
-   "combo_id": "data.this_month.product_id.ctor.decline",
+   "id": "paid.data.this_month.product_id.ctr.decline.shorthand",
+   "combo_id": "data.this_month.product_id.ctr.decline",
    "text_kind": "shorthand",
-   "question": "ctor sp 1002 tháng này sp nào giảm mạnh nhất?",
+   "question": "ctr sp 1002 tháng này sp nào giảm mạnh nhất?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1020,88 +1019,21 @@
    "area": "data"
   },
   {
-   "id": "paid.data.last_month.product_sku.add_to_cart_rate.breakdown.accent",
-   "combo_id": "data.last_month.product_sku.add_to_cart_rate.breakdown",
+   "id": "paid.data.last_month.product_sku.ctor.breakdown.accent",
+   "combo_id": "data.last_month.product_sku.ctor.breakdown",
    "text_kind": "accent",
-   "question": "tỷ lệ thêm vào giỏ mã T1 tháng trước theo từng kênh?",
-   "expect": {
-    "stop_in": [
-     "needs_choice",
-     "unsupported",
-     "data_missing"
-    ],
-    "no_events": [
-     "data_answer"
-    ],
-    "no_numbers": true
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.named_finished.voucher.orders_per_add_to_cart.trend.no_accent",
-   "combo_id": "data.named_finished.voucher.orders_per_add_to_cart.trend",
-   "text_kind": "no_accent",
-   "question": "don tren luot them vao gio don dung voucher thang 9 theo tung ngay?",
-   "expect": {
-    "stop": [
-     "not_applicable"
-    ],
-    "no_events": [
-     "data_answer"
-    ]
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.named_unfinished.affiliate.items_per_order.why.typo",
-   "combo_id": "data.named_unfinished.affiliate.items_per_order.why",
-   "text_kind": "typo",
-   "question": "số món trênn đơn tiếpp thị liênn kết thángg 10 vì sao thayy đổi?",
-   "expect": {
-    "stop": [
-     "not_applicable"
-    ],
-    "no_events": [
-     "data_answer"
-    ]
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.named_not_started.kol.refund_share.verdict.english_mix",
-   "combo_id": "data.named_not_started.kol.refund_share.verdict",
-   "text_kind": "english_mix",
-   "question": "tỷ lệ refund share KOL KOL tháng November đang lãi profit or loss?",
-   "expect": {
-    "stop": [
-     "not_applicable"
-    ],
-    "no_events": [
-     "data_answer"
-    ]
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.explicit_range.campaign.ctr_ads.value.shorthand",
-   "combo_id": "data.explicit_range.campaign.ctr_ads.value",
-   "text_kind": "shorthand",
-   "question": "ctr qc chiến dịch qc từ 2/10 đến 5/10 bn?",
+   "question": "ctor mã T1 tháng trước theo từng kênh?",
    "expect": {
     "stop": [
      "data_answer"
     ],
     "answers": [
      {
-      "window": "02/10–05/10",
-      "kind": "top_products",
-      "rows_have": [
-       "Chiến dịch nhóm"
-      ]
+      "window": "01/09–30/09",
+      "kind": "channel_breakdown",
+      "screen": "metric_view_channels.ctor@1003",
+      "from": "2026-09-01",
+      "to": "2026-09-30"
      }
     ]
    },
@@ -1109,26 +1041,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.single_date.combo.ctor_ads.comparison.accent",
-   "combo_id": "data.single_date.combo.ctor_ads.comparison",
-   "text_kind": "accent",
-   "question": "ctor quảng cáo combo khuyến mãi ngày 3/10 so với kỳ trước thế nào?",
-   "expect": {
-    "stop": [
-     "not_applicable"
-    ],
-    "no_events": [
-     "data_answer"
-    ]
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.sale_day.add_on.channel_gmv_affiliate.top.no_accent",
-   "combo_id": "data.sale_day.add_on.channel_gmv_affiliate.top",
+   "id": "paid.data.named_finished.voucher.add_to_cart_rate.trend.no_accent",
+   "combo_id": "data.named_finished.voucher.add_to_cart_rate.trend",
    "text_kind": "no_accent",
-   "question": "gmv tiep thi lien ket mua kem deal soc ngay 25/9 san pham nao cao nhat?",
+   "question": "ty le them vao gio don dung voucher thang 9 theo tung ngay?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1141,10 +1057,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.none.flash_sale.channel_gmv_ads.decline.typo",
-   "combo_id": "data.none.flash_sale.channel_gmv_ads.decline",
+   "id": "paid.data.named_unfinished.affiliate.orders_per_add_to_cart.why.typo",
+   "combo_id": "data.named_unfinished.affiliate.orders_per_add_to_cart.why",
    "text_kind": "typo",
-   "question": "gmv quảngg cáo flashh salee của shopp sản phẩmm nào giảmm mạnhh nhấtt?",
+   "question": "đơn trênn lượtt thêmm vào giỏ tiếpp thị liênn kết thángg 10 vì sao thayy đổi?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1157,10 +1073,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.yesterday.programme.channel_gmv_organic.breakdown.english_mix",
-   "combo_id": "data.yesterday.programme.channel_gmv_organic.breakdown",
+   "id": "paid.data.named_not_started.kol.items_per_order.verdict.english_mix",
+   "combo_id": "data.named_not_started.kol.items_per_order.verdict",
    "text_kind": "english_mix",
-   "question": "gmv channel gmv organic chương trình shop programme hôm yesterday theo by channel?",
+   "question": "số món items per order KOL KOL tháng November đang lãi profit or loss?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1173,10 +1089,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.this_week.gift.channel_share_organic.trend.shorthand",
-   "combo_id": "data.this_week.gift.channel_share_organic.trend",
+   "id": "paid.data.explicit_range.campaign.refund_share.value.shorthand",
+   "combo_id": "data.explicit_range.campaign.refund_share.value",
    "text_kind": "shorthand",
-   "question": "tỷ trọng organic mua để nhận quà tuần này theo từng ng?",
+   "question": "tỷ lệ hoàn tiền chiến dịch qc từ 2/10 đến 5/10 bn?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1189,10 +1105,90 @@
    "area": "data"
   },
   {
-   "id": "paid.data.last_week.channel_organic.channel_net_revenue_organic.why.accent",
-   "combo_id": "data.last_week.channel_organic.channel_net_revenue_organic.why",
+   "id": "paid.data.single_date.combo.ctr_ads.comparison.accent",
+   "combo_id": "data.single_date.combo.ctr_ads.comparison",
    "text_kind": "accent",
-   "question": "doanh thu thực organic tự nhiên (organic) tuần trước vì sao thay đổi?",
+   "question": "ctr quảng cáo combo khuyến mãi ngày 3/10 so với kỳ trước thế nào?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.sale_day.add_on.ctor_ads.top.no_accent",
+   "combo_id": "data.sale_day.add_on.ctor_ads.top",
+   "text_kind": "no_accent",
+   "question": "ctor quang cao mua kem deal soc ngay 25/9 san pham nao cao nhat?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.none.flash_sale.channel_gmv_affiliate.decline.typo",
+   "combo_id": "data.none.flash_sale.channel_gmv_affiliate.decline",
+   "text_kind": "typo",
+   "question": "gmv tiếpp thị liênn kết flashh salee của shopp sản phẩmm nào giảmm mạnhh nhấtt?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.yesterday.programme.channel_gmv_ads.breakdown.english_mix",
+   "combo_id": "data.yesterday.programme.channel_gmv_ads.breakdown",
+   "text_kind": "english_mix",
+   "question": "gmv channel gmv ads chương trình shop programme hôm yesterday theo by channel?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.this_week.gift.channel_gmv_organic.trend.shorthand",
+   "combo_id": "data.this_week.gift.channel_gmv_organic.trend",
+   "text_kind": "shorthand",
+   "question": "gmv organic mua để nhận quà tuần này theo từng ng?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.last_week.channel_organic.channel_share_organic.why.accent",
+   "combo_id": "data.last_week.channel_organic.channel_share_organic.why",
+   "text_kind": "accent",
+   "question": "tỷ trọng organic tự nhiên (organic) tuần trước vì sao thay đổi?",
    "expect": {
     "stop_in": [
      "needs_choice",
@@ -1208,10 +1204,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.this_vs_last_week.channel_ads.channel_profit_organic.verdict.no_accent",
-   "combo_id": "data.this_vs_last_week.channel_ads.channel_profit_organic.verdict",
+   "id": "paid.data.this_vs_last_week.channel_ads.channel_net_revenue_organic.verdict.no_accent",
+   "combo_id": "data.this_vs_last_week.channel_ads.channel_net_revenue_organic.verdict",
    "text_kind": "no_accent",
-   "question": "loi nhuan organic tu quang cao tuan nay so voi tuan truoc dang lai hay lo?",
+   "question": "doanh thu thuc organic tu quang cao tuan nay so voi tuan truoc dang lai hay lo?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1224,10 +1220,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.7d.dvht_product.channel_profit_before_discount_organic.value.typo",
-   "combo_id": "data.7d.dvht_product.channel_profit_before_discount_organic.value",
+   "id": "paid.data.7d.dvht_product.channel_profit_organic.value.typo",
+   "combo_id": "data.7d.dvht_product.channel_profit_organic.value",
    "text_kind": "typo",
-   "question": "lợi nhuậnn organicc trướcc ưu đãi dịchh vụ hiểnn thị sản phẩmm 7 ngàyy qua bao nhiêuu?",
+   "question": "lợi nhuậnn organicc dịchh vụ hiểnn thị sản phẩmm 7 ngàyy qua bao nhiêuu?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1240,10 +1236,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.14d.dvht_shop.channel_cost_pct_organic.comparison.english_mix",
-   "combo_id": "data.14d.dvht_shop.channel_cost_pct_organic.comparison",
+   "id": "paid.data.14d.dvht_shop.channel_profit_before_discount_organic.comparison.english_mix",
+   "combo_id": "data.14d.dvht_shop.channel_profit_before_discount_organic.comparison",
    "text_kind": "english_mix",
-   "question": "chi phí channel cost pct organic dịch vụ DVHT Shop+ ads 14 last 14 days so với kỳ vs before?",
+   "question": "lợi nhuận organic channel profit before discount organic dịch vụ DVHT Shop+ ads 14 last 14 days so với kỳ vs before?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1256,10 +1252,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.30d.ads_live.channel_share_ads.top.shorthand",
-   "combo_id": "data.30d.ads_live.channel_share_ads.top",
+   "id": "paid.data.30d.ads_live.channel_cost_pct_organic.top.shorthand",
+   "combo_id": "data.30d.ads_live.channel_cost_pct_organic.top",
    "text_kind": "shorthand",
-   "question": "tỷ trọng qc qc livestream 30 ng qua sp nào cao nhất?",
+   "question": "cp organic (%) qc livestream 30 ng qua sp nào cao nhất?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1272,10 +1268,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.90d.ads_other.channel_net_revenue_ads.decline.accent",
-   "combo_id": "data.90d.ads_other.channel_net_revenue_ads.decline",
+   "id": "paid.data.90d.ads_other.channel_share_ads.decline.accent",
+   "combo_id": "data.90d.ads_other.channel_share_ads.decline",
    "text_kind": "accent",
-   "question": "doanh thu thực quảng cáo quảng cáo khác 90 ngày qua sản phẩm nào giảm mạnh nhất?",
+   "question": "tỷ trọng quảng cáo quảng cáo khác 90 ngày qua sản phẩm nào giảm mạnh nhất?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1288,10 +1284,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.this_month.shop.channel_profit_ads.breakdown.no_accent",
-   "combo_id": "data.this_month.shop.channel_profit_ads.breakdown",
+   "id": "paid.data.this_month.shop.channel_net_revenue_ads.breakdown.no_accent",
+   "combo_id": "data.this_month.shop.channel_net_revenue_ads.breakdown",
    "text_kind": "no_accent",
-   "question": "loi nhuan quang cao ca shop thang nay theo tung kenh?",
+   "question": "doanh thu thuc quang cao ca shop thang nay theo tung kenh?",
    "expect": {
     "stop_in": [
      "needs_choice",
@@ -1307,10 +1303,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.last_month.product_name.channel_profit_before_discount_ads.trend.typo",
-   "combo_id": "data.last_month.product_name.channel_profit_before_discount_ads.trend",
+   "id": "paid.data.last_month.product_name.channel_profit_ads.trend.typo",
+   "combo_id": "data.last_month.product_name.channel_profit_ads.trend",
    "text_kind": "typo",
-   "question": "lợi nhuậnn quảngg cáo trướcc ưu đãi găngg tay thángg trướcc theoo từngg ngàyy?",
+   "question": "lợi nhuậnn quảngg cáo găngg tay thángg trướcc theoo từngg ngàyy?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1323,10 +1319,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.named_finished.product_id.channel_cost_pct_ads.why.english_mix",
-   "combo_id": "data.named_finished.product_id.channel_cost_pct_ads.why",
+   "id": "paid.data.named_finished.product_id.channel_profit_before_discount_ads.why.english_mix",
+   "combo_id": "data.named_finished.product_id.channel_profit_before_discount_ads.why",
    "text_kind": "english_mix",
-   "question": "chi phí channel cost pct ads sản item 1002 tháng September vì sao why changed?",
+   "question": "lợi nhuận quảng channel profit before discount ads sản item 1002 tháng September vì sao why changed?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1339,10 +1335,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.named_unfinished.product_sku.channel_share_affiliate.verdict.shorthand",
-   "combo_id": "data.named_unfinished.product_sku.channel_share_affiliate.verdict",
+   "id": "paid.data.named_unfinished.product_sku.channel_cost_pct_ads.verdict.shorthand",
+   "combo_id": "data.named_unfinished.product_sku.channel_cost_pct_ads.verdict",
    "text_kind": "shorthand",
-   "question": "tỷ trọng ttlk mã T1 tháng 10 đang lãi hay lỗ?",
+   "question": "cp qc (%) mã T1 tháng 10 đang lãi hay lỗ?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1355,10 +1351,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.named_not_started.voucher.channel_net_revenue_affiliate.value.accent",
-   "combo_id": "data.named_not_started.voucher.channel_net_revenue_affiliate.value",
+   "id": "paid.data.named_not_started.voucher.channel_share_affiliate.value.accent",
+   "combo_id": "data.named_not_started.voucher.channel_share_affiliate.value",
    "text_kind": "accent",
-   "question": "doanh thu thực tiếp thị liên kết đơn dùng voucher tháng 11 bao nhiêu?",
+   "question": "tỷ trọng tiếp thị liên kết đơn dùng voucher tháng 11 bao nhiêu?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1371,10 +1367,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.explicit_range.affiliate.channel_profit_affiliate.comparison.no_accent",
-   "combo_id": "data.explicit_range.affiliate.channel_profit_affiliate.comparison",
+   "id": "paid.data.explicit_range.affiliate.channel_net_revenue_affiliate.comparison.no_accent",
+   "combo_id": "data.explicit_range.affiliate.channel_net_revenue_affiliate.comparison",
    "text_kind": "no_accent",
-   "question": "loi nhuan tiep thi lien ket tiep thi lien ket tu 2/10 den 5/10 so voi ky truoc the nao?",
+   "question": "doanh thu thuc tiep thi lien ket tiep thi lien ket tu 2/10 den 5/10 so voi ky truoc the nao?",
    "expect": {
     "stop_in": [
      "data_missing",
@@ -1389,10 +1385,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.single_date.kol.channel_profit_before_discount_affiliate.top.typo",
-   "combo_id": "data.single_date.kol.channel_profit_before_discount_affiliate.top",
+   "id": "paid.data.single_date.kol.channel_profit_affiliate.top.typo",
+   "combo_id": "data.single_date.kol.channel_profit_affiliate.top",
    "text_kind": "typo",
-   "question": "lợi nhuậnn tiếpp thị liênn kết trướcc ưu đãi KOL ngàyy 3/10 sản phẩmm nào cao nhấtt?",
+   "question": "lợi nhuậnn tiếpp thị liênn kết KOL ngàyy 3/10 sản phẩmm nào cao nhấtt?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1405,10 +1401,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.sale_day.campaign.channel_cost_pct_affiliate.decline.english_mix",
-   "combo_id": "data.sale_day.campaign.channel_cost_pct_affiliate.decline",
+   "id": "paid.data.sale_day.campaign.channel_profit_before_discount_affiliate.decline.english_mix",
+   "combo_id": "data.sale_day.campaign.channel_profit_before_discount_affiliate.decline",
    "text_kind": "english_mix",
-   "question": "chi phí tiếp channel cost pct affiliate chiến dịch ad campaign ngày on 25/9 sale day sản phẩm nào biggest drop?",
+   "question": "lợi nhuận tiếp thị channel profit before discount affiliate chiến dịch ad campaign ngày on 25/9 sale day sản phẩm nào biggest drop?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1421,10 +1417,42 @@
    "area": "data"
   },
   {
-   "id": "paid.data.none.combo.units_per_day.breakdown.shorthand",
-   "combo_id": "data.none.combo.units_per_day.breakdown",
+   "id": "paid.data.none.combo.channel_cost_pct_affiliate.breakdown.shorthand",
+   "combo_id": "data.none.combo.channel_cost_pct_affiliate.breakdown",
    "text_kind": "shorthand",
-   "question": "bán / ng combo khuyến mãi theo từng kênh?",
+   "question": "cp ttlk (%) combo khuyến mãi theo từng kênh?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.yesterday.add_on.units_per_day.trend.accent",
+   "combo_id": "data.yesterday.add_on.units_per_day.trend",
+   "text_kind": "accent",
+   "question": "bán / ngày mua kèm deal sốc hôm qua theo từng ngày?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.this_week.flash_sale.days_left.why.no_accent",
+   "combo_id": "data.this_week.flash_sale.days_left.why",
+   "text_kind": "no_accent",
+   "question": "con ban duoc (ngay) flash sale cua shop tuan nay vi sao thay doi?",
    "expect": {
     "stop_in": [
      "data_answer",
@@ -1442,47 +1470,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.yesterday.add_on.days_left.trend.accent",
-   "combo_id": "data.yesterday.add_on.days_left.trend",
-   "text_kind": "accent",
-   "question": "còn bán được (ngày) mua kèm deal sốc hôm qua theo từng ngày?",
-   "expect": {
-    "stop": [
-     "not_applicable"
-    ],
-    "no_events": [
-     "data_answer"
-    ]
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.this_week.flash_sale.runs_out_on.why.no_accent",
-   "combo_id": "data.this_week.flash_sale.runs_out_on.why",
-   "text_kind": "no_accent",
-   "question": "het hang khoang flash sale cua shop tuan nay vi sao thay doi?",
-   "expect": {
-    "stop_in": [
-     "data_answer",
-     "data_missing",
-     "needs_choice",
-     "not_applicable"
-    ],
-    "no_events": [
-     "error",
-     "card",
-     "unsupported"
-    ]
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.last_week.programme.restock_units.verdict.typo",
-   "combo_id": "data.last_week.programme.restock_units.verdict",
+   "id": "paid.data.last_week.programme.runs_out_on.verdict.typo",
+   "combo_id": "data.last_week.programme.runs_out_on.verdict",
    "text_kind": "typo",
-   "question": "cần nhậpp thêmm chươngg trìnhh của shopp tuầnn trướcc đangg lãi hay lỗ?",
+   "question": "hết hàngg khoảngg chươngg trìnhh của shopp tuầnn trướcc đangg lãi hay lỗ?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1495,10 +1486,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.this_vs_last_week.gift.kol_gmv.value.english_mix",
-   "combo_id": "data.this_vs_last_week.gift.kol_gmv.value",
+   "id": "paid.data.this_vs_last_week.gift.restock_units.value.english_mix",
+   "combo_id": "data.this_vs_last_week.gift.restock_units.value",
    "text_kind": "english_mix",
-   "question": "gmv kol gmv mua để gift with purchase tuần này so this week vs last week bao how much?",
+   "question": "cần restock units mua để gift with purchase tuần này so this week vs last week bao how much?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1511,10 +1502,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.7d.channel_organic.kol_share.comparison.shorthand",
-   "combo_id": "data.7d.channel_organic.kol_share.comparison",
+   "id": "paid.data.7d.channel_organic.kol_gmv.comparison.shorthand",
+   "combo_id": "data.7d.channel_organic.kol_gmv.comparison",
    "text_kind": "shorthand",
-   "question": "tỷ trọng kol tự nhiên (organic) 7 ng qua so với kỳ trước thế nào?",
+   "question": "gmv kol tự nhiên (organic) 7 ng qua so với kỳ trước thế nào?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1527,10 +1518,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.14d.channel_ads.kol_commission.top.accent",
-   "combo_id": "data.14d.channel_ads.kol_commission.top",
+   "id": "paid.data.14d.channel_ads.kol_share.top.accent",
+   "combo_id": "data.14d.channel_ads.kol_share.top",
    "text_kind": "accent",
-   "question": "hoa hồng kol từ quảng cáo 14 ngày qua sản phẩm nào cao nhất?",
+   "question": "tỷ trọng kol từ quảng cáo 14 ngày qua sản phẩm nào cao nhất?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1543,10 +1534,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.30d.dvht_product.kol_net.decline.no_accent",
-   "combo_id": "data.30d.dvht_product.kol_net.decline",
+   "id": "paid.data.30d.dvht_product.kol_commission.decline.no_accent",
+   "combo_id": "data.30d.dvht_product.kol_commission.decline",
    "text_kind": "no_accent",
-   "question": "loi nhuan rong kol dich vu hien thi san pham 30 ngay qua san pham nao giam manh nhat?",
+   "question": "hoa hong kol dich vu hien thi san pham 30 ngay qua san pham nao giam manh nhat?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1559,10 +1550,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.90d.dvht_shop.kol_status.breakdown.typo",
-   "combo_id": "data.90d.dvht_shop.kol_status.breakdown",
+   "id": "paid.data.90d.dvht_shop.kol_net.breakdown.typo",
+   "combo_id": "data.90d.dvht_shop.kol_net.breakdown",
    "text_kind": "typo",
-   "question": "hiệuu quả kol dịchh vụ hiểnn thị shop+ 90 ngàyy qua theoo từngg kênhh?",
+   "question": "lợi nhuậnn ròngg kol dịchh vụ hiểnn thị shop+ 90 ngàyy qua theoo từngg kênhh?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1575,10 +1566,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.this_month.ads_live.promo_programme_gmv.trend.english_mix",
-   "combo_id": "data.this_month.ads_live.promo_programme_gmv.trend",
+   "id": "paid.data.this_month.ads_live.kol_status.trend.english_mix",
+   "combo_id": "data.this_month.ads_live.kol_status.trend",
    "text_kind": "english_mix",
-   "question": "gmv promo programme gmv quảng livestream ads tháng this month theo per day?",
+   "question": "hiệu kol status quảng livestream ads tháng this month theo per day?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1591,10 +1582,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.last_month.ads_other.promo_programme_orders.why.shorthand",
-   "combo_id": "data.last_month.ads_other.promo_programme_orders.why",
+   "id": "paid.data.last_month.ads_other.promo_programme_gmv.why.shorthand",
+   "combo_id": "data.last_month.ads_other.promo_programme_gmv.why",
    "text_kind": "shorthand",
-   "question": "đh chương trình qc khác tháng trước vì sao thay đổi?",
+   "question": "gmv chương trình qc khác tháng trước vì sao thay đổi?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1607,10 +1598,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.named_finished.shop.promo_programme_units.verdict.accent",
-   "combo_id": "data.named_finished.shop.promo_programme_units.verdict",
+   "id": "paid.data.named_finished.shop.promo_programme_orders.verdict.accent",
+   "combo_id": "data.named_finished.shop.promo_programme_orders.verdict",
    "text_kind": "accent",
-   "question": "sản phẩm bán chương trình cả shop tháng 9 đang lãi hay lỗ?",
+   "question": "đơn hàng chương trình cả shop tháng 9 đang lãi hay lỗ?",
    "expect": {
     "stop_in": [
      "data_answer",
@@ -1625,10 +1616,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.named_unfinished.product_name.promo_programme_buyers.value.no_accent",
-   "combo_id": "data.named_unfinished.product_name.promo_programme_buyers.value",
+   "id": "paid.data.named_unfinished.product_name.promo_programme_units.value.no_accent",
+   "combo_id": "data.named_unfinished.product_name.promo_programme_units.value",
    "text_kind": "no_accent",
-   "question": "nguoi mua chuong trinh gang tay thang 10 bao nhieu?",
+   "question": "san pham ban chuong trinh gang tay thang 10 bao nhieu?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1641,10 +1632,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.named_not_started.product_id.promo_programme_gmv_per_buyer.comparison.typo",
-   "combo_id": "data.named_not_started.product_id.promo_programme_gmv_per_buyer.comparison",
+   "id": "paid.data.named_not_started.product_id.promo_programme_buyers.comparison.typo",
+   "combo_id": "data.named_not_started.product_id.promo_programme_buyers.comparison",
    "text_kind": "typo",
-   "question": "gmv / ngườii mua chươngg trìnhh sản phẩmm 1002 thángg 11 so với kỳ trướcc thế nào?",
+   "question": "ngườii mua chươngg trìnhh sản phẩmm 1002 thángg 11 so với kỳ trướcc thế nào?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1657,10 +1648,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.explicit_range.product_sku.flash_sale_slot_gmv.top.english_mix",
-   "combo_id": "data.explicit_range.product_sku.flash_sale_slot_gmv.top",
+   "id": "paid.data.explicit_range.product_sku.promo_programme_gmv_per_buyer.top.english_mix",
+   "combo_id": "data.explicit_range.product_sku.promo_programme_gmv_per_buyer.top",
    "text_kind": "english_mix",
-   "question": "gmv khung flash sale slot gmv mã SKU T1 từ 2/10 from 2/10 to 5/10 sản phẩm top products?",
+   "question": "gmv / người promo programme gmv per buyer mã SKU T1 từ 2/10 from 2/10 to 5/10 sản phẩm top products?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1673,10 +1664,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.single_date.voucher.flash_sale_slot_orders.decline.shorthand",
-   "combo_id": "data.single_date.voucher.flash_sale_slot_orders.decline",
+   "id": "paid.data.single_date.voucher.flash_sale_slot_gmv.decline.shorthand",
+   "combo_id": "data.single_date.voucher.flash_sale_slot_gmv.decline",
    "text_kind": "shorthand",
-   "question": "đh khung flash sale đơn dùng voucher ng 3/10 sp nào giảm mạnh nhất?",
+   "question": "gmv khung flash sale đơn dùng voucher ng 3/10 sp nào giảm mạnh nhất?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1689,10 +1680,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.sale_day.affiliate.flash_sale_slot_units.breakdown.accent",
-   "combo_id": "data.sale_day.affiliate.flash_sale_slot_units.breakdown",
+   "id": "paid.data.sale_day.affiliate.flash_sale_slot_orders.breakdown.accent",
+   "combo_id": "data.sale_day.affiliate.flash_sale_slot_orders.breakdown",
    "text_kind": "accent",
-   "question": "sản phẩm bán khung flash sale tiếp thị liên kết ngày 25/9 theo từng kênh?",
+   "question": "đơn hàng khung flash sale tiếp thị liên kết ngày 25/9 theo từng kênh?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1705,10 +1696,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.none.kol.flash_sale_slot_buyers.trend.no_accent",
-   "combo_id": "data.none.kol.flash_sale_slot_buyers.trend",
+   "id": "paid.data.none.kol.flash_sale_slot_units.trend.no_accent",
+   "combo_id": "data.none.kol.flash_sale_slot_units.trend",
    "text_kind": "no_accent",
-   "question": "nguoi mua khung flash sale KOL theo tung ngay?",
+   "question": "san pham ban khung flash sale KOL theo tung ngay?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1721,10 +1712,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.yesterday.campaign.flash_sale_slot_gmv_per_buyer.why.typo",
-   "combo_id": "data.yesterday.campaign.flash_sale_slot_gmv_per_buyer.why",
+   "id": "paid.data.yesterday.campaign.flash_sale_slot_buyers.why.typo",
+   "combo_id": "data.yesterday.campaign.flash_sale_slot_buyers.why",
    "text_kind": "typo",
-   "question": "gmv / ngườii mua khungg flashh salee chiếnn dịchh quảngg cáo hôm qua vì sao thayy đổi?",
+   "question": "ngườii mua khungg flashh salee chiếnn dịchh quảngg cáo hôm qua vì sao thayy đổi?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1737,10 +1728,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.this_week.combo.flash_sale_slot_impressions.verdict.english_mix",
-   "combo_id": "data.this_week.combo.flash_sale_slot_impressions.verdict",
+   "id": "paid.data.this_week.combo.flash_sale_slot_gmv_per_buyer.verdict.english_mix",
+   "combo_id": "data.this_week.combo.flash_sale_slot_gmv_per_buyer.verdict",
    "text_kind": "english_mix",
-   "question": "lượt xem flash sale slot impressions combo combo deal tuần this week đang lãi profit or loss?",
+   "question": "gmv / người flash sale slot gmv per buyer combo combo deal tuần this week đang lãi profit or loss?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1753,10 +1744,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.last_week.add_on.flash_sale_slot_clicks.value.shorthand",
-   "combo_id": "data.last_week.add_on.flash_sale_slot_clicks.value",
+   "id": "paid.data.last_week.add_on.flash_sale_slot_impressions.value.shorthand",
+   "combo_id": "data.last_week.add_on.flash_sale_slot_impressions.value",
    "text_kind": "shorthand",
-   "question": "lượt click khung flash sale mua kèm deal sốc tuần trc bn?",
+   "question": "lượt xem khung flash sale mua kèm deal sốc tuần trc bn?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1769,10 +1760,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.this_vs_last_week.flash_sale.flash_sale_slot_ctr.comparison.accent",
-   "combo_id": "data.this_vs_last_week.flash_sale.flash_sale_slot_ctr.comparison",
+   "id": "paid.data.this_vs_last_week.flash_sale.flash_sale_slot_clicks.comparison.accent",
+   "combo_id": "data.this_vs_last_week.flash_sale.flash_sale_slot_clicks.comparison",
    "text_kind": "accent",
-   "question": "ctr khung flash sale flash sale của shop tuần này so với tuần trước so với kỳ trước thế nào?",
+   "question": "lượt click khung flash sale flash sale của shop tuần này so với tuần trước so với kỳ trước thế nào?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1785,10 +1776,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.7d.programme.flash_sale_product_gmv.top.no_accent",
-   "combo_id": "data.7d.programme.flash_sale_product_gmv.top",
+   "id": "paid.data.7d.programme.flash_sale_slot_ctr.top.no_accent",
+   "combo_id": "data.7d.programme.flash_sale_slot_ctr.top",
    "text_kind": "no_accent",
-   "question": "gmv san pham flash sale chuong trinh cua shop 7 ngay qua san pham nao cao nhat?",
+   "question": "ctr khung flash sale chuong trinh cua shop 7 ngay qua san pham nao cao nhat?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1801,10 +1792,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.14d.gift.flash_sale_product_orders.decline.typo",
-   "combo_id": "data.14d.gift.flash_sale_product_orders.decline",
+   "id": "paid.data.14d.gift.flash_sale_product_gmv.decline.typo",
+   "combo_id": "data.14d.gift.flash_sale_product_gmv.decline",
    "text_kind": "typo",
-   "question": "đơn hàngg sản phẩmm flashh salee mua để nhậnn quà 14 ngàyy qua sản phẩmm nào giảmm mạnhh nhấtt?",
+   "question": "gmv sản phẩmm flashh salee mua để nhậnn quà 14 ngàyy qua sản phẩmm nào giảmm mạnhh nhấtt?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1817,10 +1808,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.30d.channel_organic.flash_sale_product_units.breakdown.english_mix",
-   "combo_id": "data.30d.channel_organic.flash_sale_product_units.breakdown",
+   "id": "paid.data.30d.channel_organic.flash_sale_product_orders.breakdown.english_mix",
+   "combo_id": "data.30d.channel_organic.flash_sale_product_orders.breakdown",
    "text_kind": "english_mix",
-   "question": "số lượng bán flash sale product units tự organic 30 last 30 days theo by channel?",
+   "question": "đơn hàng sản flash sale product orders tự organic 30 last 30 days theo by channel?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1833,10 +1824,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.90d.channel_ads.flash_sale_product_impressions.trend.shorthand",
-   "combo_id": "data.90d.channel_ads.flash_sale_product_impressions.trend",
+   "id": "paid.data.90d.channel_ads.flash_sale_product_units.trend.shorthand",
+   "combo_id": "data.90d.channel_ads.flash_sale_product_units.trend",
    "text_kind": "shorthand",
-   "question": "lượt xem sp flash sale từ qc 90 ng qua theo từng ng?",
+   "question": "số lượng bán sp flash sale từ qc 90 ng qua theo từng ng?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1849,10 +1840,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.this_month.dvht_product.flash_sale_product_clicks.why.accent",
-   "combo_id": "data.this_month.dvht_product.flash_sale_product_clicks.why",
+   "id": "paid.data.this_month.dvht_product.flash_sale_product_impressions.why.accent",
+   "combo_id": "data.this_month.dvht_product.flash_sale_product_impressions.why",
    "text_kind": "accent",
-   "question": "lượt click sản phẩm flash sale dịch vụ hiển thị sản phẩm tháng này vì sao thay đổi?",
+   "question": "lượt xem sản phẩm flash sale dịch vụ hiển thị sản phẩm tháng này vì sao thay đổi?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1865,10 +1856,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.last_month.dvht_shop.flash_sale_product_ctr.verdict.no_accent",
-   "combo_id": "data.last_month.dvht_shop.flash_sale_product_ctr.verdict",
+   "id": "paid.data.last_month.dvht_shop.flash_sale_product_clicks.verdict.no_accent",
+   "combo_id": "data.last_month.dvht_shop.flash_sale_product_clicks.verdict",
    "text_kind": "no_accent",
-   "question": "ctr san pham flash sale dich vu hien thi shop+ thang truoc dang lai hay lo?",
+   "question": "luot click san pham flash sale dich vu hien thi shop+ thang truoc dang lai hay lo?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1881,10 +1872,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.named_finished.ads_live.voucher_gmv.value.typo",
-   "combo_id": "data.named_finished.ads_live.voucher_gmv.value",
+   "id": "paid.data.named_finished.ads_live.flash_sale_product_ctr.value.typo",
+   "combo_id": "data.named_finished.ads_live.flash_sale_product_ctr.value",
    "text_kind": "typo",
-   "question": "gmv voucherr quảngg cáo livestreamm thángg 9 bao nhiêuu?",
+   "question": "ctr sản phẩmm flashh salee quảngg cáo livestreamm thángg 9 bao nhiêuu?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1897,10 +1888,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.named_unfinished.ads_other.voucher_orders.comparison.english_mix",
-   "combo_id": "data.named_unfinished.ads_other.voucher_orders.comparison",
+   "id": "paid.data.named_unfinished.ads_other.voucher_gmv.comparison.english_mix",
+   "combo_id": "data.named_unfinished.ads_other.voucher_gmv.comparison",
    "text_kind": "english_mix",
-   "question": "đơn voucher orders quảng other ads tháng October so với kỳ vs before?",
+   "question": "gmv voucher gmv quảng other ads tháng October so với kỳ vs before?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1913,10 +1904,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.named_not_started.shop.voucher_units.top.shorthand",
-   "combo_id": "data.named_not_started.shop.voucher_units.top",
+   "id": "paid.data.named_not_started.shop.voucher_orders.top.shorthand",
+   "combo_id": "data.named_not_started.shop.voucher_orders.top",
    "text_kind": "shorthand",
-   "question": "sp bán voucher cả shop tháng 11 sp nào cao nhất?",
+   "question": "đh voucher cả shop tháng 11 sp nào cao nhất?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1929,10 +1920,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.explicit_range.product_name.voucher_claims.decline.accent",
-   "combo_id": "data.explicit_range.product_name.voucher_claims.decline",
+   "id": "paid.data.explicit_range.product_name.voucher_units.decline.accent",
+   "combo_id": "data.explicit_range.product_name.voucher_units.decline",
    "text_kind": "accent",
-   "question": "lượt lấy voucher găng tay từ 2/10 đến 5/10 sản phẩm nào giảm mạnh nhất?",
+   "question": "sản phẩm bán voucher găng tay từ 2/10 đến 5/10 sản phẩm nào giảm mạnh nhất?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1945,10 +1936,10 @@
    "area": "data"
   },
   {
-   "id": "paid.data.single_date.product_id.voucher_cost.breakdown.no_accent",
-   "combo_id": "data.single_date.product_id.voucher_cost.breakdown",
+   "id": "paid.data.single_date.product_id.voucher_claims.breakdown.no_accent",
+   "combo_id": "data.single_date.product_id.voucher_claims.breakdown",
    "text_kind": "no_accent",
-   "question": "chi phi voucher san pham 1002 ngay 3/10 theo tung kenh?",
+   "question": "luot lay voucher san pham 1002 ngay 3/10 theo tung kenh?",
    "expect": {
     "stop": [
      "not_applicable"
@@ -1961,128 +1952,137 @@
    "area": "data"
   },
   {
-   "id": "paid.data.sale_day.product_sku.profit_per_order.trend.typo",
-   "combo_id": "data.sale_day.product_sku.profit_per_order.trend",
+   "id": "paid.data.sale_day.product_sku.voucher_cost.trend.typo",
+   "combo_id": "data.sale_day.product_sku.voucher_cost.trend",
    "text_kind": "typo",
-   "question": "lợi nhuậnn mỗi đơn mã T1 ngàyy 25/9 theoo từngg ngàyy?",
+   "question": "chi phí voucherr mã T1 ngàyy 25/9 theoo từngg ngàyy?",
    "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.none.voucher.profit_per_order.why.english_mix",
+   "combo_id": "data.none.voucher.profit_per_order.why",
+   "text_kind": "english_mix",
+   "question": "lợi nhuận profit per order đơn voucher orders vì sao why changed?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.yesterday.affiliate.profit_rate_order_value.verdict.shorthand",
+   "combo_id": "data.yesterday.affiliate.profit_rate_order_value.verdict",
+   "text_kind": "shorthand",
+   "question": "tỷ lệ ln trên giá trị đơn ttlk hôm qua đang lãi hay lỗ?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.this_week.kol.voucher_cost_pct.value.accent",
+   "combo_id": "data.this_week.kol.voucher_cost_pct.value",
+   "text_kind": "accent",
+   "question": "chi phí voucher (% gmv đơn dùng voucher) KOL tuần này bao nhiêu?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.last_week.campaign.voucher_cost_per_order.comparison.no_accent",
+   "combo_id": "data.last_week.campaign.voucher_cost_per_order.comparison",
+   "text_kind": "no_accent",
+   "question": "chi phi voucher moi don chien dich quang cao tuan truoc so voi ky truoc the nao?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.this_vs_last_week.combo.cpa.top.typo",
+   "combo_id": "data.this_vs_last_week.combo.cpa.top",
+   "text_kind": "typo",
+   "question": "chi phí quảngg cáo mỗi đơn (cpa) comboo khuyếnn mãi tuầnn này so với tuầnn trướcc sản phẩmm nào cao nhấtt?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.7d.add_on.break_even_added_basket.decline.english_mix",
+   "combo_id": "data.7d.add_on.break_even_added_basket.decline",
+   "text_kind": "english_mix",
+   "question": "giỏ hàng tăng break even added basket mua kèm add-on deal 7 last 7 days sản phẩm nào biggest drop?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.14d.flash_sale.none.breakdown.shorthand",
+   "combo_id": "data.14d.flash_sale.none.breakdown",
+   "text_kind": "shorthand",
+   "question": "số liệu flash sale của shop 14 ng qua theo từng kênh?",
+   "expect": {
+    "no_events": [
+     "data_answer"
+    ],
     "stop_in": [
-     "needs_choice",
-     "unsupported",
-     "data_missing"
-    ],
-    "no_events": [
-     "data_answer"
-    ],
-    "no_numbers": true
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.none.voucher.profit_rate_order_value.why.english_mix",
-   "combo_id": "data.none.voucher.profit_rate_order_value.why",
-   "text_kind": "english_mix",
-   "question": "tỷ lệ lợi nhuận profit rate order value đơn voucher orders vì sao why changed?",
-   "expect": {
-    "stop": [
-     "not_applicable"
-    ],
-    "no_events": [
-     "data_answer"
+     "needs_choice"
     ]
    },
    "paid": true,
    "area": "data"
   },
   {
-   "id": "paid.data.yesterday.affiliate.voucher_cost_pct.verdict.shorthand",
-   "combo_id": "data.yesterday.affiliate.voucher_cost_pct.verdict",
-   "text_kind": "shorthand",
-   "question": "cp voucher (% gmv đơn dùng voucher) ttlk hôm qua đang lãi hay lỗ?",
-   "expect": {
-    "stop": [
-     "not_applicable"
-    ],
-    "no_events": [
-     "data_answer"
-    ]
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.this_week.kol.voucher_cost_per_order.value.accent",
-   "combo_id": "data.this_week.kol.voucher_cost_per_order.value",
-   "text_kind": "accent",
-   "question": "chi phí voucher mỗi đơn KOL tuần này bao nhiêu?",
-   "expect": {
-    "stop": [
-     "not_applicable"
-    ],
-    "no_events": [
-     "data_answer"
-    ]
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.last_week.campaign.cpa.comparison.no_accent",
-   "combo_id": "data.last_week.campaign.cpa.comparison",
-   "text_kind": "no_accent",
-   "question": "chi phi quang cao moi don (cpa) chien dich quang cao tuan truoc so voi ky truoc the nao?",
-   "expect": {
-    "stop": [
-     "not_applicable"
-    ],
-    "no_events": [
-     "data_answer"
-    ]
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.this_vs_last_week.combo.break_even_added_basket.top.typo",
-   "combo_id": "data.this_vs_last_week.combo.break_even_added_basket.top",
-   "text_kind": "typo",
-   "question": "giỏ hàngg tăngg thêmm để hoà vốn comboo khuyếnn mãi tuầnn này so với tuầnn trướcc sản phẩmm nào cao nhấtt?",
-   "expect": {
-    "stop": [
-     "not_applicable"
-    ],
-    "no_events": [
-     "data_answer"
-    ]
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.data.7d.add_on.none.decline.english_mix",
-   "combo_id": "data.7d.add_on.none.decline",
-   "text_kind": "english_mix",
-   "question": "số numbers mua kèm add-on deal 7 last 7 days sản phẩm nào biggest drop?",
-   "expect": {
-    "stop_in": [
-     "data_missing"
-    ],
-    "no_events": [
-     "data_answer"
-    ],
-    "no_numbers": true,
-    "require": [
-     "Juli chưa có số liệu này"
-    ]
-   },
-   "paid": true,
-   "area": "data"
-  },
-  {
-   "id": "paid.create.voucher.p1d1a1.shorthand",
+   "id": "paid.create.voucher.p1d1a1.accent",
    "combo_id": "create.voucher.p1d1a1",
-   "text_kind": "shorthand",
+   "text_kind": "accent",
    "question": "tạo thẻ voucher cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "no_events": [
@@ -2102,10 +2102,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.combo.p1d1a1.accent",
+   "id": "paid.create.combo.p1d1a1.no_accent",
    "combo_id": "create.combo.p1d1a1",
-   "text_kind": "accent",
-   "question": "tạo thẻ combo cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "no_accent",
+   "question": "tao the combo cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "stop": [
      "needs_choice"
@@ -2120,10 +2120,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.add_on.p1d1a1.no_accent",
+   "id": "paid.create.add_on.p1d1a1.typo",
    "combo_id": "create.add_on.p1d1a1",
-   "text_kind": "no_accent",
-   "question": "tao the add on cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "typo",
+   "question": "tạo thẻ add on cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "stop": [
      "needs_choice"
@@ -2138,10 +2138,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.gift.p1d1a1.typo",
+   "id": "paid.create.gift.p1d1a1.english_mix",
    "combo_id": "create.gift.p1d1a1",
-   "text_kind": "typo",
-   "question": "tạo thẻ giftt cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "english_mix",
+   "question": "tạo create gift card cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "stop": [
      "needs_choice"
@@ -2156,10 +2156,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.product_discount.p1d1a1.english_mix",
+   "id": "paid.create.product_discount.p1d1a1.shorthand",
    "combo_id": "create.product_discount.p1d1a1",
-   "text_kind": "english_mix",
-   "question": "tạo thẻ create product_discount card cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "shorthand",
+   "question": "tạo thẻ product discount cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "stop": [
      "needs_choice"
@@ -2174,9 +2174,9 @@
    "area": "create"
   },
   {
-   "id": "paid.create.price.p1d1a1.shorthand",
+   "id": "paid.create.price.p1d1a1.accent",
    "combo_id": "create.price.p1d1a1",
-   "text_kind": "shorthand",
+   "text_kind": "accent",
    "question": "tạo thẻ price cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "no_events": [
@@ -2196,10 +2196,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.flash_sale.p1d1a1.accent",
+   "id": "paid.create.flash_sale.p1d1a1.no_accent",
    "combo_id": "create.flash_sale.p1d1a1",
-   "text_kind": "accent",
-   "question": "tạo thẻ flash sale cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "no_accent",
+   "question": "tao the flash sale cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "stop": [
      "needs_choice"
@@ -2214,32 +2214,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.variation_set.p1d1a1.no_accent",
+   "id": "paid.create.variation_set.p1d1a1.typo",
    "combo_id": "create.variation_set.p1d1a1",
-   "text_kind": "no_accent",
-   "question": "tao the variation set cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
-   "expect": {
-    "no_events": [
-     "unsupported",
-     "error"
-    ],
-    "stop_in": [
-     "data_answer"
-    ],
-    "events_any": [
-     "card",
-     "no_card",
-     "label"
-    ]
-   },
-   "paid": true,
-   "area": "create"
-  },
-  {
-   "id": "paid.create.title.p1d1a1.typo",
-   "combo_id": "create.title.p1d1a1",
    "text_kind": "typo",
-   "question": "tạo thẻ titlee cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "question": "tạo thẻ variationn set cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "no_events": [
      "unsupported",
@@ -2258,10 +2236,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.cover_image.p1d1a1.english_mix",
-   "combo_id": "create.cover_image.p1d1a1",
+   "id": "paid.create.title.p1d1a1.english_mix",
+   "combo_id": "create.title.p1d1a1",
    "text_kind": "english_mix",
-   "question": "tạo thẻ create cover_image card cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "question": "tạo create title card cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "no_events": [
      "unsupported",
@@ -2280,9 +2258,31 @@
    "area": "create"
   },
   {
-   "id": "paid.create.description_first_line.p1d1a1.shorthand",
-   "combo_id": "create.description_first_line.p1d1a1",
+   "id": "paid.create.cover_image.p1d1a1.shorthand",
+   "combo_id": "create.cover_image.p1d1a1",
    "text_kind": "shorthand",
+   "question": "tạo thẻ cover image cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "expect": {
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "stop_in": [
+     "data_answer"
+    ],
+    "events_any": [
+     "card",
+     "no_card",
+     "label"
+    ]
+   },
+   "paid": true,
+   "area": "create"
+  },
+  {
+   "id": "paid.create.description_first_line.p1d1a1.accent",
+   "combo_id": "create.description_first_line.p1d1a1",
+   "text_kind": "accent",
    "question": "tạo thẻ description first line cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "no_events": [
@@ -2304,10 +2304,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.price_display.p1d1a1.accent",
+   "id": "paid.create.price_display.p1d1a1.no_accent",
    "combo_id": "create.price_display.p1d1a1",
-   "text_kind": "accent",
-   "question": "tạo thẻ price display cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "no_accent",
+   "question": "tao the price display cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "no_events": [
      "unsupported",
@@ -2326,10 +2326,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.ads_new.p1d1a1.no_accent",
+   "id": "paid.create.ads_new.p1d1a1.typo",
    "combo_id": "create.ads_new.p1d1a1",
-   "text_kind": "no_accent",
-   "question": "tao the ads new cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "typo",
+   "question": "tạo thẻ ads new cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "no_events": [
      "unsupported",
@@ -2343,29 +2343,10 @@
    "area": "create"
   },
   {
-   "id": "paid.advise.none.plan.week_summary.typo",
+   "id": "paid.advise.none.plan.week_summary.english_mix",
    "combo_id": "advise.none.plan.week_summary",
-   "text_kind": "typo",
-   "question": "nên làm gì tuần tới?",
-   "expect": {
-    "stop": [
-     "data_answer"
-    ],
-    "no_events": [
-     "unsupported",
-     "error"
-    ],
-    "max_jev_calls": 0,
-    "advice": true
-   },
-   "paid": true,
-   "area": "advise"
-  },
-  {
-   "id": "paid.advise.plan_week.plan.week_summary.english_mix",
-   "combo_id": "advise.plan_week.plan.week_summary",
    "text_kind": "english_mix",
-   "question": "kế hoạch weekly plan tuần tới?",
+   "question": "nên what to do tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -2381,9 +2362,28 @@
    "area": "advise"
   },
   {
-   "id": "paid.advise.prioritise.plan.week_summary.shorthand",
-   "combo_id": "advise.prioritise.plan.week_summary",
+   "id": "paid.advise.plan_week.plan.week_summary.shorthand",
+   "combo_id": "advise.plan_week.plan.week_summary",
    "text_kind": "shorthand",
+   "question": "kế hoạch cho shop tuần tới?",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "max_jev_calls": 0,
+    "advice": true
+   },
+   "paid": true,
+   "area": "advise"
+  },
+  {
+   "id": "paid.advise.prioritise.plan.week_summary.accent",
+   "combo_id": "advise.prioritise.plan.week_summary",
+   "text_kind": "accent",
    "question": "nên ưu tiên việc gì trước tuần tới?",
    "expect": {
     "stop": [
@@ -2400,29 +2400,10 @@
    "area": "advise"
   },
   {
-   "id": "paid.advise.ads.plan.week_summary.accent",
+   "id": "paid.advise.ads.plan.week_summary.no_accent",
    "combo_id": "advise.ads.plan.week_summary",
-   "text_kind": "accent",
-   "question": "nên làm gì với quảng cáo tuần tới?",
-   "expect": {
-    "stop": [
-     "data_answer"
-    ],
-    "no_events": [
-     "unsupported",
-     "error"
-    ],
-    "max_jev_calls": 0,
-    "advice": true
-   },
-   "paid": true,
-   "area": "advise"
-  },
-  {
-   "id": "paid.advise.profit.plan.week_summary.no_accent",
-   "combo_id": "advise.profit.plan.week_summary",
    "text_kind": "no_accent",
-   "question": "nen lam gi de tang loi nhuan tuần tới?",
+   "question": "nen lam gi voi quang cao tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -2438,10 +2419,10 @@
    "area": "advise"
   },
   {
-   "id": "paid.advise.traffic.plan.week_summary.typo",
-   "combo_id": "advise.traffic.plan.week_summary",
+   "id": "paid.advise.profit.plan.week_summary.typo",
+   "combo_id": "advise.profit.plan.week_summary",
    "text_kind": "typo",
-   "question": "nên làm gì để tăngg lượtt xem tuần tới?",
+   "question": "nên làm gì để tăngg lợi nhuậnn tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -2457,10 +2438,10 @@
    "area": "advise"
   },
   {
-   "id": "paid.advise.pricing_promo.plan.week_summary.english_mix",
-   "combo_id": "advise.pricing_promo.plan.week_summary",
+   "id": "paid.advise.traffic.plan.week_summary.english_mix",
+   "combo_id": "advise.traffic.plan.week_summary",
    "text_kind": "english_mix",
-   "question": "nên làm gì với pricing and promotions tuần tới?",
+   "question": "nên làm gì for traffic tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -2476,10 +2457,10 @@
    "area": "advise"
   },
   {
-   "id": "paid.advise.product.plan.week_summary.shorthand",
-   "combo_id": "advise.product.plan.week_summary",
+   "id": "paid.advise.pricing_promo.plan.week_summary.shorthand",
+   "combo_id": "advise.pricing_promo.plan.week_summary",
    "text_kind": "shorthand",
-   "question": "nên làm gì với sp tuần tới?",
+   "question": "nên làm gì với giá và khuyến mãi tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -2495,9 +2476,28 @@
    "area": "advise"
   },
   {
-   "id": "paid.analysis.none.accent",
-   "combo_id": "analysis.none",
+   "id": "paid.advise.product.plan.week_summary.accent",
+   "combo_id": "advise.product.plan.week_summary",
    "text_kind": "accent",
+   "question": "nên làm gì với sản phẩm tuần tới?",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "max_jev_calls": 0,
+    "advice": true
+   },
+   "paid": true,
+   "area": "advise"
+  },
+  {
+   "id": "paid.analysis.none.no_accent",
+   "combo_id": "analysis.none",
+   "text_kind": "no_accent",
    "question": "Phân tích tuần vừa rồi",
    "expect": {
     "stop": [
@@ -2515,9 +2515,9 @@
    "area": "analysis"
   },
   {
-   "id": "paid.explain.pasted_why.no_accent",
+   "id": "paid.explain.pasted_why.typo",
    "combo_id": "explain.pasted_why",
-   "text_kind": "no_accent",
+   "text_kind": "typo",
    "question": "P1 · 8k / 179k Lợi nhuận đóng góp dự kiến (3 ngày): +8k hiện tại: 179k giải thích cách tính",
    "expect": {
     "stop": [
@@ -2531,9 +2531,9 @@
    "area": "explain"
   },
   {
-   "id": "paid.unsupported.gmv.typo",
+   "id": "paid.unsupported.gmv.english_mix",
    "combo_id": "unsupported.gmv",
-   "text_kind": "typo",
+   "text_kind": "english_mix",
    "question": "Câu hỏi ngoài dữ liệu shop",
    "expect": {
     "stop": [
@@ -2551,9 +2551,9 @@
    "area": "unsupported"
   },
   {
-   "id": "paid.ambiguous.chain.none.english_mix",
+   "id": "paid.ambiguous.chain.none.shorthand",
    "combo_id": "ambiguous.chain.none",
-   "text_kind": "english_mix",
+   "text_kind": "shorthand",
    "question": "Sao dạo này shop bán kém vậy?",
    "expect": {
     "stop": [
@@ -2568,9 +2568,9 @@
    "area": "ambiguous"
   },
   {
-   "id": "paid.ambiguous.product.7d.shorthand",
+   "id": "paid.ambiguous.product.7d.accent",
    "combo_id": "ambiguous.product.7d",
-   "text_kind": "shorthand",
+   "text_kind": "accent",
    "question": "Doanh thu tự hủy 7 ngày qua bao nhiêu?",
    "expect": {
     "stop": [
@@ -2585,9 +2585,9 @@
    "area": "ambiguous"
   },
   {
-   "id": "paid.intents.mixed.1.accent",
+   "id": "paid.intents.mixed.1.no_accent",
    "combo_id": "intents.mixed.1",
-   "text_kind": "accent",
+   "text_kind": "no_accent",
    "question": "gmv cả shop tuần trước bao nhiêu?",
    "expect": {
     "stop": [
@@ -2603,9 +2603,9 @@
    "area": "intents"
   },
   {
-   "id": "paid.intents.mixed.2.no_accent",
+   "id": "paid.intents.mixed.2.typo",
    "combo_id": "intents.mixed.2",
-   "text_kind": "no_accent",
+   "text_kind": "typo",
    "question": "gmv cả shop tuần trước bao nhiêu và đơn hàng cả shop tuần trước bao nhiêu?",
    "expect": {
     "stop": [
@@ -2624,9 +2624,9 @@
    "area": "intents"
   },
   {
-   "id": "paid.intents.mixed.3.typo",
+   "id": "paid.intents.mixed.3.english_mix",
    "combo_id": "intents.mixed.3",
-   "text_kind": "typo",
+   "text_kind": "english_mix",
    "question": "gmv cả shop tuần trước bao nhiêu và đơn hàng cả shop tuần trước bao nhiêu và aov cả shop tuần trước bao nhiêu?",
    "expect": {
     "stop": [
@@ -2646,9 +2646,9 @@
    "area": "intents"
   },
   {
-   "id": "paid.intents.mixed.4.english_mix",
+   "id": "paid.intents.mixed.4.shorthand",
    "combo_id": "intents.mixed.4",
-   "text_kind": "english_mix",
+   "text_kind": "shorthand",
    "question": "gmv cả shop tuần trước bao nhiêu và đơn hàng cả shop tuần trước bao nhiêu và aov cả shop tuần trước bao nhiêu và ctr cả shop tuần trước bao nhiêu?",
    "expect": {
     "stop": [
@@ -2668,9 +2668,9 @@
    "area": "intents"
   },
   {
-   "id": "paid.intents.mixed.5.shorthand",
+   "id": "paid.intents.mixed.5.accent",
    "combo_id": "intents.mixed.5",
-   "text_kind": "shorthand",
+   "text_kind": "accent",
    "question": "gmv cả shop tuần trước bao nhiêu và đơn hàng cả shop tuần trước bao nhiêu và aov cả shop tuần trước bao nhiêu và ctr cả shop tuần trước bao nhiêu và roas cả shop tuần trước bao nhiêu?",
    "expect": {
     "stop": [
@@ -2690,21 +2690,10 @@
    "area": "intents"
   },
   {
-   "id": "paid.mismatch.scope.dvht_shop_per_product.cost_ads.answer.accent",
+   "id": "paid.mismatch.scope.dvht_shop_per_product.cost_ads.answer.no_accent",
    "combo_id": "mismatch.scope.dvht_shop_per_product.cost_ads.answer",
-   "text_kind": "accent",
-   "question": "quảng cáo của Dịch vụ hiển thị Shop+?",
-   "expect": {
-    "mismatch": true
-   },
-   "paid": true,
-   "area": "mismatch"
-  },
-  {
-   "id": "paid.mismatch.scope.affiliate_ads.ctr_ads.answer.no_accent",
-   "combo_id": "mismatch.scope.affiliate_ads.ctr_ads.answer",
    "text_kind": "no_accent",
-   "question": "ctr quang cao của Tiếp thị liên kết?",
+   "question": "quang cao của Dịch vụ hiển thị Shop+?",
    "expect": {
     "mismatch": true
    },
@@ -2712,10 +2701,10 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.min_spend_voucher.views.answer.typo",
-   "combo_id": "mismatch.kind.min_spend_voucher.views.answer",
+   "id": "paid.mismatch.scope.affiliate_ads.ctr_ads.answer.typo",
+   "combo_id": "mismatch.scope.affiliate_ads.ctr_ads.answer",
    "text_kind": "typo",
-   "question": "Thẻ min spend voucher có làm tăng lượtt xem không?",
+   "question": "ctr quảngg cáo của Tiếp thị liên kết?",
    "expect": {
     "mismatch": true
    },
@@ -2723,10 +2712,10 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.ads_budget.ctr.analysis.english_mix",
-   "combo_id": "mismatch.kind.ads_budget.ctr.analysis",
+   "id": "paid.mismatch.kind.min_spend_voucher.views.answer.english_mix",
+   "combo_id": "mismatch.kind.min_spend_voucher.views.answer",
    "text_kind": "english_mix",
-   "question": "Thẻ ads budget có làm tăng ctr ctr không?",
+   "question": "Thẻ min spend voucher có làm tăng lượt views không?",
    "expect": {
     "mismatch": true
    },
@@ -2734,9 +2723,20 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.gift.ctr.analysis.shorthand",
-   "combo_id": "mismatch.kind.gift.ctr.analysis",
+   "id": "paid.mismatch.kind.ads_budget.ctr.analysis.shorthand",
+   "combo_id": "mismatch.kind.ads_budget.ctr.analysis",
    "text_kind": "shorthand",
+   "question": "Thẻ ads budget có làm tăng ctr không?",
+   "expect": {
+    "mismatch": true
+   },
+   "paid": true,
+   "area": "mismatch"
+  },
+  {
+   "id": "paid.mismatch.kind.gift.ctr.analysis.accent",
+   "combo_id": "mismatch.kind.gift.ctr.analysis",
+   "text_kind": "accent",
    "question": "Thẻ gift có làm tăng ctr không?",
    "expect": {
     "mismatch": true
@@ -2745,9 +2745,9 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.voucher_cap.ctor.answer.accent",
+   "id": "paid.mismatch.kind.voucher_cap.ctor.answer.no_accent",
    "combo_id": "mismatch.kind.voucher_cap.ctor.answer",
-   "text_kind": "accent",
+   "text_kind": "no_accent",
    "question": "Thẻ voucher cap có làm tăng ctor không?",
    "expect": {
     "mismatch": true
@@ -2756,9 +2756,9 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.ads_new_campaign.aov.answer.no_accent",
+   "id": "paid.mismatch.kind.ads_new_campaign.aov.answer.typo",
    "combo_id": "mismatch.kind.ads_new_campaign.aov.answer",
-   "text_kind": "no_accent",
+   "text_kind": "typo",
    "question": "Thẻ ads new campaign có làm tăng aov không?",
    "expect": {
     "mismatch": true
@@ -2767,21 +2767,10 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.description_first_line.aov.answer.typo",
+   "id": "paid.mismatch.kind.description_first_line.aov.answer.english_mix",
    "combo_id": "mismatch.kind.description_first_line.aov.answer",
-   "text_kind": "typo",
-   "question": "Thẻ description first line có làm tăng aov không?",
-   "expect": {
-    "mismatch": true
-   },
-   "paid": true,
-   "area": "mismatch"
-  },
-  {
-   "id": "paid.mismatch.kind.gift.bien.build.english_mix",
-   "combo_id": "mismatch.kind.gift.bien.build",
    "text_kind": "english_mix",
-   "question": "Thẻ gift có làm tăng biên margin không?",
+   "question": "Thẻ description first line có làm tăng aov aov không?",
    "expect": {
     "mismatch": true
    },
@@ -2789,9 +2778,20 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.product_discount.roas.answer.shorthand",
-   "combo_id": "mismatch.kind.product_discount.roas.answer",
+   "id": "paid.mismatch.kind.gift.bien.build.shorthand",
+   "combo_id": "mismatch.kind.gift.bien.build",
    "text_kind": "shorthand",
+   "question": "Thẻ gift có làm tăng biên ln không?",
+   "expect": {
+    "mismatch": true
+   },
+   "paid": true,
+   "area": "mismatch"
+  },
+  {
+   "id": "paid.mismatch.kind.product_discount.roas.answer.accent",
+   "combo_id": "mismatch.kind.product_discount.roas.answer",
+   "text_kind": "accent",
    "question": "Thẻ product discount có làm tăng roas không?",
    "expect": {
     "mismatch": true
@@ -2800,9 +2800,9 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.title.roas.build.accent",
+   "id": "paid.mismatch.kind.title.roas.build.no_accent",
    "combo_id": "mismatch.kind.title.roas.build",
-   "text_kind": "accent",
+   "text_kind": "no_accent",
    "question": "Thẻ title có làm tăng roas không?",
    "expect": {
     "mismatch": true
@@ -2811,10 +2811,10 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.min_spend_voucher.lien_ket.answer.no_accent",
+   "id": "paid.mismatch.kind.min_spend_voucher.lien_ket.answer.typo",
    "combo_id": "mismatch.kind.min_spend_voucher.lien_ket.answer",
-   "text_kind": "no_accent",
-   "question": "Thẻ min spend voucher có làm tăng gmv tiep thi lien ket không?",
+   "text_kind": "typo",
+   "question": "Thẻ min spend voucher có làm tăng gmv tiếpp thị liênn kết không?",
    "expect": {
     "mismatch": true
    },
