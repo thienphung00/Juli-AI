@@ -19,7 +19,9 @@ Stock alert is read through `domains/stock_alert/facade.py` only (`data`, `forec
 The critical items (product cause / fix and "Phân tích & đề xuất", ETL-B5) are the stored
 bottleneck signals of the shop's Settings window (`services.bottleneck_signals.read_signals`,
 `collect.critical_item_of`), in the engine's rank order: the bottleneck every screen names, never
-re-picked here; nothing judged -> no rows.
+re-picked here; nothing judged -> no rows. D690: only for a shop whose decisions read switch is
+on (`collect_tong_quan(signals_switch=...)`, the routes pass `decisions.reader.mirrored`); any other
+shop, or no switch given, keeps today's `queries.critical` read.
 
 A Tổng row never sums over a "—" cell (GAP-walk-e4): on Theo sản phẩm and Theo ngày, a column
 with an unknown row takes the period's own figure (the overview's), else "—"; a product row whose

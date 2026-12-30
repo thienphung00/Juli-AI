@@ -34,8 +34,9 @@ from juli_backend.domains.stock_alert.facade import forecast as stock_forecast
 from juli_backend.domains.stock_alert.facade import stock_basis
 from juli_backend.facts import calendar as sale_calendar
 from juli_backend.models.shopee_plans import PLAN_DRAFT, PLAN_EXECUTED
-from juli_backend.services.bottleneck_signals import StoredSignal, read_signals
+from juli_backend.services.bottleneck_signals import StoredSignal, SwitchRead, screen_signals
 from juli_backend.services.shopee_analytics import (
+    NoShopeeData,
     RowsNotMaterialized,
     channel_split,
     cost_rules,
@@ -460,7 +461,7 @@ async def collect_tong_quan(
     session: AsyncSession, shop_id: uuid.UUID, *, shop_name: str, now: datetime,
     period: str = "30d", month: str | None = None, start: date | None = None,
     end: date | None = None, as_of: date | None = None, product_id: str | None = None,
-    platform: str = "Shopee",
+    platform: str = "Shopee", signals_switch: SwitchRead | None = None,
 ) -> tq.TongQuanData:  # fmt: skip
     """The Tổng quan numbers of the period (the screen's period parameters) and level (the shop,
     or ``product_id``). Every figure is the screen's: ``channel_split`` for the channels and KPIs,
@@ -521,7 +522,7 @@ async def collect_tong_quan(
     shop_prev = await figures(pview, prv, None, prev_rows)
 
     # One critical read feeds both the product cause/fix columns and Phân tích & đề xuất.
-    critical_items = await _critical_items(session, shop_id, product_id, names)
+    critical_items = await _critical_items(session, shop_id, cur, product_id, names, signals_switch)
     product_notes = rs.product_issue_texts(critical_items)
     rows: list[tq.ProductRow] = []
     ids = [product_id] if product_id else sorted(names, key=lambda i: -_gmv_of(listing, i))
@@ -780,14 +781,27 @@ def critical_item_of(s: StoredSignal, names: Mapping[str, str], window_days: int
 async def _critical_items(
     session: AsyncSession,
     shop_id: uuid.UUID,
+    window: Window,
     product_id: str | None,
     names: Mapping[str, str],
+    switch: SwitchRead | None,
 ) -> list[Mapping[str, Any]]:
-    """The stored signals (ETL-B5, the one bottleneck every screen names), once, in the engine's
-    rank order. Product cause/fix and the analysis sheet both read this list; nothing judged ->
-    empty (no recompute, G-ONE-CALC)."""
-    read = await read_signals(session, shop_id, item_id=product_id)
-    return [critical_item_of(s, names, read.window_days) for s in read.signals]
+    """The critical items, once: product cause/fix and the analysis sheet both read this list.
+
+    A shop whose decisions read switch is on (D690) reads the stored signals (ETL-B5, the one
+    bottleneck every screen names) in the engine's rank order; nothing judged -> empty (no
+    recompute, G-ONE-CALC). Any other shop (or no switch given) keeps today's read: Phân tích's
+    critical metrics of this window (``queries.critical``)."""
+    read = await screen_signals(session, shop_id, switch, item_id=product_id)
+    if read.window_days is not None:  # switched on (judged or not judged)
+        return [critical_item_of(s, names, read.window_days) for s in read.signals]
+    try:
+        crit = await queries.critical(
+            session, shop_id, period="custom", start=window.start, end=window.end
+        )
+    except (RowsNotMaterialized, NoShopeeData):
+        return []
+    return [it for it in crit["items"] if product_id is None or it.get("product_id") == product_id]
 
 
 def _goal_rows_for_products(items: Sequence[Mapping[str, Any]]) -> dict[str, tuple[str, str]]:
@@ -1226,7 +1240,7 @@ def _platform_label(platform: str) -> str:
 
 async def collect_tong_quan_shops(
     session: AsyncSession, shops: Sequence[ShopRef], *, user_id: uuid.UUID, now: datetime,
-    **window: Any,
+    signals_switch: SwitchRead | None = None, **window: Any,
 ) -> list[tq.TongQuanData]:  # fmt: skip
     """One Tổng quan data per shop, over one date range (``window``: the screen's period args).
 
@@ -1244,8 +1258,14 @@ async def collect_tong_quan_shops(
         async with with_tenant_scope(session, shop.id, user_id):
             out.append(
                 await collect_tong_quan(
-                    session, shop.id, shop_name=shop.name, now=now, platform="Shopee", **window
-                )
+                    session,
+                    shop.id,
+                    shop_name=shop.name,
+                    now=now,
+                    platform="Shopee",
+                    signals_switch=signals_switch,
+                    **window,
+                )  # fmt: skip
             )
     if not out:
         raise ValueError("no data")

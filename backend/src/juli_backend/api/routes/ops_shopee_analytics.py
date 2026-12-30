@@ -48,6 +48,7 @@ from juli_backend.api.routes.shopee_analytics_common import (
 )
 from juli_backend.database import get_session
 from juli_backend.database.tenant_context import with_shop_scope
+from juli_backend.domains.decisions import facade as decisions
 from juli_backend.services import bottleneck_signals as signals
 from juli_backend.services import shopee_recommendations as reco
 from juli_backend.services.shopee_analytics import channel_split, metric_view, queries
@@ -372,7 +373,9 @@ async def ops_shopee_channel_split_products(
                 platform,
                 "channel_split_products",
             )
-            return await signals.with_weakest_metric(session, shop_id, body)  # ETL-B5
+            return await signals.with_weakest_metric(  # ETL-B5, D690
+                session, shop_id, body, switch=decisions.reader.mirrored
+            )
     except REFUSALS as exc:
         raise refusal(exc, platform) from None
 
@@ -412,7 +415,9 @@ async def ops_shopee_metric_view(
                 platform,
                 "metric_view",
             )
-            return await signals.with_signals(session, shop_id, body, item_id=product_id)
+            return await signals.with_signals(
+                session, shop_id, body, switch=decisions.reader.mirrored, item_id=product_id
+            )
     except REFUSALS as exc:
         raise refusal(exc, platform) from None
 

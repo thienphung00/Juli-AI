@@ -18,6 +18,7 @@ from juli_backend.domains.exports.services.collect import Any as Any
 from juli_backend.domains.exports.services.collect import AsyncSession as AsyncSession
 from juli_backend.domains.exports.services.collect import Decimal as Decimal
 from juli_backend.domains.exports.services.collect import Mapping as Mapping
+from juli_backend.domains.exports.services.collect import NoShopeeData as NoShopeeData
 from juli_backend.domains.exports.services.collect import PeriodView as PeriodView
 from juli_backend.domains.exports.services.collect import RowsNotMaterialized as RowsNotMaterialized
 from juli_backend.domains.exports.services.collect import Sequence as Sequence

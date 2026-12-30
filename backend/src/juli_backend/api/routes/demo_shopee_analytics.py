@@ -51,6 +51,7 @@ from juli_backend.api.routes.shopee_analytics_common import (
 )
 from juli_backend.core.security import get_current_user
 from juli_backend.database import Shop, User, get_session
+from juli_backend.domains.decisions import facade as decisions
 from juli_backend.services import bottleneck_signals as signals
 from juli_backend.services import shopee_recommendations as reco
 from juli_backend.services.kpi_cache import data_version, read_cache
@@ -372,7 +373,12 @@ async def shopee_channel_split_products(
             lambda: _channel_products_body(session, shop, args),
         )
         # ETL-B5: "Điểm nghẽn" per product from the stored signals, outside the cache
-        return await signals.with_weakest_metric(session, shop.id, body)
+        return await signals.with_weakest_metric(
+            session,
+            shop.id,
+            body,
+            switch=decisions.reader.mirrored,  # D690: per-shop switch
+        )
     except REFUSALS as exc:
         raise refusal(exc, shop.platform) from None
 
@@ -423,7 +429,9 @@ async def shopee_metric_view(
             compute,
         )
         # ETL-B5: the bottleneck named is the stored signals', outside the cache
-        return await signals.with_signals(session, shop_id, body, item_id=product_id)
+        return await signals.with_signals(
+            session, shop_id, body, switch=decisions.reader.mirrored, item_id=product_id
+        )
     except REFUSALS as exc:
         raise refusal(exc, shop.platform) from None
 

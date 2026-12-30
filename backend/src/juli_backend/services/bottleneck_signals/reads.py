@@ -13,12 +13,20 @@ here, so they all name the same one (A1). Rules:
   "chưa có phân tích" (restate D684 decision 3). Never a fallback to an old picker.
 - **Read once per request** (``core.request_memo``, as the T1 routes do, #2537): two consumers of
   one request share the read.
+- **D690: only a switched-on shop reads it.** The shop's decisions read switch
+  (``decision_read_switches``) gates every screen: a shop that is not switched on gets state
+  ``off`` (:data:`OFF_SIGNALS`) and its screens keep today's picker. The switch is read by the
+  caller's ``SwitchRead`` (the screens pass ``decisions.reader.mirrored`` through the domain
+  facade; this package does not import it, so its import closure stays the one the exports
+  contract pins), once per request (:func:`switched_on`), and nothing else is read for an
+  unswitched shop. No switch given = off.
 - The read service never commits.
 """
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -31,9 +39,13 @@ from juli_backend.models.bottleneck_signals import SHOP_ITEM, BottleneckSignal
 from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
 from juli_backend.services.shop_rules.rules import DEFAULT_ENGINE_WINDOW, ENGINE_WINDOWS, get_rules
 
-State = Literal["judged", "not_judged"]
+State = Literal["judged", "not_judged", "off"]
 JUDGED: State = "judged"
 NOT_JUDGED: State = "not_judged"
+#: D690: the shop's decisions read switch is not on; its screens keep today's picker
+OFF: State = "off"
+#: the shop's decisions read switch (``decisions.reader.mirrored``), given by the caller
+SwitchRead = Callable[[AsyncSession, uuid.UUID], Awaitable[bool]]
 #: the engine's funnel steps: the builder's "Điểm nghẽn" names one of these per product
 FUNNEL_METRICS: frozenset[str] = frozenset({"views", "ctr", "ctor", "aov"})
 
@@ -101,7 +113,7 @@ class ShopSignals:
     """The signals of one shop's Settings window on its newest judged end day."""
 
     state: State
-    window_days: int
+    window_days: int | None
     end_day: date | None = None
     stale: bool | None = None
     signals: tuple[StoredSignal, ...] = field(default_factory=tuple)
@@ -130,6 +142,32 @@ class ShopSignals:
             "end_day": None if self.end_day is None else self.end_day.isoformat(),
             "stale": self.stale,
         }
+
+
+#: the answer for a shop that is not switched on (no window, no signals)
+OFF_SIGNALS = ShopSignals(OFF, None)
+
+
+async def switched_on(session: AsyncSession, shop_id: uuid.UUID, switch: SwitchRead | None) -> bool:
+    """D690: the shop reads the signals (its decisions read switch is on), looked up once per
+    request; ``None`` (no switch given) is off."""
+    if switch is None:
+        return False
+    return await memoised(("bottleneck_signals.switch", shop_id), lambda: switch(session, shop_id))
+
+
+async def screen_signals(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    switch: SwitchRead | None,
+    *,
+    item_id: str | None = None,
+) -> ShopSignals:
+    """What a screen shows: :func:`read_signals` for a switched-on shop, else
+    :data:`OFF_SIGNALS` with no further read (D690)."""
+    if not await switched_on(session, shop_id, switch):
+        return OFF_SIGNALS
+    return await read_signals(session, shop_id, item_id=item_id)
 
 
 async def settings_window(session: AsyncSession, shop_id: uuid.UUID) -> int:
@@ -176,8 +214,13 @@ __all__ = [
     "FUNNEL_METRICS",
     "JUDGED",
     "NOT_JUDGED",
+    "OFF",
+    "OFF_SIGNALS",
     "ShopSignals",
     "StoredSignal",
+    "SwitchRead",
     "read_signals",
+    "screen_signals",
     "settings_window",
+    "switched_on",
 ]
