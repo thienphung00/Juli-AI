@@ -2751,6 +2751,11 @@
             "title": "As Of",
             "type": "string"
           },
+          "bottleneck": {
+            "additionalProperties": true,
+            "title": "Bottleneck",
+            "type": "object"
+          },
           "built_at": {
             "format": "date-time",
             "title": "Built At",
@@ -2770,7 +2775,8 @@
           "as_of",
           "built_at",
           "ranking",
-          "report"
+          "report",
+          "bottleneck"
         ],
         "title": "DemoAnalysisResponse",
         "type": "object"
