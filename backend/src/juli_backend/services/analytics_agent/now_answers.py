@@ -9,6 +9,11 @@
   median and average per unit, the similar listings' count, the unit, the keyword, the capture
   date ("cũ" when stale, still shown) and the seller's own price against them. Nothing else.
 
+- Top searched keywords (SCA-U2, C15): `DataPort.sc_keywords` = the shop's stored Top Từ Khóa of
+  its latest read, per L1 category (`sc_keyword_snapshots`). The keyword and its `search_cnt` as
+  read, in `rank` order, with the read date; a named category alone, otherwise each read category
+  (at most `MAX_CATEGORIES`). The data has no growth figure, so none is claimed.
+
 Every figure is rendered by code (`fmt`); no model is asked and no card is built.
 """
 
@@ -18,7 +23,9 @@ from datetime import date
 from typing import Any
 
 from juli_backend.services.analytics_agent import fmt, step4
+from juli_backend.services.analytics_agent.lookup import NO_FIGURE_VI
 from juli_backend.services.analytics_agent.types import DataPort
+from juli_backend.services.analytics_agent.windows import fold
 from juli_backend.services.metrics.registry import METRICS
 from juli_backend.services.stock_alert.restock import COVER_DAYS, LEAD_DAYS
 
@@ -31,6 +38,12 @@ MAX_PRODUCTS = 5
 MAX_CARDS = 8
 HORIZON_DAYS = LEAD_DAYS + COVER_DAYS
 STALE_VI = "cũ"
+#: SCA-U2 (D743, owner): the keyword answer's fixed words
+KEYWORDS_TITLE_VI = "Từ khoá tìm kiếm nhiều nhất"
+KEYWORDS_COLUMN_VI = "Lượt tìm kiếm"
+KEYWORDS_READ_ON_VI = "Đọc ngày {day}"
+KEYWORDS_LABEL_VI = "từ khoá tìm kiếm"
+MAX_CATEGORIES = 3
 
 #: the registry's own labels (Bán / ngày, Còn bán được (ngày), Hết hàng khoảng, Cần nhập thêm)
 _PER_DAY = METRICS["units_per_day"].label_vi
@@ -346,3 +359,38 @@ __all__ = [
     "stock_answer",
     "stock_figures",
 ]
+
+
+# ------------------------------------------------------------------ SCA-U2 (C15)
+
+
+def _keyword_table(cat: dict[str, Any], latest: date) -> dict[str, Any]:
+    name = cat.get("l1_cat_name")
+    rows = [
+        {"label_vi": str(k["keyword"]), "value_vi": fmt.count(k.get("search_cnt"))}
+        for k in cat["keywords"]
+    ]
+    return {
+        "type": "data_answer",
+        "kind": "metric_list",
+        "title_vi": f"{KEYWORDS_TITLE_VI} · {name}" if name else KEYWORDS_TITLE_VI,
+        "window_vi": KEYWORDS_READ_ON_VI.format(day=_day_vi(cat.get("read_on"))),
+        "fresh_vi": f"Số liệu đến hết {latest:%d/%m}",
+        "columns": [KEYWORDS_COLUMN_VI],
+        "rows": rows,
+    }
+
+
+async def keywords_answer(
+    cats: list[dict[str, Any]], said: str, latest: date
+) -> list[dict[str, Any]]:
+    """The stored Top Từ Khóa of the latest read, one table per category: the one the question
+    names (its name in `said`), else each read category, at most `MAX_CATEGORIES`. No rows =
+    the neutral no-figure line, no number."""
+    have = [c for c in cats if c.get("keywords")]
+    text = fold(said)
+    named = [c for c in have if c.get("l1_cat_name") and fold(str(c["l1_cat_name"])) in text]
+    shown = (named or have)[:MAX_CATEGORIES]
+    if not shown:
+        return [_no_data(NO_FIGURE_VI.format(label=KEYWORDS_LABEL_VI))]
+    return [_keyword_table(c, latest) for c in shown]

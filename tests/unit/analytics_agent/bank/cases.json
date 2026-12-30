@@ -12492,6 +12492,404 @@
      "needs_choice_item": "window"
     }
    }
+  },
+  {
+   "id": "sca-u2-similar-vi-1",
+   "area": "market",
+   "question": "Giá găng tay của tôi so với sản phẩm tương tự thế nào?",
+   "intents": [
+    {
+     "metric_phrase": "my price against similar products",
+     "product_phrase": "găng tay",
+     "question_type": "status"
+    }
+   ],
+   "jev": {
+    "fits": 0.5,
+    "metric_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "data_missing"
+    ],
+    "routes": [
+     {
+      "lookup": "market_price"
+     }
+    ],
+    "require": [
+     "Sản phẩm chưa có từ khoá chính (Ops tạo ở trang Từ khoá)."
+    ],
+    "no_numbers": true
+   },
+   "now": "2026-10-08T09:00:00"
+  },
+  {
+   "id": "sca-u2-similar-vi-2",
+   "area": "market",
+   "question": "So sánh giá găng tay của mình với những sản phẩm giống",
+   "intents": [
+    {
+     "metric_phrase": "my price against similar products",
+     "product_phrase": "găng tay",
+     "question_type": "status"
+    }
+   ],
+   "jev": {
+    "fits": 0.5,
+    "metric_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "data_missing"
+    ],
+    "routes": [
+     {
+      "lookup": "market_price"
+     }
+    ],
+    "require": [
+     "Sản phẩm chưa có từ khoá chính (Ops tạo ở trang Từ khoá)."
+    ],
+    "no_numbers": true
+   },
+   "now": "2026-10-08T09:00:00"
+  },
+  {
+   "id": "sca-u2-similar-vi-3",
+   "area": "market",
+   "question": "Găng tay của tôi bán giá cao hơn hàng cùng loại không?",
+   "intents": [
+    {
+     "metric_phrase": "price versus products of the same kind",
+     "product_phrase": "găng tay",
+     "question_type": "status"
+    }
+   ],
+   "jev": {
+    "fits": 0.5,
+    "metric_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "data_missing"
+    ],
+    "routes": [
+     {
+      "lookup": "market_price"
+     }
+    ],
+    "require": [
+     "Sản phẩm chưa có từ khoá chính (Ops tạo ở trang Từ khoá)."
+    ],
+    "no_numbers": true
+   },
+   "now": "2026-10-08T09:00:00"
+  },
+  {
+   "id": "sca-u2-similar-noaccent",
+   "area": "market",
+   "question": "gia gang tay cua toi so voi san pham tuong tu",
+   "intents": [
+    {
+     "metric_phrase": "price against similar products",
+     "product_phrase": "găng tay",
+     "question_type": "status"
+    }
+   ],
+   "jev": {
+    "fits": 0.5,
+    "metric_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "data_missing"
+    ],
+    "routes": [
+     {
+      "lookup": "market_price"
+     }
+    ],
+    "require": [
+     "Sản phẩm chưa có từ khoá chính (Ops tạo ở trang Từ khoá)."
+    ],
+    "no_numbers": true
+   },
+   "now": "2026-10-08T09:00:00"
+  },
+  {
+   "id": "sca-u2-similar-en",
+   "area": "market",
+   "question": "How does my gloves price compare with similar products?",
+   "intents": [
+    {
+     "metric_phrase": "price compared with similar products",
+     "product_phrase": "găng tay",
+     "question_type": "status"
+    }
+   ],
+   "jev": {
+    "fits": 0.5,
+    "metric_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "data_missing"
+    ],
+    "routes": [
+     {
+      "lookup": "market_price"
+     }
+    ],
+    "require": [
+     "Sản phẩm chưa có từ khoá chính (Ops tạo ở trang Từ khoá)."
+    ],
+    "no_numbers": true
+   },
+   "now": "2026-10-08T09:00:00"
+  },
+  {
+   "id": "sca-u2-keywords-all",
+   "area": "keywords",
+   "question": "Từ khoá nào được tìm kiếm nhiều nhất?",
+   "intents": [
+    {
+     "metric_phrase": "most searched keywords",
+     "question_type": "status"
+    }
+   ],
+   "jev": {
+    "fits": 0.5,
+    "metric_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "routes": [
+     {
+      "lookup": "rising_keywords"
+     }
+    ],
+    "answers": [
+     {
+      "title_has": "Thời trang nữ",
+      "window": "Đọc ngày 06/10",
+      "rows_have": [
+       "áo thun",
+       "váy xoè",
+       "quần ống rộng"
+      ],
+      "n_rows": 3,
+      "first_row": "áo thun"
+     },
+     {
+      "title_has": "Đồ gia dụng",
+      "window": "Đọc ngày 06/10",
+      "rows_have": [
+       "nồi chiên",
+       "hộp cơm"
+      ],
+      "n_rows": 2
+     }
+    ],
+    "require": [
+     "Từ khoá tìm kiếm nhiều nhất",
+     "12,000",
+     "9,100",
+     "640",
+     "8,000",
+     "4,500"
+    ],
+    "forbid": [
+     "tăng",
+     "rising"
+    ],
+    "no_events": [
+     "card"
+    ]
+   },
+   "now": "2026-10-08T09:00:00"
+  },
+  {
+   "id": "sca-u2-keywords-category",
+   "area": "keywords",
+   "question": "Từ khoá tìm kiếm nhiều nhất ngành đồ gia dụng là gì?",
+   "intents": [
+    {
+     "metric_phrase": "most searched keywords",
+     "question_type": "status"
+    }
+   ],
+   "jev": {
+    "fits": 0.5,
+    "metric_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "routes": [
+     {
+      "lookup": "rising_keywords"
+     }
+    ],
+    "answers": [
+     {
+      "title_has": "Đồ gia dụng",
+      "rows_have": [
+       "nồi chiên",
+       "hộp cơm"
+      ],
+      "n_rows": 2
+     }
+    ],
+    "require": [
+     "8,000"
+    ],
+    "forbid": [
+     "tăng",
+     "rising",
+     "Thời trang nữ",
+     "áo thun",
+     "111"
+    ]
+   },
+   "now": "2026-10-08T09:00:00"
+  },
+  {
+   "id": "sca-u2-keywords-noaccent",
+   "area": "keywords",
+   "question": "tu khoa nao duoc tim kiem nhieu nhat",
+   "intents": [
+    {
+     "metric_phrase": "most searched keywords",
+     "question_type": "status"
+    }
+   ],
+   "jev": {
+    "fits": 0.5,
+    "metric_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "routes": [
+     {
+      "lookup": "rising_keywords"
+     }
+    ],
+    "require": [
+     "áo thun",
+     "nồi chiên"
+    ],
+    "forbid": [
+     "tăng",
+     "rising",
+     "áo cũ"
+    ]
+   },
+   "now": "2026-10-08T09:00:00"
+  },
+  {
+   "id": "sca-u2-keywords-en",
+   "area": "keywords",
+   "question": "Which keywords are searched the most?",
+   "intents": [
+    {
+     "metric_phrase": "most searched keywords",
+     "question_type": "status"
+    }
+   ],
+   "jev": {
+    "fits": 0.5,
+    "metric_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "routes": [
+     {
+      "lookup": "rising_keywords"
+     }
+    ],
+    "require": [
+     "áo thun"
+    ],
+    "forbid": [
+     "tăng",
+     "rising"
+    ]
+   },
+   "now": "2026-10-08T09:00:00"
+  },
+  {
+   "id": "sca-u2-keywords-none",
+   "area": "keywords",
+   "question": "Từ khoá nào được tìm kiếm nhiều nhất?",
+   "intents": [
+    {
+     "metric_phrase": "most searched keywords",
+     "question_type": "status"
+    }
+   ],
+   "jev": {
+    "fits": 0.5,
+    "metric_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "data_missing"
+    ],
+    "routes": [
+     {
+      "lookup": "rising_keywords"
+     }
+    ],
+    "require": [
+     "Chưa có dữ liệu từ khoá tìm kiếm cho đủ kỳ này."
+    ],
+    "no_numbers": true,
+    "forbid": [
+     "tăng",
+     "rising"
+    ]
+   },
+   "platform": "tiktok",
+   "now": "2026-10-08T09:00:00"
+  },
+  {
+   "id": "sca-u2-market-original-wording",
+   "area": "market",
+   "question": "Giá găng tay của tôi so với thị trường thế nào?",
+   "intents": [
+    {
+     "metric_phrase": "my price against the market",
+     "product_phrase": "găng tay",
+     "question_type": "status"
+    }
+   ],
+   "jev": {
+    "fits": 0.5,
+    "metric_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "data_missing"
+    ],
+    "routes": [
+     {
+      "lookup": "market_price"
+     }
+    ],
+    "require": [
+     "Sản phẩm chưa có từ khoá chính (Ops tạo ở trang Từ khoá)."
+    ],
+    "no_numbers": true
+   },
+   "now": "2026-10-08T09:00:00"
   }
  ]
 }

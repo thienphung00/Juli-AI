@@ -2,9 +2,9 @@
 figure in the answer comes from a tool result.
 
 Tools: `read_metric` (registry-driven, `metric_tools`), `read_stock` and `read_market_price`
-(B2: the same readers and answers as `now_answers`). Behind a switch that is OFF in every
-environment unless `JULI_CHAT_TOOL_LOOP` is set (`enabled`); with it OFF `engine.run` is
-unchanged.
+(B2: the same readers and answers as `now_answers`), `read_search_keywords` (SCA-U2, the same
+answer as the keyword route). Behind a switch that is OFF in every environment unless
+`JULI_CHAT_TOOL_LOOP` is set (`enabled`); with it OFF `engine.run` is unchanged.
 
 - G2 refusal: a metric / scope / period with no figure is ONE line (`metric_tools.refusal_line`),
   nothing after it, no substitute figure. When every call had no data the answer is exactly that
@@ -29,6 +29,7 @@ ENV = "JULI_CHAT_TOOL_LOOP"
 MAX_TURNS = 6
 STOCK_TOOL = "read_stock"
 MARKET_TOOL = "read_market_price"
+KEYWORDS_TOOL = "read_search_keywords"
 NO_ANSWER_VI = "Juli chưa trả lời được câu này từ số liệu của shop. Bạn muốn xem chỉ số nào?"
 SYSTEM = (
     "Bạn là Juli, trợ lý số liệu của người bán. Trả lời bằng tiếng Việt, ngắn gọn. "
@@ -64,6 +65,14 @@ def tools() -> list[dict[str, Any]]:
                 "required": ["item_id"],
             },
         },
+        {
+            "name": KEYWORDS_TOOL,
+            "description": "Từ khoá được tìm kiếm nhiều nhất trong các ngành hàng của shop.",
+            "input_schema": {
+                "type": "object",
+                "properties": {"category": {"type": "string", "description": "tên ngành hàng"}},
+            },
+        },
     ]
 
 
@@ -97,6 +106,8 @@ def _events_text(events: list[dict[str, Any]]) -> tuple[str, bool]:
             return str(ev.get("text_vi") or ""), True
         if ev.get("lead_vi"):
             parts.append(str(ev["lead_vi"]))
+        if ev.get("columns"):  # a table with columns (SCA-U2 keywords): its heading and read date
+            parts.append(" · ".join(str(x) for x in (ev.get("title_vi"), ev.get("window_vi")) if x))
         for r in ev.get("rows") or []:
             parts.append(
                 " · ".join(
@@ -122,7 +133,11 @@ async def _call(
     if latest is None:
         return {"no_data": True, "refusal_vi": now_answers.NO_STOCK_VI}
     item = str(args["item_id"]) if args.get("item_id") else None
-    if name == STOCK_TOOL:
+    if name == KEYWORDS_TOOL:
+        events = await now_answers.keywords_answer(
+            await data.sc_keywords(), str(args.get("category") or ""), latest
+        )
+    elif name == STOCK_TOOL:
         events = await now_answers.stock_answer(data, item, latest)
     elif name == MARKET_TOOL:
         events = await now_answers.market_answer(data, item, None, latest)

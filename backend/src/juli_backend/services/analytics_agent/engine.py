@@ -1198,6 +1198,10 @@ async def _answer_inner(
             now_events = now_answers.plan_month_answer(
                 await data.plan_month(), routing.forecast_asked(intent), latest or as_of
             )
+        elif dec["lookup"] == "rising_keywords":
+            now_events = await now_answers.keywords_answer(
+                await data.sc_keywords(), routing.keyword_text(intent), latest or as_of
+            )
         else:
             now_events = await now_answers.market_answer(data, item_id, None, latest or as_of)
         for ev in now_events:

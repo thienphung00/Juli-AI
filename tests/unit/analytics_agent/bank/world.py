@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from juli_backend.models.platform_data import PlatformPromotion
+from juli_backend.models.sc_advisor import ScKeywordSnapshot
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.models.shopee_metrics import (
     ShopeeProductMetricsDaily,
@@ -90,6 +91,7 @@ def extras(sid: uuid.UUID) -> list[Any]:
                 updated_at=now,
             )
         )
+    out += keyword_rows(sid)
     return out
 
 
@@ -151,6 +153,46 @@ def long_history(sid: uuid.UUID) -> list[Any]:
                     gmv=0,
                 )
             )
+    return out
+
+
+#: SCA-U2: the shop's Top Từ Khóa: two categories in the newest read week, and an older week
+#: (other keywords, other counts) that Chat must never show
+KEYWORD_WEEKS = (
+    (date(2026, 9, 28), date(2026, 9, 29), (("100", "Thời trang nữ", (("áo cũ", 111),)),)),
+    (
+        date(2026, 10, 5),
+        date(2026, 10, 6),
+        (
+            (
+                "100",
+                "Thời trang nữ",
+                (("áo thun", 12000), ("váy xoè", 9100), ("quần ống rộng", 640)),
+            ),
+            ("200", "Đồ gia dụng", (("nồi chiên", 8000), ("hộp cơm", 4500))),
+        ),
+    ),
+)
+
+
+def keyword_rows(sid: uuid.UUID) -> list[Any]:
+    out: list[Any] = []
+    for week, read_on, cats in KEYWORD_WEEKS:
+        for cat_id, cat_name, words in cats:
+            for rank, (keyword, count) in enumerate(words, start=1):
+                out.append(
+                    ScKeywordSnapshot(
+                        shop_id=sid,
+                        l1_cat_id=cat_id,
+                        l1_cat_name=cat_name,
+                        rank=rank,
+                        keyword=keyword,
+                        search_cnt=count,
+                        read_on=read_on,
+                        read_week=week,
+                        collected_at=datetime.combine(read_on, datetime.min.time()),
+                    )
+                )
     return out
 
 

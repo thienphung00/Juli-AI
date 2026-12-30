@@ -20,6 +20,9 @@ Readers for the market price block (SCA-U1, D671 Q2): :meth:`ScCompetitorMatches
 reads one own product's matches of its newest read week in the shop's scope (the caller's role:
 RLS), and :meth:`ScCompetitorsRepo.newest_facts_for` the newest fact and title of those listings
 (``ops_role``). One query each.
+
+Reader for Chat (SCA-U2, C15): :meth:`ScKeywordSnapshotsRepo.newest_read` reads the shop's
+keyword rows of its newest read week (one query, the shop's scope).
 """
 
 from __future__ import annotations
@@ -140,6 +143,23 @@ class ScKeywordSnapshotsRepo(ShopScopedRepo[ScKeywordSnapshot]):
         return await self._all(
             self._scoped(shop_id, ScKeywordSnapshot.read_week == read_week).order_by(
                 ScKeywordSnapshot.l1_cat_id, ScKeywordSnapshot.rank
+            )
+        )
+
+    async def newest_read(self, shop_id: uuid.UUID) -> list[ScKeywordSnapshot]:
+        """The shop's keyword rows of its newest read week, per category in ``rank`` order (one
+        query; none = ``[]``). Scoped to the shop (and RLS); an older week is never returned
+        (SCA-U2, C15)."""
+        newest = (
+            self._scoped(shop_id)
+            .with_only_columns(func.max(ScKeywordSnapshot.read_week))
+            .scalar_subquery()
+        )
+        return await self._all(
+            self._scoped(shop_id, ScKeywordSnapshot.read_week == newest).order_by(
+                ScKeywordSnapshot.l1_cat_id,
+                ScKeywordSnapshot.rank,
+                ScKeywordSnapshot.keyword,
             )
         )
 

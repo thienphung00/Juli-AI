@@ -1,7 +1,7 @@
 {
  "bank": {
-  "count": 276,
-  "passing": 269,
+  "count": 287,
+  "passing": 280,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -278,7 +278,18 @@
    "traffic-data-words-two-products": "3cb18f578ddbd15a",
    "chat-thread-carry-product-and-period": "ecd914e019880986",
    "chat-thread-own-product-and-period-win": "266ae8a1df63751e",
-   "chat-thread-new-question-does-not-inherit": "556267fdf598dd6e"
+   "chat-thread-new-question-does-not-inherit": "556267fdf598dd6e",
+   "sca-u2-similar-vi-1": "c987d7d8421a04d4",
+   "sca-u2-similar-vi-2": "b772df07044b2119",
+   "sca-u2-similar-vi-3": "ed8e822d6f5d0b22",
+   "sca-u2-similar-noaccent": "68b0bdfcd368f8d0",
+   "sca-u2-similar-en": "46c89ed15a711331",
+   "sca-u2-keywords-all": "5f3c8f201bc656bc",
+   "sca-u2-keywords-category": "0c9afb3146d7731b",
+   "sca-u2-keywords-noaccent": "75096f95fa533e8f",
+   "sca-u2-keywords-en": "9ae0e1f88ff0d9e0",
+   "sca-u2-keywords-none": "f61357cd32bb478a",
+   "sca-u2-market-original-wording": "b8fb08be0428280c"
   }
  },
  "advisor": {
