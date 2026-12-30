@@ -6,10 +6,12 @@ from __future__ import annotations
 import contextlib
 import uuid
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy import select
 
+from juli_backend.models.platform_data import PlatformPeriodMetric, PlatformPromotion
 from juli_backend.models.shopee_metrics import (
     ShopeeProductMetricsDaily,
     ShopeeShopMetricsDaily,
@@ -22,7 +24,13 @@ from juli_backend.repositories.shopee_analytics import (
     span_segments,
 )
 from juli_backend.services.shopee_analytics import materialize
-from tests.support.shopee_analytics import CUR_END, CUR_START, PREV_START, seed_shopee_shop
+from tests.support.shopee_analytics import (
+    CUR_END,
+    CUR_START,
+    PREV_START,
+    _src,
+    seed_shopee_shop,
+)
 
 #: when a row was written, not what it holds: a rebuild stamps built_at every time
 _SKIP = {"id", "created_at", "updated_at", "built_at"}
@@ -154,3 +162,71 @@ async def test_a_wider_window_or_another_shop_reads_the_same_rows(session, monke
     assert sum(calls.values()) == 2
     assert (CUR_START, CUR_END) in {(k[1], k[2]) for k in calls}
     assert other == []
+
+
+async def test_inside_a_span_each_day_sees_only_the_rows_that_overlap_it(session):
+    """One read serves the whole run of days; what each day's window gets back is cut to the rows
+    overlapping THAT window (``_overlap``). Rows sit on different days of a 3-day span: a day
+    never sees its neighbours' rows, for the period and the promotion reads alike."""
+    seeded = await seed_shopee_shop(session)
+    shop_id = seeded.shop_id
+    d = date(2026, 9, 10)
+    days = [d + timedelta(days=i) for i in range(3)]
+    windows = [(day, day) for day in days] + [(d, d + timedelta(days=1))]
+    stamped = datetime(2026, 9, 20, 3, 0)
+    for start, end in [*windows, (d + timedelta(days=3), d + timedelta(days=3))]:
+        session.add(
+            PlatformPeriodMetric(
+                shop_id=shop_id,
+                dataset="product_period",
+                period_start=start,
+                period_end=end,
+                item_id="eg7-window",
+                variation_id="",
+                stream="total",
+                order_type="confirmed",
+                orders=Decimal(1),
+                gmv=Decimal(1),
+                confidence="high",
+                extra={},
+                mapper_version=1,
+                **_src(captured_at=stamped, updated_at=stamped),
+            )  # fmt: skip
+        )
+        session.add(
+            PlatformPromotion(
+                shop_id=shop_id,
+                promo_type="bundle",
+                program_name=f"eg7 {start} {end}",
+                starts_at=datetime.combine(start, datetime.min.time()),
+                ends_at=datetime.combine(end, datetime.min.time()),
+                ordinal=0,
+                period_start=start,
+                period_end=end,
+                order_type="none",
+                status="2",
+                extra={},
+                **_src(captured_at=stamped, updated_at=stamped),
+            )  # fmt: skip
+        )
+    await session.flush()
+    periods, promotions = PlatformPeriodMetricsRepo(session), PlatformPromotionsRepo(session)
+
+    async def seen(day: date) -> tuple[set, set]:
+        got = await periods.overlapping(
+            shop_id, datasets=["product_period"], start=day, end=day, item_id="eg7-window"
+        )
+        promos = await promotions.overlapping(
+            shop_id, promo_types=["bundle"], start=day, end=day, order_types=["none"]
+        )
+        return (
+            {(r.period_start, r.period_end) for r in got},
+            {(r.period_start, r.period_end) for r in promos if r.program_name.startswith("eg7 ")},
+        )
+
+    with period_span_reads(shop_id, days):
+        spanned = {day: await seen(day) for day in days}
+    for day in days:
+        own = {(s, e) for s, e in windows if s <= day <= e}
+        assert spanned[day] == (own, own), day
+    assert spanned == {day: await seen(day) for day in days}  # the same as without the span
