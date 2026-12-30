@@ -55,6 +55,7 @@ from juli_backend.models.shopee_profit import (
     ShopeeOrderLine,
 )
 from juli_backend.repositories import PlatformDailyMetricsRepo
+from juli_backend.repositories.shopee_analytics import period_span_reads
 from juli_backend.services.kpi_cache.data_version import bump_after_commit
 from juli_backend.services.shopee_analytics import (
     funnel_check,
@@ -743,6 +744,12 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
     wanted = sorted(set(days))
     if not wanted:
         return 0
+    # EG-7: the period / promotion rows overlapping these days are read once per run of days
+    with period_span_reads(shop_id, wanted):
+        return await _rebuild_sorted(session, shop_id, wanted)
+
+
+async def _rebuild_sorted(session: AsyncSession, shop_id: uuid.UUID, wanted: list[date]) -> int:
     ctx0 = await loaders.load_context(session, shop_id)
     shop = await session.get(Shop, shop_id)
     settlement_only = shop is not None and shop.platform in tiktok_days.SETTLEMENT_ONLY_PLATFORMS
