@@ -149,8 +149,23 @@ async def resolve_window(
     if anchor is None:
         return None
     return await service.resolve(
-        session, shop_id, period=period, month=month, start=start, end=end, as_of=anchor
+        session,
+        shop_id,
+        period=period,
+        month=month,
+        start=start,
+        end=end,
+        as_of=anchor,
+        to_anchor=True,  # D828: a custom range ends at the last built day
     )
+
+
+async def built_window(session: AsyncSession, shop_id: uuid.UUID, window: Window) -> Window:
+    """D828 for a range a caller built itself (the Ops / seller luồng flows page): ended at the
+    anchor every screen's window ends on (``anchor_day``, the last complete built day) by the one
+    clip (``service.end_at_anchor``); a shop with no anchor keeps the range as asked."""
+    anchor = await anchor_day(session, shop_id)
+    return window if anchor is None else service.end_at_anchor(window, anchor)
 
 
 class ProductNotFound(LookupError):
