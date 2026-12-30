@@ -2904,22 +2904,6 @@
     "importer_module": "core"
    },
    {
-    "imported": "backend/src/juli_backend/models/ingest.py",
-    "imported_level": "L2",
-    "imported_module": "data",
-    "importer": "backend/src/juli_backend/services/ops/scopes.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/models/shopee_credentials.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/services/ops/scopes.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
     "imported": "backend/src/juli_backend/models/run_changes.py",
     "imported_level": "L4",
     "imported_module": "shopee",
@@ -31467,7 +31451,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
@@ -31531,7 +31514,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
@@ -31580,7 +31562,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -31628,7 +31609,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -31676,7 +31656,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -31721,7 +31700,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -31766,7 +31744,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -31835,7 +31812,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -31883,7 +31859,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -31928,7 +31903,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -31973,7 +31947,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -32061,7 +32034,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -32110,7 +32082,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -32381,7 +32352,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -32520,7 +32490,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -32707,7 +32676,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -34641,7 +34609,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "source_metrics_daily",
     "stock_history"
@@ -34691,7 +34658,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "source_metrics_daily",
     "stock_history"
@@ -34741,7 +34707,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "source_metrics_daily",
     "stock_history"
@@ -34791,7 +34756,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "source_metrics_daily",
     "stock_history"
@@ -35273,7 +35237,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "source_metrics_daily",
     "stock_history"
@@ -35641,7 +35604,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "source_metrics_daily",
     "stock_history"
@@ -35997,7 +35959,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -37365,7 +37326,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -37442,7 +37402,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -37519,7 +37478,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -37596,7 +37554,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -37673,7 +37630,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -37750,7 +37706,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -37827,7 +37782,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -37904,7 +37858,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -38140,7 +38093,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -39415,7 +39367,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -39517,7 +39468,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -39574,7 +39524,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -39631,7 +39580,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -39695,7 +39643,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -39768,7 +39715,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -39842,7 +39788,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -39915,7 +39860,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -39949,7 +39893,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -39983,7 +39926,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -40057,7 +39999,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -40136,7 +40077,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -40215,7 +40155,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -40274,7 +40213,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -40328,7 +40266,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -40382,7 +40319,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -40436,7 +40372,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -40510,7 +40445,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -40589,7 +40523,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -40668,7 +40601,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -40718,7 +40650,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -40760,7 +40691,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -40802,7 +40732,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -40844,7 +40773,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -40886,7 +40814,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -40928,7 +40855,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -40982,7 +40908,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -41036,7 +40961,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -41090,7 +41014,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -41144,7 +41067,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -41182,7 +41104,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -41256,7 +41177,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -41303,7 +41223,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -41344,7 +41263,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -41385,7 +41303,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -41426,7 +41343,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -41467,7 +41383,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -41508,7 +41423,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -41548,7 +41462,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
@@ -41589,7 +41502,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
@@ -41630,7 +41542,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
@@ -41671,7 +41582,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
@@ -41712,7 +41622,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
@@ -41753,7 +41662,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
@@ -41794,7 +41702,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
@@ -41835,7 +41742,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
@@ -41893,7 +41799,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -41950,7 +41855,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -42007,7 +41911,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -42061,7 +41964,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -42118,7 +42020,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -42172,7 +42073,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -42226,7 +42126,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -42280,7 +42179,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -42345,7 +42243,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -42410,7 +42307,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -42464,7 +42360,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -42506,7 +42401,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -42548,7 +42442,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -42582,7 +42475,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -43347,7 +43239,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -43411,7 +43302,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -43475,7 +43365,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -43539,7 +43428,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -43603,7 +43491,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -43667,7 +43554,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -43731,7 +43617,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -43795,7 +43680,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -43859,7 +43743,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -43923,7 +43806,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -43987,7 +43869,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -44068,7 +43949,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -44132,7 +44012,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -44196,7 +44075,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -44260,7 +44138,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -44401,7 +44278,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -44443,7 +44319,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
@@ -44514,7 +44389,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -44559,7 +44433,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -44604,7 +44477,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -44669,7 +44541,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "shops",
     "sku_metrics_daily",
@@ -44736,7 +44607,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "shops",
     "sku_metrics_daily",
@@ -44803,7 +44673,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "shops",
     "sku_metrics_daily",
@@ -44849,7 +44718,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_reco_calibrations"
    ]
@@ -44884,7 +44752,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -44935,7 +44802,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -45006,7 +44872,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45064,7 +44929,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45122,7 +44986,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45186,7 +45049,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45249,7 +45111,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45312,7 +45173,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45375,7 +45235,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45438,7 +45297,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45501,7 +45359,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45564,7 +45421,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45622,7 +45478,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45685,7 +45540,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45748,7 +45602,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45811,7 +45664,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45875,7 +45727,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45933,7 +45784,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -45997,7 +45847,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46061,7 +45910,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46125,7 +45973,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46189,7 +46036,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46253,7 +46099,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46317,7 +46162,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46375,7 +46219,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46439,7 +46282,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46503,7 +46345,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46567,7 +46408,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46631,7 +46471,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46695,7 +46534,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46759,7 +46597,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46817,7 +46654,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46880,7 +46716,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -46938,7 +46773,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -47001,7 +46835,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -47064,7 +46897,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -47143,7 +46975,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -47206,7 +47037,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -47269,7 +47099,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -47332,7 +47161,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -47395,7 +47223,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -47458,7 +47285,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -47515,7 +47341,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -47569,7 +47394,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -47623,7 +47447,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -47661,7 +47484,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "shopee_sku_tracking",
     "stock_history"
@@ -47701,7 +47523,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "shopee_sku_tracking",
     "stock_history"
@@ -47766,7 +47587,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -47829,7 +47649,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -47950,7 +47769,6 @@
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
@@ -48009,7 +47827,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48066,7 +47883,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48123,7 +47939,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48180,7 +47995,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48237,7 +48051,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48294,7 +48107,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48351,7 +48163,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48408,7 +48219,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48462,7 +48272,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48516,7 +48325,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48570,7 +48378,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48613,7 +48420,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48686,7 +48492,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48759,7 +48564,6 @@
     "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48822,7 +48626,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -48876,7 +48679,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "trial_signups"
    ]
@@ -48931,7 +48733,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "trial_signups"
    ]
@@ -49024,7 +48825,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -49071,7 +48871,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -49116,7 +48915,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -49161,7 +48959,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -49202,7 +48999,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -49243,7 +49039,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ]
   },
@@ -49316,7 +49111,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "shops",
     "sku_metrics_daily"
@@ -49407,7 +49201,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "shops",
     "sku_metrics_daily"
@@ -49483,7 +49276,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "shops",
     "sku_metrics_daily"
@@ -49557,7 +49349,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "shops",
     "sku_metrics_daily"
@@ -49651,7 +49442,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "shops",
     "sku_metrics_daily"
@@ -49726,7 +49516,6 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "shops",
     "sku_metrics_daily"
@@ -49868,7 +49657,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations",
     "trial_signups"
    ]
@@ -50697,7 +50485,7 @@
   [
    "ops",
    "capabilities",
-   1
+   2
   ],
   [
    "ops",
@@ -52338,7 +52126,7 @@
    "imports": {
     "agent": 3,
     "businesses": 1,
-    "capabilities": 1,
+    "capabilities": 2,
     "change_strength": 1,
     "consent": 1,
     "ingest": 2,
@@ -52374,7 +52162,6 @@
     "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_credentials",
     "shopee_reco_calibrations"
    ],
    "touched_by": []
@@ -56429,8 +56216,8 @@
      "module": "connector"
     },
     {
-     "file": "backend/src/juli_backend/services/ops/scopes.py",
-     "function": "_shopee_can_poll",
+     "file": "backend/src/juli_backend/services/ops/overview.py",
+     "function": "has_live_ingest_token",
      "module": "core"
     },
     {
@@ -56447,7 +56234,7 @@
    "reader_files": [
     "backend/src/juli_backend/services/ingest/pairing.py",
     "backend/src/juli_backend/services/ingest/read_lease.py",
-    "backend/src/juli_backend/services/ops/scopes.py",
+    "backend/src/juli_backend/services/ops/overview.py",
     "backend/src/juli_backend/services/shopee_recommendations/connector_state.py",
     "backend/src/juli_backend/services/shopee_recommendations/fill_queue.py"
    ],
@@ -62873,17 +62660,11 @@
      "file": "backend/src/juli_backend/repositories/shopee_credentials.py",
      "function": "ShopeeCredentialRepo._by_id",
      "module": "shopee"
-    },
-    {
-     "file": "backend/src/juli_backend/services/ops/scopes.py",
-     "function": "_shopee_can_poll",
-     "module": "core"
     }
    ],
    "reader_files": [
     "backend/src/juli_backend/core/security/shopee_credential_refresh.py",
-    "backend/src/juli_backend/repositories/shopee_credentials.py",
-    "backend/src/juli_backend/services/ops/scopes.py"
+    "backend/src/juli_backend/repositories/shopee_credentials.py"
    ],
    "write_sites": [
     {
