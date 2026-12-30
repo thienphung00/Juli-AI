@@ -333,7 +333,6 @@ DOCUMENTED: tuple[Documented, ...] = (
 )
 
 #: Tables whose one writer another track builds: never more than one real writer meanwhile.
-PENDING_WRITER: dict[str, str] = {
-    "shop_channel_metrics_daily": "GAP-channel-split-daily-writer",
-    "product_channel_metrics_daily": "GAP-channel-split-daily-writer",
-}
+#: (GAP-channel-split-daily-writer's two channel tables left it: materialize writes them, pinned
+#: in test_one_writer.test_the_channel_tables_have_their_one_writer)
+PENDING_WRITER: dict[str, str] = {}

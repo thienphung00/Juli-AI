@@ -273,14 +273,20 @@ async def test_the_export_agrees_with_the_screen_when_a_day_has_no_ads(session, 
     )
     await materialize.backfill_shop(session, shop_id)
     data, by, screen = await _export_and_screen(session, shop_id)
-    assert by["organic"]["gmv"] is None and by["ads"]["gmv"] is None
-    assert by["organic"]["prev"]["gmv"] is not None  # the earlier period has every day
-    assert data.now.channel("organic").gmv is None and data.now.channel("ads").gmv is None
+    # E16 / G-NOBLOCK (v10 §6.7 rule 5, supersedes the b1201a blank): one day without the ads
+    # source no longer blanks a window gold has; the screen and the file show the same figure
+    for ch in ("organic", "ads", "affiliate"):
+        assert by[ch]["gmv"] is not None
+        assert data.now.channel(ch).gmv == pytest.approx(float(by[ch]["gmv"]), abs=0.01), ch
     assert data.prev.channel("organic").gmv is not None
-    assert data.now.channel("affiliate").gmv == by["affiliate"]["gmv"]
     assert data.now.gmv == screen["kpis"]["gmv"]
-    day = next(d for d in data.days if d.day == gap)
-    assert day.gmv["organic"] is None and day.gmv["ads"] is None
+    # every day row, the gap day too, is its stored channel day (one calculation)
+    stored = await channel_split.load_channel_days(session, shop_id, CUR_START, CUR_END)
+    assert gap in stored
+    for d in data.days:
+        for ch in ("organic", "ads", "affiliate"):
+            want = stored[d.day].gmv.get(ch)
+            assert d.gmv[ch] == (None if want is None else float(want)), (d.day, ch)
     full = next(d for d in data.days if d.day == CUR_START)
     assert full.gmv["organic"] is not None and full.gmv["ads"] is not None
     assert data.no_ads is False

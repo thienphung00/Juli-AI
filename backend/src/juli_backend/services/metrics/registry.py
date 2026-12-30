@@ -292,6 +292,12 @@ def param(name: str) -> Expr:
 # -- sources ---------------------------------------------------------------------------------
 
 _SC = OrderBasis.confirmed
+
+#: Q276 (S1, 2026-12-26; v10 Q16 still open): the ONE named input the channel Quảng cáo figure reads
+#: on every surface (tiles, funnel, table, export, Chat): the ads report, placed basis. The
+#: owner's answer to Q16 changes these two names only.
+CHANNEL_ADS_GMV = "ads_gmv_platform"
+CHANNEL_ADS_ORDERS = "ads_orders_platform"
 DERIVED = SourceSpec("derived", OrderBasis.none, None, "computed from its components")
 
 
@@ -728,11 +734,12 @@ def _build() -> dict[str, MetricDef]:
             "Hoa hồng tiếp thị liên kết",
             "affiliate_commission",
             _src(
-                "affiliate_lines",
+                "order_income",
                 _SC,
-                "commission",
-                "commission of the affiliate lines in the profit basis (delivered / settled, "
-                "every cost known): one sum, channel_split.affiliate_cost",
+                "affiliate_commission",
+                "D695 rule 1: what the platform deducted in settlement, every line of the orders "
+                "in the profit basis (delivered / settled, every cost known), flagged affiliate "
+                "or not (rule 7): one sum, ladder.affiliate_cost",
             ),
         ),
         "cost_offer_promo": (
@@ -887,11 +894,26 @@ def _build() -> dict[str, MetricDef]:
         "GMV trùng giữa các kênh",
         V,
         D,
-        clamp0(sub(s("placed_ad_gmv", "affiliate_gmv"), "gmv")),
+        clamp0(sub(s(CHANNEL_ADS_GMV, "affiliate_gmv"), "gmv")),
         summable=False,
         levels=(Level.shop,),
         basis=Basis.estimated,
         note="max(0, ads + affiliate - shop GMV) per day; a window adds the days",
+    )
+    # Q275 (S1, 2026-12-26): the orders the ads report and the flagged affiliate lines both count,
+    # the GMV line's rule on đơn; both platforms
+    b.add(
+        "channel_overlap_orders",
+        "Đơn trùng giữa các kênh",
+        C,
+        Rounding.whole,
+        clamp0(sub(CHANNEL_ADS_ORDERS, "ads_orders_capped")),
+        summable=False,
+        levels=(Level.shop,),
+        basis=Basis.estimated,
+        note="ads orders - the ads orders the channel rule kept; per day that is max(0, ads "
+        "orders + affiliate orders - shop orders), and the form is linear, so a window "
+        "evaluates on its sums",
     )
     b.add(
         "roas_direct",

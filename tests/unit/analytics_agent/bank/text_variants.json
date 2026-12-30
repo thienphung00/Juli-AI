@@ -620,6 +620,13 @@
    "english_mix": "gmv trùng channel overlap gmv",
    "shorthand": "gmv trùng giữa các kênh"
   },
+  "channel_overlap_orders": {
+   "accent": "đơn trùng giữa các kênh",
+   "no_accent": "don trung giua cac kenh",
+   "typo": "đơn trùngg giữaa các kênhh",
+   "english_mix": "đơn trùng channel overlap orders",
+   "shorthand": "đơn trùng giữa các kênh"
+  },
   "roas_direct": {
    "accent": "roas trực tiếp",
    "no_accent": "roas truc tiep",

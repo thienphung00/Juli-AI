@@ -276,6 +276,8 @@ def channel_cell(
         cell = _src_cell(src.get(_SOURCE_OF_CHANNEL[channel]))
         if channel == "lien_ket" and cell is not None and platform == Platform.shopee:
             return replace(cell, views=None)
+        if channel == "lien_ket" and cell is not None:  # TikTok: no flagged lines (rule 9)
+            return replace(cell, orders=None, gmv=None)
         if (
             platform != Platform.shopee
             and cell is not None
@@ -370,8 +372,12 @@ def assemble(
     refs: Sequence[CardRef] = (),
     channel: str | None = None,
     product_id: str | None = None,
+    affiliate_now: tuple[Decimal, Decimal] | None = None,
+    affiliate_before: tuple[Decimal, Decimal] | None = None,
 ) -> dict[str, Any]:
-    """The metric view of two windows. ``margin_*``: product id -> margin fraction."""
+    """The metric view of two windows. ``margin_*``: product id -> margin fraction.
+    ``affiliate_*`` (Shopee): (GMV, đơn) of the scope's flagged lines, the Tiếp thị liên kết
+    row's đơn / GMV (D696 rule 9; the report keeps the views / clicks)."""
     if metric not in METRICS:
         raise ValueError(f"metric must be one of {list(METRICS)}")
     by_product, by_channel = card_counts(refs, metric)
@@ -427,8 +433,8 @@ def assemble(
         row_of(
             "lien_ket",
             metric,
-            _no_margin(_affiliate_cell(c_now, platform), metric),
-            _no_margin(_affiliate_cell(c_before, platform), metric),
+            _no_margin(_affiliate_cell(c_now, platform, affiliate_now), metric),
+            _no_margin(_affiliate_cell(c_before, platform, affiliate_before), metric),
             cards=by_channel.get("lien_ket", 0),
         )
     )
@@ -494,12 +500,24 @@ def assemble(
     }
 
 
-def _affiliate_cell(base: FunnelBase, platform: str) -> Cell | None:
+def _affiliate_cell(
+    base: FunnelBase, platform: str, lines: tuple[Decimal, Decimal] | None = None
+) -> Cell | None:
     """The Tiếp thị liên kết row's cell (the call keeps its Shopee-basis views rule on TikTok);
-    W3.1: ``None`` when a TikTok window has no A-34 breakdown."""
+    W3.1: ``None`` when a TikTok window has no A-34 breakdown. ``lines`` (Shopee): the flagged
+    lines' (GMV, đơn), which replace the report's đơn / GMV (D696 rule 9). TikTok has no flagged
+    lines, so its đơn / GMV read unknown (rule 9, coordinator ruling 2026-12-26)."""
     if channel_split.breakdown_missing(base, platform):
         return None
-    return channel_cell(base, "lien_ket")
+    cell = channel_cell(base, "lien_ket")
+    if platform != Platform.shopee and cell is not None:
+        return replace(cell, orders=None, gmv=None)
+    if lines is None:
+        return cell
+    gmv, orders = lines
+    if cell is None:
+        return Cell(None, None, orders, gmv)
+    return replace(cell, orders=orders, gmv=gmv)
 
 
 def _no_margin(cell: Cell | None, metric: str) -> Cell | None:
@@ -691,6 +709,8 @@ async def metric_view(
         refs=refs,
         channel=channel,
         product_id=product_id,
+        affiliate_now=_flagged(now_view, product_id, platform),
+        affiliate_before=_flagged(prev_view, product_id, platform),
     )
     if platform != Platform.shopee:
         body["unavailable"] = unavailable_channels(platform, metric)
@@ -750,12 +770,12 @@ async def kol_section(
         before = await kol.load_model(session, shop_id, ctx, prev_view)
     except RowsNotMaterialized:
         before = None
-    table = view.flows.shop if view.flows else None
-    aff = table.row("lien_ket") if table else None
     clicks = _affiliate_clicks(view)
+    # D696 rule 9: the KOL flow cell's đơn / GMV are the flagged lines (clicks: the report)
+    lines = _flagged(view, None, Platform.shopee)
     flow_totals = (
-        {"clicks": clicks, "orders": Decimal(aff.orders), "gmv": aff.gmv}
-        if aff is not None
+        {"clicks": clicks, "orders": lines[1], "gmv": lines[0]}
+        if lines is not None
         else {"clicks": clicks}
     )
     cards = await open_cards(session, shop_id, audience=audience)
@@ -766,6 +786,14 @@ async def kol_section(
         kol_card_counts=kol_counts_of(cards),
         days=window.days,
     )
+
+
+def _flagged(view: Any, product_id: str | None, platform: str) -> tuple[Decimal, Decimal] | None:
+    """(GMV, đơn) of the scope's flagged lines on Shopee (rule 9); ``None`` elsewhere."""
+    if view is None or platform != Platform.shopee:
+        return None
+    gmv, orders = channel_split.flagged_affiliate(view.pairs, product_id)
+    return gmv, Decimal(orders)
 
 
 def _affiliate_clicks(view: Any) -> Decimal | None:

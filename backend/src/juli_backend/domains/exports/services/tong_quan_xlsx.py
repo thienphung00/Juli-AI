@@ -52,6 +52,10 @@ from juli_backend.services.shopee_profit import registry_ratios as ratios
 
 CHANNELS = ("organic", "ads", "affiliate")
 CHANNEL_LABELS = {"organic": "Organic", "ads": "Quảng cáo", "affiliate": "Tiếp thị liên kết"}
+#: v10 §6.7 rule 2: the named overlap line (registry ``channel_overlap_gmv``), the same key as the
+#: screen's row; organic + ads + TTLK − it = the shop total
+OVERLAP = "channel_overlap"
+OVERLAP_LABEL = METRICS["channel_overlap_gmv"].short_vi
 SHOP_ROW_LABEL = "Cả shop"
 #: what the "Cả shop" row holds: the shop's figures minus the products' (ads and costs that no
 #: product owns, order lines without a product)
@@ -584,7 +588,9 @@ def _profit(wb: Workbook, data: TongQuanData, b: ProfitBridge) -> None:
 
 # ----------------------------------------------------------------------------- Theo kênh
 
-CH_FIRST, CH_OFFER, CH_TOTAL = 4, 7, 8  # rows: Organic, Quảng cáo, TTLK = 4..6; Ưu đãi; Tổng
+#: rows: Organic, Quảng cáo, TTLK = 4..6; Ưu đãi; Tổng. A period that carries the named overlap
+#: line (v10 §6.7 rule 2) gets it at row 7, one row above the Ưu đãi row (``_channel_rows``)
+CH_FIRST, CH_OFFER, CH_TOTAL = 4, 7, 8
 CH_HEADER = [
     "Kênh", "GMV (đ)", "% GMV", "Thay đổi", "Đơn", "AOV (đ)", "Chi phí (đ)", ROI_LABEL,
     "Chi phí / doanh thu", "Lợi nhuận kênh (đ)",
@@ -593,9 +599,9 @@ CH_LABELS = {**CHANNEL_LABELS, "ads": "Quảng cáo (Lưu lượng / Báo cáo D
 REST_LABEL = "Cả shop — quảng cáo chưa gán sản phẩm và marketing khác"
 CH_SPLIT_NOTE = (
     "Chi phí kênh = quảng cáo / hoa hồng của kênh + ưu đãi của kênh. TTLK = các dòng đơn tiếp thị "
-    "liên kết; Quảng cáo = phần còn lại × (GMV báo cáo DVHT ÷ GMV còn lại, tối đa 1); Organic = "
-    "phần còn lại. Lợi nhuận kênh = lợi nhuận đóng góp − quảng cáo − hoa hồng; các dòng cộng lại "
-    "bằng lợi nhuận của shop."
+    "liên kết; Quảng cáo = báo cáo DVHT; GMV trùng kênh = phần Quảng cáo và TTLK cùng ghi nhận "
+    "(trừ ra); Organic = phần còn lại. Lợi nhuận kênh = lợi nhuận đóng góp − quảng cáo − hoa "
+    "hồng; các dòng cộng lại bằng lợi nhuận của shop."
 )
 CH_NOTE = (
     "Lợi nhuận kênh = GMV kênh × biên lợi nhuận của shop trước chi phí marketing "
@@ -615,8 +621,16 @@ def basis_differs(now: Figures, prev: Figures) -> bool:
     )
 
 
+def _channel_rows(data: TongQuanData) -> tuple[int | None, int, int]:
+    """(overlap row or None, Ưu đãi row, Tổng row) of the Theo kênh sheet."""
+    if OVERLAP in data.now.channels:
+        return CH_OFFER, CH_OFFER + 1, CH_TOTAL + 1
+    return None, CH_OFFER, CH_TOTAL
+
+
 def _channels(wb: Workbook, data: TongQuanData) -> None:
     ws = wb.create_sheet(SHEET_CHANNEL)
+    over_r, offer_r, total_r = _channel_rows(data)
     put(ws, 1, 1, title_of(data)).font = TITLE
     header(ws, 3, CH_HEADER)
     prev_gmvs = [data.prev.channel(k).gmv for k in CHANNELS]
@@ -640,7 +654,7 @@ def _channels(wb: Workbook, data: TongQuanData) -> None:
         else (0.0 if key == "organic" and not c.split_unknown else None)
         for key, c in zip(CHANNELS, parts, strict=True)
     ]
-    rest_cost = data.now.rest_cost if split else data.now.offer_cost  # the CH_OFFER row's cost
+    rest_cost = data.now.rest_cost if split else data.now.offer_cost  # the offer_r row's cost
     if split_unknown:
         own_total[7] = data.now.split_cost
     elif None in (*costs, rest_cost):
@@ -685,34 +699,46 @@ def _channels(wb: Workbook, data: TongQuanData) -> None:
             f'=IF(ISNUMBER(G{r}),IFERROR(J{r}/G{r},"{DASH}"),"{DASH}")' if has_cost else DASH,
             POINTS,
         )
+    # v10 §6.7 rule 2: the overlap line, subtracted, so the channel rows add up to the shop total
+    over = data.now.channels.get(OVERLAP)
+    if over is not None and over_r is not None:
+        put(ws, over_r, 1, OVERLAP_LABEL)
+        put(ws, over_r, 2, _dash(None if over.gmv is None else -over.gmv), MONEY)
+        put(ws, over_r, 5, _dash(None if over.orders is None else -over.orders), INT)
+        if over.gmv is None:
+            own_total[2] = data.now.gmv
+        if over.orders is None:
+            own_total[5] = data.now.orders
+        for c in (7, 10):
+            put(ws, over_r, c, DASH)
+        put(ws, over_r, 4, DASH, PCT)
+        put(ws, over_r, 8, DASH, POINTS)
     if split:
         # P7: each channel's cost holds its own Ưu đãi (one combined Chi phí marketing); the row
         # below is what no product owns (ads of no product, other marketing), never dropped
-        put(ws, CH_OFFER, 1, REST_LABEL)
-        put(ws, CH_OFFER, 2, DASH)
-        put(ws, CH_OFFER, 7, _dash(data.now.rest_cost), MONEY)
-        put(ws, CH_OFFER, 10, _dash(data.now.rest_profit), MONEY)
+        put(ws, offer_r, 1, REST_LABEL)
+        put(ws, offer_r, 2, DASH)
+        put(ws, offer_r, 7, _dash(data.now.rest_cost), MONEY)
+        put(ws, offer_r, 10, _dash(data.now.rest_profit), MONEY)
     else:
-        put(ws, CH_OFFER, 1, "Ưu đãi của shop (thuộc chi phí marketing)")
-        put(ws, CH_OFFER, 2, DASH)
-        put(ws, CH_OFFER, 7, _dash(data.now.offer_cost), MONEY)
-        put(ws, CH_OFFER, 10, f'=IF(ISNUMBER(G{CH_OFFER}),-G{CH_OFFER},"{DASH}")', MONEY)
-    put(ws, CH_TOTAL, 1, "Tổng", bold=True)
+        put(ws, offer_r, 1, "Ưu đãi của shop (thuộc chi phí marketing)")
+        put(ws, offer_r, 2, DASH)
+        put(ws, offer_r, 7, _dash(data.now.offer_cost), MONEY)
+        put(ws, offer_r, 10, f'=IF(ISNUMBER(G{offer_r}),-G{offer_r},"{DASH}")', MONEY)
+    put(ws, total_r, 1, "Tổng", bold=True)
     for c, fmt in ((2, MONEY), (5, INT), (7, MONEY), (10, MONEY)):
         L = col(c)
-        last = (
-            CH_OFFER if c in (7, 10) else CH_OFFER - 1
-        )  # the cost and profit rows take the offers
+        last = offer_r if c in (7, 10) else offer_r - 1  # the cost and profit rows take the offers
         value = _dash(own_total[c]) if c in own_total else f"=SUM({L}{CH_FIRST}:{L}{last})"
-        put(ws, CH_TOTAL, c, value, fmt, bold=True)
-    put(ws, CH_TOTAL, 4, DASH if differs else _change_vs(f"B{CH_TOTAL}", prev_total), PCT)
-    put(ws, CH_TOTAL, 8, f"={ov}B{OV['roi']}", POINTS)
-    for r in (*range(CH_FIRST, CH_OFFER), CH_TOTAL):
-        put(ws, r, 3, f'=IFERROR(B{r}/B${CH_TOTAL},"{DASH}")', PCT)
+        put(ws, total_r, c, value, fmt, bold=True)
+    put(ws, total_r, 4, DASH if differs else _change_vs(f"B{total_r}", prev_total), PCT)
+    put(ws, total_r, 8, f"={ov}B{OV['roi']}", POINTS)
+    for r in (*range(CH_FIRST, offer_r), total_r):
+        put(ws, r, 3, f'=IFERROR(B{r}/B${total_r},"{DASH}")', PCT)
         put(ws, r, 6, f'=IFERROR(B{r}/E{r},"{DASH}")', MONEY)
-    for r in (*range(CH_FIRST, CH_OFFER + 1), CH_TOTAL):
+    for r in (*range(CH_FIRST, offer_r + 1), total_r):
         put(ws, r, 9, f'=IFERROR(G{r}/{ov}$B${OV["gmv"]},"{DASH}")', PCT)
-    put(ws, CH_TOTAL + 2, 1, CH_SPLIT_NOTE if split else CH_NOTE)
+    put(ws, total_r + 2, 1, CH_SPLIT_NOTE if split else CH_NOTE)
     widths(ws, {1: 38}, 14)
     finish(ws, "B4")
 
@@ -781,6 +807,19 @@ def _day_channel_gap(data: TongQuanData) -> dict[int, float]:
     return out
 
 
+def _day_overlap(data: TongQuanData) -> float | None:
+    """The period's overlap line for the Theo ngày sheet: only when the period carries it and the
+    days' Quảng cáo plus it are the period's Quảng cáo (else ``None``: the column stays a dash)."""
+    over = data.now.channels.get(OVERLAP)
+    ads = data.now.channel("ads").gmv
+    if over is None or over.gmv is None or ads is None:
+        return None
+    if any(d.total_gmv and d.gmv.get("ads") is None for d in data.days):
+        return None
+    days = sum(d.gmv.get("ads") or 0.0 for d in data.days)
+    return over.gmv if abs(days + over.gmv - ads) < DAY_ROUNDING else None
+
+
 def _day_rest(data: TongQuanData) -> dict[int, float]:
     """Column -> the period's Chi phí marketing / Lợi nhuận less the days' known ones, where the
     period's is known and they differ."""
@@ -826,8 +865,14 @@ def _days(wb: Workbook, data: TongQuanData) -> None:
     partial = {2 + i for i, key in enumerate(CHANNELS) if not _days_add_up(data, key)}
     if any(cost_of_day(d) is None for d in data.days):
         partial.add(7)
-    gap = _day_channel_gap(data) if data.days else {}
-    if gap:  # D675: the days plus this row are the period split, channel by channel
+    over = _day_overlap(data) if data.days else None
+    gap = {} if over is not None or not data.days else _day_channel_gap(data)
+    if over is not None:  # v10 §6.7 rule 2: the days (Quảng cáo capped) plus the overlap line
+        r += 1  # are the period's Quảng cáo, the platform figure
+        put(ws, r, 1, OVERLAP_LABEL)
+        put(ws, r, 3, over, MONEY)
+        partial.discard(3)
+    if gap:  # D675 (a product's file, no overlap line): the days plus this row are the period
         r += 1
         put(ws, r, 1, DAY_SPLIT_LABEL)
         for c, amount in gap.items():
@@ -845,9 +890,16 @@ def _days(wb: Workbook, data: TongQuanData) -> None:
         partial.discard(7)
     total = r + 1
     put(ws, total, 1, "Tổng", bold=True)
+    # GAP-walk-e4: a column with a "—" day is the period's own figure, never a sum over it
+    own = {
+        **{2 + i: data.now.channel(k).gmv for i, k in enumerate(CHANNELS)},
+        5: data.now.gmv, 6: data.now.orders, 7: cost_of(data.now), 8: data.now.profit,
+    }  # fmt: skip
     for c in range(2, 9):
         L = col(c)
-        v = f"=SUM({L}{DAY_FIRST}:{L}{r})" if data.days else DASH  # no rows: never its own cell
+        v: float | str = f"=SUM({L}{DAY_FIRST}:{L}{r})" if data.days else DASH  # no rows: no cell
+        if c not in partial and data.days and _has_dash(ws, c, DAY_FIRST, r):
+            v = _dash(own[c])
         put(ws, total, c, DASH if c in partial else v, INT if c == 6 else MONEY, bold=True)
     widths(ws, {1: 12}, 15)
     finish(ws, "B4")
@@ -905,6 +957,22 @@ def _product_own_totals(data: TongQuanData) -> dict[int, float | None]:
     return own
 
 
+def _has_dash(ws, c: int, first: int, last: int) -> bool:
+    """A cell of column ``c`` in rows ``first``..``last`` shows "—" (an unknown part)."""
+    return any(ws.cell(r, c).value == DASH for r in range(first, last + 1))
+
+
+def _row_gmv(p: ProductRow) -> float | str | None:
+    """A product row's GMV cell: its own GMV; ``None`` (the sum of its channels) when only that
+    is unknown; "—" when a channel is unknown too, or for "Cả shop" of a period whose cancelled
+    total is incomplete (owner Q95): never a sum over unknown parts (GAP-walk-e4)."""
+    if p.now.gmv is not None:
+        return p.now.gmv
+    if p.product_id == SHOP_ROW_LABEL or any(p.now.channel(k).gmv is None for k in CHANNELS):
+        return DASH
+    return None
+
+
 def _products(wb: Workbook, data: TongQuanData) -> None:
     ws = wb.create_sheet(SHEET_PRODUCT)
     put(ws, 1, 1, title_of(data)).font = TITLE
@@ -924,9 +992,16 @@ def _products(wb: Workbook, data: TongQuanData) -> None:
         put(ws, r, 18, _dash(cost_of(p.now)), MONEY)
         put(ws, r, P_ISSUE_COL, p.cause)
         put(ws, r, P_ISSUE_COL + 1, p.fix)
-        _product_formulas(ws, r, total, p.now.gmv)
+        _product_formulas(ws, r, total, _row_gmv(p))
     put(ws, total, 1, "Tổng", bold=True)
     own = _product_own_totals(data)
+    shop_own = {
+        3: data.now.gmv, 5: data.now.profit, 18: cost_of(data.now),
+        **{c: data.now.channel(k).gmv for c, k in zip((15, 16, 17), CHANNELS, strict=True)},
+    }  # fmt: skip
+    for c in (3, 5, 15, 16, 17, 18):  # GAP-walk-e4: a Tổng never sums over a "—" row
+        if c not in own and _has_dash(ws, c, P_FIRST, r):
+            own[c] = shop_own[c]
     for c in (5, 15, 16, 17, 18):
         L = col(c)
         v = f"=SUM({L}{P_FIRST}:{L}{r})" if data.products else DASH  # no rows: never its own cell

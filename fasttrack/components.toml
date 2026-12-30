@@ -325,6 +325,9 @@ paths = [
   "backend/src/juli_backend/api/routes/{action_cards,agent_runs,executions,outcomes,recommendations,workflow_outcomes,products,orders,creators,demo_execution,demo_decisions,demo_planned_changes,demo_run_changes,demo_run_flows,demo_rules}.py",
   "backend/src/juli_backend/api/agent_run_sse.py",
   "backend/src/juli_backend/models/{card_groups,card_content_specs,decision_reasons,decision_cards}.py",
+  # ETL-B4: the stored engine result (bottleneck_signals) and its one writer
+  "backend/src/juli_backend/models/bottleneck_signals.py",
+  "backend/src/juli_backend/repositories/bottleneck_signals.py",
   "backend/src/juli_backend/workers/tasks/{action_card_refresh,agent_workflow,card_change_verification,tool_execution}.py",
   "backend/src/juli_backend/domains/decisions/**",
   "docs/product/agent-workflow-execution/**",
@@ -411,6 +414,8 @@ paths = [
   "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper}.py{,i}",
   # the ETL-R5 backfill task: Celery glue over the decisions facade (L6 -> L4, downward)
   "backend/src/juli_backend/workers/tasks/decisions_backfill.py",
+  # ETL-B4: the bottleneck_signals deploy backfill (queued at worker start)
+  "backend/src/juli_backend/workers/tasks/bottleneck_signals_backfill.py",
 ]
 # ETL-MC-leaf: the shop chain moved under jobs/ but stays data's (D482).
 exclude = [

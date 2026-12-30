@@ -728,3 +728,39 @@ def test_a_row_of_several_vouchers_shows_no_date_range() -> None:
     assert got["Mã B"] == "—"
     assert got["Các mã còn lại (2)"] == "—"
     assert "2027" not in str(got)
+
+
+async def test_the_ads_profit_share_is_the_stored_capped_cell_on_chat_table_and_export(
+    seeded: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """v10 §6.7 rule 2, G-ONE-CALC: the Quảng cáo row carries the stored capped cell
+    (``capped_gmv``, additive: ``gmv`` stays the platform figure) and the ads' profit is taken on
+    it, ONE value on Chat, the Theo kênh table and the export. The sample-shop world has an
+    overlap, so the capped cell is below the platform figure."""
+    from juli_backend.services.analytics_agent.data_service import _ads_components
+    from juli_backend.services.analytics_agent.registry_reads import channel_profit_ads
+    from juli_backend.services.shopee_analytics import loaders, service
+    from juli_backend.services.shopee_analytics.channel_split import load_channel_window
+
+    path, shop_id = seeded
+    monkeypatch.setattr(shop_profit, "MIN_KNOWN_GMV_SHARE_PCT", Decimal(0))
+    async with sqlite_factory(path) as factory, factory() as session:
+        split = await channel_split(session, shop_id, period="custom", start=CUR_START, end=CUR_END)
+        stored = await load_channel_window(session, shop_id, CUR_START, CUR_END)
+        window = await service.resolve(
+            session, shop_id, period="custom", start=CUR_START, end=CUR_END
+        )
+        assert window is not None and stored is not None
+        ctx = await loaders.load_context(session, shop_id)
+        view = await service.load_view(session, shop_id, ctx, window, funnel=True)
+    funnel = {r["key"]: r for r in split["rows"]}
+    table = split["profit_split"]["rows"]["ads"]
+    assert Decimal(str(funnel["ads"]["capped_gmv"])) == stored.gmv["ads"]
+    assert Decimal(str(table["capped_gmv"])) == stored.gmv["ads"] == Decimal(920_000)
+    assert table["gmv"] == funnel["ads"]["gmv"] == 1_050_000  # the platform figure, unchanged
+    chat = channel_profit_ads(
+        {**_ads_components(view, split), "ads_spend": view.profit.total_ad_spend}
+    )
+    exported = _export_figures(split).channels["ads"].profit
+    assert chat is not None and exported is not None
+    assert round(float(chat), 2) == round(exported, 2) == table["profit"] == 23_804.26

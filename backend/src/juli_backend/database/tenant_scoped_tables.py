@@ -223,6 +223,8 @@ TABLE_CLASSIFICATION_MAP = {
     ("public", "product_pairs_daily"): "tenant_direct",
     ("public", "sales_by_hour_daily"): "tenant_direct",
     ("public", "pack_prices_daily"): "tenant_direct",
+    # ETL-B4 (migration 172): the bottleneck engine's stored result per (shop, window, end day).
+    ("public", "bottleneck_signals"): "tenant_direct",
     # Data layer (migration 140, decision #62): campaign facts per day and every card candidate
     # of the daily run with its outcome.
     ("public", "product_channel_metrics_daily"): "tenant_direct",

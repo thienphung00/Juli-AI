@@ -45,8 +45,9 @@ payload tables. `analytics_kpi_envelopes` is absent for a different reason --
 see `KNOWN_TRANSIENT`. DELETE is registered where the code issues one:
 `order_price_details`, `order_finance_transactions` and `shop_rules` (W51 N4), and since D481
 `source_metrics_daily`, `shop_metrics_daily`, `product_metrics_daily`, `order_lines`,
-`order_settlements` and `affiliate_lines` (migration 156), and since ETL-B18 `metric_windows` and
-`metric_baselines` (migration 162), and since ETL-G4 the five agent tables (migration 170). Every
+`order_settlements` and `affiliate_lines` (migration 156), since ETL-B18 `metric_windows` and
+`metric_baselines` (migration 162), since ETL-G4 the five agent tables (migration 170), and
+since ETL-B4 `bottleneck_signals` (migration 172). Every
 DELETE call site
 (`delete(...)`, `sa.delete(...)`, `session.delete(...)`) must resolve to its tables
 (`scan_delete_sites`) or sit in `DELETE_ALLOWLIST` with a reason, and every registered verb on
@@ -855,6 +856,25 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "W3.1: a TikTok day without A-34 blocks drops the source rows an earlier build stored "
         "(granted by 156)",
     ),
+    # -- GAP-channel-split-daily-writer (v10 §6.7): the channel tables' one writer ------------
+    MutationSite(
+        "public",
+        "shop_channel_metrics_daily",
+        "DELETE",
+        "backend/src/juli_backend/services/shopee_analytics/materialize.py",
+        "delete(ShopChannelMetricsDaily).where(shop_ch.shop_id == shop_id, shop_ch.day == day)",
+        "a rebuilt day replaces its channel cells (an empty or unknown cell is removed); "
+        "granted, with its FOR DELETE policy, by 140",
+    ),
+    MutationSite(
+        "public",
+        "product_channel_metrics_daily",
+        "DELETE",
+        "backend/src/juli_backend/services/shopee_analytics/materialize.py",
+        "delete(ProductChannelMetricsDaily).where(",
+        "a rebuilt day replaces its product channel cells; granted, with its FOR DELETE "
+        "policy, by 140",
+    ),
     MutationSite(
         "public",
         "shop_metrics_daily",
@@ -926,6 +946,14 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "backend/src/juli_backend/domains/agent_tables/repository.py",
         "delete(PackPriceDaily).where(",
         "ETL-G4: clear_shop rewrites a shop's agent tables (granted by 170)",
+    ),
+    MutationSite(
+        "public",
+        "bottleneck_signals",
+        "DELETE",
+        "backend/src/juli_backend/repositories/bottleneck_signals.py",
+        "delete(BottleneckSignal).where(",
+        "ETL-B4: replace rewrites one shop, window and end day of the result (granted by 172)",
     ),
     MutationSite(
         "public",

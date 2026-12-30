@@ -206,7 +206,74 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   (picker returns them as `unmatched`, `selectable: false`). Product channel GMV partitions the product
   GMV via `channel_split.partition_channels` (ads capped at GMV as a placed-order overlay, TTLK next,
   Organic the rest); the raw ads figure stays as `ads_overlay_gmv` / `overlay_gmv`.
-- **TTLK basis (b1203).** TTLK GMV / đơn are Shopee's traffic-report affiliate figure everywhere: the
+- **One calculation per channel (batch 1224 owner-screen-1226, D695 / D696, v10 §6.7).** The
+  materializer is the ONE writer of `shop_channel_metrics_daily` / `product_channel_metrics_daily`
+  (`materialize.channel_cells`, `_write_channels`, ROWS_VERSION 23: the triggered backfill is
+  `rebuild_outdated`) and of gold `affiliate_gmv` (the flagged lines, `channel_split.flagged_affiliate`).
+  A shop day's cells: TTLK = the flagged lines, Quảng cáo = the ads report capped by the rule
+  (`metrics.allocation.channel_day`; `capped_gmv` = the overlap the cap took off), Organic the rest;
+  ads / organic cells only when known. Quảng cáo reads through the ONE named input
+  (`channel_split.channel_ads_input`, registry `CHANNEL_ADS_GMV` / `CHANNEL_ADS_ORDERS`, Q276).
+  Shop-level readers (`channel_split._figures` → funnel rows, `profit_split`, export day rows, Chat)
+  take the window from `channel_split.load_channel_window` (folded by the pure `facts.channel_days`): Quảng cáo the platform figure, the
+  `channel_overlap` row (registry `channel_overlap_gmv` / `channel_overlap_orders`) the named line,
+  so organic + ads + TTLK − overlap = the total row = the headline (`close_total`). A data day
+  without a cell makes that channel unknown for the window, never a partial sum. Rows carry
+  `label` (`ROW_LABELS`, per platform). The TTLK row's `cost_affiliate` is the settlement deduction
+  on every covered line (`ladder.affiliate_cost`, D695) and it names `unflagged_orders`.
+- **Rule 9 at product level (D696).** A product's TTLK đơn / GMV are its flagged, kept lines
+  (`channel_split.flagged_affiliate(view.pairs, item)`) on the Kênh rows (`split_rows(...,
+  affiliate_lines=)`), the product picker, Phân tích (`metric_view.assemble(..., affiliate_now=,
+  affiliate_before=)`), the KOL flow cell, the Phân tích KOL cell (`rankings._cell_other("kols")`),
+  the KOL compare strip (`kol_compare.stream_strip`, basis `BASIS_LINES`) and the overview's
+  affiliate block; the traffic report keeps the views / clicks (funnel-only). Organic child rows
+  stay on the traffic basis.
+- **Untrusted overview days (D712, narrows D708 ask 7).** One handler, at the gold writer:
+  `materialize.rebuild_days` asks S5's marker (`services.ingest.read_days.untrusted_overview_days`:
+  a one-day pre-0.3.54 Connector placed / confirmed row with no 0.3.54+ row of that type) and writes those days' gold `gmv` / `orders` / `aov` NULL,
+  `complete` false (`with_unknown_overview`; line figures and the TTLK cell stay). Gold readers
+  (windows, the anchor via `last_complete_day`) need no call of their own; the raw shop_overview
+  reads of `shopee_recommendations.measure` and `shopee_kpi.job.load_series` (`ca_shop`) call the
+  same function. `channel_split.load_channel_window` takes only days with a known gold `gmv`, so
+  the channel sums cover the headline's days and add up to it. No line-vs-overview band.
+- **TikTok TTLK (rule 9, coordinator ruling 2026-12-26).** TikTok's channel table has no flagged
+  affiliate lines: its TTLK đơn / GMV (and the product picker's `affiliate_gmv`) read unknown, as
+  Chat's affiliate entity does (`analytics_agent` `UNKNOWN_ENTITY`); the analytics `lien_ket`
+  source keeps only the row's views / clicks (funnel-only).
+- **Capped Quảng cáo share (G-ONE-CALC).** `channel_figures` returns the stored capped cell
+  (`ADS_CAPPED`); the funnel's Quảng cáo row and the profit split's carry it as `capped_gmv`
+  (additive; `gmv` stays the platform figure) and `channel_components` reads it: the table,
+  the export, the product allocation and Chat take the ads' profit on one share, no
+  platform − overlap arithmetic.
+- **One commission (GAP-walk-n1..n3, e2/e3).** `channel_split.gold_commission(view, product_id)`
+  is the affiliate cost of a stored window: the shop's gold days' `affiliate_commission`, a
+  product's own `product_metrics_daily` rows (`StoredProduct.affiliate_commission`). The TTLK
+  tile (`_kpis`), the table's Hoa hồng TTLK column and its total (`_on_gold_commission`), the
+  registry channel profit (`channel_components`), the product allocation's own cost and the
+  export's Theo ngày days (the stored channel cell's commission) all read it; the lines' figure
+  stands only on a view without gold days.
+- **Late ads report, one per-day answer (GAP-walk-n5, K2, e3).** `channel_split.load_channel_day_cells`
+  is the ONE per-day channel read: the stored cells of each data day, and for a day built before
+  its ads report (a TTLK cell, no Organic / Quảng cáo) the registry channel rule over that gold
+  day with the day's ads figure (`loaders.load_ad_days`), what a rebuild would write. The screen's
+  window (`load_channel_window`) sums it; the export's Theo ngày reads the same days, and a data
+  day without a cell stays unknown there (never re-split on the traffic basis). A Theo ngày shop
+  day's profit is `gold_window.day_profit_shown`: that day as the screen shows it as its window.
+- **A window with a day an older rule built (GAP-rebuild-22-23).** The channel read path checks
+  `detail.rows_v`: a data day below `materialize.ROWS_VERSION` has no current channel cell (its
+  table row, if any, is ignored) and sets `ChannelCells.old_rule` on the window. `_split_of(...,
+  old_rule=True)` then shows every channel row "—" (GMV / đơn and every money column, the overlap
+  line, a product's rows and Khác), and the total row is the scope's card: never the #49 split
+  shown as current, never figures of two rules. The days are rebuilt by
+  `measure.rebuild_outdated_isolated` (shop chain `_learning`, every Shopee chain run).
+- **Unknown ad sales on a product's Quảng cáo row (GAP-walk-n4).** Under the 2026-12-03
+  allocation a product whose ad sales are unknown has a 0 Quảng cáo weight; `_apply_allocation`
+  shows its Quảng cáo DT thực, đóng góp and lợi nhuận ròng "—" (its cost stays). The allocation,
+  Khác and every total keep the allocated figures (`allocate_to_products`' `ads_unknown`).
+- **Channel tables' one writer.** `materialize._write_channels` writes `shop_channel_metrics_daily`
+  and `product_channel_metrics_daily`, one statement per table model (the writer map's
+  extractor sees each; pinned in `tests/unit/test_one_writer.py`).
+- **TTLK basis (b1203; superseded by D696 above, shop and product).** TTLK GMV / đơn are Shopee's traffic-report affiliate figure everywhere: the
   channel cards, the Kênh table (`profit_split` gets them as `streams` from `_split_of`), the product rows
   and the workbook. A product with no report figure shows a dash (no order-line fallback). Commission and
   profit stay line based; shop profit does not change. GMV / đơn of Organic and Quảng cáo are no longer blanked
