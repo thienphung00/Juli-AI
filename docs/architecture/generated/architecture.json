@@ -4489,22 +4489,6 @@
    "pipeline"
   ],
   [
-   ".github/workflows/main-postmerge.yml",
-   "pipeline"
-  ],
-  [
-   ".github/workflows/pr.yml",
-   "pipeline"
-  ],
-  [
-   ".github/workflows/release-shape.yml",
-   "infra"
-  ],
-  [
-   ".github/workflows/release.yml",
-   "infra"
-  ],
-  [
    ".github/workflows/rollback.yml",
    "infra"
   ],
@@ -24886,7 +24870,7 @@
   },
   {
    "description": "deploy workflows, nginx, runbooks, screenshots, deployment docs",
-   "files": 125,
+   "files": 123,
    "layer": "tooling",
    "level": "L6",
    "module": "infra",
@@ -24946,7 +24930,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 279,
+   "files": 277,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
@@ -52999,8 +52983,7 @@
    "python": ">=3.12"
   },
   "ci_services": {
-   "postgres:16": 13,
-   "redis:7": 5
+   "postgres:16": 4
   },
   "ci_workflows": [
    "admin-allow-ssh-ip.yml",
@@ -53012,10 +52995,6 @@
    "fasttrack-pr.yml",
    "fasttrack-train-label.yml",
    "fasttrack-train.yml",
-   "main-postmerge.yml",
-   "pr.yml",
-   "release-shape.yml",
-   "release.yml",
    "rollback.yml",
    "uptime.yml"
   ],
