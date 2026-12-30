@@ -86,3 +86,10 @@ def test_pack_writes_the_publish_copy():
     assert (PKG_DIR / "publish" / manifest["exports"]["."]["default"]).is_file()
     for entry in manifest["files"]:
         assert (PKG_DIR / "publish" / entry).exists()
+    web = manifest["exports"]["./web-client"]
+    assert web == {"types": "./web-client/openapi.d.ts"}
+    shipped = PKG_DIR / "publish" / web["types"]
+    assert shipped.is_file()
+    assert (
+        shipped.read_bytes() == (REPO_ROOT / "contracts" / "web-client" / "openapi.ts").read_bytes()
+    )
