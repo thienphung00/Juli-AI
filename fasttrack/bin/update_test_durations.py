@@ -130,7 +130,9 @@ def main(argv: list[str] | None = None) -> int:
         measured = []
         for run_id in a.run:
             with tempfile.TemporaryDirectory() as tmp:
-                measured.append(durations_from_junit(junit_from_run(run_id, Path(tmp), repo), known))
+                measured.append(
+                    durations_from_junit(junit_from_run(run_id, Path(tmp), repo), known)
+                )
         fresh = average_durations(measured)
         source = "mean of junit of runs " + ", ".join(str(r) for r in a.run)
     else:
