@@ -164,9 +164,9 @@ async def _run(session, shop) -> dict[str, Any]:
 # =========================================================================== order
 
 
-def test_the_market_step_runs_after_measurement_and_before_record():
+def test_the_market_step_runs_after_alerts_and_before_record():
     steps = shop_chain.STEPS
-    assert steps.index("market") == steps.index("measurement") + 1
+    assert steps.index("market") == steps.index("alerts") + 1
     assert steps.index("record") == steps.index("market") + 1
     assert set(shop_chain.STEP_FNS) == set(steps)
 

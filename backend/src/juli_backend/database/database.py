@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import re
 import time
 from collections.abc import AsyncIterator
 from typing import Any
@@ -33,6 +34,52 @@ ENGINE_DEFAULTS: dict[str, Any] = {"hide_parameters": True}
 
 def _with_defaults(kwargs: dict[str, Any]) -> dict[str, Any]:
     return {**ENGINE_DEFAULTS, **kwargs}
+
+
+def db_application_name(role: str) -> str:
+    """The Postgres ``application_name`` for ``role`` ("api", "worker"): one place.
+
+    ``DB_APPLICATION_NAME`` overrides it. It shows in ``pg_stat_activity`` and
+    ``pg_stat_statements`` so egress and memory can be attributed by caller.
+    """
+    return os.environ.get("DB_APPLICATION_NAME", "").strip() or role
+
+
+def _with_application_name(database_url: str, role: str, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """``kwargs`` with the asyncpg ``application_name`` server setting (Postgres only)."""
+    if not database_url.startswith("postgresql"):
+        return kwargs
+    connect_args = dict(kwargs.get("connect_args") or {})
+    settings = dict(connect_args.get("server_settings") or {})
+    settings.setdefault("application_name", db_application_name(role))
+    connect_args["server_settings"] = settings
+    return {**kwargs, "connect_args": connect_args}
+
+
+_TRANSACTION_POOLER_PORT = 6543
+_NAME_OK = re.compile(r"[A-Za-z0-9_.:-]+")
+
+
+def _install_application_name(engine: AsyncEngine, name: str) -> None:
+    """``SET application_name`` on every new connection.
+
+    Through Supavisor (session mode) the startup ``application_name`` is replaced by
+    "Supavisor"; a SET after connect sticks. Committed, because a SET inside an open
+    transaction is lost when the pool's reset rolls it back.
+    """
+    if not _NAME_OK.fullmatch(name):
+        logger.warning("db_application_name_invalid_skipped")
+        return
+    if engine.url.port == _TRANSACTION_POOLER_PORT:
+        # Transaction mode shares the server connection between clients: a session SET leaks.
+        return
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _set_name(dbapi_connection: Any, record: Any) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute(f"SET application_name = '{name}'")
+        cursor.close()
+        dbapi_connection.commit()
 
 
 def create_engine(database_url: str, **kwargs):
@@ -144,9 +191,10 @@ def create_api_engine(database_url: str, **kwargs: Any) -> AsyncEngine:
         max_overflow=int(settings["max_overflow"]),
         pool_timeout=settings["pool_timeout"],
         pool_recycle=int(settings["pool_recycle"]) or -1,
-        **_with_defaults(kwargs),
+        **_with_defaults(_with_application_name(database_url, "api", kwargs)),
     )
     _install_idle_guard(engine, settings["idle_limit"])
+    _install_application_name(engine, db_application_name("api"))
     return engine
 
 
@@ -313,7 +361,13 @@ def ensure_worker_session_factory(database_url: str) -> async_sessionmaker[Async
         # connection inside the currently running loop, nothing loop-bound survives
         # between tasks, and the Supabase session-mode pooler only ever sees
         # in-flight connections (the #813 concern, solved without a shared pool).
-        engine = create_async_engine(database_url, poolclass=NullPool, **ENGINE_DEFAULTS)
+        engine = create_async_engine(
+            database_url,
+            poolclass=NullPool,
+            **_with_application_name(database_url, "worker", dict(ENGINE_DEFAULTS)),
+        )
+        if database_url.startswith("postgresql"):
+            _install_application_name(engine, db_application_name("worker"))
         factory = create_session_factory(engine)
         _worker_factories[database_url] = factory
         init_session_factory(factory)

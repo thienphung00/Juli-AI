@@ -640,7 +640,8 @@ async def test_the_shopee_market_reads_do_not_empty_the_sa_list(session):
             pages=1,
             n_cards=1,
             n_shops=1,
-            extra={},
+            # 0.3.56: a search capture counts as read only from a fixed-version Connector
+            extra={"source_version": "0.3.56"},
         )
     )
     await session.commit()

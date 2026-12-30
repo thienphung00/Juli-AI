@@ -3,8 +3,8 @@
   {
    "entry": "card-change-verification",
    "file": "backend/src/juli_backend/jobs/celery_app.py",
-   "first_vn": "02:17",
-   "last_vn": "20:17",
+   "first_vn": "01:17",
+   "last_vn": "19:17",
    "platform": "shared",
    "reads": [
     "card_events",
@@ -16,13 +16,13 @@
     "users"
    ],
    "runs_per_day": 4,
-   "schedule": "crontab(hour='1,7,13,19', minute=17)",
+   "schedule": "crontab(hour='18,0,6,12', minute=17)",
    "task": "juli_backend.card_change_verification",
    "vn_times": [
-    "02:17",
-    "08:17",
-    "14:17",
-    "20:17"
+    "01:17",
+    "07:17",
+    "13:17",
+    "19:17"
    ],
    "writes": [
     "card_events"
@@ -314,8 +314,8 @@
   {
    "entry": "sale-calendar-check",
    "file": "backend/src/juli_backend/jobs/celery_app.py",
-   "first_vn": "08:33",
-   "last_vn": "08:33",
+   "first_vn": "06:33",
+   "last_vn": "06:33",
    "platform": "shared",
    "reads": [
     "sale_calendar",
@@ -324,10 +324,10 @@
     "users"
    ],
    "runs_per_day": 1,
-   "schedule": "crontab(hour=1, minute=33)",
+   "schedule": "crontab(hour=23, minute=33)",
    "task": "juli_backend.sale_calendar_check",
    "vn_times": [
-    "08:33"
+    "06:33"
    ],
    "writes": [
     "sale_calendar"
@@ -889,116 +889,141 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "170_g4_agent_tables"
+   "171_b15_tiktok_write_targets"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
   "pages_without_module": [],
   "read_before_write": [
    {
+    "evidence": "backend/src/juli_backend/services/sample_shop/decisions.py:80 (if await has_proposals); backend/src/juli_backend/services/sample_shop/seed.py:147-153; backend/src/juli_backend/services/sample_shop/reset.py:103 (REVIEWER_TABLES)",
     "reader": "sample-shop-reload",
     "reader_vn": "00:30",
+    "reason": "Card tables are kept across reloads and the reload reads them only through has_proposals, a count > 0 that later writers (which only add rows) cannot flip back; with no proposals the same run's seed step wrote what read_back and propose read.",
     "table": "action_cards",
+    "waived": true,
     "writer": "shop-chain-catchup",
     "writer_vn": "02:00"
    },
    {
+    "evidence": "backend/src/juli_backend/services/sample_shop/decisions.py:80 (if await has_proposals); backend/src/juli_backend/services/sample_shop/seed.py:147-153; backend/src/juli_backend/services/sample_shop/reset.py:103 (REVIEWER_TABLES)",
     "reader": "sample-shop-reload",
     "reader_vn": "00:30",
+    "reason": "Card tables are kept across reloads and the reload reads them only through has_proposals, a count > 0 that later writers (which only add rows) cannot flip back; with no proposals the same run's seed step wrote what read_back and propose read.",
     "table": "card_events",
+    "waived": true,
     "writer": "card-change-verification",
-    "writer_vn": "02:17"
+    "writer_vn": "01:17"
    },
    {
+    "evidence": "backend/src/juli_backend/services/sample_shop/decisions.py:80 (if await has_proposals); backend/src/juli_backend/services/sample_shop/seed.py:147-153; backend/src/juli_backend/services/sample_shop/reset.py:103 (REVIEWER_TABLES)",
     "reader": "sample-shop-reload",
     "reader_vn": "00:30",
+    "reason": "Card tables are kept across reloads and the reload reads them only through has_proposals, a count > 0 that later writers (which only add rows) cannot flip back; with no proposals the same run's seed step wrote what read_back and propose read.",
     "table": "card_events",
+    "waived": true,
     "writer": "shop-chain-catchup",
     "writer_vn": "02:00"
    },
    {
+    "evidence": "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop); backend/src/juli_backend/services/sample_shop/loader.py:99 (check_target refuses a non-Shopee shop); backend/src/juli_backend/workers/tasks/shop_ingestion.py:648-665 (reconcile walks only pollable TikTok shops)",
     "reader": "sample-shop-reload",
     "reader_vn": "00:30",
+    "reason": "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows. The sample shop is pinned to Shopee, so the TikTok reconcile never touches it.",
     "table": "ingest_raw_payloads",
+    "waived": true,
     "writer": "tiktok-canonical-reconcile",
     "writer_vn": "04:39"
    },
    {
+    "evidence": "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop)",
     "reader": "sample-shop-reload",
     "reader_vn": "00:30",
+    "reason": "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows.",
     "table": "product_metrics_daily",
+    "waived": true,
     "writer": "shop-chain-catchup",
     "writer_vn": "02:00"
    },
    {
+    "evidence": "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop); backend/src/juli_backend/services/sample_shop/loader.py:99 (check_target refuses a non-Shopee shop); backend/src/juli_backend/workers/tasks/shop_ingestion.py:648-665 (reconcile walks only pollable TikTok shops); backend/src/juli_backend/workers/tasks/shop_ingestion.py:992 and :1008 (the two inner go)",
     "reader": "sample-shop-reload",
     "reader_vn": "00:30",
+    "reason": "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows. The sample shop is pinned to Shopee, so the TikTok reconcile never touches it. The extractor attributes this write to the reconcile through an inner function name collision (`go` in tiktok_canonical_reconcile and tiktok_layer4_rebuild): false attribution, tracked as GAP-arch-extract-inner-function-name-collision; remove this waiver when that item lands.",
     "table": "product_metrics_daily",
+    "waived": true,
     "writer": "tiktok-canonical-reconcile",
     "writer_vn": "04:39"
    },
    {
+    "evidence": "backend/src/juli_backend/services/sample_shop/decisions.py:80 (if await has_proposals); backend/src/juli_backend/services/sample_shop/seed.py:147-153; backend/src/juli_backend/services/sample_shop/reset.py:103 (REVIEWER_TABLES)",
     "reader": "sample-shop-reload",
     "reader_vn": "00:30",
+    "reason": "Card tables are kept across reloads and the reload reads them only through has_proposals, a count > 0 that later writers (which only add rows) cannot flip back; with no proposals the same run's seed step wrote what read_back and propose read.",
     "table": "shop_proposals",
+    "waived": true,
     "writer": "shop-chain-catchup",
     "writer_vn": "02:00"
    },
    {
+    "evidence": "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop)",
     "reader": "sample-shop-reload",
     "reader_vn": "00:30",
+    "reason": "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows.",
     "table": "source_metrics_daily",
+    "waived": true,
     "writer": "shop-chain-catchup",
     "writer_vn": "02:00"
    },
    {
+    "evidence": "backend/src/juli_backend/services/sample_shop/reset.py:52 (GENERATED_TABLES); backend/src/juli_backend/services/sample_shop/loader.py:319-322 (_ingest_all, materialize.backfill_shop); backend/src/juli_backend/services/sample_shop/loader.py:99 (check_target refuses a non-Shopee shop); backend/src/juli_backend/workers/tasks/shop_ingestion.py:648-665 (reconcile walks only pollable TikTok shops); backend/src/juli_backend/workers/tasks/shop_ingestion.py:992 and :1008 (the two inner go)",
     "reader": "sample-shop-reload",
     "reader_vn": "00:30",
+    "reason": "The reload deletes the shop's generated tables and rewrites them in the same run (loader ingest, then backfill_shop), so a later writer's rows are never read before the rewrite; the next 00:30 reload overwrites the catch-up's derived rows. The sample shop is pinned to Shopee, so the TikTok reconcile never touches it. The extractor attributes this write to the reconcile through an inner function name collision (`go` in tiktok_canonical_reconcile and tiktok_layer4_rebuild): false attribution, tracked as GAP-arch-extract-inner-function-name-collision; remove this waiver when that item lands.",
     "table": "source_metrics_daily",
+    "waived": true,
     "writer": "tiktok-canonical-reconcile",
     "writer_vn": "04:39"
    },
    {
+    "evidence": "backend/src/juli_backend/services/ingest/tiktok_canonical.py:223 (record_touched_days); backend/src/juli_backend/services/shopee_analytics/materialize.py:162 (HOOK_MAX_DAYS=45), :1066 (after_ingest), :1097-1108; backend/src/juli_backend/services/onboarding/history.py:26 (DEFAULT_CONNECT_DAYS=90); backend/src/juli_backend/workers/tasks/shop_ingestion.py:794 (layer4_rebuild_one full)",
     "reader": "shop-chain-catchup",
     "reader_vn": "02:00",
-    "table": "card_events",
-    "writer": "card-change-verification",
-    "writer_vn": "02:17"
-   },
-   {
-    "reader": "shop-chain-catchup",
-    "reader_vn": "02:00",
+    "reason": "Bounded staleness: the reconcile emits shop.ingested for the days it repaired (record_touched_days); the 45 newest repaired days are rebuilt inline by after_ingest (HOOK_MAX_DAYS), older repaired days are marked outdated and wait for the next 02:00 catch-up, whose 90-day rebuild equals the reconcile's 90-day window. Worst case about 21 h (04:39 to the next 02:00).",
     "table": "ingest_raw_payloads",
+    "waived": true,
     "writer": "tiktok-canonical-reconcile",
     "writer_vn": "04:39"
    },
    {
+    "evidence": "backend/src/juli_backend/services/ingest/tiktok_canonical.py:223 (record_touched_days); backend/src/juli_backend/services/shopee_analytics/materialize.py:162 (HOOK_MAX_DAYS=45), :1066 (after_ingest), :1097-1108; backend/src/juli_backend/services/onboarding/history.py:26 (DEFAULT_CONNECT_DAYS=90); backend/src/juli_backend/workers/tasks/shop_ingestion.py:794 (layer4_rebuild_one full)",
     "reader": "shop-chain-catchup",
     "reader_vn": "02:00",
+    "reason": "Bounded staleness: the reconcile emits shop.ingested for the days it repaired (record_touched_days); the 45 newest repaired days are rebuilt inline by after_ingest (HOOK_MAX_DAYS), older repaired days are marked outdated and wait for the next 02:00 catch-up, whose 90-day rebuild equals the reconcile's 90-day window. Worst case about 21 h (04:39 to the next 02:00).",
     "table": "order_settlements",
+    "waived": true,
     "writer": "tiktok-canonical-reconcile",
     "writer_vn": "04:39"
    },
    {
+    "evidence": "backend/src/juli_backend/services/ingest/tiktok_canonical.py:223 (record_touched_days); backend/src/juli_backend/services/shopee_analytics/materialize.py:162 (HOOK_MAX_DAYS=45), :1066 (after_ingest), :1097-1108; backend/src/juli_backend/services/onboarding/history.py:26 (DEFAULT_CONNECT_DAYS=90); backend/src/juli_backend/workers/tasks/shop_ingestion.py:794 (layer4_rebuild_one full); backend/src/juli_backend/workers/tasks/shop_ingestion.py:992 and :1008 (the two inner go)",
     "reader": "shop-chain-catchup",
     "reader_vn": "02:00",
+    "reason": "Bounded staleness: the reconcile emits shop.ingested for the days it repaired (record_touched_days); the 45 newest repaired days are rebuilt inline by after_ingest (HOOK_MAX_DAYS), older repaired days are marked outdated and wait for the next 02:00 catch-up, whose 90-day rebuild equals the reconcile's 90-day window. Worst case about 21 h (04:39 to the next 02:00). The extractor attributes this write to the reconcile through an inner function name collision (`go` in tiktok_canonical_reconcile and tiktok_layer4_rebuild): false attribution, tracked as GAP-arch-extract-inner-function-name-collision; remove this waiver when that item lands.",
     "table": "product_metrics_daily",
+    "waived": true,
     "writer": "tiktok-canonical-reconcile",
     "writer_vn": "04:39"
    },
    {
+    "evidence": "backend/src/juli_backend/services/ingest/tiktok_canonical.py:223 (record_touched_days); backend/src/juli_backend/services/shopee_analytics/materialize.py:162 (HOOK_MAX_DAYS=45), :1066 (after_ingest), :1097-1108; backend/src/juli_backend/services/onboarding/history.py:26 (DEFAULT_CONNECT_DAYS=90); backend/src/juli_backend/workers/tasks/shop_ingestion.py:794 (layer4_rebuild_one full); backend/src/juli_backend/workers/tasks/shop_ingestion.py:992 and :1008 (the two inner go)",
     "reader": "shop-chain-catchup",
     "reader_vn": "02:00",
+    "reason": "Bounded staleness: the reconcile emits shop.ingested for the days it repaired (record_touched_days); the 45 newest repaired days are rebuilt inline by after_ingest (HOOK_MAX_DAYS), older repaired days are marked outdated and wait for the next 02:00 catch-up, whose 90-day rebuild equals the reconcile's 90-day window. Worst case about 21 h (04:39 to the next 02:00). The extractor attributes this write to the reconcile through an inner function name collision (`go` in tiktok_canonical_reconcile and tiktok_layer4_rebuild): false attribution, tracked as GAP-arch-extract-inner-function-name-collision; remove this waiver when that item lands.",
     "table": "shop_metrics_daily",
+    "waived": true,
     "writer": "tiktok-canonical-reconcile",
     "writer_vn": "04:39"
-   },
-   {
-    "reader": "stock-alert-daily",
-    "reader_vn": "07:00",
-    "table": "sale_calendar",
-    "writer": "sale-calendar-check",
-    "writer_vn": "08:33"
    }
   ],
   "routes_without_caller": [
@@ -1102,6 +1127,7 @@
    "PUT /v1/ops/shops/{shop_id}/shopee/keywords/seeds/{seed_id}"
   ],
   "routes_without_module": [],
+  "stale_waivers": [],
   "tables_with_multiple_real_writers": {
    "action_cards": [
     "backend/src/juli_backend/services/action_cards/emission_budget.py",
@@ -1447,17 +1473,12 @@
    "ads_keyword_metrics_daily",
    "ads_keyword_settings",
    "analytics_kpi_envelopes",
-   "basket_mix_daily",
    "llm_call_log",
    "market_category_bands",
    "market_keyword_demand",
    "metric_windows",
-   "order_value_bands_daily",
-   "pack_prices_daily",
    "pooled_contributor_sets",
    "product_image_assets",
-   "product_pairs_daily",
-   "sales_by_hour_daily",
    "sc_competitor_matches",
    "sc_keyword_snapshots",
    "sc_read_log",
@@ -3974,12 +3995,12 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 160,
+  "migrations": 161,
   "modules": 19,
   "pages": 52,
   "routes": 372,
   "services": 75,
-  "tables": 180,
+  "tables": 175,
   "tasks": 65
  },
  "file_modules": [
@@ -4452,6 +4473,10 @@
    "pipeline"
   ],
   [
+   ".github/workflows/fasttrack-live-daily.yml",
+   "pipeline"
+  ],
+  [
    ".github/workflows/fasttrack-pr.yml",
    "pipeline"
   ],
@@ -4713,6 +4738,10 @@
   ],
   [
    "apps/connector/src/platforms/shopee/background/fill.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/src/platforms/shopee/background/lane-alarms.ts",
    "connector"
   ],
   [
@@ -5017,6 +5046,18 @@
   ],
   [
    "apps/connector/test/c0355-relay.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0356-alarms.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0356-isad.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/c0356-lane.test.ts",
    "connector"
   ],
   [
@@ -14812,7 +14853,11 @@
    "core"
   ],
   [
-   "backend/src/juli_backend/database/migrations/versions/170_g4_agent_tables.py",
+   "backend/src/juli_backend/database/migrations/versions/171_b15_tiktok_write_targets.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/database/migrations/versions/173_i2_category_capture.py",
    "core"
   ],
   [
@@ -14830,26 +14875,6 @@
   [
    "backend/src/juli_backend/domains/__init__.py",
    "core"
-  ],
-  [
-   "backend/src/juli_backend/domains/agent_tables/MODULE.md",
-   "metrics"
-  ],
-  [
-   "backend/src/juli_backend/domains/agent_tables/__init__.py",
-   "metrics"
-  ],
-  [
-   "backend/src/juli_backend/domains/agent_tables/compute.py",
-   "metrics"
-  ],
-  [
-   "backend/src/juli_backend/domains/agent_tables/repository.py",
-   "metrics"
-  ],
-  [
-   "backend/src/juli_backend/domains/agent_tables/writer.py",
-   "metrics"
   ],
   [
    "backend/src/juli_backend/domains/decisions/MODULE.md",
@@ -15157,10 +15182,6 @@
   ],
   [
    "backend/src/juli_backend/facts/__init__.py",
-   "metrics"
-  ],
-  [
-   "backend/src/juli_backend/facts/ads_hours.py",
    "metrics"
   ],
   [
@@ -15626,10 +15647,6 @@
   [
    "backend/src/juli_backend/models/agent_chat.py",
    "chat"
-  ],
-  [
-   "backend/src/juli_backend/models/agent_tables.py",
-   "metrics"
   ],
   [
    "backend/src/juli_backend/models/businesses.py",
@@ -17100,11 +17117,19 @@
    "cards"
   ],
   [
+   "backend/src/juli_backend/services/execution/price_handlers.py",
+   "cards"
+  ],
+  [
    "backend/src/juli_backend/services/execution/production_write.py",
    "cards"
   ],
   [
    "backend/src/juli_backend/services/execution/production_write_resolver.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/execution/promotion_handlers.py",
    "cards"
   ],
   [
@@ -17120,6 +17145,10 @@
    "cards"
   ],
   [
+   "backend/src/juli_backend/services/execution/tiktok_write_leg.py",
+   "cards"
+  ],
+  [
    "backend/src/juli_backend/services/execution/tool_routing.py",
    "cards"
   ],
@@ -17129,6 +17158,10 @@
   ],
   [
    "backend/src/juli_backend/services/execution/worker.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/execution/write_kinds.py",
    "cards"
   ],
   [
@@ -17456,6 +17489,10 @@
    "tiktok"
   ],
   [
+   "backend/src/juli_backend/services/ingest/top_categories.py",
+   "connector"
+  ],
+  [
    "backend/src/juli_backend/services/ingest/unpaid_retry.py",
    "connector"
   ],
@@ -17653,6 +17690,10 @@
   ],
   [
    "backend/src/juli_backend/services/metrics/registry.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/services/metrics/top_categories.py",
    "metrics"
   ],
   [
@@ -18517,10 +18558,6 @@
   ],
   [
    "backend/src/juli_backend/services/shopee_analytics/ads_gate.py",
-   "shopee"
-  ],
-  [
-   "backend/src/juli_backend/services/shopee_analytics/agent_lines.py",
    "shopee"
   ],
   [
@@ -22420,6 +22457,10 @@
    "pipeline"
   ],
   [
+   "eval/ratchet_base.py",
+   "pipeline"
+  ],
+  [
    "eval/ratchets.py",
    "pipeline"
   ],
@@ -22500,6 +22541,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/db_usage_snapshot.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/deploy_watch.py",
    "pipeline"
   ],
@@ -22516,6 +22561,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/live_scope.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/metric_diff.py",
    "pipeline"
   ],
@@ -22525,6 +22574,18 @@
   ],
   [
    "fasttrack/bin/pg-test.sh",
+   "pipeline"
+  ],
+  [
+   "fasttrack/bin/prepush.sh",
+   "pipeline"
+  ],
+  [
+   "fasttrack/bin/production_write_flag_check.py",
+   "pipeline"
+  ],
+  [
+   "fasttrack/bin/ro_scope.py",
    "pipeline"
   ],
   [
@@ -23040,6 +23101,14 @@
    "landing"
   ],
   [
+   "fasttrack/guard_db_tests.txt",
+   "pipeline"
+  ],
+  [
+   "fasttrack/guard_list.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/guard_tests.txt",
    "pipeline"
   ],
@@ -23277,6 +23346,10 @@
   ],
   [
    "infra/scripts/obs1/check_runtime_role.py",
+   "infra"
+  ],
+  [
+   "infra/scripts/production-write-flag-vps.sh",
    "infra"
   ],
   [
@@ -24520,10 +24593,6 @@
    "shopee"
   ],
   [
-   "scripts/rebuild_agent_tables.py",
-   "data"
-  ],
-  [
    "scripts/rebuild_metric_windows.py",
    "data"
   ],
@@ -24697,7 +24766,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "170_g4_agent_tables",
+  "alembic_head": "171_b15_tiktok_write_targets",
   "levels": [
    "X",
    "L0",
@@ -24719,15 +24788,15 @@
   ]
  },
  "migrations": {
-  "count": 160,
+  "count": 161,
   "heads": [
-   "170_g4_agent_tables"
+   "171_b15_tiktok_write_targets"
   ]
  },
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 352,
+   "files": 356,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -24747,7 +24816,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 354,
+   "files": 359,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -24757,7 +24826,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 728,
+   "files": 729,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -24777,7 +24846,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 143,
+   "files": 142,
    "layer": "contract",
    "level": "L2",
    "module": "data",
@@ -24817,7 +24886,7 @@
   },
   {
    "description": "deploy workflows, nginx, runbooks, screenshots, deployment docs",
-   "files": 124,
+   "files": 125,
    "layer": "tooling",
    "level": "L6",
    "module": "infra",
@@ -24867,7 +24936,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 96,
+   "files": 90,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -24877,7 +24946,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 270,
+   "files": 279,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
@@ -24887,7 +24956,7 @@
   },
   {
    "description": "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)",
-   "files": 468,
+   "files": 467,
    "layer": "platform",
    "level": "L4",
    "module": "shopee",
@@ -30244,7 +30313,6 @@
      "alert_history",
      "analytics_kpi_envelopes",
      "analytics_performance_intervals",
-     "basket_mix_daily",
      "bronze.ctor_performance_raw_payloads",
      "bronze.live_hours_raw_payloads",
      "bronze.order_raw_payloads",
@@ -30297,13 +30365,10 @@
      "order_finance_transactions",
      "order_items",
      "order_price_details",
-     "order_value_bands_daily",
-     "pack_prices_daily",
      "platform_fee_formulas",
      "pooled_contributor_sets",
      "processed_events",
      "product_channel_metrics_daily",
-     "product_pairs_daily",
      "product_snapshots",
      "production_write_audit (touched by Shopee 1/2)",
      "production_write_authorizations",
@@ -30317,7 +30382,6 @@
      "run_measurement_finals (touched by Shopee 1/2)",
      "run_write_values (touched by Shopee 1/2)",
      "sale_calendar",
-     "sales_by_hour_daily",
      "settlements",
      "shop_channel_metrics_daily",
      "shop_competitor_pins",
@@ -49719,7 +49783,7 @@
   [
    "analytics_agent",
    "capabilities",
-   3
+   2
   ],
   [
    "analytics_agent",
@@ -49729,7 +49793,7 @@
   [
    "analytics_agent",
    "metrics",
-   23
+   22
   ],
   [
    "analytics_agent",
@@ -50255,6 +50319,11 @@
    "llm_gate",
    "consent",
    1
+  ],
+  [
+   "metrics",
+   "ingest",
+   2
   ],
   [
    "metrics",
@@ -50794,7 +50863,7 @@
   [
    "shopee_analytics",
    "shopee_profit",
-   103
+   102
   ],
   [
    "shopee_analytics",
@@ -51257,9 +51326,9 @@
    "files": 38,
    "imports": {
     "agent": 1,
-    "capabilities": 3,
+    "capabilities": 2,
     "ingest": 1,
-    "metrics": 23,
+    "metrics": 22,
     "shop_diagnosis": 2,
     "shopee_analytics": 16,
     "shopee_builder": 17,
@@ -51275,12 +51344,7 @@
    },
    "service": "analytics_agent",
    "tables": [
-    "basket_mix_daily",
-    "order_value_bands_daily",
-    "pack_prices_daily",
     "product_metrics_daily",
-    "product_pairs_daily",
-    "sales_by_hour_daily",
     "shop_metrics_daily",
     "shop_proposals",
     "shops",
@@ -51613,7 +51677,7 @@
    "touched_by": []
   },
   {
-   "files": 17,
+   "files": 21,
    "imports": {
     "reviewer": 1
    },
@@ -51621,7 +51685,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 17
+    "total": 21
    },
    "service": "execution",
    "tables": [
@@ -51722,7 +51786,7 @@
    "touched_by": []
   },
   {
-   "files": 42,
+   "files": 43,
    "imports": {
     "analytics_kpi_cache": 1,
     "businesses": 1,
@@ -51740,8 +51804,8 @@
    "module": "connector",
    "platform": "both",
    "platform_files": {
-    "tagged": 42,
-    "total": 42
+    "tagged": 43,
+    "total": 43
    },
    "service": "ingest",
    "tables": [
@@ -51904,15 +51968,16 @@
    "touched_by": []
   },
   {
-   "files": 12,
+   "files": 13,
    "imports": {
+    "ingest": 2,
     "shopee_profit": 3
    },
    "module": "metrics",
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 12
+    "total": 13
    },
    "service": "metrics",
    "tables": [],
@@ -52434,7 +52499,7 @@
    "touched_by": []
   },
   {
-   "files": 47,
+   "files": 46,
    "imports": {
     "capabilities": 1,
     "ingest": 5,
@@ -52445,15 +52510,15 @@
     "shop_inputs": 2,
     "shopee_builder": 6,
     "shopee_kpi": 1,
-    "shopee_profit": 103,
+    "shopee_profit": 102,
     "shopee_recommendations": 6,
     "stock_alert": 1
    },
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 47,
-    "total": 47
+    "tagged": 46,
+    "total": 46
    },
    "service": "shopee_analytics",
    "tables": [
@@ -52943,6 +53008,7 @@
    "architecture.yml",
    "fasttrack-deploy.yml",
    "fasttrack-gate.yml",
+   "fasttrack-live-daily.yml",
    "fasttrack-pr.yml",
    "fasttrack-train-label.yml",
    "fasttrack-train.yml",
@@ -54185,32 +54251,6 @@
    "writer_files": [],
    "writer_kinds": {
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
-   }
-  },
-  "basket_mix_daily": {
-   "read_sites": [],
-   "reader_files": [],
-   "write_sites": [
-    {
-     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
-     "function": "AgentTablesRepo.clear_shop",
-     "module": "metrics",
-     "op": "delete",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
-     "function": "AgentTablesRepo.replace_days",
-     "module": "metrics",
-     "op": "upsert",
-     "via_callers": []
-    }
-   ],
-   "writer_files": [
-    "backend/src/juli_backend/domains/agent_tables/repository.py"
-   ],
-   "writer_kinds": {
-    "backend/src/juli_backend/domains/agent_tables/repository.py": "real"
    }
   },
   "bronze.ctor_performance_raw_payloads": {
@@ -56749,6 +56789,11 @@
     },
     {
      "file": "backend/src/juli_backend/repositories/shopee_analytics.py",
+     "function": "MarketListingsReadRepo.latest_page1_category",
+     "module": "shopee"
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/shopee_analytics.py",
      "function": "MarketListingsReadRepo.top_titles",
      "module": "shopee"
     },
@@ -57984,58 +58029,6 @@
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
    }
   },
-  "order_value_bands_daily": {
-   "read_sites": [],
-   "reader_files": [],
-   "write_sites": [
-    {
-     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
-     "function": "AgentTablesRepo.clear_shop",
-     "module": "metrics",
-     "op": "delete",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
-     "function": "AgentTablesRepo.replace_days",
-     "module": "metrics",
-     "op": "upsert",
-     "via_callers": []
-    }
-   ],
-   "writer_files": [
-    "backend/src/juli_backend/domains/agent_tables/repository.py"
-   ],
-   "writer_kinds": {
-    "backend/src/juli_backend/domains/agent_tables/repository.py": "real"
-   }
-  },
-  "pack_prices_daily": {
-   "read_sites": [],
-   "reader_files": [],
-   "write_sites": [
-    {
-     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
-     "function": "AgentTablesRepo.clear_shop",
-     "module": "metrics",
-     "op": "delete",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
-     "function": "AgentTablesRepo.replace_days",
-     "module": "metrics",
-     "op": "upsert",
-     "via_callers": []
-    }
-   ],
-   "writer_files": [
-    "backend/src/juli_backend/domains/agent_tables/repository.py"
-   ],
-   "writer_kinds": {
-    "backend/src/juli_backend/domains/agent_tables/repository.py": "real"
-   }
-  },
   "planned_change_imports": {
    "read_sites": [
     {
@@ -58868,32 +58861,6 @@
     "backend/src/juli_backend/services/shopee_analytics/materialize.py": "real"
    }
   },
-  "product_pairs_daily": {
-   "read_sites": [],
-   "reader_files": [],
-   "write_sites": [
-    {
-     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
-     "function": "AgentTablesRepo.clear_shop",
-     "module": "metrics",
-     "op": "delete",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
-     "function": "AgentTablesRepo.replace_days",
-     "module": "metrics",
-     "op": "upsert",
-     "via_callers": []
-    }
-   ],
-   "writer_files": [
-    "backend/src/juli_backend/domains/agent_tables/repository.py"
-   ],
-   "writer_kinds": {
-    "backend/src/juli_backend/domains/agent_tables/repository.py": "real"
-   }
-  },
   "product_snapshots": {
    "read_sites": [
     {
@@ -58961,12 +58928,18 @@
   "production_write_audit": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/services/execution/tiktok_write_leg.py",
+     "function": "allowed_audit_id",
+     "module": "cards"
+    },
+    {
      "file": "backend/src/juli_backend/services/run_changes/recorder.py",
      "function": "SqlWriteValueRecorder._audit_id",
      "module": "shopee"
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/services/execution/tiktok_write_leg.py",
     "backend/src/juli_backend/services/run_changes/recorder.py"
    ],
    "write_sites": [
@@ -59943,6 +59916,11 @@
      "module": "cards"
     },
     {
+     "file": "backend/src/juli_backend/services/execution/price_handlers.py",
+     "function": "_recorded_prices",
+     "module": "cards"
+    },
+    {
      "file": "backend/src/juli_backend/services/lever_flows/measurement.py",
      "function": "_other_changes",
      "module": "shopee"
@@ -59977,6 +59955,7 @@
     "backend/src/juli_backend/services/card_events/natural.py",
     "backend/src/juli_backend/services/card_measure/tiktok_series.py",
     "backend/src/juli_backend/services/demo_decisions/card_view.py",
+    "backend/src/juli_backend/services/execution/price_handlers.py",
     "backend/src/juli_backend/services/lever_flows/measurement.py",
     "backend/src/juli_backend/services/product_history/store.py",
     "backend/src/juli_backend/services/run_changes/recorder.py",
@@ -59986,7 +59965,7 @@
    "write_sites": [
     {
      "file": "backend/src/juli_backend/services/execution/production_write.py",
-     "function": "record_listing_write_values",
+     "function": "record_run_write_values",
      "module": "cards",
      "op": "add",
      "via_callers": []
@@ -60046,32 +60025,6 @@
    ],
    "writer_kinds": {
     "backend/src/juli_backend/facts/calendar.py": "real"
-   }
-  },
-  "sales_by_hour_daily": {
-   "read_sites": [],
-   "reader_files": [],
-   "write_sites": [
-    {
-     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
-     "function": "AgentTablesRepo.clear_shop",
-     "module": "metrics",
-     "op": "delete",
-     "via_callers": []
-    },
-    {
-     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
-     "function": "AgentTablesRepo.replace_days",
-     "module": "metrics",
-     "op": "upsert",
-     "via_callers": []
-    }
-   ],
-   "writer_files": [
-    "backend/src/juli_backend/domains/agent_tables/repository.py"
-   ],
-   "writer_kinds": {
-    "backend/src/juli_backend/domains/agent_tables/repository.py": "real"
    }
   },
   "sc_competitor_facts": {
@@ -63114,11 +63067,6 @@
      "module": "shopee"
     },
     {
-     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
-     "function": "AgentTablesRepo.business_of",
-     "module": "metrics"
-    },
-    {
      "file": "backend/src/juli_backend/domains/decisions/backfill.py",
      "function": "backfill_shop",
      "module": "cards"
@@ -63426,7 +63374,6 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/api/routes/ops_proposals.py",
-    "backend/src/juli_backend/domains/agent_tables/repository.py",
     "backend/src/juli_backend/domains/decisions/backfill.py",
     "backend/src/juli_backend/domains/decisions/writer.py",
     "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
@@ -65396,19 +65343,6 @@
    "touched_by": []
   },
   {
-   "file": "backend/src/juli_backend/models/agent_tables.py",
-   "model": "BasketMixDaily",
-   "module": "metrics",
-   "platform": "shared",
-   "platform_files": {
-    "tagged": 0,
-    "total": 2
-   },
-   "schema": "public",
-   "table": "basket_mix_daily",
-   "touched_by": []
-  },
-  {
    "file": "backend/src/juli_backend/models/businesses.py",
    "model": "BusinessInvite",
    "module": "core",
@@ -66217,32 +66151,6 @@
    ]
   },
   {
-   "file": "backend/src/juli_backend/models/agent_tables.py",
-   "model": "OrderValueBandDaily",
-   "module": "metrics",
-   "platform": "shared",
-   "platform_files": {
-    "tagged": 0,
-    "total": 2
-   },
-   "schema": "public",
-   "table": "order_value_bands_daily",
-   "touched_by": []
-  },
-  {
-   "file": "backend/src/juli_backend/models/agent_tables.py",
-   "model": "PackPriceDaily",
-   "module": "metrics",
-   "platform": "shared",
-   "platform_files": {
-    "tagged": 0,
-    "total": 2
-   },
-   "schema": "public",
-   "table": "pack_prices_daily",
-   "touched_by": []
-  },
-  {
    "file": "backend/src/juli_backend/models/planned_changes.py",
    "model": "PlannedChangeImport",
    "module": "shopee",
@@ -66443,19 +66351,6 @@
    "touched_by": [
     "shopee"
    ]
-  },
-  {
-   "file": "backend/src/juli_backend/models/agent_tables.py",
-   "model": "ProductPairDaily",
-   "module": "metrics",
-   "platform": "shared",
-   "platform_files": {
-    "tagged": 0,
-    "total": 2
-   },
-   "schema": "public",
-   "table": "product_pairs_daily",
-   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/history.py",
@@ -66675,19 +66570,6 @@
    },
    "schema": "public",
    "table": "sale_calendar",
-   "touched_by": []
-  },
-  {
-   "file": "backend/src/juli_backend/models/agent_tables.py",
-   "model": "SalesByHourDaily",
-   "module": "metrics",
-   "platform": "shared",
-   "platform_files": {
-    "tagged": 0,
-    "total": 2
-   },
-   "schema": "public",
-   "table": "sales_by_hour_daily",
    "touched_by": []
   },
   {
@@ -67606,7 +67488,7 @@
  ],
  "target_diff": {
   "counts": {
-   "extra": 161,
+   "extra": 156,
    "extra_writers": 9,
    "missing": 3,
    "pending": 15,
@@ -67650,7 +67532,6 @@
     "alert_configs",
     "alert_history",
     "analytics_performance_intervals",
-    "basket_mix_daily",
     "business_invites",
     "business_members",
     "businesses",
@@ -67702,8 +67583,6 @@
     "order_items",
     "order_price_details",
     "order_settlements",
-    "order_value_bands_daily",
-    "pack_prices_daily",
     "planned_change_imports",
     "planned_change_refs",
     "platform_daily_metrics",
@@ -67716,7 +67595,6 @@
     "pooled_contributor_sets",
     "processed_events",
     "product_image_assets",
-    "product_pairs_daily",
     "product_snapshots",
     "production_write_audit",
     "production_write_authorizations",
@@ -67727,7 +67605,6 @@
     "run_confirmations",
     "run_lever_photos",
     "run_revert_questions",
-    "sales_by_hour_daily",
     "sc_competitor_facts",
     "sc_competitor_matches",
     "sc_competitor_products",
@@ -67995,7 +67872,7 @@
    }
   ],
   "present": true,
-  "unclassified_tables": 139,
+  "unclassified_tables": 134,
   "wrong_level": []
  },
  "tasks": [

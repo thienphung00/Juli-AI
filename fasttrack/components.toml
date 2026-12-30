@@ -7,6 +7,31 @@ rule = "a test file belongs to the component that owns the juli_backend.* module
 draft_result = "1178 of 1348 test files assigned by import, 119 by filename keyword, 51 by hand (listed in inventory.md section c-components)"
 
 [component.core]
+fallback = [
+  # CF-4: one directory deep; answers only for a file no `paths` glob matches (a new file in an owned directory)
+  "apps/*",
+  "backend/*",
+  "backend/src/juli_backend/*",
+  "backend/src/juli_backend/api/*",
+  "backend/src/juli_backend/api/routes/*",
+  "backend/src/juli_backend/domains/*",
+  "backend/src/juli_backend/ingest/*",
+  "backend/src/juli_backend/ingest/adapters/*",
+  "backend/src/juli_backend/models/*",
+  "backend/src/juli_backend/repositories/*",
+  "backend/src/juli_backend/services/*",
+  "docs/*",
+  "docs/product/*",
+  "tests/*",
+  "tests/domains/*",
+  "tests/domains/exports/*",
+  "tests/fixtures/redis_key_prefixes/synthetic/*",
+  "tests/integration/*",
+  "tests/integration/analytics_agent/*",
+  "tests/support/*",
+  "tests/unit/*",
+  "tests/unit/fixtures/*",
+]
 layer = "contract"
 description = "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs"
 keywords = ["migration", "alembic", "tenancy", "auth", "đăng nhập", "subscription", "consent", "adr", "database", "postgres", "supabase", "secret", "pool"]
@@ -89,6 +114,10 @@ docs = ["EXECUTION.md", "docs/architecture/MODULES.md", "backend/src/juli_backen
 rules = ["R6", "R21", "R22", "R23", "R25"]
 
 [component.metrics]
+fallback = [
+  # CF-4: one directory deep; answers only for a file no `paths` glob matches (a new file in an owned directory)
+  "tests/fixtures/web_parity/*",
+]
 layer = "contract"
 description = "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)"
 keywords = ["gmv", "aov", "margin", "biên lợi nhuận", "lợi nhuận", "profit", "registry", "chỉ số", "kpi", "metric", "doanh thu", "tax", "thuế", "ưu đãi", "roas", "tỷ lệ"]
@@ -116,6 +145,13 @@ docs = ["backend/src/juli_backend/services/metrics/MODULE.md", "fasttrack/GLOSSA
 rules = ["R1", "R2", "R3", "R4", "R8", "R14"]
 
 [component.data]
+fallback = [
+  # CF-4: one directory deep; answers only for a file no `paths` glob matches (a new file in an owned directory)
+  "tests/fixtures/analytics_backfill/catalog/*",
+  "tests/fixtures/analytics_backfill/live/*",
+  "tests/fixtures/analytics_backfill/product/*",
+  "tests/fixtures/analytics_backfill/revenue/*",
+]
 layer = "contract"
 # Workers owned by data (exceptions to jobs, one feature each): workers/services, workers/impact_reader and the ingestion, reconcile, retention, history, backfill and precompute tasks.
 description = "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills"
@@ -149,6 +185,10 @@ docs = ["ADR-038", "ADR-046", "ADR-112", "ADR-113", "ADR-115", "docs/product/dat
 rules = ["R5", "R7", "R8", "R9", "R23"]
 
 [component.connector]
+fallback = [
+  # CF-4: one directory deep; answers only for a file no `paths` glob matches (a new file in an owned directory)
+  "tests/fixtures/web_parity/connector_contract/*",
+]
 layer = "platform"
 description = "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)"
 keywords = ["connector", "extension", "chrome extension", "fill", "sample shop", "reviewer", "read-back", "tick", "ingest gateway"]
@@ -174,6 +214,15 @@ docs = ["apps/connector/PRIVACY.md", "ADR-117"]
 rules = ["R5", "R7", "R11", "R17"]
 
 [component.shopee]
+fallback = [
+  # CF-4: one directory deep; answers only for a file no `paths` glob matches (a new file in an owned directory)
+  "tests/domains/market_forecast/*",
+  "tests/domains/stock_alert/*",
+  "tests/fixtures/apiwatch/*",
+  "tests/fixtures/shopee_api/*",
+  "tests/fixtures/web_parity/orders/*",
+  "tests/fixtures/web_parity/sc_advisor/*",
+]
 layer = "platform"
 platform = "shopee"
 description = "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)"
@@ -215,6 +264,15 @@ docs = ["ADR-094", "ADR-099", "ADR-109", "ADR-111", "ADR-117", "ADR-118", "ADR-1
 rules = ["R3", "R4", "R9", "R12", "R13", "R14"]
 
 [component.tiktok]
+fallback = [
+  # CF-4: one directory deep; answers only for a file no `paths` glob matches (a new file in an owned directory)
+  "tests/fixtures/tiktok_corpora_catalog/academy_documents/trang-chu/feature-guides/*",
+  "tests/fixtures/tiktok_corpora_catalog/business_documents/started/*",
+  "tests/fixtures/tiktok_corpora_catalog/partner_documents/_raw/api/*",
+  "tests/fixtures/tiktok_corpora_catalog/partner_documents/api/*",
+  "tests/fixtures/tiktok_order_costs/*",
+  "tests/fixtures/tiktok_privacy/*",
+]
 layer = "platform"
 platform = "tiktok"
 description = "TikTok adapter: OAuth, webhooks, canonical mapper, API docs, apiwatch"
@@ -241,6 +299,20 @@ docs = ["ADR-034", "ADR-048", "ADR-080", "ADR-081", "docs/integrations/tiktok_ap
 rules = ["R3", "R9", "R11"]
 
 [component.cards]
+fallback = [
+  # CF-4: one directory deep; answers only for a file no `paths` glob matches (a new file in an owned directory)
+  "tests/domains/decisions/*",
+  "tests/fixtures/*",
+  "tests/fixtures/agent_adversarial_loop_behaviour/*",
+  "tests/fixtures/agent_events/*",
+  "tests/fixtures/agent_events/invalid/*",
+  "tests/fixtures/agent_llm/*",
+  "tests/fixtures/agent_prompt_gates/*",
+  "tests/fixtures/agent_sanitize_golden/recorded/*",
+  "tests/fixtures/agent_sanitize_golden/synthetic/*",
+  "tests/fixtures/agent_sanitize_hidden_text/*",
+  "tests/fixtures/golden_scenarios/*",
+]
 layer = "feature"
 # ai/** has one owner: cards (the Python ML/ranking helpers feed action cards; chat uses services/analytics_agent, not ai/).
 # content_analysis and content_cards live here: content_analysis imports content_cards.guardrails and emits card content specs.
@@ -276,6 +348,13 @@ docs = ["ADR-068", "ADR-069", "ADR-073", "ADR-087", "ADR-107", "ADR-108", "docs/
 rules = ["R1", "R9", "R10", "R11", "R12"]
 
 [component.chat]
+fallback = [
+  # CF-4: one directory deep; answers only for a file no `paths` glob matches (a new file in an owned directory)
+  "tests/unit/analytics_agent/*",
+  "tests/unit/analytics_agent/bank/*",
+  "tests/unit/analytics_agent/frames/*",
+  "tests/unit/juli_agent_api/*",
+]
 layer = "feature"
 description = "Juli tab analytics agent (Chat) and its API"
 keywords = ["chat", "analytics agent", "jev", "llm", "agent router"]
@@ -289,6 +368,12 @@ docs = ["ADR-123", "backend/src/juli_backend/services/analytics_agent/MODULE.md"
 rules = ["R1", "R9", "R27", "R43"]
 
 [component.market]
+fallback = [
+  # CF-4: one directory deep; answers only for a file no `paths` glob matches (a new file in an owned directory)
+  "backend/src/juli_backend/domains/market_forecast/*",
+  "backend/src/juli_backend/domains/market_forecast/services/*",
+  "backend/src/juli_backend/features/*",
+]
 layer = "feature"
 description = "market search: market stats, the market reader models and their routes (Shopee market price, public search)"
 keywords = ["market", "thị trường", "giá thị trường", "market price", "public search"]
@@ -308,6 +393,11 @@ docs = ["ADR-117", "ADR-051"]
 rules = ["R6", "R9"]
 
 [component.jobs]
+fallback = [
+  # CF-4: one directory deep; answers only for a file no `paths` glob matches (a new file in an owned directory)
+  "backend/src/juli_backend/workers/*",
+  "backend/src/juli_backend/workers/tasks/*",
+]
 layer = "feature"
 description = "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (jobs/**; old workers/ paths are shims)"
 keywords = ["celery", "beat", "schedule", "lịch chạy", "worker", "cron", "scheduled"]
@@ -410,6 +500,12 @@ docs = ["ios/MODULE.md", "ios/LEGACY.md"]
 rules = []
 
 [component.pipeline]
+fallback = [
+  # CF-4: one directory deep; answers only for a file no `paths` glob matches (a new file in an owned directory)
+  "scripts/*",
+  "tests/unit/fixtures/fasttrack/design/grills/G-0101-sample/*",
+  "tests/unit/fixtures/fasttrack/design/grills/G-0102-acc/*",
+]
 layer = "tooling"
 description = "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)"
 keywords = ["fasttrack", "fast-track", "pipeline", "ledger", "executor", "verifier", "worktree", "state.py", "deploy gate", "handoff", "grill", "eval harness"]
@@ -433,6 +529,10 @@ docs = ["fasttrack/PIPELINE.md", "fasttrack/DECISIONS.md"]
 rules = ["R24", "R26", "R28", "R29", "R30", "R31", "R32", "R33", "R34", "R35", "R36", "R37", "R38", "R39", "R40", "R41"]
 
 [component.infra]
+fallback = [
+  # CF-4: one directory deep; answers only for a file no `paths` glob matches (a new file in an owned directory)
+  "tests/web_owned/*",
+]
 layer = "tooling"
 description = "deploy workflows, nginx, runbooks, screenshots, deployment docs"
 keywords = ["deploy", "triển khai", "nginx", "vps", "runbook", "docker", "github actions", "workflow", "aws", "ssh"]

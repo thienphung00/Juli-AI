@@ -12,6 +12,8 @@ name: Fast-track PR checks
 #             migrations up/down/up, isolation, gitleaks, ruff on changed Python, pytest on the
 #             tests touched or named after a changed module: check.sh's changed-file selection);
 #             mypy on the changed backend modules
+#   guards    the static tree-wide guard tests (fasttrack/guard_tests.txt) + bandit, on EVERY PR,
+#             no path filter, no database (2 shards); required by the verdict
 #   frontend  eslint + tsc only for the apps that changed (all three when packages/ changed)
 #   fast      the verdict: uploads fasttrack-fast-<tree> when everything that ran passed. A green
 #             fast check is what `state.py ready` needs (gate_status.fast_gate); the deploy tag
@@ -141,27 +143,28 @@ jobs:
           JULI_TEST_DATABASE_DISPOSABLE: "1"
           SHARD: ${{ matrix.shard }}/3
         run: PYTHON="$(command -v python)" ./fasttrack/check.sh --since "${SINCE}" --shard "${SHARD}"
-      # GAP-pr-check-misses-guard-tests (#2467): check.sh runs only the tests a PR touches, so a
-      # tree-wide guard (components map, celery/beat registry, dry-run jobs, web paths, ratchets,
-      # additive migration gate, model snapshot, test-quality ratchet) stayed green here and failed
-      # the full gate. fasttrack/guard_tests.txt names them; a new tree-wide guard goes in that list.
-      # GITHUB_BASE_REF is set on pull_request runs and the checkout is fetch-depth 0, so the
-      # test-quality ratchet finds origin/<base> (in Actions a missing base fails, never skips).
+      # GAP-pr-check-misses-guard-tests (#2467): check.sh runs only the tests a PR touches. The tree-wide
+      # guards live in two files read by fasttrack/guard_list.py (and fasttrack/bin/prepush.sh): the
+      # STATIC ones (fasttrack/guard_tests.txt) run in the unconditional `guards` job below; the ones
+      # that need Postgres (fasttrack/guard_db_tests.txt) run here, in shard 1, as before.
       # GP1: the alembic autogenerate guard builds a private database on the job's Postgres service
       # (it needs DATABASE_URL and JULI_TEST_DATABASE_DISPOSABLE=1; without either it skips).
-      - name: Tree-wide guard tests (fasttrack/guard_tests.txt)
+      - name: Tree-wide guard tests that need Postgres (guard_list.py db)
         if: matrix.shard == 1
         env:
           DATABASE_URL: ${{ env.CHECK_DATABASE_URL }}
           JULI_TEST_DATABASE_DISPOSABLE: "1"
         run: |
           set -euo pipefail
-          python -m pytest $(grep -v '^#' fasttrack/guard_tests.txt) -q -p no:cacheprovider \
+          # a command substitution assignment is seen by `set -e`; process substitution into mapfile is not
+          GUARDS_OUT="$(python fasttrack/guard_list.py db)"
+          [ -n "${GUARDS_OUT}" ] || { echo "FAIL: the guard list read empty (pytest would run everything)"; exit 1; }
+          mapfile -t GUARDS <<<"${GUARDS_OUT}"
+          python -m pytest "${GUARDS[@]}" -q -p no:cacheprovider \
             -rs --tb=short | tee /tmp/guards.txt
           # With DATABASE_URL set no DB guard may skip. Only a "DATABASE_URL is not set" skip is tolerated
           # (dry-run cases that need no DB); any other skip (e.g. the alembic guard's
-          # "JULI_TEST_DATABASE_DISPOSABLE=1 is required", or the test-quality ratchet with no base)
-          # means a guard did not run.
+          # "JULI_TEST_DATABASE_DISPOSABLE=1 is required") means a guard did not run.
           if grep '^SKIPPED' /tmp/guards.txt | grep -v 'DATABASE_URL is not set'; then
             echo "FAIL: a guard test skipped (a skip is not a pass)"; exit 1
           fi
@@ -173,6 +176,49 @@ jobs:
           echo "mypy: $(wc -l < /tmp/mypy_files.txt) changed module(s)"
           # shellcheck disable=SC2046
           mypy --config-file backend/pyproject.toml $(cat /tmp/mypy_files.txt)
+
+  # GAP-fast-check-skips-ratchets-r1: the STATIC tree-wide guards (fasttrack/guard_tests.txt: ratchets,
+  # layering, import-linter, architecture freshness, test-quality merge-base mode, ...; the Postgres
+  # ones are in guard_db_tests.txt) run on EVERY PR, with no path filter and no database, in parallel with the other jobs.
+  # Before this they ran only when the python job started and their own files had changed, so they failed
+  # the full gate ~35 min later. No skip is allowed here (a skipped guard did not run); on Actions the
+  # test-quality ratchet fails, not skips, when it has no merge base (fetch-depth 0, GITHUB_BASE_REF set).
+  # --timeout=120: pytest.ini's 30 s per test is a developer-machine default; the planted-import and
+  # layers tests scan ~6000 files. The list is split over 2 shards (guard_list.py N M, ci_shard.py).
+  guards:
+    name: Static guard tests ${{ matrix.shard }}/2 (every PR, no database)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install backend
+        run: pip install -e "./backend[dev]" -c backend/constraints.txt
+      - name: Static guard tests (guard_list.py static)
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          GUARDS_OUT="$(python fasttrack/guard_list.py static "${SHARD}" 2)"
+          [ -n "${GUARDS_OUT}" ] || { echo "FAIL: the guard list read empty (pytest would run everything)"; exit 1; }
+          mapfile -t GUARDS <<<"${GUARDS_OUT}"
+          echo "guards shard ${SHARD}/2: ${#GUARDS[@]} entries"
+          python -m pytest "${GUARDS[@]}" -q -p no:cacheprovider -rs --tb=short --timeout=120 | tee /tmp/guards.txt
+          if grep '^SKIPPED' /tmp/guards.txt; then
+            echo "FAIL: a static guard test skipped (a skip is not a pass)"; exit 1
+          fi
+      # The gate's static job runs this too (fasttrack-gate.yml); one line, constraints-pinned.
+      - name: Bandit (fail on medium+ severity)
+        if: matrix.shard == 2
+        run: bandit -r backend/src/juli_backend -ll
 
   frontend:
     name: Frontend fast check (eslint + tsc, changed apps only)
@@ -212,7 +258,7 @@ jobs:
     name: Fast check (verdict)
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [changes, python, frontend]
+    needs: [changes, python, frontend, guards]
     # Runs even when python/frontend were skipped (nothing of theirs changed); a skipped job
     # passes, a failed or cancelled one fails the verdict and no record is uploaded.
     if: ${{ !cancelled() }}
@@ -223,11 +269,14 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           PYTHON_RESULT: ${{ needs.python.result }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
+          GUARDS_RESULT: ${{ needs.guards.result }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          echo "changes=${CHANGES} python=${PYTHON_RESULT} frontend=${FRONTEND_RESULT}"
+          echo "changes=${CHANGES} python=${PYTHON_RESULT} frontend=${FRONTEND_RESULT} guards=${GUARDS_RESULT}"
           [ "${CHANGES}" = success ] || { echo "FAIL: changes job ${CHANGES}"; exit 1; }
+          # guards has no path filter: anything but success (skipped, cancelled, empty) fails the verdict
+          [ "${GUARDS_RESULT}" = success ] || { echo "FAIL: guards job ${GUARDS_RESULT:-<empty>}"; exit 1; }
           for r in "${PYTHON_RESULT}" "${FRONTEND_RESULT}"; do
             case "${r}" in success|skipped) ;; *) echo "FAIL: a fast-check job ended ${r}"; exit 1 ;; esac
           done

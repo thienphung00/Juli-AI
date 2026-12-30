@@ -33,6 +33,7 @@ sys.modules["state"] = state
 _spec.loader.exec_module(state)
 
 
+NO_NUMBERS = "no live numbers read"  # EG-5: a skipped check is recorded as skipped, not a pass
 RETRY_TRIES = 5
 RETRY_BASE_S = 2.0
 _TRANSIENT = (OSError, RuntimeError, ValueError, subprocess.SubprocessError)
@@ -96,18 +97,21 @@ def record_live(tag: str, run_id: int) -> dict[str, Any]:
         lines = state.apply_run_info(st, tag, info, run_id)
     print(f"  deploy job: {info.get('deploy')}")
     live = info.get("live")
+    skipped = f" (unchanged - skipped, {NO_NUMBERS})"
     print(
         f"  live-check job: {info.get('live_job')}"
+        + (skipped if info.get("live_job") == state.JOB_SKIPPED else "")
         + (
             f" (metrics {live['metrics']} new {live['new']} pre-existing {live['pre']} "
             f"unverifiable {live['unverifiable']})"
             if live
-            else " (no LIVE_CHECK line)"
+            else ("" if info.get("live_job") == state.JOB_SKIPPED else " (no LIVE_CHECK line)")
         )
     )
     scr = info.get("screen")
     print(
         f"  screen-walk job: {info.get('screen_job')}"
+        + (skipped if info.get("screen_job") == state.JOB_SKIPPED else "")
         + (
             f" (screens {scr['screens']} mismatches {scr['mismatches']} failed "
             f"{scr.get('failed', 0)})"

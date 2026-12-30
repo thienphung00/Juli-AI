@@ -251,8 +251,12 @@ def test_read_before_write_flags_a_daily_reader_before_its_writer(extract_mod, t
             table="widgets",
             writer="rebuild",
             writer_vn="05:27",
+            waived=False,
         )
     ]
+    assert extract_mod.read_before_write_problems(
+        extract_mod.extract(_jobs_repo(tmp_path))["checks"]
+    ) == ["unwaived: kpi-daily (01:29) reads widgets before rebuild (05:27) writes it"]
 
 
 def test_timeline_draws_the_reader_red_on_a_vn_axis(extract_mod, render_mod, tmp_path):
@@ -264,3 +268,31 @@ def test_timeline_draws_the_reader_red_on_a_vn_axis(extract_mod, render_mod, tmp
     assert "reads widgets" in red_rows[0]
     assert "1 read-before-write orders (1 job pairs)" in html
     assert render_mod.render_timeline({"beat": []}) == ""
+
+
+WAIVER_TOML = JOB_TOML + (
+    '[[read_before_write_waiver]]\nreader = "kpi-daily"\nwriter = "rebuild"\n'
+    'table = "widgets"\nreason = "r"\nevidence = "e:1"\n'
+)
+
+
+def test_a_waived_pair_is_kept_with_its_reason_and_drawn_not_red(extract_mod, render_mod, tmp_path):
+    root = _jobs_repo(tmp_path)
+    (root / "architecture.toml").write_text(WAIVER_TOML, encoding="utf-8")
+    data = extract_mod.extract(root)
+    pair = data["checks"]["read_before_write"][0]
+    assert (pair["waived"], pair["reason"], pair["evidence"]) == (True, "r", "e:1")
+    assert data["checks"]["stale_waivers"] == []
+    html = render_mod.render_timeline(data)
+    assert "1 waived read-before-write orders" in html
+    assert 'class="tl tl-red"' not in html
+
+
+def test_a_waiver_matching_no_pair_is_listed_stale_and_drawn(extract_mod, render_mod, tmp_path):
+    root = _jobs_repo(tmp_path)
+    (root / "architecture.toml").write_text(
+        WAIVER_TOML.replace('table = "widgets"', 'table = "gadgets"'), encoding="utf-8"
+    )
+    data = extract_mod.extract(root)
+    assert [w["table"] for w in data["checks"]["stale_waivers"]] == ["gadgets"]
+    assert "1 stale waivers" in render_mod.render_timeline(data)

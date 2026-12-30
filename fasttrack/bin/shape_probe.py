@@ -56,6 +56,7 @@ assert _spec and _spec.loader
 dryrun = importlib.util.module_from_spec(_spec)
 sys.modules.setdefault("dryrun_job", dryrun)
 _spec.loader.exec_module(dryrun)
+ro_scope = dryrun.ro_scope
 
 SRC_ROOT = REPO / "backend" / "src" / "juli_backend"
 sys.path.insert(0, str(_HERE.parent))
@@ -81,6 +82,10 @@ _SCAN_MARKERS = ("on_conflict", "ON CONFLICT", "__tablename__")
 _CONFLICT_SQL = re.compile(
     r"INSERT\s+INTO\s+(?:\w+\.)?(\w+)[^;]*?ON\s+CONFLICT\s*\(([^)]*)\)", re.I | re.S
 )
+
+
+class NoShops(Exception):
+    """The default scope resolved no shop: reading on would drop the shop filter."""
 
 
 class NoSuchTable(Exception):
@@ -178,8 +183,13 @@ def scan_assumed_keys(src: Path = SRC_ROOT) -> dict[str, list[tuple[str, ...]]]:
 
 
 # ---------------------------------------------------------------- read-only connection
+APPLICATION_NAME = "ro:shape_probe"  # pg_stat_activity label (EG-1)
+
+
 @contextlib.asynccontextmanager
-async def open_ro(url: str, *, limit_seconds: float = 60) -> AsyncIterator[Any]:
+async def open_ro(
+    url: str, *, limit_seconds: float = 60, counter: Any = None
+) -> AsyncIterator[Any]:
     """One READ ONLY transaction, always rolled back; a write raises SQLSTATE 25006."""
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
@@ -187,10 +197,21 @@ async def open_ro(url: str, *, limit_seconds: float = 60) -> AsyncIterator[Any]:
 
     from juli_backend.core.config.runtime import async_database_url
 
-    engine = create_async_engine(async_database_url(url), poolclass=NullPool)
+    engine = create_async_engine(
+        async_database_url(url),
+        poolclass=NullPool,
+        connect_args={"server_settings": {"application_name": APPLICATION_NAME}},
+    )
+    if counter is not None:
+        counter.attach(engine.sync_engine)
     try:
         async with engine.connect() as conn:
             await conn.execute(text("SET TRANSACTION READ ONLY"))
+            await conn.execute(
+                text(
+                    f"SET application_name = '{APPLICATION_NAME}'"
+                )  # Supavisor drops the startup one
+            )
             for setting in dryrun.RO_SESSION_SETTINGS:
                 await conn.execute(text(setting))
             await conn.execute(
@@ -256,6 +277,8 @@ async def probe(
     where: str | None = None,
     keys: list[tuple[str, ...]] | None = None,
     shop: uuid.UUID | None = None,
+    shops: list[uuid.UUID] | None = None,
+    row_limit: int | None = None,
     day_col: str | None = None,
     partial_ratio: float = DEFAULT_PARTIAL_RATIO,
     assumed: dict[str, list[tuple[str, ...]]] | None = None,
@@ -263,6 +286,7 @@ async def probe(
     import sqlalchemy as sa
 
     schema, tname = _split_table(table)
+    shop_ids = [str(x) for x in (shops or ([shop] if shop else []))]
     cols_rows = (
         await conn.execute(
             sa.text(
@@ -275,6 +299,8 @@ async def probe(
     if not cols_rows:
         raise NoSuchTable(table)
     types = {c: t for c, t in cols_rows}
+    if "shop_id" not in types:
+        shop_ids = []  # a table without shop_id has no shop scope to apply
     t = sa.table(tname, *[sa.column(c) for c in types], schema=schema)
 
     def col(name: str) -> Any:
@@ -284,8 +310,8 @@ async def probe(
         return sa.cast(c, sa.Text) if types[name] in _JSONISH else c
 
     def scoped(stmt: Any) -> Any:
-        if shop is not None and "shop_id" in types:
-            stmt = stmt.where(sa.cast(t.c.shop_id, sa.Text) == str(shop))
+        if shop_ids and "shop_id" in types:
+            stmt = stmt.where(sa.cast(t.c.shop_id, sa.Text).in_(shop_ids))
         if where:
             stmt = stmt.where(sa.text(where))
         return stmt
@@ -337,14 +363,15 @@ async def probe(
             id_like = False
         info["hashed"] = id_like
         if 0 < distinct <= ENUM_MAX_DISTINCT:
-            grp = (
-                await conn.execute(
-                    scoped(sa.select(c, sa.func.count()).select_from(t))
-                    .where(c.isnot(None))
-                    .group_by(c)
-                    .order_by(sa.func.count().desc())
-                )
-            ).all()
+            grp_stmt = (
+                scoped(sa.select(c, sa.func.count()).select_from(t))
+                .where(c.isnot(None))
+                .group_by(c)
+                .order_by(sa.func.count().desc())
+            )
+            if row_limit is not None:
+                grp_stmt = grp_stmt.limit(ENUM_MAX_DISTINCT)
+            grp = (await conn.execute(grp_stmt)).all()
             info["values"] = [
                 {"value": hash_value(v) if id_like else str(v), "count": int(n)} for v, n in grp
             ]
@@ -398,17 +425,14 @@ async def probe(
     per_day: list[tuple[date, int]] = []
     if dcol:
         dc = sa.cast(col(dcol), sa.Date)
-        per_day = [
-            (d, int(n))
-            for d, n in (
-                await conn.execute(
-                    scoped(sa.select(dc, sa.func.count()).select_from(t))
-                    .where(dc.isnot(None))
-                    .group_by(dc)
-                    .order_by(dc)
-                )
-            ).all()
-        ]
+        day_stmt = (
+            scoped(sa.select(dc, sa.func.count()).select_from(t)).where(dc.isnot(None)).group_by(dc)
+        )
+        if row_limit is None:
+            day_stmt = day_stmt.order_by(dc)
+        else:  # the newest `row_limit` days, put back in date order below
+            day_stmt = day_stmt.order_by(dc.desc()).limit(row_limit)
+        per_day = sorted((d, int(n)) for d, n in (await conn.execute(day_stmt)).all())
     median = statistics.median([n for _, n in per_day]) if per_day else 0
     partial = [
         {"day": str(d), "rows": n} for d, n in per_day if median and n < partial_ratio * median
@@ -425,7 +449,7 @@ async def probe(
         "table": table,
         "rows": int(total),
         "where": where,
-        "shop_hash": hash_value(shop) if shop else None,
+        "shop_hashes": [hash_value(x) for x in shop_ids],
         "columns": columns,
         "keys": key_rows,
         "day_column": dcol,
@@ -442,7 +466,7 @@ def render(rep: dict[str, Any]) -> str:
         f"# shape probe: {rep['table']}  ({datetime.now().astimezone():%Y-%m-%d %H:%M %Z})",
         "<!-- LOCAL ONLY: ids/names/text are sha256[:10]; never commit -->",
         f"rows: {rep['rows']}" + (f"  where: {rep['where']}" if rep["where"] else ""),
-        f"shop (hash): {rep['shop_hash']}" if rep["shop_hash"] else "shop: all",
+        f"shops (hash): {', '.join(rep['shop_hashes'])}" if rep["shop_hashes"] else "shop: all",
         "",
         "## columns",
         "| column | type | null rate | distinct | min | max | note |",
@@ -499,20 +523,35 @@ def _inside_repo(path: Path) -> bool:
     return p == REPO or REPO in p.parents
 
 
-def main(argv: list[str] | None = None) -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("table", help="table, optionally schema-qualified")
     ap.add_argument("--where", help="SQL predicate (owner-written, runs inside the RO transaction)")
     ap.add_argument("--keys", action="append", help="col,col key to check for duplicates")
-    ap.add_argument("--shop", help="restrict to this shop_id (printed only as its hash)")
+    ap.add_argument(
+        "--shop",
+        action="append",
+        default=[],
+        help="restrict to this shop_id, repeatable (printed only as its hash); "
+        "default: the sample shop + one real shop",
+    )
+    ap.add_argument(
+        "--full",
+        action="store_true",
+        help="every sample and real shop and no LIMIT (the pre-EG-3 behaviour)",
+    )
     ap.add_argument("--day-col")
     ap.add_argument("--partial-ratio", type=float, default=DEFAULT_PARTIAL_RATIO)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--dsn-file", type=Path, default=dryrun.DEFAULT_DSN_FILE)
     ap.add_argument("--limit-seconds", type=float, default=dryrun.DEFAULT_LIMIT_SECONDS)
-    a = ap.parse_args(argv)
+    return ap.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = parse_args(argv)
     try:
-        shop = uuid.UUID(a.shop) if a.shop else None
+        explicit = [uuid.UUID(x) for x in a.shop]
         dsn = dryrun.read_dsn(a.dsn_file)
     except (ValueError, OSError) as exc:
         print(f"usage error: {type(exc).__name__}", file=sys.stderr)
@@ -524,14 +563,22 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     keys = [tuple(k.strip() for k in g.split(",") if k.strip()) for g in a.keys or []]
 
+    counter = ro_scope.RowCounter()
+    mode = "full" if a.full and not explicit else ("explicit" if explicit else "default")
+    resolved: list[uuid.UUID] = []
+
     async def go() -> dict[str, Any]:
-        async with open_ro(dsn, limit_seconds=a.limit_seconds) as conn:
+        async with open_ro(dsn, limit_seconds=a.limit_seconds, counter=counter) as conn:
+            resolved[:], _mode = await ro_scope.resolve_shops(conn, explicit, full=a.full)
+            if not resolved and not a.full:  # fail closed: never fall back to an unscoped read
+                raise NoShops
             return await probe(
                 conn,
                 a.table,
                 where=a.where,
                 keys=keys,
-                shop=shop,
+                shops=None if a.full and not explicit else resolved,
+                row_limit=ro_scope.row_limit(full=a.full),
                 day_col=a.day_col,
                 partial_ratio=a.partial_ratio,
                 assumed=scan_assumed_keys(),
@@ -542,6 +589,13 @@ def main(argv: list[str] | None = None) -> int:
     except NoSuchTable:
         print("usage error: no such table", file=sys.stderr)
         return 2
+    except NoShops:
+        print(
+            "error: no shop resolved (no sample or real shop found); nothing was read. "
+            "Pass --shop ID or --full.",
+            file=sys.stderr,
+        )
+        return 2
     except Exception as exc:  # the message can carry values or the DSN: type and SQLSTATE only
         state = sqlstate(exc)
         why = "write attempted" if state == dryrun.SQLSTATE_READ_ONLY else f"sqlstate={state}"
@@ -550,7 +604,10 @@ def main(argv: list[str] | None = None) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render(rep))
     print(f"report: {out}")
+    if a.full:
+        print(ro_scope.full_read_line())
     print(summary(rep))
+    print(ro_scope.scope_line(len(rep["shop_hashes"]) or len(resolved), counter.rows, mode))
     return 0
 
 

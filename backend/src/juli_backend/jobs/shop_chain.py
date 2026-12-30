@@ -13,9 +13,11 @@ catch-up (02:00 VN). A step never runs before the step it reads:
 4. ``data_check``: the freshness check (read-only; the Ops mail stays its own beat);
 5. ``signals``: the Shopee recommendation refresh (stale cards re-run on the new gold);
 6. ``cards``: the Shopee daily cards; the TikTok card lifecycle tick;
-7. ``alerts``: the Shopee stock alert's day, computed through the stock_alert facade and marked
+7. ``measurement``: proposal results, the pilot learning, the impact readings (before ``alerts``:
+   a card that flips executed -> measured here is out of the alert's card windows when the day is
+   computed, so the chain's ready row is the day the 07:00 sender computes);
+8. ``alerts``: the Shopee stock alert's day, computed through the stock_alert facade and marked
    ready (never sent: the 07:00 GMT+7 beat ``stock-alert-daily`` is the only sender);
-8. ``measurement``: proposal results, the pilot learning, the impact readings;
 9. ``market`` (ETL-I3, D602): the market gold (product groups, keyword demand, category price
    bands) of the days the shop's own keywords have new listing rows (Shopee; no new rows: skipped,
    nothing written; the gold is shared, so a day another shop's chain built is skipped too);
@@ -43,6 +45,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.observability import describe_error
@@ -64,8 +67,8 @@ STEPS: tuple[str, ...] = (
     "data_check",
     "signals",
     "cards",
-    "alerts",
     "measurement",
+    "alerts",
     "market",
     "record",
 )
@@ -306,7 +309,47 @@ async def _facts(factory: SessionFactory, ctx: dict[str, Any], now: datetime) ->
 
 
 def _gold_key(ev: ShopIngested) -> tuple[Any, ...]:
-    return (ev.platform, ev.dataset, ev.start, ev.end, tuple(sorted(ev.order_refs)))
+    """The post's identity for the gold step: its order refs are NOT part of it (EG-6), they are
+    merged into the one rebuild of the run."""
+    return (ev.platform, ev.dataset, ev.start, ev.end)
+
+
+def _hook_eligible(materialize: Any, ev: ShopIngested) -> bool:
+    """Whether the post's dataset changes a stored day (as ``materialize.after_ingest`` decides)."""
+    return not (
+        ev.platform not in materialize.MATERIALIZED_PLATFORMS
+        or ev.dataset in materialize.IGNORED_DATASETS
+        or (ev.dataset.endswith("_period") and ev.dataset not in materialize.PRODUCT_AD_DATASETS)
+    )
+
+
+async def _post_days(
+    materialize: Any,
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    key: tuple[Any, ...],
+    refs: set[str],
+    rate_stale: list[date] | None,
+) -> tuple[list[date], list[date] | None]:
+    """The days one post wants rebuilt inline: ``after_ingest``'s day rule, unchanged (payload
+    period, the days of its orders, the days built with an older fee rate; the newest
+    ``HOOK_MAX_DAYS``, the older ones marked outdated). Returns them and the rate-stale days
+    (read once per run)."""
+    platform, _dataset, start, end = key
+    cap = materialize.HOOK_MAX_DAYS
+    span = materialize.days_between(start, end)
+    days = span[-cap:]
+    if platform == TIKTOK and len(span) > cap:
+        await materialize.mark_outdated(session, shop_id, span[:-cap])
+    if refs:
+        wanted = set(days) | set(await materialize.order_days(session, shop_id, sorted(refs)))
+        if rate_stale is None:
+            rate_stale = list(await materialize.rate_stale_days(session, shop_id))
+        wanted |= set(rate_stale)
+        ordered = sorted(wanted)
+        days = ordered[-cap:]
+        await materialize.mark_outdated(session, shop_id, ordered[:-cap])
+    return days, rate_stale
 
 
 async def apply_gold(
@@ -315,28 +358,62 @@ async def apply_gold(
     events: Sequence[ShopIngested],
     rebuilt: set[date] | None = None,
 ) -> int:
-    """Rebuild the gold days of the posts that changed a stored value, each distinct post once
-    (no commit). ``after_ingest`` bumps the shop's read cache after the commit. Returns the
-    rebuild calls made; ``rebuilt`` (ETL-B18) collects the days rebuilt, for the windows step."""
-    from juli_backend.services.shopee_analytics import materialize
+    """Rebuild the gold days the posts changed, ONE ``rebuild_days`` call for the whole run
+    (EG-6; no commit): each distinct post (platform, dataset, period; its order refs merged)
+    wants the days ``after_ingest`` would give it, and the union of those days is rebuilt once.
+    A failed rebuild is logged, its days are marked outdated for the daily rebuild, and nothing
+    is rebuilt (as ``after_ingest``: the ingest never fails because a derived table did).
+    ``after_ingest`` bumps the shop's read cache after the commit. Returns the posts' gold runs
+    made (0 or 1); ``rebuilt`` (ETL-B18) collects the days rebuilt, for the windows step."""
+    from juli_backend.services.shopee_analytics import funnel_check, materialize
 
-    seen: set[tuple[Any, ...]] = set()
+    groups: dict[tuple[Any, ...], set[str]] = {}
+    eligible: set[tuple[Any, ...]] = set()
     for ev in events:
-        if not ev.changed or ev.dataset == SHOP_INPUTS or _gold_key(ev) in seen:
+        if not ev.changed or ev.dataset == SHOP_INPUTS:
             continue
-        seen.add(_gold_key(ev))
-        days = await materialize.after_ingest(
-            session,
-            shop_id,
-            platform=ev.platform,
-            dataset=ev.dataset,
-            start=ev.start,
-            end=ev.end,
-            order_refs=ev.order_refs,
+        key = _gold_key(ev)
+        refs = groups.setdefault(key, set())
+        refs.update(ev.order_refs)
+        if _hook_eligible(materialize, ev):
+            eligible.add(key)
+    if not groups:
+        return 0
+    materialize.bump_after_commit(session, shop_id)  # every dataset, as after_ingest did
+    if not eligible:
+        return 1
+    cap = materialize.HOOK_MAX_DAYS
+    fallback = sorted({d for k in eligible for d in materialize.days_between(k[2], k[3])[-cap:]})
+    union: set[date] = set()
+    try:
+        async with session.begin_nested():
+            rate_stale: list[date] | None = None
+            for key in sorted(eligible, key=lambda k: (k[2], k[3], k[0], k[1])):
+                days, rate_stale = await _post_days(
+                    materialize, session, shop_id, key, groups[key], rate_stale
+                )
+                union.update(days)
+        async with session.begin_nested():
+            await materialize.rebuild_days(session, shop_id, sorted(union))
+    except (
+        SQLAlchemyError,
+        RuntimeError,
+        ArithmeticError,
+        LookupError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        logger.error(
+            "shop_chain_gold_rebuild_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__, "days": len(union)},
         )
-        if rebuilt is not None:
-            rebuilt.update(days or ())
-    return len(seen)
+        await materialize.mark_failed(session, shop_id, sorted(union | set(fallback)))
+        return 1
+    await funnel_check.check_days(session, shop_id, sorted(union))  # logs only, never raises
+    if rebuilt is not None:
+        rebuilt.update(union)
+    return 1
 
 
 async def _gold(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
@@ -521,40 +598,7 @@ async def _cards(factory: SessionFactory, ctx: dict[str, Any], now: datetime) ->
         await run_shop(factory, shop_id, now=_naive(now))
 
 
-# -- 7. alerts -------------------------------------------------------------------------------
-
-
-async def _alerts(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
-    """Compute the shop's stock alert day (Shopee; a shop with the e-mail off does nothing) and
-    mark it ready. It sends nothing: ``stock-alert-daily`` at 07:00 GMT+7 is the only sender and
-    computes the day itself for a shop this step did not reach."""
-    if ctx["platform"] != SHOPEE:
-        return
-    from juli_backend.domains.stock_alert import facade as stock_alert
-
-    shop_id = _shop(ctx)
-    moment = _naive(now)
-    try:  # a failed compute is logged, never a stop: measurement and record still run
-        async with factory() as session:
-            async with with_shop_scope(session, shop_id):
-                day = await stock_alert.day.compute_day(session, shop_id, now=moment)
-                await session.commit()
-        if not day.sends:
-            return
-        async with factory() as session:
-            if await stock_alert.day.ready_today(session, shop_id, day.day):
-                return  # one mark per shop per GMT+7 day
-            await stock_alert.day.mark_ready(session, shop_id, day, at=moment)
-            await session.commit()
-    except Exception as exc:  # type + frames only: a message can carry client values
-        logger.error(
-            "shop_chain_alerts_failed %s",
-            failure_text(exc),
-            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
-        )
-
-
-# -- 8. measurement --------------------------------------------------------------------------
+# -- 7. measurement --------------------------------------------------------------------------
 
 
 async def _measurement(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
@@ -593,6 +637,39 @@ async def _learning(factory: SessionFactory, shop_id: uuid.UUID, moment: datetim
                 await measure.run_learning(session, shop_id, now=moment, checkpoint=checkpoint)
             await measure.rebuild_outdated_isolated(session, shop_id, None)
             await session.commit()
+
+
+# -- 8. alerts -------------------------------------------------------------------------------
+
+
+async def _alerts(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
+    """Compute the shop's stock alert day (Shopee; a shop with the e-mail off does nothing) and
+    mark it ready. It sends nothing: ``stock-alert-daily`` at 07:00 GMT+7 is the only sender and
+    computes the day itself for a shop this step did not reach."""
+    if ctx["platform"] != SHOPEE:
+        return
+    from juli_backend.domains.stock_alert import facade as stock_alert
+
+    shop_id = _shop(ctx)
+    moment = _naive(now)
+    try:  # a failed compute is logged, never a stop: market and record still run
+        async with factory() as session:
+            async with with_shop_scope(session, shop_id):
+                day = await stock_alert.day.compute_day(session, shop_id, now=moment)
+                await session.commit()
+        if not day.sends:
+            return
+        async with factory() as session:
+            if await stock_alert.day.ready_today(session, shop_id, day.day):
+                return  # one mark per shop per GMT+7 day
+            await stock_alert.day.mark_ready(session, shop_id, day, at=moment)
+            await session.commit()
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "shop_chain_alerts_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
 
 
 # -- 9. market -------------------------------------------------------------------------------
@@ -706,8 +783,8 @@ STEP_FNS: dict[str, StepFn] = {
     "data_check": _data_check,
     "signals": _signals,
     "cards": _cards,
-    "alerts": _alerts,
     "measurement": _measurement,
+    "alerts": _alerts,
     "market": _market,
     "record": _record,
 }

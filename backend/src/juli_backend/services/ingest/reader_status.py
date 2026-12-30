@@ -2,10 +2,10 @@
 
 The Connector's run report (``POST /v1/ingest/connector-ticks``) names each reader's outcome as
 a short note (Connector 0.3.20+: ``done:order_lines=posted``, ``done:order_lines=empty``,
-``no_orders``, ``blocked:login``, ``waiting_budget``, ``error:orders:0_rows:<step>``,
-``timeout``, ``needs_template:<note>``, ``partial:page_cap`` ...). ``status_of`` folds each into
-``ok`` / ``empty`` / ``blocked`` / ``error`` plus the reason, so Ops reads one vocabulary and the
-audit row keeps both (``readers`` beside ``outcomes``). Metadata only.
+``no_orders``, ``blocked:login``, ``waiting_budget``, ``waiting_lane``,
+``error:orders:0_rows:<step>``, ``timeout``, ``needs_template:<note>``, ``partial:page_cap`` ...).
+``status_of`` folds each into ``ok`` / ``empty`` / ``blocked`` / ``error`` plus the reason, so Ops
+reads one vocabulary and the audit row keeps both (``readers`` beside ``outcomes``). Metadata only.
 """
 
 from __future__ import annotations
@@ -18,6 +18,9 @@ Status = Literal["ok", "empty", "blocked", "error"]
 _EMPTY = frozenset({"no_orders", "no_new_orders", "no_items", "no_campaigns", "no_group_campaigns"})
 #: A reader the run did not start: the day's budget ran out first.
 _WAITING = "waiting_budget"
+#: Connector 0.3.56 (D733): a reader the run did not start (or cut) on its lane / job cap while the
+#: day's budget still had room. Rows from 0.3.55 name the same stop ``waiting_budget``.
+_WAITING_LANE = "waiting_lane"
 #: D379 (Connector 0.3.39): Shopee's page has no data for the day yet while the shop's affiliate
 #: dashboard shows some (was ``error:<reader>:empty_with_data``): read again later, not a failure.
 _WAITING_DATA = "waiting_data"
@@ -41,6 +44,8 @@ def status_of(outcome: str) -> ReaderStatus:
         return {"status": "empty", "reason": head}
     if head == _WAITING:
         return {"status": "blocked", "reason": "budget"}
+    if head == _WAITING_LANE:
+        return {"status": "blocked", "reason": "lane"}
     if head == _WAITING_DATA or head.startswith(_WAITING_DATA + ":"):
         return {"status": "blocked", "reason": head}
     if head.startswith("blocked:"):

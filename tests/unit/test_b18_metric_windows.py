@@ -457,13 +457,13 @@ async def test_apply_gold_collects_the_rebuilt_days_and_the_gold_step_hands_them
 ):
     from juli_backend.services.ingest.events import ShopIngested
 
-    calls: list[tuple[date, date]] = []
+    calls: list[list[date]] = []
 
-    async def fake_after_ingest(_session, _shop_id, *, start, end, **_):
-        calls.append((start, end))
-        return [start, end]
+    async def fake_rebuild(_session, _shop_id, days):
+        calls.append(sorted(days))
+        return len(calls[-1])
 
-    monkeypatch.setattr(materialize, "after_ingest", fake_after_ingest)
+    monkeypatch.setattr(materialize, "rebuild_days", fake_rebuild)
     shop_id = uuid.uuid4()
     a, b = date(2026, 12, 1), date(2026, 12, 3)
     evs = [
@@ -473,8 +473,8 @@ async def test_apply_gold_collects_the_rebuilt_days_and_the_gold_step_hands_them
                      start=b, end=b, changed=True),
     ]  # fmt: skip
     rebuilt: set[date] = set()
-    assert await shop_chain.apply_gold(session, shop_id, evs + evs, rebuilt) == 2  # deduplicated
-    assert rebuilt == {a, b} and len(calls) == 2
+    assert await shop_chain.apply_gold(session, shop_id, evs + evs, rebuilt) == 1  # one gold run
+    assert rebuilt == {a, b} and calls == [[a, b]]  # EG-6: one rebuild of the union
 
 
 async def test_a_dry_run_rebuild_counts_the_rows_and_writes_nothing(session):
