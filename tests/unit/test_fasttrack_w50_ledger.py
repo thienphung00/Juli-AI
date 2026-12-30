@@ -139,10 +139,12 @@ def test_item_add_set_and_drop_need_their_fields(repo, capsys):
     with pytest.raises(SystemExit) as exc:
         st_main("drop", "I1")
     assert exc.value.code == 2  # --approved-by is required
-    assert st_main("drop", "I1", "--approved-by", "owner 2026-12-07") == 0
+    st_main("item", "add", BATCH, "I2", "--track", "t1", "--text", "takes over")
+    assert st_main("drop", "I1", "--approved-by", "owner 2026-12-07", "--successor", "I2") == 0
     assert _state()["items"][0]["status"] == "dropped"
+    assert _state()["items"][0]["successor"] == "I2"
     kinds = [e["kind"] for e in _events()]
-    assert kinds.count("item-add") == 1 and "item-status" in kinds and "item-drop" in kinds
+    assert kinds.count("item-add") == 2 and "item-status" in kinds and "item-drop" in kinds
 
 
 def test_the_same_item_id_in_two_batches_needs_batch_to_set(repo, capsys):
@@ -166,7 +168,7 @@ def test_ready_is_refused_while_an_item_of_the_slice_is_open(repo, tmp_path, mon
     assert "A2 (todo)" in err and "A1" not in err.split("open items")[-1] and "B1" not in err
     st_main("item", "set", "A2", "--status", "waiting")
     assert _ready(monkeypatch, rep) == 1
-    st_main("drop", "A2", "--approved-by", "owner 2026-12-07")
+    st_main("drop", "A2", "--approved-by", "owner 2026-12-07", "--successor", "B1")
     assert _ready(monkeypatch, rep) == 0
 
 
@@ -573,3 +575,130 @@ def test_hook_sessions_are_pruned_after_14_days_and_show_lists_only_the_last_24_
     out = capsys.readouterr().out
     assert "keep-new" in out and "named-old" in out and "quiet-2d" not in out
     assert "+1 hook-recorded sessions not seen in the last 24 h" in out
+
+
+# ---- PS-5 drop names a successor or a decision --------------------------------------------
+
+
+def test_drop_without_successor_or_decision_is_refused_and_changes_nothing(repo, capsys):
+    st_main("item", "add", BATCH, "D1", "--track", "t1", "--text", "x")
+    capsys.readouterr()
+    assert st_main("drop", "D1", "--approved-by", "owner 2026-12-28") == 1
+    err = capsys.readouterr().err
+    assert "REFUSED" in err and "--successor" in err and "--decision" in err
+    assert _state()["items"][0]["status"] == "todo"
+
+
+def test_drop_refuses_an_unknown_or_self_successor_and_unknown_decision(repo, capsys):
+    st_main("item", "add", BATCH, "D1", "--track", "t1", "--text", "x")
+    base = ("drop", "D1", "--approved-by", "owner 2026-12-28")
+    assert st_main(*base, "--successor", "NOPE") == 1
+    assert "no such live item" in capsys.readouterr().err
+    assert st_main(*base, "--successor", "D1") == 1
+    assert "itself" in capsys.readouterr().err
+    assert st_main(*base, "--decision", "D999") == 1
+    assert "no such decision" in capsys.readouterr().err
+    assert st_main(*base, "--decision", "banana") == 1
+    assert _state()["items"][0]["status"] == "todo"
+
+
+def test_drop_with_a_recorded_decision_stores_it_on_the_item_and_event(repo, capsys):
+    st_main("item", "add", BATCH, "D1", "--track", "t1", "--text", "x")
+    with state.locked_state() as st:
+        st["decisions"].append({"id": 7, "text": "retire it"})
+    assert st_main("drop", "D1", "--approved-by", "owner 2026-12-28", "--decision", "D7") == 0
+    item = _state()["items"][0]
+    assert (item["status"], item["drop_decision"]) == ("dropped", 7)
+    ev = [e for e in _events() if e["kind"] == "item-drop"][-1]
+    assert ev["drop_decision"] == 7
+
+
+# ---- PS-2 ready enforces spec-check --batch -----------------------------------------------
+
+SAMPLE = "G-0101-sample@v2"
+
+
+def _design(monkeypatch, tmp_path: Path) -> None:
+    import shutil
+
+    design = tmp_path / "design"
+    shutil.copytree(REPO / "tests" / "unit" / "fixtures" / "fasttrack" / "design", design)
+    monkeypatch.setenv("JULI_DESIGN_DIR", str(design))
+
+
+def _close(ids: list[str]) -> None:
+    """Mark items done in the state (a spec item reaches done through verified, which needs a
+    reviewer report: not what these tests are about)."""
+    with state.locked_state() as st:
+        for i in st["items"]:
+            if i["id"] in ids:
+                i["status"] = "done"
+
+
+def _ready_waive(monkeypatch, report: Path, *extra: str) -> int:
+    monkeypatch.setattr(state, "github_get", _fake_get)
+    sha = _git(Path.cwd(), "rev-parse", "HEAD")
+    return st_main("ready", "s1", "--report", str(report), "--sha", sha, "--batch", "main", *extra)
+
+
+def _spec_item(item_id: str, *extra: str) -> None:
+    st_main(
+        "item", "add", "main", item_id, "--track", "s1", "--text", "x", "--spec", SAMPLE, *extra
+    )
+
+
+def test_ready_is_refused_with_the_rows_while_the_batch_spec_check_is_not_clean(
+    repo, tmp_path, monkeypatch, capsys
+):
+    _design(monkeypatch, tmp_path)
+    rep = _report(tmp_path, {"A1": "ok"})
+    _spec_item("X-A1", "--row", "X-A1", "--wave", "1")
+    _spec_item("X-OLD", "--row", "X-Z9", "--wave", "1")  # a row the spec version does not have
+    _spec_item("GAP-follow-up", "--wave", "1")  # a follow-up with no spec row is legitimate
+    _close(["X-A1", "X-OLD", "GAP-follow-up"])
+    capsys.readouterr()
+    assert _ready_waive(monkeypatch, rep) == 1
+    err = capsys.readouterr().err
+    assert "REFUSED ready" in err and "X-OLD (X-Z9)" in err
+    # only the rows this batch's items claim: unclaimed W1 rows (X-A2, T1-1) are the wave's
+    assert "X-A2" not in err and "T1-1" not in err and "GAP-follow-up" not in err
+    assert _state()["slices"] == {}
+
+
+def test_ready_passes_when_the_batch_items_claim_only_rows_the_spec_has(
+    repo, tmp_path, monkeypatch, capsys
+):
+    _design(monkeypatch, tmp_path)
+    rep = _report(tmp_path, {"A1": "ok"})
+    _spec_item("X-A1", "--row", "X-A1", "--wave", "1")
+    _spec_item("GAP-follow-up", "--wave", "1")
+    _close(["X-A1", "GAP-follow-up"])
+    assert _ready_waive(monkeypatch, rep) == 0
+    assert _state()["slices"]["main/s1"]["state"] == "ready"
+
+
+def test_spec_waive_needs_a_recorded_decision_and_then_lets_ready_pass(
+    repo, tmp_path, monkeypatch, capsys
+):
+    _design(monkeypatch, tmp_path)
+    rep = _report(tmp_path, {"A1": "ok"})
+    _spec_item("X-OLD", "--row", "X-Z9", "--wave", "1")
+    _close(["X-OLD"])
+    capsys.readouterr()
+    assert _ready_waive(monkeypatch, rep, "--spec-waive", "D42") == 1
+    assert "no such decision" in capsys.readouterr().err
+    assert _ready_waive(monkeypatch, rep, "--spec-waive", "x42") == 1
+    assert "not a decision id" in capsys.readouterr().err
+    with state.locked_state() as st:
+        st["decisions"].append({"id": 42, "text": "owner accepts the old row"})
+    assert _ready_waive(monkeypatch, rep, "--spec-waive", "D42") == 0
+    out = capsys.readouterr().out
+    assert "waived by D42" in out and "X-Z9" in out
+    assert _state()["slices"]["main/s1"]["state"] == "ready"
+
+
+def test_ready_without_spec_items_is_unchanged_by_the_spec_gate(repo, tmp_path, monkeypatch):
+    _design(monkeypatch, tmp_path)
+    st_main("item", "add", "main", "P1", "--track", "s1", "--text", "x")
+    st_main("item", "set", "P1", "--status", "done")
+    assert _ready_waive(monkeypatch, _report(tmp_path, {"A1": "ok"})) == 0

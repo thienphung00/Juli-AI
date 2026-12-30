@@ -26,7 +26,7 @@ export function DoLuongView({ onCount }: { readonly onCount?: (n: number) => voi
   const host = useReco();
   const readOnly = !!host.readOnly;
   const res = useResource(() => host.reco.measurements(), `${host.shopKey}|do-luong`);
-  const names = useResource(async () => new Map((await (host.products?.() ?? Promise.resolve([]))).map((p) => [p.id, p.name])), `${host.shopKey}|products`);
+  const names = useResource(async () => new Map((await (host.products?.() ?? Promise.resolve([]))).map((p) => [p.id, p.name])), `${host.shopKey}|product-names`); // a Map: never the |products array Đề xuất caches (live 2026-12-29)
   const count = res.status === "ready" ? res.data.cards.length : null;
   useEffect(() => {
     if (count !== null) onCount?.(count);

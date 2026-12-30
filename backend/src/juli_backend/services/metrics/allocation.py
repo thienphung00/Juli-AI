@@ -1,9 +1,10 @@
-"""Written allocation rules (doc §6, §7) as pure functions. Not wired to any screen yet.
+"""Written allocation rules (doc §6, §7) as pure functions.
 
 - :func:`channel_partition` splits **shop GMV** into non-overlapping channels: affiliate first,
   ads capped at gmv − affiliate, organic the remainder (≥ 0). An order both affiliate- and
   ads-attributed counts as affiliate (owner 2026-11-15). The arithmetic is the registry's
-  ``channel_gmv_*`` formulas, run by :mod:`.compute`.
+  ``channel_gmv_*`` formulas, run by :mod:`.compute`. :func:`channel_day` is that rule on one
+  day (GMV and đơn, plus the named overlap): the channel-split materializer's one calculation.
 - :func:`shop_lines` builds the labelled "Cả shop" lines that close Σ product to the shop:
   ads with no product stay "Quảng cáo chưa gán sản phẩm" (no hidden spread). What the three
   named lines do not explain is carried by a fourth, labelled remainder line (never hidden).
@@ -18,6 +19,7 @@ from decimal import Decimal
 
 from juli_backend.services.metrics.components import Components
 from juli_backend.services.metrics.compute import raw_value
+from juli_backend.services.metrics.registry import CHANNEL_ADS_GMV, CHANNEL_ADS_ORDERS
 from juli_backend.services.shopee_profit.money import ZERO
 
 CHANNELS = ("affiliate", "ads", "organic")
@@ -40,9 +42,41 @@ def channel_overlap(
 ) -> Decimal | None:
     """What :func:`channel_partition` drops (registry ``channel_overlap_gmv``); ``None`` when any
     figure is unknown."""
-    comps: Components = {"gmv": gmv, "affiliate_gmv": affiliate_gmv, "ads_gmv_platform": ads_gmv}
+    comps: Components = {"gmv": gmv, "affiliate_gmv": affiliate_gmv, CHANNEL_ADS_GMV: ads_gmv}
     value = raw_value("channel_overlap_gmv", comps)
     return value if isinstance(value, Decimal) else None
+
+
+@dataclass(frozen=True)
+class ChannelDay:
+    """One day's (or one product day's) channels (v10 §6.7 rule 2): ``gmv`` / ``orders`` per
+    channel partition the day's total (affiliate first, Quảng cáo capped, Organic the rest), and
+    ``overlap_*`` is what the cap took off Quảng cáo: the platform figure = capped + overlap.
+    ``None`` = unknown (the ads figure, or the day's total, is missing)."""
+
+    gmv: Mapping[str, Decimal | None]
+    orders: Mapping[str, Decimal | None]
+    overlap_gmv: Decimal | None
+    overlap_orders: Decimal | None
+
+
+def channel_day(components: Components) -> ChannelDay:
+    """The registry's channel rule on one day's components: ``gmv`` / ``orders`` (the day's
+    total), ``affiliate_gmv`` / ``affiliate_orders`` (the flagged lines, D696 rule 9) and the ads
+    figure named by :data:`CHANNEL_ADS_GMV` / :data:`CHANNEL_ADS_ORDERS` (Q276). The channel
+    split materializer writes it per day; every surface sums those days."""
+    c = dict(components)
+    gmv = channel_partition(c.get("gmv"), c.get("affiliate_gmv"), c.get(CHANNEL_ADS_GMV))
+    orders = channel_partition(
+        c.get("orders"), c.get("affiliate_orders"), c.get(CHANNEL_ADS_ORDERS)
+    )
+    over_o = raw_value("channel_overlap_orders", c)
+    return ChannelDay(
+        gmv,
+        orders,
+        channel_overlap(c.get("gmv"), c.get("affiliate_gmv"), c.get(CHANNEL_ADS_GMV)),
+        over_o if isinstance(over_o, Decimal) else None,
+    )
 
 
 def channel_overlap_by_day(

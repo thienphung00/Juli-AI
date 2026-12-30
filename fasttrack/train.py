@@ -768,8 +768,17 @@ def cmd_ship(a: argparse.Namespace) -> int:
     ]
     report_unnotified(unnotified)
     if not st["good"]:
-        print("nothing green to ship")
-        return 1
+        # TP-1c: a red train with nothing green is a finished run, not a failed step. Every
+        # culprit/deferred PR was told above; a PR that could not be told fails the step by name.
+        told = [n for n in st["culprits"] + st["deferred"] if n not in unnotified]
+        if unnotified:
+            print(
+                "::error::nothing green to ship and these PRs were not notified: "
+                + " ".join(f"#{n}" for n in unnotified)
+            )
+            return 1
+        print("nothing green to ship; told " + (" ".join(f"#{n}" for n in told) or "no PR"))
+        return 0
     busy = deploy_busy(
         (
             read("GET", f"/repos/{repo}/actions/workflows/{DEPLOY_WORKFLOW}/runs?per_page=10") or {}

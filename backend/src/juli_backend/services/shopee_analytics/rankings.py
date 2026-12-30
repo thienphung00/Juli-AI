@@ -49,7 +49,7 @@ from juli_backend.services.shopee_analytics.loaders import CARD_CHILDREN
 from juli_backend.services.shopee_analytics.matrix import margin_basis, price_block
 from juli_backend.services.shopee_analytics.shared import shop_profit_of
 from juli_backend.services.shopee_profit import registry_ratios as rr
-from juli_backend.services.shopee_profit.flows import Flow, FlowSource
+from juli_backend.services.shopee_profit.flows import Flow
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 from juli_backend.services.shopee_profit.shop_profit import (
@@ -415,9 +415,11 @@ def _cell_other(kind: str, view: PeriodView) -> M:
             ZERO,
             spend=None if view.ads.spend_unknown else view.ads.total_spend,
         )
-    if kind == "kols":
-        a = view.data.traffic.sources.get(FlowSource.LIEN_KET)
-        return M(a.gmv if a else ZERO, a.orders if a else ZERO)
+    if kind == "kols":  # D696 rule 9: the KOL cell's đơn / GMV are the flagged lines
+        from juli_backend.services.shopee_analytics.channel_split import flagged_affiliate
+
+        gmv, orders = flagged_affiliate(view.pairs)
+        return M(gmv, Decimal(orders))
     # vouchers: orders that used a shop voucher, from the order lines
     voucher_pairs = [
         (ln, pb) for ln, pb in view.pairs if ln.shop_voucher_share > 0 and counts_in_sales(ln)
