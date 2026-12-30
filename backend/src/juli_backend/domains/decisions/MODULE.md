@@ -34,10 +34,14 @@ One card table and one plan state table, one status set and one writer. Tables (
   whose card is running (`approved` / `planned` / `executed`: what `lifecycle.derive` calls
   running or measuring) or held by another open card (manual / Chat, rule 9, or an old generator's
   card). No new status, no migration. Reads its open cards through `reader.open_keyed_cards`.
+  `shadow=True` (D690: the shop's read switch is not set) writes the same cards hidden:
+  `meta["engine"]["shadow"]` true (`reader.is_shadow`); never on a seller screen or in Chat (no
+  `workflow_key`, no code), left out of the backfill comparison. Once the shop is switched on the
+  next run writes false on its open engine cards (`revealed`).
 - `backfill.py` / `jobs.py`: the copy of a shop's legacy cards and plans, all or nothing per
   shop; every card is kept and written `key_enforced = false` (D714), with its counts per
   status. It is the one writer of the read switch: after a complete run whose `decision_cards`
-  per status equal the shop's `shop_proposals` per status (TikTok rows included) and whose plans
+  per status (the bottleneck engine's key-enforced cards left out: they have no legacy row) equal the shop's `shop_proposals` per status (TikTok rows included) and whose plans
   all have their rows, it inserts the shop's switch row; a dry run, a raise or a mismatch leaves
   it unset, and a later run never moves it. Triggered by the per-shop
   chain's Shopee `cards` step (`jobs/shop_chain._cards`) and by the off-beat task

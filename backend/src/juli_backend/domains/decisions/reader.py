@@ -18,7 +18,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.domains.decisions import states
+from juli_backend.domains.decisions import states, writer
 from juli_backend.models.card_events import EVENT_PROPOSED, CardEvent
 from juli_backend.models.decision_cards import DecisionCard, DecisionReadSwitch
 
@@ -42,6 +42,20 @@ async def mirrored(session: AsyncSession, shop_id: uuid.UUID) -> bool:
         select(DecisionReadSwitch.shop_id).where(DecisionReadSwitch.shop_id == shop_id)
     )
     return found is not None
+
+
+#: ``meta[ENGINE][SHADOW]`` true = a hidden (shadow) engine card (D690): card sync wrote it on a
+#: shop whose read switch is not set. Never on a seller screen or in Chat: :func:`shopee_cards`
+#: lists only cards with a ``workflow_key`` and :func:`card_by_code` needs a code, and an engine
+#: card has neither; the backfill comparison leaves engine cards out (``backfill``).
+ENGINE = writer.ENGINE_KEY
+SHADOW = "shadow"
+
+
+def is_shadow(card: DecisionCard) -> bool:
+    """Is ``card`` a hidden (shadow) engine card (D690)?"""
+    block = (card.meta or {}).get(ENGINE)
+    return isinstance(block, dict) and block.get(SHADOW) is True
 
 
 async def shopee_cards(

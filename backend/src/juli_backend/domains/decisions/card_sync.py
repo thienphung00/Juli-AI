@@ -36,6 +36,11 @@ Rules (rule 6, D501 / D502), per run:
 - **window changed** (S17): an unanswered card made on another window is recomputed on the
   Settings window when its key has a signal there, else ``withdrawn`` reason ``window_changed``;
   an answered card keeps its own plan.
+- **shadow** (D690): on a shop whose decisions read switch is not set the caller passes
+  ``shadow=True``: the same moves, but every engine card it writes or keeps open carries
+  ``meta["engine"]["shadow"] = true`` (``reader.is_shadow``): hidden from the seller's screens
+  and Chat, left out of the backfill comparison. Once the shop is switched on, the next run
+  writes ``false`` on its open engine cards (``revealed``): the same cards, now visible.
 - **S8** (a shop card later explained >= 50 % by product cards): the engine writes no row for an
   explained shop key, so the table cannot tell "explained" from "recovered": the shop card
   closes by the 2-clear-day rule as ``resolved``.
@@ -130,8 +135,11 @@ class SyncCounts:
     skipped_running: int = 0
     skipped_stale: int = 0
     skipped_manual: int = 0
-    skipped_not_switched: int = 0
     not_judged: int = 0
+    #: 1 = the run wrote hidden (shadow) cards: the shop's read switch is not set (D690)
+    shadow: int = 0
+    #: open shadow cards made visible in this run (the shop was switched on since)
+    revealed: int = 0
 
     def as_json(self) -> dict[str, int]:
         return asdict(self)
@@ -171,20 +179,27 @@ class _Run:
         today: Day,
         previous: Day | None,
         now: datetime,
+        shadow: bool,
     ) -> None:
         self.session, self.shop_id, self.platform = session, shop_id, platform
         self.window, self.today, self.previous, self.now = window_days, today, previous, now
-        self.counts = SyncCounts(window_days=window_days)
+        self.shadow = shadow
+        self.counts = SyncCounts(window_days=window_days, shadow=int(shadow))
 
     async def card(self, card: DecisionCard) -> bool:
         """Move one open engine card; True when it closed in this run."""
         key = key_of(card)
         signal = self.today.signals.get(key)
+        block = dict((card.meta or {}).get(META_KEY) or {})
+        if reader.is_shadow(card) is not self.shadow:
+            block[reader.SHADOW] = self.shadow
+            await self._refresh(card, block)
+            if not self.shadow:
+                self.counts.revealed += 1
         if card.status not in UNANSWERED:
             if signal is not None:
                 self.counts.skipped_running += 1
             return False
-        block = dict((card.meta or {}).get(META_KEY) or {})
         if self.today.stale:
             self.counts.skipped_stale += 1
             if not block.get("stale"):
@@ -267,6 +282,7 @@ class _Run:
             "worse": False,
             "label": None,
             "stale": False,
+            reader.SHADOW: self.shadow,
         }
         card_id = uuid.uuid4()
         await writer.create_bottleneck_card(
@@ -311,11 +327,13 @@ async def sync(
     today: Day | None,
     previous: Day | None,
     now: datetime,
+    shadow: bool,
 ) -> SyncCounts:
     """One run of card sync for one shop (no commit). ``today`` None = the end day was not
-    judged: nothing moves and the clock does not tick."""
+    judged: nothing moves and the clock does not tick. ``shadow`` = the shop's read switch is not
+    set: the cards are written hidden (D690)."""
     if today is None:
-        return SyncCounts(window_days=window_days, not_judged=1)
+        return SyncCounts(window_days=window_days, not_judged=1, shadow=int(shadow))
     run = _Run(
         session,
         shop_id,
@@ -324,6 +342,7 @@ async def sync(
         today=today,
         previous=previous,
         now=now,
+        shadow=shadow,
     )
     held: set[Key] = set()
     engine: dict[Key, DecisionCard] = {}

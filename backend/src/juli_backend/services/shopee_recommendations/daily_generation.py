@@ -12,7 +12,10 @@
 4. a shop whose newest orders or traffic day is older than ``forecast_base.stale_marker`` allows
    (EXPECTED_LAG_DAYS + grace, judged against the local day) gets no new cards (``stale``);
 5. ``generate_cards(persist=True, max_cards=DAILY_MAX_CARDS)``: the engine's own product queue
-   (one open card per product), locks and ranking decide what is new, so a rerun adds nothing;
+   (one open card per product), locks and ranking decide what is new, so a rerun adds nothing.
+   ``bottleneck=False`` (the chain, for a shop whose bottleneck cards come from the engine's card
+   sync, D690) leaves out the bottleneck path (the cards a critical metric asks for); the
+   opportunity, listing and KOL passes, the expiry and the lifecycle sweep run as ever;
 6. the new cards go straight to the seller's Đề xuất (``publish`` of exactly those ids): no Ops
    send step;
 7. every run of a real shop leaves one record, also with 0 cards: an ``ops_audit_log`` row
@@ -128,7 +131,12 @@ async def _already_generated(session: AsyncSession, shop_id: uuid.UUID, cycle: s
 
 
 async def _generate(
-    session: AsyncSession, shop_id: uuid.UUID, moment: datetime, today: date
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    moment: datetime,
+    today: date,
+    *,
+    bottleneck: bool = True,
 ) -> ShopRun:
     """The day's new cards, saved and sent (steps 3 to 6)."""
     cycle = cycle_key(today)
@@ -149,6 +157,7 @@ async def _generate(
         persist=True,
         max_cards=DAILY_MAX_CARDS,
         env=env,
+        bottleneck=bottleneck,
     )
     ids = [uuid.UUID(c) for c in report.card_ids]
     sent = await service.publish(session, shop_id, ids, now=moment) if ids else []
@@ -202,6 +211,7 @@ async def run_shop(
     *,
     now: datetime | None = None,
     trigger: str = TRIGGER_DAILY_RUN,
+    bottleneck: bool = True,
 ) -> ShopRun:
     moment = (now or _now()).replace(tzinfo=None)
     today = local_day(moment)
@@ -217,7 +227,10 @@ async def run_shop(
         session, shop_id, "lifecycle", lambda: lifecycle_sweep.sweep(session, shop_id, now=moment)
     )
     made, error = await _step(
-        session, shop_id, "generate", lambda: _generate(session, shop_id, moment, today)
+        session,
+        shop_id,
+        "generate",
+        lambda: _generate(session, shop_id, moment, today, bottleneck=bottleneck),
     )
     run = made or ShopRun(STATUS_FAILED, reason=error)
     if expiry_error is not None:
@@ -232,12 +245,19 @@ async def run_shop(
 
 
 async def run_one(
-    factory: SessionFactory, shop_id: uuid.UUID, reason: str, *, now: datetime | None = None
+    factory: SessionFactory,
+    shop_id: uuid.UUID,
+    reason: str,
+    *,
+    now: datetime | None = None,
+    bottleneck: bool = True,
 ) -> ShopRun:
     """One shop in its own session and scope, committed; logs the outcome."""
     async with factory() as session:
         async with with_shop_scope(session, shop_id):
-            result = await run_shop(session, shop_id, now=now, trigger=reason)
+            result = await run_shop(
+                session, shop_id, now=now, trigger=reason, bottleneck=bottleneck
+            )
             await session.commit()
     await data_version.flush_pending()  # the worker's loop ends with this call: land the bumps
     logger.info(
@@ -251,6 +271,7 @@ async def run_one(
             "expired": result.expired,
             "skipped": result.skipped,
             "skip_reason": result.reason,
+            "bottleneck": bottleneck,
         },
     )
     return result
