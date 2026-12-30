@@ -1,4 +1,8 @@
-"""Leakage workflow Celery tool handlers — P2-B7 (#380, inventory + promotion sub-PR)."""
+"""Leakage workflow Celery tool handlers — P2-B7 (#380, inventory).
+
+The promotion tools of the same sub-PR moved to ``promotion_handlers.py`` (ETL-B15), where
+they became production writes behind ADR-085.
+"""
 
 from __future__ import annotations
 
@@ -13,11 +17,6 @@ from juli_backend.services.execution.inventory_leakage import (
 )
 from juli_backend.services.execution.production_write_resolver import (
     resolve_write_capability,
-)
-from juli_backend.services.execution.promotion_leakage import (
-    run_create_activity_chain,
-    run_delete_activity_chain,
-    run_update_activity_chain,
 )
 from juli_backend.services.execution.runner import register_async_tool
 
@@ -86,59 +85,5 @@ async def clear_excess_inventory_handler(
     return run_clear_excess_inventory_chain(resources, payload)
 
 
-async def create_activity_handler(
-    session: AsyncSession,
-    payload: dict[str, Any],
-) -> dict[str, Any]:
-    resources = await _load_leakage_resources_for_tool(
-        session,
-        payload,
-        tool_name="promotion.create_activity",
-    )
-    if isinstance(resources, dict) and resources.get("capability") == "production_write":
-        return {
-            "status": "production_authorized",
-            "authorization_id": resources.get("authorization_id"),
-        }
-    return run_create_activity_chain(resources, payload)
-
-
-async def update_activity_handler(
-    session: AsyncSession,
-    payload: dict[str, Any],
-) -> dict[str, Any]:
-    resources = await _load_leakage_resources_for_tool(
-        session,
-        payload,
-        tool_name="promotion.update_activity",
-    )
-    if isinstance(resources, dict) and resources.get("capability") == "production_write":
-        return {
-            "status": "production_authorized",
-            "authorization_id": resources.get("authorization_id"),
-        }
-    return run_update_activity_chain(resources, payload)
-
-
-async def delete_activity_handler(
-    session: AsyncSession,
-    payload: dict[str, Any],
-) -> dict[str, Any]:
-    resources = await _load_leakage_resources_for_tool(
-        session,
-        payload,
-        tool_name="promotion.delete_activity",
-    )
-    if isinstance(resources, dict) and resources.get("capability") == "production_write":
-        return {
-            "status": "production_authorized",
-            "authorization_id": resources.get("authorization_id"),
-        }
-    return run_delete_activity_chain(resources, payload)
-
-
 register_async_tool("inventory.replenish", replenish_inventory_handler)
 register_async_tool("inventory.clear_excess", clear_excess_inventory_handler)
-register_async_tool("promotion.create_activity", create_activity_handler)
-register_async_tool("promotion.update_activity", update_activity_handler)
-register_async_tool("promotion.delete_activity", delete_activity_handler)

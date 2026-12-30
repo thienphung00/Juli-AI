@@ -2,8 +2,8 @@
 """fasttrack/train.py — the deploy train (W52 T1, owner D359/D360, 2026-12-08).
 
 Sessions stop at "ready". One train (.github/workflows/fasttrack-train.yml) picks every open PR
-into fasttrack/optimize-product that carries the label `train:ready`, merges them onto the tip in
-order, runs the FULL gate once on the combined commit (fasttrack-gate.yml via workflow_call),
+into fasttrack/optimize-product that carries the label `train:ready`, takes the first 3 (and at
+most one that adds or changes a migration; TP-1), merges them onto the tip in order, runs the FULL gate once on the combined commit (fasttrack-gate.yml via workflow_call),
 bisects on red (at most 3 extra rounds), fast-forwards the deploy branch to the largest green set
 and pushes ONE fasttrack-deploy-* tag, so fasttrack-deploy.yml runs unchanged.
 
@@ -19,7 +19,7 @@ Public repo, public Actions log: everything this prints is PR numbers, branch na
 shas and counts. Never shop data.
 
 CLI (used by the workflow; stdlib only; GitHub through curl, as state.py and gate_status.py do):
-  plan   --ship-now true|false [--batches "2401 fasttrack/batch-x"] [--stamp S] [--github-output F]
+  plan   --ship-now true|false [--max-batch 3] [--batches "2401 fasttrack/batch-x"] [--stamp S] [--github-output F]
   round  --k N --state JSON --result-a R --result-b R [--stamp S] [--github-output F]
   ship   --needs JSON [--dry-run]
 Env: GITHUB_REPOSITORY, GITHUB_TOKEN (reads), TRAIN_TOKEN (writes: comments, labels; the git
@@ -44,6 +44,12 @@ LABEL = "train:ready"
 TRAIN_BRANCH_PREFIX = "fasttrack/train-"
 DEPLOY_WORKFLOW = "fasttrack-deploy.yml"
 MAX_EXTRA_ROUNDS = 3
+DEFAULT_MAX_BATCH = 3  # TP-1 (D769): at most this many PRs in one train, one gate0
+MAX_CHAIN_DEPTH = 5  # chained re-dispatches after a train that left PRs out
+MIGRATION_PREFIXES = (  # a PR touching these adds or changes a migration
+    "backend/src/juli_backend/database/migrations/versions/",
+    "backend/src/juli_backend/database/migrations/deferred/",
+)
 TAG_FORMAT = "fasttrack-deploy-%Y%m%dT%H%MZ"  # the format tag-deploy.sh uses
 BOT_NAME = "Juli deploy train"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
@@ -198,6 +204,68 @@ def select_candidates(
         elif pr not in out:
             out.append(pr)
     return out, notes
+
+
+def is_migration_path(path: str) -> bool:
+    return path.startswith(MIGRATION_PREFIXES)
+
+
+def pr_files(api: Api, repo: str, pr: int) -> list[str]:
+    """File names a PR changes (the pull files API, 100 per page)."""
+    out: list[str] = []
+    page = 1
+    while True:
+        rows = api("GET", f"/repos/{repo}/pulls/{pr}/files?per_page=100&page={page}") or []
+        for r in rows:  # a file renamed out of a migration folder still touches a migration
+            out += [str(r.get("filename", ""))]
+            if r.get("previous_filename"):
+                out.append(str(r["previous_filename"]))
+        if len(rows) < 100:
+            return out
+        page += 1
+
+
+def apply_train_limits(
+    cands: list[dict[str, Any]],
+    max_batch: int,
+    files_of: Callable[[int], list[str]],
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """(the PRs this train takes, one note per PR left for the next train). In order: at most
+    `max_batch` PRs (below 1 is an error) and at most ONE PR that adds or changes a
+    migration; a later migration PR is noted and does not use a slot. Files are read only for PRs
+    that could still fit."""
+    if int(max_batch) < 1:
+        raise ValueError(f"max_batch must be at least 1, got {max_batch}")
+    cap = int(max_batch)
+    chosen: list[dict[str, Any]] = []
+    notes: list[str] = []
+    has_migration = False
+    for pr in cands:
+        n = int(pr["number"])
+        if len(chosen) >= cap:
+            notes.append(f"#{n}: over the train cap of {cap}, left for the next train")
+            continue
+        if any(is_migration_path(f) for f in files_of(n)):
+            if has_migration:
+                notes.append(
+                    f"#{n}: adds or changes a migration, one migration PR per train; next train"
+                )
+                continue
+            has_migration = True
+        chosen.append(pr)
+    return chosen, notes
+
+
+def positive_int(raw: str) -> int:
+    try:
+        n = int(raw)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise argparse.ArgumentTypeError(
+            f"max_batch must be a whole number of at least 1, got {raw!r}"
+        )
+    return n
 
 
 def deploy_busy(runs: list[dict[str, Any]]) -> list[int]:
@@ -549,8 +617,17 @@ def cmd_plan(a: argparse.Namespace) -> int:
         )
 
     cands, notes = select_candidates(prs, repo, parse_batches(a.batches), label_check)
-    for note in notes:
+    before = [int(p["number"]) for p in cands]
+    cands, limit_notes = apply_train_limits(
+        cands, getattr(a, "max_batch", DEFAULT_MAX_BATCH), lambda n: pr_files(read, repo, n)
+    )
+    for note in notes + limit_notes:
         print(f"left out {note}")
+    taken = {int(p["number"]) for p in cands}
+    # PRs held back by the cap or the migration rule: the workflow dispatches the next train for them
+    left_out = " ".join(str(n) for n in before if n not in taken) if a.ship_now == "true" else ""
+    if left_out:
+        print("left for the next train: " + " ".join(f"#{n}" for n in left_out.split()))
     print("candidates: " + (" ".join(f"#{p['number']}" for p in cands) or "none"))
     if not cands or a.ship_now != "true":
         if cands:
@@ -583,11 +660,19 @@ def cmd_plan(a: argparse.Namespace) -> int:
         + (" ".join(f"#{n}" for n in skipped) or "none")
     )
     if not merged:
-        _out(a.github_output, go="false", sha="", state="", reason="all-conflict")
+        _out(
+            a.github_output, go="false", sha="", state="", reason="all-conflict", left_out=left_out
+        )
         return 0
     st = initial_state(merged, sha)
     st.update(base=base, stamp=stamp, conflicts=skipped)
-    _out(a.github_output, go="true", sha=sha, state=json.dumps(st, separators=(",", ":")))
+    _out(
+        a.github_output,
+        go="true",
+        sha=sha,
+        state=json.dumps(st, separators=(",", ":")),
+        left_out=left_out,
+    )
     return 0
 
 
@@ -683,8 +768,17 @@ def cmd_ship(a: argparse.Namespace) -> int:
     ]
     report_unnotified(unnotified)
     if not st["good"]:
-        print("nothing green to ship")
-        return 1
+        # TP-1c: a red train with nothing green is a finished run, not a failed step. Every
+        # culprit/deferred PR was told above; a PR that could not be told fails the step by name.
+        told = [n for n in st["culprits"] + st["deferred"] if n not in unnotified]
+        if unnotified:
+            print(
+                "::error::nothing green to ship and these PRs were not notified: "
+                + " ".join(f"#{n}" for n in unnotified)
+            )
+            return 1
+        print("nothing green to ship; told " + (" ".join(f"#{n}" for n in told) or "no PR"))
+        return 0
     busy = deploy_busy(
         (
             read("GET", f"/repos/{repo}/actions/workflows/{DEPLOY_WORKFLOW}/runs?per_page=10") or {}
@@ -723,7 +817,46 @@ def cmd_ship(a: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def decide_next_train(
+    left_out: str, progressed: bool, depth: int, max_depth: int = MAX_CHAIN_DEPTH
+) -> tuple[bool, str]:
+    """(dispatch the next train?, reason). Only when PRs were left out, this train moved the queue
+    (shipped a PR, or unlabeled conflicting ones) and fewer than `max_depth` chained trains ran."""
+    if not left_out.split():
+        return False, "no PR left out"
+    if not progressed:
+        return False, "this train shipped nothing, so the queue made no progress"
+    if depth >= max_depth:
+        return False, f"chain depth {depth} reached the limit of {max_depth}"
+    return True, f"progress made at chain depth {depth}"
+
+
+def cmd_next(a: argparse.Namespace) -> int:
+    needs = json.loads(a.needs)
+    plan_go = ((needs.get("plan") or {}).get("outputs") or {}).get("go") == "true"
+    try:
+        good = final_state(needs)["good"] if plan_go else []
+    except ValueError:
+        good = []
+    stop = ""
+    if plan_go and (needs.get("gate0") or {}).get("result") != "success":
+        stop = "gate0 was red"  # even when the bisect shipped a green subset
+    elif plan_go and (needs.get("ship") or {}).get("result") != "success":
+        stop = "ship or deploy failed"
+    if stop:
+        left = " ".join(f"#{n}" for n in a.left_out.split()) or "none"
+        print(f"left for the next train: {left}; chain stopped: {stop}; relabel to restart")
+        _out(a.github_output, dispatch="false", depth=str(a.depth + 1))
+        return 0
+    # plan_go false with PRs left out = every merged PR conflicted and was unlabeled: progress too
+    ok, why = decide_next_train(a.left_out, bool(good) or not plan_go, a.depth)
+    left = " ".join(f"#{n}" for n in a.left_out.split()) or "none"
+    print(f"left for the next train: {left}; next train: {'yes' if ok else 'no'} ({why})")
+    _out(a.github_output, dispatch="true" if ok else "false", depth=str(a.depth + 1))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -733,6 +866,7 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--wait-poll-s", type=float, default=30.0)
     pl.add_argument("--wait-bound-s", type=float, default=2400.0)
     pl.add_argument("--batches", default="")
+    pl.add_argument("--max-batch", type=positive_int, default=DEFAULT_MAX_BATCH)
     pl.add_argument("--stamp", default="")
     pl.add_argument("--github-output")
     rd = sub.add_parser("round")
@@ -741,11 +875,20 @@ def main(argv: list[str] | None = None) -> int:
     rd.add_argument("--result-a", default="")
     rd.add_argument("--result-b", default="")
     rd.add_argument("--github-output")
+    nx = sub.add_parser("next")
+    nx.add_argument("--left-out", default="")
+    nx.add_argument("--depth", type=int, default=0)
+    nx.add_argument("--needs", required=True)
+    nx.add_argument("--github-output")
     sh = sub.add_parser("ship")
     sh.add_argument("--needs", required=True)
     sh.add_argument("--dry-run", action="store_true")
-    a = p.parse_args(argv)
-    return {"plan": cmd_plan, "round": cmd_round, "ship": cmd_ship}[a.cmd](a)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = build_parser().parse_args(argv)
+    return {"plan": cmd_plan, "round": cmd_round, "ship": cmd_ship, "next": cmd_next}[a.cmd](a)
 
 
 if __name__ == "__main__":

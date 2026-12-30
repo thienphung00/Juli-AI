@@ -41,7 +41,6 @@ from juli_backend.integrations.tiktok.constants import (
     promotion_activity_path,
     promotion_activity_products_path,
 )
-from juli_backend.integrations.tiktok.exceptions import TransportGuardError
 from juli_backend.integrations.tiktok.factories import (
     ClientFactoryConfig,
     SandboxWriteClientFactory,
@@ -389,7 +388,9 @@ def test_a_refused_product_add_turns_the_empty_activity_off():
 
 def test_the_create_refuses_any_non_sandbox_resources_before_a_request():
     promotion = FakePromotion()
-    production = ProductionWriteResources(products=cast(Any, FakeProducts()))
+    production = ProductionWriteResources(
+        products=cast(Any, FakeProducts()), promotion=cast(Any, promotion)
+    )
     with pytest.raises(pc.PromotionCreateRefused):
         pc.handle_create_product_discount(production, CONTEXT, _choice())
     lookalike = type("R", (), {"products": FakeProducts(), "promotion": promotion})()
@@ -508,21 +509,22 @@ PROMOTION_WRITES = [
 
 
 @pytest.mark.parametrize(("method", "path"), PROMOTION_WRITES)
-def test_promotion_writes_are_on_the_sandbox_allowlist_only(method, path):
+def test_promotion_writes_are_on_the_sandbox_allowlist_and_never_production_read(method, path):
+    """ADR-085 amendment 2026-12-24 (ETL-B15) put the 202309 activity writes on the production
+    write allowlist too, behind the Celery promotion tools' own kinds and gates
+    (``services/execution/promotion_handlers.py``); this agent tool still never goes live."""
     assert is_sandbox_write_allowed(method, path)
     SandboxOnlyWriteGuard().assert_allowed(method, path)
-    assert not is_production_write_allowed(method, path)
+    assert is_production_write_allowed(method, path)
+    ProductionWriteGuard().assert_allowed(method, path)
     assert not is_production_read_allowed(method, path)
-    assert not any(
+    assert any(
         allowed == method and pattern.match(path)
         for allowed, pattern in PRODUCTION_WRITE_ALLOWED_REQUESTS
     )
-    with pytest.raises(TransportGuardError):
-        ProductionWriteGuard().assert_allowed(method, path)
 
 
-def test_production_resources_carry_no_promotion_and_the_tool_never_goes_live():
-    assert not hasattr(ProductionWriteResources(products=cast(Any, None)), "promotion")
+def test_the_agent_promotion_tool_never_goes_live():
     assert "create_product_discount" in composition.NEVER_PRODUCTION_WRITE_TOOLS
     assert "create_product_discount" not in composition.LIVE_ELIGIBLE_WRITE_TOOLS
 

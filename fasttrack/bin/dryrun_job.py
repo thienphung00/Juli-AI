@@ -30,6 +30,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import contextvars
+import importlib.util
 import os
 import re
 import sys
@@ -44,6 +46,19 @@ REPO = Path(__file__).resolve().parents[2]
 for _p in (REPO / "backend" / "src", REPO):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
+
+_spec = importlib.util.spec_from_file_location(
+    "ro_scope", Path(__file__).resolve().parent / "ro_scope.py"
+)
+assert _spec and _spec.loader
+ro_scope = importlib.util.module_from_spec(_spec)
+sys.modules.setdefault("ro_scope", ro_scope)
+_spec.loader.exec_module(ro_scope)
+
+#: the shops this run reads (EG-3); None = unrestricted (--full). Set by run().
+SCOPE: contextvars.ContextVar[frozenset[uuid.UUID] | None] = contextvars.ContextVar(
+    "dryrun_scope", default=None
+)
 
 DEFAULT_DSN_FILE = Path.home() / ".juli-prod-ro.dsn"
 APPLICATION_NAME = "ro:dryrun_job"  # pg_stat_activity label (EG-1)
@@ -144,22 +159,34 @@ def inline_calls(statement: str, fns: dict[str, InlineFn]) -> tuple[str, list[st
 # --------------------------------------------------------------------------------------
 # Read paths: the enumeration each job works through (the step #2367 got wrong)
 # --------------------------------------------------------------------------------------
+def scoped_shops(shops: list[Any]) -> list[Any]:
+    allowed = SCOPE.get()
+    return shops if allowed is None else [s for s in shops if s.shop_id in allowed]
+
+
+def scoped(ids: list[uuid.UUID]) -> list[uuid.UUID]:
+    """Keep only the run's shops (EG-3): the per-shop loops of the read paths then read just
+    those shops. No restriction when the scope is unset (--full)."""
+    allowed = SCOPE.get()
+    return ids if allowed is None else [i for i in ids if i in allowed]
+
+
 async def _pollable(session: Any) -> list[uuid.UUID]:
     from juli_backend.workers.services.polling.ingestion import enumerate_pollable_shops
 
-    return [shop.shop_id for shop in await enumerate_pollable_shops(session)]
+    return scoped([shop.shop_id for shop in await enumerate_pollable_shops(session)])
 
 
 async def _history(session: Any) -> list[uuid.UUID]:
     from juli_backend.workers.tasks.card_events_backfill import enumerate_backfill_shops
 
-    return [shop.shop_id for shop in await enumerate_backfill_shops(session)]
+    return scoped([shop.shop_id for shop in await enumerate_backfill_shops(session)])
 
 
 async def _shopee(session: Any) -> list[uuid.UUID]:
     from juli_backend.services.ops.overview import list_shops
 
-    return [s.shop_id for s in await list_shops(session) if s.platform == "shopee"]
+    return scoped([s.shop_id for s in await list_shops(session) if s.platform == "shopee"])
 
 
 async def _tiktok_listed(session: Any) -> list[uuid.UUID]:
@@ -180,14 +207,25 @@ async def _tiktok_ads_targets(session: Any) -> list[uuid.UUID]:
     return await tiktok_shop_ids(_same_session)
 
 
-async def _connector_shops(session: Any) -> list[uuid.UUID]:
-    """Shopee shops with a Connector token (the freshness alert's read path)."""
+def connector_stmt(limit: int | None, shops: Any = None) -> Any:
+    """The Connector token select; LIMITed unless the run is --full. With `shops` the filter is
+    in the SQL (bound ids), so the default reads only the chosen shops' rows (EG-3 F1)."""
     from sqlalchemy import select
 
     from juli_backend.models.shopee_connector import ShopeeConnectorTokenState
 
-    rows = await session.execute(select(ShopeeConnectorTokenState.shop_id).distinct())
-    return list(rows.scalars())
+    stmt = select(ShopeeConnectorTokenState.shop_id).distinct()
+    if shops is not None:
+        stmt = stmt.where(ShopeeConnectorTokenState.shop_id.in_(sorted(shops, key=str)))
+    return stmt if limit is None else stmt.limit(limit)
+
+
+async def _connector_shops(session: Any) -> list[uuid.UUID]:
+    """Shopee shops with a Connector token (the freshness alert's read path)."""
+    allowed = SCOPE.get()
+    stmt = connector_stmt(ro_scope.row_limit(full=allowed is None), allowed)
+    rows = await session.execute(stmt)
+    return scoped(list(rows.scalars()))
 
 
 async def _active_runs(session: Any) -> list[uuid.UUID]:
@@ -297,7 +335,7 @@ async def _sale_calendar_days(session: Any) -> list[uuid.UUID]:
         await calendar.load(session)
     first, last = sale_calendar_check.window(date.today())
     out: list[uuid.UUID] = []
-    for shop in await list_shops(session):
+    for shop in scoped_shops(await list_shops(session)):
         async with with_shop_scope(session, shop.shop_id):
             days = await sale_calendar_check.stored_gmv(
                 session, shop.shop_id, first=first, last=last
@@ -314,7 +352,7 @@ async def _chain_catchup(session: Any) -> list[uuid.UUID]:
     from juli_backend.workers import shop_chain
 
     plan = await shop_chain.catchup_plan(session, now=datetime.now(UTC))
-    return [shop_id for shop_id, _platform, _mode in plan]
+    return scoped([shop_id for shop_id, _platform, _mode in plan])
 
 
 async def _shopee_grants_live(session: Any) -> bool:
@@ -483,6 +521,8 @@ class Outcome:
     role: str = ""
     reason: str = ""
     inlined: tuple[str, ...] = ()
+    rows_read: int = 0
+    scope: str = ""
 
     def lines(self, job: str) -> list[str]:
         out = [
@@ -492,9 +532,13 @@ class Outcome:
             "inlined_enumerations: " + (", ".join(self.inlined) or "none"),
             f"shops: {self.shops}",
             f"rows: {self.rows}",
+            f"rows_read: {self.rows_read}",
+            f"scope: {self.scope or 'unknown'}",
             f"wall_seconds: {self.seconds:.2f}",
             "writes: none (read-only transaction, rolled back)",
         ]
+        if self.scope == "full":
+            out.append(ro_scope.full_read_line())
         out.append(
             f"result: {'OK' if self.code == 0 else 'FAIL'}"
             + (f" - {self.reason}" if self.reason else "")
@@ -518,6 +562,8 @@ async def run(
     read_path: ReadPath,
     *,
     shop: uuid.UUID | None = None,
+    shops: list[uuid.UUID] | None = None,
+    full: bool = False,
     limit_seconds: float = DEFAULT_LIMIT_SECONDS,
 ) -> Outcome:
     started = time.monotonic()
@@ -525,6 +571,9 @@ async def run(
     fns: dict[str, InlineFn] = {}
     inlined: list[str] = []
     engine = None
+    counter = ro_scope.RowCounter()
+    explicit = list(shops or ([shop] if shop else []))
+    token = None
 
     try:
         from sqlalchemy import event, text
@@ -538,6 +587,8 @@ async def run(
             poolclass=NullPool,
             connect_args={"server_settings": {"application_name": APPLICATION_NAME}},
         )
+
+        counter.attach(engine.sync_engine)
 
         @event.listens_for(engine.sync_engine, "before_cursor_execute", retval=True)
         def _inline(_conn, _cursor, statement, parameters, _context, _many):
@@ -559,6 +610,8 @@ async def run(
                 text("SELECT set_config('statement_timeout', :ms, true)"),
                 {"ms": str(int(limit_seconds * 1000))},
             )
+            chosen, out.scope = await ro_scope.resolve_shops(conn, explicit, full=full)
+            token = SCOPE.set(None if out.scope == "full" else frozenset(chosen))
             savepoint = await conn.begin_nested()
             try:
                 await conn.execute(text("SELECT set_config('role', :r, true)"), {"r": APP_ROLE})
@@ -575,7 +628,7 @@ async def run(
             finally:
                 await session.close()
                 await conn.rollback()
-        rows = [i for i in found if shop is None or i == shop]
+        rows = scoped(list(found))
         out.rows, out.shops = len(rows), len(set(rows))
         out.code, out.reason = (0, "") if rows else (1, "0 rows: the job would touch nothing")
     except TimeoutError:
@@ -589,6 +642,9 @@ async def run(
         else:
             out.code, out.reason = 1, f"error {type(exc).__name__} sqlstate={state}"
     finally:
+        if token is not None:
+            SCOPE.reset(token)
+        out.rows_read = counter.rows
         out.inlined = tuple(inlined)
         out.seconds = time.monotonic() - started
         if engine is not None:
@@ -604,13 +660,27 @@ def read_dsn(path: Path) -> str:
     return dsn.replace("postgres://", "postgresql://", 1)
 
 
-def main(argv: list[str] | None = None) -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("job", help="task name, e.g. shop_history_extend; 'list' prints the jobs")
-    parser.add_argument("--shop", help="count only this shop id")
+    parser.add_argument(
+        "--shop",
+        action="append",
+        default=[],
+        help="read only this shop id, repeatable (default: the sample shop + one real shop)",
+    )
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="every sample and real shop and no LIMIT (the pre-EG-3 behaviour)",
+    )
     parser.add_argument("--limit-seconds", type=float, default=DEFAULT_LIMIT_SECONDS)
     parser.add_argument("--dsn-file", type=Path, default=DEFAULT_DSN_FILE)
-    args = parser.parse_args(argv)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
     if args.job == "list":
         print("\n".join(sorted(JOBS)))
         return 0
@@ -622,7 +692,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"job: {job}\nnot dry-runnable: {NOT_DRY_RUNNABLE[job]}")
         return 0
     try:
-        shop = uuid.UUID(args.shop) if args.shop else None
+        shops = [uuid.UUID(x) for x in args.shop]
         dsn = read_dsn(args.dsn_file)
     except (ValueError, OSError) as exc:
         print(f"usage error: {type(exc).__name__}: {exc}", file=sys.stderr)
@@ -630,7 +700,9 @@ def main(argv: list[str] | None = None) -> int:
     # Importing a worker task module runs the worker boot checks; placeholders, never used.
     os.environ.setdefault("SUPABASE_JWT_SECRET", "dryrun-unused")
     os.environ.setdefault("SUPABASE_URL", "https://dryrun.invalid")
-    outcome = asyncio.run(run(dsn, JOBS[job], shop=shop, limit_seconds=args.limit_seconds))
+    outcome = asyncio.run(
+        run(dsn, JOBS[job], shops=shops, full=args.full, limit_seconds=args.limit_seconds)
+    )
     print("\n".join(outcome.lines(job)))
     return outcome.code
 

@@ -313,11 +313,50 @@ def on_channel_days(
             }
         if r["key"] == "ads" and r["parent"] is None and ADS_CAPPED in figures:
             r[CAPPED_GMV] = num(figures[ADS_CAPPED][0])
+        if r["key"] == "affiliate" and r["parent"] is None and "affiliate" in figures:
+            r = {**r, "ctor": None}  # (2d) đơn are the flagged lines, clicks the report's
         out.append(r)
         if r["key"] == "affiliate" and r["parent"] is None and OVERLAP in figures:
             gmv, orders = figures[OVERLAP]
             out.append(_row(OVERLAP, None, None, None, orders, gmv))
+    if "organic" in figures:
+        out = _card_is_the_organic_rest(out)
     return with_share(out, total)
+
+
+#: the Organic sub-rows read from the traffic report (Thẻ sản phẩm is the derived one)
+_ORGANIC_REPORT_KIDS = ("organic_shop", "organic_video", "organic_live")
+
+
+def _card_is_the_organic_rest(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """(2c option A) The Organic parent's GMV / đơn are the one-calc figure; its sub-rows add up
+    to it: Thẻ sản phẩm (already the derived residual child) is the parent less Trang shop, Video
+    and LIVE, clamped at 0 (a derived organic cell is never negative). Views / clicks stay the
+    traffic report's (funnel-only)."""
+    by_key = {r["key"]: r for r in rows}
+    parent, card = by_key.get("organic"), by_key.get("organic_card")
+    if parent is None or card is None:
+        return rows
+    rest: dict[str, Decimal | None] = {}
+    for field in ("gmv", "orders"):
+        whole = _dec(parent[field])
+        kids = [_dec(by_key[k][field]) for k in _ORGANIC_REPORT_KIDS if k in by_key]
+        rest[field] = (
+            None if whole is None else max(whole - sum((v for v in kids if v), ZERO), ZERO)
+        )
+    new_card = {
+        **_row(
+            "organic_card",
+            card["parent"],
+            _dec(card["views"]),
+            _dec(card["clicks"]),
+            rest["orders"],
+            rest["gmv"],
+            card["ad_base"],
+        ),
+        **{k: v for k, v in card.items() if k not in _ROW_KEYS},
+    }
+    return [new_card if r is card else r for r in rows]
 
 
 def _dec(v: Any) -> Decimal | None:
@@ -640,6 +679,9 @@ def split_rows(
             aff.gmv if aff else None,
         )
     )
+    if product_level and affiliate_lines is not None:
+        # (2d) the TTLK đơn are the flagged lines and its clicks the report's: two bases, no rate
+        rows = [{**r, "ctor": None} if r["key"] == "affiliate" else r for r in rows]
     if product_level:
         _partition_product_rows(rows, base.total("gmv"), base.total("orders"))
     return with_share(rows, base.total("gmv"))
