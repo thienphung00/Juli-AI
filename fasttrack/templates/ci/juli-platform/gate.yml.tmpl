@@ -1,0 +1,43 @@
+name: Gate
+# Template for <OWNER>/<REPO> (juli-platform). Copy to .github/workflows/gate.yml.
+# Derived from fasttrack-gate.yml jobs `static` (bandit) and `check` (fasttrack tests), run whole
+# and not sharded; the pipeline repo has no database job and nothing to deploy.
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e "./backend[dev]" -c backend/constraints.txt
+      - run: ruff check fasttrack tests && ruff format --check fasttrack tests
+  tools:
+    name: Pipeline tool tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e "./backend[dev]" -c backend/constraints.txt
+      - name: pytest (a run with 0 tests fails)
+        run: python -m pytest tests/unit -k fasttrack -q -p no:cacheprovider --tb=short --timeout=120
+  verdict:
+    name: Gate (all jobs passed)
+    runs-on: ubuntu-latest
+    needs: [lint, tools]
+    steps:
+      - run: echo "gate green"
+      # TODO(owner, D439): auto-fix, auto-merge and auto-tag go here.
