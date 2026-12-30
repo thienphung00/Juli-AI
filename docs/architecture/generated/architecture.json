@@ -1640,14 +1640,6 @@
     "importer_module": "core"
    },
    {
-    "imported": "backend/src/juli_backend/models/run_changes.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/routes/ops.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
     "imported": "backend/src/juli_backend/services/action_cards/__init__.py",
     "imported_level": "L4",
     "imported_module": "cards",
@@ -1673,22 +1665,6 @@
    },
    {
     "imported": "backend/src/juli_backend/services/shop_diagnosis_daily/compact.py",
-    "imported_level": "L4",
-    "imported_module": "cards",
-    "importer": "backend/src/juli_backend/api/routes/ops.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/services/shop_inputs/__init__.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/api/routes/ops.py",
-    "importer_level": "X",
-    "importer_module": "core"
-   },
-   {
-    "imported": "backend/src/juli_backend/services/shop_rules/__init__.py",
     "imported_level": "L4",
     "imported_module": "cards",
     "importer": "backend/src/juli_backend/api/routes/ops.py",
@@ -4004,7 +3980,7 @@
   "migrations": 162,
   "modules": 19,
   "pages": 52,
-  "routes": 372,
+  "routes": 366,
   "services": 75,
   "tables": 176,
   "tasks": 66
@@ -14056,6 +14032,10 @@
   ],
   [
    "backend/src/juli_backend/api/routes/webhook_tiktok.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/api/shop_scope.py",
    "core"
   ],
   [
@@ -24884,7 +24864,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 732,
+   "files": 733,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -26755,7 +26735,6 @@
    "own_files": 38,
    "routes": [
     "DELETE /v1/ingest/tokens/{token_id}",
-    "DELETE /v1/ops/shops/{shop_id}/rules/{rule_key}",
     "DELETE /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
     "GET /v1/auth/tiktok/business/start",
     "GET /v1/demo/decisions",
@@ -26777,7 +26756,6 @@
     "GET /v1/ops/shops/{shop_id}/planned-changes/template",
     "GET /v1/ops/shops/{shop_id}/planned-changes/versions",
     "GET /v1/ops/shops/{shop_id}/planned-changes/versions/{number}",
-    "GET /v1/ops/shops/{shop_id}/rules",
     "GET /v1/ops/shops/{shop_id}/runs/{run_id}",
     "GET /v1/ops/shops/{shop_id}/settings",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/channel-split",
@@ -26806,9 +26784,6 @@
     "GET /v1/ops/shops/{shop_id}/view/analysis/rankings",
     "GET /v1/ops/shops/{shop_id}/view/decisions",
     "GET /v1/ops/shops/{shop_id}/view/revert-questions",
-    "GET /v1/ops/shops/{shop_id}/view/rules",
-    "GET /v1/ops/shops/{shop_id}/view/runs",
-    "GET /v1/ops/shops/{shop_id}/view/runs/{run_id}",
     "GET /v1/ops/shops/{shop_id}/view/term",
     "GET /v1/ops/staff",
     "GET /v1/ops/terms",
@@ -26849,7 +26824,6 @@
     "POST /v1/ops/shops/{shop_id}/terms",
     "POST /v1/trial-signups",
     "PUT /v1/ops/costs/system-cap",
-    "PUT /v1/ops/shops/{shop_id}/rules/{rule_key}",
     "PUT /v1/ops/shops/{shop_id}/settings",
     "PUT /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
     "PUT /v1/ops/shops/{shop_id}/stock-alert",
@@ -26857,7 +26831,6 @@
    ],
    "routes_direct": [
     "DELETE /v1/ingest/tokens/{token_id}",
-    "DELETE /v1/ops/shops/{shop_id}/rules/{rule_key}",
     "DELETE /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
     "GET /v1/auth/tiktok/business/start",
     "GET /v1/demo/decisions",
@@ -26872,7 +26845,6 @@
     "GET /v1/ops/shops/{shop_id}/planned-changes/template",
     "GET /v1/ops/shops/{shop_id}/planned-changes/versions",
     "GET /v1/ops/shops/{shop_id}/planned-changes/versions/{number}",
-    "GET /v1/ops/shops/{shop_id}/rules",
     "GET /v1/ops/shops/{shop_id}/runs/{run_id}",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/channel-split/products",
     "GET /v1/ops/shops/{shop_id}/shopee/builder/ads/campaigns",
@@ -26888,9 +26860,6 @@
     "GET /v1/ops/shops/{shop_id}/view/analysis/rankings",
     "GET /v1/ops/shops/{shop_id}/view/decisions",
     "GET /v1/ops/shops/{shop_id}/view/revert-questions",
-    "GET /v1/ops/shops/{shop_id}/view/rules",
-    "GET /v1/ops/shops/{shop_id}/view/runs",
-    "GET /v1/ops/shops/{shop_id}/view/runs/{run_id}",
     "GET /v1/ops/shops/{shop_id}/view/term",
     "GET /v1/tiktok-ads/status",
     "POST /v1/demo/decisions/{action_card_id}/approve",
@@ -26909,7 +26878,6 @@
     "POST /v1/ops/shops/{shop_id}/shopee/builder/drafts/title",
     "POST /v1/ops/shops/{shop_id}/shopee/builder/evaluate",
     "POST /v1/ops/shops/{shop_id}/shopee/builder/group",
-    "PUT /v1/ops/shops/{shop_id}/rules/{rule_key}",
     "PUT /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
     "PUT /v1/ops/shops/{shop_id}/stock-alert"
    ],
@@ -27801,7 +27769,6 @@
    "module": "demo",
    "own_files": 164,
    "routes": [
-    "DELETE /v1/ops/shops/{shop_id}/rules/{rule_key}",
     "DELETE /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
     "GET /v1/auth/shopee/start",
     "GET /v1/auth/shopee/status",
@@ -27824,7 +27791,6 @@
     "GET /v1/ops/me",
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/inputs",
-    "GET /v1/ops/shops/{shop_id}/rules",
     "GET /v1/ops/shops/{shop_id}/runs/{run_id}",
     "GET /v1/ops/shops/{shop_id}/settings",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/channel-split",
@@ -27861,9 +27827,6 @@
     "GET /v1/ops/shops/{shop_id}/view/analysis/rankings",
     "GET /v1/ops/shops/{shop_id}/view/decisions",
     "GET /v1/ops/shops/{shop_id}/view/revert-questions",
-    "GET /v1/ops/shops/{shop_id}/view/rules",
-    "GET /v1/ops/shops/{shop_id}/view/runs",
-    "GET /v1/ops/shops/{shop_id}/view/runs/{run_id}",
     "GET /v1/ops/shops/{shop_id}/view/term",
     "GET /v1/ops/staff",
     "GET /v1/ops/terms",
@@ -27914,13 +27877,11 @@
     "POST /v1/stock-alert/unsubscribe",
     "POST /v1/trial-signups",
     "PUT /v1/ops/costs/system-cap",
-    "PUT /v1/ops/shops/{shop_id}/rules/{rule_key}",
     "PUT /v1/ops/shops/{shop_id}/settings",
     "PUT /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
     "PUT /v1/ops/staff"
    ],
    "routes_direct": [
-    "DELETE /v1/ops/shops/{shop_id}/rules/{rule_key}",
     "DELETE /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
     "GET /v1/auth/shopee/start",
     "GET /v1/auth/shopee/status",
@@ -27935,7 +27896,6 @@
     "GET /v1/demo/shopee/stock",
     "GET /v1/ops/connector-fill",
     "GET /v1/ops/shops/{shop_id}/inputs",
-    "GET /v1/ops/shops/{shop_id}/rules",
     "GET /v1/ops/shops/{shop_id}/runs/{run_id}",
     "GET /v1/ops/shops/{shop_id}/settings",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/channel-split/products",
@@ -27955,9 +27915,6 @@
     "GET /v1/ops/shops/{shop_id}/view/analysis/rankings",
     "GET /v1/ops/shops/{shop_id}/view/decisions",
     "GET /v1/ops/shops/{shop_id}/view/revert-questions",
-    "GET /v1/ops/shops/{shop_id}/view/rules",
-    "GET /v1/ops/shops/{shop_id}/view/runs",
-    "GET /v1/ops/shops/{shop_id}/view/runs/{run_id}",
     "GET /v1/ops/shops/{shop_id}/view/term",
     "POST /v1/demo/content-analysis",
     "POST /v1/demo/decisions/{action_card_id}/approve",
@@ -27969,7 +27926,6 @@
     "POST /v1/ops/shops/{shop_id}/shopee/builder/evaluate",
     "POST /v1/ops/shops/{shop_id}/shopee/builder/group",
     "POST /v1/stock-alert/unsubscribe",
-    "PUT /v1/ops/shops/{shop_id}/rules/{rule_key}",
     "PUT /v1/ops/shops/{shop_id}/settings",
     "PUT /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}"
    ],
@@ -29899,7 +29855,6 @@
      "DELETE /v1/me/deletion",
      "DELETE /v1/ops/shops/{shop_id}/ingest-tokens/{token_id}",
      "DELETE /v1/ops/shops/{shop_id}/members/{user_id}",
-     "DELETE /v1/ops/shops/{shop_id}/rules/{rule_key}",
      "DELETE /v1/ops/shops/{shop_id}/scenarios/{scenario_id}",
      "GET /v1/businesses",
      "GET /v1/demo/analysis",
@@ -29944,7 +29899,6 @@
      "GET /v1/ops/shops/{shop_id}/ingest-tokens",
      "GET /v1/ops/shops/{shop_id}/invites",
      "GET /v1/ops/shops/{shop_id}/members",
-     "GET /v1/ops/shops/{shop_id}/rules",
      "GET /v1/ops/shops/{shop_id}/runs",
      "GET /v1/ops/shops/{shop_id}/runs/{run_id}",
      "GET /v1/ops/shops/{shop_id}/settings",
@@ -29957,9 +29911,6 @@
      "GET /v1/ops/shops/{shop_id}/view/analysis/rankings",
      "GET /v1/ops/shops/{shop_id}/view/decisions",
      "GET /v1/ops/shops/{shop_id}/view/revert-questions",
-     "GET /v1/ops/shops/{shop_id}/view/rules",
-     "GET /v1/ops/shops/{shop_id}/view/runs",
-     "GET /v1/ops/shops/{shop_id}/view/runs/{run_id}",
      "GET /v1/ops/shops/{shop_id}/view/runs/{run_id}/changes",
      "GET /v1/ops/shops/{shop_id}/view/runs/{run_id}/instructions",
      "GET /v1/ops/shops/{shop_id}/view/runs/{run_id}/measurement",
@@ -30025,7 +29976,6 @@
      "PUT /v1/ops/costs/system-cap",
      "PUT /v1/ops/shops/{shop_id}/competitor-pins",
      "PUT /v1/ops/shops/{shop_id}/openai-cap",
-     "PUT /v1/ops/shops/{shop_id}/rules/{rule_key}",
      "PUT /v1/ops/shops/{shop_id}/settings",
      "PUT /v1/ops/staff"
     ],
@@ -32140,15 +32090,27 @@
    "platform": "shared",
    "services": [
     "lever_flows",
+    "ops",
     "shop_inputs",
     "shop_rules"
    ],
-   "tables_direct": [],
+   "tables_direct": [
+    "shop_rules"
+   ],
    "tables_via_services": [
     "agent_messages",
     "content_analyses",
     "data_use_consents",
+    "decision_reasons",
+    "ingest_tokens",
     "lever_calibrations",
+    "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "platform_item_snapshots",
     "platform_items",
@@ -32157,9 +32119,14 @@
     "run_measurement_finals",
     "run_revert_questions",
     "run_write_values",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
-    "shop_rules"
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shopee_reco_calibrations"
    ]
   },
   {
@@ -32175,15 +32142,27 @@
    "platform": "shared",
    "services": [
     "lever_flows",
+    "ops",
     "shop_inputs",
     "shop_rules"
    ],
-   "tables_direct": [],
+   "tables_direct": [
+    "shop_rules"
+   ],
    "tables_via_services": [
     "agent_messages",
     "content_analyses",
     "data_use_consents",
+    "decision_reasons",
+    "ingest_tokens",
     "lever_calibrations",
+    "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "platform_item_snapshots",
     "platform_items",
@@ -32192,9 +32171,14 @@
     "run_measurement_finals",
     "run_revert_questions",
     "run_write_values",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
-    "shop_rules"
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shopee_reco_calibrations"
    ]
   },
   {
@@ -32210,15 +32194,27 @@
    "platform": "shared",
    "services": [
     "lever_flows",
+    "ops",
     "shop_inputs",
     "shop_rules"
    ],
-   "tables_direct": [],
+   "tables_direct": [
+    "shop_rules"
+   ],
    "tables_via_services": [
     "agent_messages",
     "content_analyses",
     "data_use_consents",
+    "decision_reasons",
+    "ingest_tokens",
     "lever_calibrations",
+    "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "platform_item_snapshots",
     "platform_items",
@@ -32227,9 +32223,14 @@
     "run_measurement_finals",
     "run_revert_questions",
     "run_write_values",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_proposals",
     "shop_rule_versions",
-    "shop_rules"
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shopee_reco_calibrations"
    ]
   },
   {
@@ -39373,13 +39374,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -39396,17 +39394,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -39721,13 +39715,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -39744,17 +39735,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -39794,13 +39781,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -39817,17 +39801,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -39866,13 +39846,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -39889,17 +39866,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -40219,13 +40192,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -40242,17 +40212,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -40272,13 +40238,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -40295,17 +40258,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -40325,13 +40284,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -40348,17 +40304,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -40378,13 +40330,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -40401,17 +40350,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -40914,13 +40859,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -40937,17 +40879,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -40967,13 +40905,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -40990,17 +40925,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -41020,13 +40951,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -41043,17 +40971,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -41073,13 +40997,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -41096,17 +41017,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -41789,174 +41706,6 @@
    ]
   },
   {
-   "callers": [
-    "demo:/ops/shops/:shopId",
-    "demo:/ops/shops/:shopId/xem"
-   ],
-   "file": "ops",
-   "fn": "ops_get_rules",
-   "method": "GET",
-   "module": "core",
-   "path": "/v1/ops/shops/{shop_id}/rules",
-   "platform": "shared",
-   "services": [
-    "action_cards",
-    "consent",
-    "ops",
-    "shop_diagnosis",
-    "shop_diagnosis_daily",
-    "shop_inputs",
-    "shop_rules",
-    "shop_team"
-   ],
-   "tables_direct": [
-    "shop_rules"
-   ],
-   "tables_via_services": [
-    "agent_messages",
-    "business_members",
-    "card_group_members",
-    "card_groups",
-    "content_analyses",
-    "data_use_consents",
-    "decision_reasons",
-    "ingest_tokens",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
-    "pooled_contributor_sets",
-    "promotion_activities",
-    "promotion_activity_products",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_reco_calibrations"
-   ]
-  },
-  {
-   "callers": [
-    "demo:/ops/shops/:shopId",
-    "demo:/ops/shops/:shopId/xem"
-   ],
-   "file": "ops",
-   "fn": "ops_delete_rule",
-   "method": "DELETE",
-   "module": "core",
-   "path": "/v1/ops/shops/{shop_id}/rules/{rule_key}",
-   "platform": "shared",
-   "services": [
-    "action_cards",
-    "consent",
-    "ops",
-    "shop_diagnosis",
-    "shop_diagnosis_daily",
-    "shop_inputs",
-    "shop_rules",
-    "shop_team"
-   ],
-   "tables_direct": [
-    "shop_rules"
-   ],
-   "tables_via_services": [
-    "agent_messages",
-    "business_members",
-    "card_group_members",
-    "card_groups",
-    "content_analyses",
-    "data_use_consents",
-    "decision_reasons",
-    "ingest_tokens",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
-    "pooled_contributor_sets",
-    "promotion_activities",
-    "promotion_activity_products",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_reco_calibrations"
-   ]
-  },
-  {
-   "callers": [
-    "demo:/ops/shops/:shopId",
-    "demo:/ops/shops/:shopId/xem"
-   ],
-   "file": "ops",
-   "fn": "ops_put_rule",
-   "method": "PUT",
-   "module": "core",
-   "path": "/v1/ops/shops/{shop_id}/rules/{rule_key}",
-   "platform": "shared",
-   "services": [
-    "action_cards",
-    "consent",
-    "ops",
-    "shop_diagnosis",
-    "shop_diagnosis_daily",
-    "shop_inputs",
-    "shop_rules",
-    "shop_team"
-   ],
-   "tables_direct": [
-    "shop_rules"
-   ],
-   "tables_via_services": [
-    "agent_messages",
-    "business_members",
-    "card_group_members",
-    "card_groups",
-    "content_analyses",
-    "data_use_consents",
-    "decision_reasons",
-    "ingest_tokens",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
-    "pooled_contributor_sets",
-    "promotion_activities",
-    "promotion_activity_products",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_reco_calibrations"
-   ]
-  },
-  {
    "callers": [],
    "file": "ops",
    "fn": "ops_list_runs",
@@ -41970,13 +41719,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -41993,17 +41739,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -42026,13 +41768,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -42049,17 +41788,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -42079,13 +41814,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -42102,17 +41834,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -42132,13 +41860,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -42155,17 +41880,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -42185,13 +41906,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -42208,17 +41926,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -42249,13 +41963,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -42272,17 +41983,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -42313,13 +42020,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -42336,17 +42040,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -42366,13 +42066,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -42389,17 +42086,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -47347,13 +47040,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -47370,17 +47060,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -47400,13 +47086,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -47423,17 +47106,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -47453,13 +47132,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -47476,17 +47152,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -47833,13 +47505,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -47856,17 +47525,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -47889,13 +47554,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -47912,17 +47574,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -47945,13 +47603,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -47968,17 +47623,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -48001,13 +47652,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -48024,17 +47672,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -48057,13 +47701,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -48080,185 +47721,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_reco_calibrations"
-   ]
-  },
-  {
-   "callers": [
-    "demo:/ops/shops/:shopId",
-    "demo:/ops/shops/:shopId/xem"
-   ],
-   "file": "ops",
-   "fn": "ops_view_rules",
-   "method": "GET",
-   "module": "core",
-   "path": "/v1/ops/shops/{shop_id}/view/rules",
-   "platform": "shared",
-   "services": [
-    "action_cards",
-    "consent",
-    "ops",
-    "shop_diagnosis",
-    "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
-    "shop_team"
-   ],
-   "tables_direct": [
-    "shop_rules"
-   ],
-   "tables_via_services": [
-    "agent_messages",
-    "business_members",
-    "card_group_members",
-    "card_groups",
-    "content_analyses",
-    "data_use_consents",
-    "decision_reasons",
-    "ingest_tokens",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
-    "pooled_contributor_sets",
-    "promotion_activities",
-    "promotion_activity_products",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_reco_calibrations"
-   ]
-  },
-  {
-   "callers": [
-    "demo:/ops/shops/:shopId",
-    "demo:/ops/shops/:shopId/xem"
-   ],
-   "file": "ops",
-   "fn": "ops_view_runs",
-   "method": "GET",
-   "module": "core",
-   "path": "/v1/ops/shops/{shop_id}/view/runs",
-   "platform": "shared",
-   "services": [
-    "action_cards",
-    "consent",
-    "ops",
-    "shop_diagnosis",
-    "shop_diagnosis_daily",
-    "shop_inputs",
-    "shop_rules",
-    "shop_team"
-   ],
-   "tables_direct": [
-    "shop_rules"
-   ],
-   "tables_via_services": [
-    "agent_messages",
-    "business_members",
-    "card_group_members",
-    "card_groups",
-    "content_analyses",
-    "data_use_consents",
-    "decision_reasons",
-    "ingest_tokens",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
-    "pooled_contributor_sets",
-    "promotion_activities",
-    "promotion_activity_products",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
-    "shopee_connector_state",
-    "shopee_connector_token_state",
-    "shopee_reco_calibrations"
-   ]
-  },
-  {
-   "callers": [
-    "demo:/ops/shops/:shopId",
-    "demo:/ops/shops/:shopId/xem"
-   ],
-   "file": "ops",
-   "fn": "ops_view_run",
-   "method": "GET",
-   "module": "core",
-   "path": "/v1/ops/shops/{shop_id}/view/runs/{run_id}",
-   "platform": "shared",
-   "services": [
-    "action_cards",
-    "consent",
-    "ops",
-    "shop_diagnosis",
-    "shop_diagnosis_daily",
-    "shop_inputs",
-    "shop_rules",
-    "shop_team"
-   ],
-   "tables_direct": [
-    "shop_rules"
-   ],
-   "tables_via_services": [
-    "agent_messages",
-    "business_members",
-    "card_group_members",
-    "card_groups",
-    "content_analyses",
-    "data_use_consents",
-    "decision_reasons",
-    "ingest_tokens",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
-    "pooled_contributor_sets",
-    "promotion_activities",
-    "promotion_activity_products",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -48278,13 +47747,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -48301,17 +47767,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -48331,13 +47793,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -48354,17 +47813,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -48384,13 +47839,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -48407,17 +47859,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -48498,13 +47946,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -48521,17 +47966,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -48570,13 +48011,10 @@
     "ops",
     "shop_diagnosis",
     "shop_diagnosis_daily",
-    "shop_inputs",
     "shop_rules",
     "shop_team"
    ],
-   "tables_direct": [
-    "shop_rules"
-   ],
+   "tables_direct": [],
    "tables_via_services": [
     "agent_messages",
     "business_members",
@@ -48593,17 +48031,13 @@
     "ops_sim_scenarios",
     "ops_staff",
     "ops_system_settings",
-    "order_lines",
-    "platform_item_snapshots",
-    "platform_items",
     "pooled_contributor_sets",
     "promotion_activities",
     "promotion_activity_products",
     "shop_daily_products",
     "shop_daily_streams",
     "shop_diagnosis_reports",
-    "shop_proposals",
-    "shop_rule_versions",
+    "shop_rules",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations"
@@ -62283,9 +61717,9 @@
   "shop_rules": {
    "read_sites": [
     {
-     "file": "backend/src/juli_backend/api/routes/ops.py",
+     "file": "backend/src/juli_backend/api/routes/demo_rules.py",
      "function": "_rule_snapshot",
-     "module": "core"
+     "module": "cards"
     },
     {
      "file": "backend/src/juli_backend/api/routes/ops_contract_shops.py",
@@ -62374,7 +61808,7 @@
     }
    ],
    "reader_files": [
-    "backend/src/juli_backend/api/routes/ops.py",
+    "backend/src/juli_backend/api/routes/demo_rules.py",
     "backend/src/juli_backend/api/routes/ops_contract_shops.py",
     "backend/src/juli_backend/services/ops/settings.py",
     "backend/src/juli_backend/services/planned_changes/import_job.py",

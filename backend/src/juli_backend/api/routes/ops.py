@@ -46,6 +46,7 @@ from juli_backend.api.routes import (
     demo_run_changes,
     demo_run_flows,
 )
+from juli_backend.api.shop_scope import mount_ops
 from juli_backend.core.security import (
     CF_ACCESS_HEADER,
     REVIEWER_DENIED_HEADER,
@@ -813,36 +814,34 @@ async def ops_view_decisions(
     return await demo_decisions.list_demo_decisions(request=request, session=session, shop=shop)
 
 
-@router.get("/shops/{shop_id}/view/rules")
-async def ops_view_rules(
-    shop_id: uuid.UUID,
-    ctx: OpsContext = Depends(viewer),
-    session: AsyncSession = Depends(get_session),
-) -> Any:
-    shop = await _view_shop(session, shop_id)
-    return await demo_rules.get_shop_rules(shop=shop, session=session)
-
-
-@router.get("/shops/{shop_id}/view/runs")
-async def ops_view_runs(
-    shop_id: uuid.UUID,
-    limit: int = Query(default=100, ge=1, le=1000),
-    ctx: OpsContext = Depends(viewer),
-    session: AsyncSession = Depends(get_session),
-) -> Any:
-    shop = await _view_shop(session, shop_id)
-    return await agent_runs.runs_list_response(shop=shop, session=session, limit=limit)
-
-
-@router.get("/shops/{shop_id}/view/runs/{run_id}")
-async def ops_view_run(
-    shop_id: uuid.UUID,
-    run_id: uuid.UUID,
-    ctx: OpsContext = Depends(viewer),
-    session: AsyncSession = Depends(get_session),
-) -> Any:
-    shop = await _view_shop(session, shop_id)
-    return await demo_run_flows.get_demo_run(run_id=run_id, shop=shop, session=session)
+# ETL-R6 (D819): the seller's own handlers, mounted here as well (``shop_scope.mount_ops``).
+mount_ops(
+    router,
+    "/shops/{shop_id}/view/rules",
+    demo_rules.get_shop_rules,
+    methods=["GET"],
+    name="ops_view_rules",
+    module=__name__,
+    response_model=None,
+)
+mount_ops(
+    router,
+    "/shops/{shop_id}/view/runs",
+    agent_runs.list_demo_runs,
+    methods=["GET"],
+    name="ops_view_runs",
+    module=__name__,
+    response_model=None,
+)
+mount_ops(
+    router,
+    "/shops/{shop_id}/view/runs/{run_id}",
+    demo_run_flows.get_demo_run,
+    methods=["GET"],
+    name="ops_view_run",
+    module=__name__,
+    response_model=None,
+)
 
 
 @router.get("/shops/{shop_id}/view/runs/{run_id}/changes")
@@ -904,143 +903,36 @@ async def ops_view_refuses_writes(
 # -- "Quy tắc" in Cài đặt shop (D25.14): staff set the seller's rules up first -----------
 
 
-async def _rule_snapshot(
-    session: AsyncSession, shop_id: uuid.UUID, rule_key: str, scope_ref: str | None
-) -> Any:
-    from sqlalchemy import select
-
-    from juli_backend.models.run_changes import ShopRule
-
-    row = (
-        await session.execute(
-            select(ShopRule).where(
-                ShopRule.shop_id == shop_id,
-                ShopRule.rule_key == rule_key,
-                ShopRule.scope_ref == (scope_ref or "").strip(),
-            )
-        )
-    ).scalar_one_or_none()
-    if row is None:
-        return None
-    return {"value": row.value, "set_by": row.set_by}
-
-
-@router.get("/shops/{shop_id}/rules")
-async def ops_get_rules(
-    shop_id: uuid.UUID,
-    ctx: OpsContext = Depends(viewer),
-    session: AsyncSession = Depends(get_session),
-) -> Any:
-    """The shop's rules exactly as the seller's Quy tắc page reads them."""
-    shop = await _view_shop(session, shop_id)
-    return await demo_rules.get_shop_rules(shop=shop, session=session)
-
-
-@router.put("/shops/{shop_id}/rules/{rule_key}")
-async def ops_put_rule(
-    shop_id: uuid.UUID,
-    rule_key: str,
-    body: demo_rules.RuleWriteRequest,
-    ctx: OpsContext = Depends(operator),
-    session: AsyncSession = Depends(get_session),
-) -> Any:
-    """Set one seller rule as the team (same storage and validation as the seller's).
-
-    The rule row and its audit row are written in ONE transaction: a failure
-    between them rolls both back, so no rule change is ever left unaudited.
-    """
-    from juli_backend.services import shop_inputs, shop_rules
-
-    shop = await _view_shop(session, shop_id)
-    before = await _rule_snapshot(session, shop_id, rule_key, body.scope_ref)
-    try:
-        row = await shop_inputs.write_rule(
-            session,
-            shop.id,
-            rule_key=rule_key,
-            scope_ref=body.scope_ref,
-            value=body.value,
-            actor=shop_inputs.Actor(set_by="team", user_id=ctx.user.id),
-        )
-        await audit.record(
-            session,
-            ctx.staff.actor,
-            "rule_set",
-            shop_id=shop_id,
-            field=f"{rule_key}:{(body.scope_ref or '').strip()}",
-            before={"rule_key": rule_key, "scope_ref": body.scope_ref, "rule": before},
-            after={
-                "rule_key": rule_key,
-                "scope_ref": body.scope_ref,
-                "rule": {"value": row.value, "set_by": "team"},
-            },
-        )
-        await session.commit()
-    except shop_rules.RuleValidationError as exc:
-        await session.rollback()
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    except Exception:
-        await session.rollback()
-        raise
-    logger.info(
-        "ops_shop_rule_set",
-        extra={"shop_id": str(shop_id), "rule_key": rule_key, "staff_id": str(ctx.staff.id)},
-    )
-    return demo_rules.RuleWriteResponse(
-        data=demo_rules.RuleWriteData(
-            rule_key=row.rule_key,
-            scope_ref=row.scope_ref,
-            value=row.value,
-            set_by=row.set_by,
-            set_by_user_id=row.set_by_user_id,
-            set_at=row.set_at,
-        )
-    )
-
-
-@router.delete("/shops/{shop_id}/rules/{rule_key}", status_code=204)
-async def ops_delete_rule(
-    shop_id: uuid.UUID,
-    rule_key: str,
-    scope_ref: str | None = Query(default=None),
-    ctx: OpsContext = Depends(operator),
-    session: AsyncSession = Depends(get_session),
-) -> Response:
-    """Unset one seller rule; the delete and its audit row commit together."""
-    from juli_backend.services import shop_inputs, shop_rules
-
-    shop = await _view_shop(session, shop_id)
-    before = await _rule_snapshot(session, shop_id, rule_key, scope_ref)
-    try:
-        existed = await shop_rules.delete_rule(
-            session, shop.id, rule_key=rule_key, scope_ref=scope_ref
-        )
-        if not existed:
-            await session.rollback()
-            raise HTTPException(status_code=404, detail="Rule not set")
-        await shop_inputs.rules_changed(session, shop.id, [rule_key])  # P99c: rows follow
-        await audit.record(
-            session,
-            ctx.staff.actor,
-            "rule_unset",
-            shop_id=shop_id,
-            before={"rule_key": rule_key, "scope_ref": scope_ref, "rule": before},
-            after=None,
-        )
-        await session.commit()
-    except shop_rules.RuleValidationError as exc:
-        await session.rollback()
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    except HTTPException:
-        raise
-    except Exception:
-        await session.rollback()
-        raise
-    logger.info(
-        "ops_shop_rule_unset",
-        extra={"shop_id": str(shop_id), "rule_key": rule_key, "staff_id": str(ctx.staff.id)},
-    )
-    return Response(status_code=204)
+# ETL-R6 (D819): one handler per rule route, the seller's (``api/routes/demo_rules.py``):
+# Ops reads under ``viewer``; writes under ``operator``, ``set_by: "team"``, audited in the
+# rule's own transaction ("rule_set" / "rule_unset").
+mount_ops(
+    router,
+    "/shops/{shop_id}/rules",
+    demo_rules.get_shop_rules,
+    methods=["GET"],
+    name="ops_get_rules",
+    module=__name__,
+    response_model=None,
+)
+mount_ops(
+    router,
+    "/shops/{shop_id}/rules/{rule_key}",
+    demo_rules.put_shop_rule,
+    methods=["PUT"],
+    name="ops_put_rule",
+    module=__name__,
+    response_model=None,
+)
+mount_ops(
+    router,
+    "/shops/{shop_id}/rules/{rule_key}",
+    demo_rules.delete_shop_rule,
+    methods=["DELETE"],
+    name="ops_delete_rule",
+    module=__name__,
+    status_code=204,
+)
 
 
 # -- "Huỷ kết nối" (D25.13, Admin only) ------------------------------------------------------
