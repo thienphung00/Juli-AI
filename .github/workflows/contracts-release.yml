@@ -9,7 +9,7 @@ on:
 
 permissions:
   contents: read
-  packages: write
+  packages: read  # dry run only; a real publish (D804, owner) raises this to write
 
 jobs:
   dry-run:

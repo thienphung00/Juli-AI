@@ -44,6 +44,14 @@ def test_exported_names_reads_blocks_aliases_and_declarations():
     assert surface.exported_names(source) == ["A", "Bee", "C", "E", "d"]
 
 
+@pytest.mark.parametrize(
+    "line", ['export * from "./types";', 'export * as ns from "./x";', "export default thing;"]
+)
+def test_exported_names_refuses_forms_it_cannot_name(line):
+    with pytest.raises(ValueError, match="name the exports instead"):
+        surface.exported_names(f"export const A = 1;\n{line}\n")
+
+
 def test_unchanged_surface_needs_no_bump():
     assert surface.check_surface("1.2.3", BASE, "1.2.3", BASE) == []
     assert surface.check_surface("1.2.3", BASE, "1.2.4", BASE) == []

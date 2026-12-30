@@ -24,6 +24,8 @@ INDEX_TS = PKG_DIR / "src" / "index.ts"
 BASELINE = PKG_DIR / "api-surface.json"
 
 _EXPORT_BLOCK = re.compile(r"export\s+(?:type\s+)?\{([^}]*)\}", re.S)
+#: forms the static reader cannot name: refused, so a removal through them never goes unnoticed
+_UNREADABLE = re.compile(r"\bexport\s+(?:\*|default\b)")
 _EXPORT_DECL = re.compile(
     r"^[ \t]*export\s+(?:declare\s+)?(?:const|let|var|function|class|interface|type|enum)\s+(\w+)",
     re.M,
@@ -33,6 +35,12 @@ _EXPORT_DECL = re.compile(
 def exported_names(index_source: str) -> list[str]:
     """Names exported by index.ts: ``export {a, b as c}``, ``export type {…}``, declarations."""
     source = re.sub(r"//[^\n]*|/\*.*?\*/", "", index_source, flags=re.S)
+    unreadable = _UNREADABLE.search(source)
+    if unreadable:
+        raise ValueError(
+            f"index.ts uses `{unreadable.group(0)}`: name the exports instead "
+            "(the semver rule reads names statically)"
+        )
     names: set[str] = set()
     for block in _EXPORT_BLOCK.findall(source):
         for part in block.split(","):
