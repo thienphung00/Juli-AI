@@ -26,7 +26,9 @@ from typing import Any
 
 import pytest
 
+from juli_backend.domains.decisions import facade as decisions
 from juli_backend.models.bottleneck_signals import JUDGED_METRIC
+from juli_backend.models.decision_cards import DecisionReadSwitch
 from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
 from juli_backend.repositories.shop_diagnosis import ShopDiagnosisReportsRepo
 from juli_backend.services import bottleneck_signals as signals_read
@@ -102,10 +104,23 @@ async def _seed(session, shop_id) -> None:
     await session.flush()
 
 
+async def switch_on(session, shop_id) -> None:
+    """D690: the shop's decisions read switch (``decision_read_switches``), which gates the
+    signals read on every screen. Only the backfill sets it in production."""
+    session.add(
+        DecisionReadSwitch(
+            shop_id=shop_id, switched_at=datetime(2026, 10, 8), cards=0, by_status={}
+        )
+    )
+    await session.commit()
+
+
 @pytest.fixture
 async def seeded(session):
+    """A switched-on shop (D690): its screens read the signals table."""
     shop = await seed_shopee_shop(session, rules=True)
     await session.commit()
+    await switch_on(session, shop.shop_id)
     return shop
 
 
@@ -205,7 +220,12 @@ async def _screens(session, seeded) -> dict[str, Any]:
     for r in (analysis, view, products):
         assert r.status_code == 200, r.text[:300]
     data = await collect.collect_tong_quan(
-        session, seeded.shop_id, shop_name="Mẫu", now=datetime(2026, 10, 8), as_of=CUR_END
+        session,
+        seeded.shop_id,
+        shop_name="Mẫu",
+        now=datetime(2026, 10, 8),
+        as_of=CUR_END,
+        signals_switch=decisions.reader.mirrored,
     )
     return {
         "analysis": analysis.json(),

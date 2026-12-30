@@ -796,9 +796,9 @@ async def test_the_route_returns_the_latest_report_for_the_callers_shop(engine, 
 
     assert resp.status_code == 200
     body = resp.json()
-    # ETL-B5: the stored signals block (not judged here: the shop has no signal rows)
+    # ETL-B5: the stored signals block; D690: "off" (the shop's decisions read switch is not on)
     assert set(body) == {"as_of", "built_at", "ranking", "report", "bottleneck"}
-    assert body["bottleneck"]["state"] == "not_judged"
+    assert body["bottleneck"]["state"] == "off"
     assert body["as_of"] == END.isoformat()
     assert body["ranking"] == "60d"
     assert body["report"]["shop_name"] == "new"
