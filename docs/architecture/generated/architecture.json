@@ -14067,6 +14067,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/core/config/card_sync.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/core/config/decision_emission.py",
    "core"
   ],
@@ -14907,6 +14911,10 @@
    "cards"
   ],
   [
+   "backend/src/juli_backend/domains/decisions/card_sync.py",
+   "cards"
+  ],
+  [
    "backend/src/juli_backend/domains/decisions/facade.py",
    "cards"
   ],
@@ -15612,6 +15620,10 @@
   ],
   [
    "backend/src/juli_backend/jobs/bottleneck_signals.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/card_sync.py",
    "jobs"
   ],
   [
@@ -24834,7 +24846,7 @@
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 358,
+   "files": 359,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -24864,7 +24876,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 730,
+   "files": 731,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -24944,7 +24956,7 @@
   },
   {
    "description": "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)",
-   "files": 48,
+   "files": 49,
    "layer": "feature",
    "level": "L6",
    "module": "jobs",
