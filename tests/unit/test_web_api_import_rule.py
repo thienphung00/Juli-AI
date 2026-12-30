@@ -55,7 +55,7 @@ def test_tree_obeys_the_import_rule():
 def test_known_exceptions_only_shrink():
     _, importers = violations(REPO_ROOT)
     stale = KNOWN_EXCEPTIONS - importers
-    assert not stale, (
+    assert stale == set(), (
         f"no longer import contracts/web-client, remove from KNOWN_EXCEPTIONS: {stale}"
     )
 
