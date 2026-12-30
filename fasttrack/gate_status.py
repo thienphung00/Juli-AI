@@ -50,6 +50,9 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from github_repo import resolve_repo  # noqa: E402
+
 GATE_JOBS = ("heads", "frontend", "static", "unit", "check")
 PR_WORKFLOW = ".github/workflows/fasttrack-pr.yml"
 TRAIN_WORKFLOW = ".github/workflows/fasttrack-train.yml"
@@ -334,12 +337,20 @@ def main(argv: list[str] | None = None) -> int:
         help="with --pr N and the PR merge sha: DISPATCH, or DO NOT DISPATCH when a full gate for "
         "that tree is already VALID or running (exit 1)",
     )
+    p.add_argument(
+        "--repo", help="GitHub owner/name (default: env JULI_GITHUB_REPO, GITHUB_REPOSITORY)"
+    )
     a = p.parse_args(argv)
+    try:
+        repo = resolve_repo(a.repo)
+    except ValueError as exc:
+        print(f"gate_status: {exc}", file=sys.stderr)
+        return 2
     if a.dispatch_check:
         if a.pr is None:
             print("gate_status: --dispatch-check needs --pr N", file=sys.stderr)
             return 2
-        go, why = dispatch_check(a.pr, a.ref, _github_get(), "thienphung00/Juli-AI")
+        go, why = dispatch_check(a.pr, a.ref, _github_get(), repo)
         print(("DISPATCH: " if go else "DO NOT DISPATCH: ") + why)
         return 0 if go else 1
     try:
@@ -352,7 +363,6 @@ def main(argv: list[str] | None = None) -> int:
     else:
         unresolved = None
     if a.ci_only:
-        repo = os.environ.get("GITHUB_REPOSITORY", "thienphung00/Juli-AI")
         if unresolved:  # fail closed: the full gate runs (this step always exits 0)
             mode, detail = "none", unresolved
         else:
@@ -376,7 +386,7 @@ def main(argv: list[str] | None = None) -> int:
     ci_ok, ci_detail = False, "not checked (--no-ci)"
     if not a.no_ci:
         try:
-            ci_ok, ci_detail = ci_gate(tree, _github_get(), "thienphung00/Juli-AI")
+            ci_ok, ci_detail = ci_gate(tree, _github_get(), repo)
         except Exception as exc:  # network / token: the local verdict still stands
             ci_detail = f"could not check GitHub: {str(exc)[:160]}"
     ok = ci_ok or local_ok
