@@ -74,6 +74,6 @@ A consumer outside this workspace keeps its imports by aliasing the published na
 ```
 
 Version rule (semver): an additive contract change bumps minor, a removal or rename bumps major, a fix
-bumps patch. `tests/unit/test_contracts_semver.py` compares the names exported from `src/index.ts` with
+bumps patch. `tests/web_owned/test_contracts_semver.py` compares the names exported from `src/index.ts` with
 `api-surface.json` and fails a removal without a major bump or an addition without a minor bump. Refresh
 the baseline at release: `python scripts/contracts/api_surface.py --update`.

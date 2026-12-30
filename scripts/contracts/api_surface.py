@@ -2,7 +2,8 @@
 
 The surface is the set of names exported from ``packages/contracts/src/index.ts``, read
 statically (no node, no network). ``packages/contracts/api-surface.json`` is the committed
-baseline taken at a released version. The rule, checked by ``tests/unit/test_contracts_semver.py``:
+baseline taken at a released version. The rule, checked by
+``tests/web_owned/test_contracts_semver.py``:
 
 * a name removed (or renamed) needs a higher major version than the baseline;
 * a name added needs a higher minor (or a higher major) than the baseline.
