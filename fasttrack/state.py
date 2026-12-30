@@ -3414,6 +3414,7 @@ LIVE_GATE_LOOKBACK = 5  # newest tags walked to find the last successful deploy
 LIVE_LINE_RE = re.compile(
     r"LIVE_CHECK tag=(?P<tag>[A-Za-z0-9._-]+) shops=(?P<shops>\d+) metrics=(?P<metrics>\d+) "
     r"new=(?P<new>\d+) pre_existing=(?P<pre>\d+) unverifiable=(?P<unverifiable>\d+)"
+    r"(?: stale=(?P<stale>\d+))?"
     r"(?: disk=(?P<disk>\d+)%)?"
 )
 #: B10 (TD-05): a live result whose VPS disk is this full or fuller adds a critical item.
