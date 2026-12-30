@@ -10,9 +10,11 @@ track's restate (rule 1, edge cases 2-5).
 - edge 2: fewer than 3 days with data: the check does not apply;
 - edge 3: ties: ONE day is removed, the earliest;
 - edge 4: a real 2-day drop still gives (a);
-- edge 5: per-day sums missing or not matching the stored window: the check does not apply,
+- edge 5: the worst-day rows missing or not matching the stored window: the check does not apply,
   counted on the result (``a_leave_one_out_unavailable``), no figure;
 - the per-day sums only pick and remove the day: the signal's figures stay the stored window's.
+The engine takes one worst-day row per metric (``ItemSeries.worst_days``, what the database read
+returns); these tests write days and reduce them with ``tests/support/single_day_dips.worst_days``.
 Synthetic round numbers only; pure (no database).
 """
 
@@ -25,6 +27,7 @@ import pytest
 
 from juli_backend.services.bottleneck_engine import EngineInput, PeriodSums, dips
 from juli_backend.services.bottleneck_engine.engine import a_candidate_items
+from tests.support.single_day_dips import worst_days
 from tests.unit.test_bottleneck_engine import END, baseline, item, metrics, prod, ps, run
 
 NORMAL = (5_000, 1_000, 200)  # CTR 20 %, CTOR 20 %
@@ -60,7 +63,7 @@ def window(rows, aov=1_000) -> PeriodSums:
 
 def with_days(rows, day_rows=None, item_id="a", base=BASE):
     p = prod(item_id, window(rows), base)
-    return replace(p, day_sums=days(rows if day_rows is None else day_rows))
+    return replace(p, worst_days=worst_days(days(rows if day_rows is None else day_rows)))
 
 
 # ---- rule 1 ---------------------------------------------------------------------------------
@@ -123,9 +126,9 @@ def test_edge_2_fewer_than_three_days_with_data_keeps_a_as_today():
 
 
 def test_edge_2_a_day_without_order_data_is_no_day_of_the_window():
-    p = with_days([(17_500, 3_500, 700), (17_500, 3_500, 660)])
+    rows = [(17_500, 3_500, 700), (17_500, 3_500, 660)]
     empty = PeriodSums(views=None, clicks=None, orders=None, end_day=END - timedelta(days=3))
-    p = replace(p, day_sums=(empty, *p.day_sums))
+    p = replace(with_days(rows), worst_days=worst_days((empty, *days(rows))))
     assert dips.leave_one_out(p, "ctor").status == "too_few_days"
 
 
@@ -161,9 +164,10 @@ def test_edge_5_day_sums_not_matching_the_window_keep_a_and_count_it(day_rows):
 
 
 def test_edge_5_a_day_with_an_unknown_field_is_unavailable():
-    p = with_days(ONE_DAY)
-    holed = (replace(p.day_sums[0], clicks=None), *p.day_sums[1:])
-    assert dips.leave_one_out(replace(p, day_sums=holed), "ctor").status == "unavailable"
+    per_day = days(ONE_DAY)
+    holed = (replace(per_day[0], clicks=None), *per_day[1:])
+    p = replace(with_days(ONE_DAY), worst_days=worst_days(holed))
+    assert dips.leave_one_out(p, "ctor").status == "unavailable"
 
 
 def test_no_count_without_an_a_candidate():

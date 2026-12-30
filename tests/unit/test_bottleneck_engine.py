@@ -29,6 +29,7 @@ from juli_backend.services.bottleneck_engine.conflicts import attach_strategies
 from juli_backend.services.bottleneck_engine.floors import baseline_value, floor_of
 from juli_backend.services.bottleneck_engine.inputs import CardKey, Platform, Signal
 from juli_backend.services.bottleneck_engine.strategies import all_rows, strategies_for
+from tests.support.single_day_dips import worst_days
 
 D = Decimal
 END = date(2026, 12, 20)
@@ -253,7 +254,7 @@ def test_s2_a_material_one_day_blip_gives_no_card_either():
     # judges it; its per-day sums show the gap is the one bad day, which (a) leaves out
     p = replace(
         prod("a", _blip_window(20_000), baseline(7_000, 1_400, 280, 20_000)),
-        day_sums=tuple(
+        worst_days=worst_days(
             replace(ps(*d, 20_000), end_day=END - timedelta(days=len(BLIP_DAYS) - 1 - i))
             for i, d in enumerate(BLIP_DAYS)
         ),
