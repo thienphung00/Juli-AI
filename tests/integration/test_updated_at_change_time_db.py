@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import column, select, table, text, update
 
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.services import ingest as svc
@@ -63,23 +63,24 @@ async def _post(shop_id, dataset: str, body: dict[str, Any], now: datetime):
     return result
 
 
-def _age(owner_engine, table: str, column: str, value: str) -> None:
+def _table(name: str, key: str):
+    """A bare table clause (public schema) with the key column, ``updated_at`` and ``extra``."""
+    return table(name, column(key), column("updated_at"), column("extra"), schema="public")
+
+
+def _age(owner_engine, name: str, key: str, value: str) -> None:
+    rows = _table(name, key)
     with owner_engine.begin() as conn:
         # a naive time reads as UTC in a timestamptz column and stays as is in a naive one
         conn.execute(text("SET LOCAL TIME ZONE 'UTC'"))
-        conn.execute(
-            text(f"UPDATE public.{table} SET updated_at = :old WHERE {column} = :value"),  # noqa: S608
-            {"old": OLD, "value": value},
-        )
+        conn.execute(update(rows).where(rows.c[key] == value).values(updated_at=OLD))
 
 
-async def _time(shop_id, table: str, column: str, value: str) -> list[datetime]:
+async def _time(shop_id, name: str, key: str, value: str) -> list[datetime]:
+    rows = _table(name, key)
     async with juli_app_session() as session:
         async with with_shop_scope(session, shop_id):
-            got = await session.execute(
-                text(f"SELECT updated_at FROM public.{table} WHERE {column} = :value"),  # noqa: S608
-                {"value": value},
-            )
+            got = await session.execute(select(rows.c.updated_at).where(rows.c[key] == value))
             return [_utc(t) for (t,) in got.all()]
 
 
@@ -171,10 +172,7 @@ async def test_a_re_post_that_only_leaves_out_an_extra_key_keeps_the_change_time
     # newer capture, same rank; usage_limit left out: the merge keeps the stored key, so the final
     # values equal the stored ones. The post's own extra (no usage_limit) differs from the stored.
     await _post(a.shop_id, "combo_settings", _combo(name, LATE, usage_limit=None), SECOND)
-    (extra,) = [
-        row[0]
-        for row in await _rows(a.shop_id, "SELECT extra FROM public.platform_promotions", name)
-    ]
+    extra = await _extra(a.shop_id, name)
     assert extra["usage_limit"] == 5 and extra["combo_id"] == 7001
     assert await _time(a.shop_id, "platform_promotions", "program_name", name) == [OLD]
 
@@ -201,18 +199,15 @@ async def test_an_older_post_that_adds_a_missing_extra_key_moves_the_change_time
     await _post(a.shop_id, "combo_settings", _combo(name, LATE, usage_limit=None), FIRST)
     _age(owner_engine, "platform_promotions", "program_name", name)
     await _post(a.shop_id, "combo_settings", _combo(name, EARLY), SECOND)
-    (extra,) = [
-        row[0]
-        for row in await _rows(a.shop_id, "SELECT extra FROM public.platform_promotions", name)
-    ]
+    extra = await _extra(a.shop_id, name)
     assert extra["usage_limit"] == 5
     assert await _time(a.shop_id, "platform_promotions", "program_name", name) == [SECOND]
 
 
-async def _rows(shop_id, select_sql: str, name: str) -> list[tuple]:
+async def _extra(shop_id, name: str) -> dict:
+    rows = _table("platform_promotions", "program_name")
     async with juli_app_session() as session:
         async with with_shop_scope(session, shop_id):
-            got = await session.execute(
-                text(f"{select_sql} WHERE program_name = :name"), {"name": name}
-            )
-            return [tuple(row) for row in got.all()]
+            got = await session.execute(select(rows.c.extra).where(rows.c.program_name == name))
+            (extra,) = got.scalars().all()
+            return extra
