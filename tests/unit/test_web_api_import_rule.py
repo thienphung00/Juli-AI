@@ -48,7 +48,7 @@ def violations(root: Path) -> tuple[list[str], set[str]]:
 
 def test_tree_obeys_the_import_rule():
     bad, importers = violations(REPO_ROOT)
-    assert not bad, "\n".join(bad)
+    assert bad == [], "\n".join(bad)
     assert SHARED_API in importers
 
 
@@ -85,7 +85,9 @@ def test_planted_violations_are_caught(tmp_path):
         'import type { p } from "../../../contracts/web-client/openapi";\n',
     )
     _plant(tmp_path, "apps/demo/src/c.ts", 'const m = require("juli_backend.api");\n')
-    bad = "\n".join(violations(tmp_path)[0])
+    found = violations(tmp_path)[0]
+    assert len(found) == 3
+    bad = "\n".join(found)
     assert "a.ts: backend import" in bad
     assert "b.tsx: imports" in bad
     assert "c.ts: backend import" in bad
