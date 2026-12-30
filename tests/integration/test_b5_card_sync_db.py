@@ -82,6 +82,7 @@ async def _run(factory, shop_id, n: int, gmv: str | None) -> dict:
             "shopee",
             written={"7": {"end_day": end.isoformat()}},
             now=NOW + timedelta(n),
+            switched=True,
         )
         await session.commit()
     return result.as_json()

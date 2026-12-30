@@ -1,13 +1,17 @@
 """ETL-B5 t3: the chain's ``card_sync`` step and its one setting (spec G-1217 v3 §6.3, restate D1).
 
 - the step sits right after ``bottleneck`` (it reads the end day that step just wrote);
-- ``BOTTLENECK_CARD_SYNC_PLATFORMS`` (default empty: OFF for both platforms), read per call:
-  OFF = the old Shopee daily generation runs in the ``cards`` step and card sync does nothing;
-  ON for Shopee = the reverse (the expiry and lifecycle close rules still run); per platform;
+- ``BOTTLENECK_CARD_SYNC_PLATFORMS`` is a platform kill switch (D690), read per call, default
+  ``shopee``; empty = card sync off everywhere and every shop keeps today's cards step;
+- the switch is per shop (D690): the decisions read switch. A shop NOT switched on gets its
+  engine cards hidden (shadow: off the seller list, Chat and the backfill comparison) and the
+  old daily generation in full (verify F1); a switched-on shop gets visible engine cards and the
+  daily generation without its bottleneck path (opportunity, listing and KOL passes go on), also
+  on a day card sync failed (verify F2: the engine owns that shop's bottleneck cards);
 - TikTok is not wired (the chain never calls the TikTok emission): naming it logs and changes
   nothing;
 - the job reads the shop's Settings window (``engine_window``), the end day ``bottleneck`` wrote
-  and the previous end day's rows, and only runs for a shop whose read switch is set;
+  and the previous end day's rows;
 - the log line carries counts only, never a money figure.
 Synthetic shops and figures only.
 """
@@ -22,6 +26,7 @@ import pytest
 from sqlalchemy import select
 
 from juli_backend.core.config import card_sync as card_sync_config
+from juli_backend.domains.decisions import reader as decisions_reader
 from juli_backend.jobs import shop_chain
 from juli_backend.models.decision_cards import DecisionCard, DecisionReadSwitch
 from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
@@ -97,8 +102,8 @@ def calls(monkeypatch):
     decisions backfill, the TikTok tick)."""
     seen: list[str] = []
 
-    async def generation(factory, shop_id, trigger, *, now):
-        seen.append("daily_generation")
+    async def generation(factory, shop_id, trigger, *, now, bottleneck=True):
+        seen.append("daily_generation" if bottleneck else "daily_generation:no_bottleneck")
 
     async def close_rules(factory, shop_id, platform, *, now):
         seen.append(f"close_rules:{platform}")
@@ -141,7 +146,7 @@ def test_the_step_sits_right_after_bottleneck_and_before_the_reco_signals():
 @pytest.mark.parametrize(
     ("raw", "shopee", "tiktok"),
     [
-        (None, False, False),
+        (None, True, False),
         ("", False, False),
         ("shopee", True, False),
         (" Shopee , tiktok ", True, True),
@@ -149,7 +154,7 @@ def test_the_step_sits_right_after_bottleneck_and_before_the_reco_signals():
         ("on", False, False),
     ],
 )
-def test_the_setting_is_per_platform_and_off_by_default(monkeypatch, raw, shopee, tiktok):
+def test_the_kill_switch_is_per_platform_and_shopee_by_default(monkeypatch, raw, shopee, tiktok):
     if raw is None:
         monkeypatch.delenv(ENV, raising=False)
     else:
@@ -161,14 +166,17 @@ def test_the_setting_is_per_platform_and_off_by_default(monkeypatch, raw, shopee
 # -- OFF: today's behaviour ------------------------------------------------------------------
 
 
-async def test_off_the_old_generation_runs_and_card_sync_does_nothing(session, monkeypatch, calls):
-    monkeypatch.delenv(ENV, raising=False)
-    shop = await _shop(session)
+@pytest.mark.parametrize("switched", [True, False])
+async def test_kill_switch_empty_is_todays_behaviour_on_every_shop(
+    session, monkeypatch, calls, switched
+):
+    monkeypatch.setenv(ENV, "")
+    shop = await _shop(session, switched=switched)
     await _store(session, shop.id, 7, END, [_signal("item-1", "ctor", 1), _marker()])
     ctx = await _chain(session, _ctx(shop))
     assert calls == ["backfill", "daily_generation"]
     assert await _cards(session, shop.id) == []
-    assert "card_sync" not in ctx and not ctx.get("card_sync_on")
+    assert "card_sync" not in ctx and "engine_cards_visible" not in ctx
 
 
 async def test_off_for_shopee_when_only_tiktok_is_named(session, monkeypatch, calls):
@@ -180,13 +188,13 @@ async def test_off_for_shopee_when_only_tiktok_is_named(session, monkeypatch, ca
     assert await _cards(session, shop.id) == []
 
 
-# -- ON for Shopee -----------------------------------------------------------------------------
+# -- ON for Shopee, a switched-on shop --------------------------------------------------------
 
 
 async def test_on_card_sync_runs_and_the_old_generation_is_skipped(
     session, monkeypatch, calls, caplog
 ):
-    monkeypatch.setenv(ENV, "shopee")
+    monkeypatch.delenv(ENV, raising=False)  # the default: shopee
     shop = await _shop(session)
     await _store(
         session,
@@ -197,12 +205,14 @@ async def test_on_card_sync_runs_and_the_old_generation_is_skipped(
     )
     caplog.set_level(logging.INFO)
     ctx = await _chain(session, _ctx(shop))
-    assert calls == ["backfill", "close_rules:shopee"]
+    assert calls == ["backfill", "daily_generation:no_bottleneck"]
     cards = await _cards(session, shop.id)
     assert sorted((c.item_id, c.metric, c.status) for c in cards) == [
         ("item-1", "ctor", "sent"),
         ("item-2", "views", "sent"),
     ]
+    assert [decisions_reader.is_shadow(c) for c in cards] == [False, False]
+    assert ctx["engine_cards_visible"] is True and ctx["card_sync"]["shadow"] == 0
     assert ctx["card_sync"]["created"] == 2 and ctx["card_sync"]["window_days"] == 7
     done = [r for r in caplog.records if r.getMessage() == "card_sync_done"]
     assert len(done) == 1 and done[0].card_sync_created == 2
@@ -273,18 +283,67 @@ async def test_on_but_the_bottleneck_step_wrote_nothing_moves_nothing(session, m
     ctx = await _chain(session, ctx)
     assert await _cards(session, shop.id) == []
     assert ctx["card_sync"]["not_judged"] == 1
-    assert calls == ["backfill", "close_rules:shopee"]
+    assert calls == ["backfill", "daily_generation:no_bottleneck"]
 
 
-async def test_on_a_shop_whose_read_switch_is_not_set_is_skipped(session, monkeypatch, calls):
-    """A card-sync card has no legacy row: on an unswitched shop it would keep the decisions
-    backfill's per-status counts apart forever, so the shop is skipped until it is switched."""
-    monkeypatch.setenv(ENV, "shopee")
+async def test_unswitched_shop_gets_hidden_engine_cards_and_the_old_generation_f1(
+    session, monkeypatch, calls
+):
+    """D690 / verify F1: a shop whose read switch is not set keeps today's cards (the old daily
+    generation, bottleneck path included) and the engine cards are written hidden: not on the
+    seller's list, not in Chat (no code), not in the decisions backfill's per-status comparison
+    (the switch still sets on matching legacy counts)."""
+    from juli_backend.domains.decisions import backfill
+
+    monkeypatch.delenv(ENV, raising=False)  # the default: shopee
     shop = await _shop(session, switched=False)
     await _store(session, shop.id, 7, END, [_signal("item-1", "ctor", 1), _marker()])
     ctx = await _chain(session, _ctx(shop))
-    assert await _cards(session, shop.id) == []
-    assert ctx["card_sync"]["skipped_not_switched"] == 1
+    assert calls == ["backfill", "daily_generation"]
+    (card,) = await _cards(session, shop.id)
+    assert (card.item_id, card.metric, card.status, card.code) == ("item-1", "ctor", "sent", None)
+    assert decisions_reader.is_shadow(card) is True
+    assert ctx["card_sync"]["shadow"] == 1 and ctx["card_sync"]["created"] == 1
+    assert ctx["engine_cards_visible"] is False
+    assert await decisions_reader.shopee_cards(session, shop.id) == []
+    legacy, mirrored = await backfill._cards_per_status(session, shop.id)
+    assert legacy == {} and mirrored == {}
+    assert await backfill._switch(session, shop.id, None, NOW.replace(tzinfo=None)) is True
+
+
+async def test_a_shadow_card_turns_visible_once_the_shop_is_switched_on(
+    session, monkeypatch, calls
+):
+    monkeypatch.delenv(ENV, raising=False)
+    shop = await _shop(session, switched=False)
+    day1 = END + timedelta(1)
+    await _store(session, shop.id, 7, END, [_signal("item-1", "ctor", 1), _marker()])
+    await _chain(session, _ctx(shop))
+    session.add(DecisionReadSwitch(shop_id=shop.id, switched_at=NOW.replace(tzinfo=None), cards=0))
+    await session.flush()
+    await _store(session, shop.id, 7, day1, [_signal("item-1", "ctor", 1), _marker()])
+    ctx = await _chain(session, _ctx(shop, end=day1))
+    (card,) = await _cards(session, shop.id)
+    await session.refresh(card)
+    assert decisions_reader.is_shadow(card) is False and card.status == "sent"
+    assert ctx["card_sync"]["revealed"] == 1 and ctx["card_sync"]["shadow"] == 0
+    assert calls[-1] == "daily_generation:no_bottleneck"
+
+
+async def test_an_unswitched_shop_whose_card_sync_failed_keeps_the_old_generation(
+    session, monkeypatch, calls
+):
+    monkeypatch.delenv(ENV, raising=False)
+    shop = await _shop(session, switched=False)
+    from juli_backend.jobs import card_sync as job
+
+    async def boom(*_a, **_k):
+        raise RuntimeError("synthetic")
+
+    monkeypatch.setattr(job, "run_shop", boom)
+    ctx = await _chain(session, _ctx(shop))
+    assert ctx["card_sync"] == {"failed": "RuntimeError"}
+    assert calls == ["backfill", "daily_generation"]
 
 
 async def test_on_a_failure_is_logged_and_never_stops_the_chain(
@@ -301,7 +360,9 @@ async def test_on_a_failure_is_logged_and_never_stops_the_chain(
     caplog.set_level(logging.INFO)
     ctx = await _chain(session, _ctx(shop))
     assert ctx["card_sync"] == {"failed": "RuntimeError"}
-    assert calls == ["backfill", "close_rules:shopee"]  # still ON: no old generation
+    # verify F2: a switched-on shop's bottleneck cards are the engine's; a failed day moves none
+    # of them and the old bottleneck path stays off (the other passes run)
+    assert calls == ["backfill", "daily_generation:no_bottleneck"]
     assert all("987654321" not in r.getMessage() for r in caplog.records)
 
 
@@ -324,3 +385,151 @@ async def test_tiktok_keeps_todays_card_step_and_card_sync_is_not_wired(
     assert await _cards(session, shop.id) == []
     wired = [r for r in caplog.records if r.getMessage() == "card_sync_platform_not_wired"]
     assert len(wired) == (0 if raw is None else 1)
+
+
+# -- the old daily generation without its bottleneck path (D690, switched-on shop) ----------
+
+
+class _Env:
+    """The few reads ``generators.generate`` makes (one product, enough orders, in stock)."""
+
+    locked: dict[str, Any] = {}
+    stock_stopped: set[str] = set()
+    excluded: set[str] = set()
+
+    def item_ids(self):
+        return ["item-1"]
+
+    def orders_of(self, _item):
+        return 99
+
+    def stock(self, _item):
+        return 5
+
+    def listing_item_ids(self):
+        return ["item-1"]
+
+
+@pytest.fixture
+def passes(monkeypatch):
+    """Every generator ``generate`` calls, recorded: the bottleneck path (a critical metric's
+    generator) and the passes that need no critical metric (opportunity, listing, KOL)."""
+    from juli_backend.services.shopee_recommendations import generators, kol_cards
+    from juli_backend.services.shopee_recommendations.model import Candidate
+
+    seen: list[str] = []
+
+    def spy(name, kind):
+        def gen(*_a, **_k):
+            seen.append(name)
+            return [Candidate(kind=kind, items=("item-1",))]
+
+        return gen
+
+    monkeypatch.setitem(generators.GENERATORS, "price", (spy("bottleneck:price", "price"), True))
+    for name, kind in (
+        ("gen_flash_sale", "flash_sale"),
+        ("gen_program_registration", "program_registration"),
+        ("gen_ads_add_product", "ads_add_product"),
+        ("gen_affiliate_target", "affiliate_target_campaign"),
+        ("gen_title", "title"),
+        ("gen_keyword", "keyword"),
+    ):
+        monkeypatch.setattr(generators, name, spy(name, kind))
+    monkeypatch.setattr(kol_cards, "generate", lambda _env: seen.append("kol") or [])
+    return seen
+
+
+CRITICAL = {"items": [{"product_id": "item-1", "change_kinds": ["price"], "kpi": "cr"}]}
+
+
+def test_generate_with_its_bottleneck_path_runs_every_pass(passes):
+    from juli_backend.services.shopee_recommendations import generators
+
+    kinds = {c.kind for c in generators.generate(_Env(), CRITICAL)}
+    assert "bottleneck:price" in passes and "price" in kinds
+    assert {"gen_flash_sale", "gen_title", "gen_keyword", "kol"} <= set(passes)
+
+
+def test_generate_without_its_bottleneck_path_keeps_the_other_passes(passes):
+    from juli_backend.services.shopee_recommendations import generators
+
+    kinds = {c.kind for c in generators.generate(_Env(), CRITICAL, bottleneck=False)}
+    assert "bottleneck:price" not in passes and "price" not in kinds
+    assert {"gen_flash_sale", "gen_ads_add_product", "gen_affiliate_target"} <= set(passes)
+    assert {"gen_title", "gen_keyword", "kol"} <= set(passes)
+    assert {"flash_sale", "title", "keyword"} <= kinds
+
+
+@pytest.mark.parametrize("bottleneck", [True, False])
+async def test_daily_generation_passes_the_bottleneck_choice_down_to_the_generator(
+    session, monkeypatch, bottleneck
+):
+    """``run_one`` -> ``run_shop`` -> ``_generate`` -> ``generate_cards`` ->
+    ``build_candidates`` -> ``generate``: the choice reaches the generator; expiry and the
+    lifecycle sweep run either way (D690 (C): old open cards run out under their old rules)."""
+    from juli_backend.services.shop_proposals import lifecycle_sweep
+    from juli_backend.services.shopee_recommendations import service
+
+    shop = await _shop(session)
+    shop.kind = "real"
+    await session.flush()
+    seen: dict[str, Any] = {"steps": []}
+
+    async def expire(*_a, **_k):
+        seen["steps"].append("expire")
+        return 0
+
+    async def sweep(*_a, **_k):
+        seen["steps"].append("lifecycle")
+
+    async def load_env(*_a, **_k):
+        return _GenEnv()
+
+    async def flows(*_a, **_k):
+        return {}
+
+    async def executed(*_a, **_k):
+        return set()
+
+    def generate(env, critical, *, bottleneck=True):
+        seen["bottleneck"] = bottleneck
+        return []
+
+    monkeypatch.setattr(service, "expire_old", expire)
+    monkeypatch.setattr(lifecycle_sweep, "sweep", sweep)
+    monkeypatch.setattr(daily_generation, "load_env", load_env)
+    monkeypatch.setattr(daily_generation, "_is_sample", lambda _shop: False)
+    monkeypatch.setattr(daily_generation.forecast_base, "last_days", lambda *_a, **_k: None)
+    monkeypatch.setattr(daily_generation.forecast_base, "stale_marker", lambda *_a, **_k: None)
+    monkeypatch.setattr(service.loaders, "load_flow_series", flows)
+    monkeypatch.setattr(service, "executed_days", executed)
+    monkeypatch.setattr(service, "build_critical", lambda *_a, **_k: {"items": []})
+    monkeypatch.setattr(service.trigger_adapter, "augment_critical", lambda _e, c: c)
+    monkeypatch.setattr(service, "generate", generate)
+
+    async def stop(*_a, **_k):  # past the candidates: nothing else matters here
+        raise _Stop
+
+    monkeypatch.setattr(service, "store_results", stop)
+    await daily_generation.run_one(
+        _Factory(session), shop.id, "shop_chain", now=NOW, bottleneck=bottleneck
+    )
+    assert seen["bottleneck"] is bottleneck
+    assert seen["steps"] == ["expire", "lifecycle"]
+
+
+class _Stop(Exception):
+    pass
+
+
+class _GenEnv:
+    funnel_history: list[Any] = []
+    today = None
+
+    class view:  # noqa: N801 - the attribute shape ``build_candidates`` reads
+        class window:  # noqa: N801
+            end = END
+
+    ctx: dict[str, Any] = {}
+    locked: dict[str, Any] = {}

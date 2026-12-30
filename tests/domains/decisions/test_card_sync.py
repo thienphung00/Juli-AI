@@ -72,6 +72,7 @@ class Run:
             today=day,
             previous=self.days.get(n - 1),
             now=NOW + timedelta(days=n),
+            shadow=False,  # a switched-on shop; the shadow mode: tests/unit/test_b5_card_sync_chain
         )
         await self.session.flush()
         return counts
