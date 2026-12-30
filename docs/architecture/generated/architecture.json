@@ -16715,6 +16715,10 @@
    "cards"
   ],
   [
+   "backend/src/juli_backend/services/bottleneck_engine/dips.py",
+   "cards"
+  ],
+  [
    "backend/src/juli_backend/services/bottleneck_engine/engine.py",
    "cards"
   ],
@@ -24846,7 +24850,7 @@
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 359,
+   "files": 360,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -51514,7 +51518,7 @@
    "touched_by": []
   },
   {
-   "files": 11,
+   "files": 12,
    "imports": {
     "metrics": 2
    },
@@ -51522,7 +51526,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 11
+    "total": 12
    },
    "service": "bottleneck_engine",
    "tables": [],
@@ -59001,6 +59005,11 @@
     {
      "file": "backend/src/juli_backend/repositories/metric_windows.py",
      "function": "MetricWindowsRepo.first_order_days",
+     "module": "metrics"
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.funnel_days",
      "module": "metrics"
     },
     {
