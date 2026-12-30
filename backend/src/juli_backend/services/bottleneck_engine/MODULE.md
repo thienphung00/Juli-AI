@@ -4,7 +4,9 @@
 
 ETL-B1 (spec G-1217-bottleneck-engine v3 §6.1): the pure bottleneck engine. A shop's window and
 baseline rolling windows go in; ranked signals come out (rules 1-5, strategies and trade-offs
-per rule 7). Shadow: nothing writes signals or cards, and no route or screen imports it.
+per rule 7). ETL-B4: the chain's `bottleneck` step stores its result in `bottleneck_signals`
+(`jobs/bottleneck_signals`, stamped `ENGINE_VERSION`); nothing writes cards from it yet, and no
+route or screen imports it.
 Pure: no database, no I/O, no clock. Level L4 (module `cards`); it imports `core` and the L3
 registry (`services.metrics`) only.
 
@@ -21,7 +23,7 @@ registry (`services.metrics`) only.
 | `conflicts` | rule 4 (hide a strategy that worsens another open signal on the product) and rule 7 |
 | `strategies` | `platform-matrix-v3.md` §3 as data: 26 rows, W / W* / R per platform, trade-off tags |
 | `adapters` | ETL-B2: stored windows (`metric_windows` rows, plain mappings) -> `EngineInput`; `baseline_end_days` (the contract below), `baseline_rows` (the `metric_baselines` rows through `floor_of`). Unknown stays None; `net_revenue_known` NULL or 0 = cost parts unknown (D662 1); pseudo items and gift products (orders, GMV 0) dropped (D662 3); TikTok ads unknown (D393); partial windows never baseline windows (`window_is_partial`, `partial_marks`). Pure: the caller (`jobs/metric_windows`) reads the rows |
-| `engine` | `run_engine(EngineInput) -> EngineResult`: ONE list ranked by ΔGMV; a cost signal enters as Δprofit ÷ the shop's baseline profit per GMV (owner Q230) |
+| `engine` | `run_engine(EngineInput) -> EngineResult`: ONE list ranked by ΔGMV; a cost signal enters as Δprofit ÷ the shop's baseline profit per GMV (owner Q230). `ENGINE_VERSION` (ETL-B4) stamps the stored rows: bump it when a rule or what a Signal carries changes (the deploy backfill rewrites the stored end days) |
 
 ## Input contract (B2 / B18 fill it)
 

@@ -33,6 +33,7 @@ ORDER = (
     "gold",
     "windows",
     "data_check",
+    "bottleneck",
     "signals",
     "cards",
     "measurement",
@@ -140,7 +141,7 @@ async def test_a_failed_step_stops_that_shop_only(caplog):
     with caplog.at_level(logging.ERROR), pytest.raises(ValueError):
         await shop_chain.run_inline(None, ctx_a, step_fns=fns)
     await shop_chain.run_inline(None, ctx_b, step_fns=fns)
-    assert [n for s, n in ran if s == str(a)] == ["facts", "gold", "windows", "data_check"]
+    assert [n for s, n in ran if s == str(a)] == list(ORDER[: ORDER.index("signals")])
     assert [n for s, n in ran if s == str(b)] == list(ORDER)
     (line,) = [r for r in caplog.records if r.msg.startswith("shop_chain_step_failed")]
     text = line.getMessage()

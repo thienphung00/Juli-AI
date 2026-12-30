@@ -34,8 +34,11 @@ MOVED: dict[str, str] = {f"{OLD}.{m}": f"{NEW}.services.{m}" for m in MODULES}
 # tong_quan re-pinned by w4-r3 gap 1 (Ưu đãi out of Tổng chi phí): exactly four cells moved,
 # the cost note (Ghi chú B11) and the Đối chiếu row (Tổng quan A20, B20, D20:
 # "DT thực − Tổng chi phí").
+# Re-pinned 2026-12-28 (GAP-walk-n1..n3, one gold commission): only the Ghi chú source column
+# moved (C8, C10, C11, C14, C17 name "Quyết toán Shopee" for the affiliate commission, not the
+# affiliate order lines); no figure cell changed.
 GOLDEN = {
-    "tong_quan": (9, 661, "29210f52c4811224be37e7ed0a1b972758c3ac4a5861260c8d6baf3325dd3d15"),
+    "tong_quan": (9, 661, "99170716bcfff9ad1d519f585389991a370520ff4b1f000576fa366c092ea29a"),
     "ke_hoach": (6, 319, "a0ac6e622f54bdfaa8bbc57d9ecba211936cccd39fb50d42bd1b13d73a1cdb8a"),
 }
 

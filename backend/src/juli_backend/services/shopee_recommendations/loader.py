@@ -18,7 +18,14 @@ from juli_backend.facts.anchor import default_as_of
 from juli_backend.repositories import PlatformDailyMetricsRepo, PlatformPromotionsRepo
 from juli_backend.services import shop_rules
 from juli_backend.services.shop_proposals import lifecycle
-from juli_backend.services.shopee_analytics import forecast_base, funnel, kol, loaders, service
+from juli_backend.services.shopee_analytics import (
+    channel_split,
+    forecast_base,
+    funnel,
+    kol,
+    loaders,
+    service,
+)
 from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_builder.engine.contract import StaleMarker
 from juli_backend.services.shopee_recommendations import config, current, store
@@ -219,7 +226,8 @@ async def load_floor_env(
     ctx = await loaders.load_context(session, shop_id)
     # P98 / ADR-122 d.2: the cards and the builder read the stored funnel, as the screens do
     view = await service.load_view(session, shop_id, ctx, window, funnel=True)
-    return RecoEnv(ctx=ctx, view=view, as_of=anchor)
+    cells = await channel_split.load_channel_window(session, shop_id, window.start, window.end)
+    return RecoEnv(ctx=ctx, view=view, as_of=anchor, channel_cells=cells)
 
 
 async def floor_prices(

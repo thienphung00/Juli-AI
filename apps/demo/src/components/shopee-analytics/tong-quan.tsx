@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 
 import type { NavPlatform } from "../../lib/app-navigation";
-import { PLATFORM_NAME_TABLE, channelCellBlank, channelName, channelOutsideTotal, channelRowsForDisplay } from "../../lib/platform-labels";
+import { OVERLAP_KEY, PLATFORM_NAME_TABLE, channelCellBlank, channelName, channelOutsideTotal, channelRowLabel, channelRowsForDisplay } from "../../lib/platform-labels";
 import { useShopee } from "../../lib/shopee-analytics/context";
 import { saveBlob, tongQuanFileName } from "../../lib/shopee-analytics/download";
 import { DASH, dayMonth, fmt, pc, pp, vnCount, vnd } from "../../lib/shopee-analytics/format";
@@ -92,6 +92,11 @@ export function findingOf(split: ChannelSplit): string {
   const ctr = change(card?.ctr, card?.prev?.ctr);
   if (ctr !== null) parts.push(`CTR ${channelName("shopee", "organic_card")} ${pctText(ctr)}`);
   return parts.join(" · ");
+}
+
+/** v10 §6.7 rule 2: the named overlap line (GMV both Quảng cáo and TTLK count), null when the split has none. */
+export function overlapOf(split: ChannelSplit): ChannelRow | null {
+  return split.rows.find((r) => r.key === OVERLAP_KEY) ?? null;
 }
 
 /** The composition of GMV: each channel's share of the total GMV. */
@@ -337,7 +342,8 @@ function Tiles({ data, mode, product, state }: { readonly data: ChannelSplit; re
             {line("packaging", metricLabel("cost_packaging"), k.cost_packaging, p?.cost_packaging)}
             {line("fees", metricLabel("cost_fees"), k.cost_fees, p?.cost_fees)}
             {line("shipping", metricLabel("cost_shipping"), k.cost_shipping, p?.cost_shipping)}
-            {line("marketing", metricLabel("cost_marketing"), k.cost_marketing, p?.cost_marketing)}
+            {line("total-ads", metricLabel("cost_ads"), k.cost_ads, p?.cost_ads)}
+            {line("total-affiliate", metricLabel("cost_affiliate"), k.cost_affiliate, p?.cost_affiliate)}
             {line("other", metricLabel("cost_other"), k.cost_other, p?.cost_other)}
           </>,
         )}
@@ -351,6 +357,7 @@ function Composition({ data, mode, product, state }: { readonly data: ChannelSpl
   const { links, platform } = useShopee();
   const days = daysOf(data);
   const items = compositionOf(data);
+  const overlap = overlapOf(data);
   if (items.every((i) => i.share === null)) return null;
   return (
     <section className="sa-card sa-tq__comp" data-testid="sa-composition">
@@ -372,6 +379,12 @@ function Composition({ data, mode, product, state }: { readonly data: ChannelSpl
             <Shift pct={change(i.gmv, i.prev)} />
           </Link>
         ))}
+        {overlap ? (
+          <span className="sa-tq__comp-item sa-tq__comp-item--overlap" data-testid="sa-comp-channel_overlap">
+            <span>{channelRowLabel(platform, overlap)}</span>
+            <b>{overlap.gmv === null ? DASH : `−${mil(inMode(overlap.gmv, days, mode))}`}</b>
+          </span>
+        ) : null}
       </div>
     </section>
   );
@@ -425,7 +438,7 @@ function ChannelTable({ data, mode, product, state, weakest }: { readonly data: 
         return (
           <div className={`sa-tq__row${r.parent ? " sa-tq__row--child" : ""}${outside ? " sa-tq__row--outside" : ""}`} data-outside-total={outside ? "true" : undefined} data-testid={`sa-channel-${r.key}`} key={r.key} role="row">
             <span className="sa-tq__name" role="cell">
-              <Link href={analysisHref(links, { metric: "gmv", channel, product, mode }, state)}>{channelName(platform, r.key)}</Link>
+              <Link href={analysisHref(links, { metric: "gmv", channel, product, mode }, state)}>{channelRowLabel(platform, r)}</Link>
               {base ? (
                 <span className="sa-tq__src" data-testid={`sa-base-${r.key}`}>
                   {base}
