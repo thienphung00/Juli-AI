@@ -205,11 +205,16 @@ def test_shared_formatters_and_mock_fixtures_run_without_network() -> None:
 
 
 def test_demo_ci_independently_installs_lints_typechecks_tests_and_builds() -> None:
-    workflow = (ROOT / ".github/workflows/pr.yml").read_text(encoding="utf-8")
+    workflows = ROOT / ".github/workflows"
+    gate = yaml.safe_load((workflows / "fasttrack-gate.yml").read_text(encoding="utf-8"))
+    deploy = yaml.safe_load((workflows / "fasttrack-deploy.yml").read_text(encoding="utf-8"))
+    gate_runs = "\n".join(str(s.get("run", "")) for s in gate["jobs"]["frontend"]["steps"])
+    deploy_runs = "\n".join(str(s.get("run", "")) for s in deploy["jobs"]["build"]["steps"])
     root_scripts = _package_json(ROOT)["scripts"]
 
-    assert "pnpm install --frozen-lockfile --filter @juli/demo..." in workflow
-    assert "pnpm check:demo" in workflow
+    assert "pnpm install --frozen-lockfile" in gate_runs
+    assert "pnpm lint:demo && pnpm type-check:demo && pnpm test:demo" in gate_runs
+    assert "build-release-artifact.sh --app demo" in deploy_runs
     check_demo = root_scripts["check:demo"]  # type: ignore[index]
     for task in ("lint:demo", "type-check:demo", "test:demo", "build:demo"):
         assert task in check_demo

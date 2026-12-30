@@ -1,0 +1,60 @@
+name: Deploy
+# Template for <OWNER>/<REPO> (juli-web). Copy to .github/workflows/deploy.yml.
+# Derived from fasttrack-deploy.yml jobs `build` and `deploy` (artifact over scp, then ssh).
+# Manual only: no push-triggered deploy. TODO(owner, D439): trigger on the auto-tag once the
+# owner approves it; until then run it by hand (Actions > Deploy > Run workflow).
+# The remote script path and artifact layout are the owner's to fill in when the web host is
+# set up; the VPS_* secrets below are secret NAMES only.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit or tag to deploy"
+        required: true
+permissions:
+  contents: read
+  packages: read
+jobs:
+  deploy:
+    name: Build and deploy web
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+          registry-url: https://npm.pkg.github.com
+          scope: "@<OWNER>"
+      - run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.CONTRACTS_READ_TOKEN }}
+      - name: Build demo and landing
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: pnpm build:demo && pnpm build:landing
+      - name: Copy the build to the host
+        uses: appleboy/scp-action@v1.0.0
+        with:
+          host: ${{ secrets.VPS_SSH_HOST }}
+          port: ${{ secrets.VPS_SSH_PORT }}
+          username: ${{ secrets.VPS_SSH_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: apps/demo/.next,apps/landing/.next
+          target: /srv/juli-web/incoming
+      - name: Switch the release on the host
+        uses: appleboy/ssh-action@v1.2.5
+        with:
+          host: ${{ secrets.VPS_SSH_HOST }}
+          port: ${{ secrets.VPS_SSH_PORT }}
+          username: ${{ secrets.VPS_SSH_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: echo "TODO(owner) activate /srv/juli-web/incoming"

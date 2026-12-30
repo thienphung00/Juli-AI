@@ -4471,6 +4471,10 @@
    "pipeline"
   ],
   [
+   ".github/workflows/contracts-release.yml",
+   "pipeline"
+  ],
+  [
    ".github/workflows/fasttrack-deploy.yml",
    "pipeline"
   ],
@@ -4493,22 +4497,6 @@
   [
    ".github/workflows/fasttrack-train.yml",
    "pipeline"
-  ],
-  [
-   ".github/workflows/main-postmerge.yml",
-   "pipeline"
-  ],
-  [
-   ".github/workflows/pr.yml",
-   "pipeline"
-  ],
-  [
-   ".github/workflows/release-shape.yml",
-   "infra"
-  ],
-  [
-   ".github/workflows/release.yml",
-   "infra"
   ],
   [
    ".github/workflows/rollback.yml",
@@ -23155,6 +23143,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/github_repo.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/grill-content-plan.md",
    "landing"
   ],
@@ -23192,6 +23184,38 @@
   ],
   [
    "fasttrack/state.py",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/README.md",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-connector/fast-check.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-connector/gate.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-platform/fast-check.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-platform/gate.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-web/deploy.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-web/fast-check.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-web/gate.yml.tmpl",
    "pipeline"
   ],
   [
@@ -23743,6 +23767,10 @@
    "metrics"
   ],
   [
+   "packages/contracts/api-surface.json",
+   "metrics"
+  ],
+  [
    "packages/contracts/fixtures/agent-events/assistant-text-delta.json",
    "metrics"
   ],
@@ -23872,6 +23900,10 @@
   ],
   [
    "packages/contracts/test/banned-patterns-parity.test.ts",
+   "metrics"
+  ],
+  [
+   "packages/contracts/tsconfig.build.json",
    "metrics"
   ],
   [
@@ -24515,7 +24547,15 @@
    "cards"
   ],
   [
+   "scripts/contracts/api_surface.py",
+   null
+  ],
+  [
    "scripts/contracts/generate.py",
+   null
+  ],
+  [
+   "scripts/contracts/pack.mjs",
    null
   ],
   [
@@ -24600,6 +24640,10 @@
   ],
   [
    "scripts/contracts/producers/web_client.py",
+   null
+  ],
+  [
+   "scripts/contracts/web_coverage.py",
    null
   ],
   [
@@ -24930,7 +24974,7 @@
    "module": "exports",
    "platform": "shared",
    "platform_source": "none",
-   "repo": "juli-web"
+   "repo": "juli-backend"
   },
   {
    "description": "forecast service, backtests",
@@ -24944,7 +24988,7 @@
   },
   {
    "description": "deploy workflows, nginx, runbooks, screenshots, deployment docs",
-   "files": 125,
+   "files": 123,
    "layer": "tooling",
    "level": "L6",
    "module": "infra",
@@ -24994,7 +25038,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 91,
+   "files": 93,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -25004,7 +25048,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 281,
+   "files": 289,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
@@ -53141,23 +53185,19 @@
    "python": ">=3.12"
   },
   "ci_services": {
-   "postgres:16": 13,
-   "redis:7": 5
+   "postgres:16": 4
   },
   "ci_workflows": [
    "admin-allow-ssh-ip.yml",
    "apiwatch.yml",
    "architecture.yml",
+   "contracts-release.yml",
    "fasttrack-deploy.yml",
    "fasttrack-gate.yml",
    "fasttrack-live-daily.yml",
    "fasttrack-pr.yml",
    "fasttrack-train-label.yml",
    "fasttrack-train.yml",
-   "main-postmerge.yml",
-   "pr.yml",
-   "release-shape.yml",
-   "release.yml",
    "rollback.yml",
    "uptime.yml"
   ],

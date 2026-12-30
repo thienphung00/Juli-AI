@@ -49,4 +49,4 @@ See [`apps/README.md`](apps/README.md).
 
 - **Python:** `backend/pyproject.toml` (PEP 621 + Hatchling); root `requirements.txt` is generated for VPS deploy.
 - **Node:** pnpm workspace + turbo (`pnpm-workspace.yaml`, `turbo.json`). The old npm-owned `apps/dashboard` was deleted in fast-track P53 (C1).
-- **CI:** [`.github/workflows/pr.yml`](.github/workflows/pr.yml)
+- **CI:** [`.github/workflows/fasttrack-pr.yml`](.github/workflows/fasttrack-pr.yml) (fast check on every batch PR), [`fasttrack-gate.yml`](.github/workflows/fasttrack-gate.yml) (full gate) and [`fasttrack-deploy.yml`](.github/workflows/fasttrack-deploy.yml) (deploy); see [`fasttrack/PIPELINE.md`](fasttrack/PIPELINE.md)
