@@ -210,7 +210,7 @@ body:has(.sa-page) {
 }
 
 .sa-fresh--stale {
-  border-color: #f59e0b;
+  border-color: var(--qd-wait-fg);
   background: var(--qd-wait-bg);
   color: var(--qd-wait-fg);
 }
