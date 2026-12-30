@@ -1,7 +1,7 @@
 """ETL-B4 (static half): migration 172, the ``bottleneck_signals`` table.
 
-- the revision id fits alembic (<= 32), the tree keeps ONE head (none pinned) and the deferred
-  101 tail follows it;
+- the revision id fits alembic (<= 32), 172 follows 171, the tree keeps ONE head (none pinned) and
+  the deferred 101 tail follows the head;
 - the additive deploy gate accepts it; literal SQL only (no f-string);
 - RLS and grants as ``metric_windows`` (162): SELECT, INSERT and DELETE policies on the clause of
   126 and juli_app SELECT, INSERT, DELETE; no UPDATE policy or grant (the one writer replaces
@@ -53,14 +53,17 @@ def _columns() -> dict[str, str]:
     return out
 
 
-def test_172_fits_alembic_is_the_one_head_and_the_tail_follows_it():
+def test_172_fits_alembic_is_in_the_one_chain_and_the_tail_follows_the_head():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
     mig = _module(MIGRATION, "m172")
     assert mig.revision == "172_b4_bottleneck_signals" and len(mig.revision) <= 32
+    assert mig.down_revision == "171_b15_tiktok_write_targets"
     script = ScriptDirectory.from_config(Config(str(REPO / "alembic.ini")))
-    assert script.get_heads() == [mig.revision] == [versions_head()]
+    assert len(script.get_heads()) == 1
+    assert script.get_heads() == [versions_head()]
+    assert mig.revision in {r.revision for r in script.walk_revisions()}
     assert deferred_tail_down_revision() in DEFERRED.read_text("utf-8")
     assert f"Revises: {versions_head()}" in DEFERRED.read_text("utf-8")
 

@@ -1,7 +1,7 @@
 """The stored bottleneck engine result: bottleneck_signals (ETL-B4, spec G-1217 v3 §6)
 
 Revision ID: 172_b4_bottleneck_signals
-Revises: 168_b3_signal_inputs
+Revises: 171_b15_tiktok_write_targets
 Create Date: 2026-12-28
 
 The per-shop chain's ``bottleneck`` step stores what ``bottleneck_engine.run_engine`` returns for
@@ -41,7 +41,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "172_b4_bottleneck_signals"
-down_revision: str | None = "168_b3_signal_inputs"
+down_revision: str | None = "171_b15_tiktok_write_targets"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
