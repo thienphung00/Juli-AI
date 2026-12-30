@@ -31,8 +31,10 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 CONFIG = REPO / ".importlinter.layers.ini"
-# 304 (D646 + D655, less the 3 ingest moves, w4-r4), less 70 from levels-1 ``level_paths``.
-BASELINE_IGNORES = 234
+# 304 (D646 + D655, less the 3 ingest moves, w4-r4), less 70 from levels-1 ``level_paths``,
+# less 3 ops.py ignores ETL-R6 R6-routes-dedupe-a made unmatched (shop_inputs, shop_rules,
+# models.run_changes).
+BASELINE_IGNORES = 231
 
 pytestmark = pytest.mark.timeout(300)
 

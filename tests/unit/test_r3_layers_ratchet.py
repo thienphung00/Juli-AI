@@ -34,8 +34,10 @@ REPO = Path(__file__).resolve().parents[2]
 #: imports down (D646, D655); then 414 -> 311 (levels-1, DEBT-levels-upward-edges): ``level_paths``
 #: in ``architecture.toml`` puts the core module's surface files that nothing lower imports at L6
 #: (app wiring, the models package ``__init__``, three Ops routes, one Ops service). No import
-#: changed and no upward import is new; 103 stop being counted as kernel -> product.
-BASELINE_IMPORTS = 311
+#: changed and no upward import is new; 103 stop being counted as kernel -> product. Then 311 -> 308
+#: (ETL-R6 R6-routes-dedupe-a): ``api/routes/ops.py`` no longer imports ``services.shop_inputs``,
+#: ``services.shop_rules`` or ``models.run_changes``; the merged rules handler lives in demo_rules.
+BASELINE_IMPORTS = 308
 BASELINE_PAIRS = 29
 
 pytestmark = pytest.mark.timeout(300)

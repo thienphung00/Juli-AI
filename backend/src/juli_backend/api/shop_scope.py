@@ -210,9 +210,11 @@ def bind_ops(handler: Callable[..., Awaitable[Any]], *, name: str, module: str) 
     async def endpoint(**kwargs: Any) -> Any:
         return await handler(**kwargs)
 
-    endpoint.__signature__ = signature.replace(  # type: ignore[attr-defined]
+    # FastAPI reads the dependencies from ``__signature__`` (``inspect.signature``).
+    bound = signature.replace(
         parameters=params, return_annotation=hints.get("return", signature.return_annotation)
     )
+    endpoint.__dict__["__signature__"] = bound
     endpoint.__name__ = name
     endpoint.__qualname__ = name
     endpoint.__module__ = module
