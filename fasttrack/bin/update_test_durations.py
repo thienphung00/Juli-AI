@@ -28,7 +28,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DURATIONS = ROOT / "fasttrack" / "ci" / "test-durations.json"
-REPO = "thienphung00/Juli-AI"
+sys.path.insert(0, str(ROOT / "fasttrack"))
+from github_repo import resolve_repo  # noqa: E402
+
+REPO = resolve_repo()  # default for importers; main() re-resolves with --repo
 
 
 def _file_for(classname: str, known: set[str]) -> str | None:
@@ -70,9 +73,11 @@ def _get(url: str, tok: str) -> bytes:
     return out.stdout
 
 
-def junit_from_run(run_id: int, dest: Path) -> list[Path]:
+def junit_from_run(run_id: int, dest: Path, repo: str | None = None) -> list[Path]:
     tok = _token()
-    api = f"https://api.github.com/repos/{REPO}/actions/runs/{run_id}/artifacts?per_page=100"
+    api = (
+        f"https://api.github.com/repos/{repo or REPO}/actions/runs/{run_id}/artifacts?per_page=100"
+    )
     arts = json.loads(_get(api, tok))["artifacts"]
     paths: list[Path] = []
     for art in arts:
@@ -93,8 +98,15 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--run", type=int, help="fasttrack-pr.yml run id to read junit artifacts from")
     p.add_argument("--junit", nargs="+", type=Path, help="local junit XML files")
+    p.add_argument(
+        "--repo", help="GitHub owner/name (default: env JULI_GITHUB_REPO, GITHUB_REPOSITORY)"
+    )
     p.add_argument("--write", action="store_true", help=f"write {DURATIONS.relative_to(ROOT)}")
     a = p.parse_args(argv)
+    try:
+        repo = resolve_repo(a.repo)
+    except ValueError as exc:
+        p.error(str(exc))
     if bool(a.run) == bool(a.junit):
         p.error("give exactly one of --run or --junit")
     known = sorted(
@@ -104,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
-            fresh = durations_from_junit(junit_from_run(a.run, Path(tmp)), known)
+            fresh = durations_from_junit(junit_from_run(a.run, Path(tmp), repo), known)
         source = f"junit of fasttrack-pr.yml run {a.run}"
     else:
         fresh = durations_from_junit(a.junit, known)
