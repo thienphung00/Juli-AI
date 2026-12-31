@@ -35,7 +35,7 @@ def _dirs(path: str) -> list[str]:
 def test_every_gate_lists_the_same_test_folders():
     lists = {path: _dirs(path) for path in LISTS}
     first = lists[LISTS[0]]
-    assert all(dirs == first for dirs in lists.values()), lists
+    assert lists == dict.fromkeys(LISTS, first)
 
 
 def test_every_test_folder_is_listed_or_named_with_its_job():
