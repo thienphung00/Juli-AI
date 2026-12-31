@@ -532,13 +532,14 @@ async def ops_set_bottleneck_engine(
     ctx: OpsContext = Depends(operator),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Turn the switch on or off (an operator). The switch and its audit row (actor, before ->
+    """Turn the switch on or off (an operator, checked here and again by the writer). The
+    switch and its audit row (actor, before ->
     after, time; ``field`` unset, so a change is never merged or undone away) commit together;
     an unchanged value writes neither."""
     shop = await _view_shop(session, shop_id)
     try:
         before, after = await shop_rules.set_bottleneck_engine(
-            session, shop.id, on=body.on, user_id=ctx.user.id
+            session, shop.id, on=body.on, by=ctx.staff, user_id=ctx.user.id
         )
         if before != after:
             await audit.record(
@@ -550,6 +551,9 @@ async def ops_set_bottleneck_engine(
                 after={"on": after},
             )
         await session.commit()
+    except shop_rules.SwitchForbidden:  # the service's own check (the router's is operator)
+        await session.rollback()
+        raise HTTPException(status_code=403, detail="Role too low") from None
     except shop_rules.RuleValidationError as exc:
         await session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from None

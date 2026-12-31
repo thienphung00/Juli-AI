@@ -5,8 +5,9 @@ DELETE + INSERT bumps no ``data_version``, so a signal block cached inside a bod
 the rows it came from. The step adds keys or replaces one value; every other key of the body is
 kept as it is.
 
-D690: only a shop whose decisions read switch is on reads the signals (``switch``, the caller's
-``decisions.reader.mirrored``). Any other shop keeps today's body: ``weakest_metric`` stays
+D690 / D853: only a shop whose ``bottleneck_engine`` switch is on reads the signals (``switch``,
+the caller's ``shop_rules.rules.bottleneck_engine_on``; an Ops-only shop rule, off by default).
+Any other shop keeps today's body: ``weakest_metric`` stays
 ``channel_split``'s, and ``bottleneck`` is the ``off`` block (state ``off``, no window, no
 signals), so the response keys are the same either way.
 

@@ -149,8 +149,8 @@ OFF_SIGNALS = ShopSignals(OFF, None)
 
 
 async def switched_on(session: AsyncSession, shop_id: uuid.UUID, switch: SwitchRead | None) -> bool:
-    """D690: the shop reads the signals (its decisions read switch is on), looked up once per
-    request; ``None`` (no switch given) is off."""
+    """D690 / D853: the shop reads the signals (its ``bottleneck_engine`` switch is on), looked
+    up once per request; ``None`` (no switch given) is off."""
     if switch is None:
         return False
     return await memoised(("bottleneck_signals.switch", shop_id), lambda: switch(session, shop_id))
