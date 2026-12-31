@@ -33,6 +33,14 @@ store context: at f7af5eb08 this leaves out one site, ``measure.load_item_days``
 counted only because ``self`` is never bound from a model; in a line-reader file
 ``self.order_value`` would count as ``line.order_value``.
 
+The hourly ads dataset (G4-hourly-ads, D711, D722) is guarded by its key, not its model: in the same
+scoped files, a string constant that holds ``ads_hourly`` (a quoted key in SQL text too) or starts
+with ``ads_hour_``, or the loader's / ingest's dataset constants (``ADS_HOURLY``, ``ADS_HOUR_ZERO``,
+``ADS_HOUR_SEGMENTS``, ``ads_hour_segment``, ...) imported by name or read as an attribute
+(``ads_hours.ADS_HOURLY``), is a finding (``dataset:...``). Chat reaches hourly ads only by
+calling ``facts.ads_hours.load_ads_by_hour``, which is not a finding; ``facts/`` is L1 and not
+scanned.
+
 Exempt by package (D667): ``services/shopee_analytics/**`` and ``services/shopee_profit/**``, the
 engine, until the target.md split.
 
@@ -194,6 +202,19 @@ QUERY_FUNCS = frozenset(
 _TABLES = (
     "order_lines|affiliate_lines|order_settlements|order_items|orders|returns|settlements|"
     "shop_metrics_daily|product_metrics_daily|source_metrics_daily"
+)
+#: the hourly ads dataset (platform_daily_metrics): its key, its segment prefix, the constants
+DATASET_KEY = "ads_hourly"
+DATASET_PREFIX = "ads_hour_"
+DATASET_NAMES = frozenset(
+    {
+        "ADS_HOURLY",
+        "ADS_HOUR_ZERO",
+        "ADS_HOUR_PREFIX",
+        "ADS_HOUR_STREAM",
+        "ADS_HOUR_SEGMENTS",
+        "ads_hour_segment",
+    }
 )
 SQL_RX = re.compile(rf"\b(?:from|join)\s+(?:public\.)?({_TABLES})\b", re.I)
 #: tables whose rows also hold counts and traffic: a SQL string is a money read only when it
@@ -913,6 +934,15 @@ class _ConstantGetattr(ast.NodeTransformer):
 def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
     """The money reads of one file, by enclosing function."""
     tree = ast.fix_missing_locations(_ConstantGetattr().visit(ast.parse(source)))
+    docstrings = {  # prose about the dataset is not a read of it
+        id(body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        and (body := node.body)
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    }
     alias: dict[str, str] = {}
     known = set(money) | set(REPO_MODEL)
     for node in ast.walk(tree):
@@ -1004,7 +1034,13 @@ def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
             if scopes.get(n, "<module>") in json_scopes:
                 add(n, f"extra:{key.value}")
     for n in ast.walk(tree):
-        if isinstance(n, ast.Call):
+        if isinstance(n, ast.ImportFrom) and (n.module or "").startswith("juli_backend"):
+            for a in n.names:
+                if a.name in DATASET_NAMES:
+                    add(n, f"dataset:{a.name}")
+        elif isinstance(n, ast.Attribute) and n.attr in DATASET_NAMES:
+            add(n, f"dataset:{n.attr}")  # ``ads_hours.ADS_HOURLY``, ``mapping.ADS_HOUR_SEGMENTS``
+        elif isinstance(n, ast.Call):
             fn = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
             if fn in QUERY_FUNCS:
                 here = scope_attrs.get(scopes.get(n, "<module>"), set())
@@ -1017,6 +1053,9 @@ def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
             if money[REPO_MODEL[alias[n.id]]] & here:  # the money is read in this scope
                 add(n, alias[n.id])
         elif isinstance(n, ast.Constant) and isinstance(n.value, str):
+            in_text = DATASET_KEY in n.value or n.value.startswith(DATASET_PREFIX)
+            if in_text and id(n) not in docstrings:  # also inside SQL text, never a docstring
+                add(n, f"dataset:{DATASET_KEY}")
             for m in SQL_RX.finditer(n.value):
                 add(n, f"sql:{m.group(1).lower()}")
             if re.search(r"\bselect\b", n.value, re.I):
@@ -1331,3 +1370,79 @@ def test_a_planted_file_fails_the_check_and_an_exempt_one_does_not() -> None:
     assert _new_and_gone(scoped)[0] == [("services/planted.py", "f", ["line.deal_price"])]
     exempt = {**allowed_files, BE + "services/shopee_profit/planted.py": ("L4", planted)}
     assert _new_and_gone(reads_of(exempt, money))[0] == []
+
+
+def test_the_hourly_ads_dataset_key_is_a_finding_outside_the_loader() -> None:
+    """G4-hourly-ads (D711, D722): a literal of the dataset or its segments, or its constants
+    imported by name, in a scoped file is a finding; the typed loader's call is not; the same
+    source in ``facts/`` (L1, not scanned) adds nothing."""
+    money = _money()
+    literal = (
+        "from juli_backend.models.ingest import PlatformDailyMetric\n"
+        "def f(m):\n"
+        "    return m.dataset == 'ads_hourly' and m.segment.startswith('ads_hour_')\n"
+    )
+    assert scan(literal, money) == {"f": {"dataset:ads_hourly"}}
+    prefix = "def g():\n    return 'ads_hour_00'\n"
+    assert scan(prefix, money) == {"g": {"dataset:ads_hourly"}}
+    consts = "from juli_backend.facts.ads_hours import ADS_HOURLY, ADS_HOUR_ZERO\n"
+    assert scan(consts, money) == {"<module>": {"dataset:ADS_HOURLY", "dataset:ADS_HOUR_ZERO"}}
+    call = (
+        "from juli_backend.facts.ads_hours import load_ads_by_hour\n"
+        "async def read(s, shop, a, b):\n"
+        "    return await load_ads_by_hour(s, shop, a, b)\n"
+    )
+    assert scan(call, money) == {}
+    scoped = reads_of({BE + "services/planted.py": ("L4", literal)}, money)
+    assert _new_and_gone(scoped)[0] == [("services/planted.py", "f", ["dataset:ads_hourly"])]
+    assert reads_of({BE + "facts/planted.py": ("L1", literal)}, money) == set()
+    assert reads_of({BE + "services/planted.py": ("L4", call)}, money) == set()
+
+
+def test_the_dataset_key_rule_catches_the_attribute_the_ingest_constant_and_sql_text() -> None:
+    """Round 2 (verify MED-2): three shapes the first scan let through, each planted."""
+    money = _money()
+    attribute = (
+        "from juli_backend.facts import ads_hours\n"
+        "def f(repo, shop):\n"
+        "    return repo.window(shop, datasets=[ads_hours.ADS_HOURLY])\n"
+    )
+    assert scan(attribute, money) == {"f": {"dataset:ADS_HOURLY"}}
+    ingest_const = (
+        "from juli_backend.services.ingest.mapping import ADS_HOUR_SEGMENTS\n"
+        "def g(m):\n"
+        "    return m.segment.in_(ADS_HOUR_SEGMENTS)\n"
+    )
+    assert scan(ingest_const, money) == {
+        "<module>": {"dataset:ADS_HOUR_SEGMENTS"},
+    }
+    ingest_attr = "def g2(mapping):\n    return mapping.ads_hour_segment(3)\n"
+    assert scan(ingest_attr, money) == {"g2": {"dataset:ads_hour_segment"}}
+    sql_text = (
+        "def h(s):\n"
+        "    q = \"select gmv from platform_daily_metrics where dataset = 'ads_hourly'\"\n"
+        "    return s.execute(q)\n"
+    )
+    # the dataset key and, as the SQL also selects gmv, the report-table read (tip rule)
+    assert scan(sql_text, money) == {"h": {"dataset:ads_hourly", "sql:platform_daily_metrics"}}
+    for planted in (attribute, ingest_const, sql_text):
+        scoped = reads_of({BE + "services/planted.py": ("L4", planted)}, money)
+        assert _new_and_gone(scoped)[0] != []
+        assert reads_of({BE + "facts/planted.py": ("L1", planted)}, money) == set()
+
+
+def test_a_docstring_that_names_the_dataset_is_not_a_read() -> None:
+    """t3 LOW-C: prose about ``ads_hourly`` in a module, class or function docstring is not a read;
+    the same text as a value still is."""
+    money = _money()
+    prose = (
+        '"""Reads Shopee ads by hour (the ads_hourly dataset) through the loader."""\n'
+        "class C:\n"
+        '    """ads_hourly rows, shaped by facts.ads_hours."""\n'
+        "def f():\n"
+        '    """Never reads ads_hourly itself."""\n'
+        "    return 1\n"
+    )
+    assert scan(prose, money) == {}
+    value = 'def f():\n    """Doc."""\n    return "ads_hourly"\n'
+    assert scan(value, money) == {"f": {"dataset:ads_hourly"}}

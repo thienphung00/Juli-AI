@@ -29,7 +29,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
@@ -1520,6 +1520,165 @@ MARKET_GOLD_SOURCES: Mapping[str, SourceSpec] = MappingProxyType(
         )
     }
 )
+
+
+#: ETL-G4 (migration 170, D693): the agent-table read rows -- where each stored day figure of the
+#: five agent tables comes from. Declared, not shown: no reader yet (t2 reads them; G5 / R5 may
+#: switch the voucher threshold and co-purchase readers later), so they are not in ``METRICS`` and
+#: not in the generated contract. Any window is a sum of the day rows (D467 (4), D468 (b));
+#: ratios (AOV per band, price per pack unit) are evaluated at read (D500). The status filter is
+#: written here once (catalogue #18): every row's note starts with :data:`AGENT_TABLE_BASIS_NOTE`.
+AGENT_TABLE_BASIS_NOTE = (
+    "product basis: paid sale lines, not cancelled, not refunded or returned "
+    "(counts_in_product_sales, D672); a band total equals the product table's sum, not the shop "
+    "GMV headline; channel = the line's affiliate flag (Shopee ttlk/other, TikTok unknown)"
+)
+#: the order-value band width (Q5): fixed 50 000 VND
+AGENT_BAND_STEP_VND = 50_000
+_BASKETS = "basket_mix_daily"
+_BANDS = "order_value_bands_daily"
+_PAIRS = "product_pairs_daily"
+_HOURS = "sales_by_hour_daily"
+_PACKS = "pack_prices_daily"
+AGENT_TABLE_SOURCES: Mapping[str, SourceSpec] = MappingProxyType(
+    {
+        metric_id: SourceSpec(table, _SC, column, f"{AGENT_TABLE_BASIS_NOTE}; {note}", _BOTH)
+        for metric_id, table, column, note in (
+            ("basket_orders", _BASKETS, "orders", "orders holding this basket"),
+            ("basket_units", _BASKETS, "units", "units sold in these baskets"),
+            ("basket_pack_units", _BASKETS, "pack_units", "NULL when a line's pack is unknown"),
+            ("basket_gmv", _BASKETS, "gmv", "deal price x qty"),
+            ("band_orders", _BANDS, "orders", "orders in the 50k band; item NULL = shop"),
+            ("band_multi_product_orders", _BANDS, "multi_product_orders", ">= 2 products"),
+            ("band_gmv", _BANDS, "gmv", "order (or the product's own) value"),
+            ("pair_orders", _PAIRS, "orders", "orders holding both products"),
+            ("pair_gmv", _PAIRS, "gmv", "the two products' own lines"),
+            ("hour_orders", _HOURS, "orders", "GMT+7 hour of the order time"),
+            ("hour_units", _HOURS, "units", "GMT+7 hour of the order time"),
+            ("hour_gmv", _HOURS, "gmv", "GMT+7 hour of the order time"),
+            ("pack_orders", _PACKS, "orders", "orders holding the variation"),
+            ("pack_units_sold", _PACKS, "units", "sold units"),
+            ("pack_single_units", _PACKS, "pack_units", "units x pack; NULL = unknown pack"),
+            ("pack_gmv", _PACKS, "gmv", "deal price x qty"),
+        )
+    }
+)
+
+
+#: G4-hourly-ads (D711, D715, D722): Shopee's own ads by GMT+7 hour (Chat's hour answer), read live
+#: from ``platform_daily_metrics`` dataset ``ads_hourly`` by ONE typed loader in ``facts``, named by
+#: :data:`ADS_HOUR_SOURCE`. Outside ``METRICS`` (no screen shows it) and the generated contract.
+#: One basis per shop-day (placed, else paid), then a day with only ``ads_hour_00`` is skipped.
+_ADS_HOUR_BASIS = (
+    "placed, else paid, one basis per shop-day; days with only ads_hour_00 skipped; "
+    "Shopee-attributed (broad), never subtracted from line totals"
+)
+ADS_HOUR_SOURCES: Mapping[str, SourceSpec] = MappingProxyType(
+    {
+        metric_id: SourceSpec("ads_hourly", OrderBasis.placed, field_, note, _SHOPEE_ONLY)
+        for metric_id, field_, note in (
+            ("ads_hour_orders", "orders", _ADS_HOUR_BASIS),
+            ("ads_hour_gmv", "gmv", _ADS_HOUR_BASIS),
+            ("ads_hour_cost", "extra.cost", f"{_ADS_HOUR_BASIS}; absent = unknown, never 0"),
+        )
+    }
+)
+ADS_HOUR_SOURCE = MappingProxyType({"ads_by_hour": "facts.ads_hours.load_ads_by_hour"})
+
+
+#: ETL-G4 Q5: "orders >= X" from the band rows (a helper, outside ``METRICS`` until a reader
+#: shows it; the Vietnamese copy waits for the owner, D604).
+def _agent_helper(
+    metric_id: str,
+    label_vi: str,
+    unit: Unit,
+    rounding: Rounding,
+    source_id: str,
+    note: str,
+    *,
+    levels: tuple[Level, ...] = (Level.shop, Level.product),
+) -> MetricDef:
+    """A read-time helper over the agent tables (the figure is evaluated at read, D500)."""
+    return MetricDef(
+        id=metric_id,
+        label_vi=label_vi,
+        unit=unit,
+        rounding=rounding,
+        formula=("helper", metric_id),
+        components=(),
+        summable=False,
+        window=Window.anchor_day,
+        levels=levels,
+        sources=MappingProxyType(
+            {p: AGENT_TABLE_SOURCES[source_id] for p in (Platform.shopee, Platform.tiktok)}
+        ),
+        basis=Basis.juli,
+        note=note,
+    )
+
+
+AGENT_TABLE_METRICS: Mapping[str, MetricDef] = MappingProxyType(
+    {
+        m.id: m
+        for m in (
+            _agent_helper(
+                "orders_at_or_above",
+                "Đơn có giá trị từ ngưỡng trở lên",
+                Unit.items,
+                Rounding.whole,
+                "band_orders",
+                "orders whose band floor is at or above the threshold rounded up to a band floor",
+            ),
+            _agent_helper(
+                "multi_product_share",
+                "Tỷ lệ đơn nhiều sản phẩm",
+                Unit.pct_points,
+                Rounding.pct_0_1,
+                "band_multi_product_orders",
+                "multi-product orders x 100 / orders over the summed band rows; None on an "
+                "unknown part or no orders",
+            ),
+            _agent_helper(
+                "price_per_pack_unit",
+                "Giá mỗi đơn vị lẻ",
+                Unit.vnd,
+                Rounding.dong,
+                "pack_gmv",
+                "GMV of the lines whose pack is known / their single units (units x pack); "
+                "None when no pack is known, never priced as 1",
+            ),
+        )
+    }
+)
+
+
+def orders_at_or_above(bands: Mapping[int, int], threshold: Decimal) -> tuple[int, int] | None:
+    """``(orders, floor used)`` of the orders at or above ``threshold``, from summed band rows
+    (band floor -> orders). The threshold is rounded UP to a band floor, so every counted order
+    is certainly at or above it (exact when the threshold is a band floor). No band row at all:
+    ``None`` (unknown, never 0)."""
+    if not bands:
+        return None
+    step = AGENT_BAND_STEP_VND
+    floor_used = int((Decimal(threshold) / step).to_integral_value(rounding=ROUND_CEILING)) * step
+    return sum(n for floor, n in bands.items() if floor >= floor_used), floor_used
+
+
+def multi_product_share(multi_orders: int | None, orders: int | None) -> Decimal | None:
+    """Percentage points of the orders that hold two or more products (ETL-G4 t2): ``multi /
+    orders x 100`` from summed band rows. ``None`` on an unknown part or no orders (never 0)."""
+    if multi_orders is None or not orders:
+        return None
+    return Decimal(multi_orders) * 100 / Decimal(orders)
+
+
+def price_per_pack_unit(gmv: Decimal | None, pack_units: int | None) -> Decimal | None:
+    """VND per single unit (ETL-G4 t2, D500): ``gmv / pack_units`` where ``gmv`` is the GMV of the
+    lines whose pack is known and ``pack_units`` their single units (units x pack). ``None`` when
+    either is unknown or no single unit was sold (an unknown pack is never priced as 1)."""
+    if gmv is None or not pack_units:
+        return None
+    return Decimal(gmv) / Decimal(pack_units)
 
 
 #: How a source reads on a screen / in the export ("Nguồn số liệu"): one place, by dataset.

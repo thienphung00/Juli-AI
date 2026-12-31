@@ -1,0 +1,61 @@
+name: Gate
+# Template for <OWNER>/<REPO> (juli-connector). Copy to .github/workflows/gate.yml.
+# test job: derived from fasttrack-gate.yml job `frontend`, step "Connector - tsc --noEmit, vitest".
+# package-dry-run job: NEW, NOT DERIVED. No workflow here zips the extension today; it builds
+# apps/connector (scripts/build.mjs -> dist/) and zips it without publishing anything.
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Connector tests (tsc + vitest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: tsc --noEmit, vitest
+        run: pnpm --filter @juli/connector type-check && pnpm --filter @juli/connector test
+  package-dry-run:
+    name: Extension zip (dry run, nothing published)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Build dist/
+        run: pnpm --filter @juli/connector build
+      - name: Zip dist/ (not uploaded to the Chrome Web Store)
+        run: cd apps/connector/dist && zip -r "${RUNNER_TEMP}/juli-connector.zip" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: juli-connector-zip
+          path: ${{ runner.temp }}/juli-connector.zip
+  verdict:
+    name: Gate (all jobs passed)
+    runs-on: ubuntu-latest
+    needs: [test, package-dry-run]
+    steps:
+      - run: echo "gate green"
+      # TODO(owner, D439): auto-merge of a green PR and auto-tag of a green main go here
+      # once the trunk model is switched on for this repo.

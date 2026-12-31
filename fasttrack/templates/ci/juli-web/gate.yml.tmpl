@@ -1,0 +1,73 @@
+name: Gate
+# Template for <OWNER>/<REPO> (juli-web). Copy to .github/workflows/gate.yml.
+# frontend job: derived from fasttrack-gate.yml job `frontend` ("Frontend checks (demo + landing)"):
+# demo eslint/tsc/vitest, packages/ui + packages/utils tests, landing eslint/tsc/vitest.
+# build job: derived from fasttrack-deploy.yml job `build` (release artifact build; the
+# NEXT_PUBLIC_* values are inlined at `next build` time, so they must exist for this step).
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  frontend:
+    name: Frontend checks (demo + landing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+          registry-url: https://npm.pkg.github.com
+          scope: "@<OWNER>"
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.CONTRACTS_READ_TOKEN }}
+      - name: Demo - eslint, tsc --noEmit, vitest
+        run: pnpm lint:demo && pnpm type-check:demo && pnpm test:demo
+      - name: packages/ui and packages/utils tests
+        run: pnpm --filter @juli/ui test && pnpm --filter @juli/utils test
+      - name: Landing - eslint, tsc --noEmit, vitest
+        run: pnpm lint:landing && pnpm type-check:landing && pnpm test:landing
+  build:
+    name: Build demo and landing
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+          registry-url: https://npm.pkg.github.com
+          scope: "@<OWNER>"
+      - run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.CONTRACTS_READ_TOKEN }}
+      - name: Build demo (fails when the Supabase env did not reach the build)
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: pnpm build:demo
+      - name: Build landing
+        run: pnpm build:landing
+  verdict:
+    name: Gate (all jobs passed)
+    runs-on: ubuntu-latest
+    needs: [frontend, build]
+    steps:
+      - run: echo "gate green"
+      # TODO(owner, D439): auto-merge of a green PR and auto-tag of a green main go here.
