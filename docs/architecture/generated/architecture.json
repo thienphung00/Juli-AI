@@ -7255,6 +7255,10 @@
    "demo"
   ],
   [
+   "apps/demo/src/components/shopee-analytics/__tests__/through-stale-tiktok.test.tsx",
+   "demo"
+  ],
+  [
    "apps/demo/src/components/shopee-analytics/__tests__/tiktok-gap-row.test.tsx",
    "demo"
   ],
@@ -24910,7 +24914,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)",
-   "files": 893,
+   "files": 894,
    "layer": "surface",
    "level": "L6",
    "module": "demo",
