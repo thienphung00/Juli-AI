@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import statistics
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -28,6 +29,7 @@ from juli_backend.services.bottleneck_engine.conflicts import attach_strategies
 from juli_backend.services.bottleneck_engine.floors import baseline_value, floor_of
 from juli_backend.services.bottleneck_engine.inputs import CardKey, Platform, Signal
 from juli_backend.services.bottleneck_engine.strategies import all_rows, strategies_for
+from tests.support.single_day_dips import worst_days
 
 D = Decimal
 END = date(2026, 12, 20)
@@ -246,19 +248,21 @@ def test_s2_a_one_day_blip_under_the_floor_leaves_the_window_above_it_and_gives_
     assert [s for s in res.signals if s.key.item_id == "a"] == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="S2 vs §8 rule 3(a): the blip never makes a critical signal (the window stays above "
-    "its floor), but a product big enough that the window's gap to its baseline is >= 1 % of "
-    "the period GMV gets an (a) card. Owner D846: keep (a), ignore single-day dips; the engine "
-    "fix is tracked as GAP-s2-blip-big-product",
-)
 def test_s2_a_material_one_day_blip_gives_no_card_either():
     shop = item(None, ps(100_000, 20_000, 1_000, 10_000), baseline(100_000, 20_000, 1_000, 10_000))
-    p = prod("a", _blip_window(20_000), baseline(7_000, 1_400, 280, 20_000))
+    # ETL-B5 t5 (D846): the window's gap to its baseline is >= 1 % of the period GMV, so (a)
+    # judges it; its per-day sums show the gap is the one bad day, which (a) leaves out
+    p = replace(
+        prod("a", _blip_window(20_000), baseline(7_000, 1_400, 280, 20_000)),
+        worst_days=worst_days(
+            replace(ps(*d, 20_000), end_day=END - timedelta(days=len(BLIP_DAYS) - 1 - i))
+            for i, d in enumerate(BLIP_DAYS)
+        ),
+    )
     res = run(shop, [p])
     assert [s for s in res.signals if s.key.item_id == "a" and s.path == "critical"] == []
     assert [s for s in res.signals if s.key.item_id == "a"] == []
+    assert res.a_leave_one_out_unavailable == 0  # the per-day check ran (not edge 5)
 
 
 # ---- B1-5 shop cards ----------------------------------------------------------------------

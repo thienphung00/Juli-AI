@@ -48,6 +48,7 @@ from .inputs import (
     Platform,
     SkuPrice,
     WindowDays,
+    WorstDay,
 )
 
 #: = ``models.shopee_metrics.RESIDUAL_ITEM`` and ``services.ingest.combo_parent.PLACEHOLDER``
@@ -204,6 +205,47 @@ def engine_input(
     )
 
 
+#: the funnel columns of the daily product table the worst-day read returns (ETL-B5 t5, D846)
+DAY_FIELDS = ("views", "clicks", "orders", "gmv")
+
+
+def _funnel(row: WindowRow, prefix: str) -> PeriodSums:
+    return PeriodSums(
+        views=_num(row, f"{prefix}views"),
+        clicks=_num(row, f"{prefix}clicks"),
+        orders=_num(row, f"{prefix}orders"),
+        gmv=_num(row, f"{prefix}gmv"),
+    )
+
+
+def with_worst_days(
+    inp: EngineInput, item_ids: Iterable[str], rows: Iterable[WindowRow]
+) -> EngineInput:
+    """ETL-B5 t5 (D846): the worst-day rows of the batched read (plain mappings: ``item_id``,
+    ``metric``, ``day``, :data:`DAY_FIELDS`, ``w_<field>`` the window's stated sums, ``days``) as
+    ``ItemSeries.worst_days`` of the asked products, in row order. An asked product without a row
+    gets ``()`` (the engine's check is then unavailable, edge 5); a product not asked keeps
+    ``None``. Unknown stays ``None``."""
+    asked = set(item_ids)
+    by_item: dict[str, list[WorstDay]] = {i: [] for i in asked}
+    for row in rows:
+        if row["item_id"] in asked:
+            by_item[row["item_id"]].append(
+                WorstDay(
+                    metric=row["metric"],
+                    day=row["day"],
+                    sums=_funnel(row, ""),
+                    window=_funnel(row, "w_"),
+                    days=int(row["days"]),
+                )
+            )
+    products = tuple(
+        replace(p, worst_days=tuple(by_item[p.item_id])) if p.item_id in asked else p
+        for p in inp.products
+    )
+    return replace(inp, products=products)
+
+
 def partial_marks(
     window_days: WindowDays, end_day: date, rows: Iterable[WindowRow]
 ) -> dict[str | None, PartialMark]:
@@ -264,6 +306,7 @@ def baseline_rows(
 
 __all__ = [
     "BASELINE_DEPTH",
+    "DAY_FIELDS",
     "STEP_DAYS",
     "PLACEHOLDER_PREFIX",
     "PartialMark",
@@ -278,4 +321,5 @@ __all__ = [
     "partial_marks",
     "period_sums",
     "window_is_partial",
+    "with_worst_days",
 ]
