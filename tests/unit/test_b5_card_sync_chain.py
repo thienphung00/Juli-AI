@@ -3,7 +3,10 @@
 - the step sits right after ``bottleneck`` (it reads the end day that step just wrote);
 - ``BOTTLENECK_CARD_SYNC_PLATFORMS`` is a platform kill switch (D690), read per call, default
   ``shopee``; empty = card sync off everywhere and every shop keeps today's cards step;
-- the switch is per shop (D690): the decisions read switch. A shop NOT switched on gets its
+- the switch is per shop (D690, D853): the owner's ``bottleneck_engine`` shop rule
+  (``shop_rules.bottleneck_engine_on``), NOT the ETL-R5 cut-over ``decision_read_switches``
+  (which the backfill sets itself; most tests set it ON to prove it decides nothing here), read
+  once per chain run before card sync; a failed read is OFF. A shop NOT switched on gets its
   engine cards hidden (shadow: off the seller list, Chat and the backfill comparison) and the
   old daily generation in full (verify F1); a switched-on shop gets visible engine cards and the
   daily generation without its bottleneck path (opportunity, listing and KOL passes go on), also
@@ -60,12 +63,16 @@ def _marker(stale: bool | None = False) -> dict[str, Any]:
     }  # fmt: skip
 
 
-async def _shop(session, platform="shopee", *, switched=True):
-    _, shop = await make_tenant(session, platform=platform, tiktok_shop_id=None)
-    if switched:
+async def _shop(session, platform="shopee", *, switched=True, mirrored=True, **overrides):
+    """``switched``: the owner's switch (``bottleneck_engine``) on; ``mirrored``: the ETL-R5
+    cut-over row (``decision_read_switches``), ON by default: it must decide nothing in B5."""
+    _, shop = await make_tenant(session, platform=platform, tiktok_shop_id=None, **overrides)
+    if mirrored:
         session.add(
             DecisionReadSwitch(shop_id=shop.id, switched_at=NOW.replace(tzinfo=None), cards=0)
         )
+    if switched:
+        await shop_rules.set_bottleneck_engine(session, shop.id, on=True, user_id=None)
     await session.flush()
     return shop
 
@@ -319,7 +326,7 @@ async def test_a_shadow_card_turns_visible_once_the_shop_is_switched_on(
     day1 = END + timedelta(1)
     await _store(session, shop.id, 7, END, [_signal("item-1", "ctor", 1), _marker()])
     await _chain(session, _ctx(shop))
-    session.add(DecisionReadSwitch(shop_id=shop.id, switched_at=NOW.replace(tzinfo=None), cards=0))
+    await shop_rules.set_bottleneck_engine(session, shop.id, on=True, user_id=None)  # the owner
     await session.flush()
     await _store(session, shop.id, 7, day1, [_signal("item-1", "ctor", 1), _marker()])
     ctx = await _chain(session, _ctx(shop, end=day1))
@@ -533,3 +540,83 @@ class _GenEnv:
 
     ctx: dict[str, Any] = {}
     locked: dict[str, Any] = {}
+
+
+# -- D853 gating: the owner's switch, not the R5 mirror ----------------------------------------
+
+
+async def test_d853_the_r5_mirror_on_without_the_owner_switch_is_off(session, monkeypatch, calls):
+    """The verifier's bug: ``decision_read_switches`` set (the backfill's R5 cut-over), owner
+    switch never turned on -> hidden cards and the old bottleneck pass in full."""
+    monkeypatch.delenv(ENV, raising=False)
+    shop = await _shop(session, switched=False, mirrored=True)
+    await _store(session, shop.id, 7, END, [_signal("item-1", "ctor", 1), _marker()])
+    ctx = await _chain(session, _ctx(shop))
+    assert calls == ["backfill", "daily_generation"]
+    (card,) = await _cards(session, shop.id)
+    assert decisions_reader.is_shadow(card) is True
+    assert ctx["engine_cards_visible"] is False and ctx["card_sync"]["shadow"] == 1
+
+
+async def test_d853_the_owner_switch_on_without_the_r5_mirror_is_on(session, monkeypatch, calls):
+    monkeypatch.delenv(ENV, raising=False)
+    shop = await _shop(session, switched=True, mirrored=False)
+    await _store(session, shop.id, 7, END, [_signal("item-1", "ctor", 1), _marker()])
+    ctx = await _chain(session, _ctx(shop))
+    assert calls == ["backfill", "daily_generation:no_bottleneck"]  # only the bottleneck pass stops
+    (card,) = await _cards(session, shop.id)
+    assert decisions_reader.is_shadow(card) is False
+    assert ctx["engine_cards_visible"] is True and ctx["card_sync"]["shadow"] == 0
+
+
+async def test_d853_the_switch_is_read_once_per_chain_run(session, monkeypatch, calls):
+    monkeypatch.delenv(ENV, raising=False)
+    shop = await _shop(session, switched=True)
+    reads: list[Any] = []
+    real = shop_rules.bottleneck_engine_on
+
+    async def counted(s, shop_id):
+        reads.append(shop_id)
+        return await real(s, shop_id)
+
+    monkeypatch.setattr(shop_rules, "bottleneck_engine_on", counted)
+    await _store(session, shop.id, 7, END, [_signal("item-1", "ctor", 1), _marker()])
+    await _chain(session, _ctx(shop))
+    assert reads == [shop.id]
+
+
+async def test_d853_a_failed_switch_read_is_off_and_logged(session, monkeypatch, calls, caplog):
+    monkeypatch.delenv(ENV, raising=False)
+    shop = await _shop(session, switched=True)
+
+    async def broken(*_a, **_k):
+        raise RuntimeError("synthetic 987654321")
+
+    monkeypatch.setattr(shop_rules, "bottleneck_engine_on", broken)
+    await _store(session, shop.id, 7, END, [_signal("item-1", "ctor", 1), _marker()])
+    caplog.set_level(logging.INFO)
+    ctx = await _chain(session, _ctx(shop))
+    assert calls == ["backfill", "daily_generation"]
+    (card,) = await _cards(session, shop.id)
+    assert decisions_reader.is_shadow(card) is True
+    assert ctx["engine_cards_visible"] is False
+    failed = [
+        r for r in caplog.records if r.getMessage().startswith("card_sync_switch_read_failed")
+    ]
+    assert len(failed) == 1 and failed[0].error_type == "RuntimeError"
+    assert all("987654321" not in r.getMessage() for r in caplog.records)
+
+
+async def test_d853_the_sample_shop_is_off(session, monkeypatch, calls):
+    from juli_backend.services.sample_shop.catalog import SAMPLE_SHOPEE_SHOP_ID_MIN
+
+    monkeypatch.delenv(ENV, raising=False)
+    shop = await _shop(
+        session, switched=False, mirrored=True, shopee_shop_id=str(SAMPLE_SHOPEE_SHOP_ID_MIN)
+    )
+    assert await shop_rules.bottleneck_engine_on(session, shop.id) is False
+    await _store(session, shop.id, 7, END, [_signal("item-1", "ctor", 1), _marker()])
+    ctx = await _chain(session, _ctx(shop))
+    assert ctx["engine_cards_visible"] is False
+    assert calls == ["backfill", "daily_generation"]
+    assert all(decisions_reader.is_shadow(c) for c in await _cards(session, shop.id))
