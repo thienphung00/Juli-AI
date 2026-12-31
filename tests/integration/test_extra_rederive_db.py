@@ -334,3 +334,94 @@ async def test_an_explicit_null_key_is_left_alone(shopee_tenants, owner_engine):
     assert [tuple(r) for r in await _query(a.shop_id, nulls, day=date.fromisoformat(day))] == [
         (True, "null")
     ]
+
+
+#: the keys the 0.3.44 / 0.3.45 confirmed rows stated (synthetic figures)
+_STATED = {"cancelled_orders": 2, "cancelled_sales": 50000, "returned_orders": 1}
+PLANNED = (
+    "SELECT day, order_type FROM public.platform_daily_metrics WHERE dataset = 'shop_overview' "
+    "AND day BETWEEN :first AND :last AND item_id = '' "
+    "AND jsonb_exists(extra, 'cancelled_orders') ORDER BY day, order_type"
+)
+
+
+def _multi_day(days: list[str], captured_at: str, version: str, order_type: str, *, keys: bool):
+    """One multi-day Connector post of one order type (the prod shape: a row per ``date``)."""
+    stated = _STATED if keys and order_type == "confirmed" else {}
+    rows = [{"date": d, "sales": 900, "orders": 3, "visitors": 40, **stated} for d in days]
+    body = _body(
+        rows,
+        source="extension",
+        day=days[0],
+        end=days[-1],
+        captured_at=captured_at,
+        order_type=order_type,
+    )
+    body["source_version"] = version
+    return body
+
+
+async def test_prod_shape_multi_day_raws_plan_the_wiped_days(shopee_tenants, owner_engine):
+    """Prod dry run 2026-12-31 planned 0 days. The prod shape: multi-day posts, one order type
+    each; 0.3.44 states the keys for the first wiped day, 0.3.45 for the last (and three earlier
+    days), then ONE 0.3.46 multi-day post over the four wiped days without them. The plan names
+    the first and last wiped day (confirmed only); the two middle days, which no raw ever stated,
+    stay unplanned."""
+    a, _b = shopee_tenants
+    wiped = ["2026-09-17", "2026-09-18", "2026-09-19", "2026-09-20"]
+    for order_type in ("placed", "paid", "confirmed"):
+        await _post(
+            a.shop_id,
+            "shop_overview",
+            _multi_day(
+                ["2026-09-14", "2026-09-15", "2026-09-16", "2026-09-17"],
+                "2026-09-18T12:15:00+07:00",
+                "0.3.44",
+                order_type,
+                keys=True,
+            ),
+        )
+        await _post(
+            a.shop_id,
+            "shop_overview",
+            _multi_day(
+                ["2026-09-14", "2026-09-15", "2026-09-16", "2026-09-20"],
+                "2026-09-21T09:58:00+07:00",
+                "0.3.45",
+                order_type,
+                keys=True,
+            ),
+        )
+        await _post(
+            a.shop_id,
+            "shop_overview",
+            _multi_day(wiped, "2026-09-22T07:21:00+07:00", "0.3.46", order_type, keys=False),
+        )
+    for day in wiped:
+        _wipe(owner_engine, a.shop_id, day)
+    span = {"first": date(2026, 9, 14), "last": date(2026, 9, 22)}
+    assert [str(d) for d, _ in await _query(a.shop_id, PLANNED, **span)] == [
+        "2026-09-14",
+        "2026-09-15",
+        "2026-09-16",
+    ]
+
+    async with juli_app_async_sessionmaker() as factory, factory() as session:
+        async with with_shop_scope(session, a.shop_id):
+            planned = await extra_rederive.plan_detail(session, a.shop_id, today=TODAY)
+            await session.rollback()
+
+    assert planned.days == {date(2026, 9, 17), date(2026, 9, 20)}
+    assert planned.rows == 2
+    # ``_wipe`` drops the cancelled keys (``returned_orders`` stays stored, so it is not missing)
+    assert planned.key_names == {"cancelled_orders", "cancelled_sales"}
+    assert planned.keys == 4
+    done = await _run(a.shop_id)
+    assert done.days == planned.days
+    assert [(str(d), o) for d, o in await _query(a.shop_id, PLANNED, **span)] == [
+        ("2026-09-14", "confirmed"),
+        ("2026-09-15", "confirmed"),
+        ("2026-09-16", "confirmed"),
+        ("2026-09-17", "confirmed"),
+        ("2026-09-20", "confirmed"),
+    ]
