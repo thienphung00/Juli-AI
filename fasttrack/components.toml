@@ -127,6 +127,10 @@ paths = [
   "backend/src/juli_backend/models/{kpi_contracts,shopee_metrics,metric_windows}.py",
   # ETL-B18: the one writer of metric_windows / metric_baselines
   "backend/src/juli_backend/repositories/metric_windows.py",
+  # ETL-G4: the five agent day tables, their one writer and the backfill script
+  "backend/src/juli_backend/models/agent_tables.py",
+  "backend/src/juli_backend/domains/agent_tables/**",
+  "scripts/rebuild_agent_tables.py",
   "scripts/{gen_metric_contract,load_kpi_contract,load_shopee_exports,sanitize_contract_collection}.py",
   "packages/contracts/**",
   "contracts/parity/**",

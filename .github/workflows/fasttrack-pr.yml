@@ -1,7 +1,7 @@
 name: Fast-track PR checks
 
 # W52 T2 (owner D359/D360, 2026-12-08): the FAST check (~10 min target) for every PR into a
-# fasttrack/* branch. The full five-job gate (heads, frontend, static, unit x8, check x8) moved
+# fasttrack/* branch. The full eight-job gate (D816: heads, frontend, backend-unit, static, check, classify, guards, gitleaks) moved
 # to fasttrack-gate.yml, run once per deploy train on the combined commit (fasttrack-train.yml)
 # or dispatched by hand for an urgent single PR. Before W52 every PR ran the full gate: 25 PR runs
 # in 1.5 days, 34 min each, queue waits up to 67 min.

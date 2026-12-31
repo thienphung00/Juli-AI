@@ -50,6 +50,7 @@ def tools() -> list[dict[str, Any]]:
     item = {"item_id": {"type": "string", "description": "mã sản phẩm"}}
     return [
         metric_tools.tool_schema(),
+        metric_tools.agent_tool_schema(),
         {
             "name": STOCK_TOOL,
             "description": "Tồn kho: sản phẩm sắp hết hàng / cần nhập thêm (hoặc một sản phẩm).",
@@ -117,6 +118,11 @@ async def _call(
     if name == metric_tools.TOOL_NAME:
         out = await metric_tools.run_tool(reader, args, latest)
         if "value" in out:  # D467: every figure says whose it is
+            out.update(await data.scope_ids())
+        return out
+    if name == metric_tools.AGENT_TOOL_NAME:
+        out = await metric_tools.run_agent_tool(data, args, latest, emit)
+        if "text_vi" in out:  # D467: every figure says whose it is
             out.update(await data.scope_ids())
         return out
     if latest is None:

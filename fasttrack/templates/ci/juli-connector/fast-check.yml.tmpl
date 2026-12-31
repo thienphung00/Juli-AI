@@ -1,0 +1,33 @@
+name: Fast check
+# Template for <OWNER>/<REPO> (juli-connector). Copy to .github/workflows/fast-check.yml.
+# Derived from fasttrack-pr.yml job `frontend`, steps "Connector - tsc --noEmit" and
+# "Connector - core / platforms boundary test" (this repo's apps/connector).
+on:
+  pull_request:
+    branches: ["main"]
+concurrency:
+  group: fast-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  fast:
+    name: Connector fast check (tsc + core boundary)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: tsc --noEmit
+        run: pnpm --filter @juli/connector type-check
+      - name: Core / platforms boundary test
+        run: pnpm --filter @juli/connector exec vitest run test/core-boundary.test.ts

@@ -6,8 +6,11 @@
 - at an EQUAL rank the newer capture wins (an older read uploaded after a newer one -- the
   Connector runs on several computers -- is ignored), and a NULL still never clears;
 - a LOWER rank only fills the stored row's NULL columns;
-- the provenance columns (source, rank, capture, versions, payload id, updated_at) follow the
-  winning writer, never a gap-filler. No rank is ever lowered.
+- the provenance columns (source, rank, capture, versions, payload id) follow the winning
+  writer, never a gap-filler. No rank is ever lowered;
+- ``updated_at`` is the row's CHANGE time (GAP-updated-at-not-bumped-by-fills): ``now()`` when
+  the statement changes a stored value (a gap-filler's fill included), the stored time when it
+  changes nothing (:func:`with_change_time`).
 
 Tables without a ``captured_at`` column compare through ``raw_payload_id`` ->
 ``ingest_raw_payloads.captured_at`` (``payload_captured_at`` for the stored row,
@@ -158,10 +161,37 @@ def ranked_set(
         table, excluded, stored_captured=stored_captured, incoming_captured=incoming_captured
     )
     kept = frozenset(provenance)
-    return {
+    out = {
         column: ranked_value(table, excluded, column, wins=wins, provenance=column in kept)
         for column in columns
     }
+    return with_change_time(table, out, kept)
+
+
+#: the row's change time (see the module rule): never a provenance column
+CHANGE_TIME = "updated_at"
+
+
+def with_change_time(
+    table: Any, set_: dict[str, Any], provenance: Iterable[str], *, bumped: Any = None
+) -> dict[str, Any]:
+    """``set_`` (an ``UPDATE`` / ``DO UPDATE SET``) with ``updated_at`` set to ``bumped`` (default
+    the database's ``now()``; the gateway passes its own write stamp, which D416's change count
+    reads back) when the
+    value the statement STORES in some data column (``set_[c]``, after every guard) is distinct
+    from the stored one, else kept: a gap-filler's fill moves it, a no-op rewrite or a post whose
+    guarded values change nothing does not. Same statement, no extra query. A caller that
+    rewrites ``set_`` after :func:`ranked_set` calls this again on its final ``set_``. Only when
+    ``set_`` writes ``updated_at`` (a caller that leaves it out keeps it untouched)."""
+    if CHANGE_TIME not in set_ or CHANGE_TIME not in table.c:
+        return set_  # the caller does not write the change time: left as it asked
+    skip = {*provenance, CHANGE_TIME}
+    changed = [table.c[c].is_distinct_from(v) for c, v in set_.items() if c not in skip]
+    if not changed:
+        return set_
+    stored = table.c[CHANGE_TIME]
+    moved = func.now() if bumped is None else bumped
+    return {**set_, CHANGE_TIME: case((or_(*changed), moved), else_=stored)}
 
 
 def newer_wins_where(

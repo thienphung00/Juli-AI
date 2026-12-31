@@ -1,0 +1,39 @@
+name: Fast check
+# Template for <OWNER>/<REPO> (juli-web). Copy to .github/workflows/fast-check.yml.
+# Derived from fasttrack-pr.yml job `frontend` (Demo and Landing eslint + tsc steps).
+# @juli/contracts comes from GitHub Packages through the npm alias
+# "@juli/contracts": "npm:@thienphung00/contracts@^x" in package.json (D829).
+on:
+  pull_request:
+    branches: ["main"]
+concurrency:
+  group: fast-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  packages: read
+jobs:
+  fast:
+    name: Web fast check (demo + landing eslint, tsc)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+          registry-url: https://npm.pkg.github.com
+          scope: "@<OWNER>"
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.CONTRACTS_READ_TOKEN }}
+      - name: Demo - eslint, tsc --noEmit
+        run: pnpm lint:demo && pnpm type-check:demo
+      - name: Landing - eslint, tsc --noEmit
+        run: pnpm lint:landing && pnpm type-check:landing

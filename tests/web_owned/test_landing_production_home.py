@@ -115,13 +115,17 @@ def test_deploy_functions_exist_in_library_mode() -> None:
 
 
 def test_artifact_name_matches_what_ci_publishes() -> None:
-    """release.yml publishes juli-landing-<short7>; the deploy must ask for exactly
+    """fasttrack-deploy.yml publishes juli-landing-<short7>; the deploy must ask for exactly
     that, or every deploy dies at download."""
     source = DEPLOY_SCRIPT.read_text(encoding="utf-8")
     assert 'name="juli-landing-${short7}"' in source
-    workflow = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-    assert "juli-${{ matrix.app }}-$short" in workflow
-    assert "app: [demo, landing]" in workflow
+    workflow = (REPO_ROOT / ".github" / "workflows" / "fasttrack-deploy.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "name: juli-demo-${{ steps.paths.outputs.short }}" in workflow
+    assert "name: juli-landing-${{ steps.paths.outputs.short }}" in workflow
+    assert "--app demo" in workflow
+    assert "--app landing" in workflow
 
 
 def test_placement_rejects_a_commit_mismatch(tmp_path: Path) -> None:

@@ -370,7 +370,7 @@ async def apply_gold(
     is rebuilt (as ``after_ingest``: the ingest never fails because a derived table did).
     ``after_ingest`` bumps the shop's read cache after the commit. Returns the posts' gold runs
     made (0 or 1); ``rebuilt`` (ETL-B18) collects the days rebuilt, for the windows step."""
-    from juli_backend.services.shopee_analytics import funnel_check, materialize
+    from juli_backend.services.shopee_analytics import funnel_check, loaders, materialize
 
     groups: dict[tuple[Any, ...], set[str]] = {}
     eligible: set[tuple[Any, ...]] = set()
@@ -391,15 +391,18 @@ async def apply_gold(
     fallback = sorted({d for k in eligible for d in materialize.days_between(k[2], k[3])[-cap:]})
     union: set[date] = set()
     try:
-        async with session.begin_nested():
-            rate_stale: list[date] | None = None
-            for key in sorted(eligible, key=lambda k: (k[2], k[3], k[0], k[1])):
-                days, rate_stale = await _post_days(
-                    materialize, session, shop_id, key, groups[key], rate_stale
-                )
-                union.update(days)
-        async with session.begin_nested():
-            await materialize.rebuild_days(session, shop_id, sorted(union))
+        # EG-8a: the rate-stale days and the rebuild learn the shop's fees once. Inline, not a
+        # helper: the architecture map follows JOB_DEPTH calls from the beat to the table sites
+        with loaders.fee_learning_scope():
+            async with session.begin_nested():
+                rate_stale: list[date] | None = None
+                for key in sorted(eligible, key=lambda k: (k[2], k[3], k[0], k[1])):
+                    days, rate_stale = await _post_days(
+                        materialize, session, shop_id, key, groups[key], rate_stale
+                    )
+                    union.update(days)
+            async with session.begin_nested():
+                await materialize.rebuild_days(session, shop_id, sorted(union))
     except (
         SQLAlchemyError,
         RuntimeError,
@@ -498,8 +501,38 @@ async def _metric_windows(factory: SessionFactory, ctx: dict[str, Any]) -> None:
         )
 
 
+async def _agent_tables(factory: SessionFactory, ctx: dict[str, Any]) -> None:
+    """ETL-G4: the five agent tables of the days gold rebuilt (the same days as the metric
+    windows), both platforms. Logged and never raised (G-NOBLOCK): no later step reads them."""
+    from juli_backend.domains.agent_tables import writer
+    from juli_backend.jobs import metric_windows
+    from juli_backend.services.shopee_analytics.agent_lines import load_agent_lines
+
+    shop_id = _shop(ctx)
+    try:
+        async with factory() as session:
+            async with with_shop_scope(session, shop_id):
+                days = {date.fromisoformat(d) for d in ctx.get("gold_days", ())}
+                if ctx["mode"] == MODE_CATCHUP and ctx.get("gold_started_at"):
+                    since = datetime.fromisoformat(ctx["gold_started_at"])
+                    days.update(await metric_windows.rebuilt_since(session, shop_id, since))
+                if not days:
+                    return
+                lines = await load_agent_lines(session, shop_id, ctx["platform"], sorted(days))
+                report = await writer.write_days(session, shop_id, ctx["platform"], days, lines)
+                await session.commit()
+        ctx["agent_tables"] = report.as_json()
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "shop_chain_agent_tables_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
+
+
 async def _windows(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
     await _metric_windows(factory, ctx)
+    await _agent_tables(factory, ctx)
     if ctx["platform"] != SHOPEE:
         return
     from juli_backend.services import shopee_kpi_daily

@@ -1109,7 +1109,6 @@
   "tests/unit/test_registry_single_source.py": 13.782,
   "tests/unit/test_reject_route_idempotent.py": 9.188,
   "tests/unit/test_release_artifact_prune.py": 0.184,
-  "tests/unit/test_release_shape_gate.py": 0.075,
   "tests/unit/test_repositories_base.py": 3.575,
   "tests/unit/test_repositories_commerce.py": 3.149,
   "tests/unit/test_repositories_credentials.py": 5.296,

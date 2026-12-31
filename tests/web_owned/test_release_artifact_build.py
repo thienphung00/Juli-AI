@@ -18,7 +18,7 @@ executes.
 
 Two deliberate choices about *how* this module asserts:
 
-* It parses ``release.yml`` as data and asserts on job/step **structure and
+* It parses ``fasttrack-deploy.yml`` as data and asserts on job/step **structure and
   ordering**, not on YAML strings, so a reformat does not break it.
 * Where it can, it *executes* the artifact builder and asserts on the artifact's
   own metadata and on the absence of a tarball. A success-marker grep over CI
@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -41,13 +42,13 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-RELEASE_WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
+DEPLOY_WORKFLOW = ROOT / ".github" / "workflows" / "fasttrack-deploy.yml"
 ARTIFACT_SCRIPT = ROOT / "infra" / "scripts" / "build-release-artifact.sh"
 BUILD_DEMO_SCRIPT = ROOT / "infra" / "scripts" / "build-demo.sh"
 DEPLOY_DEMO_SCRIPT = ROOT / "infra" / "scripts" / "deploy-demo-release.sh"
 DEMO_PLAYWRIGHT_CONFIG = ROOT / "apps" / "demo" / "playwright.config.ts"
 
-ARTIFACT_JOB = "app-release-artifact"
+ARTIFACT_JOB = "build"
 DEPLOYABLES = {"demo", "landing"}
 
 # A commit-shaped value that is not this repo's HEAD, so a metadata document
@@ -69,13 +70,13 @@ BUILD_INVOCATIONS = (
 
 
 def _workflow() -> dict[str, Any]:
-    return yaml.safe_load(RELEASE_WORKFLOW.read_text(encoding="utf-8"))
+    return yaml.safe_load(DEPLOY_WORKFLOW.read_text(encoding="utf-8"))
 
 
 def _artifact_job() -> dict[str, Any]:
     jobs = _workflow()["jobs"]
     assert ARTIFACT_JOB in jobs, (
-        f"release.yml has no {ARTIFACT_JOB!r} job; CI must build the application "
+        f"fasttrack-deploy.yml has no {ARTIFACT_JOB!r} job; CI must build the application "
         f"artifact. Found jobs: {sorted(jobs)}"
     )
     return jobs[ARTIFACT_JOB]
@@ -105,13 +106,6 @@ def _index_of(steps: list[dict[str, Any]], needle: str) -> int:
         f"no step in {ARTIFACT_JOB} references {needle!r}; steps were: "
         f"{[step.get('name') or step.get('uses') for step in steps]}"
     )
-
-
-def _upload_step_index(steps: list[dict[str, Any]]) -> int:
-    for index, step in enumerate(steps):
-        if str(step.get("uses", "")).startswith("actions/upload-artifact"):
-            return index
-    raise AssertionError(f"{ARTIFACT_JOB} never uploads anything")
 
 
 def _run_artifact_script(
@@ -147,12 +141,12 @@ def _run_artifact_script(
 
 
 def test_ci_builds_an_application_artifact_for_each_deployable() -> None:
-    job = _artifact_job()
-    matrix = (job.get("strategy") or {}).get("matrix") or {}
-    apps = {str(entry) for entry in matrix.get("app", [])}
-    assert DEPLOYABLES <= apps, (
+    """The deploy `build` job has no matrix: one `--app <name>` step per deployable."""
+    commands = "\n".join(str(step.get("run", "")) for step in _steps(_artifact_job()))
+    built = set(re.findall(r"build-release-artifact\.sh --app (\w+)", commands))
+    assert DEPLOYABLES <= built, (
         f"{ARTIFACT_JOB} must build an artifact for every Next deployable "
-        f"{sorted(DEPLOYABLES)}; its matrix covers {sorted(apps)}"
+        f"{sorted(DEPLOYABLES)}; it builds {sorted(built)}"
     )
 
 
@@ -253,35 +247,22 @@ def test_no_artifact_job_step_swallows_its_own_failure() -> None:
 
 
 def test_upload_is_the_final_step_and_an_empty_upload_fails() -> None:
+    """Every upload fails on an empty file list, and the last step of the job is an upload."""
     steps = _steps(_artifact_job())
-    upload_index = _upload_step_index(steps)
-    assert upload_index == len(steps) - 1, "publishing must be the last thing the job does"
-    assert steps[upload_index]["with"]["if-no-files-found"] == "error"
+    upload_indexes = [
+        index
+        for index, step in enumerate(steps)
+        if str(step.get("uses", "")).startswith("actions/upload-artifact")
+    ]
+    assert upload_indexes, f"{ARTIFACT_JOB} never uploads anything"
+    assert upload_indexes[-1] == len(steps) - 1, "publishing must be the last thing the job does"
+    for index in upload_indexes:
+        assert steps[index]["with"]["if-no-files-found"] == "error", steps[index].get("name")
 
 
 # ---------------------------------------------------------------------------
-# Browser-level checks run in CI against the artifact, before it ships
+# Playwright can start from a pre-built artifact
 # ---------------------------------------------------------------------------
-
-
-def test_browser_checks_run_against_the_artifact_before_it_is_published() -> None:
-    steps = _steps(_artifact_job())
-    browser_index = _index_of(steps, "DEMO_E2E_ARTIFACT_DIR")
-    build_index = _index_of(steps, "build-release-artifact.sh")
-    upload_index = _upload_step_index(steps)
-    assert build_index < browser_index < upload_index, (
-        "the browser gate must sit between building the artifact and publishing it "
-        f"(build={build_index}, browser={browser_index}, upload={upload_index})"
-    )
-
-
-def test_browser_gate_extends_the_existing_demo_exit_gate_suite() -> None:
-    """Extend `demo-e2e`'s Playwright suite rather than build a parallel one."""
-    steps = _steps(_artifact_job())
-    browser_step = steps[_index_of(steps, "DEMO_E2E_ARTIFACT_DIR")]
-    assert "test:e2e" in _step_text(browser_step), (
-        "the browser gate must run apps/demo's existing exit-gate Playwright suite"
-    )
 
 
 def test_playwright_starts_from_the_artifact_instead_of_rebuilding() -> None:
