@@ -541,6 +541,11 @@ async def write_affiliate_lines(
         }
         if total is not None:
             values["commission"] = total
+        # GAP-updated-at-blind-bumps: the daily report re-posts the same values; updated_at
+        # moves only when one of them changes
+        values = with_change_time(
+            ShopeeOrderLine.__table__, values, (), bumped=provenance["updated_at"]
+        )
         await session.execute(
             update(ShopeeOrderLine)
             .where(ShopeeOrderLine.id == line_id, ShopeeOrderLine.shop_id == shop_id)
