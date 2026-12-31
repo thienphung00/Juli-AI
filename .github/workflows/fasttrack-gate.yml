@@ -76,7 +76,7 @@ jobs:
         # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
         # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
         if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           PR: ${{ inputs.pr }}
           SHA: ${{ inputs.sha }}
@@ -139,7 +139,7 @@ jobs:
         # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
         # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
         if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           PR: ${{ inputs.pr }}
           SHA: ${{ inputs.sha }}
@@ -207,7 +207,7 @@ jobs:
         # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
         # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
         if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           PR: ${{ inputs.pr }}
           SHA: ${{ inputs.sha }}
@@ -281,7 +281,7 @@ jobs:
         # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
         # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
         if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           PR: ${{ inputs.pr }}
           SHA: ${{ inputs.sha }}
@@ -352,7 +352,7 @@ jobs:
         # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
         # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
         if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           PR: ${{ inputs.pr }}
           SHA: ${{ inputs.sha }}
@@ -438,7 +438,7 @@ jobs:
         # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
         # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
         if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           PR: ${{ inputs.pr }}
           SHA: ${{ inputs.sha }}
@@ -533,7 +533,7 @@ jobs:
         # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
         # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
         if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           PR: ${{ inputs.pr }}
           SHA: ${{ inputs.sha }}
@@ -625,7 +625,7 @@ jobs:
         # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
         # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
         if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           PR: ${{ inputs.pr }}
           SHA: ${{ inputs.sha }}
@@ -720,7 +720,7 @@ jobs:
         # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
         # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
         if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           PR: ${{ inputs.pr }}
           SHA: ${{ inputs.sha }}
