@@ -220,3 +220,38 @@ async def test_a_product_list_post_with_the_same_name_keeps_a_higher_ranked_row(
     same = _catalog("2026-11-04T05:00:00Z", [(item, "A"), (other, "B")])
     await _post(a.shop_id, "item_catalog", same, SECOND)
     assert await _item(a.shop_id, item) == ("A", SOURCE_API, OLD)
+
+
+async def test_a_newer_catalog_post_without_a_name_keeps_the_stored_name_and_change_time(
+    shopee_tenants, owner_engine
+):
+    """The guard keeps a stored name the post leaves out (coalesce): that is no change."""
+    a, _b = shopee_tenants
+    item, other = _item_id(), _item_id()
+    await _post(a.shop_id, "item_catalog", _catalog("2026-11-04T02:00:00Z", [(item, "A")]), FIRST)
+    _age_item(owner_engine, a.shop_id, item)
+    blank = _catalog("2026-11-04T05:00:00Z", [(item, "A"), (other, "B")])
+    blank["rows"][0]["item_name"] = None
+    assert not (await _post(a.shop_id, "item_catalog", blank, SECOND)).duplicate
+    assert await _item(a.shop_id, item) == ("A", "extension", OLD)
+
+
+async def test_a_next_day_read_that_only_widens_the_seen_range_keeps_the_change_time(
+    shopee_tenants, owner_engine
+):
+    a, _b = shopee_tenants
+    item = _item_id()
+    await _post(a.shop_id, "item_catalog", _catalog("2026-11-04T02:00:00Z", [(item, "A")]), FIRST)
+    _age_item(owner_engine, a.shop_id, item)
+    await _post(a.shop_id, "item_catalog", _catalog("2026-11-05T02:00:00Z", [(item, "A")]), SECOND)
+    t = PlatformItem.__table__
+    async with juli_app_session() as session:
+        async with with_shop_scope(session, a.shop_id):
+            seen, changed = (
+                await session.execute(
+                    select(t.c.last_seen_on, t.c.updated_at).where(
+                        t.c.shop_id == a.shop_id, t.c.item_id == item
+                    )
+                )
+            ).one()
+    assert seen == date(2026, 11, 5) and changed == OLD

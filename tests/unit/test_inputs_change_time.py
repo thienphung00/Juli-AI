@@ -163,3 +163,33 @@ async def test_a_product_list_rename_of_a_higher_ranked_row_moves_the_change_tim
     row = await _item(session, shop, "1001")
     assert row.name == "Áo A mới" and row.source == SOURCE_API
     assert row.updated_at == LATER  # before: FIRST (the name changed silently)
+
+
+async def test_a_newer_catalog_post_without_a_name_keeps_the_stored_name_and_change_time(session):
+    """The guard keeps a stored name the post leaves out (coalesce): that is no change."""
+    shop = await _shop(session)
+    await _post(
+        session, shop, "item_catalog", _catalog("2026-12-23T03:00:00Z", [("1001", "Áo A")]), FIRST
+    )
+    await session.commit()
+    blank = _catalog("2026-12-23T05:00:00Z", [("1001", "Áo A"), ("1002", "Áo B")])
+    blank["rows"][0]["item_name"] = None
+    await _post(session, shop, "item_catalog", blank, LATER)
+    await session.commit()
+    row = await _item(session, shop, "1001")
+    assert row.name == "Áo A" and row.updated_at == FIRST
+
+
+async def test_a_next_day_read_that_only_widens_the_seen_range_keeps_the_change_time(session):
+    shop = await _shop(session)
+    await _post(
+        session, shop, "item_catalog", _catalog("2026-12-23T03:00:00Z", [("1001", "Áo A")]), FIRST
+    )
+    await session.commit()
+    await _post(
+        session, shop, "item_catalog", _catalog("2026-12-24T03:00:00Z", [("1001", "Áo A")]), LATER
+    )
+    await session.commit()
+    row = await _item(session, shop, "1001")
+    assert row.last_seen_on == date(2026, 12, 24)  # the seen range still widens
+    assert row.updated_at == FIRST

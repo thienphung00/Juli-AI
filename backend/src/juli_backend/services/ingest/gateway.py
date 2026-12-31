@@ -602,6 +602,9 @@ _PROVENANCE_COLUMNS = frozenset(
         "confidence",
     )
 )
+#: platform_items: provenance plus the seen range (first/last seen widen on every read; card
+#: verification reads them, no day rebuild does), so neither moves the row's change time
+_ITEM_NOT_A_CHANGE = _PROVENANCE_COLUMNS | {"first_seen_on", "last_seen_on"}
 
 
 async def _upsert(
@@ -768,9 +771,10 @@ async def _upsert_items(
         )
         updated["first_seen_on"] = least(table.c.first_seen_on, stmt.excluded.first_seen_on)
         updated["last_seen_on"] = greatest(table.c.last_seen_on, stmt.excluded.last_seen_on)
-        # GAP-inputs-change-time: updated_at moves only when a stored value changes
+        # GAP-inputs-change-time: updated_at moves only when a stored value changes; the seen
+        # range widens on every read and no day rebuild reads it, so it is not a change
         updated = with_change_time(
-            table, updated, _PROVENANCE_COLUMNS, bumped=stmt.excluded.updated_at
+            table, updated, _ITEM_NOT_A_CHANGE, bumped=stmt.excluded.updated_at
         )
         await session.execute(
             stmt.on_conflict_do_update(
@@ -795,7 +799,7 @@ async def _upsert_items(
                             },
                             "updated_at": named.excluded.updated_at,
                         },
-                        _PROVENANCE_COLUMNS,
+                        _ITEM_NOT_A_CHANGE,
                         bumped=named.excluded.updated_at,
                     ),
                 )
