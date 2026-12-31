@@ -24,6 +24,7 @@ from __future__ import annotations
 import logging
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -543,9 +544,8 @@ class _GenEnv:
     today = None
     as_of = END
 
-    class view:  # noqa: N801 - the attribute shape ``build_candidates`` reads
-        class window:  # noqa: N801
-            end = END
+    # the attribute shape ``build_candidates`` reads: env.view.window.end
+    view = SimpleNamespace(window=SimpleNamespace(end=END))
 
     ctx: dict[str, Any] = {}
     locked: dict[str, Any] = {}
