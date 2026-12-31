@@ -243,12 +243,15 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--head", default="HEAD")
     c.add_argument("--github-output")
     sub.add_parser("verdict")
-    sub.add_parser("web-owned", help="exit 0 if a changed path on stdin is ui-pinned, else 1")
+    sub.add_parser(
+        "web-owned", help="exit 0 if a changed path on stdin is ui-pinned, 3 if none (else: error)"
+    )
     a = p.parse_args(argv)
     if a.cmd == "classify":
         return _main_classify(a)
     if a.cmd == "web-owned":
-        return 0 if web_owned_needed(sys.stdin.read().splitlines()) else 1
+        # 3, not 1: a traceback exits 1, and the callers must tell "no web change" from a crash
+        return 0 if web_owned_needed(sys.stdin.read().splitlines()) else 3
     ok, rec = verdict(dict(os.environ))
     print(json.dumps(rec, sort_keys=True))
     return 0 if ok else 1

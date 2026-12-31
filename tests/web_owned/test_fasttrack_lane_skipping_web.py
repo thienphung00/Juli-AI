@@ -88,26 +88,28 @@ def test_a_web_doc_a_test_names_is_not_inert() -> None:
     assert lanes_mod.is_inert_doc("apps/a.md", "") is False
 
 
-# GAP-web-owned-tests-not-in-gate (#2551): a ui-pinned PR skips the unit lane, so check.sh must
-# select tests/web_owned itself. The snippet below is cut from check.sh and run as is.
-_SELECT = re.compile(
-    r"^ *if printf '%s\\n' \"\$\{CHANGED_FILES\}\" \| \"\$\{PYTHON\}\" fasttrack/ci_lanes\.py "
-    r"web-owned; then\n.*?^ *fi$",
-    re.M | re.S,
-)
+# GAP-web-owned-tests-not-in-gate (#2551): a ui-pinned PR skips the unit lane, so check.sh selects
+# tests/web_owned itself. The block between check.sh's markers is cut out and run as is.
+_BLOCK = re.compile(r"^# >>> web-owned selection.*?^# <<< web-owned selection$", re.M | re.S)
 
 
-def _check_sh_selects(changed: list[str]) -> list[str]:
-    snippet = _SELECT.findall((REPO / "fasttrack" / "check.sh").read_text(encoding="utf-8"))
-    assert len(snippet) == 1, "check.sh has no single ci_lanes.py web-owned selection"
-    out = subprocess.run(
-        ["bash", "-c", snippet[0]],
+def _run_block(
+    changed: list[str], python: str = sys.executable
+) -> subprocess.CompletedProcess[str]:
+    blocks = _BLOCK.findall((REPO / "fasttrack" / "check.sh").read_text(encoding="utf-8"))
+    assert len(blocks) == 1, "check.sh has no single web-owned selection block"
+    return subprocess.run(
+        ["bash", "-c", "set -euo pipefail\n" + blocks[0] + '\nprintf "%s\\n" "${WEB_OWNED_TESTS}"'],
         cwd=REPO,
-        env={**os.environ, "CHANGED_FILES": "\n".join(changed), "PYTHON": sys.executable},
+        env={**os.environ, "CHANGED_ALL": "\n".join(changed), "PYTHON": python},
         capture_output=True,
         text=True,
-        check=True,
     )
+
+
+def _selected(changed: list[str]) -> list[str]:
+    out = _run_block(changed)
+    assert out.returncode == 0, out.stderr
     return sorted(out.stdout.split())
 
 
@@ -119,19 +121,47 @@ _WEB_OWNED = sorted(
 @pytest.mark.parametrize(
     "changed",
     [["apps/demo/src/a.tsx"], ["apps/landing/app/page.tsx"], ["packages/ui/src/b.tsx"],
-     ["pnpm-lock.yaml"], ["backend/src/juli_backend/main.py", "apps/demo/src/a.tsx"]],
+     ["pnpm-lock.yaml"], ["backend/src/juli_backend/main.py", "apps/demo/src/a.tsx"],
+     ["apps/demo/src/deleted-in-this-pr.tsx"]],
 )  # fmt: skip
 def test_check_sh_selects_every_web_owned_test_for_a_web_change(changed: list[str]) -> None:
-    assert _check_sh_selects(changed) == _WEB_OWNED
+    """The last case is a path that no longer exists: CHANGED_ALL keeps deletions and renames."""
+    assert len(_WEB_OWNED) > 20
+    assert _selected(changed) == _WEB_OWNED
 
 
 @pytest.mark.parametrize(
     "changed",
     [["backend/src/juli_backend/main.py"], ["tests/unit/test_x.py"],
-     ["packages/contracts/src/a.ts"], ["apps/connector/src/a.ts"], ["docs/adr/x.md"]],
+     ["packages/contracts/src/a.ts"], ["apps/connector/src/a.ts"], ["docs/adr/x.md"], []],
 )  # fmt: skip
 def test_check_sh_adds_no_web_owned_test_for_other_changes(changed: list[str]) -> None:
-    assert _check_sh_selects(changed) == []
+    assert _selected(changed) == []
+
+
+def test_a_crashing_classifier_fails_the_step_instead_of_selecting_nothing(tmp_path: Path) -> None:
+    crash = tmp_path / "python"
+    crash.write_text("#!/bin/sh\necho Traceback >&2\nexit 1\n", encoding="utf-8")
+    crash.chmod(0o755)
+    out = _run_block(["apps/demo/src/a.tsx"], python=str(crash))
+    assert out.returncode == 2
+    assert "web-owned exited 1" in out.stderr
+
+
+def test_check_sh_keeps_deletions_in_the_list_the_block_reads() -> None:
+    check = (REPO / "fasttrack" / "check.sh").read_text(encoding="utf-8")
+    changed_all = check[check.index('CHANGED_ALL="$(') : check.index("# >>> web-owned selection")]
+    assert 'git diff --name-only --no-renames "${BASE}"' in changed_all
+    assert "--diff-filter" not in changed_all
+    assert "printf '%s\\n' \"${WEB_OWNED_TESTS}\"" in check
+
+
+def test_the_pr_fast_check_runs_check_sh_for_a_web_change() -> None:
+    pr = (REPO / ".github" / "workflows" / "fasttrack-pr.yml").read_text(encoding="utf-8")
+    assert "git diff --name-only --no-renames HEAD^1 HEAD > /tmp/changed_all.txt" in pr
+    assert "python3 fasttrack/ci_lanes.py web-owned < /tmp/changed_all.txt" in pr
+    assert 'if [ "${web}" = true ]; then python=true; fi' in pr
+    assert 'echo "python=${python}"' in pr
 
 
 def test_the_web_owned_rule_and_the_ui_pinned_lane_are_one_list() -> None:
