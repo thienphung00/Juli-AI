@@ -56,7 +56,7 @@ paths = [
   # models.py split (Phase 2 a1): the six files behind the models.py re-export shim stay core
   "backend/src/juli_backend/models/{data_analytics,juli_agent,plans_execution,platform_kernel,recommendations_cards,tiktok}.py",
   "backend/src/juli_backend/models/{businesses,consent,subscriptions,trial_signups,pseudonym_keys,llm_call_log,ops,card_events}.py",
-  "backend/src/juli_backend/api/{__init__,app,main,dependencies,middleware,build_info}.py",
+  "backend/src/juli_backend/api/{__init__,app,main,dependencies,middleware,build_info,heavy_gate}.py",
   "backend/src/juli_backend/api/MODULE.md",
   "backend/src/juli_backend/api/README.md",
   "backend/src/juli_backend/api/routes/{__init__,me,shops,shop_invites,businesses,trial_signups,ops,ops_billing,ops_trial_signups,ops_contract_shops,webhook_tiktok}.py",
@@ -251,7 +251,7 @@ layer = "feature"
 level = "L4"
 description = "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)"
 paths = [
-  "backend/src/juli_backend/services/{action_cards,bottleneck_engine,card_events,card_change_verification,content_cards,decision_reasons,execution,demo_execution,demo_decisions,agent_runs,agent}/**",
+  "backend/src/juli_backend/services/{action_cards,bottleneck_engine,bottleneck_signals,card_events,card_change_verification,content_cards,decision_reasons,execution,demo_execution,demo_decisions,agent_runs,agent}/**",
   "backend/src/juli_backend/services/card_change_verification.py",
   "backend/src/juli_backend/api/routes/{action_cards,agent_runs,executions,outcomes,recommendations,workflow_outcomes,products,orders,creators,demo_execution,demo_decisions,demo_planned_changes,demo_run_changes,demo_run_flows,demo_rules}.py",
   "backend/src/juli_backend/api/agent_run_sse.py",

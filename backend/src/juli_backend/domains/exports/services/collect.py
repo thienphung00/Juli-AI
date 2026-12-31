@@ -34,11 +34,13 @@ from juli_backend.domains.stock_alert.facade import forecast as stock_forecast
 from juli_backend.domains.stock_alert.facade import stock_basis
 from juli_backend.facts import calendar as sale_calendar
 from juli_backend.models.shopee_plans import PLAN_DRAFT, PLAN_EXECUTED
+from juli_backend.services.bottleneck_signals import StoredSignal, SwitchRead, screen_signals
 from juli_backend.services.shopee_analytics import (
     NoShopeeData,
     RowsNotMaterialized,
     channel_split,
     cost_rules,
+    critical,
     funnel,
     loaders,
     metric_view,
@@ -459,7 +461,7 @@ async def collect_tong_quan(
     session: AsyncSession, shop_id: uuid.UUID, *, shop_name: str, now: datetime,
     period: str = "30d", month: str | None = None, start: date | None = None,
     end: date | None = None, as_of: date | None = None, product_id: str | None = None,
-    platform: str = "Shopee",
+    platform: str = "Shopee", signals_switch: SwitchRead | None = None,
 ) -> tq.TongQuanData:  # fmt: skip
     """The Tổng quan numbers of the period (the screen's period parameters) and level (the shop,
     or ``product_id``). Every figure is the screen's: ``channel_split`` for the channels and KPIs,
@@ -520,7 +522,7 @@ async def collect_tong_quan(
     shop_prev = await figures(pview, prv, None, prev_rows)
 
     # One critical read feeds both the product cause/fix columns and Phân tích & đề xuất.
-    critical_items = await _critical_items(session, shop_id, cur, product_id)
+    critical_items = await _critical_items(session, shop_id, cur, product_id, names, signals_switch)
     product_notes = rs.product_issue_texts(critical_items)
     rows: list[tq.ProductRow] = []
     ids = [product_id] if product_id else sorted(names, key=lambda i: -_gmv_of(listing, i))
@@ -747,14 +749,52 @@ async def _koc(
     return rs.koc_rows(section), share
 
 
+#: ETL-B5: an engine metric -> the critical-item kpi key the report sheets label and explain
+KPI_OF_SIGNAL_METRIC: dict[str, str] = {
+    "views": "views", "ctr": "ctr", "ctor": "ctor", "aov": "aov", "margin": "bien",
+    "offers_ratio": "bien", "price_floor": "floor", "ads_ratio": "roas", "ads_roas": "roas",
+    "affiliate_ratio": "lien_ket", "affiliate_rate": "lien_ket",
+}  # fmt: skip
+
+
+def critical_item_of(s: StoredSignal, names: Mapping[str, str], window_days: int) -> dict[str, Any]:
+    """One stored signal as a critical item of the report sheets (the keys they read). Nothing is
+    re-picked: the figures are the row's; the deviation is the signed drop (a cost signal rises),
+    the at-stake per day the row's ΔGMV (Δprofit for a cost row without one) over the window."""
+    kpi = KPI_OF_SIGNAL_METRIC.get(s.metric, s.metric)
+    stake = s.delta_gmv if s.delta_gmv is not None else s.delta_profit
+    sign = 1 if s.kind == "cost" else -1
+    return {
+        "level": s.level,
+        "product_id": s.item_id,
+        "name": names.get(s.item_id, s.item_id) if s.item_id else None,
+        "kpi": kpi,
+        "current": s.current,
+        "reference": {"value": s.reference},
+        "deviation_pct": None if s.drop_pct is None else round(sign * s.drop_pct * 100, 1),
+        "at_stake_per_day": None if stake is None else stake / window_days,
+        "cause": {"text": critical.CAUSE_TEXT.get(kpi, "")},
+        "change_kinds": critical.CHANGE_KINDS.get(kpi, []),
+    }
+
+
 async def _critical_items(
     session: AsyncSession,
     shop_id: uuid.UUID,
     window: Window,
     product_id: str | None,
+    names: Mapping[str, str],
+    switch: SwitchRead | None,
 ) -> list[Mapping[str, Any]]:
-    """Phân tích's critical metrics for this window, once. Product cause/fix and the analysis
-    sheet both read this list."""
+    """The critical items, once: product cause/fix and the analysis sheet both read this list.
+
+    A shop whose ``bottleneck_engine`` switch is on (D690 / D853) reads the stored signals
+    (ETL-B5, the one bottleneck every screen names) in the engine's rank order; nothing judged
+    -> empty (no recompute, G-ONE-CALC). Any other shop (or no switch given) keeps today's
+    read: Phân tích's critical metrics of this window (``queries.critical``)."""
+    read = await screen_signals(session, shop_id, switch, item_id=product_id)
+    if read.window_days is not None:  # switched on (judged or not judged)
+        return [critical_item_of(s, names, read.window_days) for s in read.signals]
     try:
         crit = await queries.critical(
             session, shop_id, period="custom", start=window.start, end=window.end
@@ -1200,7 +1240,7 @@ def _platform_label(platform: str) -> str:
 
 async def collect_tong_quan_shops(
     session: AsyncSession, shops: Sequence[ShopRef], *, user_id: uuid.UUID, now: datetime,
-    **window: Any,
+    signals_switch: SwitchRead | None = None, **window: Any,
 ) -> list[tq.TongQuanData]:  # fmt: skip
     """One Tổng quan data per shop, over one date range (``window``: the screen's period args).
 
@@ -1218,8 +1258,14 @@ async def collect_tong_quan_shops(
         async with with_tenant_scope(session, shop.id, user_id):
             out.append(
                 await collect_tong_quan(
-                    session, shop.id, shop_name=shop.name, now=now, platform="Shopee", **window
-                )
+                    session,
+                    shop.id,
+                    shop_name=shop.name,
+                    now=now,
+                    platform="Shopee",
+                    signals_switch=signals_switch,
+                    **window,
+                )  # fmt: skip
             )
     if not out:
         raise ValueError("no data")

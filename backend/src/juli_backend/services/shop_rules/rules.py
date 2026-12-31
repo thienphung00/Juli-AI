@@ -1000,6 +1000,8 @@ KEEPABLE = frozenset({"set_by", "set_by_user_id"})
 def _internal_key(rule_key: str) -> str:
     if rule_key in RULE_KEYS:
         raise RuleValidationError(f"{rule_key!r} is a seller rule: use set_rule")
+    if rule_key == BOTTLENECK_ENGINE:
+        raise RuleValidationError(f"{rule_key!r} is the owner's switch: use set_bottleneck_engine")
     return rule_key
 
 
@@ -1130,3 +1132,68 @@ async def release_internal_rule(
             ShopRule.scope_ref == scope_ref,
         )
     )
+
+
+# ------------------------------------------------ the bottleneck engine switch (D853, D690 (B))
+# One per-shop switch for the bottleneck engine's screens (t1: the signals reads) and cards (t3:
+# the card sync): a ``shop_rules`` row ``bottleneck_engine`` (shop-wide, value ``true`` /
+# ``false``). No row = OFF, for every shop at deploy, the sample shop included: nothing seeds it.
+# It is neither a seller rule (not in ``RULE_KEYS``: ``validate_rule`` / ``set_rule`` /
+# ``delete_rule`` and both rules routes refuse it) nor an internal row (``_internal_key`` refuses
+# it): its ONE writer is :func:`set_bottleneck_engine`, called only by the Ops route, which audits
+# every change (``tests/unit/test_b5_d853_engine_switch.py`` pins both). It is NOT
+# ``decision_read_switches`` (the ETL-R5 cut-over, which the decisions backfill sets itself).
+
+BOTTLENECK_ENGINE = "bottleneck_engine"
+
+
+async def _engine_row(session: AsyncSession, shop_id: uuid.UUID) -> ShopRule | None:
+    return (
+        await session.execute(
+            select(ShopRule).where(
+                ShopRule.shop_id == shop_id,
+                ShopRule.rule_key == BOTTLENECK_ENGINE,
+                ShopRule.scope_ref == "",
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def bottleneck_engine_on(session: AsyncSession, shop_id: uuid.UUID) -> bool:
+    """Whether the owner turned the bottleneck engine on for this shop (default off).
+
+    Only a stored ``true`` is on. Caller holds the shop's scope; one indexed read, no memo here
+    (the signals reads memoise it per request through ``bottleneck_signals.switched_on``)."""
+    row = await _engine_row(session, shop_id)
+    return row is not None and row.value is True
+
+
+async def set_bottleneck_engine(
+    session: AsyncSession, shop_id: uuid.UUID, *, on: bool, user_id: uuid.UUID | None
+) -> tuple[bool, bool]:
+    """Turn the switch on or off; returns ``(before, after)``. Flush, no commit.
+
+    The Ops route is the only caller and writes the audit row in the same transaction."""
+    if not isinstance(on, bool):
+        raise RuleValidationError("bottleneck_engine: value must be true or false")
+    row = await _engine_row(session, shop_id)
+    before = row is not None and row.value is True
+    if before == on:  # no change: nothing written (and nothing to audit)
+        return before, on
+    now = datetime.now(UTC).replace(tzinfo=None)
+    if row is None:
+        session.add(
+            ShopRule(
+                shop_id=shop_id,
+                rule_key=BOTTLENECK_ENGINE,
+                scope_ref="",
+                value=on,
+                set_by="team",
+                set_by_user_id=user_id,
+                set_at=now,
+            )
+        )
+    else:
+        row.value, row.set_by, row.set_by_user_id, row.set_at = on, "team", user_id, now
+    await session.flush()
+    return before, on

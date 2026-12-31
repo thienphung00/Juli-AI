@@ -27,11 +27,19 @@ import uuid
 from datetime import date
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
+from pydantic import BaseModel, ConfigDict, StrictBool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.capability_gate import ANALYTICS_DATA_PLATFORMS, require_ops_capability
-from juli_backend.api.routes.ops import MaskedRoute, OpsContext, _shop, viewer
+from juli_backend.api.routes.ops import (
+    MaskedRoute,
+    OpsContext,
+    _shop,
+    _view_shop,
+    operator,
+    viewer,
+)
 from juli_backend.api.routes.shopee_analytics_common import (
     DEFAULT_PERIOD,
     REFUSALS,
@@ -48,7 +56,10 @@ from juli_backend.api.routes.shopee_analytics_common import (
 )
 from juli_backend.database import get_session
 from juli_backend.database.tenant_context import with_shop_scope
+from juli_backend.services import bottleneck_signals as signals
 from juli_backend.services import shopee_recommendations as reco
+from juli_backend.services.ops import audit
+from juli_backend.services.shop_rules import rules as shop_rules
 from juli_backend.services.shopee_analytics import channel_split, metric_view, queries
 
 router = APIRouter(prefix="/ops", tags=["ops"], route_class=MaskedRoute)
@@ -361,7 +372,7 @@ async def ops_shopee_channel_split_products(
 ) -> dict[str, Any]:
     try:
         async with with_shop_scope(session, shop_id, transaction_ends_after=True):
-            return stamped(
+            body = stamped(
                 await channel_split.channel_split_products(
                     session,
                     shop_id,
@@ -370,6 +381,9 @@ async def ops_shopee_channel_split_products(
                 ),
                 platform,
                 "channel_split_products",
+            )
+            return await signals.with_weakest_metric(  # ETL-B5, D690
+                session, shop_id, body, switch=shop_rules.bottleneck_engine_on
             )
     except REFUSALS as exc:
         raise refusal(exc, platform) from None
@@ -396,7 +410,7 @@ async def ops_shopee_metric_view(
 ) -> dict[str, Any]:
     try:
         async with with_shop_scope(session, shop_id, transaction_ends_after=True):
-            return stamped(
+            body = stamped(
                 await metric_view.metric_view(
                     session,
                     shop_id,
@@ -409,6 +423,9 @@ async def ops_shopee_metric_view(
                 ),
                 platform,
                 "metric_view",
+            )
+            return await signals.with_signals(
+                session, shop_id, body, switch=shop_rules.bottleneck_engine_on, item_id=product_id
             )
     except REFUSALS as exc:
         raise refusal(exc, platform) from None
@@ -483,3 +500,60 @@ async def ops_shopee_export_ke_hoach(
             return await export_ke_hoach(session, shop_id, name, start, end)
     except REFUSALS as exc:
         raise refusal(exc) from None
+
+
+# -- the bottleneck engine switch (D853, D690 (B)): Ops only, every change audited --------------
+
+ENGINE = "/shops/{shop_id}/bottleneck-engine"
+#: the audit action of a switch change; config kind (365-day retention), one row per change
+ACTION_ENGINE_SET = "bottleneck_engine_set"
+
+
+class EngineSwitchWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    on: StrictBool
+
+
+@router.get(ENGINE)
+async def ops_get_bottleneck_engine(
+    shop_id: uuid.UUID,
+    ctx: OpsContext = Depends(viewer),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Whether the shop's bottleneck engine screens and cards are on (default off)."""
+    shop = await _view_shop(session, shop_id)
+    return {"data": {"on": await shop_rules.bottleneck_engine_on(session, shop.id)}}
+
+
+@router.put(ENGINE)
+async def ops_set_bottleneck_engine(
+    shop_id: uuid.UUID,
+    body: EngineSwitchWrite,
+    ctx: OpsContext = Depends(operator),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Turn the switch on or off (an operator). The switch and its audit row (actor, before ->
+    after, time; ``field`` unset, so a change is never merged or undone away) commit together;
+    an unchanged value writes neither."""
+    shop = await _view_shop(session, shop_id)
+    try:
+        before, after = await shop_rules.set_bottleneck_engine(
+            session, shop.id, on=body.on, user_id=ctx.user.id
+        )
+        if before != after:
+            await audit.record(
+                session,
+                ctx.staff.actor,
+                ACTION_ENGINE_SET,
+                shop_id=shop_id,
+                before={"on": before},
+                after={"on": after},
+            )
+        await session.commit()
+    except shop_rules.RuleValidationError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except Exception:
+        await session.rollback()
+        raise
+    return {"data": {"on": after, "changed": before != after}}

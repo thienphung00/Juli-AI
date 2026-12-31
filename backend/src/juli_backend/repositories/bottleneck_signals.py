@@ -5,6 +5,10 @@ write is scoped to one shop. What a row holds is decided by the caller
 (``jobs/bottleneck_signals``: the rows are ``run_engine``'s output, nothing recomputed); this
 module replaces the rows of one (shop, window, end day) and reads them back.
 
+Readers (ETL-B5): :meth:`BottleneckSignalsRepo.latest_judged` (the newest judged end day of a
+window) and :meth:`BottleneckSignalsRepo.signals` (its ranked signal rows), behind the one read
+service ``services/bottleneck_signals``.
+
 - :meth:`BottleneckSignalsRepo.replace` is the ONLY write path to the table (a test scans the
   tree for a second): DELETE the key's rows, then INSERT the new set, in the caller's
   transaction. A Postgres transaction-scoped advisory lock on the key serialises two writers of
@@ -25,7 +29,7 @@ from typing import Any
 
 from sqlalchemy import delete, insert, text
 
-from juli_backend.models.bottleneck_signals import BottleneckSignal
+from juli_backend.models.bottleneck_signals import STATUS_JUDGED, STATUS_SIGNAL, BottleneckSignal
 from juli_backend.repositories._base import ShopScopedRepo
 
 #: the advisory-lock name of one (shop, window, end day) (``hashtext`` of it)
@@ -55,6 +59,46 @@ class BottleneckSignalsRepo(ShopScopedRepo[BottleneckSignal]):
             BottleneckSignal.level,
             BottleneckSignal.item_id,
             BottleneckSignal.metric,
+        )
+        return await self._all(stmt)
+
+    async def latest_judged(self, shop_id: uuid.UUID, window_days: int) -> BottleneckSignal | None:
+        """The ``judged`` marker of the newest end day written for (shop, window), or ``None``
+        when the step never judged it (ETL-B5: the readers' "not judged" state). An end day with
+        rows but no marker is not judged and never chosen."""
+        stmt = (
+            self._scoped(
+                shop_id,
+                BottleneckSignal.window_days == window_days,
+                BottleneckSignal.status == STATUS_JUDGED,
+            )
+            .order_by(BottleneckSignal.end_day.desc())
+            .limit(1)
+        )
+        return await self._one_or_none(stmt)
+
+    async def signals(
+        self,
+        shop_id: uuid.UUID,
+        window_days: int,
+        end_day: date,
+        *,
+        level: str | None = None,
+        item_id: str | None = None,
+    ) -> list[BottleneckSignal]:
+        """The ``signal`` rows of one (shop, window, end day) in the engine's rank order,
+        optionally of one level and / or one item (``SHOP_ITEM`` for the shop level)."""
+        criteria = [
+            BottleneckSignal.window_days == window_days,
+            BottleneckSignal.end_day == end_day,
+            BottleneckSignal.status == STATUS_SIGNAL,
+        ]
+        if level is not None:
+            criteria.append(BottleneckSignal.level == level)
+        if item_id is not None:
+            criteria.append(BottleneckSignal.item_id == item_id)
+        stmt = self._scoped(shop_id, *criteria).order_by(
+            BottleneckSignal.rank, BottleneckSignal.level, BottleneckSignal.item_id
         )
         return await self._all(stmt)
 

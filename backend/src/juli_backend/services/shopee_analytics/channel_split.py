@@ -1485,6 +1485,7 @@ async def _plan_block(
     window: Window,
     product_id: str | None = None,
     plan_last: date | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any] | None:
     """The Kế hoạch card of the selected period: actual vs the goal built from the RUNNING cards
     of Kế hoạch (``month_plan.range_plan``; no goal when no card is running)."""
@@ -1497,7 +1498,8 @@ async def _plan_block(
             window.start,
             plan_last or window.end,
             scope=month_plan.SCOPE_RUNNING,
-            now=datetime.now(UTC),
+            # the request's own clock, so the plans it already read are reused (request memo)
+            now=now or datetime.now(UTC),
             actual_to=window.end,
             view=view,
             product_id=product_id,
@@ -2087,7 +2089,7 @@ async def channel_split(
     for r in body_rows:
         before = prev_rows.get(r["key"])
         r["prev"] = None if before is None else {k: before[k] for k in (*_CELLS, "share")}
-    plan = await _plan_block(session, shop_id, view, window, product_id, plan_last)
+    plan = await _plan_block(session, shop_id, view, window, product_id, plan_last, now=now)
     through = data_through(
         await loaders.load_freshness(session, shop_id, platform=platform, read_record=False),
         window.end,
