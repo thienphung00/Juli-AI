@@ -25296,7 +25296,7 @@
         ]
       },
       "put": {
-        "description": "Turn the switch on or off (an operator). The switch and its audit row (actor, before ->\nafter, time; ``field`` unset, so a change is never merged or undone away) commit together;\nan unchanged value writes neither.",
+        "description": "Turn the switch on or off (an operator, checked here and again by the writer). The\nswitch and its audit row (actor, before ->\nafter, time; ``field`` unset, so a change is never merged or undone away) commit together;\nan unchanged value writes neither.",
         "operationId": "ops_set_bottleneck_engine_v1_ops_shops__shop_id__bottleneck_engine_put",
         "parameters": [
           {
