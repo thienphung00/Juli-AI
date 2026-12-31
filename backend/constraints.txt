@@ -88,7 +88,7 @@ et-xmlfile==2.0.0
     # via openpyxl
 execnet==2.1.2
     # via pytest-xdist
-fastapi==0.141.1
+fastapi==0.169.1
     # via juli-backend (pyproject.toml)
 freezegun==1.5.5
     # via juli-backend (pyproject.toml)
