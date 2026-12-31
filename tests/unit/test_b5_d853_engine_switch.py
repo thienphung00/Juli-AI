@@ -41,9 +41,12 @@ from juli_backend.services.ops.staff import StaffMember
 from juli_backend.services.shop_rules import rules
 from tests.support.api import authenticate, build_app, client_for
 from tests.support.builders import make_shop, make_user
-from tests.unit.test_sca_s1_sample import END, NOW, shopee_spy  # noqa: F401 (the C11 spy)
+from tests.unit import test_sca_s1_sample
+from tests.unit.test_sca_s1_sample import END, NOW
 
 ROOT = Path(__file__).resolve().parents[2]
+#: the C11 spy, as a fixture of this module (used through usefixtures below)
+shopee_spy = test_sca_s1_sample.shopee_spy
 SRC = ROOT / "backend/src/juli_backend"
 KEY = "bottleneck_engine"
 #: the key as a caller could build it at runtime (no literal for a scan to find)
@@ -105,42 +108,41 @@ def test_the_setter_roles_are_the_ops_operator_roles():
 
 @pytest.mark.parametrize("key", [KEY, RUNTIME_KEY], ids=["literal", "runtime"])
 async def test_every_generic_rule_writer_refuses_the_key(session, shop, key):
-    KEY = key  # noqa: N806 (the same assertions for a literal and a runtime-built key)
     user, s = shop
-    assert KEY not in rules.RULE_KEYS
+    assert key not in rules.RULE_KEYS
     with pytest.raises(rules.RuleValidationError):
-        rules.validate_rule(KEY, "", True)
+        rules.validate_rule(key, "", True)
     with pytest.raises(rules.RuleValidationError):
         await rules.set_rule(
-            session, s.id, rule_key=KEY, scope_ref=None, value=True, set_by="team",
+            session, s.id, rule_key=key, scope_ref=None, value=True, set_by="team",
             set_by_user_id=None,
         )  # fmt: skip
     with pytest.raises(rules.RuleValidationError):
-        await rules.delete_rule(session, s.id, rule_key=KEY, scope_ref=None)
+        await rules.delete_rule(session, s.id, rule_key=key, scope_ref=None)
     with pytest.raises(rules.RuleValidationError):
         await shop_inputs.write_rule(
-            session, s.id, rule_key=KEY, scope_ref=None, value=True,
+            session, s.id, rule_key=key, scope_ref=None, value=True,
             actor=shop_inputs.Actor(set_by="team", user_id=user.id),
         )  # fmt: skip
     when = datetime(2026, 12, 30, 1, 0)
     with pytest.raises(rules.RuleValidationError):
         await rules.put_internal_rule(
-            session, s.id, rule_key=KEY, value=True, set_by="team", set_by_user_id=None,
+            session, s.id, rule_key=key, value=True, set_by="team", set_by_user_id=None,
             set_at=when,
         )  # fmt: skip
     with pytest.raises(rules.RuleValidationError):
         await rules.claim_internal_rule(
-            session, s.id, rule_key=KEY, scope_ref="", value=True, set_by="team",
+            session, s.id, rule_key=key, scope_ref="", value=True, set_by="team",
             set_by_user_id=None, set_at=when,
         )  # fmt: skip
     with pytest.raises(rules.RuleValidationError):
-        await rules.delete_internal_rule(session, s.id, rule_key=KEY)
+        await rules.delete_internal_rule(session, s.id, rule_key=key)
     with pytest.raises(rules.RuleValidationError):
-        await rules.release_internal_rule(session, s.id, rule_key=KEY, scope_ref="")
+        await rules.release_internal_rule(session, s.id, rule_key=key, scope_ref="")
     actor = shop_inputs.Actor(set_by="team", user_id=user.id)
     with pytest.raises(rules.RuleValidationError):  # the import / bulk copier of rule values
         await shop_inputs.write_versions(
-            session, s.id, [shop_inputs.RuleChange(KEY, "", True)], actor=actor, reason="import"
+            session, s.id, [shop_inputs.RuleChange(key, "", True)], actor=actor, reason="import"
         )
     assert await rules.bottleneck_engine_on(session, s.id) is False
 
