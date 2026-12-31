@@ -178,14 +178,26 @@ async def test_the_ops_permissions_cell_is_unchanged_for_these_states(session):
     assert bare["status"] == "not_connected" and bare["needs_reconnect"] is False
 
 
-async def test_the_sample_shop_never_asks_to_reconnect(session):
+SAMPLE_STATES = [
+    ("nothing at all", _none),
+    ("revoked token and revoked grant", _sp_revoked_token_and_grant),
+    ("expired token and needs_reauth grant", _sp_expired_token_needs_reauth_grant),
+    ("grant expired, no live token", _sp_grant_expired),
+    ("live connector token", _sp_token),
+]
+
+
+@pytest.mark.parametrize(("state", "arrange"), SAMPLE_STATES, ids=[s for s, _ in SAMPLE_STATES])
+async def test_the_sample_shop_never_asks_to_reconnect(session, state, arrange):
     """GAP-sample-shop-reconnect-strip (live 2026-12-31): the sample shop is fed by its nightly
-    loader, not by a Connector token or a Shopee grant, so 'cannot poll' does not apply to it."""
+    loader, not by a Connector token or a Shopee grant, so it never shows the strip, whatever its
+    credential state."""
     from juli_backend.services.sample_shop.catalog import SAMPLE_SHOPEE_SHOP_ID_MIN
 
     owner, shop = await make_tenant(session, platform="shopee")
     shop.shopee_shop_id = str(SAMPLE_SHOPEE_SHOP_ID_MIN)
     await session.flush()
+    await arrange(session, shop)
     async with authenticated_client(session, user=owner, shop=shop) as client:
         data = (await client.get("/v1/shops/me/permissions")).json()["data"]
     assert data["needs_reconnect"] is False
