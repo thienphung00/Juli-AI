@@ -214,7 +214,7 @@ rich==15.0.0
     # via
     #   bandit
     #   import-linter
-ruff==0.16.8
+ruff==0.17.8
     # via juli-backend (pyproject.toml)
 scikit-learn==1.9.0
     # via juli-backend (pyproject.toml)
