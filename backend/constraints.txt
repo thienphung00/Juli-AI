@@ -111,7 +111,7 @@ idna==3.19
     #   requests
 import-linter==2.13
     # via juli-backend (pyproject.toml)
-iniconfig==2.3.0
+iniconfig==2.3.1
     # via pytest
 joblib==1.6.0
     # via scikit-learn
