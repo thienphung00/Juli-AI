@@ -1142,8 +1142,12 @@ async def release_internal_rule(
 # It is neither a seller rule (not in ``RULE_KEYS``: ``validate_rule`` / ``set_rule`` /
 # ``delete_rule`` and both rules routes refuse it) nor an internal row (``_internal_key`` refuses
 # it): its ONE writer is :func:`set_bottleneck_engine`, which itself refuses anyone but an active
-# Ops operator or admin and is called only by the Ops route, which audits every change. An ORM
-# guard refuses any other insert or update of the row (a copier of rule rows). It is NOT
+# Ops operator or admin and is called only by the Ops route, which audits every change.
+# FIRST LINE: every file that writes the ``shop_rules`` table in any form (ORM rows, Core and
+# Alembic writes, raw SQL, COPY) is pinned by the test with a reason, so a new writer fails until
+# it is reviewed. SECOND LINE: the ORM guard below refuses any other unit-of-work insert or update
+# of the switch row (a copier of rule rows); it does not see Core / bulk statements or raw SQL,
+# which only the first line covers. It is NOT
 # ``decision_read_switches`` (the ETL-R5 cut-over, which the decisions backfill sets itself).
 # Pinned by ``tests/unit/test_b5_d853_engine_switch.py``.
 
@@ -1151,7 +1155,7 @@ BOTTLENECK_ENGINE = "bottleneck_engine"
 #: the Ops roles that may turn it (``models.ops`` ROLE_OPERATOR, ROLE_ADMIN; not imported, so
 #: this module stays inside the signals package's pinned import closure; a test pins equality)
 ENGINE_SETTER_ROLES: frozenset[str] = frozenset({"operator", "admin"})
-#: set only while :func:`set_bottleneck_engine` flushes its own row
+#: set only while :func:`set_bottleneck_engine` flushes its own row (and only there: pinned)
 _ENGINE_WRITER: ContextVar[bool] = ContextVar("bottleneck_engine_writer", default=False)
 
 
@@ -1172,6 +1176,9 @@ class OpsPrincipal(Protocol):
 @event.listens_for(ShopRule, "before_insert")
 @event.listens_for(ShopRule, "before_update")
 def _only_the_switch_writer(_mapper: Any, _connection: Any, target: ShopRule) -> None:
+    """The second line (the table-writer pin is the first): refuse an ORM flush of the switch
+    row unless :func:`set_bottleneck_engine` raised :data:`_ENGINE_WRITER` for its own flush.
+    Core / ORM-bulk statements, ``text()`` SQL, Alembic and COPY do not pass through here."""
     if target.rule_key == BOTTLENECK_ENGINE and not _ENGINE_WRITER.get():
         raise RuleValidationError(
             f"{BOTTLENECK_ENGINE!r} is the owner's switch: only set_bottleneck_engine writes it"
@@ -1226,31 +1233,39 @@ async def set_bottleneck_engine(
     if before == on:  # no change: nothing written (and nothing to audit)
         return before, on
     now = datetime.now(UTC).replace(tzinfo=None)
+    # Whatever else the session holds flushes now, WITHOUT the flag: only this function's own
+    # row is ever flushed under it (a foreign switch row pending here meets the guard).
+    await session.flush()
+    if row is None:
+        try:
+            async with session.begin_nested():
+                session.add(
+                    ShopRule(
+                        shop_id=shop_id,
+                        rule_key=BOTTLENECK_ENGINE,
+                        scope_ref="",
+                        value=on,
+                        set_by="team",
+                        set_by_user_id=user_id,
+                        set_at=now,
+                    )
+                )
+                token = _ENGINE_WRITER.set(True)
+                try:
+                    await session.flush()
+                finally:  # a ContextVar token: reset in this task, never leaks to another
+                    _ENGINE_WRITER.reset(token)
+            return before, on
+        except IntegrityError:  # another caller's first write won the unique key
+            row = await _engine_row(session, shop_id)
+            if row is None:
+                raise
+            before = row.value is True
+            if before == on:
+                return before, on
+    row.value, row.set_by, row.set_by_user_id, row.set_at = on, "team", user_id, now
     token = _ENGINE_WRITER.set(True)
     try:
-        if row is None:
-            try:
-                async with session.begin_nested():
-                    session.add(
-                        ShopRule(
-                            shop_id=shop_id,
-                            rule_key=BOTTLENECK_ENGINE,
-                            scope_ref="",
-                            value=on,
-                            set_by="team",
-                            set_by_user_id=user_id,
-                            set_at=now,
-                        )
-                    )
-                return before, on
-            except IntegrityError:  # another caller's first write won the unique key
-                row = await _engine_row(session, shop_id)
-                if row is None:
-                    raise
-                before = row.value is True
-                if before == on:
-                    return before, on
-        row.value, row.set_by, row.set_by_user_id, row.set_at = on, "team", user_id, now
         await session.flush()
     finally:
         _ENGINE_WRITER.reset(token)
