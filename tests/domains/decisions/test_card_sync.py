@@ -19,6 +19,7 @@ from sqlalchemy import select
 from juli_backend.domains.decisions import card_sync, reader, states, writer
 from juli_backend.models.decision_cards import DecisionCard
 from juli_backend.services.shop_proposals import lifecycle
+from juli_backend.services.shopee_recommendations import kinds
 
 pytestmark = pytest.mark.anyio
 
@@ -513,7 +514,7 @@ async def test_f2_card_sync_itself_still_sees_its_shadow_cards(session, shop):
 # -- D853 (4): F3, no reveal while an old open card holds the key -----------------------------
 
 
-def _old_card(shop_id, *, metric: str, item: str | None = "item-1", origin="engine"):
+def _old_card(shop_id, *, metric: str | None, item: str | None = "item-1", origin="engine"):
     """An old generator's card (``origin`` engine, NOT key-enforced: ``writer.create_card``) or a
     manual one, on ``metric`` as its payload names it."""
     return writer.NewCard(
@@ -554,7 +555,179 @@ async def test_f3_a_shadow_card_is_not_revealed_while_an_old_card_holds_its_key(
     assert counts.revealed == 1 and not reader.is_shadow(engine_card)
 
 
-# -- D853 (4) / D690 (C): the old -> engine metric map ----------------------------------------
+# -- round 4 / D690 (C): an old bottleneck card holds the key of the bottleneck it ANSWERED --
+
+
+ITEM = "item-1"
+
+
+def _engine_day(item: str = ITEM) -> card_sync.Day:
+    """A signal on every engine metric of one product."""
+    keys = {
+        ("product", item, m): _fig(rank=n) for n, m in enumerate(sorted(card_sync.ENGINE_METRICS))
+    }
+    return _day(0, keys)
+
+
+async def _old(session, shop_id, kind: str, *, payload, item: str | None = ITEM, metric="views"):
+    """An old generator's open card (origin engine, unenforced) and its frozen ``proposed``
+    payload as ``store.save_card`` writes it (``None`` = no payload event)."""
+    from juli_backend.models.card_events import ACTOR_JULI, EVENT_PROPOSED
+    from juli_backend.services.card_events.writer import EventSpec, insert_event
+
+    card = await writer.create_card(
+        session,
+        writer.NewCard(
+            id=uuid.uuid4(),
+            shop_id=shop_id,
+            cycle="daily-2026-12-01",
+            kind=kind,
+            subject_type="item" if item else "shop",
+            item_id=item,
+            subject_label="Synthetic product",
+            change_after={"change_kind": kind},
+            reason="synthetic",
+            metric=metric,
+            origin="engine",
+            now=NOW,
+        ),
+    )
+    if payload is not None:
+        await insert_event(
+            session,
+            EventSpec(
+                shop_id=shop_id,
+                card_id=card.id,
+                event_type=EVENT_PROPOSED,
+                actor=ACTOR_JULI,
+                occurred_at=NOW,
+                workflow_key=f"shopee_reco:{kind}",
+                subject_type="item",
+                subject_id=item or "",
+                dedup_key=f"proposed:{card.id}",
+                model_version="test",
+                payload=payload,
+            ),
+        )
+    await session.flush()
+    return card
+
+
+def _bottleneck_payload(kind: str, answered: str | None) -> dict:
+    """A card of the critical-metric loop (``cand.critical`` set) answering ``answered``."""
+    target = kinds.KINDS[kind].target_metric
+    return {
+        "change_kind": kind,
+        "metric": {"key": target, "critical_id": "crit-1", "critical_kpi": answered},
+        "wiring": {"critical_metric": answered},
+        "wiring_key": answered,
+    }
+
+
+def _opportunity_payload(kind: str, wiring: str | None = None) -> dict:
+    """A card of a pass that needs no critical metric (opportunity, listing, KOL, mega)."""
+    target = kinds.KINDS[kind].target_metric
+    return {
+        "change_kind": kind,
+        "metric": {"key": target, "critical_id": None, "critical_kpi": None},
+        "wiring": {"critical_metric": wiring},
+        "wiring_key": wiring,
+    }
+
+
+async def _made(session, shop_id) -> set[str]:
+    return {c.metric for c in await _cards(session, shop_id) if c.key_enforced}
+
+
+WIRING_PAIRS = [(m, k) for m, ks in kinds.WIRING.items() for k in ks]
+
+
+@pytest.mark.parametrize(("answered", "kind"), WIRING_PAIRS)
+async def test_c_an_old_bottleneck_card_holds_the_key_it_answered(session, shop, answered, kind):
+    """Every Section 8 pair: the old card holds exactly the engine metrics of the bottleneck it
+    answered (``ANSWERED_TO_ENGINE``), whatever its kind's own target metric."""
+    target = kinds.KINDS[kind].target_metric
+    await _old(session, shop.id, kind, payload=_bottleneck_payload(kind, answered), metric=target)
+    counts = await Run(session, shop.id).on(0, _engine_day())
+    held = card_sync.ANSWERED_TO_ENGINE[answered]
+    assert await _made(session, shop.id) == card_sync.ENGINE_METRICS - held
+    assert counts.skipped_manual == len(held)
+
+
+@pytest.mark.parametrize(
+    ("kind", "answered", "engine_metric"),
+    [
+        ("ads_budget", "views", "views"),
+        ("title", "ctr", "ctr"),
+        ("min_spend_voucher", "ctor", "ctor"),
+    ],
+)
+async def test_c_the_answered_bottleneck_not_the_kind_target_holds(
+    session, shop, kind, answered, engine_metric
+):
+    """The verifier's pairs: the kind's target metric (ads_gmv, views, aov) is NOT what holds."""
+    target = kinds.KINDS[kind].target_metric
+    assert target != engine_metric
+    await _old(session, shop.id, kind, payload=_bottleneck_payload(kind, answered), metric=target)
+    await Run(session, shop.id).on(0, _engine_day())
+    made = await _made(session, shop.id)
+    assert engine_metric not in made
+
+
+@pytest.mark.parametrize(
+    "kind", ["flash_sale", "program_registration", "affiliate_sample", "title", "mega_sale"]
+)
+async def test_c_an_old_card_not_from_the_bottleneck_pass_holds_nothing(session, shop, kind):
+    """Opportunity, listing, KOL, affiliate and mega cards (no critical metric) hold no key,
+    ``orders`` target included (verify F2)."""
+    target = kinds.KINDS[kind].target_metric
+    await _old(session, shop.id, kind, payload=_opportunity_payload(kind, "views"), metric=target)
+    counts = await Run(session, shop.id).on(0, _engine_day())
+    assert await _made(session, shop.id) == set(card_sync.ENGINE_METRICS)
+    assert counts.skipped_manual == 0
+
+
+async def test_c_an_ops_manual_card_with_no_metric_holds_nothing(session, shop):
+    """``writer.mirror_new``'s shape (Ops ``cycle.create``): origin manual, no metric, no
+    payload (verify F5)."""
+    await writer.create_card(session, _old_card(shop.id, metric=None, origin="manual"))
+    await session.flush()
+    await Run(session, shop.id).on(0, _engine_day())
+    assert await _made(session, shop.id) == set(card_sync.ENGINE_METRICS)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        None,  # no proposed event: provenance unknown
+        {"change_kind": "price", "metric": {"key": "ctor"}},  # no critical fields at all
+        {
+            "change_kind": "price",
+            "metric": {"key": "ctor", "critical_id": "c", "critical_kpi": None},
+        },
+        {
+            "change_kind": "price",
+            "metric": {"key": "ctor", "critical_id": "c", "critical_kpi": "x"},
+            "wiring_key": "not_a_section8_metric",
+        },
+    ],
+)
+async def test_c_an_unreadable_bottleneck_card_holds_every_key_of_its_product(
+    session, shop, payload
+):
+    await _old(session, shop.id, "price", payload=payload, metric="ctor")
+    await _old(session, shop.id, "price", payload=None, item="item-9", metric="ctor")
+    await Run(session, shop.id).on(0, _engine_day())
+    assert await _made(session, shop.id) == set()  # item-9's card holds only item-9
+
+
+def test_c_every_section8_metric_is_mapped_and_every_engine_metric_is_known():
+    from juli_backend.services.bottleneck_engine import floors
+
+    assert set(kinds.WIRING) == set(card_sync.ANSWERED_TO_ENGINE)
+    engine = {*floors.FUNNEL, *floors.COST_CEILING, "ads_roas", "margin", "affiliate_rate"}
+    assert engine | {"price_floor"} == set(card_sync.ENGINE_METRICS)
+    assert all(m <= card_sync.ENGINE_METRICS for m in card_sync.ANSWERED_TO_ENGINE.values())
 
 
 @pytest.mark.parametrize(
@@ -562,48 +735,38 @@ async def test_f3_a_shadow_card_is_not_revealed_while_an_old_card_holds_its_key(
     [
         ("ctor", "ctor", True),
         ("ctor", "views", False),
-        ("views", "views", True),
-        ("ctr", "ctr", True),
-        ("aov", "aov", True),
-        ("ads_gmv", "ads_ratio", True),
         ("ads_gmv", "ads_roas", True),
-        ("ads_gmv", "ctor", False),
-        ("roas", "ads_roas", True),
         ("roas", "ads_ratio", True),
-        ("roas", "aov", False),
-        ("margin", "margin", True),  # a card already on an engine metric holds that metric
-        ("margin", "views", False),
-        ("orders", "views", True),  # no mapping: holds every engine key of the product
-        ("orders", "price_floor", True),
-        ("unknown_metric", "affiliate_rate", True),
+        ("margin", "margin", True),
+        ("orders", "views", True),  # rule 9: a manual card's unmapped metric holds every key
     ],
 )
-def test_c_the_old_metric_map(old, engine, held):
+def test_rule9_a_manual_card_holds_by_its_metric(old, engine, held):
+    """Rule 9 (manual / Chat cards, no answered bottleneck in their payload): their own metric,
+    through ``old_holds`` (unchanged from round 2)."""
     assert card_sync.old_holds(old, engine) is held
 
 
-def test_c_every_engine_metric_maps_to_itself():
-    from juli_backend.services.bottleneck_engine import floors
-
-    engine = {*floors.FUNNEL, *floors.COST_CEILING, "ads_roas", "margin", "affiliate_rate"}
-    engine |= {"price_floor"}
-    assert engine <= card_sync.ENGINE_METRICS
-    assert all(card_sync.old_holds(m, m) for m in card_sync.ENGINE_METRICS)
+# -- round 4 / verify F3: an unchanged run writes nothing -------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("old_metric", "created"),
-    [("ads_gmv", {"views"}), ("roas", {"views"}), ("orders", set()), ("views", {"ads_roas"})],
-)
-async def test_c_an_old_ads_or_unmapped_card_holds_the_engine_keys_it_covers(
-    session, shop, old_metric, created
-):
-    await writer.create_card(session, _old_card(shop.id, metric=old_metric))
-    await writer.create_card(session, _old_card(shop.id, metric="ctor", item="item-9"))
-    await session.flush()
-    ads = ("product", "item-1", "ads_roas")
-    views = ("product", "item-1", "views")
-    counts = await Run(session, shop.id).on(0, _day(0, {ads: _fig(), views: _fig(rank=2)}))
-    made = {c.metric for c in await _cards(session, shop.id) if c.key_enforced}
-    assert made == created
-    assert counts.skipped_manual == 2 - len(created)
+async def test_f3_a_rerun_of_the_same_end_day_rewrites_no_card(session, shop, monkeypatch):
+    run = Run(session, shop.id)
+    await run.on(0, _day(0, {CTOR: _fig()}))
+    await run.on(1, _day(1, {CTOR: _fig()}))
+    (card,) = await _cards(session, shop.id, CTOR)
+    stamped = card.updated_at
+    writes: list[str] = []
+    real = writer.refresh_bottleneck_card
+
+    async def counted(*a, **k):
+        writes.append("refresh")
+        return await real(*a, **k)
+
+    monkeypatch.setattr(writer, "refresh_bottleneck_card", counted)
+    for _ in range(2):
+        await run.on(1, _day(1, {CTOR: _fig()}))
+    await session.refresh(card)
+    assert writes == [] and card.updated_at == stamped
+    await run.on(2, _day(2, {CTOR: _fig()}))  # a new end day still writes
+    assert writes == ["refresh"]

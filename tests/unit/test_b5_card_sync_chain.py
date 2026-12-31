@@ -22,6 +22,7 @@ Synthetic shops and figures only.
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -33,6 +34,7 @@ from juli_backend.domains.decisions import reader as decisions_reader
 from juli_backend.jobs import shop_chain
 from juli_backend.models.decision_cards import DecisionCard, DecisionReadSwitch
 from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
+from juli_backend.services.ops.staff import StaffMember
 from juli_backend.services.shop_rules import rules as shop_rules
 from juli_backend.services.shopee_recommendations import daily_generation
 from tests.support.builders import make_tenant
@@ -41,6 +43,10 @@ from tests.unit.test_b18_metric_windows import _Factory
 pytestmark = pytest.mark.anyio
 
 ENV = card_sync_config.CARD_SYNC_PLATFORMS_ENV
+#: the Ops operator who turns the owner's switch (D853: only an active operator may)
+OPERATOR = StaffMember(
+    id=uuid.uuid4(), email="operator@example.com", role="operator", active=True, user_id=None
+)
 END = date(2026, 12, 20)
 NOW = datetime(2026, 12, 21, 3, tzinfo=UTC)
 
@@ -72,7 +78,7 @@ async def _shop(session, platform="shopee", *, switched=True, mirrored=True, **o
             DecisionReadSwitch(shop_id=shop.id, switched_at=NOW.replace(tzinfo=None), cards=0)
         )
     if switched:
-        await shop_rules.set_bottleneck_engine(session, shop.id, on=True, user_id=None)
+        await shop_rules.set_bottleneck_engine(session, shop.id, on=True, by=OPERATOR, user_id=None)
     await session.flush()
     return shop
 
@@ -326,7 +332,9 @@ async def test_a_shadow_card_turns_visible_once_the_shop_is_switched_on(
     day1 = END + timedelta(1)
     await _store(session, shop.id, 7, END, [_signal("item-1", "ctor", 1), _marker()])
     await _chain(session, _ctx(shop))
-    await shop_rules.set_bottleneck_engine(session, shop.id, on=True, user_id=None)  # the owner
+    await shop_rules.set_bottleneck_engine(  # the owner, through Ops
+        session, shop.id, on=True, by=OPERATOR, user_id=None
+    )
     await session.flush()
     await _store(session, shop.id, 7, day1, [_signal("item-1", "ctor", 1), _marker()])
     ctx = await _chain(session, _ctx(shop, end=day1))
@@ -533,6 +541,7 @@ class _Stop(Exception):
 class _GenEnv:
     funnel_history: list[Any] = []
     today = None
+    as_of = END
 
     class view:  # noqa: N801 - the attribute shape ``build_candidates`` reads
         class window:  # noqa: N801
@@ -620,3 +629,143 @@ async def test_d853_the_sample_shop_is_off(session, monkeypatch, calls):
     assert ctx["engine_cards_visible"] is False
     assert calls == ["backfill", "daily_generation"]
     assert all(decisions_reader.is_shadow(c) for c in await _cards(session, shop.id))
+
+
+# -- round 4 / verify F4: every generation entry point respects the owner switch ---------------
+
+
+def _candidate_stubs(monkeypatch, seen: dict[str, Any]) -> None:
+    """``build_candidates``' reads stubbed; ``generate`` records the bottleneck choice; the
+    run stops right after the candidates."""
+    from juli_backend.services.shopee_recommendations import service
+
+    async def flows(*_a, **_k):
+        return {}
+
+    async def executed(*_a, **_k):
+        return set()
+
+    def generate(env, critical, *, bottleneck=True):
+        seen["bottleneck"] = bottleneck
+        return []
+
+    monkeypatch.setattr(service.loaders, "load_flow_series", flows)
+    monkeypatch.setattr(service, "executed_days", executed)
+    monkeypatch.setattr(service, "build_critical", lambda *_a, **_k: {"items": []})
+    monkeypatch.setattr(service.trigger_adapter, "augment_critical", lambda _e, c: c)
+    monkeypatch.setattr(service, "generate", generate)
+
+
+@pytest.mark.parametrize(("switched", "old_pass"), [(True, False), (False, True)])
+async def test_f4_ops_generate_respects_the_owner_switch(session, monkeypatch, switched, old_pass):
+    """Ops ``POST .../recommendations/generate`` calls ``service.generate_cards`` with no
+    bottleneck choice: the switch decides (the sample seed takes the same call)."""
+    from juli_backend.services.shopee_recommendations import service
+
+    monkeypatch.delenv(ENV, raising=False)
+    shop = await _shop(session, switched=switched)
+    seen: dict[str, Any] = {}
+    _candidate_stubs(monkeypatch, seen)
+
+    async def load_env(*_a, **_k):
+        return _GenEnv()
+
+    async def stop(*_a, **_k):
+        raise _Stop
+
+    monkeypatch.setattr(service, "load_env", load_env)
+    monkeypatch.setattr(service, "store_results", stop)
+    with pytest.raises(_Stop):
+        await service.generate_cards(session, shop.id, now=NOW.replace(tzinfo=None))
+    assert seen["bottleneck"] is old_pass
+
+
+@pytest.mark.parametrize(("switched", "old_pass"), [(True, False), (False, True)])
+async def test_f4_chat_card_candidates_respect_the_owner_switch(
+    session, monkeypatch, switched, old_pass
+):
+    from juli_backend.services.analytics_agent.cards_service import ServiceCardEngine
+    from juli_backend.services.shopee_recommendations import loader
+
+    monkeypatch.delenv(ENV, raising=False)
+    shop = await _shop(session, switched=switched)
+    seen: dict[str, Any] = {}
+    _candidate_stubs(monkeypatch, seen)
+
+    async def load_env(*_a, **_k):
+        return _GenEnv()
+
+    monkeypatch.setattr(loader, "load_env", load_env)
+    await ServiceCardEngine(_Factory(session), shop.id)._env(END)
+    assert seen["bottleneck"] is old_pass
+
+
+async def test_f4_a_by_hand_daily_run_respects_the_owner_switch(session, monkeypatch):
+    """``workers/tasks/shopee_daily_cards`` (off beat, by hand) calls ``run_one`` with no
+    choice: on a switched-on shop its bottleneck pass stays off."""
+    from juli_backend.services.shop_proposals import lifecycle_sweep
+    from juli_backend.services.shopee_recommendations import service
+
+    monkeypatch.delenv(ENV, raising=False)
+    shop = await _shop(session, switched=True)
+    shop.kind = "real"
+    await session.flush()
+    seen: dict[str, Any] = {}
+    _candidate_stubs(monkeypatch, seen)
+
+    async def nothing(*_a, **_k):
+        return 0
+
+    async def load_env(*_a, **_k):
+        return _GenEnv()
+
+    async def stop(*_a, **_k):
+        raise _Stop
+
+    async def no_sweep(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(service, "expire_old", nothing)
+    monkeypatch.setattr(lifecycle_sweep, "sweep", no_sweep)
+    monkeypatch.setattr(daily_generation, "load_env", load_env)
+    monkeypatch.setattr(daily_generation, "_is_sample", lambda _shop: False)
+    monkeypatch.setattr(daily_generation.forecast_base, "last_days", lambda *_a, **_k: None)
+    monkeypatch.setattr(daily_generation.forecast_base, "stale_marker", lambda *_a, **_k: None)
+    monkeypatch.setattr(service, "store_results", stop)
+    await daily_generation.run_one(_Factory(session), shop.id, "by_hand", now=NOW)
+    assert seen["bottleneck"] is False
+
+
+async def test_f4_a_failed_switch_read_at_an_entry_point_is_off(session, monkeypatch, caplog):
+    from juli_backend.services.shopee_recommendations import service
+
+    monkeypatch.delenv(ENV, raising=False)
+    shop = await _shop(session, switched=True)
+    seen: dict[str, Any] = {}
+    _candidate_stubs(monkeypatch, seen)
+
+    async def broken(*_a, **_k):
+        raise RuntimeError("synthetic 987654321")
+
+    monkeypatch.setattr(shop_rules, "bottleneck_engine_on", broken)
+    caplog.set_level(logging.INFO)
+    await service.build_candidates(session, shop.id, _GenEnv())
+    assert seen["bottleneck"] is True  # off: the old pass runs in full
+    failed = [
+        r for r in caplog.records if r.getMessage().startswith("bottleneck_switch_read_failed")
+    ]
+    assert len(failed) == 1 and failed[0].error_type == "RuntimeError"
+    assert all("987654321" not in r.getMessage() for r in caplog.records)
+
+
+async def test_f4_the_kill_switch_empty_keeps_the_old_pass_at_every_entry_point(
+    session, monkeypatch
+):
+    from juli_backend.services.shopee_recommendations import service
+
+    monkeypatch.setenv(ENV, "")
+    shop = await _shop(session, switched=True)
+    seen: dict[str, Any] = {}
+    _candidate_stubs(monkeypatch, seen)
+    await service.build_candidates(session, shop.id, _GenEnv())
+    assert seen["bottleneck"] is True
