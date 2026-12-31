@@ -511,6 +511,23 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
     ).to_json()
 
 
+async def has_live_ingest_token(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -> bool:
+    """A live Connector ingest token: not revoked and not expired (the test ``_connection`` counts
+    as ``live_tokens``). ``now`` is naive UTC."""
+    row = (
+        await session.execute(
+            select(IngestToken.id)
+            .where(
+                IngestToken.shop_id == shop_id,
+                IngestToken.revoked_at.is_(None),
+                IngestToken.expires_at > now,
+            )
+            .limit(1)
+        )
+    ).first()
+    return row is not None
+
+
 def _connection(has_creds: bool, tiktok_ok: bool, tokens: int, live_tokens: int) -> str:
     """A shop is connected through a live TikTok credential or a live Connector ingest token (not
     revoked, not expired); with only dead ones it is ``expired``; with neither, ``none``."""
