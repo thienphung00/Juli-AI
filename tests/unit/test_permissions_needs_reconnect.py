@@ -176,3 +176,16 @@ async def test_the_ops_permissions_cell_is_unchanged_for_these_states(session):
     _, shop = await make_tenant(session)
     bare = (await scopes.shop_scope_status(session, shop.id)).to_json()
     assert bare["status"] == "not_connected" and bare["needs_reconnect"] is False
+
+
+async def test_the_sample_shop_never_asks_to_reconnect(session):
+    """GAP-sample-shop-reconnect-strip (live 2026-12-31): the sample shop is fed by its nightly
+    loader, not by a Connector token or a Shopee grant, so 'cannot poll' does not apply to it."""
+    from juli_backend.services.sample_shop.catalog import SAMPLE_SHOPEE_SHOP_ID_MIN
+
+    owner, shop = await make_tenant(session, platform="shopee")
+    shop.shopee_shop_id = str(SAMPLE_SHOPEE_SHOP_ID_MIN)
+    await session.flush()
+    async with authenticated_client(session, user=owner, shop=shop) as client:
+        data = (await client.get("/v1/shops/me/permissions")).json()["data"]
+    assert data["needs_reconnect"] is False
