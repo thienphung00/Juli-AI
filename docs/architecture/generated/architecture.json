@@ -14130,6 +14130,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/core/sample_shop_ids.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/core/security/MODULE.md",
    "core"
   ],
@@ -24999,7 +25003,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 733,
+   "files": 734,
    "layer": "contract",
    "level": "X",
    "module": "core",
