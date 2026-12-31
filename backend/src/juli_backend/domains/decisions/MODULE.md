@@ -42,7 +42,7 @@ One card table and one plan state table, one status set and one writer. Tables (
   holds keys only when the old bottleneck path made it (its `proposed` payload names a critical
   metric), and then those of the bottleneck it answered (the union of `wiring_key` and
   `critical_kpi` through `ANSWERED_TO_ENGINE`), not its kind's target metric, on the level and
-  item its `critical_id` names (`answered_at`), not its own subject; other old cards hold
+  item its `critical_id` names (`answered_at`) as well as on its own subject; other old cards hold
   nothing; an unreadable one holds every key, and an unparseable `critical_id` holds on its own
   level and item and on the shop. A manual or Chat card holds by its own
   metric (`OLD_TO_ENGINE` / `old_holds`, rule 9). An unchanged run rewrites no card's meta. Every reader a screen, Chat or Ops reads (`shopee_cards`, `cycle_cards`, `card`,

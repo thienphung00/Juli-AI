@@ -50,7 +50,7 @@ Rules (rule 6, D501 / D502), per run:
     Section 8 metric) and the critical item's ``critical_kpi``, through
     :data:`ANSWERED_TO_ENGINE`, on the level and item of the critical item (``critical_id``:
     ``product:<pid>:…`` / ``trigger:<pid>:…`` = that product, ``flow:…`` / ``shop:…`` = the
-    shop), not on the card's own subject. A card of the other passes (opportunity, listing,
+    shop), and on the card's own subject too. A card of the other passes (opportunity, listing,
     KOL, affiliate, mega) holds nothing. Unreadable (no payload, no critical fields, an unknown
     answered metric) holds every engine key; an unparseable ``critical_id`` holds on the card's
     own level and item AND on the shop, the safe side;
@@ -295,8 +295,10 @@ Held = dict[tuple[str, str], frozenset[str]]
 
 def holds(card: DecisionCard, payload: Mapping[str, Any] | None) -> Held:
     """The engine metrics an open non-engine card holds, per (level, item) (D690 (C), rule 9);
-    :data:`ALL_KEYS` = every one. An old bottleneck card holds on its critical item's level and
-    item; when that cannot be read, on its own and on the shop's (the safe side)."""
+    :data:`ALL_KEYS` = every one. An old bottleneck card holds the answered set on its own level
+    and item (as in round 4) AND on its critical item's (merged when they are the same; never
+    fewer keys than round 4); when the critical item cannot be read, every key on its own and
+    on the shop's (the safe side)."""
     level, item_id, _metric = key_of(card)
     own = (level, item_id)
     if card.origin == states.ENGINE:  # an old generator's card
@@ -307,7 +309,9 @@ def holds(card: DecisionCard, payload: Mapping[str, Any] | None) -> Held:
         at = answered_at(block.get("critical_id")) if isinstance(block, Mapping) else None
         if at is None:
             return {own: ALL_KEYS, (states.LEVEL_SHOP, ""): ALL_KEYS}
-        return {at: answered}
+        out: Held = {own: answered}
+        out[at] = out.get(at, frozenset()) | answered
+        return out
     if payload is not None and isinstance(payload.get("metric"), Mapping):
         answered = _answered(payload)
         if answered is not None and answered is not ALL_KEYS:
