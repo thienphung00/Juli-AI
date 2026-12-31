@@ -17,8 +17,8 @@ catch-up (02:00 VN). A step never runs before the step it reads:
 4c. ``card_sync`` (ETL-B5): the bottleneck card sync (create / update / close / expire engine
    cards by key) on the end day ``bottleneck`` wrote, for a platform the kill switch
    ``BOTTLENECK_CARD_SYNC_PLATFORMS`` lets through (default ``shopee``; empty = nowhere). Per
-   shop (D690): a shop whose decisions read switch is not set gets hidden (shadow) engine cards;
-   a switched-on shop gets visible ones; logged, never a stop;
+   shop (D690, D853): a shop whose owner switch (``bottleneck_engine`` shop rule) is off gets
+   hidden (shadow) engine cards; a switched-on shop gets visible ones; logged, never a stop;
 5. ``signals``: the Shopee recommendation refresh (stale cards re-run on the new gold);
 6. ``cards``: the Shopee daily cards (on a switched-on shop whose card sync ran, without the
    bottleneck path: the opportunity, listing and KOL passes, the expiry and the lifecycle sweep
@@ -596,13 +596,16 @@ async def _card_sync(factory: SessionFactory, ctx: dict[str, Any], now: datetime
     """ETL-B5: card sync on the end day ``bottleneck`` wrote for the shop's Settings window
     (``jobs/card_sync``), one transaction, when the kill switch lets the platform through.
 
-    The switch is per shop (D690, verify F1): the shop's decisions read switch is read first.
-    Not set = shadow cards, and ``ctx["engine_cards_visible"]`` False keeps the ``cards`` step's
-    old generation whole. Set = visible cards, and True drops that generation's bottleneck path
-    for this shop only, also when the sync then fails (verify F2: the engine owns the shop's
-    bottleneck cards; a failed day moves none and makes no old one). A failure before the switch
-    is read leaves the key unset: today's generation. A failure is logged (type and frames only)
-    and recorded; it never stops the chain (G-NOBLOCK)."""
+    The switch is per shop (D690, D853, verify F1): the owner's ``bottleneck_engine`` shop rule
+    (``shop_rules.bottleneck_engine_on``; off with no row, only the Ops route sets it), read ONCE
+    per chain run, in its own session, before card sync decides anything. NOT the ETL-R5
+    ``decision_read_switches`` (the backfill sets that itself). Off = shadow cards, and
+    ``ctx["engine_cards_visible"]`` False keeps the ``cards`` step's old generation whole. On =
+    visible cards, and True drops that generation's bottleneck path for this shop only, also
+    when the sync then fails (the engine owns the shop's bottleneck cards; a failed day moves
+    none and makes no old one). A failed switch read is OFF (logged
+    ``card_sync_switch_read_failed``, type only). A failure is logged (type and frames only) and
+    recorded; it never stops the chain (G-NOBLOCK)."""
     from juli_backend.core.config import card_sync_on
 
     platform = ctx["platform"]
@@ -614,14 +617,13 @@ async def _card_sync(factory: SessionFactory, ctx: dict[str, Any], now: datetime
             "card_sync_platform_not_wired", extra={"shop_id": str(shop_id), "platform": platform}
         )
         return
-    from juli_backend.domains.decisions import facade as decisions
     from juli_backend.jobs import card_sync
 
+    switched = await _engine_switch(factory, shop_id)
+    ctx["engine_cards_visible"] = switched
     try:
         async with factory() as session:
             async with with_shop_scope(session, shop_id):
-                switched = await decisions.reader.mirrored(session, shop_id)
-                ctx["engine_cards_visible"] = switched
                 counts = await card_sync.run_shop(
                     session,
                     shop_id,
@@ -643,6 +645,23 @@ async def _card_sync(factory: SessionFactory, ctx: dict[str, Any], now: datetime
     # prefixed: ``created`` is a LogRecord attribute and may not be overwritten
     counted = {f"card_sync_{k}": v for k, v in ctx["card_sync"].items()}
     logger.info("card_sync_done", extra={"shop_id": str(shop_id), **counted})
+
+
+async def _engine_switch(factory: SessionFactory, shop_id: uuid.UUID) -> bool:
+    """The owner's per-shop switch (D853); a failed read is OFF (logged, type only)."""
+    from juli_backend.services.shop_rules import rules as shop_rules
+
+    try:
+        async with factory() as session:
+            async with with_shop_scope(session, shop_id):
+                return await shop_rules.bottleneck_engine_on(session, shop_id)
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "card_sync_switch_read_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
+        return False
 
 
 # -- 5. signals, 6. cards --------------------------------------------------------------------

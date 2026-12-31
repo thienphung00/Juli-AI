@@ -36,11 +36,12 @@ Rules (rule 6, D501 / D502), per run:
 - **window changed** (S17): an unanswered card made on another window is recomputed on the
   Settings window when its key has a signal there, else ``withdrawn`` reason ``window_changed``;
   an answered card keeps its own plan.
-- **shadow** (D690): on a shop whose decisions read switch is not set the caller passes
-  ``shadow=True``: the same moves, but every engine card it writes or keeps open carries
-  ``meta["engine"]["shadow"] = true`` (``reader.is_shadow``): hidden from the seller's screens
-  and Chat, left out of the backfill comparison. Once the shop is switched on, the next run
-  writes ``false`` on its open engine cards (``revealed``): the same cards, now visible.
+- **shadow** (D690): on a shop whose owner switch (``bottleneck_engine``, D853) is off the
+  caller passes ``shadow=True``: the same moves, but every engine card it writes or keeps
+  open carries ``meta["engine"]["shadow"] = true`` (``reader.is_shadow``): hidden from the
+  seller's screens and Chat, left out of the backfill comparison. Once the shop is switched
+  on, the next run writes ``false`` on its open engine cards (``revealed``): the same cards,
+  now visible.
 - **held keys** (rule 9, D690 (C)): another open card on the same level and item holds an engine
   key when its metric covers the engine metric (:func:`old_holds`: the old generators' metric ids
   are mapped to the engine's, :data:`OLD_TO_ENGINE`; an engine id holds itself; any other metric
@@ -172,7 +173,7 @@ class SyncCounts:
     skipped_stale: int = 0
     skipped_manual: int = 0
     not_judged: int = 0
-    #: 1 = the run wrote hidden (shadow) cards: the shop's read switch is not set (D690)
+    #: 1 = the run wrote hidden (shadow) cards: the shop's owner switch is off (D690, D853)
     shadow: int = 0
     #: open shadow cards made visible in this run (the shop was switched on since)
     revealed: int = 0
@@ -388,7 +389,7 @@ async def sync(
     shadow: bool,
 ) -> SyncCounts:
     """One run of card sync for one shop (no commit). ``today`` None = the end day was not
-    judged: nothing moves and the clock does not tick. ``shadow`` = the shop's read switch is not
+    judged: nothing moves and the clock does not tick. ``shadow`` = the shop's owner switch is not
     set: the cards are written hidden (D690)."""
     if today is None:
         return SyncCounts(window_days=window_days, not_judged=1, shadow=int(shadow))

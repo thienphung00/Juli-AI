@@ -34,8 +34,10 @@ shop's Settings window (`engine_window`), the end day `bottleneck` wrote for it 
 before, and moves engine cards by key (create + send, update in place, resolved after 2 clear
 days, expired after one window unanswered, window changed; none on stale data or on a key held by
 a running, manual or other open card), logged `card_sync_done` with counts only; a failure is
-logged (`shop_chain_card_sync_failed`) and recorded, never a stop. The switch is per shop (D690):
-the decisions read switch, read first. Not set = the engine cards are hidden (shadow,
+logged (`shop_chain_card_sync_failed`) and recorded, never a stop. The switch is per shop (D690, D853):
+the owner's `bottleneck_engine` shop rule (`shop_rules.bottleneck_engine_on`), read once, first,
+in its own session; a failed read is off (`card_sync_switch_read_failed`). Not the ETL-R5
+`decision_read_switches`. Not set = the engine cards are hidden (shadow,
 `decisions.reader.is_shadow`) and the `cards` step runs `daily_generation` whole. Set = visible
 engine cards and `daily_generation.run_one(bottleneck=False)` (no bottleneck path; the
 opportunity, listing and KOL passes, the expiry and the lifecycle sweep run), also on a day card

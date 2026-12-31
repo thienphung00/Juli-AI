@@ -12,10 +12,11 @@ It reads, and the decisions domain moves the cards (``domains/decisions/card_syn
 - ``stale``: the marker's flag. Shopee's is ``data_check``'s answer; TikTok's is NULL (not
   checked) and reads as not stale.
 
-The switch is per shop (D690): the caller passes whether the shop's decisions read switch is set
-(``decisions.reader.mirrored``). Not set = the cards are written hidden (shadow, ``shadow``
-count 1): off the seller's screens and Chat, and left out of the decisions backfill's per-status
-comparison, so the switch can still be set (``decisions.backfill._switch``).
+The switch is per shop (D690, D853): the caller passes whether the owner's ``bottleneck_engine``
+shop rule is on (read once by the chain; NOT the ETL-R5 ``decisions.reader.mirrored``). Off = the
+cards are written hidden (shadow, ``shadow`` count 1): off the seller's screens and Chat, and left
+out of the decisions backfill's per-status comparison, so the R5 cut-over can still be set
+(``decisions.backfill._switch``).
 No commit here: the step commits.
 """
 
@@ -104,7 +105,7 @@ async def run_shop(
     switched: bool,
 ) -> SyncCounts:
     """One shop's card sync on the end day the ``bottleneck`` step wrote (no commit; in the
-    shop's scope). ``switched``: the shop's read switch is set (visible cards), else shadow."""
+    shop's scope). ``switched``: the owner's engine switch is on (visible cards), else shadow."""
     rules = await shop_rules.get_rules(session, shop_id)
     window = int(rules.engine_window.value or shop_rules.DEFAULT_ENGINE_WINDOW)
     end_day = written_end_day(written, window)

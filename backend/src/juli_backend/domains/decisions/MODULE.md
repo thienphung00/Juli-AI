@@ -34,7 +34,7 @@ One card table and one plan state table, one status set and one writer. Tables (
   whose card is running (`approved` / `planned` / `executed`: what `lifecycle.derive` calls
   running or measuring) or held by another open card (manual / Chat, rule 9, or an old generator's
   card). No new status, no migration. Reads its open cards through `reader.open_keyed_cards`.
-  `shadow=True` (D690: the shop's read switch is not set) writes the same cards hidden:
+  `shadow=True` (D690, D853: the owner switch `bottleneck_engine` is off) writes the same cards hidden:
   `meta["engine"]["shadow"]` true (`reader.is_shadow`); never on a seller screen or in Chat (no
   `workflow_key`, no code), left out of the backfill comparison. Once the shop is switched on the
   next run writes false on its open engine cards (`revealed`), except on a key another open card
