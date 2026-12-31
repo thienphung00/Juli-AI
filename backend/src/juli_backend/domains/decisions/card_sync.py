@@ -42,11 +42,17 @@ Rules (rule 6, D501 / D502), per run:
   seller's screens and Chat, left out of the backfill comparison. Once the shop is switched
   on, the next run writes ``false`` on its open engine cards (``revealed``): the same cards,
   now visible.
-- **held keys** (rule 9, D690 (C)): another open card on the same level and item holds an engine
-  key when its metric covers the engine metric (:func:`old_holds`: the old generators' metric ids
-  are mapped to the engine's, :data:`OLD_TO_ENGINE`; an engine id holds itself; any other metric
-  holds every engine key of that product or of the shop, the safe side). A card with no metric
-  holds nothing (not a bottleneck card).
+- **held keys** (D690 (C), rule 9; :func:`holds`), per level and item:
+  - an old generator's card (origin engine, not key-enforced) holds keys only when the old
+    bottleneck path made it (its frozen ``proposed`` payload names a critical metric:
+    ``metric.critical_id`` / ``critical_kpi``), and then the engine keys of the bottleneck it
+    ANSWERED (``wiring_key``, a Section 8 metric, through :data:`ANSWERED_TO_ENGINE`), not its
+    kind's target metric. A card of the other passes (opportunity, listing, KOL, affiliate,
+    mega) holds nothing. Unreadable (no payload, no critical fields, an unknown answered metric)
+    holds every engine key of its product or shop, the safe side;
+  - a manual or Chat card (rule 9): the bottleneck it answered when its payload says so, else
+    its own metric (:func:`old_holds`, :data:`OLD_TO_ENGINE`; an unmapped metric holds every
+    key); a card with no metric (``writer.mirror_new``, Ops ``cycle.create``) holds nothing.
 - **no reveal on a held key** (D853 (4), verify F3): a hidden card whose key another open card
   holds stays hidden after the switch-on (``kept_hidden``) until that card closes: never two
   visible open cards on one key.
@@ -59,6 +65,7 @@ Counts only in what it returns (no money, no item id). Never commits.
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
@@ -99,9 +106,24 @@ ENGINE_METRICS: frozenset[str] = frozenset(
         "price_floor",
     }
 )
-#: D690 (C): the old generators' target metrics (``shopee_recommendations.kinds`` ``target_metric``)
-#: -> the engine metrics they cover. ``orders`` (sale, programme, affiliate cards) has no engine
-#: twin and is left unmapped: it holds every engine key of its product (the safe side).
+#: D690 (C): the bottleneck an old card ANSWERED (its Section 8 ``wiring_key``,
+#: ``shopee_recommendations.kinds.WIRING``) -> the engine metrics of that bottleneck. ``bien``
+#: (margin) covers the engine's cost checks; ``sale`` has no engine bottleneck, so it holds none.
+ANSWERED_TO_ENGINE: Mapping[str, frozenset[str]] = {
+    "views": frozenset({"views"}),
+    "ctr": frozenset({"ctr"}),
+    "ctor": frozenset({"ctor"}),
+    "aov": frozenset({"aov"}),
+    "bien": frozenset({"margin", "offers_ratio", "price_floor", "ads_ratio"}),
+    "roas": frozenset({"ads_roas", "ads_ratio"}),
+    "lien_ket": frozenset({"affiliate_ratio", "affiliate_rate"}),
+    # no engine metric answers a whole-sales bottleneck: it holds every engine key (the safe side)
+    "sale": ENGINE_METRICS,
+}
+#: every engine key of the level and item (an unreadable old bottleneck card: the safe side)
+ALL_KEYS = frozenset({"*"})
+#: rule 9: a manual or Chat card's own metric (a kind's ``target_metric``) -> the engine metrics
+#: it covers; an unmapped metric (``orders``) holds every engine key of its product.
 OLD_TO_ENGINE: Mapping[str, frozenset[str]] = {
     "views": frozenset({"views"}),
     "ctr": frozenset({"ctr"}),
@@ -199,9 +221,46 @@ def old_holds(old_metric: str, engine_metric: str) -> bool:
     return True
 
 
-def _held(held: Mapping[tuple[str, str], set[str]], key: Key) -> bool:
+def _covered(metric: str) -> frozenset[str]:
+    if metric in OLD_TO_ENGINE:
+        return OLD_TO_ENGINE[metric]
+    return frozenset({metric}) if metric in ENGINE_METRICS else ALL_KEYS
+
+
+def _answered(payload: Mapping[str, Any]) -> frozenset[str] | None:
+    """The engine metrics of the bottleneck a card's payload says it answered; ``None`` when
+    the payload names no critical metric (not the bottleneck path)."""
+    block = payload.get("metric")
+    if not isinstance(block, Mapping) or not {"critical_id", "critical_kpi"} & set(block):
+        return ALL_KEYS  # provenance unknown
+    if block.get("critical_id") is None and block.get("critical_kpi") is None:
+        return None
+    wiring = payload.get("wiring")
+    answered = payload.get("wiring_key") or (
+        wiring.get("critical_metric") if isinstance(wiring, Mapping) else None
+    )
+    return ANSWERED_TO_ENGINE.get(str(answered), ALL_KEYS) if answered else ALL_KEYS
+
+
+def holds(card: DecisionCard, payload: Mapping[str, Any] | None) -> frozenset[str]:
+    """The engine metrics an open non-engine card holds on its level and item (D690 (C), rule
+    9); :data:`ALL_KEYS` = every one."""
+    if card.origin == states.ENGINE:  # an old generator's card
+        if payload is None:
+            return ALL_KEYS
+        answered = _answered(payload)
+        return frozenset() if answered is None else answered
+    if payload is not None and isinstance(payload.get("metric"), Mapping):
+        answered = _answered(payload)
+        if answered is not None and answered is not ALL_KEYS:
+            return answered
+    return frozenset() if card.metric is None else _covered(card.metric)
+
+
+def _held(held: Mapping[tuple[str, str], frozenset[str]], key: Key) -> bool:
     level, item_id, metric = key
-    return any(old_holds(m, metric) for m in held.get((level, item_id), ()))
+    got = held.get((level, item_id), frozenset())
+    return "*" in got or metric in got
 
 
 def _is_engine(card: DecisionCard) -> bool:
@@ -318,6 +377,10 @@ class _Run:
         return block
 
     async def _refresh(self, card: DecisionCard, block: Mapping[str, Any]) -> None:
+        """Write the block, unless it equals the stored one (verify F3: no write per run)."""
+        stored = (card.meta or {}).get(META_KEY)
+        if json.loads(json.dumps(dict(block), default=str)) == stored:
+            return
         await writer.refresh_bottleneck_card(
             self.session, self.shop_id, card.id, block=block, now=self.now
         )
@@ -403,14 +466,20 @@ async def sync(
         now=now,
         shadow=shadow,
     )
-    held: dict[tuple[str, str], set[str]] = {}
+    held: dict[tuple[str, str], frozenset[str]] = {}
     engine: dict[Key, DecisionCard] = {}
+    others: list[DecisionCard] = []
     for card in await reader.open_keyed_cards(session, shop_id, platform):
         if _is_engine(card):
             engine[key_of(card)] = card
         else:
-            level, item_id, metric = key_of(card)
-            held.setdefault((level, item_id), set()).add(metric)
+            others.append(card)
+    payloads = await reader.proposed_payloads(session, shop_id, [c.id for c in others])
+    for card in others:
+        level, item_id, _metric = key_of(card)
+        held[(level, item_id)] = held.get((level, item_id), frozenset()) | holds(
+            card, payloads.get(card.id)
+        )
     closed = {key for key, card in engine.items() if await run.card(card, held=_held(held, key))}
     for key, signal in sorted(today.signals.items(), key=_rank):
         if key in engine or key in closed:
@@ -429,6 +498,8 @@ __all__ = [
     "KIND",
     "LABEL_WORSE",
     "META_KEY",
+    "ALL_KEYS",
+    "ANSWERED_TO_ENGINE",
     "OLD_TO_ENGINE",
     "REASON_EXPIRED",
     "REASON_RESOLVED",
@@ -440,6 +511,7 @@ __all__ = [
     "Key",
     "SyncCounts",
     "is_worse",
+    "holds",
     "key_of",
     "old_holds",
     "sync",

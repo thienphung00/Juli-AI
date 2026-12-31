@@ -14,7 +14,8 @@
 5. ``generate_cards(persist=True, max_cards=DAILY_MAX_CARDS)``: the engine's own product queue
    (one open card per product), locks and ranking decide what is new, so a rerun adds nothing.
    ``bottleneck=False`` (the chain, for a shop whose bottleneck cards come from the engine's card
-   sync, D690) leaves out the bottleneck path (the cards a critical metric asks for); the
+   sync, D690) leaves out the bottleneck path; ``None`` (a by-hand run) lets the owner's switch
+   decide (``service.old_bottleneck_pass``, verify F4) (the cards a critical metric asks for); the
    opportunity, listing and KOL passes, the expiry and the lifecycle sweep run as ever;
 6. the new cards go straight to the seller's Đề xuất (``publish`` of exactly those ids): no Ops
    send step;
@@ -136,7 +137,7 @@ async def _generate(
     moment: datetime,
     today: date,
     *,
-    bottleneck: bool = True,
+    bottleneck: bool | None = None,
 ) -> ShopRun:
     """The day's new cards, saved and sent (steps 3 to 6)."""
     cycle = cycle_key(today)
@@ -211,7 +212,7 @@ async def run_shop(
     *,
     now: datetime | None = None,
     trigger: str = TRIGGER_DAILY_RUN,
-    bottleneck: bool = True,
+    bottleneck: bool | None = None,
 ) -> ShopRun:
     moment = (now or _now()).replace(tzinfo=None)
     today = local_day(moment)
@@ -250,7 +251,7 @@ async def run_one(
     reason: str,
     *,
     now: datetime | None = None,
-    bottleneck: bool = True,
+    bottleneck: bool | None = None,
 ) -> ShopRun:
     """One shop in its own session and scope, committed; logs the outcome."""
     async with factory() as session:

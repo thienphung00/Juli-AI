@@ -5,9 +5,10 @@ D690 amendment 2026-12-30).
 chain runs the card sync step (``jobs/shop_chain._card_sync``). Unset = ``shopee`` (the
 default: shadow writes happen on every Shopee shop); set but empty = card sync off everywhere and
 every shop keeps today's cards step; an unknown word is ignored. Whether a shop's engine cards
-are visible (and its old bottleneck generation stops) is the shop's decisions read switch, not
-this setting (D690). Read on every call, so a flip needs no restart. Values are platform names,
-never a secret.
+are visible (and its old bottleneck generation stops) is the owner's per-shop switch
+(``shop_rules.bottleneck_engine_on``, D690 (B) / D853), not this setting and not the ETL-R5
+``decision_read_switches``; with this setting empty the old generation runs on every shop.
+Read on every call, so a flip needs no restart. Values are platform names, never a secret.
 """
 
 from __future__ import annotations

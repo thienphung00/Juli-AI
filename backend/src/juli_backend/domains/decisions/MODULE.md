@@ -38,9 +38,12 @@ One card table and one plan state table, one status set and one writer. Tables (
   `meta["engine"]["shadow"]` true (`reader.is_shadow`); never on a seller screen or in Chat (no
   `workflow_key`, no code), left out of the backfill comparison. Once the shop is switched on the
   next run writes false on its open engine cards (`revealed`), except on a key another open card
-  holds (`kept_hidden`, D853 (4) / F3). Held keys: an old card's metric covers engine metrics
-  through `OLD_TO_ENGINE` / `old_holds` (an unmapped metric holds every engine key of its product,
-  D690 (C)). Every reader a screen, Chat or Ops reads (`shopee_cards`, `cycle_cards`, `card`,
+  holds (`kept_hidden`, D853 (4) / F3). Held keys (`holds`, D690 (C)): an old generator's card
+  holds keys only when the old bottleneck path made it (its `proposed` payload names a critical
+  metric), and then those of the bottleneck it answered (`wiring_key` through
+  `ANSWERED_TO_ENGINE`), not its kind's target metric; other old cards hold nothing; an
+  unreadable one holds every key of its product or shop. A manual or Chat card holds by its own
+  metric (`OLD_TO_ENGINE` / `old_holds`, rule 9). An unchanged run rewrites no card's meta. Every reader a screen, Chat or Ops reads (`shopee_cards`, `cycle_cards`, `card`,
   `card_by_code`, `expired_ids`; Chat's SQL `_OPEN_CARDS_DECISIONS`) leaves shadow cards out;
   only `open_keyed_cards` (card sync's own view) returns them.
 - `backfill.py` / `jobs.py`: the copy of a shop's legacy cards and plans, all or nothing per

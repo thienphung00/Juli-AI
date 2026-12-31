@@ -45,9 +45,10 @@ async def mirrored(session: AsyncSession, shop_id: uuid.UUID) -> bool:
 
 
 #: ``meta[ENGINE][SHADOW]`` true = a hidden (shadow) engine card (D690): card sync wrote it on a
-#: shop whose read switch is not set. Never on a seller screen or in Chat: :func:`shopee_cards`
-#: lists only cards with a ``workflow_key`` and :func:`card_by_code` needs a code, and an engine
-#: card has neither; the backfill comparison leaves engine cards out (``backfill``).
+#: shop whose owner switch (``shop_rules.bottleneck_engine_on``, D853) is off; NOT the ETL-R5 read
+#: switch below. Never on a seller screen, in Chat or in Ops: every reader here but
+#: :func:`open_keyed_cards` drops it (``_visible``), Chat's SQL filters it, and the backfill
+#: comparison leaves engine cards out (``backfill``).
 ENGINE = writer.ENGINE_KEY
 SHADOW = "shadow"
 
@@ -147,14 +148,15 @@ async def expired_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
 async def open_keyed_cards(
     session: AsyncSession, shop_id: uuid.UUID, platform: str
 ) -> list[DecisionCard]:
-    """The shop's open cards of one platform that name a metric (so a D690 key), every origin:
-    the bottleneck card sync's view of which keys are held (rule 6 and rule 9)."""
+    """The shop's open cards of one platform, every origin, with or without a metric: the
+    bottleneck card sync's view of its engine cards and of the keys other cards hold (rule 6,
+    rule 9, D690 (C): an old bottleneck card whose kind has no target metric, e.g.
+    ``ads_purpose``, still holds the bottleneck it answered). Shadow cards included."""
     rows = await session.scalars(
         select(DecisionCard)
         .where(
             DecisionCard.shop_id == shop_id,
             DecisionCard.platform == platform,
-            DecisionCard.metric.is_not(None),
             DecisionCard.status.in_(states.OPEN_STATUSES),
             DecisionCard.closed_at.is_(None),
         )
