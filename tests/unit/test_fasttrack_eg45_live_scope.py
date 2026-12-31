@@ -685,3 +685,22 @@ def test_deploy_watch_prints_the_real_count_and_a_refusal(
     monkeypatch.setattr(dw.state, "locked_state", lambda: Lock())
     dw.record_live(TAG, 9)
     assert expected in capsys.readouterr().out
+
+
+def test_real_counts_only_a_real_shop_with_a_compared_metric() -> None:
+    """Verify F2: a real shop whose every metric is withheld / unverifiable / empty is not a
+    comparison and must not satisfy real >= 1."""
+    from decimal import Decimal
+
+    def check(status: str, api: Any = None, sql: Any = None) -> Any:
+        return live.Check("gmv", "GMV", api, sql, status)
+
+    withheld = live.ShopResult(
+        "real a", [check(live.WITHHELD, sql=Decimal(5)), check(live.UNVERIFIABLE)], real=True
+    )
+    empty = live.ShopResult("real b", [check(live.OK)], real=True)  # both empty
+    skipped = live.ShopResult("real c", skipped=live.SKIPPED_NO_DATA, real=True)
+    sample = live.ShopResult("sample", [check(live.OK, Decimal(1), Decimal(1))])
+    assert live.counts([sample, withheld, empty, skipped])["real"] == 0
+    seen = live.ShopResult("real d", [check(live.MISMATCH, Decimal(2), Decimal(1))], real=True)
+    assert live.counts([sample, withheld, seen])["real"] == 1

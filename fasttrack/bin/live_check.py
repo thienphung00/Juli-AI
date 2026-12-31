@@ -606,8 +606,21 @@ def counts(results: list[ShopResult]) -> dict[str, int]:
         "new": sum(c.status == MISMATCH for c in checks),
         "pre_existing": sum(c.status == PRE_EXISTING for c in checks),
         "unverifiable": sum(c.status == UNVERIFIABLE for c in checks),
-        "real": sum(1 for r in results if r.real and not r.skipped),
+        "real": sum(1 for r in results if r.real and compared(r)),
     }
+
+
+#: statuses that put an API value next to a stored one (WITHHELD and UNVERIFIABLE do not)
+_COMPARED = frozenset((OK, MISMATCH, PRE_EXISTING, FALLBACK))
+
+
+def compared(r: ShopResult) -> bool:
+    """GAP-live-check-real-shop (verify F2): the shop was really compared: not skipped, and at least
+    one metric set a value (API or stored) against the other. A shop whose every metric is
+    withheld, unverifiable or empty on both sides does not count toward `real=`."""
+    return not r.skipped and any(
+        c.status in _COMPARED and (c.api is not None or c.sql is not None) for c in r.checks
+    )
 
 
 _TAG_SAFE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
