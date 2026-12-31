@@ -313,7 +313,7 @@ function Tiles({ data, mode, product, state }: { readonly data: ChannelSplit; re
     );
   return (
     <>
-      <DataThrough day={data.data_through?.kpis} testId="sa-through-kpis" />
+      <DataThrough day={data.data_through?.kpis} testId="sa-through-kpis" watchStale={platform === "tiktok"} />
       <div className="sa-tiles sa-tq__tiles" data-testid="sa-tiles">
         {tile("gmv", `GMV${suffix(mode)}`, money(k.gmv), change(k.gmv, p?.gmv), "gmv", 1)}
         {tile("profit", `${metricLabel("profit")}${suffix(mode)}`, money(k.profit), change(k.profit, p?.profit), "margin", 1, marginLine("margin", k.margin_pct))}
@@ -422,7 +422,7 @@ function ChannelTable({ data, mode, product, state, weakest }: { readonly data: 
     <section className="sa-tq__table" data-testid="sa-channels" role="table">
       <div className="sa-tq__row sa-tq__row--head" role="row">
         <span role="columnheader">
-          Luồng <DataThrough day={data.data_through?.channels} testId="sa-through-channels" />
+          Luồng <DataThrough day={data.data_through?.channels} testId="sa-through-channels" watchStale={platform === "tiktok"} />
         </span>
         {COLUMNS.map(([cell, label, , weak]) => (
           <span className={weak !== null && weak === weakest ? "sa-tq__weak" : undefined} data-weak={weak !== null && weak === weakest ? "true" : undefined} key={cell} role="columnheader">
