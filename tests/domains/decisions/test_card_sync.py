@@ -16,7 +16,7 @@ from decimal import Decimal as D
 import pytest
 from sqlalchemy import select
 
-from juli_backend.domains.decisions import card_sync, states, writer
+from juli_backend.domains.decisions import card_sync, reader, states, writer
 from juli_backend.models.decision_cards import DecisionCard
 from juli_backend.services.shop_proposals import lifecycle
 
@@ -62,7 +62,9 @@ class Run:
         self.session, self.shop_id, self.window, self.platform = session, shop_id, window, platform
         self.days: dict[int, card_sync.Day | None] = {}
 
-    async def on(self, n: int, day: card_sync.Day | None, *, window: int | None = None):
+    async def on(
+        self, n: int, day: card_sync.Day | None, *, window: int | None = None, shadow=False
+    ):
         self.days[n] = day
         counts = await card_sync.sync(
             self.session,
@@ -72,7 +74,7 @@ class Run:
             today=day,
             previous=self.days.get(n - 1),
             now=NOW + timedelta(days=n),
-            shadow=False,  # a switched-on shop; the shadow mode: tests/unit/test_b5_card_sync_chain
+            shadow=shadow,  # False: a switched-on shop
         )
         await self.session.flush()
         return counts
@@ -441,3 +443,167 @@ async def test_counts_carry_no_money(session, shop):
         "skipped_running",
         "skipped_stale",
     }
+
+
+# -- D853 (4): shadow cards are invisible to every open-card reader (verify F2) ---------------
+
+
+async def _shadow_card(session, shop_id) -> DecisionCard:
+    """One hidden (shadow) engine card, open (``sent``), as card sync writes it on a shop that
+    is not switched on."""
+    run = Run(session, shop_id)
+    counts = await run.on(0, _day(0, {CTOR: _fig()}), shadow=True)
+    assert counts.created == 1 and counts.shadow == 1
+    (card,) = await _cards(session, shop_id, CTOR)
+    assert reader.is_shadow(card) and card.status == "sent"
+    return card
+
+
+async def test_f2_the_seller_list_never_lists_a_shadow_card(session, shop):
+    await _shadow_card(session, shop.id)
+    assert await reader.shopee_cards(session, shop.id) == []
+    assert await reader.shopee_cards(session, shop.id, statuses=["sent"]) == []
+
+
+async def test_f2_the_ops_cycle_view_leaves_shadow_cards_out(session, shop):
+    card = await _shadow_card(session, shop.id)
+    assert await reader.cycle_cards(session, shop.id) == []
+    assert await reader.cycle_cards(session, shop.id, card.cycle) == []
+
+
+async def test_f2_a_shadow_card_is_not_found_by_id(session, shop):
+    card = await _shadow_card(session, shop.id)
+    assert await reader.card(session, shop.id, card.id) is None
+
+
+async def test_f2_a_shadow_card_is_not_found_by_code(session, shop):
+    card = await _shadow_card(session, shop.id)
+    assert card.code is None  # an engine card has no code: Chat's code lookup cannot reach it
+    assert await reader.card_by_code(session, shop.id, "JC-0001") is None
+
+
+async def test_f2_an_expired_shadow_card_is_not_in_the_expired_ids(session, shop):
+    run = Run(session, shop.id, window=1)
+    await run.on(0, _day(0, {CTOR: _fig()}), shadow=True)
+    await run.on(1, _day(1, {CTOR: _fig()}), shadow=True)
+    (card,) = await _cards(session, shop.id, CTOR)
+    assert (card.status, card.withdrawn_reason) == ("withdrawn", "expired")
+    assert await reader.expired_ids(session, shop.id) == set()
+
+
+async def test_f2_the_card_source_of_a_mirrored_shop_never_returns_a_shadow_card(session, shop):
+    """``card_source`` (the seller's Quyết định list, card detail and moves, the Sản phẩm page's
+    open cards, Chat's ``open_card_for``) reads through the reader functions above."""
+    from juli_backend.services.shopee_recommendations import card_source
+
+    card = await _shadow_card(session, shop.id)
+    src = card_source.Source(shop_id=shop.id, decisions=True)
+    assert await src.list_cards(session) == []
+    assert await src.row(session, card.id) is None
+    assert await src.card_payload(session, card.id) is None
+    assert await src.card_meta(session, card.id) == {}
+    assert await src.expired_card_ids(session) == set()
+
+
+async def test_f2_card_sync_itself_still_sees_its_shadow_cards(session, shop):
+    card = await _shadow_card(session, shop.id)
+    assert [c.id for c in await reader.open_keyed_cards(session, shop.id, "shopee")] == [card.id]
+
+
+# -- D853 (4): F3, no reveal while an old open card holds the key -----------------------------
+
+
+def _old_card(shop_id, *, metric: str, item: str | None = "item-1", origin="engine"):
+    """An old generator's card (``origin`` engine, NOT key-enforced: ``writer.create_card``) or a
+    manual one, on ``metric`` as its payload names it."""
+    return writer.NewCard(
+        id=uuid.uuid4(),
+        shop_id=shop_id,
+        cycle="daily-2026-12-01",
+        kind="price",
+        subject_type="item" if item else "shop",
+        item_id=item,
+        subject_label="Synthetic product",
+        change_after={},
+        reason="synthetic",
+        metric=metric,
+        origin=origin,
+        now=NOW,
+    )
+
+
+async def test_f3_a_shadow_card_is_not_revealed_while_an_old_card_holds_its_key(session, shop):
+    """Hidden engine card on K; later that day the old bottleneck pass makes an old card on K
+    (an engine card does not lock the product for it); then the shop is switched on: exactly
+    one visible open card on K. The engine card is revealed once the old card has closed."""
+    run = Run(session, shop.id)
+    engine_card = await _shadow_card(session, shop.id)
+    old = await writer.create_card(session, _old_card(shop.id, metric="ctor"))
+    await session.flush()
+    counts = await run.on(1, _day(1, {CTOR: _fig()}))  # switched on
+    assert counts.revealed == 0 and counts.kept_hidden == 1
+    open_ = _open(await _cards(session, shop.id, CTOR))
+    assert sorted(c.id for c in open_) == sorted([engine_card.id, old.id])
+    visible = [c for c in open_ if not reader.is_shadow(c)]
+    assert [c.id for c in visible] == [old.id]
+
+    old.status, old.closed_at = "withdrawn", NOW + timedelta(2)  # the old card runs out
+    await session.flush()
+    counts = await run.on(2, _day(2, {CTOR: _fig()}))
+    await session.refresh(engine_card)
+    assert counts.revealed == 1 and not reader.is_shadow(engine_card)
+
+
+# -- D853 (4) / D690 (C): the old -> engine metric map ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("old", "engine", "held"),
+    [
+        ("ctor", "ctor", True),
+        ("ctor", "views", False),
+        ("views", "views", True),
+        ("ctr", "ctr", True),
+        ("aov", "aov", True),
+        ("ads_gmv", "ads_ratio", True),
+        ("ads_gmv", "ads_roas", True),
+        ("ads_gmv", "ctor", False),
+        ("roas", "ads_roas", True),
+        ("roas", "ads_ratio", True),
+        ("roas", "aov", False),
+        ("margin", "margin", True),  # a card already on an engine metric holds that metric
+        ("margin", "views", False),
+        ("orders", "views", True),  # no mapping: holds every engine key of the product
+        ("orders", "price_floor", True),
+        ("unknown_metric", "affiliate_rate", True),
+    ],
+)
+def test_c_the_old_metric_map(old, engine, held):
+    assert card_sync.old_holds(old, engine) is held
+
+
+def test_c_every_engine_metric_maps_to_itself():
+    from juli_backend.services.bottleneck_engine import floors
+
+    engine = {*floors.FUNNEL, *floors.COST_CEILING, "ads_roas", "margin", "affiliate_rate"}
+    engine |= {"price_floor"}
+    assert engine <= card_sync.ENGINE_METRICS
+    assert all(card_sync.old_holds(m, m) for m in card_sync.ENGINE_METRICS)
+
+
+@pytest.mark.parametrize(
+    ("old_metric", "created"),
+    [("ads_gmv", {"views"}), ("roas", {"views"}), ("orders", set()), ("views", {"ads_roas"})],
+)
+async def test_c_an_old_ads_or_unmapped_card_holds_the_engine_keys_it_covers(
+    session, shop, old_metric, created
+):
+    await writer.create_card(session, _old_card(shop.id, metric=old_metric))
+    await writer.create_card(session, _old_card(shop.id, metric="ctor", item="item-9"))
+    await session.flush()
+    ads = ("product", "item-1", "ads_roas")
+    views = ("product", "item-1", "views")
+    counts = await Run(session, shop.id).on(0, _day(0, {ads: _fig(), views: _fig(rank=2)}))
+    made = {c.metric for c in await _cards(session, shop.id) if c.key_enforced}
+    assert made == created
+    assert counts.skipped_manual == 2 - len(created)
