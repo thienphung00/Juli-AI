@@ -12,11 +12,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from juli_backend.core.pack_text import pack_count_of_line_name
+from juli_backend.core.sample_shop_ids import (
+    SAMPLE_SHOPEE_SHOP_ID_MAX as SAMPLE_SHOPEE_SHOP_ID_MAX,
+)
+from juli_backend.core.sample_shop_ids import (
+    SAMPLE_SHOPEE_SHOP_ID_MIN as SAMPLE_SHOPEE_SHOP_ID_MIN,
+)
+from juli_backend.core.sample_shop_ids import in_reserved_range as in_reserved_range
 
-#: Seller Centre shop ids of sample shops. Real Shopee ids are at most 10 digits, so a 12-digit id
-#: starting 99 never collides with one. The loader creates and writes ONLY shops in this range.
-SAMPLE_SHOPEE_SHOP_ID_MIN = 990_000_000_000
-SAMPLE_SHOPEE_SHOP_ID_MAX = 990_000_000_999
+#: Seller Centre shop ids of sample shops: the reserved range lives in the kernel
+#: (``core/sample_shop_ids.py``) so every layer reads the one rule.
 SAMPLE_SHOPEE_SHOP_ID = SAMPLE_SHOPEE_SHOP_ID_MIN + 1
 SAMPLE_SHOP_NAME = "Dữ liệu mẫu"
 
@@ -222,15 +227,6 @@ VOUCHER_DAYS = 7
 VOUCHER_USAGE = 0.15
 #: Share of the orders one unit short of the minimum that add one unit to reach it.
 VOUCHER_TOP_UP = 0.4
-
-
-def in_reserved_range(shopee_shop_id: str | None) -> bool:
-    """Whether a Seller Centre shop id is one of the sample shops' reserved ids."""
-    return (
-        shopee_shop_id is not None
-        and shopee_shop_id.isdigit()
-        and SAMPLE_SHOPEE_SHOP_ID_MIN <= int(shopee_shop_id) <= SAMPLE_SHOPEE_SHOP_ID_MAX
-    )
 
 
 #: P100 S2-F2: the affiliate (Tiếp thị liên kết) programme of the sample shop. The affiliate

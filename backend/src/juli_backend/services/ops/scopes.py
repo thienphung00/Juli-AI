@@ -32,6 +32,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.sample_shop_ids import in_reserved_range
 from juli_backend.models.models import Shop, TikTokCredential
 from juli_backend.services.capabilities import reads_seller_centre
 
@@ -177,8 +178,10 @@ async def shop_permissions(session: AsyncSession, shop: Shop) -> dict[str, Any]:
     now = datetime.now(UTC).replace(tzinfo=None)
     if reads_seller_centre(shop.platform):
         # the scope list is TikTok's: a Connector-read (Shopee) shop reconnects only when
-        # nothing can feed it
-        body["needs_reconnect"] = not await _shopee_can_poll(session, shop.id, now)
+        # nothing can feed it; the sample shop is fed by its nightly loader
+        body["needs_reconnect"] = not (
+            in_reserved_range(shop.shopee_shop_id) or await _shopee_can_poll(session, shop.id, now)
+        )
     elif not await _tiktok_can_poll(session, shop.id, now):
         body["needs_reconnect"] = True
     return body
