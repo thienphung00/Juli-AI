@@ -590,6 +590,115 @@ def traffic_question(intent: dict[str, Any]) -> bool:
     )
 
 
+#: ETL-G4 (D693): the five questions the agent day tables answer, by code (`lookup.run_lookup`
+#: kinds, `gold_reads.AGENT_KINDS`). First match wins, in this order; the seller's own words decide
+#: (the parser's lookup picker has no such kind).
+AGENT_PHRASES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (folded(rx), kind)
+    for rx, kind in (
+        (
+            r"mua kèm(?! deal)|mua cùng|mua chung|hay mua với|cặp sản phẩm|mua đi kèm|"
+            r"hay mua gì (cùng|chung)|bought together|frequently bought|"
+            r"hay đi (cùng|chung) nhau|đi cùng nhau|thường mua thêm gì|mua thêm gì",
+            "product_pairs",
+        ),
+        (
+            r"theo giờ|khung giờ|giờ cao điểm|giờ nào|mấy giờ|by hour|hourly|peak hours?|"
+            r"(doanh thu|số lượng bán|số đơn|đơn hàng|(tiền|chi phí) quảng cáo) (mỗi|từng) giờ",
+            "sales_by_hour",
+        ),
+        (
+            r"giá (bán )?(mỗi|trên) (đơn vị lẻ|đơn vị|hộp|gói|chai|lon|túi)|"
+            r"giá (bán )?(một|1) (hộp|gói|chai|lon|túi)|giá (bán )?trên mỗi (hộp|gói|chai|lon|túi)|"
+            r"đơn vị lẻ|số lẻ|giá theo quy cách|quy cách gói|price per (unit|pack)|pack price",
+            "pack_prices",
+        ),
+        (
+            r"mức giá trị|khoảng giá trị đơn|giá trị đơn( hàng)? theo (mức|khoảng|nhóm|băng)|"
+            r"phân (bổ|bố) giá trị đơn|"
+            r"đơn (có )?(từ|trên|hơn) \d+ ?(k|nghìn|ngàn|tr|triệu)\b|"
+            r"đơn (có )?(từ )?(2|hai|nhiều) (sản phẩm|sp)|đơn nhiều (sản phẩm|sp)|"
+            r"nhiều (sản phẩm|sp) trong (một|1) đơn|order value bands?",
+            "order_value_bands",
+        ),
+        (
+            r"giỏ hàng (nào|của khách|mua)|giỏ đơn|theo giỏ|tổ hợp sản phẩm|basket mix|"
+            r"market basket|order basket|"
+            r"đơn (thường )?(có )?mấy (sản phẩm|sp|món)|"
+            r"mỗi đơn (khách )?(mua|có) (bao nhiêu|mấy) (sản phẩm|sp|món)|"
+            r"số (sản phẩm|sp) (trên |mỗi |một )+đơn",
+            "basket_mix",
+        ),
+    )
+)
+#: a cart that is the funnel's add-to-cart, not an order's basket
+_NOT_A_BASKET = folded(
+    r"thêm vào giỏ|bỏ (vào )?giỏ|add to cart|giỏ hàng bị bỏ|hoà vốn|hòa vốn|break even|"
+    r"giỏ hàng tăng|số giỏ hàng"
+)
+#: an hour phrase inside a Shopee programme's own question ("khung giờ" of a flash sale)
+_NOT_AN_HOUR = folded(r"flash ?sale|khung giờ (vàng|flash)")
+#: t3 N1: the hour table holds orders, units, GMV and Shopee's ads by hour, nothing else: a ratio,
+#: traffic, profit, cancel or stock figure "theo giờ" has no hourly split and keeps its old route
+#: (``channel_gmv_ads`` / ``placed_ad_gmv`` are ads GMV; ads orders have no id; no campaign split)
+_HOUR_REGISTRY_IDS = frozenset(
+    {"orders", "gmv", "units", "cost_ads", "channel_gmv_ads", "placed_ad_gmv"}
+)
+_NO_HOURLY_SPLIT = folded(
+    r"\bctr\b|\bctor\b|chuyển đổi|conversion|lượt xem|\bviews?\b|lượt (click|nhấp)|\bclicks?\b|"
+    r"nhấp chuột|\broas\b|\baov\b|giá trị đơn (hàng )?trung bình|đơn trung bình|thêm vào giỏ|"
+    r"add to cart|lợi nhuận|\bprofit\b|biên (lợi nhuận|gộp|đóng góp)|margin|tồn kho|\bstock\b|"
+    r"đơn (bị )?(hủy|huỷ)|hủy đơn|hoàn (đơn|hàng|tiền)|refund|lượt truy cập|traffic|\bcpa\b|"
+    r"\broi\b|người xem|số khách|lượng khách|(số|lượng) người mua|người mua mới|\bbuyers?\b|"
+    r"\bviewers?\b|\bvisitors?\b|"
+    r"khách (mới|truy cập)"
+)
+#: the hour table is paid, not cancelled, not refunded: a seller who says so asks its own question
+_EXCLUDES_CANCELLED = folded(
+    r"(không (tính|gồm|kể|bao gồm)|chưa (tính|gồm|kể)|trừ( đi)?|bỏ|loại( trừ| bỏ)?|ngoại trừ|"
+    r"không|sau|đã trừ|without|excluding|minus)"
+    r" (các |những )?(đơn )?(bị )?((hủy|huỷ|hoàn)( đơn| hàng| tiền)?|refunds?)"
+    r"|(đơn )?(bị )?(hủy|huỷ|hoàn)( đơn| hàng| tiền)? (không|chưa) (tính|gồm|kể)"
+)
+#: t3 N1: a traffic-source channel (the hour table's channel is only the affiliate flag)
+_HOUR_CHANNEL = folded(r"livestream|\blive\b|video|thẻ sản phẩm|product card|organic|trang shop")
+
+
+def _hour_split_missing(intent: dict[str, Any], said: str) -> bool:
+    """The seller asks the hours of a metric the hour table does not split, or of a channel it
+    does not hold (the answer would be all-channel orders by hour under another name)."""
+    key = intent.get("metric_key")
+    if key and key != "none" and key not in _HOUR_REGISTRY_IDS:
+        return True
+    kept = _EXCLUDES_CANCELLED.sub(" ", said)
+    return bool(_NO_HOURLY_SPLIT.search(kept) or _HOUR_CHANNEL.search(said))
+
+
+def agent_question(intent: dict[str, Any]) -> str | None:
+    """The ETL-G4 lookup kind the seller asks for (basket mix, order value bands, product pairs,
+    sales by hour, pack prices), else None. A why, advice, entity (voucher, affiliate, a Shopee
+    programme) or stock / market-price question is not this route."""
+    if (
+        intent.get("question_type") not in ("status", "compare", "other")
+        or intent.get("asks_why")
+        or wants_advice(intent)
+        or entity_kind(intent) is not None
+        or now_route(intent) is not None
+    ):
+        return None
+    said = _said(intent)
+    for rx, kind in AGENT_PHRASES:
+        if rx.search(said):
+            if kind == "basket_mix" and _NOT_A_BASKET.search(said):
+                return None
+            if kind == "sales_by_hour" and (
+                _NOT_AN_HOUR.search(said) or _hour_split_missing(intent, said)
+            ):
+                return None
+            return kind
+    return None
+
+
 def product_phrases(intent: dict[str, Any]) -> list[str]:
     """The product names the seller wrote in one slot ("A và B", "A, B"), one phrase each."""
     phrase = str(intent.get("product_phrase") or "").strip()
@@ -1287,6 +1396,15 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
         window, n_days = traffic_window(intent)
         dec.update(outcome="go", mode="lookup", lookup="traffic_table", metric=None, window=window)
         dec["scope"] = "product" if product_phrases(intent) else "shop"
+        if n_days:
+            dec["n_days"] = n_days
+        return dec if window else _ask_period(dec)
+    if (agent := agent_question(intent)) is not None:  # ETL-G4: the agent day tables, by code
+        window, n_days = traffic_window(intent)
+        if window == "custom" and not (intent.get("explicit_from") and intent.get("explicit_to")):
+            window = None  # a typed range the engine cannot read: asked, never guessed
+        dec.update(outcome="go", mode="lookup", lookup=agent, metric=None, window=window)
+        dec["scope"] = "product" if agent != "basket_mix" and names_product(intent) else "shop"
         if n_days:
             dec["n_days"] = n_days
         return dec if window else _ask_period(dec)
