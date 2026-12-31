@@ -46,7 +46,7 @@ name: Fast-track deploy
 #   frontend  demo + landing: eslint, tsc --noEmit, vitest (what `pnpm check:demo` /
 #             `check:landing` run, minus `next build`, which `build` already does),
 #             plus packages/ui and utils tests. Node from .nvmrc.
-#   backend-unit  the FULL `pytest tests/unit -m "not live"` with no database: the
+#   backend-unit  the FULL `pytest tests/unit tests/domains tests/web_owned -m "not live"` with no database: the
 #             Postgres-backed tests skip through tests/support/postgres.py's
 #             `requires_postgres` (check.sh's migrations/isolation/pytest steps are
 #             the ones with a database). check.sh alone runs only touched tests.

@@ -414,6 +414,13 @@ SELECTED="$(
                     echo "tests/integration/test_demo_shopee_pages_db.py" ;;
             esac
         done
+        # GAP-web-owned-tests-not-in-gate (#2551): a ui-pinned change (apps/demo, apps/landing,
+        # packages/**, root pnpm files) skips the unit lane, and the selection above takes only
+        # changed Python, so tests/web_owned, which scans those trees, would not run at all.
+        # ci_lanes.py owns the path list.
+        if printf '%s\n' "${CHANGED_FILES}" | "${PYTHON}" fasttrack/ci_lanes.py web-owned; then
+            find tests/web_owned -type f -name 'test_*.py'
+        fi
     } | grep . | sort -u || true
 )"
 if [ "${SHARD_M}" -gt 1 ] && [ -n "${SELECTED}" ]; then
