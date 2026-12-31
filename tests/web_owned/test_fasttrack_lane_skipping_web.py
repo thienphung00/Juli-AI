@@ -151,14 +151,17 @@ def test_a_crashing_classifier_fails_the_step_instead_of_selecting_nothing(tmp_p
 def test_check_sh_keeps_deletions_in_the_list_the_block_reads() -> None:
     check = (REPO / "fasttrack" / "check.sh").read_text(encoding="utf-8")
     changed_all = check[check.index('CHANGED_ALL="$(') : check.index("# >>> web-owned selection")]
-    assert 'git diff --name-only --no-renames "${BASE}"' in changed_all
+    # core.quotepath=false: git would otherwise quote a non-ASCII path and the classifier miss it
+    assert 'git -c core.quotepath=false diff --name-only --no-renames "${BASE}"' in changed_all
+    assert "git -c core.quotepath=false ls-files --others" in changed_all
     assert "--diff-filter" not in changed_all
     assert "printf '%s\\n' \"${WEB_OWNED_TESTS}\"" in check
 
 
 def test_the_pr_fast_check_runs_check_sh_for_a_web_change() -> None:
     pr = (REPO / ".github" / "workflows" / "fasttrack-pr.yml").read_text(encoding="utf-8")
-    assert "git diff --name-only --no-renames HEAD^1 HEAD > /tmp/changed_all.txt" in pr
+    assert "git -c core.quotepath=false diff --name-only --no-renames HEAD^1 HEAD" in pr
+    assert "git -c core.quotepath=false diff --name-only --diff-filter=d HEAD^1 HEAD" in pr
     assert "python3 fasttrack/ci_lanes.py web-owned < /tmp/changed_all.txt" in pr
     assert 'if [ "${web}" = true ]; then python=true; fi' in pr
     assert 'echo "python=${python}"' in pr

@@ -53,7 +53,7 @@ jobs:
         id: diff
         run: |
           set -euo pipefail
-          git diff --name-only --diff-filter=d HEAD^1 HEAD > /tmp/changed.txt
+          git -c core.quotepath=false diff --name-only --diff-filter=d HEAD^1 HEAD > /tmp/changed.txt
           echo "$(wc -l < /tmp/changed.txt) changed file(s)"
           has() { if grep -qE "$1" /tmp/changed.txt; then echo true; else echo false; fi; }
           pkgs="$(has '^(packages/|pnpm-lock\.yaml$|package\.json$)')"
@@ -61,7 +61,7 @@ jobs:
           # GAP-web-owned-tests-not-in-gate (#2551): a web-tree change (deletions and renames
           # included) runs the python job too, whose check.sh selects every tests/web_owned file.
           # ci_lanes.py owns the path list: exit 0 = web change, 3 = none, anything else fails.
-          git diff --name-only --no-renames HEAD^1 HEAD > /tmp/changed_all.txt
+          git -c core.quotepath=false diff --name-only --no-renames HEAD^1 HEAD > /tmp/changed_all.txt
           web_rc=0
           python3 fasttrack/ci_lanes.py web-owned < /tmp/changed_all.txt || web_rc=$?
           case "${web_rc}" in

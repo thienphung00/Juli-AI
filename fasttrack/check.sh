@@ -136,8 +136,8 @@ fi
 # Committed since BASE + uncommitted + untracked; existing files only.
 CHANGED_FILES="$(
     {
-        git diff --name-only --diff-filter=d "${BASE}"
-        git ls-files --others --exclude-standard
+        git -c core.quotepath=false diff --name-only --diff-filter=d "${BASE}"
+        git -c core.quotepath=false ls-files --others --exclude-standard
     } | sort -u | while IFS= read -r f; do if [ -f "${f}" ]; then printf '%s\n' "${f}"; fi; done
 )"
 CHANGED_PY="$(printf '%s\n' "${CHANGED_FILES}" | grep -E '\.py$' || true)"
@@ -145,8 +145,8 @@ CHANGED_PY="$(printf '%s\n' "${CHANGED_FILES}" | grep -E '\.py$' || true)"
 # files only): a web PR that only deletes still changes what tests/web_owned scans.
 CHANGED_ALL="$(
     {
-        git diff --name-only --no-renames "${BASE}"
-        git ls-files --others --exclude-standard
+        git -c core.quotepath=false diff --name-only --no-renames "${BASE}"
+        git -c core.quotepath=false ls-files --others --exclude-standard
     } | sort -u
 )"
 
