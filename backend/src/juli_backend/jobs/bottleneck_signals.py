@@ -23,7 +23,7 @@ Rules:
 - Marker: every write adds ONE ``judged`` row (key ``shop`` / ``''`` / ``__judged__``, figures
   NULL) in the same DELETE + INSERT, so a clear day (marker only) differs from a day the step did
   not run (no row). It carries the stamp too, so the backfill does not rewrite a clear day.
-- ETL-B5 t5 (D846): an (a) candidate whose single-day check had no matching per-day sums is
+- ETL-B5 t5 (D846): an (a) candidate whose single-day check had no matching worst-day row is
   kept as before and counted per run as ``a_leave_one_out_unavailable`` (shop, window, end day,
   count; no item, no figure).
 - Figures: the engine's floats become ``Decimal`` of their shortest repr (exact) for the metric's

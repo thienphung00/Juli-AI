@@ -59009,17 +59009,17 @@
     },
     {
      "file": "backend/src/juli_backend/repositories/metric_windows.py",
-     "function": "MetricWindowsRepo.funnel_days",
-     "module": "metrics"
-    },
-    {
-     "file": "backend/src/juli_backend/repositories/metric_windows.py",
      "function": "MetricWindowsRepo.gold_rows",
      "module": "metrics"
     },
     {
      "file": "backend/src/juli_backend/repositories/metric_windows.py",
      "function": "MetricWindowsRepo.rebuilt_days_since",
+     "module": "metrics"
+    },
+    {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.worst_funnel_days",
      "module": "metrics"
     },
     {

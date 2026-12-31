@@ -189,7 +189,7 @@ def _rule1(inp: EngineInput, series: ItemSeries, period_gmv: float) -> _Rule1:
 
 def reaches_a(inp: EngineInput, series: ItemSeries, period_gmv: float) -> bool:
     """Rule 1 of this product would pick from (a) candidates: no critical signal, at least one
-    (a) candidate. The caller reads per-day sums only for these products (egress, S1)."""
+    (a) candidate. The caller reads worst days only for these products (egress, S1)."""
     if series.window.gmv is None:
         return False
     r = _rule1(inp, series, period_gmv)
@@ -200,7 +200,7 @@ def _one_day_dip(
     inp: EngineInput, series: ItemSeries, sig: Signal, period_gmv: float
 ) -> bool | None:
     """D846: the (a) gap does not survive leaving out the window's worst day (``True``: drop
-    the candidate). ``None``: per-day sums unavailable (edge 5); fewer than 3 days: ``False``
+    the candidate). ``None``: worst-day row unavailable (edge 5); fewer than 3 days: ``False``
     (edge 2, the check does not apply)."""
     loo = dips.leave_one_out(series, sig.key.metric)
     if loo.status == "unavailable":

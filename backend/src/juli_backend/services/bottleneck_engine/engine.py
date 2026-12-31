@@ -50,8 +50,8 @@ def _period_gmv(inp: EngineInput) -> float | None:
 
 def a_candidate_items(inp: EngineInput) -> tuple[str, ...]:
     """ETL-B5 t5 (D846): the products whose rule 1 reaches (a) on this input (no critical
-    signal, at least one (a) candidate), in input order. The caller reads the per-day sums of
-    these products only (``ItemSeries.day_sums``), and none when this is empty (egress, S1)."""
+    signal, at least one (a) candidate), in input order. The caller reads the worst days of
+    these products only (``ItemSeries.worst_days``), and none when this is empty (egress, S1)."""
     period_gmv = _period_gmv(inp)
     if period_gmv is None or _overlaps(inp, inp.shop):
         return ()

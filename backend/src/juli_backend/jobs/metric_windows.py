@@ -31,9 +31,9 @@ ETL-B3 (D688): the engine's cost inputs. Read only where ``capabilities.reads_se
 - :func:`load_engine_input` hands the engine each product's SKU prices and floors from the
   existing floor rule (``shopee_recommendations.loader.floor_prices``, D688 2).
 
-ETL-B5 t5 (D846): :func:`load_engine_input` also hands the engine the current window's per-day
-funnel sums of the products whose rule 1 reaches (a) (``a_candidate_items``), read in ONE
-statement over those products and the window's days only; none read when there is no candidate.
+ETL-B5 t5 (D846): :func:`load_engine_input` also hands the engine, per funnel metric, the current
+window's worst day of the products whose rule 1 reaches (a) (``a_candidate_items``): ONE statement,
+one row per product and metric (egress S1), none read when there is no candidate.
 
 Imports point down only: jobs (L6) -> the engine adapters (cards, L4), the floor rule
 (``shopee_recommendations``, L4) and the gold day mapping (``shopee_analytics.stored``, L4) -> the
@@ -454,20 +454,21 @@ async def load_engine_input(
         ads_read=seller_centre,
         sku_prices=prices,
     )
-    return await _with_day_sums(session, shop_id, inp)
+    return await _with_worst_days(session, shop_id, inp)
 
 
-async def _with_day_sums(
+async def _with_worst_days(
     session: AsyncSession, shop_id: uuid.UUID, inp: EngineInput
 ) -> EngineInput:
-    """ETL-B5 t5 (D846): the per-day funnel sums of the products whose rule 1 reaches (a), over
-    the current window's days only, in ONE statement; no candidate, no read (egress, S1)."""
+    """ETL-B5 t5 (D846): per funnel metric, the worst day of the current window of the products
+    whose rule 1 reaches (a), in ONE statement returning one row per product and metric (egress
+    S1); no candidate, no read."""
     items = a_candidate_items(inp)
     if not items:
         return inp
     start = inp.end_day - timedelta(days=inp.window_days - 1)
-    days = await MetricWindowsRepo(session).funnel_days(shop_id, items, start, inp.end_day)
-    return adapters.with_day_sums(inp, items, days)
+    rows = await MetricWindowsRepo(session).worst_funnel_days(shop_id, items, start, inp.end_day)
+    return adapters.with_worst_days(inp, items, rows)
 
 
 async def _sku_prices(

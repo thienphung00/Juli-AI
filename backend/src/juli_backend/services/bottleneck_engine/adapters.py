@@ -48,6 +48,7 @@ from .inputs import (
     Platform,
     SkuPrice,
     WindowDays,
+    WorstDay,
 )
 
 #: = ``models.shopee_metrics.RESIDUAL_ITEM`` and ``services.ingest.combo_parent.PLACEHOLDER``
@@ -204,28 +205,42 @@ def engine_input(
     )
 
 
-#: the per-day funnel columns of the daily product table (ETL-B5 t5, D846)
+#: the funnel columns of the daily product table the worst-day read returns (ETL-B5 t5, D846)
 DAY_FIELDS = ("views", "clicks", "orders", "gmv")
 
 
-def with_day_sums(
+def _funnel(row: WindowRow, prefix: str) -> PeriodSums:
+    return PeriodSums(
+        views=_num(row, f"{prefix}views"),
+        clicks=_num(row, f"{prefix}clicks"),
+        orders=_num(row, f"{prefix}orders"),
+        gmv=_num(row, f"{prefix}gmv"),
+    )
+
+
+def with_worst_days(
     inp: EngineInput, item_ids: Iterable[str], rows: Iterable[WindowRow]
 ) -> EngineInput:
-    """ETL-B5 t5 (D846): the current window's per-day funnel sums (daily rows ``item_id``,
-    ``day`` and :data:`DAY_FIELDS`, plain mappings) on the asked products, oldest first. An
-    asked product without a row gets ``()`` (the engine's check is then unavailable, edge 5);
-    a product not asked keeps ``None``. Unknown stays ``None``."""
+    """ETL-B5 t5 (D846): the worst-day rows of the batched read (plain mappings: ``item_id``,
+    ``metric``, ``day``, :data:`DAY_FIELDS`, ``w_<field>`` the window's stated sums, ``days``) as
+    ``ItemSeries.worst_days`` of the asked products, in row order. An asked product without a row
+    gets ``()`` (the engine's check is then unavailable, edge 5); a product not asked keeps
+    ``None``. Unknown stays ``None``."""
     asked = set(item_ids)
-    by_item: dict[str, list[PeriodSums]] = {i: [] for i in asked}
+    by_item: dict[str, list[WorstDay]] = {i: [] for i in asked}
     for row in rows:
         if row["item_id"] in asked:
             by_item[row["item_id"]].append(
-                PeriodSums(**{f: _num(row, f) for f in DAY_FIELDS}, end_day=row["day"])
+                WorstDay(
+                    metric=row["metric"],
+                    day=row["day"],
+                    sums=_funnel(row, ""),
+                    window=_funnel(row, "w_"),
+                    days=int(row["days"]),
+                )
             )
     products = tuple(
-        replace(p, day_sums=tuple(sorted(by_item[p.item_id], key=lambda d: d.end_day or date.min)))
-        if p.item_id in asked
-        else p
+        replace(p, worst_days=tuple(by_item[p.item_id])) if p.item_id in asked else p
         for p in inp.products
     )
     return replace(inp, products=products)
@@ -306,5 +321,5 @@ __all__ = [
     "partial_marks",
     "period_sums",
     "window_is_partial",
-    "with_day_sums",
+    "with_worst_days",
 ]
