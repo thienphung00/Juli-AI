@@ -629,12 +629,12 @@ jobs:
       # port secrets the SSH step below uses. Placed in ~/fasttrack-artifacts; it is
       # only used if the demo lane turns out to have changed.
       - name: Download the demo artifact
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: juli-demo-${{ needs.build.outputs.short }}
           path: dist/release
       - name: Download the landing artifact
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: juli-landing-${{ needs.build.outputs.short }}
           path: dist/release
