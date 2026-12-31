@@ -11,6 +11,9 @@ every move).
 * :func:`create_card` -- a new card (``store.save_card``'s one call), never key-enforced.
 * :func:`create_bottleneck_card` -- the bottleneck engine's new card: the ONLY path that writes
   ``key_enforced = true`` (D714), so the D690 key index binds it.
+* :func:`refresh_bottleneck_card` / :func:`move_bottleneck_card` -- ETL-B5 card sync on an
+  engine card (no legacy row): its numbers in place, and a named status move (send, withdraw
+  with a reason) checked against ``states``.
 * :func:`mirror_new` -- a card made outside the board (``cycle.create`` / ``revise``), as manual.
 * :func:`transition` -- one named status move of ``states.TRANSITIONS``. It checks the move on
   the legacy row's status before the legacy writer moves it (an illegal one raises
@@ -49,6 +52,8 @@ from juli_backend.models.shopee_plans import ShopRecoPlan, ShopRecoPlanCard
 PLATFORM_SHOPEE = "shopee"
 #: the card metadata's lifecycle block (``lifecycle.META_KEY``)
 LIFECYCLE_KEY = "lifecycle"
+#: the bottleneck card sync's block in an engine card's metadata (ETL-B5: its numbers and clock)
+ENGINE_KEY = "engine"
 #: fields :func:`set_fields` may move
 MOVABLE_FIELDS: frozenset[str] = frozenset(
     {"product_queue", "planned_start", "code", "lever_plan_id", "sent_at", "supersedes_id"}
@@ -138,6 +143,66 @@ async def create_bottleneck_card(session: AsyncSession, new: NewCard) -> Decisio
     if states.origin_of(new.origin) != states.ENGINE or new.metric is None:
         raise ValueError("a key-enforced card is an engine card with a metric")
     return await _create(session, new, existing=None, key_enforced=True)
+
+
+def _bottleneck_row(row: DecisionCard | None, name: str) -> DecisionCard:
+    """A card the bottleneck card sync may move: an open key-enforced engine card."""
+    if row is None:
+        raise LookupError("decision card not found")
+    if not row.key_enforced or row.origin != states.ENGINE:
+        raise states.IllegalTransition(f"{name}: not a bottleneck engine card")
+    states.check_open(name, closed=row.closed_at is not None)
+    return row
+
+
+async def refresh_bottleneck_card(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    card_id: uuid.UUID,
+    *,
+    block: Mapping[str, Any],
+    now: datetime,
+) -> DecisionCard:
+    """ETL-B5 rule 6: the engine card's numbers, updated in place (one card per key, never a
+    second): ``block`` replaces the card's :data:`ENGINE_KEY` metadata whole. Status unchanged."""
+    row = _bottleneck_row(await _row(session, shop_id, card_id), "refresh")
+    meta = dict(row.meta or {})
+    meta[ENGINE_KEY] = json.loads(json.dumps(dict(block), default=str))
+    row.meta = meta
+    row.updated_at = now
+    return row
+
+
+async def move_bottleneck_card(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    card_id: uuid.UUID,
+    name: str,
+    *,
+    now: datetime,
+    reason_code: str | None = None,
+) -> str:
+    """One named status move (``states.TRANSITIONS``) on an engine card that has no legacy row
+    (card sync's: ``send``; ``withdraw`` with ``reason_code`` expired / resolved /
+    window_changed; and the seller's moves). A withdrawn card records its reason as the Shopee
+    expiry does (``meta.withdrawn``, typed ``withdrawn_reason``). Returns the new status."""
+    row = _bottleneck_row(await _row(session, shop_id, card_id), name)
+    dst = states.target(name, row.status)
+    row.status = dst
+    row.updated_at = now
+    if name in _STAMPS_SENT:
+        row.sent_at = now
+    if dst == states.WITHDRAWN:
+        meta = dict(row.meta or {})
+        meta["withdrawn"] = {
+            "reason_code": reason_code or "other",
+            "note": None,
+            "by": "system",
+            "at": now.isoformat(),
+        }
+        row.meta = meta
+        _typed_markers(row)
+    return dst
 
 
 async def _create(

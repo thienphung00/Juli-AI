@@ -3,12 +3,13 @@ never the domain's internals."""
 
 from __future__ import annotations
 
-from juli_backend.domains.decisions import backfill, jobs, reader, states, writer
+from juli_backend.domains.decisions import backfill, card_sync, jobs, reader, states, writer
 from juli_backend.domains.decisions.writer import NewCard, create_bottleneck_card
 
 __all__ = [
     "NewCard",
     "backfill",
+    "card_sync",
     "create_bottleneck_card",
     "jobs",
     "reader",

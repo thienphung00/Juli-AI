@@ -224,6 +224,43 @@ def test_materiality_is_one_percent_of_the_period_gmv(shop_gmv, shown):
     assert bool(res.funnel_signals) is shown
 
 
+# ---- S2 one-day blip (design note §11f) -------------------------------------------------------
+# §11f S2: "One-day blip (noise) | D0 metric under its floor for one day only, but the 7-day
+# window stays above it | no card". §11e filter 2: "a 7-day window already smooths each day".
+#: six ordinary days (CTOR 20 %) and one day at 15 %: that day alone is under its own floor
+BLIP_DAYS = [(1_000, 200, 40)] * 6 + [(1_000, 200, 30)]
+
+
+def _blip_window(aov: int) -> PeriodSums:
+    return ps(*(sum(d[i] for d in BLIP_DAYS) for i in range(3)), aov)
+
+
+def test_s2_a_one_day_blip_under_the_floor_leaves_the_window_above_it_and_gives_no_card():
+    day = prod("a", ps(*BLIP_DAYS[-1], 500), baseline(*BLIP_DAYS[0], 500))
+    day_floor = floor_of(day, "ctor", EngineParams())
+    assert day_floor is not None and 30 / 200 < day_floor.bound  # the day IS under its floor
+    p = prod("a", _blip_window(500), baseline(7_000, 1_400, 280, 500))
+    window_floor = floor_of(p, "ctor", EngineParams())
+    assert window_floor is not None and 270 / 1_400 > window_floor.bound  # the window is not
+    res = run(FLAT_SHOP, [p])
+    assert [s for s in res.signals if s.key.item_id == "a"] == []
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="S2 vs §8 rule 3(a): the blip never makes a critical signal (the window stays above "
+    "its floor), but a product big enough that the window's gap to its baseline is >= 1 % of "
+    "the period GMV gets an (a) card. Owner D846: keep (a), ignore single-day dips; the engine "
+    "fix is tracked as GAP-s2-blip-big-product",
+)
+def test_s2_a_material_one_day_blip_gives_no_card_either():
+    shop = item(None, ps(100_000, 20_000, 1_000, 10_000), baseline(100_000, 20_000, 1_000, 10_000))
+    p = prod("a", _blip_window(20_000), baseline(7_000, 1_400, 280, 20_000))
+    res = run(shop, [p])
+    assert [s for s in res.signals if s.key.item_id == "a" and s.path == "critical"] == []
+    assert [s for s in res.signals if s.key.item_id == "a"] == []
+
+
 # ---- B1-5 shop cards ----------------------------------------------------------------------
 def shop_critical_ctor() -> ItemSeries:
     # shop CTOR 10 % -> 5 %: dGMV = 10,000,000 x (0.1 / 0.05 - 1) = 10,000,000
@@ -827,7 +864,7 @@ def test_c1_product_chain_not_evaluable_when_zero_ctor_has_no_baseline_aov():
     p = ItemSeries("a", ps(1_000, 200, 0, 1_000), base)  # baseline GMV unknown: no AOV
     res = run(FLAT_SHOP, [p])
     assert "not_evaluable" in skipped_reasons(res, "a", "ctor")
-    assert not [s for s in res.signals if s.key.item_id == "a"]
+    assert [s for s in res.signals if s.key.item_id == "a"] == []
 
 
 def test_c1_thin_b_path_not_evaluable_when_zero_ctor_has_no_baseline_aov():

@@ -14074,6 +14074,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/core/config/card_sync.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/core/config/decision_emission.py",
    "core"
   ],
@@ -14946,6 +14950,10 @@
    "cards"
   ],
   [
+   "backend/src/juli_backend/domains/decisions/card_sync.py",
+   "cards"
+  ],
+  [
    "backend/src/juli_backend/domains/decisions/facade.py",
    "cards"
   ],
@@ -15659,6 +15667,10 @@
   ],
   [
    "backend/src/juli_backend/jobs/bottleneck_signals.py",
+   "jobs"
+  ],
+  [
+   "backend/src/juli_backend/jobs/card_sync.py",
    "jobs"
   ],
   [
@@ -24973,7 +24985,7 @@
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 362,
+   "files": 363,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -25003,7 +25015,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 734,
+   "files": 735,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -25083,7 +25095,7 @@
   },
   {
    "description": "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)",
-   "files": 48,
+   "files": 49,
    "layer": "feature",
    "level": "L6",
    "module": "jobs",
@@ -51806,7 +51818,7 @@
   [
    "shopee_recommendations",
    "shop_rules",
-   1
+   2
   ],
   [
    "shopee_recommendations",
@@ -53486,7 +53498,7 @@
     "ops": 3,
     "shop_inputs": 3,
     "shop_proposals": 32,
-    "shop_rules": 1,
+    "shop_rules": 2,
     "shopee_analytics": 47,
     "shopee_builder": 41,
     "shopee_kpi": 1,
@@ -56039,6 +56051,11 @@
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/reader.py",
+     "function": "open_keyed_cards",
+     "module": "cards"
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/reader.py",
      "function": "shopee_cards",
      "module": "cards"
     },
@@ -56105,6 +56122,20 @@
      "function": "mirror_existing",
      "module": "cards",
      "op": "add",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "move_bottleneck_card",
+     "module": "cards",
+     "op": "update",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "refresh_bottleneck_card",
+     "module": "cards",
+     "op": "update",
      "via_callers": []
     },
     {
@@ -66616,7 +66647,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 8
+    "total": 10
    },
    "schema": "public",
    "table": "decision_cards",

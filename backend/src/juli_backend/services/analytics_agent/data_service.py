@@ -491,7 +491,9 @@ _OPEN_CARDS_MIRRORED = """select not exists (
       select 1 from shop_proposals p
        where p.shop_id = :s
          and not exists (select 1 from decision_cards d where d.id = p.id)) as mirrored"""
-#: ``open_cards`` on decision_cards: the same columns and rule as the legacy read below
+#: ``open_cards`` on decision_cards: the same columns and rule as the legacy read below; a hidden
+#: (shadow) engine card (``meta.engine.shadow``, ``domains.decisions.reader.is_shadow``) is never
+#: read (D690 / D853 (4))
 _OPEN_CARDS_DECISIONS = """select kind, change_after->>'change_kind' as change_kind, item_id,
               status, planned_start, subject_label, change_after::text as change_after,
               code, updated_at,
@@ -499,6 +501,7 @@ _OPEN_CARDS_DECISIONS = """select kind, change_after->>'change_kind' as change_k
               meta::text as card_meta
          from decision_cards
         where shop_id = :s and platform = 'shopee'
+          and coalesce(meta->'engine'->>'shadow', 'false') <> 'true'
           and (status in ('draft','sent','changes_requested','approved','planned')
                or (status = 'executed'
                    and (updated_at > now() - interval '28 days'

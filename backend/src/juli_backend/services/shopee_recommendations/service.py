@@ -8,6 +8,7 @@ this module adds the card contents (frozen at `proposed`), the ranking and the j
 from __future__ import annotations
 
 import hashlib
+import logging
 import uuid
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -107,6 +108,8 @@ from juli_backend.services.shopee_recommendations.ranking import (
     month_gaps,
     rank,
 )
+
+logger = logging.getLogger(__name__)
 
 ERROR_NO_DATA = "reco_no_data"
 ERROR_UNKNOWN_CARD = "reco_card_not_found"
@@ -272,16 +275,44 @@ async def executed_days(
     return executed_change_days(changes, first, last)
 
 
+async def old_bottleneck_pass(session: AsyncSession, shop_id: uuid.UUID) -> bool:
+    """Does the old bottleneck pass run for this shop (D690 (B), D853)? Off only when card sync
+    runs on Shopee (``BOTTLENECK_CARD_SYNC_PLATFORMS``) AND the owner switched the shop on
+    (``shop_rules.bottleneck_engine_on``). A failed read is off: the old pass runs (logged,
+    type only). Caller holds the shop's scope."""
+    from juli_backend.core.config import card_sync_on
+    from juli_backend.services.shop_rules import rules as shop_rules
+
+    if not card_sync_on("shopee"):
+        return True
+    try:
+        async with session.begin_nested():
+            on = await shop_rules.bottleneck_engine_on(session, shop_id)
+    except Exception as exc:  # type only: a message can carry client values
+        logger.error(
+            "bottleneck_switch_read_failed",
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
+        return True
+    return not on
+
+
 async def build_candidates(
-    session: AsyncSession, shop_id: uuid.UUID, env: RecoEnv
+    session: AsyncSession, shop_id: uuid.UUID, env: RecoEnv, *, bottleneck: bool | None = None
 ) -> tuple[list[Candidate], dict[str, Any]]:
+    """The shop's candidates; ``bottleneck=False`` leaves out the bottleneck path (D690:
+    ``generators.generate``). ``None`` (Chat, Ops generate, the sample seed, a by-hand daily
+    run): :func:`old_bottleneck_pass` decides from the owner's switch (verify F4); the chain
+    passes its own once-per-run answer."""
+    if bottleneck is None:
+        bottleneck = await old_bottleneck_pass(session, shop_id)
     window = env.view.window
     series = await loaders.load_flow_series(session, shop_id, window.end)
     skip = await executed_days(session, shop_id, window.end - timedelta(days=399), window.end)
     if skip:
         series = {k: {d: v for d, v in s.items() if d not in skip} for k, s in series.items()}
     critical = trigger_adapter.augment_critical(env, build_critical(env.ctx, env.view, series))
-    cands = generate(env, critical)
+    cands = generate(env, critical, bottleneck=bottleneck)
     for c in cands:
         apply_acceptance_defaults(env, c)
     return cands, critical
@@ -336,13 +367,16 @@ async def generate_cards(
     max_cards: int | None = None,
     staff_id: uuid.UUID | None = None,
     env: RecoEnv | None = None,
+    bottleneck: bool | None = None,
 ) -> GenerationReport:
-    """Generate, rank and (optionally) persist the shop's cards as ``draft`` proposals."""
+    """Generate, rank and (optionally) persist the shop's cards as ``draft`` proposals.
+    ``bottleneck=False``: without the bottleneck path (D690, ``generators.generate``); ``None``:
+    the owner's switch decides (:func:`old_bottleneck_pass`)."""
     now = _naive(now)
     env = env or await load_env(session, shop_id, as_of=as_of, now=now)
     if env is None:
         raise ProposalError(ERROR_NO_DATA, 409, "Shop chưa có số liệu Shopee.")
-    cands, _critical = await build_candidates(session, shop_id, env)
+    cands, _critical = await build_candidates(session, shop_id, env, bottleneck=bottleneck)
     report = GenerationReport(as_of=env.as_of)
     built: list[tuple[Candidate, dict[str, Any]]] = []
     for c in cands:
