@@ -1,12 +1,15 @@
 version: 2
 
+# No target-branch: PRs open against the default branch, fasttrack/optimize-product since
+# 2026-12-31 (D833). At most 5 open per ecosystem so the PR fast check is not flooded (S1, D684).
+
 updates:
   # Backend — requirements.txt at repo root
   - package-ecosystem: pip
     directory: "/"
     schedule:
       interval: weekly
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 5
     labels:
       - dependencies
       - backend
@@ -16,6 +19,7 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
     labels:
       - dependencies
       - ci

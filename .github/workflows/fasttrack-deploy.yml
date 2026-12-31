@@ -318,7 +318,7 @@ jobs:
     needs: validate
     if: needs.validate.outputs.gate != 'valid'
     timeout-minutes: 45
-    # P96 / W50 A10: eight shards of tests/unit, packed by recorded duration (fasttrack/ci/test-durations.json); each test file runs in exactly one shard.
+    # P96 / W50 A10: eight shards of tests/unit + tests/domains + tests/web_owned, packed by recorded duration (fasttrack/ci/test-durations.json); each test file runs in exactly one shard.
     strategy:
       fail-fast: false
       matrix:
@@ -355,10 +355,10 @@ jobs:
       # No DATABASE_URL on purpose: Postgres-backed tests skip (requires_postgres),
       # and the per-test timeout is pytest.ini's 30 s except where a test carries
       # its own `pytest.mark.timeout`.
-      - name: pytest tests/unit -m "not live" (this shard's files)
+      - name: pytest tests/unit, tests/domains, tests/web_owned -m "not live" (this shard's files)
         run: |
           set -euo pipefail
-          find tests/unit tests/domains -type f -name 'test_*.py' | sort > /tmp/unit_files.txt
+          find tests/unit tests/domains tests/web_owned -type f -name 'test_*.py' | sort > /tmp/unit_files.txt
           python fasttrack/ci_shard.py "${{ matrix.shard }}" 8 < /tmp/unit_files.txt > /tmp/shard_files.txt
           echo "shard ${{ matrix.shard }}/8: $(wc -l < /tmp/shard_files.txt) of $(wc -l < /tmp/unit_files.txt) test files"
           # shellcheck disable=SC2046
