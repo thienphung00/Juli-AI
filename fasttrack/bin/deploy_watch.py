@@ -103,9 +103,19 @@ def record_live(tag: str, run_id: int) -> dict[str, Any]:
         + (skipped if info.get("live_job") == state.JOB_SKIPPED else "")
         + (
             f" (metrics {live['metrics']} new {live['new']} pre-existing {live['pre']} "
-            f"unverifiable {live['unverifiable']})"
+            f"unverifiable {live['unverifiable']}"
+            + (f" real {live['real']}" if live.get("real") is not None else "")
+            + ")"
             if live
-            else ("" if info.get("live_job") == state.JOB_SKIPPED else " (no LIVE_CHECK line)")
+            else (
+                ""
+                if info.get("live_job") == state.JOB_SKIPPED
+                else (
+                    f" (error={info['live_error']}: no live result recorded)"
+                    if info.get("live_error")
+                    else " (no LIVE_CHECK line)"
+                )
+            )
         )
     )
     scr = info.get("screen")
