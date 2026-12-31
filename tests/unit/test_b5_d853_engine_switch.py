@@ -27,6 +27,7 @@ import ast
 import os
 import re
 import uuid
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -311,17 +312,20 @@ TABLE = "shop_rules"
 #: raw SQL that writes the table: quoted or schema-qualified, ``INSERT`` / ``UPDATE`` /
 #: ``DELETE`` / ``COPY`` / ``MERGE``
 _Q = r"[\\\"`]*"  # optional quotes, escaped too (JSON)
-SQL_WRITE_RE = re.compile(
-    rf"\b(insert\s+into|update|delete\s+from|copy|merge\s+into)\s+(only\s+)?"
-    rf"({_Q}\w+{_Q}\s*\.\s*)?{_Q}shop_rules{_Q}(?!\w)",
-    re.IGNORECASE,
-)
+_DML = r"\b(insert\s+into|update|delete\s+from|copy|merge\s+into)\s+(only\s+)?"
+SQL_WRITE_RE = re.compile(rf"{_DML}({_Q}\w+{_Q}\s*\.\s*)?{_Q}shop_rules{_Q}(?!\w)", re.I)
+#: SQL whose target table is filled in at runtime (``format('DELETE FROM %I.%I')``, ``{}``)
+DYN_SQL_RE = re.compile(rf"{_DML}(%I|%s|\{{)", re.I)
+#: the head of an f-string / concatenation whose table comes next (``f"UPDATE {t}"``)
+DML_TAIL_RE = re.compile(rf"{_DML}({_Q}\w+{_Q}\s*\.\s*)?$", re.I)
 #: calls that write what their arguments name (Core, ORM session, Alembic, asyncpg)
 WRITE_CALLS = {
     "insert", "update", "delete", "pg_insert", "sqlite_insert", "bulk_insert",
     "bulk_insert_mappings", "bulk_update_mappings", "bulk_save_objects", "add", "add_all",
     "merge", "copy_records_to_table", "copy_to_table", "executemany",
 }  # fmt: skip
+#: the write methods of a table object / of a ``Query``
+TABLE_METHODS = {"insert", "update", "delete"}
 SCAN_DIRS = ("backend/src", "scripts", "infra")
 DATA_SUFFIXES = {".sql", ".sh", ".json", ".yaml", ".yml", ".csv", ".toml", ".txt", ".ini"}
 SKIP_DIRS = {
@@ -330,12 +334,43 @@ SKIP_DIRS = {
 }  # fmt: skip
 MIGRATIONS = "backend/src/juli_backend/database/migrations"
 RULES_PY = "backend/src/juli_backend/services/shop_rules/rules.py"
-#: every file that writes ``shop_rules`` today, and why it cannot set the switch
-TABLE_WRITERS: dict[str, str] = {
-    RULES_PY: "the one writer: every function refuses the key (RULE_KEYS / _internal_key) but "
-    "set_bottleneck_engine, which refuses all but an Ops operator; the ORM guard backs it",
-    "scripts/shopee_reco_acceptance.py": "local acceptance script; ShopRule rows with literal "
-    "seller keys only (pinned below); the ORM guard refuses the switch key at flush",
+ACCEPTANCE = "scripts/shopee_reco_acceptance.py"
+RESET_PY = "backend/src/juli_backend/services/sample_shop/reset.py"
+MIGRATION_150 = f"{MIGRATIONS}/versions/150_b8_sample_shop_reload_fn.py"
+MIGRATION_094 = f"{MIGRATIONS}/versions/094_user_privacy_and_consent.py"
+#: every file that writes ``shop_rules`` today, pinned by CONTENT (each write form and how many
+#: sites), with why it cannot set the switch. A new file, a new form or a new site fails until
+#: it is reviewed here.
+TABLE_WRITERS: dict[str, tuple[dict[str, int], str]] = {
+    RULES_PY: (
+        {"ORM row": 4, "add()": 2, "delete()": 1},
+        "the one writer: every function refuses the key (RULE_KEYS / _internal_key) but "
+        "set_bottleneck_engine, which refuses all but an Ops operator; the ORM guard backs it",
+    ),
+    ACCEPTANCE: (
+        {"ORM row": 1, "add()": 1},
+        "local acceptance script; ShopRule rows with literal seller keys only (pinned below); "
+        "the ORM guard refuses the switch key at flush",
+    ),
+    RESET_PY: (
+        {"runtime-named table": 1, "delete()": 2, "update()": 1},
+        "sample-shop reset: DELETE by shop over tables named at runtime, and NULLs foreign keys "
+        "of rows pointing at generated tables; never inserts, never sets a rule value (pinned "
+        "below). A reload keeps shop_rules; the full wipe deletes it: the sample shop's switch "
+        "row goes, i.e. it can only turn the sample shop OFF",
+    ),
+    MIGRATION_150: (
+        {"dynamic SQL": 2},
+        "the sample-shop reload function: EXECUTE format('DELETE FROM %I.%I') over its own "
+        "table list, which does not hold shop_rules, and UPDATE ... SET <fk> = NULL on rows "
+        "pointing at those tables (shop_rules points at none); pinned below",
+    ),
+    MIGRATION_094: (
+        {"dynamic SQL": 5},
+        "the privacy erasure function: DELETE a shop's rows from every shop table (shop_rules "
+        "too: the shop is gone, its switch with it) and UPDATE ... SET <fk> = NULL "
+        "(shop_rules.set_by_user_id of an erased user); never a rule key or value (pinned below)",
+    ),
 }
 
 
@@ -357,40 +392,203 @@ def _named(node: ast.AST) -> str | None:
     return None
 
 
-def _is_table(node: ast.AST) -> bool:
-    """``ShopRule``, ``ShopRule.__table__``, ``sa.table("shop_rules")`` / ``Table(...)``."""
-    if isinstance(node, ast.Name) and node.id == "ShopRule":
-        return True
-    if isinstance(node, ast.Attribute) and node.attr == "__table__":
-        return _named(node.value) == "ShopRule"
-    return (
-        isinstance(node, ast.Call)
-        and _named(node.func) in {"table", "Table"}
-        and bool(node.args)
-        and isinstance(node.args[0], ast.Constant)
-        and node.args[0].value == TABLE
-    )
+def _is_table_name(node: ast.AST, names: set[str]) -> bool:
+    """``"shop_rules"`` (schema-qualified too) or a name bound to it."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value.rsplit(".", 1)[-1].strip('"') == TABLE
+    return isinstance(node, ast.Name) and node.id in names
 
 
-def _python_writes(text: str) -> set[str]:
-    """How a Python file writes the table (empty: it does not)."""
+class _Bindings:
+    """Per file: the names bound to the ``ShopRule`` model, to its table name and to its table
+    object (an import with or without ``as``, a module attribute, a plain assignment)."""
+
+    def __init__(self, tree: ast.AST) -> None:
+        self.models: set[str] = {"ShopRule"}
+        self.names: set[str] = set()
+        self.tables: set[str] = set()
+        self.sa_tables: set[str] = set()  # ``table`` / ``Table`` imported from SQLAlchemy
+        #: names bound only to string constants (``T = "x"``, ``for t in ("a", "b")``)
+        self.strings: dict[str, set[str]] = {}
+        unresolved: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                for alias in node.names:
+                    if alias.name == "ShopRule":
+                        self.models.add(alias.asname or alias.name)
+                    sqlalchemy = (node.module or "").startswith("sqlalchemy")
+                    if alias.name in {"table", "Table"} and sqlalchemy:
+                        self.sa_tables.add(alias.asname or alias.name)
+        for loops in (False, False, False, True):  # assignments (to a fixpoint), then loops
+            for node in ast.walk(tree):
+                bound: list[tuple[ast.AST, ast.AST]] = []
+                if not loops and isinstance(node, ast.Assign):
+                    bound = [(t, node.value) for t in node.targets]
+                elif not loops and isinstance(node, ast.AnnAssign) and node.value is not None:
+                    bound = [(node.target, node.value)]
+                elif loops and isinstance(node, ast.For | ast.AsyncFor | ast.comprehension):
+                    bound = [(node.target, node.iter)]
+                for target, value in bound:
+                    if not isinstance(target, ast.Name):
+                        continue
+                    values = self._constants(value, iterate=loops)
+                    if values is None:
+                        unresolved.add(target.id)
+                    else:
+                        self.strings.setdefault(target.id, set()).update(values)
+        for name in unresolved:  # bound to anything but constants somewhere: unknown
+            self.strings.pop(name, None)
+        assigns = [n for n in ast.walk(tree) if isinstance(n, ast.Assign | ast.AnnAssign)]
+        changed = True
+        while changed:  # X = ShopRule; Y = X; T = X.__tablename__; t = meta.tables[T] ...
+            changed = False
+            for node in assigns:
+                value = node.value
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for target in (t for t in targets if isinstance(t, ast.Name)):
+                    for kind, bucket in (
+                        (self.is_model, self.models),
+                        (self.is_name, self.names),
+                        (self.is_table, self.tables),
+                    ):
+                        if value is not None and kind(value) and target.id not in bucket:
+                            bucket.add(target.id)
+                            changed = True
+
+    def _constants(self, node: ast.AST, *, iterate: bool) -> set[str] | None:
+        """The strings a binding can hold, or ``None`` when it is not only string constants."""
+        if iterate:  # a loop target takes each element
+            if isinstance(node, ast.Name):
+                held = self.strings.get(node.id)
+                return None if held is None else held
+            if isinstance(node, ast.Tuple | ast.List | ast.Set):
+                out: set[str] = set()
+                for elt in node.elts:
+                    one = self._constants(elt, iterate=False)
+                    if one is None:
+                        return None
+                    out |= one
+                return out
+            return None
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return {node.value}
+        if isinstance(node, ast.Name):  # LINES inside (LINES, AFFILIATE)
+            return self.strings.get(node.id)
+        if isinstance(node, ast.Tuple | ast.List | ast.Set):  # TABLES = ("a", "b"): its elements
+            return self._constants(node, iterate=True)
+        if isinstance(node, ast.Call) and _named(node.func) == "frozenset" and node.args:
+            return self._constants(node.args[0], iterate=True)
+        return None
+
+    def resolve(self, node: ast.AST) -> set[str] | None:
+        """The strings an f-string part can be, or ``None`` when unknown."""
+        if isinstance(node, ast.FormattedValue):
+            node = node.value
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return {node.value}
+        if isinstance(node, ast.Name):
+            return self.strings.get(node.id)
+        return None
+
+    def is_sa_table_call(self, call: ast.Call) -> bool:
+        func = call.func
+        if isinstance(func, ast.Attribute):
+            return func.attr in {"table", "Table"} and _named(func.value) in {"sa", "sqlalchemy"}
+        return isinstance(func, ast.Name) and func.id in self.sa_tables
+
+    def is_model(self, node: ast.AST) -> bool:
+        if isinstance(node, ast.Name):
+            return node.id in self.models
+        return isinstance(node, ast.Attribute) and node.attr == "ShopRule"  # run_changes.ShopRule
+
+    def is_name(self, node: ast.AST) -> bool:
+        if isinstance(node, ast.Attribute) and node.attr == "__tablename__":
+            return self.is_model(node.value)
+        if isinstance(node, ast.Attribute) and node.attr == "name":  # ShopRule.__table__.name
+            return self.is_table(node.value)
+        return _is_table_name(node, self.names) and not isinstance(node, ast.Name)
+
+    def is_table(self, node: ast.AST) -> bool:
+        if isinstance(node, ast.Name):
+            return node.id in self.tables
+        if isinstance(node, ast.Attribute) and node.attr == "__table__":
+            return self.is_model(node.value)
+        if isinstance(node, ast.Subscript) and _named(node.value) == "tables":  # metadata.tables
+            return _is_table_name(node.slice, self.names)
+        if isinstance(node, ast.Call) and _named(node.func) in {"table", "Table"} and node.args:
+            return _is_table_name(node.args[0], self.names)
+        return False
+
+    def names_the_table(self, node: ast.AST) -> bool:
+        return any(self.is_model(n) or self.is_table(n) for n in ast.walk(node))
+
+
+def _queries_the_model(call: ast.Call, b: _Bindings) -> bool:
+    """``session.query(<model>)...<update|delete>(...)``: the model sits in the receiver chain."""
+    node: ast.AST = call.func
+    while isinstance(node, ast.Attribute | ast.Call):
+        if isinstance(node, ast.Call):
+            if _named(node.func) == "query" and any(b.names_the_table(a) for a in node.args):
+                return True
+            node = node.func
+        else:
+            node = node.value
+    return False
+
+
+def _python_writes(text: str) -> Counter[str]:
+    """Every write site of the table in a Python file, by form (empty: it writes nothing)."""
     tree = ast.parse(text)
     docs = _docstrings(tree)
-    forms: set[str] = set()
+    b = _Bindings(tree)
+    forms: Counter[str] = Counter()
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs:
             if SQL_WRITE_RE.search(node.value):
-                forms.add("raw SQL")
-        if _is_table(node) and not isinstance(node, ast.Name):
-            forms.add("a table object")
-        if isinstance(node, ast.Call):
-            callee = _named(node.func)
-            if callee == "ShopRule":
-                forms.add("ORM row")
-            if callee in WRITE_CALLS and any(
-                _is_table(n) for arg in node.args for n in ast.walk(arg)
-            ):
-                forms.add(f"{callee}()")
+                forms["raw SQL"] += 1
+            elif DYN_SQL_RE.search(node.value):
+                forms["dynamic SQL"] += len(DYN_SQL_RE.findall(node.value))
+        target: ast.AST | None = None
+        if isinstance(node, ast.JoinedStr) and len(node.values) > 1:  # f"UPDATE {table}"
+            head = node.values[0]
+            if isinstance(head, ast.Constant) and DML_TAIL_RE.search(str(head.value)):
+                target = node.values[1]
+        if isinstance(node, ast.BinOp) and isinstance(node.left, ast.Constant):  # "UPDATE " + t
+            if DML_TAIL_RE.search(str(node.left.value)):
+                target = node.right
+        if target is not None:
+            held = b.resolve(target)
+            if held is None:
+                forms["dynamic SQL"] += 1  # a table chosen at runtime: reviewed as a writer
+            elif any(v.rsplit(".", 1)[-1].strip('"') == TABLE for v in held):
+                forms["raw SQL"] += 1
+    for call in calls:
+        callee = _named(call.func)
+        if b.is_model(call.func):
+            forms["ORM row"] += 1
+        elif callee in WRITE_CALLS and any(b.names_the_table(a) for a in call.args):
+            forms[f"{callee}()"] += 1
+        elif callee in TABLE_METHODS and isinstance(call.func, ast.Attribute):
+            if b.is_table(call.func.value):  # ShopRule.__table__.insert()
+                forms[f"{callee}()"] += 1
+            elif _queries_the_model(call, b):  # Query.update / Query.delete
+                forms[f"query.{callee}()"] += 1
+    runtime = [
+        c for c in calls if b.is_sa_table_call(c) and c.args and b.resolve(c.args[0]) is None
+    ]
+    writes = [  # sa.insert / sa.update / sa.delete (or the bare imported names) on any table
+        c
+        for c in calls
+        if _named(c.func) in {"insert", "update", "delete"}
+        and c.args
+        and not b.names_the_table(c)
+        and (isinstance(c.func, ast.Name) or _named(c.func.value) in {"sa", "sqlalchemy"})
+    ]
+    if runtime and writes:  # a SQLAlchemy table named by data, then written: reviewed as a writer
+        forms["runtime-named table"] += len(runtime)
+        for call in writes:
+            forms[f"{_named(call.func)}()"] += 1
     return forms
 
 
@@ -411,36 +609,44 @@ def _files(root: Path):
                 yield Path(dirpath, name)
 
 
-def _table_writers(root: Path) -> dict[str, set[str]]:
-    out: dict[str, set[str]] = {}
+def _table_writers(root: Path) -> dict[str, dict[str, int]]:
+    out: dict[str, dict[str, int]] = {}
     for path in _files(root):
         rel = path.relative_to(root).as_posix()
         if path.suffix == ".py":
             forms = _python_writes(path.read_text(encoding="utf-8"))
         elif path.suffix in DATA_SUFFIXES:
             text = path.read_text(encoding="utf-8", errors="ignore")
-            forms = {"raw SQL"} if SQL_WRITE_RE.search(text) else set()
+            forms = Counter(
+                {
+                    "raw SQL": len(SQL_WRITE_RE.findall(text)),
+                    "dynamic SQL": len(DYN_SQL_RE.findall(text)),
+                }
+            )
         else:
             continue
+        forms = +Counter(forms)  # drop zero counts
         if forms:
-            out[rel] = forms
+            out[rel] = dict(forms)
     return out
 
 
 def test_only_the_reviewed_files_write_the_shop_rules_table():
-    """A new file that writes ``shop_rules`` in any form fails here until it is reviewed: added
-    to ``TABLE_WRITERS`` with its reason and a check that it refuses the switch key."""
+    """A new file, or a new write form or site in a reviewed one, fails here until it is
+    reviewed: ``TABLE_WRITERS`` with its reason and a check that it refuses the switch key."""
     found = _table_writers(ROOT)
-    assert set(found) == set(TABLE_WRITERS), {k: sorted(v) for k, v in found.items()}
+    assert found == {path: forms for path, (forms, _) in TABLE_WRITERS.items()}, found
 
 
 def test_each_reviewed_writer_refuses_the_switch_key():
-    """``rules.py``'s writers are tested above at runtime; the acceptance script is pinned here."""
+    """``rules.py``'s writers are tested above at runtime; the other four are pinned here."""
+    from juli_backend.database import Base
+    from juli_backend.services.sample_shop import reset
     from juli_backend.services.shop_rules.rules import RULE_KEYS
 
     # the acceptance script: its ShopRule rows take ``rule_key=key`` from one loop over literal
     # (key, scope, value) triples, every key a seller rule
-    script = ast.parse((ROOT / "scripts/shopee_reco_acceptance.py").read_text(encoding="utf-8"))
+    script = ast.parse((ROOT / ACCEPTANCE).read_text(encoding="utf-8"))
     rows = [n for n in ast.walk(script) if isinstance(n, ast.Call) and _named(n.func) == "ShopRule"]
     assert rows and all(
         isinstance(k.value, ast.Name) and k.value.id == "key"
@@ -458,6 +664,35 @@ def test_each_reviewed_writer_refuses_the_switch_key():
     assert len(loops) == 1 and isinstance(loops[0].iter, ast.Tuple)
     keys = {t.elts[0].value for t in loops[0].iter.elts if isinstance(t, ast.Tuple)}
     assert len(keys) == len(loops[0].iter.elts) and keys <= set(RULE_KEYS), keys
+
+    # the sample-shop reset: a reload keeps shop_rules; its one UPDATE only NULLs foreign keys
+    # of rows pointing at generated tables, and shop_rules points at none; it never inserts
+    assert "public.shop_rules" in reset.SEED_TABLES
+    assert "public.shop_rules" not in reset.GENERATED_TABLES
+    parents = {f"public.{fk.column.table.name}" for fk in Base.metadata.tables[TABLE].foreign_keys}
+    assert parents and not parents & reset.GENERATED_TABLES, parents
+    tree = ast.parse((ROOT / RESET_PY).read_text(encoding="utf-8"))
+    values = [  # the statement's .values(...) (not a dict's .values())
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and _named(n.func) == "values" and (n.args or n.keywords)
+    ]
+    assert len(values) == 1 and ast.unparse(values[0].args[0]) == "{c: None for c in fk.child_cols}"
+    assert not {"insert", "pg_insert", "rule_key"} & {_named(n) for n in ast.walk(tree)}
+
+    # migration 150: DELETE over a table list without shop_rules, and FK columns set to NULL
+    text = (ROOT / MIGRATION_150).read_text(encoding="utf-8")
+    assert TABLE not in text
+    assert not re.search(r"\b(insert\s+into|copy|merge\s+into)\b", text, re.I)
+    assert [m.group(1).lower() for m in DYN_SQL_RE.finditer(text)] == ["update", "delete from"]
+    assert "format('%I = NULL', a.attname)" in text  # the UPDATE's SET list
+
+    # migration 094: DELETE, and UPDATE ... SET <fk> = NULL; never an INSERT or a value
+    text = (ROOT / MIGRATION_094).read_text(encoding="utf-8")
+    verbs = [m.group(1).lower() for m in DYN_SQL_RE.finditer(text)]
+    assert set(verbs) == {"delete from", "update"} and verbs.count("update") == 1, verbs
+    assert "UPDATE %s SET %I = NULL WHERE %I = $1" in text
+    assert not re.search(r"\b(insert\s+into|copy|merge\s+into)\b", text, re.I)
 
 
 def test_only_the_ops_route_calls_the_switch_writer():
@@ -479,6 +714,7 @@ def test_only_the_ops_route_calls_the_switch_writer():
     assert named == {RULES_PY, "backend/src/juli_backend/api/routes/ops_shopee_analytics.py"}
 
 
+_ALIAS = "from juli_backend.models.run_changes import ShopRule as ShopRuleRow\n"
 PLANTS: dict[str, str] = {
     "pg_insert": "from sqlalchemy.dialects.postgresql import insert as pg_insert\n"
     "from juli_backend.models.run_changes import ShopRule\n\n\n"
@@ -499,6 +735,23 @@ PLANTS: dict[str, str] = {
     "op.bulk_insert": "import sqlalchemy as sa\nfrom alembic import op\n\nKEY = 'x'\n\n\n"
     "def upgrade():\n    rules = sa.table('shop_rules', sa.column('rule_key'))\n"
     "    op.bulk_insert(rules, [{'rule_key': KEY}])\n",
+    # round 5: the table or model named indirectly
+    "aliased insert": f"from sqlalchemy import insert\n{_ALIAS}\n\ndef plant(session, key):\n"
+    "    return session.execute(insert(ShopRuleRow).values(rule_key=key))\n",
+    "aliased __table__ insert": f"{_ALIAS}\n\ndef plant(session, key):\n"
+    "    return session.execute(ShopRuleRow.__table__.insert().values(rule_key=key))\n",
+    "aliased bulk_insert_mappings": f"{_ALIAS}\n\ndef plant(session, key):\n"
+    "    session.bulk_insert_mappings(ShopRuleRow, [{'rule_key': key}])\n",
+    "Query.update via an alias": f"{_ALIAS}\nRow = ShopRuleRow\n\n\ndef plant(session, key):\n"
+    "    session.query(Row).filter(Row.rule_key == 'x').update({'rule_key': key})\n",
+    "metadata.tables insert": "from sqlalchemy import insert\n"
+    "from juli_backend.database import Base\n"
+    "from juli_backend.models import run_changes\n\n"
+    "NAME = run_changes.ShopRule.__tablename__\n\n\ndef plant(session, key):\n"
+    "    rules = Base.metadata.tables[NAME]\n"
+    "    return session.execute(insert(rules).values(rule_key=key))\n",
+    "f-string SQL": "from sqlalchemy import text\n\n\ndef plant(session, table, key):\n"
+    "    return session.execute(text(f'UPDATE {table} SET value = :k'), {'k': key})\n",
 }
 
 
@@ -509,6 +762,21 @@ def test_the_table_scan_catches_a_planted_writer(tmp_path, form):
     plant.parent.mkdir(parents=True)
     plant.write_text(PLANTS[form], encoding="utf-8")
     assert set(_table_writers(tmp_path)) == {f"{MIGRATIONS}/versions/999_plant.py"}
+
+
+def test_a_new_write_site_in_a_reviewed_file_fails_the_pin(tmp_path):
+    """Pinned by content, not path: one more Core insert in a reviewed file changes its forms."""
+    target = tmp_path / ACCEPTANCE
+    target.parent.mkdir(parents=True)
+    text = (ROOT / ACCEPTANCE).read_text(encoding="utf-8")
+    target.write_text(text, encoding="utf-8")
+    assert _table_writers(tmp_path) == {ACCEPTANCE: TABLE_WRITERS[ACCEPTANCE][0]}
+    target.write_text(
+        text + "\n\ndef plant(session, key):\n"
+        "    return session.execute(insert(ShopRule).values(rule_key=key))\n",
+        encoding="utf-8",
+    )
+    assert _table_writers(tmp_path) != {ACCEPTANCE: TABLE_WRITERS[ACCEPTANCE][0]}
 
 
 @pytest.mark.parametrize(
@@ -531,19 +799,48 @@ def test_the_table_scan_catches_planted_sql_and_json(tmp_path, where, text):
 # -- the writer's bypass flag: only set_bottleneck_engine sets it, and it never leaks --------------
 
 
+def _flag_uses(tree: ast.Module) -> list[tuple[str, str]]:
+    """Every use of ``_ENGINE_WRITER`` in the module as (enclosing function or "<module>", how)."""
+    uses: list[tuple[str, str]] = []
+
+    def visit(node: ast.AST, owner: str, parent: ast.AST | None) -> None:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            owner = node.name
+        if isinstance(node, ast.Name) and node.id == "_ENGINE_WRITER":
+            if isinstance(parent, ast.Attribute):
+                how = parent.attr
+            elif isinstance(node.ctx, ast.Store):
+                how = "define"
+            else:
+                how = "bare"  # an alias, an argument: any escape
+            uses.append((owner, how))
+        for child in ast.iter_child_nodes(node):
+            visit(child, owner, node)
+
+    visit(tree, "<module>", None)
+    return uses
+
+
 def test_only_set_bottleneck_engine_sets_the_writer_flag():
+    """Module level included: the flag is defined once, read by the guard, set and reset only by
+    the writer; an alias, a module-level ``.set`` or a use in any other file fails."""
     tree = ast.parse((ROOT / RULES_PY).read_text(encoding="utf-8"))
-    owners: dict[str, set[str]] = {}
-    for fn in ast.walk(tree):
-        if isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
-            for node in ast.walk(fn):
-                if isinstance(node, ast.Attribute) and _named(node.value) == "_ENGINE_WRITER":
-                    owners.setdefault(node.attr, set()).add(fn.name)
-    assert owners == {
-        "set": {"set_bottleneck_engine"},
-        "reset": {"set_bottleneck_engine"},
-        "get": {"_only_the_switch_writer"},
-    }
+    assert sorted(_flag_uses(tree)) == sorted(
+        [
+            ("<module>", "define"),
+            ("_only_the_switch_writer", "get"),
+            ("set_bottleneck_engine", "set"),
+            ("set_bottleneck_engine", "reset"),
+            ("set_bottleneck_engine", "set"),
+            ("set_bottleneck_engine", "reset"),
+        ]
+    )
+    planted = ast.parse(
+        "_ENGINE_WRITER = ContextVar('x')\n_ENGINE_WRITER.set(True)\nw = _ENGINE_WRITER\n"
+    )
+    assert ("<module>", "set") in _flag_uses(planted) and ("<module>", "bare") in _flag_uses(
+        planted
+    )
     this = Path(__file__).resolve()
     for base in (*SCAN_DIRS, "tests"):
         for path in (ROOT / base).rglob("*.py"):
