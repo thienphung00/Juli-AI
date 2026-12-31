@@ -41,6 +41,14 @@ Rules (rule 6, D501 / D502), per run:
   ``meta["engine"]["shadow"] = true`` (``reader.is_shadow``): hidden from the seller's screens
   and Chat, left out of the backfill comparison. Once the shop is switched on, the next run
   writes ``false`` on its open engine cards (``revealed``): the same cards, now visible.
+- **held keys** (rule 9, D690 (C)): another open card on the same level and item holds an engine
+  key when its metric covers the engine metric (:func:`old_holds`: the old generators' metric ids
+  are mapped to the engine's, :data:`OLD_TO_ENGINE`; an engine id holds itself; any other metric
+  holds every engine key of that product or of the shop, the safe side). A card with no metric
+  holds nothing (not a bottleneck card).
+- **no reveal on a held key** (D853 (4), verify F3): a hidden card whose key another open card
+  holds stays hidden after the switch-on (``kept_hidden``) until that card closes: never two
+  visible open cards on one key.
 - **S8** (a shop card later explained >= 50 % by product cards): the engine writes no row for an
   explained shop key, so the table cannot tell "explained" from "recovered": the shop card
   closes by the 2-clear-day rule as ``resolved``.
@@ -73,6 +81,34 @@ REASON_RESOLVED = "resolved"
 REASON_WINDOW = "window_changed"
 LABEL_WORSE = "nặng hơn"
 KIND = "bottleneck"
+#: every metric id the bottleneck engine writes (``services/bottleneck_engine``: the funnel floors,
+#: the cost ceilings and the cost checks; pinned by ``test_c_every_engine_metric_maps_to_itself``)
+ENGINE_METRICS: frozenset[str] = frozenset(
+    {
+        "views",
+        "ctr",
+        "ctor",
+        "aov",
+        "ads_ratio",
+        "ads_roas",
+        "margin",
+        "affiliate_ratio",
+        "affiliate_rate",
+        "offers_ratio",
+        "price_floor",
+    }
+)
+#: D690 (C): the old generators' target metrics (``shopee_recommendations.kinds`` ``target_metric``)
+#: -> the engine metrics they cover. ``orders`` (sale, programme, affiliate cards) has no engine
+#: twin and is left unmapped: it holds every engine key of its product (the safe side).
+OLD_TO_ENGINE: Mapping[str, frozenset[str]] = {
+    "views": frozenset({"views"}),
+    "ctr": frozenset({"ctr"}),
+    "ctor": frozenset({"ctor"}),
+    "aov": frozenset({"aov"}),
+    "ads_gmv": frozenset({"ads_ratio", "ads_roas"}),
+    "roas": frozenset({"ads_roas", "ads_ratio"}),
+}
 #: how severe an engine path is (S9: "(a) becomes critical" is worse); unknown paths rank 0
 _SEVERITY: Mapping[str, int] = {"b": 0, "thin_b": 0, "a": 1, "critical": 2}
 _SUBJECT: Mapping[str, str] = {states.LEVEL_SHOP: "shop", states.LEVEL_PRODUCT: "item"}
@@ -140,6 +176,8 @@ class SyncCounts:
     shadow: int = 0
     #: open shadow cards made visible in this run (the shop was switched on since)
     revealed: int = 0
+    #: open shadow cards left hidden on a switched-on shop: another open card holds the key (F3)
+    kept_hidden: int = 0
 
     def as_json(self) -> dict[str, int]:
         return asdict(self)
@@ -147,6 +185,22 @@ class SyncCounts:
 
 def key_of(card: DecisionCard) -> Key:
     return card.level, card.item_id or "", card.metric or ""
+
+
+def old_holds(old_metric: str, engine_metric: str) -> bool:
+    """Does an open card on ``old_metric`` hold the engine key on ``engine_metric`` (same level
+    and item)? Mapped old ids cover their engine twins; an engine id covers itself; anything else
+    covers every engine metric."""
+    if old_metric in OLD_TO_ENGINE:
+        return engine_metric in OLD_TO_ENGINE[old_metric]
+    if old_metric in ENGINE_METRICS:
+        return engine_metric == old_metric
+    return True
+
+
+def _held(held: Mapping[tuple[str, str], set[str]], key: Key) -> bool:
+    level, item_id, metric = key
+    return any(old_holds(m, metric) for m in held.get((level, item_id), ()))
 
 
 def _is_engine(card: DecisionCard) -> bool:
@@ -186,15 +240,19 @@ class _Run:
         self.shadow = shadow
         self.counts = SyncCounts(window_days=window_days, shadow=int(shadow))
 
-    async def card(self, card: DecisionCard) -> bool:
-        """Move one open engine card; True when it closed in this run."""
+    async def card(self, card: DecisionCard, *, held: bool = False) -> bool:
+        """Move one open engine card; True when it closed in this run. ``held``: another open
+        card holds its key, so a hidden card is not revealed (F3)."""
         key = key_of(card)
         signal = self.today.signals.get(key)
         block = dict((card.meta or {}).get(META_KEY) or {})
-        if reader.is_shadow(card) is not self.shadow:
-            block[reader.SHADOW] = self.shadow
+        shadow = self.shadow or (held and reader.is_shadow(card))
+        if shadow and not self.shadow:
+            self.counts.kept_hidden += 1
+        if reader.is_shadow(card) is not shadow:
+            block[reader.SHADOW] = shadow
             await self._refresh(card, block)
-            if not self.shadow:
+            if not shadow:
                 self.counts.revealed += 1
         if card.status not in UNANSWERED:
             if signal is not None:
@@ -344,18 +402,19 @@ async def sync(
         now=now,
         shadow=shadow,
     )
-    held: set[Key] = set()
+    held: dict[tuple[str, str], set[str]] = {}
     engine: dict[Key, DecisionCard] = {}
     for card in await reader.open_keyed_cards(session, shop_id, platform):
         if _is_engine(card):
             engine[key_of(card)] = card
         else:
-            held.add(key_of(card))
-    closed = {key for key, card in engine.items() if await run.card(card)}
+            level, item_id, metric = key_of(card)
+            held.setdefault((level, item_id), set()).add(metric)
+    closed = {key for key, card in engine.items() if await run.card(card, held=_held(held, key))}
     for key, signal in sorted(today.signals.items(), key=_rank):
         if key in engine or key in closed:
             continue
-        if key in held:
+        if _held(held, key):
             run.counts.skipped_manual += 1
         elif today.stale:
             run.counts.skipped_stale += 1
@@ -365,9 +424,11 @@ async def sync(
 
 
 __all__ = [
+    "ENGINE_METRICS",
     "KIND",
     "LABEL_WORSE",
     "META_KEY",
+    "OLD_TO_ENGINE",
     "REASON_EXPIRED",
     "REASON_RESOLVED",
     "REASON_WINDOW",
@@ -379,5 +440,6 @@ __all__ = [
     "SyncCounts",
     "is_worse",
     "key_of",
+    "old_holds",
     "sync",
 ]

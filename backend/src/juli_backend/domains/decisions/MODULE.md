@@ -37,7 +37,12 @@ One card table and one plan state table, one status set and one writer. Tables (
   `shadow=True` (D690: the shop's read switch is not set) writes the same cards hidden:
   `meta["engine"]["shadow"]` true (`reader.is_shadow`); never on a seller screen or in Chat (no
   `workflow_key`, no code), left out of the backfill comparison. Once the shop is switched on the
-  next run writes false on its open engine cards (`revealed`).
+  next run writes false on its open engine cards (`revealed`), except on a key another open card
+  holds (`kept_hidden`, D853 (4) / F3). Held keys: an old card's metric covers engine metrics
+  through `OLD_TO_ENGINE` / `old_holds` (an unmapped metric holds every engine key of its product,
+  D690 (C)). Every reader a screen, Chat or Ops reads (`shopee_cards`, `cycle_cards`, `card`,
+  `card_by_code`, `expired_ids`; Chat's SQL `_OPEN_CARDS_DECISIONS`) leaves shadow cards out;
+  only `open_keyed_cards` (card sync's own view) returns them.
 - `backfill.py` / `jobs.py`: the copy of a shop's legacy cards and plans, all or nothing per
   shop; every card is kept and written `key_enforced = false` (D714), with its counts per
   status. It is the one writer of the read switch: after a complete run whose `decision_cards`
