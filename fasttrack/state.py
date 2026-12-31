@@ -159,8 +159,11 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, NamedTuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from github_repo import resolve_repo  # noqa: E402
+
 DEPLOY_BRANCH = "fasttrack/optimize-product"
-REPO = "thienphung00/Juli-AI"
+REPO = resolve_repo()  # resolved once at import (env JULI_GITHUB_REPO / GITHUB_REPOSITORY)
 STALE_HOURS = 24
 MIGRATIONS_DIR = "backend/src/juli_backend/database/migrations/versions"
 BATCH_STATUSES = ("building", "ready", "pr-open", "merged", "abandoned")

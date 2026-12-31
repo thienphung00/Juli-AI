@@ -153,7 +153,12 @@ def _tag_box(tmp_path: Path, fail_tag_record: int) -> tuple[Path, Path, dict[str
     git(repo, "config", "user.email", "t@example.invalid")
     git(repo, "config", "user.name", "t")
     git(repo, "config", "commit.gpgsign", "false")
-    for rel in ("fasttrack/bin/tag-deploy.sh", "fasttrack/state.py", "fasttrack/GOALS.md"):
+    for rel in (
+        "fasttrack/bin/tag-deploy.sh",
+        "fasttrack/state.py",
+        "fasttrack/github_repo.py",
+        "fasttrack/GOALS.md",
+    ):
         (repo / rel).write_text((REPO / rel).read_text(encoding="utf-8"), encoding="utf-8")
     (repo / "fasttrack" / "gate_status.py").write_text("print('VALID for tag (stub)')\n")
     git(repo, "add", "-A")

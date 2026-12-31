@@ -9,12 +9,14 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "fasttrack" / "bin" / "prepush.sh"
+TESTLOCK = REPO / "fasttrack" / "bin" / "testlock.sh"
 
 
 def _write(path: Path, text: str) -> None:
@@ -35,6 +37,7 @@ def _run(
             "PYTHON": sys.executable,
             "HOME": str(root),
             "TMPDIR": str(root),
+            "JULI_WORK_DIR": str(root / "work"),  # never the shared workspace test lock
             **(env_extra or {}),
         },
         timeout=120,
@@ -48,6 +51,7 @@ def repo(tmp_path: Path) -> Path:
     dest = tmp_path / "fasttrack" / "bin" / "prepush.sh"
     dest.parent.mkdir(parents=True)
     shutil.copy(SCRIPT, dest)
+    shutil.copy(TESTLOCK, dest.parent / "testlock.sh")
     return tmp_path
 
 
@@ -291,6 +295,168 @@ def test_with_a_database_a_failing_or_unexpectedly_skipped_db_guard_still_fails(
         "def test_d2():\n    pytest.skip('DATABASE_URL points at a non-disposable database')\n",
     )
     assert _run(repo, "guards", "--serial", env_extra=env).returncode == 1
+
+
+# GAP-prepush-hang: a guard step that stops printing is killed by testlock's idle cap, recorded
+# FAIL with HUNG and the last test, and the script exits nonzero within the cap (not a hang).
+# The caps come from testlock.sh, which needs lockf(1) (macOS); without it steps run directly.
+needs_lockf = pytest.mark.skipif(shutil.which("lockf") is None, reason="needs lockf(1) (macOS)")
+_HANG = {"PREPUSH_IDLE_S": "2", "PREPUSH_STEP_MAX_S": "60", "JULI_TESTLOCK_GRACE_S": "1"}
+
+# R2 (re-verify of 95e99d3ac): a real pytest can take longer to start than the 2 s idle cap (an
+# anaconda python with many plugins: 6.4 s of silence), so the idle tests never run a real
+# pytest. PYTHON is a /bin/sh stand-in: `-m pytest` runs a scenario script whose timing the test
+# sets (a `pytest -v` shaped stream); anything else (`--version`, `-c`) goes to the real python,
+# outside the idle cap.
+_HUNG_PYTEST = (
+    'echo "tests/test_hang.py::test_fine PASSED"\n'
+    'printf "tests/test_hang.py::test_sleeps_forever "\n'
+    "exec sleep 30\n"
+)
+_SLOW_PYTEST = (
+    'for i in 0 1 2 3; do sleep 1; echo "tests/test_slow.py::test_slow_$i PASSED"; done\n'
+    'echo "4 passed in 4.01s"\n'
+)
+_PLAIN_PYTEST = 'echo "tests/test_plain.py::test_p PASSED"\necho "1 passed in 0.01s"\n'
+
+
+def _fake_python(repo: Path, scenario: str) -> dict[str, str]:
+    fake = repo / "fakebin" / "python"
+    _write(
+        fake,
+        "#!/bin/sh\n"
+        'if [ "$1" = -m ] && [ "$2" = pytest ]; then\n'
+        "  shift 2\n"
+        '  case " $* " in *" --collect-only "*)\n'  # the database-guard count: two node ids
+        '    echo "tests/test_db.py::test_d1"; echo "tests/test_db.py::test_d2"; exit 0 ;;\n'
+        "  esac\n"
+        '  exec /bin/sh "$FAKE_PYTEST" "$@"\n'
+        "fi\n"
+        'exec "$REAL_PYTHON" "$@"\n',
+    )
+    fake.chmod(0o755)
+    _write(repo / "fakebin" / "pytest.sh", scenario)
+    return {
+        "PYTHON": str(fake),
+        "REAL_PYTHON": sys.executable,
+        "FAKE_PYTEST": str(repo / "fakebin" / "pytest.sh"),
+    }
+
+
+@needs_lockf
+def test_a_hung_guard_step_is_recorded_fail_hung_with_the_last_test(repo: Path) -> None:
+    _write(
+        repo / "tests/test_hang.py",
+        "import time\n\n\ndef test_fine():\n    assert True\n\n\n"
+        "def test_sleeps_forever():\n    time.sleep(30)\n",
+    )
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_hang.py\n")
+    t0 = time.monotonic()
+    done = _run(repo, "guards", "--serial", env_extra={**_HANG, **_fake_python(repo, _HUNG_PYTEST)})
+    took = time.monotonic() - t0
+    assert done.returncode == 1, done.stdout
+    assert took < 20, took
+    assert "guards      FAIL" in done.stdout
+    assert "HUNG" in done.stdout
+    assert "test_sleeps_forever" in done.stdout.split(">>> guards: FAIL", 1)[1]
+
+
+def test_a_slow_but_live_guard_step_is_not_killed(repo: Path) -> None:
+    body = "".join(f"\n\ndef test_slow_{i}():\n    time.sleep(1)\n" for i in range(4))
+    _write(repo / "tests/test_slow.py", "import time\n" + body)
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_slow.py\n")
+    done = _run(repo, "guards", "--serial", env_extra={**_HANG, **_fake_python(repo, _SLOW_PYTEST)})
+    assert done.returncode == 0, done.stdout
+    assert "guards      PASS" in done.stdout
+    assert "4 passed" in done.stdout
+    assert "HUNG" not in done.stdout
+
+
+@needs_lockf
+def test_prepush_under_an_outer_lockf_on_the_same_lock_does_not_deadlock(repo: Path) -> None:
+    _write(repo / "tests/test_ok.py", "def test_ok():\n    assert True\n")
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_ok.py\n")
+    lock = repo / "work" / "_tools" / "pytest.lock"
+    lock.parent.mkdir(parents=True)
+    done = subprocess.run(
+        ["lockf", "-k", "-t", "5", str(lock), "bash", str(repo / "fasttrack/bin/prepush.sh")]
+        + ["--only", "guards", "--serial"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "PYTHON": sys.executable,
+            "HOME": str(repo),
+            "TMPDIR": str(repo),
+            "JULI_WORK_DIR": str(repo / "work"),
+            "JULI_TESTLOCK_POLL_S": "1",
+        },
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    assert "guards      PASS" in done.stdout
+
+
+def _under_outer_lockf(repo: Path, fake: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    lock = repo / "work" / "_tools" / "pytest.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    return subprocess.run(
+        ["lockf", "-k", "-t", "5", str(lock), "bash", str(repo / "fasttrack/bin/prepush.sh")]
+        + ["--only", "guards", "--serial"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": "/usr/bin:/bin",
+            "PYTHON": sys.executable,
+            "HOME": str(repo),
+            "TMPDIR": str(repo),
+            "JULI_WORK_DIR": str(repo / "work"),
+            "JULI_TESTLOCK_POLL_S": "1",
+            **_HANG,
+            **fake,
+        },
+        timeout=60,
+        check=False,
+    )
+
+
+# F1 (verify v1): testlock's own lines (the outer-lockf note, a waiting line) come before the
+# test output; the HUNG record must still name the last test, not "unknown".
+@needs_lockf
+def test_a_hung_step_after_a_testlock_line_still_names_the_last_test(repo: Path) -> None:
+    _write(
+        repo / "tests/test_hang.py",
+        "import time\n\n\ndef test_fine():\n    assert True\n\n\n"
+        "def test_sleeps_forever():\n    time.sleep(30)\n",
+    )
+    _write(repo / "fasttrack/guard_tests.txt", "tests/test_hang.py\n")
+    done = _under_outer_lockf(repo, _fake_python(repo, _HUNG_PYTEST))
+    assert done.returncode == 1, (done.stdout, done.stderr)
+    record = done.stdout.split(">>> guards: FAIL", 1)[1].splitlines()[0]
+    assert "last test seen: tests/test_hang.py::test_sleeps_forever" in record, record
+
+
+# F6 (verify v1): the database-guard collect step runs under the lock too; a wait for the lock
+# must be visible, not swallowed with the collect output.
+@needs_lockf
+def test_the_db_guard_collect_step_shows_the_testlock_lines(repo: Path) -> None:
+    _db_repo(repo, _DB_FAILS)
+    done = _under_outer_lockf(repo, _fake_python(repo, _PLAIN_PYTEST))
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    assert "NOTE: 2 database guards not run locally" in done.stdout
+    lines = [ln for ln in done.stderr.splitlines() if ln.startswith("testlock: ")]
+    # the collect step's line; the guards pass keeps its testlock lines in its own output file
+    assert len(lines) == 1 and "outer lockf" in lines[0], done.stderr
+
+
+def test_the_step_caps_have_loaded_machine_defaults() -> None:
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert "PREPUSH_IDLE_S:-600" in text
+    assert "PREPUSH_STEP_MAX_S:-1800" in text
+    assert "testlock.sh" in text
 
 
 def test_the_real_script_reads_the_guard_list_instead_of_copying_it() -> None:

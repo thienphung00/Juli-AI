@@ -287,13 +287,46 @@ def test_transport_error_is_raised_and_never_resent():
     assert e.value.code == 0 and len(http.posts) == 1
 
 
+#: Attributes every LogRecord carries (timestamps, pid, thread...), never the client's own fields;
+#: their values (``created``, ``relativeCreated``) can contain any short number by chance.
+_STANDARD_RECORD_KEYS = frozenset(
+    logging.LogRecord("n", logging.INFO, "p", 1, "m", None, None).__dict__
+)
+#: Body values distinctive enough that no timestamp or id can contain them by chance.
+_BUDGET_SENTINEL = 73918265
+_ROAS_SENTINEL = 6.48137
+
+
+def _logged_text(record: logging.LogRecord) -> str:
+    """The message and the fields the client added (``extra``), nothing LogRecord adds itself."""
+    extra = {k: v for k, v in record.__dict__.items() if k not in _STANDARD_RECORD_KEYS}
+    return f"{record.getMessage()} {extra}"
+
+
 def test_write_logs_path_code_request_id_never_the_body_or_token(caplog):
     http = FakeHttp([ok()])
     with caplog.at_level(logging.INFO):
-        sandbox_client(http).gmv_max_update(ADV, CAMPAIGN, budget=987654, roas_bid=4.2)
+        sandbox_client(http).gmv_max_update(
+            ADV, CAMPAIGN, budget=_BUDGET_SENTINEL, roas_bid=_ROAS_SENTINEL
+        )
     records = [r for r in caplog.records if r.name.endswith("business.client")]
     assert records
-    text = " ".join(f"{r.getMessage()} {r.__dict__}" for r in records)
+    text = " ".join(_logged_text(r) for r in records)
     assert "req-w-ok" in text and "/campaign/gmv_max/update/" in text
-    for secret in (TOKEN, ADV, "987654", "4.2"):
+    for secret in (TOKEN, ADV, str(_BUDGET_SENTINEL), str(_ROAS_SENTINEL)):
         assert secret not in text
+
+
+def test_the_log_check_ignores_record_timestamps():
+    """GAP-flaky-b16-log-substring: ``relativeCreated`` once contained "4.2" and failed a gate.
+    A record whose timestamps contain a body value must not count as logging it."""
+    record = logging.LogRecord("x.business.client", logging.INFO, "p", 1, "write ok", None, None)
+    record.created = float(f"1767000000.{_BUDGET_SENTINEL}")
+    record.relativeCreated = _ROAS_SENTINEL
+    record.request_id = "req-w-ok"
+    text = _logged_text(record)
+    assert "req-w-ok" in text
+    assert str(_BUDGET_SENTINEL) not in text and str(_ROAS_SENTINEL) not in text
+    # positive control: the same value in a field the client added is still caught
+    record.budget = _BUDGET_SENTINEL
+    assert str(_BUDGET_SENTINEL) in _logged_text(record)

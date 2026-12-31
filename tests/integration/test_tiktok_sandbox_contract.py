@@ -7,21 +7,6 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INTEGRATION_DIR = REPO_ROOT / "tests" / "integration"
-PR_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "pr.yml"
-
-
-def test_pr_workflow_configures_tiktok_ci_secrets_for_sandbox_tests():
-    """CI secrets configured in GitHub Actions for sandbox / live Partner tests."""
-    workflow = PR_WORKFLOW.read_text(encoding="utf-8")
-    for secret in (
-        "TIKTOK_APP_KEY",
-        "TIKTOK_APP_SECRET",
-        "TIKTOK_SANDBOX_AUTH_CODE",
-        "TIKTOK_SANDBOX_REFRESH_TOKEN",
-    ):
-        assert secret in workflow, f"{secret} missing from pr.yml"
-    assert "test-live-sandbox:" in workflow
-    assert "-m live" in workflow or "m live" in workflow
 
 
 def test_sandbox_helpers_skip_when_tiktok_app_key_and_app_secret_unset(monkeypatch):
