@@ -28,7 +28,12 @@ def box(tmp_path: Path):
     run(repo, "git", "init", "-q", "-b", "main")
     run(repo, "git", "config", "user.email", "t@example.invalid")
     run(repo, "git", "config", "user.name", "t")
-    for rel in ("fasttrack/bin/tag-deploy.sh", "fasttrack/state.py", "fasttrack/GOALS.md"):
+    for rel in (
+        "fasttrack/bin/tag-deploy.sh",
+        "fasttrack/state.py",
+        "fasttrack/github_repo.py",
+        "fasttrack/GOALS.md",
+    ):
         dst = repo / rel
         dst.write_text((REPO / rel).read_text())
         dst.chmod(0o755)

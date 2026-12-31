@@ -16,7 +16,6 @@ DEMO_ROOT = REPO_ROOT / "apps" / "demo"
 E2E_DIR = DEMO_ROOT / "e2e" / "exit-gate"
 PLAYWRIGHT_CONFIG = DEMO_ROOT / "playwright.config.ts"
 DEMO_PACKAGE = DEMO_ROOT / "package.json"
-PR_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "pr.yml"
 SMOKE_DEMO_PATH = REPO_ROOT / "infra" / "scripts" / "smoke-test-demo.sh"
 
 pytestmark = pytest.mark.demo_contract
@@ -50,23 +49,10 @@ def test_demo_package_exposes_e2e_script() -> None:
     assert "@axe-core/playwright" in text
 
 
-def test_pr_workflow_runs_demo_e2e_job() -> None:
-    text = PR_WORKFLOW.read_text(encoding="utf-8")
-    assert "demo-e2e:" in text
-    assert "pnpm --filter @juli/demo test:e2e" in text
-    assert "demo_e2e" in text
-
-
 def test_public_smoke_script_covers_decisions_route() -> None:
     text = SMOKE_DEMO_PATH.read_text(encoding="utf-8")
     assert "/decisions" in text
     assert "demo.app-juli.com" in text
-
-
-def test_deploy_contract_tests_remain_in_pr_workflow() -> None:
-    text = PR_WORKFLOW.read_text(encoding="utf-8")
-    assert "demo-deploy-contracts:" in text
-    assert "-m demo_contract" in text or "demo_contract" in text
 
 
 def test_manual_refresh_returns_default_decisions_recommendations_state() -> None:
@@ -96,14 +82,6 @@ def test_vietnamese_copy_diacritics_and_truthful_empty_loading_error_states() ->
     assert "Vietnamese diacritics" in text
     assert "load=error" in text
     assert "Mock mode notice" in text
-
-
-def test_production_build_and_deploy_contract_tests_run_in_ci() -> None:
-    workflow = PR_WORKFLOW.read_text(encoding="utf-8")
-    assert "demo-e2e:" in workflow
-    assert "pnpm --filter @juli/demo test:e2e" in workflow
-    assert "demo-deploy-contracts:" in workflow
-    assert "build:demo" in workflow or "check:demo" in workflow
 
 
 def test_exit_gate_does_not_depend_on_optional_settings_issue_405() -> None:

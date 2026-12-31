@@ -370,7 +370,7 @@ async def apply_gold(
     is rebuilt (as ``after_ingest``: the ingest never fails because a derived table did).
     ``after_ingest`` bumps the shop's read cache after the commit. Returns the posts' gold runs
     made (0 or 1); ``rebuilt`` (ETL-B18) collects the days rebuilt, for the windows step."""
-    from juli_backend.services.shopee_analytics import funnel_check, materialize
+    from juli_backend.services.shopee_analytics import funnel_check, loaders, materialize
 
     groups: dict[tuple[Any, ...], set[str]] = {}
     eligible: set[tuple[Any, ...]] = set()
@@ -391,15 +391,18 @@ async def apply_gold(
     fallback = sorted({d for k in eligible for d in materialize.days_between(k[2], k[3])[-cap:]})
     union: set[date] = set()
     try:
-        async with session.begin_nested():
-            rate_stale: list[date] | None = None
-            for key in sorted(eligible, key=lambda k: (k[2], k[3], k[0], k[1])):
-                days, rate_stale = await _post_days(
-                    materialize, session, shop_id, key, groups[key], rate_stale
-                )
-                union.update(days)
-        async with session.begin_nested():
-            await materialize.rebuild_days(session, shop_id, sorted(union))
+        # EG-8a: the rate-stale days and the rebuild learn the shop's fees once. Inline, not a
+        # helper: the architecture map follows JOB_DEPTH calls from the beat to the table sites
+        with loaders.fee_learning_scope():
+            async with session.begin_nested():
+                rate_stale: list[date] | None = None
+                for key in sorted(eligible, key=lambda k: (k[2], k[3], k[0], k[1])):
+                    days, rate_stale = await _post_days(
+                        materialize, session, shop_id, key, groups[key], rate_stale
+                    )
+                    union.update(days)
+            async with session.begin_nested():
+                await materialize.rebuild_days(session, shop_id, sorted(union))
     except (
         SQLAlchemyError,
         RuntimeError,

@@ -13,8 +13,10 @@ column); ``order_ref`` is a keyed hash and never leaves the service layer.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -243,6 +245,89 @@ class PlatformDailyMetricsRepo(ShopScopedRepo[PlatformDailyMetric]):
         return {d: day for d, day in (await self._session.execute(stmt)).all() if day is not None}
 
 
+#: EG-7: wanted days closer than this share one span read; a wider gap starts a new span, so a
+#: sparse day list never reads the period rows of the months between its days
+SPAN_GAP_DAYS = 7
+
+
+def span_segments(days: Collection[date]) -> list[tuple[date, date]]:
+    """The days cut into runs whose neighbours are at most ``SPAN_GAP_DAYS`` apart."""
+    out: list[list[date]] = []
+    for day in sorted(set(days)):
+        if out and (day - out[-1][1]).days <= SPAN_GAP_DAYS:
+            out[-1][1] = day
+        else:
+            out.append([day, day])
+    return [(a, b) for a, b in out]
+
+
+@dataclass
+class _SpanReads:
+    """EG-7: the overlapping period and promotion rows of one shop, read once per span."""
+
+    shop_id: uuid.UUID
+    spans: list[tuple[date, date]]
+    #: read key -> [(fetched from, fetched to, the rows overlapping that range)]
+    rows: dict[tuple[Any, ...], list[tuple[date, date, list[Any]]]] = field(default_factory=dict)
+
+
+_SPAN_READS: ContextVar[_SpanReads | None] = ContextVar("period_span_reads", default=None)
+
+
+@contextmanager
+def period_span_reads(shop_id: uuid.UUID, days: Collection[date]) -> Iterator[None]:
+    """EG-7: inside this block, ``overlapping`` reads of ``shop_id`` are served from memory once
+    a read has covered their window: the same rows (the period and promotion tables are not
+    written inside the block). A window inside one run of ``days`` (:func:`span_segments`) is
+    read for the whole run; a window around a day (``day - 45 .. day + 45``) for that window
+    widened by the run's length on both sides, so the next days' windows are covered too."""
+    token = _SPAN_READS.set(_SpanReads(shop_id, span_segments(days)))
+    try:
+        yield
+    finally:
+        _SPAN_READS.reset(token)
+
+
+def _fetch_range(reads: _SpanReads, start: date, end: date) -> tuple[date, date]:
+    """What one read fetches for the window ``[start, end]`` (see :func:`period_span_reads`)."""
+    for lo, hi in reads.spans:
+        if lo <= start and end <= hi:
+            return lo, hi
+    mid = start + (end - start) / 2
+
+    def distance(span: tuple[date, date]) -> int:
+        return 0 if span[0] <= mid <= span[1] else min(abs((mid - d).days) for d in span)
+
+    lo, hi = min(reads.spans, key=distance)
+    return start - (hi - lo), end + (hi - lo)
+
+
+async def _span_read(
+    shop_id: uuid.UUID, start: date, end: date, key: tuple[Any, ...], read: Any
+) -> list[Any] | None:
+    """The window's rows from the active span reads (one database read per key and range), or
+    None when no span reads are active for this shop."""
+    reads = _SPAN_READS.get()
+    if reads is None or reads.shop_id != shop_id or not reads.spans:
+        return None
+    held = reads.rows.setdefault(key, [])
+    for lo, hi, rows in held:
+        if lo <= start and end <= hi:
+            return _overlap(rows, start, end)
+    lo, hi = _fetch_range(reads, start, end)
+    rows = await read(lo, hi)
+    held.append((lo, hi, rows))
+    return _overlap(rows, start, end)
+
+
+def _overlap(rows: list[Any], start: date, end: date) -> list[Any]:
+    return [r for r in rows if r.period_start <= end and r.period_end >= start]
+
+
+def _keys(values: Collection[str] | None) -> tuple[str, ...] | None:
+    return None if values is None else tuple(sorted(values))
+
+
 class PlatformPeriodMetricsRepo(ShopScopedRepo[PlatformPeriodMetric]):
     _model = PlatformPeriodMetric
 
@@ -260,7 +345,37 @@ class PlatformPeriodMetricsRepo(ShopScopedRepo[PlatformPeriodMetric]):
         with_extra: bool = True,
     ) -> list[PlatformPeriodMetric]:
         """Period rows that overlap ``[start, end]`` at all (the caller picks which to use:
-        periods overlap each other and are never added blindly)."""
+        periods overlap each other and are never added blindly). Inside
+        :func:`period_span_reads` a read already covering the window serves it (EG-7)."""
+        key = ("period", _keys(datasets), _keys(order_types), item_id, any_item, lean, with_extra)
+
+        async def read(lo: date, hi: date) -> list[PlatformPeriodMetric]:
+            return await self._overlapping(
+                shop_id, datasets=datasets, start=lo, end=hi, order_types=order_types,
+                item_id=item_id, any_item=any_item, lean=lean, with_extra=with_extra,
+            )  # fmt: skip
+
+        spanned = await _span_read(shop_id, start, end, key, read)
+        if spanned is not None:
+            return spanned
+        return await self._overlapping(
+            shop_id, datasets=datasets, start=start, end=end, order_types=order_types,
+            item_id=item_id, any_item=any_item, lean=lean, with_extra=with_extra,
+        )  # fmt: skip
+
+    async def _overlapping(
+        self,
+        shop_id: uuid.UUID,
+        *,
+        datasets: Collection[str],
+        start: date,
+        end: date,
+        order_types: Collection[str] | None,
+        item_id: str | None,
+        any_item: bool,
+        lean: bool,
+        with_extra: bool,
+    ) -> list[PlatformPeriodMetric]:
         stmt = self._scoped(
             shop_id,
             PlatformPeriodMetric.platform == own_platform(shop_id, PlatformPeriodMetric),
@@ -460,6 +575,35 @@ class PlatformPromotionsRepo(ShopScopedRepo[PlatformPromotion]):
         order_types: Collection[str] | None = None,
         lean: bool = False,
         with_extra: bool = True,
+    ) -> list[PlatformPromotion]:
+        """Promotion rows that overlap ``[start, end]``; inside :func:`period_span_reads` a
+        read already covering the window serves it (EG-7)."""
+        key = ("promotion", _keys(promo_types), _keys(order_types), lean, with_extra)
+
+        async def read(lo: date, hi: date) -> list[PlatformPromotion]:
+            return await self._overlapping(
+                shop_id, promo_types=promo_types, start=lo, end=hi, order_types=order_types,
+                lean=lean, with_extra=with_extra,
+            )  # fmt: skip
+
+        spanned = await _span_read(shop_id, start, end, key, read)
+        if spanned is not None:
+            return spanned
+        return await self._overlapping(
+            shop_id, promo_types=promo_types, start=start, end=end, order_types=order_types,
+            lean=lean, with_extra=with_extra,
+        )  # fmt: skip
+
+    async def _overlapping(
+        self,
+        shop_id: uuid.UUID,
+        *,
+        promo_types: Collection[str],
+        start: date,
+        end: date,
+        order_types: Collection[str] | None,
+        lean: bool,
+        with_extra: bool,
     ) -> list[PlatformPromotion]:
         stmt = self._scoped(
             shop_id,
