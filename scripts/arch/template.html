@@ -78,7 +78,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px}
 <div class="tw"><table><thead><tr><th>Page</th><th>Tab</th><th>Own files</th><th>Direct routes</th><th>Through clients</th><th>Services</th><th>Tables</th></tr></thead><tbody id="tp"></tbody></table></div>
 
 <h2 id="routes">Routes</h2>
-<div class="bar"><input type="search" id="qr" placeholder="Filter: path, file, module, table, caller" aria-label="Filter routes"><select id="fr" aria-label="Callers"><option value="">All routes</option><option value="none">No static caller found</option><option value="connector">Called by the Connector</option></select><span class="note" id="nr"></span></div>
+<div class="bar"><input type="search" id="qr" placeholder="Filter: path, file, module, table, caller" aria-label="Filter routes"><select id="fr" aria-label="Callers"><option value="">All routes</option><option value="none">Candidates: no static caller found (not a delete list)</option><option value="connector">Called by the Connector</option></select><span class="note" id="nr"></span></div>
 <div class="tw"><table><thead><tr><th>Method</th><th>Path</th><th>Route file</th><th>Module</th><th>Services</th><th>Tables</th><th>Callers</th></tr></thead><tbody id="tr"></tbody></table></div>
 
 <h2 id="tables">Tables</h2>
@@ -190,7 +190,7 @@ $('tk').innerHTML=D.tasks.map(t=>`<tr><td><code>${esc(t.task)}</code></td><td>${
  +line(!k.tables_without_module.length,`${k.tables_without_module.length} tables without a module`,k.tables_without_module)
  +line(!(k.modules_without_level||[]).length,`${(k.modules_without_level||[]).length} modules without a valid level`,k.modules_without_level)
  +line(k.migration_heads.length===1,`Alembic heads: ${k.migration_heads.join(', ')}`)
- +`<p class="note">Report only (not a failure): ${k.routes_without_caller.length} routes have no caller found by static search, and ${k.pages_without_api.length} pages call no API. Static search misses URLs built at runtime, so these are leads to check, not dead code.</p>`
+ +`<p class="note">Report only (not a failure): ${k.routes_without_caller.length} routes have no caller found by static search, and ${k.pages_without_api.length} pages call no API. These are candidates (not a delete list): static search misses URLs built at runtime, so check each before treating it as dead code.</p>`
  +`<p class="note">Report only: ${Object.keys(k.tables_with_multiple_writers||{}).length} tables have more than one writer file; ${(k.tables_without_static_writer||[]).length} tables have no statically visible writer (a writer that builds its table at run time is invisible to the extractor, so this is not an orphan list)<details><summary>show</summary>${tags(k.tables_without_static_writer,'',500)}</details>. Reset (dynamic): ${(k.dynamic_deletes||[]).map(esc).join(', ')||'none'} delete from tables chosen at run time; they are recorded per table as <code>delete_dynamic</code> and left out of both writer checks.</p>`}
 </script>
 </body>

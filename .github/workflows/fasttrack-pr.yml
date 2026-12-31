@@ -1,7 +1,7 @@
 name: Fast-track PR checks
 
 # W52 T2 (owner D359/D360, 2026-12-08): the FAST check (~10 min target) for every PR into a
-# fasttrack/* branch. The full five-job gate (heads, frontend, static, unit x8, check x8) moved
+# fasttrack/* branch. The full eight-job gate (D816: heads, frontend, backend-unit, static, check, classify, guards, gitleaks) moved
 # to fasttrack-gate.yml, run once per deploy train on the combined commit (fasttrack-train.yml)
 # or dispatched by hand for an urgent single PR. Before W52 every PR ran the full gate: 25 PR runs
 # in 1.5 days, 34 min each, queue waits up to 67 min.
@@ -53,13 +53,26 @@ jobs:
         id: diff
         run: |
           set -euo pipefail
-          git diff --name-only --diff-filter=d HEAD^1 HEAD > /tmp/changed.txt
+          git -c core.quotepath=false diff --name-only --diff-filter=d HEAD^1 HEAD > /tmp/changed.txt
           echo "$(wc -l < /tmp/changed.txt) changed file(s)"
           has() { if grep -qE "$1" /tmp/changed.txt; then echo true; else echo false; fi; }
           pkgs="$(has '^(packages/|pnpm-lock\.yaml$|package\.json$)')"
           or_pkgs() { if [ "$1" = true ] || [ "${pkgs}" = true ]; then echo true; else echo false; fi; }
+          # GAP-web-owned-tests-not-in-gate (#2551): a web-tree change (deletions and renames
+          # included) runs the python job too, whose check.sh selects every tests/web_owned file.
+          # ci_lanes.py owns the path list: exit 0 = web change, 3 = none, anything else fails.
+          git -c core.quotepath=false diff --name-only --no-renames HEAD^1 HEAD > /tmp/changed_all.txt
+          web_rc=0
+          python3 fasttrack/ci_lanes.py web-owned < /tmp/changed_all.txt || web_rc=$?
+          case "${web_rc}" in
+            0) web=true ;;
+            3) web=false ;;
+            *) echo "fasttrack/ci_lanes.py web-owned exited ${web_rc}"; exit 1 ;;
+          esac
+          python="$(has '\.py$|^backend/|^infra/scripts/|^fasttrack/|^\.github/')"
+          if [ "${web}" = true ]; then python=true; fi
           {
-            echo "python=$(has '\.py$|^backend/|^infra/scripts/|^fasttrack/|^\.github/')"
+            echo "python=${python}"
             echo "backend_py=$(has '^backend/src/juli_backend/.*\.py$')"
             echo "demo=$(or_pkgs "$(has '^apps/demo/')")"
             echo "landing=$(or_pkgs "$(has '^apps/landing/')")"

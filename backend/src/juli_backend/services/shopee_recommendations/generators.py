@@ -759,8 +759,12 @@ def _key(c: Candidate) -> tuple[Any, ...]:
     return (c.kind, c.items, c.campaign_key)
 
 
-def generate(env: RecoEnv, critical: dict[str, Any]) -> list[Candidate]:
-    """All candidates for the shop, deduplicated by (kind, product, campaign)."""
+def generate(env: RecoEnv, critical: dict[str, Any], *, bottleneck: bool = True) -> list[Candidate]:
+    """All candidates for the shop, deduplicated by (kind, product, campaign).
+
+    ``bottleneck=False`` leaves out the bottleneck path, the cards a critical metric asks for
+    (D690: on a shop switched to the engine's card sync those are the engine's); the opportunity,
+    listing and KOL passes, which need no critical metric, run either way."""
     out: dict[tuple[Any, ...], Candidate] = {}
     ranked_items = [i for i in env.item_ids() if env.orders_of(i) >= config.MIN_PRODUCT_ORDERS]
     top = ranked_items[:TOP_PRODUCTS_FOR_FLOW_ITEMS]
@@ -787,7 +791,7 @@ def generate(env: RecoEnv, critical: dict[str, Any]) -> list[Candidate]:
                 continue  # P92 B-1: an excluded listing gets no card, nor is it a partner in one
             out.setdefault(_key(c), c)
 
-    for crit in critical.get("items", []):
+    for crit in critical.get("items", []) if bottleneck else ():
         stage = (crit.get("cause") or {}).get("stage") or crit.get("kpi")
         wanted = {k for k in crit.get("change_kinds", []) if k in KINDS}
         wanted |= {k for k in allowed_for_metric(stage) if k in KINDS} if not wanted else set()

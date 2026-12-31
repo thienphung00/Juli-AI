@@ -69,7 +69,7 @@ def _rows(gmv: str | None) -> list[dict]:
     return [signal, marker]
 
 
-async def _run(factory, shop_id, n: int, gmv: str | None) -> dict:
+async def _run(factory, shop_id, n: int, gmv: str | None, *, switched: bool = True) -> dict:
     from juli_backend.jobs import card_sync
     from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
 
@@ -82,6 +82,7 @@ async def _run(factory, shop_id, n: int, gmv: str | None) -> dict:
             "shopee",
             written={"7": {"end_day": end.isoformat()}},
             now=NOW + timedelta(n),
+            switched=switched,
         )
         await session.commit()
     return result.as_json()
@@ -154,3 +155,28 @@ async def test_create_update_resolve_on_the_open_key_index_as_juli_app(owner_eng
 
         await _second_open_card(factory, shop_id)  # the key is free again
         assert len(await _cards(factory, shop_id)) == 2
+
+
+async def test_f2_chat_open_cards_never_reads_a_shadow_card(owner_engine):
+    """D853 (4) / verify F2: Chat's ``open_cards`` on ``decision_cards`` (``_OPEN_CARDS_DECISIONS``:
+    the advisor's ``open_cards`` tool, the draft dedup in ``cards.py`` / ``create_card.py``, the
+    weekly brief and the engine's "open cards" answer all read it) leaves a hidden engine card out;
+    a visible one (a switched-on shop) is read as before."""
+    from juli_backend.services.analytics_agent import data_service
+
+    def chat(shop_id) -> list:
+        with owner_engine.connect() as conn:
+            rows = conn.execute(text(data_service._OPEN_CARDS_DECISIONS), {"s": shop_id})
+            return [dict(r._mapping)["kind"] for r in rows]
+
+    hidden, shown = _shop(owner_engine), _shop(owner_engine)
+    async with juli_app_async_sessionmaker() as factory:
+        assert (await _run(factory, hidden, 0, "1000000", switched=False))["shadow"] == 1
+        assert (await _run(factory, shown, 0, "1000000", switched=True))["shadow"] == 0
+    with owner_engine.connect() as conn:
+        n = conn.execute(
+            text("SELECT count(*) FROM public.decision_cards WHERE shop_id = :s"), {"s": hidden}
+        ).scalar_one()
+    assert n == 1  # the hidden card exists
+    assert chat(hidden) == []
+    assert chat(shown) == ["bottleneck"]

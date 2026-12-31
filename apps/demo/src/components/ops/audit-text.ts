@@ -57,8 +57,8 @@ function periodText(after: Obj): string {
  * openai_shop_cap_set, openai_system_cap_set, system_openai_alert_sent,
  * view_as_view, view_as_exit, data_refresh, shop_disconnect, invite_create,
  * invite_accept, scenario_*, rule_set, rule_unset, staff_upsert,
- * subscription_period_added, trial_signup_status, card_group_create, card_group_reason. An
- * unknown action still reads as a sentence.
+ * subscription_period_added, trial_signup_status, card_group_create, card_group_reason,
+ * bottleneck_engine_set. An unknown action still reads as a sentence.
  */
 export function auditWhat(entry: AuditEntry): string {
   const after = obj(entry.after);
@@ -153,6 +153,11 @@ export function auditWhat(entry: AuditEntry): string {
     case "card_group_create": {
       const products = Array.isArray(after.products) ? after.products.length : 0;
       return `Tạo nhóm thử nghiệm ${String(after.key ?? "")}${products ? ` · ${products} sản phẩm` : ""}`;
+    }
+    case "bottleneck_engine_set": {
+      // D853: the owner-only per-shop switch of the new bottleneck analysis, before -> after
+      const onOff = (value: unknown): string => (value === true ? "Bật" : "Tắt");
+      return `${onOff(after.on)} phân tích điểm nghẽn mới · ${onOff(before.on)} → ${onOff(after.on)}`;
     }
     case "card_group_reason":
       return `Lý do chọn thử nghiệm: ${after.reason ? `“${String(after.reason)}”` : "xoá"}`;

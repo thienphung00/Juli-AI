@@ -14,6 +14,11 @@ from typing import Final
 DEFAULT_BASE_URL: Final = "https://business-api.tiktok.com"
 API_PREFIX: Final = "/open_api/v1.3"
 
+#: The Business API sandbox host (corpus-notes: ``https://sandbox-ads.tiktok.com/open_api``). The
+#: write guard compares the client's resolved host to this pinned value exactly; the configurable
+#: base URL never counts as the sandbox.
+SANDBOX_BASE_URL: Final = "https://sandbox-ads.tiktok.com"
+
 #: The env name that overrides the host (tests, a future sandbox); never a secret.
 BASE_URL_ENV: Final = "TIKTOK_BUSINESS_API_BASE_URL"
 
@@ -33,6 +38,19 @@ ENDPOINTS: Final[dict[str, tuple[str, str]]] = {
     "gmv_max_report": ("GET", GMV_MAX_REPORT_PATH),
     "gmv_max_store_list": ("GET", GMV_MAX_STORE_LIST_PATH),
 }
+
+#: name -> (method, path). The ads writes B16 allows, kept apart from the GET-only ``ENDPOINTS``.
+#: Left out on purpose: campaign create, ``/gmv_max/exclusive_authorization/create/``, every
+#: ``*/delete/``, the ``DELETE`` status, ``/bc/*``, ``/file/*``, ``/creative/*`` (a test pins it).
+WRITE_ENDPOINTS: Final[dict[str, tuple[str, str]]] = {
+    "gmv_max_campaign_update": ("POST", "/campaign/gmv_max/update/"),
+    "campaign_status_update": ("POST", "/campaign/status/update/"),
+    "campaign_update": ("POST", "/campaign/update/"),
+    "adgroup_budget_update": ("POST", "/adgroup/budget/update/"),
+}
+#: ``/campaign/status/update/`` takes 1-20 ids; ``/adgroup/budget/update/`` takes 1-20 rows.
+WRITE_BATCH_MAX: Final = 20
+WRITE_STATUSES: Final = ("ENABLE", "DISABLE")
 
 #: Throttled (QPS/QPM/QPD exceeded). The only numeric code the docs list.
 THROTTLE_CODE: Final = 40100

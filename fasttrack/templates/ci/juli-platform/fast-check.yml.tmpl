@@ -1,0 +1,30 @@
+name: Fast check
+# Template for <OWNER>/<REPO> (juli-platform). Copy to .github/workflows/fast-check.yml.
+# Derived from fasttrack-pr.yml job `python` (ruff on changed Python, pytest on touched tests)
+# and job `guards` (static tests without a database), trimmed to the pipeline tools (fasttrack/).
+on:
+  pull_request:
+    branches: ["main"]
+concurrency:
+  group: fast-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  fast:
+    name: Pipeline tools fast check (ruff + tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e "./backend[dev]" -c backend/constraints.txt
+      - name: ruff check and format
+        run: ruff check fasttrack tests && ruff format --check fasttrack tests
+      - name: Pipeline tool tests (no database)
+        run: python -m pytest tests/unit -k fasttrack -q -p no:cacheprovider --tb=short --timeout=120

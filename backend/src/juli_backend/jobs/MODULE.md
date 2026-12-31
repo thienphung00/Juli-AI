@@ -31,17 +31,21 @@ ETL-B5 t5 (D846): the engine input (`metric_windows.load_engine_input`) also car
 metric, the worst day of the products whose rule 1 reaches (a) (one row per product and metric),
 one extra statement per engine run when there is such a product, none otherwise; candidates whose check could not run are logged as a
 count (`a_leave_one_out_unavailable`).
-`card_sync` (ETL-B5, `card_sync.py` + `domains/decisions/card_sync.py`) runs only for a platform
-the setting `BOTTLENECK_CARD_SYNC_PLATFORMS` names (`core/config/card_sync.py`, read per call;
-default empty = OFF, today's behaviour; the flip is the owner's). It reads the shop's Settings
-window (`engine_window`), the end day `bottleneck` wrote for it and the end day before, and moves
-engine cards by key (create + send, update in place, resolved after 2 clear days, expired after
-one window unanswered, window changed; none on stale data or on a key held by a running, manual or
-other open card), logged `card_sync_done` with counts only; a failure is logged
-(`shop_chain_card_sync_failed`) and recorded, never a stop. When it is ON for Shopee the `cards`
-step skips `daily_generation` (the decisions backfill and the close rules, `run_close_rules`,
-still run). A shop whose decisions read switch is not set is skipped (its legacy counts must keep
-matching). TikTok is not wired (`CARD_SYNC_WIRED`: the TikTok emission runs from the ingest
+`card_sync` (ETL-B5, `card_sync.py` + `domains/decisions/card_sync.py`) runs for a platform the
+kill switch `BOTTLENECK_CARD_SYNC_PLATFORMS` lets through (`core/config/card_sync.py`, read per
+call; unset = `shopee`, empty = nowhere and every shop keeps today's cards step). It reads the
+shop's Settings window (`engine_window`), the end day `bottleneck` wrote for it and the end day
+before, and moves engine cards by key (create + send, update in place, resolved after 2 clear
+days, expired after one window unanswered, window changed; none on stale data or on a key held by
+a running, manual or other open card), logged `card_sync_done` with counts only; a failure is
+logged (`shop_chain_card_sync_failed`) and recorded, never a stop. The switch is per shop (D690, D853):
+the owner's `bottleneck_engine` shop rule (`shop_rules.bottleneck_engine_on`), read once, first,
+in its own session; a failed read is off (`card_sync_switch_read_failed`). Not the ETL-R5
+`decision_read_switches`. Not set = the engine cards are hidden (shadow,
+`decisions.reader.is_shadow`) and the `cards` step runs `daily_generation` whole. Set = visible
+engine cards and `daily_generation.run_one(bottleneck=False)` (no bottleneck path; the
+opportunity, listing and KOL passes, the expiry and the lifecycle sweep run), also on a day card
+sync failed. TikTok is not wired (`CARD_SYNC_WIRED`: the TikTok emission runs from the ingest
 scoring, not this chain): naming it logs `card_sync_platform_not_wired` and changes nothing.
 The `facts` step also turns a Shopee title edit (an item-level `platform_item_snapshots` row a
 committed `item_snapshot` post wrote with a new title) into an `external_changes` row through

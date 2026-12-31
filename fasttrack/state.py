@@ -159,8 +159,11 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, NamedTuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from github_repo import resolve_repo  # noqa: E402
+
 DEPLOY_BRANCH = "fasttrack/optimize-product"
-REPO = "thienphung00/Juli-AI"
+REPO = resolve_repo()  # resolved once at import (env JULI_GITHUB_REPO / GITHUB_REPOSITORY)
 STALE_HOURS = 24
 MIGRATIONS_DIR = "backend/src/juli_backend/database/migrations/versions"
 BATCH_STATUSES = ("building", "ready", "pr-open", "merged", "abandoned")
@@ -3675,8 +3678,11 @@ LIVE_GATE_LOOKBACK = 5  # newest tags walked to find the last successful deploy
 LIVE_LINE_RE = re.compile(
     r"LIVE_CHECK tag=(?P<tag>[A-Za-z0-9._-]+) shops=(?P<shops>\d+) metrics=(?P<metrics>\d+) "
     r"new=(?P<new>\d+) pre_existing=(?P<pre>\d+) unverifiable=(?P<unverifiable>\d+)"
-    r"(?: disk=(?P<disk>\d+)%)?"
+    r"(?: real=(?P<real>\d+))?(?: disk=(?P<disk>\d+)%)?"
 )
+#: GAP-live-check-real-shop: the one line a live check that refused prints (too-few-shops,
+#: no-real-shop-comparable, chain-stale, ...): no counts, so no live result is recorded.
+LIVE_ERROR_RE = re.compile(r"LIVE_CHECK tag=(?P<tag>[A-Za-z0-9._-]+) error=(?P<error>[a-z-]+)")
 #: B10 (TD-05): a live result whose VPS disk is this full or fuller adds a critical item.
 DISK_ALERT_PCT = 85
 SCREEN_LINE_RE = re.compile(
@@ -3737,6 +3743,12 @@ def skipped_live_problem(t: dict[str, Any]) -> str | None:
     )
 
 
+def parse_live_error(text: str) -> str | None:
+    """The error word of the last `LIVE_CHECK tag=... error=<word>` line in a log, if any."""
+    hits = list(LIVE_ERROR_RE.finditer(text or ""))
+    return hits[-1]["error"] if hits else None
+
+
 def parse_skipped_line(text: str) -> bool:
     """True when the log says the job was skipped because the deploy changed no metric/UI path."""
     return bool(SKIPPED_LINE_RE.search(text or ""))
@@ -3778,6 +3790,8 @@ def run_live_jobs(run_id: int, get_json: Any = None, get_text: Any = None) -> di
                         out[job_key] = JOB_SKIPPED  # EG-5: skipped, never a pass with numbers
                     else:
                         out[line_key] = parse(log)
+                        if line_key == "live" and out["live"] is None:
+                            out["live_error"] = parse_live_error(log)
     return out
 
 
@@ -3944,6 +3958,7 @@ def record_live_result(
     unverifiable: int | None = None,
     screen: dict[str, Any] | None = None,
     disk: int | None = None,
+    real: int | None = None,
 ) -> list[str]:
     """Record the tag's live result. new == 0: every `ready` slice of every batch the tag contains
     becomes `done` with evidence `live-check run R: metrics K new 0` (the LIVE row), except slices
@@ -3966,6 +3981,8 @@ def record_live_result(
         live["screen"] = screen
     if disk is not None:
         live["disk"] = disk
+    if real is not None:
+        live["real"] = real
     t["live"] = live
     event("live-result", tag=tag, new=new, pre=pre, metrics=metrics, run_id=run_id, screen=screen)
     lines = [f"live result {tag}: metrics {metrics} new {new} pre-existing {pre} (run {run_id})"]
@@ -4084,6 +4101,7 @@ def apply_run_info(st: dict[str, Any], tag: str, info: dict[str, Any], run_id: i
             unverifiable=int(live["unverifiable"]),
             screen=info.get("screen"),
             disk=int(live["disk"]) if live.get("disk") is not None else None,
+            real=int(live["real"]) if live.get("real") is not None else None,
         )
     if info.get("screen") and t.get("live"):
         t["live"]["screen"] = info["screen"]

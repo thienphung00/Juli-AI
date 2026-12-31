@@ -13,9 +13,8 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 _METHODS = {"get", "post", "put", "patch", "delete"}
-# The one gap that predates the split: a webhook whose path is a constant the generator cannot
-# resolve is documented as ``{?}``. Anything beyond it is a drop or an invention.
-_KNOWN_UNRESOLVED = ([("POST", "{?}")], [("POST", "/webhooks/tiktok")])
+# No known gaps: every served route is documented and nothing is invented.
+_KNOWN_UNRESOLVED: tuple[list, list] = ([], [])
 
 pytestmark = pytest.mark.timeout(180)
 

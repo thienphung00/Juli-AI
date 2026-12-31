@@ -18,7 +18,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.domains.decisions import states
+from juli_backend.domains.decisions import states, writer
 from juli_backend.models.card_events import EVENT_PROPOSED, CardEvent
 from juli_backend.models.decision_cards import DecisionCard, DecisionReadSwitch
 
@@ -44,6 +44,27 @@ async def mirrored(session: AsyncSession, shop_id: uuid.UUID) -> bool:
     return found is not None
 
 
+#: ``meta[ENGINE][SHADOW]`` true = a hidden (shadow) engine card (D690): card sync wrote it on a
+#: shop whose owner switch (``shop_rules.bottleneck_engine_on``, D853) is off; NOT the ETL-R5 read
+#: switch below. Never on a seller screen, in Chat or in Ops: every reader here but
+#: :func:`open_keyed_cards` drops it (``_visible``), Chat's SQL filters it, and the backfill
+#: comparison leaves engine cards out (``backfill``).
+ENGINE = writer.ENGINE_KEY
+SHADOW = "shadow"
+
+
+def is_shadow(card: DecisionCard) -> bool:
+    """Is ``card`` a hidden (shadow) engine card (D690)?"""
+    block = (card.meta or {}).get(ENGINE)
+    return isinstance(block, dict) and block.get(SHADOW) is True
+
+
+def _visible(rows: Iterable[DecisionCard]) -> list[DecisionCard]:
+    """``rows`` without the hidden (shadow) engine cards: every reader a screen, Chat or Ops
+    reads goes through this (D853 (4)); only card sync's own :func:`open_keyed_cards` sees them."""
+    return [r for r in rows if not is_shadow(r)]
+
+
 async def shopee_cards(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -62,31 +83,36 @@ async def shopee_cards(
         stmt = stmt.where(DecisionCard.status.in_(list(statuses)))
     if cycle:
         stmt = stmt.where(DecisionCard.cycle == cycle)
-    return list((await session.scalars(stmt.order_by(*_NEWEST_FIRST))).all())
+    return _visible((await session.scalars(stmt.order_by(*_NEWEST_FIRST))).all())
 
 
 async def cycle_cards(
     session: AsyncSession, shop_id: uuid.UUID, cycle: str | None = None
 ) -> list[DecisionCard]:
-    """Every card of the shop (optionally one cycle), newest first (Ops proposals)."""
+    """Every card of the shop (optionally one cycle), newest first (Ops proposals); hidden
+    (shadow) engine cards left out (D853 (4): the Ops list cannot mark them)."""
     stmt = select(DecisionCard).where(DecisionCard.shop_id == shop_id)
     if cycle:
         stmt = stmt.where(DecisionCard.cycle == cycle)
-    return list((await session.scalars(stmt.order_by(*_NEWEST_FIRST))).all())
+    return _visible((await session.scalars(stmt.order_by(*_NEWEST_FIRST))).all())
 
 
 async def card(
     session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID
 ) -> DecisionCard | None:
-    return await session.scalar(
+    """One card by id; None for a hidden (shadow) engine card."""
+    row = await session.scalar(
         select(DecisionCard).where(DecisionCard.id == card_id, DecisionCard.shop_id == shop_id)
     )
+    return None if row is None or is_shadow(row) else row
 
 
 async def card_by_code(session: AsyncSession, shop_id: uuid.UUID, code: str) -> DecisionCard | None:
-    return await session.scalar(
+    """One card by code (Chat); None for a hidden (shadow) engine card."""
+    row = await session.scalar(
         select(DecisionCard).where(DecisionCard.shop_id == shop_id, DecisionCard.code == code)
     )
+    return None if row is None or is_shadow(row) else row
 
 
 async def proposed_payloads(
@@ -109,27 +135,28 @@ async def proposed_payloads(
 async def expired_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
     """Ids of the shop's Shopee cards that expired unanswered."""
     rows = await session.scalars(
-        select(DecisionCard.id).where(
+        select(DecisionCard).where(
             DecisionCard.shop_id == shop_id,
             DecisionCard.workflow_key.is_not(None),
             DecisionCard.status == "withdrawn",
             DecisionCard.withdrawn_reason == EXPIRED_REASON,
         )
     )
-    return {str(i) for i in rows.all()}
+    return {str(r.id) for r in _visible(rows.all())}
 
 
 async def open_keyed_cards(
     session: AsyncSession, shop_id: uuid.UUID, platform: str
 ) -> list[DecisionCard]:
-    """The shop's open cards of one platform that name a metric (so a D690 key), every origin:
-    the bottleneck card sync's view of which keys are held (rule 6 and rule 9)."""
+    """The shop's open cards of one platform, every origin, with or without a metric: the
+    bottleneck card sync's view of its engine cards and of the keys other cards hold (rule 6,
+    rule 9, D690 (C): an old bottleneck card whose kind has no target metric, e.g.
+    ``ads_purpose``, still holds the bottleneck it answered). Shadow cards included."""
     rows = await session.scalars(
         select(DecisionCard)
         .where(
             DecisionCard.shop_id == shop_id,
             DecisionCard.platform == platform,
-            DecisionCard.metric.is_not(None),
             DecisionCard.status.in_(states.OPEN_STATUSES),
             DecisionCard.closed_at.is_(None),
         )

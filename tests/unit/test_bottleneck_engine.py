@@ -245,7 +245,7 @@ def test_s2_a_one_day_blip_under_the_floor_leaves_the_window_above_it_and_gives_
     window_floor = floor_of(p, "ctor", EngineParams())
     assert window_floor is not None and 270 / 1_400 > window_floor.bound  # the window is not
     res = run(FLAT_SHOP, [p])
-    assert not [s for s in res.signals if s.key.item_id == "a"]
+    assert [s for s in res.signals if s.key.item_id == "a"] == []
 
 
 def test_s2_a_material_one_day_blip_gives_no_card_either():
@@ -260,8 +260,8 @@ def test_s2_a_material_one_day_blip_gives_no_card_either():
         ),
     )
     res = run(shop, [p])
-    assert not [s for s in res.signals if s.key.item_id == "a" and s.path == "critical"]
-    assert not [s for s in res.signals if s.key.item_id == "a"]
+    assert [s for s in res.signals if s.key.item_id == "a" and s.path == "critical"] == []
+    assert [s for s in res.signals if s.key.item_id == "a"] == []
     assert res.a_leave_one_out_unavailable == 0  # the per-day check ran (not edge 5)
 
 
@@ -868,7 +868,7 @@ def test_c1_product_chain_not_evaluable_when_zero_ctor_has_no_baseline_aov():
     p = ItemSeries("a", ps(1_000, 200, 0, 1_000), base)  # baseline GMV unknown: no AOV
     res = run(FLAT_SHOP, [p])
     assert "not_evaluable" in skipped_reasons(res, "a", "ctor")
-    assert not [s for s in res.signals if s.key.item_id == "a"]
+    assert [s for s in res.signals if s.key.item_id == "a"] == []
 
 
 def test_c1_thin_b_path_not_evaluable_when_zero_ctor_has_no_baseline_aov():

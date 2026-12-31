@@ -34,10 +34,24 @@ One card table and one plan state table, one status set and one writer. Tables (
   whose card is running (`approved` / `planned` / `executed`: what `lifecycle.derive` calls
   running or measuring) or held by another open card (manual / Chat, rule 9, or an old generator's
   card). No new status, no migration. Reads its open cards through `reader.open_keyed_cards`.
+  `shadow=True` (D690, D853: the owner switch `bottleneck_engine` is off) writes the same cards hidden:
+  `meta["engine"]["shadow"]` true (`reader.is_shadow`); never on a seller screen or in Chat (no
+  `workflow_key`, no code), left out of the backfill comparison. Once the shop is switched on the
+  next run writes false on its open engine cards (`revealed`), except on a key another open card
+  holds (`kept_hidden`, D853 (4) / F3). Held keys (`holds`, D690 (C)): an old generator's card
+  holds keys only when the old bottleneck path made it (its `proposed` payload names a critical
+  metric), and then those of the bottleneck it answered (the union of `wiring_key` and
+  `critical_kpi` through `ANSWERED_TO_ENGINE`), not its kind's target metric, on the level and
+  item its `critical_id` names (`answered_at`) as well as on its own subject; other old cards hold
+  nothing; an unreadable one holds every key, and an unparseable `critical_id` holds on its own
+  level and item and on the shop. A manual or Chat card holds by its own
+  metric (`OLD_TO_ENGINE` / `old_holds`, rule 9). An unchanged run rewrites no card's meta. Every reader a screen, Chat or Ops reads (`shopee_cards`, `cycle_cards`, `card`,
+  `card_by_code`, `expired_ids`; Chat's SQL `_OPEN_CARDS_DECISIONS`) leaves shadow cards out;
+  only `open_keyed_cards` (card sync's own view) returns them.
 - `backfill.py` / `jobs.py`: the copy of a shop's legacy cards and plans, all or nothing per
   shop; every card is kept and written `key_enforced = false` (D714), with its counts per
   status. It is the one writer of the read switch: after a complete run whose `decision_cards`
-  per status equal the shop's `shop_proposals` per status (TikTok rows included) and whose plans
+  per status (the bottleneck engine's key-enforced cards left out: they have no legacy row) equal the shop's `shop_proposals` per status (TikTok rows included) and whose plans
   all have their rows, it inserts the shop's switch row; a dry run, a raise or a mismatch leaves
   it unset, and a later run never moves it. Triggered by the per-shop
   chain's Shopee `cards` step (`jobs/shop_chain._cards`) and by the off-beat task

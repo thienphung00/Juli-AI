@@ -15,7 +15,9 @@
 #                    with the same per-path configs as .pre-commit-config.yaml.
 #   5. pytest      — test files touched since the base ref, plus tests whose name
 #                    matches a changed source module (test_<module>.py,
-#                    test_<module>_*.py).
+#                    test_<module>_*.py), plus every tests/web_owned file
+#                    when a web tree changed (apps/demo, apps/landing, packages/**,
+#                    root pnpm files; deletions and renames count).
 #
 # Usage:
 #   fasttrack/check.sh [--since <ref>] [--skip-migrations] [--skip-gitleaks]
@@ -25,7 +27,8 @@
 #   --skip-migrations    skip step 1. Step 2 then runs only if CHECK_DATABASE_URL
 #                        points at a database already at head; otherwise it is
 #                        reported SKIPPED.
-#   --skip-gitleaks      skip step 3 (local use only; the deploy never passes it).
+#   --skip-gitleaks      skip step 3 (local use, and the gate's check shards: fasttrack-gate.yml runs
+#                        gitleaks in its own always-on job; the deploy never passes it).
 #   --shard N/M          run as shard N of M (the deploy runs 8 in parallel): every shard
 #                        migrates its own database; steps 2-4 run in shard 1 only; step 5
 #                        runs this shard's part of the selected files (fasttrack/ci_shard.py:
@@ -133,11 +136,37 @@ fi
 # Committed since BASE + uncommitted + untracked; existing files only.
 CHANGED_FILES="$(
     {
-        git diff --name-only --diff-filter=d "${BASE}"
-        git ls-files --others --exclude-standard
+        git -c core.quotepath=false diff --name-only --diff-filter=d "${BASE}"
+        git -c core.quotepath=false ls-files --others --exclude-standard
     } | sort -u | while IFS= read -r f; do if [ -f "${f}" ]; then printf '%s\n' "${f}"; fi; done
 )"
 CHANGED_PY="$(printf '%s\n' "${CHANGED_FILES}" | grep -E '\.py$' || true)"
+# Every changed path, deleted and renamed-away ones included (CHANGED_FILES keeps existing
+# files only): a web PR that only deletes still changes what tests/web_owned scans.
+CHANGED_ALL="$(
+    {
+        git -c core.quotepath=false diff --name-only --no-renames "${BASE}"
+        git -c core.quotepath=false ls-files --others --exclude-standard
+    } | sort -u
+)"
+
+# >>> web-owned selection (run as is by tests/web_owned/test_fasttrack_lane_skipping_web.py)
+# GAP-web-owned-tests-not-in-gate (#2551): a ui-pinned change (apps/demo, apps/landing,
+# packages/**, root pnpm files) skips the unit lane, and step 5 otherwise takes only changed
+# Python, so tests/web_owned, which scans those trees, would not run. ci_lanes.py owns the path
+# list; it exits 0 (web change) or 3 (none), and anything else, a crash included, fails here.
+WEB_OWNED_TESTS=""
+web_rc=0
+printf '%s\n' "${CHANGED_ALL}" | "${PYTHON}" fasttrack/ci_lanes.py web-owned || web_rc=$?
+case "${web_rc}" in
+    0) WEB_OWNED_TESTS="$(find tests/web_owned -type f -name 'test_*.py' | sort)" ;;
+    3) ;;
+    *)
+        echo "FAIL: fasttrack/ci_lanes.py web-owned exited ${web_rc} (0 = web change, 3 = none)" >&2
+        exit 2
+        ;;
+esac
+# <<< web-owned selection
 echo "check.sh: base ${SINCE} -> merge-base ${BASE:0:12}; $(printf '%s' "${CHANGED_FILES}" | grep -c . || true) changed file(s), $(printf '%s' "${CHANGED_PY}" | grep -c . || true) Python"
 echo "check.sh: python ${PYTHON} ($("${PYTHON}" --version 2>&1))"
 
@@ -413,6 +442,8 @@ SELECTED="$(
                     echo "tests/integration/test_demo_shopee_pages_db.py" ;;
             esac
         done
+        # Every tests/web_owned file for a web-tree change (the web-owned selection above).
+        printf '%s\n' "${WEB_OWNED_TESTS}"
     } | grep . | sort -u || true
 )"
 if [ "${SHARD_M}" -gt 1 ] && [ -n "${SELECTED}" ]; then

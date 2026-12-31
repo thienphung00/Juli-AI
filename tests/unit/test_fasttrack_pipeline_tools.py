@@ -340,18 +340,43 @@ def test_pr_checks_run_the_deploy_gates_commands_without_secrets():
     assert pr_unit == dep_unit
     assert pr["jobs"]["backend-unit"]["strategy"] == deploy["jobs"]["backend-unit"]["strategy"]
     # Phase 2: the database check runs here too, same commands, shards and Postgres service.
-    for key in ("strategy", "services", "env"):
-        assert pr["jobs"]["check"][key] == deploy["jobs"]["check"][key], key
-    assert runs(pr["jobs"]["check"]) == runs(deploy["jobs"]["check"])
+    dep_check = deploy["jobs"]["check"]
+    for key in ("strategy", "services"):
+        assert pr["jobs"]["check"][key] == dep_check[key], key
+    # TP-2 (GAP-tp2-tree): the gate runs gitleaks once, in its always-on `gitleaks` job, with the
+    # deploy's version pin and install commands; its check shards pass --skip-gitleaks.
+    dep_env = dict(dep_check["env"])
+    pin = dep_env.pop("GITLEAKS_VERSION")
+    assert pr["jobs"]["check"]["env"] == dep_env
+    assert pr["jobs"]["gitleaks"]["env"] == {"GITLEAKS_VERSION": pin}
+    dep_install = next(s for s in dep_check["steps"] if s.get("name") == "Install gitleaks")
+    install = runs({"steps": [dep_install]})[0]
+    gate_gitleaks = runs(pr["jobs"]["gitleaks"])
+    assert gate_gitleaks[0] == install
+    assert "git merge-base origin/main HEAD" in gate_gitleaks[1]
+    assert '--redact --no-banner --log-opts="${BASE}..HEAD"' in gate_gitleaks[1]
+    skip = ('"${SINCE}" --shard', '"${SINCE}" --skip-gitleaks --shard')
+    dep_runs = [r.replace(*skip) for r in runs(dep_check) if r != install]
+    assert runs(pr["jobs"]["check"]) == dep_runs
     check_env = pr["jobs"]["check"]["steps"][-1]["env"]
     assert check_env["SINCE"] == "origin/main" and check_env["JULI_TEST_DATABASE_DISPOSABLE"] == "1"
 
 
-def test_the_pr_gate_record_exists_only_when_all_five_gate_jobs_pass():
+def test_the_pr_gate_record_exists_only_when_every_gate_job_passed_or_was_scope_skipped():
     pr = yaml.safe_load((REPO / ".github/workflows/fasttrack-gate.yml").read_text())
     gate = pr["jobs"]["gate"]
-    assert sorted(gate["needs"]) == sorted(["heads", "frontend", "backend-unit", "static", "check"])
-    assert "if" not in gate  # implicit success(): a failed or skipped gate job means no record
+    # TP-2: the five jobs plus the classifier and the always-on guards and gitleaks jobs
+    assert sorted(gate["needs"]) == sorted(
+        ["classify", "heads", "guards", "gitleaks", "frontend", "backend-unit", "static", "check"]
+    )
+    # Not the implicit success(): a classifier-skipped lane is `skipped`, so the Verdict step
+    # (ci_lanes.py verdict) decides, and it runs before the record is written or uploaded.
+    assert gate["if"] == "${{ !cancelled() }}"
+    names = [s.get("name") for s in gate["steps"]]
+    at = names.index("Verdict (a skip counts only when the classifier decided it)")
+    verdict = gate["steps"][at]["run"]
+    assert "ci_lanes.py verdict" in verdict and "exit 1" in verdict
+    assert at < names.index("Record the tested tree")
     upload = gate["steps"][-1]
     assert upload["uses"].startswith("actions/upload-artifact@")
     assert upload["with"]["name"] == gate_status.ARTIFACT_PREFIX + "${{ env.TREE }}"

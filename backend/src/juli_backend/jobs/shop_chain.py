@@ -15,11 +15,14 @@ catch-up (02:00 VN). A step never runs before the step it reads:
    stored in ``bottleneck_signals`` with ``data_check``'s stale flag (both platforms; logged and
    recorded in the context, never a stop);
 4c. ``card_sync`` (ETL-B5): the bottleneck card sync (create / update / close / expire engine
-   cards by key) on the end day ``bottleneck`` wrote, for a platform the setting
-   ``BOTTLENECK_CARD_SYNC_PLATFORMS`` turns ON (default OFF: nothing runs); logged, never a stop;
+   cards by key) on the end day ``bottleneck`` wrote, for a platform the kill switch
+   ``BOTTLENECK_CARD_SYNC_PLATFORMS`` lets through (default ``shopee``; empty = nowhere). Per
+   shop (D690, D853): a shop whose owner switch (``bottleneck_engine`` shop rule) is off gets
+   hidden (shadow) engine cards; a switched-on shop gets visible ones; logged, never a stop;
 5. ``signals``: the Shopee recommendation refresh (stale cards re-run on the new gold);
-6. ``cards``: the Shopee daily cards (skipped when card sync is ON for Shopee: the expiry and
-   lifecycle close rules still run); the TikTok card lifecycle tick;
+6. ``cards``: the Shopee daily cards (on a switched-on shop whose card sync ran, without the
+   bottleneck path: the opportunity, listing and KOL passes, the expiry and the lifecycle sweep
+   still run, D690); the TikTok card lifecycle tick;
 7. ``measurement``: proposal results, the pilot learning, the impact readings (before ``alerts``:
    a card that flips executed -> measured here is out of the alert's card windows when the day is
    computed, so the chain's ready row is the day the 07:00 sender computes);
@@ -378,7 +381,7 @@ async def apply_gold(
     is rebuilt (as ``after_ingest``: the ingest never fails because a derived table did).
     ``after_ingest`` bumps the shop's read cache after the commit. Returns the posts' gold runs
     made (0 or 1); ``rebuilt`` (ETL-B18) collects the days rebuilt, for the windows step."""
-    from juli_backend.services.shopee_analytics import funnel_check, materialize
+    from juli_backend.services.shopee_analytics import funnel_check, loaders, materialize
 
     groups: dict[tuple[Any, ...], set[str]] = {}
     eligible: set[tuple[Any, ...]] = set()
@@ -399,15 +402,18 @@ async def apply_gold(
     fallback = sorted({d for k in eligible for d in materialize.days_between(k[2], k[3])[-cap:]})
     union: set[date] = set()
     try:
-        async with session.begin_nested():
-            rate_stale: list[date] | None = None
-            for key in sorted(eligible, key=lambda k: (k[2], k[3], k[0], k[1])):
-                days, rate_stale = await _post_days(
-                    materialize, session, shop_id, key, groups[key], rate_stale
-                )
-                union.update(days)
-        async with session.begin_nested():
-            await materialize.rebuild_days(session, shop_id, sorted(union))
+        # EG-8a: the rate-stale days and the rebuild learn the shop's fees once. Inline, not a
+        # helper: the architecture map follows JOB_DEPTH calls from the beat to the table sites
+        with loaders.fee_learning_scope():
+            async with session.begin_nested():
+                rate_stale: list[date] | None = None
+                for key in sorted(eligible, key=lambda k: (k[2], k[3], k[0], k[1])):
+                    days, rate_stale = await _post_days(
+                        materialize, session, shop_id, key, groups[key], rate_stale
+                    )
+                    union.update(days)
+            async with session.begin_nested():
+                await materialize.rebuild_days(session, shop_id, sorted(union))
     except (
         SQLAlchemyError,
         RuntimeError,
@@ -506,8 +512,38 @@ async def _metric_windows(factory: SessionFactory, ctx: dict[str, Any]) -> None:
         )
 
 
+async def _agent_tables(factory: SessionFactory, ctx: dict[str, Any]) -> None:
+    """ETL-G4: the five agent tables of the days gold rebuilt (the same days as the metric
+    windows), both platforms. Logged and never raised (G-NOBLOCK): no later step reads them."""
+    from juli_backend.domains.agent_tables import writer
+    from juli_backend.jobs import metric_windows
+    from juli_backend.services.shopee_analytics.agent_lines import load_agent_lines
+
+    shop_id = _shop(ctx)
+    try:
+        async with factory() as session:
+            async with with_shop_scope(session, shop_id):
+                days = {date.fromisoformat(d) for d in ctx.get("gold_days", ())}
+                if ctx["mode"] == MODE_CATCHUP and ctx.get("gold_started_at"):
+                    since = datetime.fromisoformat(ctx["gold_started_at"])
+                    days.update(await metric_windows.rebuilt_since(session, shop_id, since))
+                if not days:
+                    return
+                lines = await load_agent_lines(session, shop_id, ctx["platform"], sorted(days))
+                report = await writer.write_days(session, shop_id, ctx["platform"], days, lines)
+                await session.commit()
+        ctx["agent_tables"] = report.as_json()
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "shop_chain_agent_tables_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
+
+
 async def _windows(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
     await _metric_windows(factory, ctx)
+    await _agent_tables(factory, ctx)
     if ctx["platform"] != SHOPEE:
         return
     from juli_backend.services import shopee_kpi_daily
@@ -591,9 +627,18 @@ async def _bottleneck(factory: SessionFactory, ctx: dict[str, Any], now: datetim
 
 async def _card_sync(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
     """ETL-B5: card sync on the end day ``bottleneck`` wrote for the shop's Settings window
-    (``jobs/card_sync``), one transaction. Runs only when the setting is ON for the platform;
-    ``ctx["card_sync_on"]`` then tells the ``cards`` step to skip the old generator. A failure is
-    logged (type and frames only) and recorded; it never stops the chain (G-NOBLOCK)."""
+    (``jobs/card_sync``), one transaction, when the kill switch lets the platform through.
+
+    The switch is per shop (D690, D853, verify F1): the owner's ``bottleneck_engine`` shop rule
+    (``shop_rules.bottleneck_engine_on``; off with no row, only the Ops route sets it), read ONCE
+    per chain run, in its own session, before card sync decides anything. NOT the ETL-R5
+    ``decision_read_switches`` (the backfill sets that itself). Off = shadow cards, and
+    ``ctx["engine_cards_visible"]`` False keeps the ``cards`` step's old generation whole. On =
+    visible cards, and True drops that generation's bottleneck path for this shop only, also
+    when the sync then fails (the engine owns the shop's bottleneck cards; a failed day moves
+    none and makes no old one). A failed switch read is OFF (logged
+    ``card_sync_switch_read_failed``, type only). A failure is logged (type and frames only) and
+    recorded; it never stops the chain (G-NOBLOCK)."""
     from juli_backend.core.config import card_sync_on
 
     platform = ctx["platform"]
@@ -607,12 +652,18 @@ async def _card_sync(factory: SessionFactory, ctx: dict[str, Any], now: datetime
         return
     from juli_backend.jobs import card_sync
 
-    ctx["card_sync_on"] = True
+    switched = await _engine_switch(factory, shop_id)
+    ctx["engine_cards_visible"] = switched
     try:
         async with factory() as session:
             async with with_shop_scope(session, shop_id):
                 counts = await card_sync.run_shop(
-                    session, shop_id, platform, written=ctx.get("bottleneck") or {}, now=_naive(now)
+                    session,
+                    shop_id,
+                    platform,
+                    written=ctx.get("bottleneck") or {},
+                    now=_naive(now),
+                    switched=switched,
                 )
                 await session.commit()
     except Exception as exc:  # type + frames only: a message can carry client values
@@ -627,6 +678,23 @@ async def _card_sync(factory: SessionFactory, ctx: dict[str, Any], now: datetime
     # prefixed: ``created`` is a LogRecord attribute and may not be overwritten
     counted = {f"card_sync_{k}": v for k, v in ctx["card_sync"].items()}
     logger.info("card_sync_done", extra={"shop_id": str(shop_id), **counted})
+
+
+async def _engine_switch(factory: SessionFactory, shop_id: uuid.UUID) -> bool:
+    """The owner's per-shop switch (D853); a failed read is OFF (logged, type only)."""
+    from juli_backend.services.shop_rules import rules as shop_rules
+
+    try:
+        async with factory() as session:
+            async with with_shop_scope(session, shop_id):
+                return await shop_rules.bottleneck_engine_on(session, shop_id)
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "card_sync_switch_read_failed %s",
+            failure_text(exc),
+            extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+        )
+        return False
 
 
 # -- 5. signals, 6. cards --------------------------------------------------------------------
@@ -654,10 +722,15 @@ async def _cards(factory: SessionFactory, ctx: dict[str, Any], now: datetime) ->
                 failure_text(exc),
                 extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
             )
-        if ctx.get("card_sync_on"):  # ETL-B5: card sync made the cards; the close rules stay
-            await run_close_rules(factory, shop_id, SHOPEE, now=now)
-            return
-        await daily_generation.run_one(factory, shop_id, "shop_chain", now=_naive(now))
+        # ETL-B5 / D690: a switched-on shop's bottleneck cards are the engine's (``card_sync``);
+        # its other passes, the expiry and the lifecycle sweep run as before
+        await daily_generation.run_one(
+            factory,
+            shop_id,
+            "shop_chain",
+            now=_naive(now),
+            bottleneck=not ctx.get("engine_cards_visible"),
+        )
     else:
         from juli_backend.workers.tasks.tiktok_card_lifecycle import run_shop
 

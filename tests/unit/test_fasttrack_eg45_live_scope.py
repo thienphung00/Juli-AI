@@ -608,3 +608,99 @@ def test_live_scope_step_and_job_names_match_the_deploy_workflow(
     job = deploy_wf["jobs"]["live-check"]
     assert job["name"].startswith(scope.LIVE_JOB_PREFIX)
     assert scope.LIVE_STEP in [s.get("name") for s in job["steps"]]
+
+
+# ------------------------------------------------------------------ GAP-live-check-real-shop
+def test_rotation_with_data_runs_over_the_real_shops_with_data_only() -> None:
+    rows = _rows(7)
+    real_ids = [r["id"] for r in rows if r["kind"] == "real"]
+    with_data = set(real_ids[:2])  # 2 of 7 real shops have orders in the window
+    for n in range(0, 9):
+        kept, out = live.rotate_rows(rows, n, 2, with_data)
+        assert {r["id"] for r in kept if r["kind"] == "real"} == with_data, n
+        assert out == []  # no more shops with data than per: nothing rotated out
+    three = set(real_ids[:3])
+    seen: set[str] = set()
+    for n in range(0, 2):  # ceil(3 / 2) deploys cover every shop with data
+        kept, _out = live.rotate_rows(rows, n, 2, three)
+        picked = {r["id"] for r in kept if r["kind"] == "real"}
+        assert len(picked) == 2 and picked <= three
+        seen |= picked
+    assert seen == three
+    assert live.rotate_rows(rows, None, 2, with_data) == (rows, [])  # manual run: every shop
+
+
+def test_pick_shops_notes_the_real_shops_without_data() -> None:
+    rows = _rows(3)
+    real_ids = [r["id"] for r in rows if r["kind"] == "real"]
+    shops, notes = live.pick_shops(rows, KINDS, 50, rotation=1, per=2, with_data={real_ids[0]})
+    assert [s.kind for s in shops] == ["sample", "real", "sandbox"]
+    assert notes[1].startswith("no data in window (not rotated in): real ")
+    assert len(notes[1].split(": ", 1)[1].split(", ")) == 2
+
+
+def test_built_end_takes_the_latest_built_day_and_refuses_a_stuck_chain() -> None:
+    from datetime import date
+
+    y = date(2026, 12, 30)
+    assert live.built_end(date(2026, 12, 30), y) == y
+    assert live.built_end(date(2026, 12, 29), y) == date(2026, 12, 29)  # before the chain
+    assert live.built_end(date(2026, 12, 28), y) == date(2026, 12, 28)  # 2 days: still fine
+    for stale in (date(2026, 12, 27), None):
+        with pytest.raises(live.ChainStale, match="the chain is stuck"):
+            live.built_end(stale, y)
+
+
+@pytest.mark.parametrize(
+    ("live_line", "error", "expected"),
+    [
+        ({"tag": TAG, "shops": 4, "metrics": 16, "new": 0, "pre": 0, "unverifiable": 0}, None,
+         "(metrics 16 new 0 pre-existing 0 unverifiable 0)"),
+        ({"tag": TAG, "shops": 4, "metrics": 16, "new": 0, "pre": 0, "unverifiable": 0,
+          "real": 1}, None, "(metrics 16 new 0 pre-existing 0 unverifiable 0 real 1)"),
+        (None, "no-real-shop-comparable",
+         "(error=no-real-shop-comparable: no live result recorded)"),
+    ],
+)  # fmt: skip
+def test_deploy_watch_prints_the_real_count_and_a_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    live_line: dict[str, Any] | None,
+    error: str | None,
+    expected: str,
+) -> None:
+    info = {"deploy": "success", "live_job": "success" if live_line else "failure",
+            "live": live_line, "live_error": error, "screen_job": "success",
+            "screen": None}  # fmt: skip
+    monkeypatch.setattr(dw.state, "run_live_jobs", lambda *a, **k: info)
+    monkeypatch.setattr(dw.state, "apply_run_info", lambda st, tag, i, run: [])
+
+    class Lock:
+        def __enter__(self) -> dict[str, Any]:
+            return {}
+
+        def __exit__(self, *a: Any) -> None:
+            return None
+
+    monkeypatch.setattr(dw.state, "locked_state", lambda: Lock())
+    dw.record_live(TAG, 9)
+    assert expected in capsys.readouterr().out
+
+
+def test_real_counts_only_a_real_shop_with_a_compared_metric() -> None:
+    """Verify F2: a real shop whose every metric is withheld / unverifiable / empty is not a
+    comparison and must not satisfy real >= 1."""
+    from decimal import Decimal
+
+    def check(status: str, api: Any = None, sql: Any = None) -> Any:
+        return live.Check("gmv", "GMV", api, sql, status)
+
+    withheld = live.ShopResult(
+        "real a", [check(live.WITHHELD, sql=Decimal(5)), check(live.UNVERIFIABLE)], real=True
+    )
+    empty = live.ShopResult("real b", [check(live.OK)], real=True)  # both empty
+    skipped = live.ShopResult("real c", skipped=live.SKIPPED_NO_DATA, real=True)
+    sample = live.ShopResult("sample", [check(live.OK, Decimal(1), Decimal(1))])
+    assert live.counts([sample, withheld, empty, skipped])["real"] == 0
+    seen = live.ShopResult("real d", [check(live.MISMATCH, Decimal(2), Decimal(1))], real=True)
+    assert live.counts([sample, withheld, seen])["real"] == 1

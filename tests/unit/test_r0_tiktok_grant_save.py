@@ -117,6 +117,19 @@ async def test_advertiser_callback_stores_grant_without_refresh_token(
     assert no_backfill == [(str(shop.id), ["9000000000001", "9000000000002"])]
 
 
+async def test_advertiser_callback_keeps_the_token_scope_list(
+    app, session, tenant, exchange, no_backfill
+):
+    user, shop = tenant
+    async with client_for(app) as client:
+        response = await client.get(
+            CALLBACK, params={"auth_code": "ac-1", "state": _state(user.id, shop.id)}
+        )
+    assert response.status_code == 200, response.text
+    grant = (await session.execute(select(TikTokBusinessGrant))).scalar_one()
+    assert grant.scopes == "4,7"
+
+
 async def test_reconnect_adds_a_newer_grant_and_no_duplicate_link(
     app, session, tenant, exchange, no_backfill
 ):

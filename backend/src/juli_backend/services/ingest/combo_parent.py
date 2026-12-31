@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import SOURCE_EXTENSION, IngestRawPayload, effective_rank
 from juli_backend.models.shopee_profit import ShopeeOrderLine, as_vn
+from juli_backend.services.ingest.rank_guard import with_change_time
 from juli_backend.services.ingest.schemas import ShopeeOrderLineRow
 
 logger = logging.getLogger(__name__)
@@ -135,6 +136,10 @@ async def _move_status(
             values["completed_at"] = as_vn(first.completed_at)
         if first.paid_at is not None:
             values["paid_at"] = as_vn(first.paid_at)
+        # GAP-updated-at-blind-bumps: a repeat with the same status/times keeps the change time
+        values = with_change_time(
+            ShopeeOrderLine.__table__, values, (), bumped=provenance["updated_at"]
+        )
         await session.execute(
             update(ShopeeOrderLine)
             .where(ShopeeOrderLine.id == line.id, ShopeeOrderLine.shop_id == provenance["shop_id"])

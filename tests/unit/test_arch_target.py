@@ -134,3 +134,28 @@ def test_cli_check_exits_zero_on_the_committed_snapshot():
         cwd=REPO,
     )
     assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_each_module_sits_in_the_repo_its_target_names():
+    """architecture.toml ``repo`` agrees with the target map (D440 split): a module mapped only to
+    ``repo:<name>`` sits in that repo, one mapped only to target modules in juli-backend, one
+    mapped only to ``archive`` in archive (repo-plumbing t3: exports was juli-web, the target is
+    L6 backend)."""
+    current = tomllib.loads((REPO / "architecture.toml").read_text("utf-8"))["module"]
+    target_map = tomllib.loads(SNAPSHOT.read_text("utf-8"))["map"]
+    wrong = {}
+    for name, mod in current.items():
+        targets = target_map[name]
+        repos = {x.removeprefix("repo:") for x in targets if x.startswith("repo:")}
+        modules = [x for x in targets if not x.startswith("repo:") and x != "archive"]
+        if repos and modules:
+            allowed = repos | {"juli-backend"}
+        elif repos:
+            allowed = repos
+        elif modules:
+            allowed = {"juli-backend"}
+        else:
+            allowed = {"archive"}
+        if mod["repo"] not in allowed:
+            wrong[name] = (mod["repo"], sorted(allowed))
+    assert wrong == {}

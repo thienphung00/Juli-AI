@@ -22,7 +22,7 @@ package; its allowlist is empty (`ALLOWED_RATIOS = ()`). Read a metric through t
 
 | Module | Role |
 |---|---|
-| `registry` | `MetricDef`, `SourceSpec`, `METRICS` (every §5 id), `PARAMS`, `DERIVATION_VERSION`; formulas as data (`("div", "gmv", "orders")`) |
+| `registry` | `MetricDef`, `SourceSpec`, `METRICS` (every §5 id), `PARAMS`, `DERIVATION_VERSION`; formulas as data (`("div", "gmv", "orders")`); `ADS_HOUR_SOURCES` / `ADS_HOUR_SOURCE` name Shopee's ads-by-hour sources and their one loader `facts.ads_hours.load_ads_by_hour` (outside `METRICS`, no contract change) |
 | `components` | `COMPONENTS` (§4 ids + the ones a §5 metric needs, `in_doc=False`), the `Components` value type |
 | `compute` | `evaluate(metric_id, components) -> MetricValue`; `change`, `per_day`; `kol_status` |
 | `capabilities` | owner #115: the ONE capability table: scope -> metrics measurable (`SCOPES`, `measurable`), card kind -> metrics moved (`MOVES`, `moves`), section 8 (`SECTION8` = `kinds.WIRING`), and the refusal lines Chat shows. `tests/unit/test_metric_capabilities.py` fails when a registry key or a card kind has no row |
