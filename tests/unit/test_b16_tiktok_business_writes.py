@@ -327,3 +327,6 @@ def test_the_log_check_ignores_record_timestamps():
     text = _logged_text(record)
     assert "req-w-ok" in text
     assert str(_BUDGET_SENTINEL) not in text and str(_ROAS_SENTINEL) not in text
+    # positive control: the same value in a field the client added is still caught
+    record.budget = _BUDGET_SENTINEL
+    assert str(_BUDGET_SENTINEL) in _logged_text(record)
