@@ -799,7 +799,8 @@ async def test_r5_a_campaign_card_answering_a_product_bottleneck_holds_that_prod
     await Run(session, shop.id).on(0, _wide_day())
     held = _all_keys("product", ITEM, card_sync.ANSWERED_TO_ENGINE["roas"])
     everything = _all_keys("product", ITEM) | _all_keys("product", ITEM2) | _all_keys("shop", "")
-    assert await _made_keys(session, shop.id) == everything - held
+    own = _all_keys("shop", "", card_sync.ANSWERED_TO_ENGINE["roas"])  # its own key too (round 6)
+    assert await _made_keys(session, shop.id) == everything - held - own
 
 
 async def test_r5_a_product_card_answering_a_shop_flow_bottleneck_holds_the_shop_key(session, shop):
@@ -807,7 +808,35 @@ async def test_r5_a_product_card_answering_a_shop_flow_bottleneck_holds_the_shop
     await _old(session, shop.id, "cover_image", payload=payload, metric="ctr")
     await Run(session, shop.id).on(0, _wide_day())
     everything = _all_keys("product", ITEM) | _all_keys("product", ITEM2) | _all_keys("shop", "")
-    assert await _made_keys(session, shop.id) == everything - {("shop", "", "ctr")}
+    held = {("shop", "", "ctr"), ("product", ITEM, "ctr")}  # the answered key AND its own (round 6)
+    assert await _made_keys(session, shop.id) == everything - held
+
+
+async def test_r6_an_old_card_answering_its_own_product_holds_the_merged_set(session, shop):
+    """``critical_id`` names the card's own product: the own set and the answered set merge
+    (union of wiring ``bien`` and kpi ``roas``), neither overwrites the other."""
+    payload = _answer("ads_pause", wiring="bien", kpi="roas", critical_id=f"product:{ITEM}:roas")
+    await _old(session, shop.id, "ads_pause", payload=payload, metric="ads_gmv")
+    await Run(session, shop.id).on(0, _wide_day())
+    union = card_sync.ANSWERED_TO_ENGINE["bien"] | card_sync.ANSWERED_TO_ENGINE["roas"]
+    everything = _all_keys("product", ITEM) | _all_keys("product", ITEM2) | _all_keys("shop", "")
+    assert await _made_keys(session, shop.id) == everything - _all_keys("product", ITEM, union)
+
+
+def test_r6_holds_never_drops_the_own_key():
+    """Unit view of ``holds``: an old bottleneck card on product ITEM answering the shop flow
+    holds at both places; answering its own product, one merged entry."""
+    card = DecisionCard(
+        shop_id=uuid.uuid4(), origin="engine", level="product", item_id=ITEM, metric="ctr"
+    )
+    flow = _answer("cover_image", wiring="ctr", kpi="ctr", critical_id="flow:search:ctr")
+    assert card_sync.holds(card, flow) == {
+        ("shop", ""): frozenset({"ctr"}),
+        ("product", ITEM): frozenset({"ctr"}),
+    }
+    mine = _answer("ads_pause", wiring="bien", kpi="roas", critical_id=f"product:{ITEM}:roas")
+    union = card_sync.ANSWERED_TO_ENGINE["bien"] | card_sync.ANSWERED_TO_ENGINE["roas"]
+    assert card_sync.holds(card, mine) == {("product", ITEM): union}
 
 
 @pytest.mark.parametrize("critical_id", ["crit-1", "product::roas", "", 42])
