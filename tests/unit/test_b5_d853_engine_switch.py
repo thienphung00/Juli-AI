@@ -24,6 +24,7 @@ Synthetic shops only.
 from __future__ import annotations
 
 import ast
+import os
 import re
 import uuid
 from datetime import datetime
@@ -270,24 +271,72 @@ async def test_a_viewer_cannot_set_it(session, shop, monkeypatch):
     assert await rules.bottleneck_engine_on(session, s.id) is False
 
 
-# -- who may name it: no job, backfill, chain step, migration, script or seller route ----------
+async def test_the_writer_refuses_a_viewer_or_a_deactivated_operator_behind_the_route(
+    session, shop, monkeypatch
+):
+    """The route's 403 from the WRITER's own refusal: the router's ``Depends(operator)`` is
+    replaced by a context that passes it (the seam), so only ``SwitchForbidden`` can refuse."""
+    from juli_backend.api.routes.ops import OpsContext, operator
+    from juli_backend.services.ops.staff import OpsUser
+    from tests.unit.test_ops_shopee_dashboards import _ops_client
 
-#: the key as a word: not ``services.bottleneck_engine`` / ``bottleneck_engine/`` (the engine
-#: package) nor ``bottleneck_engine_on`` / ``set_bottleneck_engine`` (longer names)
-KEY_RE = re.compile(r"(?<![\w./])bottleneck_engine(?!\w)")
-#: raw SQL that writes ``shop_rules`` rows
-DML_RE = re.compile(r"\b(insert\s+into|update|delete\s+from)\s+shop_rules\b", re.IGNORECASE)
-#: where code and data are scanned: backend/src (the Alembic migrations included) and scripts/
-SCAN_ROOTS = ("backend/src", "scripts")
+    shop_id = shop[1].id  # read before the route's rollback expires the shop row
+    app = await _ops_client(session, monkeypatch, "operator")
+    await session.commit()  # the staff row outlives the route's rollback
+
+    def seam(staff: StaffMember):
+        async def bypass() -> OpsContext:
+            return OpsContext(staff=staff, user=OpsUser(id=uuid.uuid4(), email=staff.email))
+
+        return bypass
+
+    for staff in (_staff("viewer"), _staff("operator", active=False)):
+        app.dependency_overrides[operator] = seam(staff)
+        async with client_for(app) as client:
+            res = await client.put(f"/v1/ops/shops/{shop_id}/bottleneck-engine", json={"on": True})
+            log = await client.get("/v1/ops/audit", params={"shop_id": str(shop_id)})
+        assert res.status_code == 403, res.text
+        assert [r for r in log.json()["data"] if r["action"] == "bottleneck_engine_set"] == []
+    app.dependency_overrides.clear()
+    assert await rules.bottleneck_engine_on(session, shop_id) is False
+
+
+# -- who writes the shop_rules TABLE at all (D853 round 4) ---------------------------------------
+# Not by key and not by name: any file that writes the table, in any form, is a writer. The set
+# is pinned with a reason each; a NEW writer fails here until it is reviewed and added (and shown
+# to refuse the switch key). Scanned: backend/src (the Alembic migrations included), scripts/,
+# infra/, and every SQL or JSON file of the repository outside tests/.
+
+TABLE = "shop_rules"
+#: raw SQL that writes the table: quoted or schema-qualified, ``INSERT`` / ``UPDATE`` /
+#: ``DELETE`` / ``COPY`` / ``MERGE``
+_Q = r"[\\\"`]*"  # optional quotes, escaped too (JSON)
+SQL_WRITE_RE = re.compile(
+    rf"\b(insert\s+into|update|delete\s+from|copy|merge\s+into)\s+(only\s+)?"
+    rf"({_Q}\w+{_Q}\s*\.\s*)?{_Q}shop_rules{_Q}(?!\w)",
+    re.IGNORECASE,
+)
+#: calls that write what their arguments name (Core, ORM session, Alembic, asyncpg)
+WRITE_CALLS = {
+    "insert", "update", "delete", "pg_insert", "sqlite_insert", "bulk_insert",
+    "bulk_insert_mappings", "bulk_update_mappings", "bulk_save_objects", "add", "add_all",
+    "merge", "copy_records_to_table", "copy_to_table", "executemany",
+}  # fmt: skip
+SCAN_DIRS = ("backend/src", "scripts", "infra")
 DATA_SUFFIXES = {".sql", ".sh", ".json", ".yaml", ".yml", ".csv", ".toml", ".txt", ".ini"}
+SKIP_DIRS = {
+    "node_modules", ".git", "tests", "__pycache__", ".next", ".turbo", ".worktrees", ".venv",
+    "venv", ".venv-ci", ".mypy_cache", ".ruff_cache", ".pytest_cache",
+}  # fmt: skip
 MIGRATIONS = "backend/src/juli_backend/database/migrations"
 RULES_PY = "backend/src/juli_backend/services/shop_rules/rules.py"
-#: the only file whose CODE (not a docstring or comment) or data holds the key
-KEY_FILES = {RULES_PY}
-#: the only files that construct ``ShopRule`` rows or write ``shop_rules`` with SQL
-ROW_WRITER_FILES = {RULES_PY, "scripts/shopee_reco_acceptance.py"}
-#: the only files that name the writer or the key constant
-NAME_FILES = {RULES_PY, "backend/src/juli_backend/api/routes/ops_shopee_analytics.py"}
+#: every file that writes ``shop_rules`` today, and why it cannot set the switch
+TABLE_WRITERS: dict[str, str] = {
+    RULES_PY: "the one writer: every function refuses the key (RULE_KEYS / _internal_key) but "
+    "set_bottleneck_engine, which refuses all but an Ops operator; the ORM guard backs it",
+    "scripts/shopee_reco_acceptance.py": "local acceptance script; ShopRule rows with literal "
+    "seller keys only (pinned below); the ORM guard refuses the switch key at flush",
+}
 
 
 def _docstrings(tree: ast.AST) -> set[int]:
@@ -308,100 +357,242 @@ def _named(node: ast.AST) -> str | None:
     return None
 
 
-def _scan_python(text: str) -> tuple[bool, bool, set[str]]:
-    """(holds the key in code, writes shop_rules rows, the writer / constant names it uses)."""
+def _is_table(node: ast.AST) -> bool:
+    """``ShopRule``, ``ShopRule.__table__``, ``sa.table("shop_rules")`` / ``Table(...)``."""
+    if isinstance(node, ast.Name) and node.id == "ShopRule":
+        return True
+    if isinstance(node, ast.Attribute) and node.attr == "__table__":
+        return _named(node.value) == "ShopRule"
+    return (
+        isinstance(node, ast.Call)
+        and _named(node.func) in {"table", "Table"}
+        and bool(node.args)
+        and isinstance(node.args[0], ast.Constant)
+        and node.args[0].value == TABLE
+    )
+
+
+def _python_writes(text: str) -> set[str]:
+    """How a Python file writes the table (empty: it does not)."""
     tree = ast.parse(text)
     docs = _docstrings(tree)
-    strings = [
-        n.value
-        for n in ast.walk(tree)
-        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs
-    ]
-    writes = any(DML_RE.search(v) for v in strings)
-    names: set[str] = set()
+    forms: set[str] = set()
     for node in ast.walk(tree):
-        name = _named(node) or (node.asname or node.name if isinstance(node, ast.alias) else None)
-        if name in {"set_bottleneck_engine", "BOTTLENECK_ENGINE"}:
-            names.add(name.rsplit(".", 1)[-1])
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs:
+            if SQL_WRITE_RE.search(node.value):
+                forms.add("raw SQL")
+        if _is_table(node) and not isinstance(node, ast.Name):
+            forms.add("a table object")
         if isinstance(node, ast.Call):
             callee = _named(node.func)
-            args = {_named(a) for a in node.args}
-            if callee == "ShopRule" or (
-                callee in {"insert", "update", "delete"} and "ShopRule" in args
+            if callee == "ShopRule":
+                forms.add("ORM row")
+            if callee in WRITE_CALLS and any(
+                _is_table(n) for arg in node.args for n in ast.walk(arg)
             ):
-                writes = True
-    return any(KEY_RE.search(v) for v in strings), writes, names
+                forms.add(f"{callee}()")
+    return forms
 
 
-def _scan(root: Path) -> tuple[set[str], set[str], set[str]]:
-    """Every file under ``SCAN_ROOTS``: (files holding the key, files writing rows, files naming
-    the writer or the constant), as paths relative to ``root``."""
-    keys: set[str] = set()
-    writers: set[str] = set()
+def _files(root: Path):
+    for base in SCAN_DIRS:
+        top = root / base
+        for dirpath, dirnames, filenames in os.walk(top):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            for name in filenames:
+                yield Path(dirpath, name)
+    for dirpath, dirnames, filenames in os.walk(root):  # SQL and JSON anywhere but tests/
+        rel = Path(dirpath).relative_to(root).as_posix()
+        dirnames[:] = [
+            d for d in dirnames if d not in SKIP_DIRS and f"{rel}/{d}".lstrip("./") not in SCAN_DIRS
+        ]
+        for name in filenames:
+            if name.endswith((".sql", ".json")):
+                yield Path(dirpath, name)
+
+
+def _table_writers(root: Path) -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    for path in _files(root):
+        rel = path.relative_to(root).as_posix()
+        if path.suffix == ".py":
+            forms = _python_writes(path.read_text(encoding="utf-8"))
+        elif path.suffix in DATA_SUFFIXES:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            forms = {"raw SQL"} if SQL_WRITE_RE.search(text) else set()
+        else:
+            continue
+        if forms:
+            out[rel] = forms
+    return out
+
+
+def test_only_the_reviewed_files_write_the_shop_rules_table():
+    """A new file that writes ``shop_rules`` in any form fails here until it is reviewed: added
+    to ``TABLE_WRITERS`` with its reason and a check that it refuses the switch key."""
+    found = _table_writers(ROOT)
+    assert set(found) == set(TABLE_WRITERS), {k: sorted(v) for k, v in found.items()}
+
+
+def test_each_reviewed_writer_refuses_the_switch_key():
+    """``rules.py``'s writers are tested above at runtime; the acceptance script is pinned here."""
+    from juli_backend.services.shop_rules.rules import RULE_KEYS
+
+    # the acceptance script: its ShopRule rows take ``rule_key=key`` from one loop over literal
+    # (key, scope, value) triples, every key a seller rule
+    script = ast.parse((ROOT / "scripts/shopee_reco_acceptance.py").read_text(encoding="utf-8"))
+    rows = [n for n in ast.walk(script) if isinstance(n, ast.Call) and _named(n.func) == "ShopRule"]
+    assert rows and all(
+        isinstance(k.value, ast.Name) and k.value.id == "key"
+        for r in rows
+        for k in r.keywords
+        if k.arg == "rule_key"
+    )
+    loops = [
+        n
+        for n in ast.walk(script)
+        if isinstance(n, ast.For | ast.AsyncFor)
+        and isinstance(n.target, ast.Tuple)
+        and _named(n.target.elts[0]) == "key"
+    ]
+    assert len(loops) == 1 and isinstance(loops[0].iter, ast.Tuple)
+    keys = {t.elts[0].value for t in loops[0].iter.elts if isinstance(t, ast.Tuple)}
+    assert len(keys) == len(loops[0].iter.elts) and keys <= set(RULE_KEYS), keys
+
+
+def test_only_the_ops_route_calls_the_switch_writer():
     named: set[str] = set()
-    for base in SCAN_ROOTS:
-        for path in sorted((root / base).rglob("*")):
-            if not path.is_file() or {"__pycache__", "node_modules"} & set(path.parts):
+    for base in SCAN_DIRS:
+        for path in (ROOT / base).rglob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            names = {
+                _named(n)
+                or (
+                    n.name
+                    if isinstance(n, ast.alias | ast.FunctionDef | ast.AsyncFunctionDef)
+                    else None
+                )
+                for n in ast.walk(tree)
+            }
+            if "set_bottleneck_engine" in names:
+                named.add(path.relative_to(ROOT).as_posix())
+    assert named == {RULES_PY, "backend/src/juli_backend/api/routes/ops_shopee_analytics.py"}
+
+
+PLANTS: dict[str, str] = {
+    "pg_insert": "from sqlalchemy.dialects.postgresql import insert as pg_insert\n"
+    "from juli_backend.models.run_changes import ShopRule\n\n\n"
+    "def plant(session, key):\n"
+    "    return session.execute(pg_insert(ShopRule).values(rule_key=key))\n",
+    "__table__": "from sqlalchemy import insert\n"
+    "from juli_backend.models.run_changes import ShopRule\n"
+    "\n\ndef plant(session, key):\n"
+    "    return session.execute(insert(ShopRule.__table__).values(rule_key=key))\n",
+    "sa.table": "import sqlalchemy as sa\n\n\ndef plant(session, key):\n"
+    "    t = sa.table('shop_rules', sa.column('rule_key'))\n"
+    "    return session.execute(sa.insert(t).values(rule_key=key))\n",
+    "schema-qualified SQL": "from sqlalchemy import text\n\n\ndef plant(session, key):\n"
+    '    return session.execute(text(\'INSERT INTO "public"."shop_rules" (rule_key) '
+    "VALUES (:k)'), {'k': key})\n",
+    "COPY": "def plant(cursor, data):\n"
+    "    cursor.copy_expert('COPY public.shop_rules (rule_key) FROM STDIN', data)\n",
+    "op.bulk_insert": "import sqlalchemy as sa\nfrom alembic import op\n\nKEY = 'x'\n\n\n"
+    "def upgrade():\n    rules = sa.table('shop_rules', sa.column('rule_key'))\n"
+    "    op.bulk_insert(rules, [{'rule_key': KEY}])\n",
+}
+
+
+@pytest.mark.parametrize("form", sorted(PLANTS))
+def test_the_table_scan_catches_a_planted_writer(tmp_path, form):
+    """Each writer shape, planted under a scanned directory of a temp tree (never the repo)."""
+    plant = tmp_path / MIGRATIONS / "versions" / "999_plant.py"
+    plant.parent.mkdir(parents=True)
+    plant.write_text(PLANTS[form], encoding="utf-8")
+    assert set(_table_writers(tmp_path)) == {f"{MIGRATIONS}/versions/999_plant.py"}
+
+
+@pytest.mark.parametrize(
+    ("where", "text"),
+    [
+        ("scripts/seed.sql", "update shop_rules set value = 'true';\n"),
+        ("infra/scripts/fix.sh", "psql -c 'DELETE FROM public.shop_rules'\n"),
+        ("contracts/fixtures/seed.json", '{"sql": "COPY \\"shop_rules\\" FROM STDIN"}\n'),
+    ],
+)
+def test_the_table_scan_catches_planted_sql_and_json(tmp_path, where, text):
+    target = tmp_path / where
+    target.parent.mkdir(parents=True)
+    target.write_text(text, encoding="utf-8")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/seed.sql").write_text(text, encoding="utf-8")  # tests/ is not scanned
+    assert set(_table_writers(tmp_path)) == {where}
+
+
+# -- the writer's bypass flag: only set_bottleneck_engine sets it, and it never leaks --------------
+
+
+def test_only_set_bottleneck_engine_sets_the_writer_flag():
+    tree = ast.parse((ROOT / RULES_PY).read_text(encoding="utf-8"))
+    owners: dict[str, set[str]] = {}
+    for fn in ast.walk(tree):
+        if isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
+            for node in ast.walk(fn):
+                if isinstance(node, ast.Attribute) and _named(node.value) == "_ENGINE_WRITER":
+                    owners.setdefault(node.attr, set()).add(fn.name)
+    assert owners == {
+        "set": {"set_bottleneck_engine"},
+        "reset": {"set_bottleneck_engine"},
+        "get": {"_only_the_switch_writer"},
+    }
+    this = Path(__file__).resolve()
+    for base in (*SCAN_DIRS, "tests"):
+        for path in (ROOT / base).rglob("*.py"):
+            if path.resolve() in (this, (ROOT / RULES_PY).resolve()):
                 continue
-            rel = path.relative_to(root).as_posix()
-            if path.suffix == ".py":
-                key, writes, names = _scan_python(path.read_text(encoding="utf-8"))
-            elif path.suffix in DATA_SUFFIXES:
-                text = path.read_text(encoding="utf-8", errors="ignore")
-                key, writes, names = bool(KEY_RE.search(text)), bool(DML_RE.search(text)), set()
-            else:
-                continue
-            if key:
-                keys.add(rel)
-            if writes:
-                writers.add(rel)
-            if names:
-                named.add(rel)
-    return keys, writers, named
+            assert "_ENGINE_WRITER" not in path.read_text(encoding="utf-8"), path
 
 
-def test_only_the_rule_store_holds_the_key_and_writes_rule_rows():
-    """By content, not by name: a migration, script, seed file, job or route that holds the key
-    in code or data (inside a longer string or SQL too), or a new file that builds ``ShopRule``
-    rows or writes ``shop_rules`` with SQL, fails here. Only the Ops route names the writer."""
-    keys, writers, named = _scan(ROOT)
-    assert keys == KEY_FILES, keys
-    assert writers == ROW_WRITER_FILES, writers
-    assert named == NAME_FILES, named
+async def test_a_pending_foreign_switch_row_does_not_ride_the_writers_flush(session, shop):
+    """Anything else pending in the session flushes BEFORE the writer raises its flag, so a
+    foreign switch row cannot pass the ORM guard inside the writer's own flush."""
+    shop_id = shop[1].id
+    session.add(
+        ShopRule(
+            shop_id=shop_id, rule_key=RUNTIME_KEY, scope_ref="other", value=True, set_by="team",
+            set_by_user_id=None, set_at=datetime(2026, 12, 31, 1, 0),
+        )
+    )  # fmt: skip
+    with session.no_autoflush, pytest.raises(rules.RuleValidationError):
+        await rules.set_bottleneck_engine(session, shop_id, on=True, by=OPERATOR, user_id=None)
+    await session.rollback()
+    assert await rules.bottleneck_engine_on(session, shop_id) is False
+    assert rules._ENGINE_WRITER.get() is False
 
 
-def test_the_scan_catches_planted_writers(tmp_path):
-    """The scan's own red: writers planted in a temp tree (never in the repo) are all caught."""
-    versions = tmp_path / MIGRATIONS / "versions"
-    versions.mkdir(parents=True)
-    (versions / "999_plant.py").write_text(
-        '"""A plant."""\nfrom alembic import op\n\n\ndef upgrade():\n'
-        '    op.execute("INSERT INTO shop_rules (shop_id, rule_key, value) '
-        "SELECT id, 'bottleneck_engine', 'true' FROM shops\")\n",
-        encoding="utf-8",
-    )
-    scripts = tmp_path / "scripts"
-    scripts.mkdir()
-    (scripts / "clone_shop.py").write_text(
-        "from juli_backend.models.run_changes import ShopRule\n\n\n"
-        "def copy(session, rows):\n    for row in rows:\n        session.add(ShopRule(**row))\n",
-        encoding="utf-8",
-    )
-    (scripts / "seed.sql").write_text(
-        "update shop_rules set value = 'true' where rule_key = 'bottleneck_engine';\n",
-        encoding="utf-8",
-    )
-    job = tmp_path / "backend/src/juli_backend/jobs"
-    job.mkdir(parents=True)
-    (job / "turn_on.py").write_text(
-        "from juli_backend.services.shop_rules.rules import set_bottleneck_engine\n",
-        encoding="utf-8",
-    )
-    keys, writers, named = _scan(tmp_path)
-    plant = f"{MIGRATIONS}/versions/999_plant.py"
-    assert keys == {plant, "scripts/seed.sql"}
-    assert writers == {plant, "scripts/clone_shop.py", "scripts/seed.sql"}
-    assert named == {"backend/src/juli_backend/jobs/turn_on.py"}
+async def test_the_writer_flag_is_reset_after_success_failure_and_in_other_tasks(
+    session, shop, monkeypatch
+):
+    import asyncio
+
+    _, s = shop
+    seen: list[bool] = []
+
+    async def other_task() -> None:
+        await asyncio.sleep(0)
+        seen.append(rules._ENGINE_WRITER.get())
+
+    task = asyncio.create_task(other_task())
+    await rules.set_bottleneck_engine(session, s.id, on=True, by=OPERATOR, user_id=None)
+    await task
+    assert rules._ENGINE_WRITER.get() is False and seen == [False]
+
+    async def boom(*a, **kw):
+        raise RuntimeError("flush failed")
+
+    monkeypatch.setattr(session, "flush", boom)
+    with pytest.raises(RuntimeError):
+        await rules.set_bottleneck_engine(session, s.id, on=False, by=OPERATOR, user_id=None)
+    assert rules._ENGINE_WRITER.get() is False
 
 
 # -- off at deploy, the sample shop included -----------------------------------------------------
