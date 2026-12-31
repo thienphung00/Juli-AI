@@ -618,7 +618,11 @@ def _bottleneck_payload(kind: str, answered: str | None) -> dict:
     target = kinds.KINDS[kind].target_metric
     return {
         "change_kind": kind,
-        "metric": {"key": target, "critical_id": "crit-1", "critical_kpi": answered},
+        "metric": {
+            "key": target,
+            "critical_id": f"product:{ITEM}:{answered}",
+            "critical_kpi": answered,
+        },
         "wiring": {"critical_metric": answered},
         "wiring_key": answered,
     }
@@ -719,6 +723,112 @@ async def test_c_an_unreadable_bottleneck_card_holds_every_key_of_its_product(
     await _old(session, shop.id, "price", payload=None, item="item-9", metric="ctor")
     await Run(session, shop.id).on(0, _engine_day())
     assert await _made(session, shop.id) == set()  # item-9's card holds only item-9
+
+
+# -- round 5 / verify round 4: the answered KPI and the answered key's level and item ----------
+
+ITEM2 = "item-2"
+
+
+def _wide_day() -> card_sync.Day:
+    """Every engine metric on ITEM, on ITEM2 and on the shop."""
+    keys = {
+        (level, item, m): _fig(rank=n)
+        for n, (level, item, m) in enumerate(
+            (level, item, m)
+            for level, item in (("product", ITEM), ("product", ITEM2), ("shop", ""))
+            for m in sorted(card_sync.ENGINE_METRICS)
+        )
+    }
+    return _day(0, keys)
+
+
+async def _made_keys(session, shop_id) -> set[tuple[str, str, str]]:
+    return {
+        (c.level, c.item_id or "", c.metric)
+        for c in await _cards(session, shop_id)
+        if c.key_enforced
+    }
+
+
+def _all_keys(level: str, item: str, metrics=card_sync.ENGINE_METRICS) -> set:
+    return {(level, item, m) for m in metrics}
+
+
+def _answer(kind: str, *, wiring: str, kpi: str, critical_id: str) -> dict:
+    return {
+        "change_kind": kind,
+        "metric": {
+            "key": kinds.KINDS[kind].target_metric,
+            "critical_id": critical_id,
+            "critical_kpi": kpi,
+        },
+        "wiring": {"critical_metric": wiring},
+        "wiring_key": wiring,
+    }
+
+
+@pytest.mark.parametrize(
+    ("kind", "wiring", "kpi", "must_hold"),
+    [
+        ("ads_pause", "bien", "roas", "ads_roas"),  # ads_pause is wired bien, called for roas
+        ("ads_roas_target", "roas", "bien", "margin"),  # wired roas, called for bien
+    ],
+)
+async def test_r5_the_answered_kpi_holds_as_well_as_the_wiring(
+    session, shop, kind, wiring, kpi, must_hold
+):
+    """A generator's ``wiring_key`` is fixed per kind; the critical item it was called for
+    (``critical_kpi``) is the bottleneck it answered: the card holds the union."""
+    payload = _answer(kind, wiring=wiring, kpi=kpi, critical_id=f"product:{ITEM}:{kpi}")
+    await _old(session, shop.id, kind, payload=payload, metric=kinds.KINDS[kind].target_metric)
+    await Run(session, shop.id).on(0, _engine_day())
+    union = card_sync.ANSWERED_TO_ENGINE[wiring] | card_sync.ANSWERED_TO_ENGINE[kpi]
+    made = await _made(session, shop.id)
+    assert must_hold not in made
+    assert made == card_sync.ENGINE_METRICS - union
+
+
+async def test_r5_a_campaign_card_answering_a_product_bottleneck_holds_that_product(session, shop):
+    """``ads_roas_target`` is a campaign card (shop level, no item) answering
+    ``product:<pid>:roas``: it holds that product's roas keys, not the shop's."""
+    payload = _answer(
+        "ads_roas_target", wiring="roas", kpi="roas", critical_id=f"product:{ITEM}:roas"
+    )
+    await _old(session, shop.id, "ads_roas_target", payload=payload, item=None, metric="roas")
+    await Run(session, shop.id).on(0, _wide_day())
+    held = _all_keys("product", ITEM, card_sync.ANSWERED_TO_ENGINE["roas"])
+    everything = _all_keys("product", ITEM) | _all_keys("product", ITEM2) | _all_keys("shop", "")
+    assert await _made_keys(session, shop.id) == everything - held
+
+
+async def test_r5_a_product_card_answering_a_shop_flow_bottleneck_holds_the_shop_key(session, shop):
+    payload = _answer("cover_image", wiring="ctr", kpi="ctr", critical_id="flow:search:ctr")
+    await _old(session, shop.id, "cover_image", payload=payload, metric="ctr")
+    await Run(session, shop.id).on(0, _wide_day())
+    everything = _all_keys("product", ITEM) | _all_keys("product", ITEM2) | _all_keys("shop", "")
+    assert await _made_keys(session, shop.id) == everything - {("shop", "", "ctr")}
+
+
+@pytest.mark.parametrize("critical_id", ["crit-1", "product::roas", "", 42])
+async def test_r5_an_unparseable_critical_id_holds_every_key_of_its_own_item_and_the_shop(
+    session, shop, critical_id
+):
+    payload = _answer("price", wiring="ctor", kpi="ctor", critical_id=critical_id)
+    await _old(session, shop.id, "price", payload=payload, metric="ctor")
+    await Run(session, shop.id).on(0, _wide_day())
+    assert await _made_keys(session, shop.id) == _all_keys("product", ITEM2)
+
+
+def test_r5_the_critical_id_parser():
+    parse = card_sync.answered_at
+    assert parse("product:p1:roas") == ("product", "p1")
+    assert parse("product:p1:floor:sku-1") == ("product", "p1")
+    assert parse("trigger:p1:views") == ("product", "p1")
+    assert parse("flow:search:ctr") == ("shop", "")
+    assert parse("shop:gmv:target") == ("shop", "")
+    for bad in ("crit-1", "product::roas", "", None, 42, "item:p1:roas"):
+        assert parse(bad) is None
 
 
 def test_c_every_section8_metric_is_mapped_and_every_engine_metric_is_known():
