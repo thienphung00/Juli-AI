@@ -19,6 +19,7 @@ Synthetic shops and figures only (the ``session`` fixture is SQLite; the Postgre
 from __future__ import annotations
 
 import ast
+import uuid
 from datetime import date, datetime
 from decimal import Decimal as D
 from pathlib import Path
@@ -30,6 +31,7 @@ from juli_backend.models.bottleneck_signals import JUDGED_METRIC
 from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
 from juli_backend.repositories.shop_diagnosis import ShopDiagnosisReportsRepo
 from juli_backend.services import bottleneck_signals as signals_read
+from juli_backend.services.ops.staff import StaffMember
 from juli_backend.services.shop_rules import rules as shop_rules
 from tests.support.api import authenticate, build_app, client_for
 from tests.support.shopee_analytics import CUR_END, seed_shopee_shop
@@ -105,7 +107,10 @@ async def _seed(session, shop_id) -> None:
 async def switch_on(session, shop_id) -> None:
     """D853: the shop's ``bottleneck_engine`` switch, which gates the signals read on every
     screen. Only the Ops route sets it in production (``test_b5_d853_engine_switch.py``)."""
-    await shop_rules.set_bottleneck_engine(session, shop_id, on=True, user_id=None)
+    operator = StaffMember(
+        id=uuid.uuid4(), email="operator@example.com", role="operator", active=True, user_id=None
+    )
+    await shop_rules.set_bottleneck_engine(session, shop_id, on=True, by=operator, user_id=None)
     await session.commit()
 
 
