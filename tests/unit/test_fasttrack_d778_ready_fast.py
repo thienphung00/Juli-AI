@@ -238,7 +238,7 @@ def test_text_says_ready_needs_a_fast_check_and_cites_d778():
 def test_the_fast_check_runs_migration_heads_and_upgrade_for_migration_prs():
     wf = (REPO / ".github" / "workflows" / "fasttrack-pr.yml").read_text()
     python_job = wf.split("\n  python:", 1)[1].split("\n  frontend:", 1)[0]
-    assert "python=$(has '\\.py$|^backend/" in wf  # a migration .py file turns the job on
+    assert "python=\"$(has '\\.py$|^backend/" in wf  # a migration .py file turns the job on
     assert "migration_heads.py heads" in python_job
     assert "image: postgres:16" in python_job and "CHECK_DATABASE_URL" in python_job
     assert "./fasttrack/check.sh --since" in python_job

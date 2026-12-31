@@ -35,6 +35,19 @@ def open_tokens(grant: ShopeeCredential) -> ShopeeCredential:
 class ShopeeCredentialRepo(ShopScopedRepo[ShopeeCredential]):
     _model = ShopeeCredential
 
+    async def has_live_grant(self, shop_id: uuid.UUID, now: datetime) -> bool:
+        """The shop holds an active Shopee API grant that has not expired (``grant_expires_at``
+        unset or after ``now``, naive UTC)."""
+        row = await self._one_or_none(
+            self._scoped(
+                shop_id,
+                ShopeeCredential.status == ACTIVE,
+                (ShopeeCredential.grant_expires_at.is_(None))
+                | (ShopeeCredential.grant_expires_at > now),
+            ).limit(1)
+        )
+        return row is not None
+
     async def _for(self, shop_id: uuid.UUID, app: str, environment: str):
         return await self._one_or_none(
             self._scoped(

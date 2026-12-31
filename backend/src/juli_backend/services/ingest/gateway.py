@@ -513,6 +513,7 @@ async def _advance_settled_read(
     platform: str,
     dataset: str,
     body: IngestBody,
+    now: datetime,
 ) -> bool:
     """batch 8 (G1): a duplicate Connector post of a settling dataset (the A4 closed-day rule,
     ``read_days.SETTLING_DATASETS``) moves ``captured_at`` forward on its raw payload and on the
@@ -527,7 +528,10 @@ async def _advance_settled_read(
 
     D713 (GAP-unknown-overview-reread): returns whether a version moved forward. The stamp can
     turn an untrusted shop totals day (``read_days.untrusted_overview_days``) trusted, so the
-    caller marks the post as changed and its days are rebuilt in gold."""
+    caller marks the post as changed and its days are rebuilt in gold.
+
+    GAP-inputs-change-time: the version move is a stored change, so it stamps ``updated_at`` with
+    the post's write time ``now`` (D416's stamp); the captured_at move alone changes no value."""
     if body.source != SOURCE_EXTENSION or dataset not in SETTLING_DATASETS:
         return False
     captured = body.captured_at.astimezone(UTC).replace(tzinfo=None)
@@ -571,7 +575,7 @@ async def _advance_settled_read(
             PlatformDailyMetric.dataset == dataset,
             PlatformDailyMetric.source_version.in_(older),
         )
-        .values(source_version=body.source_version)
+        .values(source_version=body.source_version, updated_at=now)
     )
     return True
 
@@ -598,6 +602,9 @@ _PROVENANCE_COLUMNS = frozenset(
         "confidence",
     )
 )
+#: platform_items: provenance plus the seen range (first/last seen widen on every read; card
+#: verification reads them, no day rebuild does), so neither moves the row's change time
+_ITEM_NOT_A_CHANGE = _PROVENANCE_COLUMNS | {"first_seen_on", "last_seen_on"}
 
 
 async def _upsert(
@@ -764,6 +771,11 @@ async def _upsert_items(
         )
         updated["first_seen_on"] = least(table.c.first_seen_on, stmt.excluded.first_seen_on)
         updated["last_seen_on"] = greatest(table.c.last_seen_on, stmt.excluded.last_seen_on)
+        # GAP-inputs-change-time: updated_at moves only when a stored value changes; the seen
+        # range widens on every read and no day rebuild reads it, so it is not a change
+        updated = with_change_time(
+            table, updated, _ITEM_NOT_A_CHANGE, bumped=stmt.excluded.updated_at
+        )
         await session.execute(
             stmt.on_conflict_do_update(
                 index_elements=list(_ITEM_KEY_COLUMNS),
@@ -778,10 +790,18 @@ async def _upsert_items(
             await session.execute(
                 named.on_conflict_do_update(
                     index_elements=list(_ITEM_KEY_COLUMNS),
-                    set_={
-                        column: func.coalesce(named.excluded[column], table.c[column])
-                        for column in ("name", "variation_name")
-                    },
+                    set_=with_change_time(
+                        table,
+                        {
+                            **{
+                                column: func.coalesce(named.excluded[column], table.c[column])
+                                for column in ("name", "variation_name")
+                            },
+                            "updated_at": named.excluded.updated_at,
+                        },
+                        _ITEM_NOT_A_CHANGE,
+                        bumped=named.excluded.updated_at,
+                    ),
                 )
             )
 
@@ -1372,7 +1392,7 @@ async def ingest(
         # batch 8 (G1): a later identical read still counts as read at its own time, so a settled
         # re-read of an unchanged closed day closes its A4 hole (nothing else is written).
         # D713: a newer Connector's stamp counts as a change, so the stamped days are rebuilt
-        changed = await _advance_settled_read(session, raw_id, platform, dataset, body)
+        changed = await _advance_settled_read(session, raw_id, platform, dataset, body, now)
         if spec.writes == WRITE_ITEM_SNAPSHOTS and body.source == SOURCE_API:
             # Q269 (b) / H1 / L4: the dropped API read confirms the API snapshots its rows state,
             # and writes the rows whose latest snapshot a lower-ranked read moved

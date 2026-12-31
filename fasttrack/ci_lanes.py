@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """fasttrack/ci_lanes.py: which lanes of the full gate (fasttrack-gate.yml) could fail on this diff.
 
-Lanes decided here: ``frontend`` (pnpm checks), ``unit`` (tests/unit + tests/domains shards) and
+Lanes decided here: ``frontend`` (pnpm checks), ``unit`` (tests/unit + tests/domains + tests/web_owned shards) and
 ``check`` (fasttrack/check.sh shards). ``heads``, ``static``, ``guards`` (tree-wide guard tests) and ``gitleaks`` always run and are
 required by the verdict. A lane is skipped only
 when every changed path is known and none of them is an input of that lane; an unknown path, an
@@ -9,8 +9,9 @@ empty diff or a failed git call runs everything. Rules, per path:
 
   docs        docs/** and root *.md that no Python test or script names: no lane
   ui-only     apps/connector/**: frontend only
-  ui-pinned   apps/demo, apps/landing, packages/**, root pnpm files: frontend + check (Python tests in
-              tests/web_owned scan these trees); not unit
+  ui-pinned   apps/demo, apps/landing, packages/**, root pnpm files: frontend + check; not unit.
+              The Python tests in tests/web_owned scan these trees, so check.sh selects all of
+              tests/web_owned when any changed path is ui-pinned (``ci_lanes.py web-owned``)
   backend     backend/, tests/, fasttrack/, infra/, scripts/, eval/, contracts/, migrations, python
               dependency files: unit + check
   contracts   packages/contracts/: frontend + unit + check (Python<->TS contract tests)
@@ -106,6 +107,20 @@ def _known_workspace_path(path: str) -> bool:
     )
 
 
+def is_ui_pinned(path: str) -> bool:
+    """A path in the web trees tests/web_owned scans: apps/demo, apps/landing, packages/** (not
+    packages/contracts, which feeds the unit lane itself), the root pnpm files."""
+    if path.startswith((CONTRACTS_PREFIX, *UI_ONLY_PREFIXES)):
+        return False
+    return _known_workspace_path(path) or path in UI_PINNED_FILES
+
+
+def web_owned_needed(paths: Iterable[str]) -> bool:
+    """check.sh selects every tests/web_owned file when any changed path is ui-pinned: those PRs
+    skip the unit lane, and check.sh otherwise selects only changed Python tests."""
+    return any(is_ui_pinned(p.strip()) for p in paths if p.strip())
+
+
 def classify_path(path: str, corpus: str) -> tuple[set[str], str] | None:
     """(lanes this path feeds, label), or None for an unknown path (run everything)."""
     if is_inert_doc(path, corpus):
@@ -120,7 +135,7 @@ def classify_path(path: str, corpus: str) -> tuple[set[str], str] | None:
         return {"unit", "check"}, "backend"
     if path.startswith(UI_ONLY_PREFIXES):
         return {"frontend"}, "ui-only"
-    if _known_workspace_path(path) or path in UI_PINNED_FILES:
+    if is_ui_pinned(path):
         return {"frontend", "check"}, "ui-pinned"
     return None
 
@@ -228,9 +243,15 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--head", default="HEAD")
     c.add_argument("--github-output")
     sub.add_parser("verdict")
+    sub.add_parser(
+        "web-owned", help="exit 0 if a changed path on stdin is ui-pinned, 3 if none (else: error)"
+    )
     a = p.parse_args(argv)
     if a.cmd == "classify":
         return _main_classify(a)
+    if a.cmd == "web-owned":
+        # 3, not 1: a traceback exits 1, and the callers must tell "no web change" from a crash
+        return 0 if web_owned_needed(sys.stdin.read().splitlines()) else 3
     ok, rec = verdict(dict(os.environ))
     print(json.dumps(rec, sort_keys=True))
     return 0 if ok else 1

@@ -225,7 +225,7 @@ function DemoShellContent({ children }: { children: ReactNode }) {
         {/* P50 (D68.8): signed-in sellers only; partner trial accounts and the sample never ask. */}
         {"token" in state && !reviewer ? <TermsAcceptanceStrip token={state.token} /> : null}
         {state.status === "ready" || (state.status === "empty" && platform === "tiktok") ? <TermStrip shopId={state.shop.id} token={state.token} /> : null}
-        {(state.status === "ready" || (state.status === "empty" && platform === "tiktok")) && !reviewer ? <PermissionStrip shopId={state.shop.id} token={state.token} /> : null}
+        {(state.status === "ready" || (state.status === "empty" && platform === "tiktok")) && !reviewer ? <PermissionStrip platform={platform} shopId={state.shop.id} token={state.token} /> : null}
         <div className="app-shell__split">
           <main className="app-content">{sampleRedirect ? null : page}</main>
           <ReviewerGuide onSwitchToSandbox={guideSwitch} />

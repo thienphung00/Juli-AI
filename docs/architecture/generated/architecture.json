@@ -7254,6 +7254,10 @@
    "demo"
   ],
   [
+   "apps/demo/src/components/shopee-analytics/__tests__/through-stale-tiktok.test.tsx",
+   "demo"
+  ],
+  [
    "apps/demo/src/components/shopee-analytics/__tests__/tiktok-gap-row.test.tsx",
    "demo"
   ],
@@ -14127,6 +14131,10 @@
   ],
   [
    "backend/src/juli_backend/core/request_memo.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/core/sample_shop_ids.py",
    "core"
   ],
   [
@@ -25007,7 +25015,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 734,
+   "files": 735,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -25037,7 +25045,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)",
-   "files": 894,
+   "files": 895,
    "layer": "surface",
    "level": "L6",
    "module": "demo",
@@ -51140,7 +51148,7 @@
   [
    "ops",
    "capabilities",
-   1
+   2
   ],
   [
    "ops",
@@ -52804,7 +52812,7 @@
    "imports": {
     "agent": 3,
     "businesses": 1,
-    "capabilities": 1,
+    "capabilities": 2,
     "change_strength": 1,
     "consent": 1,
     "ingest": 2,
@@ -56991,6 +56999,11 @@
      "module": "connector"
     },
     {
+     "file": "backend/src/juli_backend/services/ops/overview.py",
+     "function": "has_live_ingest_token",
+     "module": "core"
+    },
+    {
      "file": "backend/src/juli_backend/services/shopee_recommendations/connector_state.py",
      "function": "read",
      "module": "shopee"
@@ -57004,6 +57017,7 @@
    "reader_files": [
     "backend/src/juli_backend/services/ingest/pairing.py",
     "backend/src/juli_backend/services/ingest/read_lease.py",
+    "backend/src/juli_backend/services/ops/overview.py",
     "backend/src/juli_backend/services/shopee_recommendations/connector_state.py",
     "backend/src/juli_backend/services/shopee_recommendations/fill_queue.py"
    ],
@@ -64979,6 +64993,11 @@
     {
      "file": "backend/src/juli_backend/services/ops/overview.py",
      "function": "_shop_numbers",
+     "module": "core"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ops/scopes.py",
+     "function": "_tiktok_can_poll",
      "module": "core"
     },
     {
