@@ -9,8 +9,8 @@ It reads, and the decisions domain moves the cards (``domains/decisions/card_syn
 - that end day's rows and the end day before's (``BottleneckSignalsRepo.rows``; the writer keeps
   every end day, D500), each as a judged :class:`card_sync.Day` or ``None`` when it has no
   ``judged`` marker (not judged is never "clear");
-- ``stale``: the marker's flag. Shopee's is ``data_check``'s answer; TikTok's is NULL (not
-  checked) and reads as not stale.
+- ``stale``: the marker's flag. Shopee's is the gold-day tail rule
+  (``bottleneck_signals.STALE_TAIL_DAYS``); TikTok's is NULL (not checked) and reads as not stale.
 
 The switch is per shop (D690, D853): the caller passes whether the owner's ``bottleneck_engine``
 shop rule is on (read once by the chain; NOT the ETL-R5 ``decisions.reader.mirrored``). Off = the

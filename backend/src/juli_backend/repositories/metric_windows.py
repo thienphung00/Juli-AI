@@ -15,7 +15,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -127,6 +127,25 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
         for item_id, first in (await self._session.execute(stmt)).all():
             out[item_id] = first
         return out
+
+    async def incomplete_tail_days(self, shop_id: uuid.UUID, end_day: date, max_days: int) -> int:
+        """ETL-B5 (rule A): the consecutive incomplete gold days at the end of the window, counted
+        back from ``end_day`` and never more than ``max_days`` (the window length). A day is
+        complete when the shop's confirmed row exists with ``orders`` and ``views`` both stated; no
+        row is incomplete. ONE statement: the newest complete day in the window, so the tail is
+        ``end_day`` less that day (the whole window when none)."""
+        if max_days < 1:
+            return 0
+        stmt = select(func.max(ShopeeShopMetricsDaily.day)).where(
+            ShopeeShopMetricsDaily.shop_id == shop_id,
+            ShopeeShopMetricsDaily.order_type == GOLD_ORDER_TYPE,
+            ShopeeShopMetricsDaily.day >= end_day - timedelta(days=max_days - 1),
+            ShopeeShopMetricsDaily.day <= end_day,
+            ShopeeShopMetricsDaily.orders.is_not(None),
+            ShopeeShopMetricsDaily.views.is_not(None),
+        )
+        newest_complete = (await self._session.execute(stmt)).scalar_one()
+        return max_days if newest_complete is None else (end_day - newest_complete).days
 
     async def gold_rows(
         self, shop_id: uuid.UUID, start: date, end: date

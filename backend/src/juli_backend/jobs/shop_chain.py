@@ -10,10 +10,10 @@ catch-up (02:00 VN). A step never runs before the step it reads:
    (``materialize.after_ingest``, which bumps the read cache); the catch-up also rebuilds the
    shop's whole window (14 days Shopee, 90 days TikTok with the A-34 re-read), every night;
 3. ``windows``: windows and baselines (the Shopee KPI forecast of a contract shop);
-4. ``data_check``: the freshness check (read-only; the Ops mail stays its own beat);
-4b. ``bottleneck`` (ETL-B4): the bottleneck engine on the newest stored windows, 7 / 30 / 90 days,
-   stored in ``bottleneck_signals`` with ``data_check``'s stale flag (both platforms; logged and
-   recorded in the context, never a stop);
+4. ``bottleneck`` (ETL-B4): the bottleneck engine on the newest stored windows, 7 / 30 / 90 days,
+   stored in ``bottleneck_signals`` with the stale flag the engine's own days give (Shopee: the
+   window ends in 3+ incomplete gold days, ``jobs/bottleneck_signals``; TikTok NULL; both platforms;
+   logged and recorded in the context, never a stop; the Ops freshness mail stays its own beat);
 4c. ``card_sync`` (ETL-B5): the bottleneck card sync (create / update / close / expire engine
    cards by key) on the end day ``bottleneck`` wrote, for a platform the kill switch
    ``BOTTLENECK_CARD_SYNC_PLATFORMS`` lets through (default ``shopee``; empty = nowhere). Per
@@ -75,7 +75,6 @@ STEPS: tuple[str, ...] = (
     "facts",
     "gold",
     "windows",
-    "data_check",
     "bottleneck",
     "card_sync",
     "signals",
@@ -568,37 +567,19 @@ async def _windows(factory: SessionFactory, ctx: dict[str, Any], now: datetime) 
         await session.commit()
 
 
-# -- 4. data check ---------------------------------------------------------------------------
-
-
-async def _data_check(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
-    """Read-only: what the Ops freshness alert would say now. It never blocks the chain (a
-    shop with partial data still gets its cards, G-NOBLOCK); the mail stays its own beat."""
-    if ctx["platform"] != SHOPEE:
-        return
-    from juli_backend.services.ingest import freshness
-
-    shop_id = _shop(ctx)
-    async with factory() as session:
-        async with with_shop_scope(session, shop_id):
-            alert = await freshness.alert_content(session, shop_id, now=now)
-    ctx["stale"] = alert is not None
-
-
 # -- 4b. bottleneck --------------------------------------------------------------------------
 
 
 async def _bottleneck(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
     """ETL-B4: per window, run the engine on the newest stored end day and replace its rows in
-    ``bottleneck_signals`` (one transaction per window). ``stale`` is ``data_check``'s answer
-    when it judged the shop (Shopee), else NULL (not checked). A failed window is logged (type
-    and frames only) and recorded in ``ctx["bottleneck"]``; it never stops the chain
-    (G-NOBLOCK)."""
+    ``bottleneck_signals`` (one transaction per window). ``stale`` is computed by
+    ``bottleneck_signals.write_newest`` from the shop's own gold days when this step asks for it
+    (Shopee), NULL for TikTok. A failed window is logged (type and frames only) and recorded in
+    ``ctx["bottleneck"]``; it never stops the chain (G-NOBLOCK)."""
     from juli_backend.jobs import bottleneck_signals
     from juli_backend.models.metric_windows import WINDOW_SIZES
 
     shop_id = _shop(ctx)
-    stale = ctx.get("stale")
     started = time.perf_counter()
     out: dict[str, Any] = {}
     for n in WINDOW_SIZES:
@@ -606,7 +587,7 @@ async def _bottleneck(factory: SessionFactory, ctx: dict[str, Any], now: datetim
             async with factory() as session:
                 async with with_shop_scope(session, shop_id):
                     wrote = await bottleneck_signals.write_newest(
-                        session, shop_id, ctx["platform"], n, stale=stale
+                        session, shop_id, ctx["platform"], n, check_tail=ctx["platform"] == SHOPEE
                     )
                     if wrote is not None:
                         await session.commit()
@@ -919,7 +900,6 @@ STEP_FNS: dict[str, StepFn] = {
     "facts": _facts,
     "gold": _gold,
     "windows": _windows,
-    "data_check": _data_check,
     "bottleneck": _bottleneck,
     "card_sync": _card_sync,
     "signals": _signals,

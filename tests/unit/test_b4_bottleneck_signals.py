@@ -3,8 +3,9 @@
 - a stored row IS ``run_engine``'s output on ``load_engine_input`` (no recomputation), ranked in
   the engine's order; skipped keys are stored with their reason and NULL figures;
 - the writer replaces (DELETE + INSERT): a second run of one key gives the same rows, once;
-- ``stale`` is three-valued: Shopee true / false from ``data_check``, TikTok NULL;
-- the chain's ``bottleneck`` step runs between ``data_check`` and ``signals`` on both platforms
+- ``stale`` is three-valued: Shopee true / false from the gold-day tail rule (the rule's own tests
+  are ``test_b5_stale_tail.py``), TikTok NULL;
+- the chain's ``bottleneck`` step runs between ``windows`` and ``card_sync`` on both platforms
   and never raises (G-NOBLOCK): a failure is logged and recorded in the context;
 - the deploy backfill writes the two end days before the newest per window (never the newest:
   the chain step writes it, knowing ``stale``; verify F3), re-checks the stamp under the key's
@@ -33,7 +34,7 @@ from juli_backend.jobs import bottleneck_signals as bs
 from juli_backend.jobs import metric_windows as mw
 from juli_backend.jobs import shop_chain
 from juli_backend.models.bottleneck_signals import BottleneckSignal
-from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily
+from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, ShopeeShopMetricsDaily
 from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
 from juli_backend.services.bottleneck_engine import (
     ENGINE_VERSION,
@@ -112,11 +113,23 @@ async def _engine(session, shop_id, platform="shopee", n=7, end=NEWEST):
     return run_engine(await mw.load_engine_input(session, shop_id, platform, n, end))
 
 
-async def _step(session, shop_id, platform, *, stale=None, skip_stale=False):
+async def _step(session, shop_id, platform):
     ctx = shop_chain.new_context(shop_id, platform)
-    if not skip_stale:
-        ctx["stale"] = stale
     return await shop_chain.run_step("bottleneck", _Factory(session), ctx, now=NOW)
+
+
+async def _stale_tail(session, shop_id, days: int = 3) -> None:
+    """The newest ``days`` gold days lose their order count: the window ends in that many
+    incomplete days (3 = stale, rule A)."""
+    await session.execute(
+        update(ShopeeShopMetricsDaily)
+        .where(
+            ShopeeShopMetricsDaily.shop_id == shop_id,
+            ShopeeShopMetricsDaily.day > NEWEST - timedelta(days=days),
+        )
+        .values(orders=None)
+    )
+    await session.flush()
 
 
 # -- a row is the engine's output -------------------------------------------------------------
@@ -255,7 +268,7 @@ async def test_a_clear_day_holds_the_marker_only(session, monkeypatch):
 
 async def test_a_day_the_step_did_not_run_holds_nothing(session):
     shop = await _seeded(session)
-    await _step(session, shop.id, "shopee", stale=False)
+    await _step(session, shop.id, "shopee")
     assert len(_judged(await _stored(session, shop.id))) == 1
     assert await _stored(session, shop.id, 7, NEWEST - timedelta(days=1)) == []  # not run
 
@@ -263,7 +276,7 @@ async def test_a_day_the_step_did_not_run_holds_nothing(session):
 async def test_a_rerun_keeps_one_marker_and_the_same_state(session):
     shop = await _seeded(session)
     for _ in range(2):
-        await _step(session, shop.id, "shopee", stale=False)
+        await _step(session, shop.id, "shopee")
     markers = (
         await session.execute(
             select(BottleneckSignal.window_days, BottleneckSignal.end_day).where(
@@ -293,23 +306,9 @@ async def test_delete_and_insert_twice_gives_the_same_rows_once(session):
 # -- the chain step -----------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("stale", [True, False])
-async def test_shopee_rows_carry_the_data_check_answer(session, stale):
-    shop = await _seeded(session)
-    ctx = await _step(session, shop.id, "shopee", stale=stale)
-    assert set(ctx["bottleneck"]) == {"7", "30", "90", "seconds"}
-    for n in (7, 30, 90):
-        end = ctx["bottleneck"][str(n)]["end_day"]
-        rows = await _stored(session, shop.id, n, datetime.fromisoformat(end).date())
-        assert rows and {r.stale for r in rows} == {stale}
-
-
-async def test_tiktok_rows_are_unchecked_null_after_the_real_data_check(session):
+async def test_tiktok_rows_are_unchecked_null(session):
     shop = await _seeded(session, "tiktok")
-    ctx = shop_chain.new_context(shop.id, "tiktok")
-    for name in ("data_check", "bottleneck"):
-        ctx = await shop_chain.run_step(name, _Factory(session), ctx, now=NOW)
-    assert "stale" not in ctx  # data_check is Shopee-only today
+    await _step(session, shop.id, "tiktok")
     rows = await _stored(session, shop.id)
     assert rows and {r.stale for r in rows} == {None}
     assert {r.platform for r in rows} == {"tiktok"}
@@ -317,14 +316,14 @@ async def test_tiktok_rows_are_unchecked_null_after_the_real_data_check(session)
 
 async def test_the_step_writes_the_newest_end_day_of_each_window(session):
     shop = await _seeded(session)
-    ctx = await _step(session, shop.id, "shopee", stale=False)
+    ctx = await _step(session, shop.id, "shopee")
     assert {ctx["bottleneck"][str(n)]["end_day"] for n in (7, 30, 90)} == {NEWEST.isoformat()}
     print("bottleneck step seconds on the 150-day fixture:", ctx["bottleneck"]["seconds"])
 
 
 async def test_a_shop_with_no_windows_writes_nothing(session):
     shop = await _shop(session)
-    ctx = await _step(session, shop.id, "shopee", stale=False)
+    ctx = await _step(session, shop.id, "shopee")
     assert ctx["bottleneck"]["7"] is None
     assert (await session.execute(select(BottleneckSignal.id))).all() == []
 
@@ -337,7 +336,7 @@ async def test_the_step_never_raises_and_the_chain_goes_on(session, monkeypatch,
 
     monkeypatch.setattr(bs, "run_engine", boom)
     with caplog.at_level(logging.ERROR):
-        ctx = await _step(session, shop.id, "shopee", stale=False)
+        ctx = await _step(session, shop.id, "shopee")
     assert ctx["bottleneck"]["7"] == {"failed": "RuntimeError"}  # no marker: did not run
     assert ctx["steps"]["bottleneck"]  # the step finished: the next step runs
     logged = [
@@ -354,7 +353,7 @@ async def test_a_non_finite_figure_fails_the_window_and_writes_no_marker(session
     bad = Signal(CardKey("shop", None, "aov"), "a", "funnel", float("nan"), 1.0, None, None, 0.1,
                  1.0, None, 0.1)  # fmt: skip
     monkeypatch.setattr(bs, "run_engine", lambda _inp: EngineResult((bad,), ()))
-    ctx = await _step(session, shop.id, "shopee", stale=False)
+    ctx = await _step(session, shop.id, "shopee")
     assert ctx["bottleneck"]["7"] == {"failed": "ValueError"}
     assert ctx["steps"]["bottleneck"]
     assert await _stored(session, shop.id) == []
@@ -369,15 +368,15 @@ async def test_a_failed_write_fails_the_window_and_writes_no_marker(session, mon
         raise RuntimeError("synthetic write failure")
 
     monkeypatch.setattr(BottleneckSignalsRepo, "replace", refuses)
-    ctx = await _step(session, shop.id, "shopee", stale=False)
+    ctx = await _step(session, shop.id, "shopee")
     assert ctx["bottleneck"]["7"] == {"failed": "RuntimeError"}
     assert ctx["steps"]["bottleneck"]
     assert await _stored(session, shop.id) == []
 
 
-def test_the_step_sits_between_data_check_and_the_reco_signals_step():
+def test_the_step_sits_between_windows_and_the_reco_signals_step():
     steps = shop_chain.STEPS
-    assert steps.index("bottleneck") == steps.index("data_check") + 1
+    assert steps.index("bottleneck") == steps.index("windows") + 1
     # ETL-B5: card sync reads what this step wrote, right after it
     assert steps.index("card_sync") == steps.index("bottleneck") + 1
     assert steps.index("signals") == steps.index("card_sync") + 1
@@ -442,7 +441,8 @@ async def test_the_backfill_writes_the_two_days_before_the_newest_then_nothing(s
 
 async def test_the_backfill_skips_what_the_chain_step_wrote(session):
     shop = await _seeded(session)
-    await _step(session, shop.id, "shopee", stale=True)
+    await _stale_tail(session, shop.id)
+    await _step(session, shop.id, "shopee")
     report = await _backfill(session, shop)
     assert report.by_window == {7: 2, 30: 2, 90: 2}
     newest = await _stored(session, shop.id)
@@ -494,7 +494,8 @@ async def test_a_chain_write_keeps_its_stale_answer_through_a_backfill(session):
     """Verify F3 (b): the chain wrote the newest end day with stale=true; the backfill leaves it,
     also after a version bump (the next chain run rewrites it, knowing stale)."""
     shop = await _seeded(session)
-    await _step(session, shop.id, "shopee", stale=True)
+    await _stale_tail(session, shop.id)
+    await _step(session, shop.id, "shopee")
     await _backfill(session, shop)
     assert {r.stale for r in await _stored(session, shop.id)} == {True}
 

@@ -10,7 +10,7 @@ Ingest (`services/ingest`) commits a post and emits `shop.ingested`
 (`services/ingest/events.py`, dispatched after the outermost commit); it rebuilds nothing
 inline. `tasks/shop_chain.py` coalesces the events per (shop, platform) in Redis (one shop lock, `SET NX EX` 1 h, renewed by
 every step of a live chain; later events queue and re-arm the chain when it ends); the 10-minute beat `shop_chain_restart_stranded` (Q248) restarts a shop whose pending list waits behind an expired lock, as a catch-up through the same lock and runs
-`shop_chain.STEPS` as one Celery chain: facts -> gold -> windows -> data_check -> bottleneck -> card_sync -> signals ->
+`shop_chain.STEPS` as one Celery chain: facts -> gold -> windows -> bottleneck -> card_sync -> signals ->
 cards -> measurement -> record. A failed step stops that shop's chain only (logged
 `shop_chain_step_failed`, type only); a KPI refusal in `windows` is an answer, not a failure.
 `windows` first writes the L3 windows and baselines (ETL-B18, `metric_windows.py`, both
@@ -21,7 +21,7 @@ baseline end days D … D+90 / D+108 / D+263; a failure there is logged
 `bottleneck` (ETL-B4, `bottleneck_signals.py`, both platforms) runs the engine on the newest
 stored end day of each window and replaces that key's `bottleneck_signals` rows (one transaction
 per window, plus one `judged` marker row so a clear day differs from a day it did not run;
-`stale` = `data_check`'s answer, NULL where it did not run); a failed window is logged
+`stale` (Shopee, rule A) = the window ends in 3+ incomplete confirmed gold days (`STALE_TAIL_DAYS`; no row or `orders` / `views` NULL; `MetricWindowsRepo.incomplete_tail_days`), logged per shop and window as `bottleneck_stale_tail` with the tail length; NULL for TikTok and the backfill; the Ops freshness alert no longer feeds it); a failed window is logged
 (`shop_chain_bottleneck_failed`) and recorded in `ctx["bottleneck"]`, never a stop. Its deploy
 backfill (`workers/tasks/bottleneck_signals_backfill.py`, queued at `worker_ready`) writes the
 two end days before the newest per shop and window (the newest is the chain step's, which knows

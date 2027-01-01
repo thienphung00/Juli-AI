@@ -323,18 +323,6 @@ async def test_the_windows_step_run_twice_stores_one_forecast(session, monkeypat
     assert stored == ["sha"]
 
 
-async def test_the_data_check_step_run_twice_writes_nothing(session):
-    from tests.support.shopee_reco import seed_reco_shop
-
-    seeded = await seed_reco_shop(session)
-    await session.commit()
-    before = await _count(session, OpsAuditLog)
-    for _ in range(2):
-        ctx = shop_chain.new_context(seeded.shop_id, "shopee", mode=shop_chain.MODE_CATCHUP)
-        await shop_chain.run_step("data_check", _SessionFactory(session), ctx, now=NIGHT)
-    assert await _count(session, OpsAuditLog) == before
-
-
 async def test_the_cards_step_run_twice_adds_no_card(session, monkeypatch):
     from juli_backend.models.shop_proposals import ShopProposal
     from tests.support.shopee_reco import AS_OF, seed_reco_shop
