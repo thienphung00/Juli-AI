@@ -272,6 +272,10 @@ async def split_order_vouchers(
             ):
                 continue
             for line, share in zip(order_lines, _shares(amount, weights), strict=True):
+                if share == 0:
+                    # the stored value is 0 (rule B): a zero share changes nothing, so no write
+                    # and no change time (GAP-split-vouchers-zero-share-bump)
+                    continue
                 await session.execute(
                     update(ShopeeOrderLine)
                     .where(ShopeeOrderLine.id == line.id, getattr(ShopeeOrderLine, column) == 0)
