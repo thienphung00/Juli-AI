@@ -173,7 +173,13 @@ CHANGE_TIME = "updated_at"
 
 
 def with_change_time(
-    table: Any, set_: dict[str, Any], provenance: Iterable[str], *, bumped: Any = None
+    table: Any,
+    set_: dict[str, Any],
+    provenance: Iterable[str],
+    *,
+    bumped: Any = None,
+    merged_json: Iterable[str] = (),
+    dialect: str = "postgresql",
 ) -> dict[str, Any]:
     """``set_`` (an ``UPDATE`` / ``DO UPDATE SET``) with ``updated_at`` set to ``bumped`` (default
     the database's ``now()``; the gateway passes its own write stamp, which D416's change count
@@ -182,16 +188,31 @@ def with_change_time(
     from the stored one, else kept: a gap-filler's fill moves it, a no-op rewrite or a post whose
     guarded values change nothing does not. Same statement, no extra query. A caller that
     rewrites ``set_`` after :func:`ranked_set` calls this again on its final ``set_``. Only when
-    ``set_`` writes ``updated_at`` (a caller that leaves it out keeps it untouched)."""
+    ``set_`` writes ``updated_at`` (a caller that leaves it out keeps it untouched).
+    ``merged_json`` names JSON columns whose value is a :func:`merged_json_set` (compact JSON):
+    off Postgres (SQLite stores JSON as text) they compare as normalised JSON, so a merge that
+    keeps the stored keys is not a change; Postgres ``jsonb`` already compares by value."""
     if CHANGE_TIME not in set_ or CHANGE_TIME not in table.c:
         return set_  # the caller does not write the change time: left as it asked
     skip = {*provenance, CHANGE_TIME}
-    changed = [table.c[c].is_distinct_from(v) for c, v in set_.items() if c not in skip]
+    merged = frozenset(merged_json) if dialect != "postgresql" else frozenset()
+    changed = [
+        _json_differs(table.c[c], v) if c in merged else table.c[c].is_distinct_from(v)
+        for c, v in set_.items()
+        if c not in skip
+    ]
     if not changed:
         return set_
     stored = table.c[CHANGE_TIME]
     moved = func.now() if bumped is None else bumped
     return {**set_, CHANGE_TIME: case((or_(*changed), moved), else_=stored)}
+
+
+def _json_differs(stored: Any, value: Any) -> Any:
+    """SQL (SQLite): the two JSON texts hold different values (whitespace and a NULL vs ``{}``
+    aside), as :func:`json_adds_keys` compares them."""
+    empty = literal_column("'{}'")
+    return func.json(func.coalesce(stored, empty)) != func.json(func.coalesce(value, empty))
 
 
 def newer_wins_where(

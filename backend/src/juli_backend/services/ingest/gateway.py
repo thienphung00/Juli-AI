@@ -668,7 +668,12 @@ async def _upsert(
             # the change time over the FINAL values (the merge rewrote them); the post's own
             # stamp, so the change count below reads it back
             set_ = with_change_time(
-                table, set_, _PROVENANCE_COLUMNS, bumped=stmt.excluded.updated_at
+                table,
+                set_,
+                _PROVENANCE_COLUMNS,
+                bumped=stmt.excluded.updated_at,
+                merged_json=("extra",),
+                dialect=dialect,
             )
         reporting = report_changes and "updated_at" in set_
         if reporting:
