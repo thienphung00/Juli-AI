@@ -573,9 +573,9 @@ async def _windows(factory: SessionFactory, ctx: dict[str, Any], now: datetime) 
 async def _bottleneck(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
     """ETL-B4: per window, run the engine on the newest stored end day and replace its rows in
     ``bottleneck_signals`` (one transaction per window). ``stale`` is computed by
-    ``bottleneck_signals.write_newest`` from the shop's own gold days (Shopee), NULL for TikTok.
-    A failed window is logged (type and frames only) and recorded in ``ctx["bottleneck"]``; it
-    never stops the chain (G-NOBLOCK)."""
+    ``bottleneck_signals.write_newest`` from the shop's own gold days when this step asks for it
+    (Shopee), NULL for TikTok. A failed window is logged (type and frames only) and recorded in
+    ``ctx["bottleneck"]``; it never stops the chain (G-NOBLOCK)."""
     from juli_backend.jobs import bottleneck_signals
     from juli_backend.models.metric_windows import WINDOW_SIZES
 
@@ -587,7 +587,7 @@ async def _bottleneck(factory: SessionFactory, ctx: dict[str, Any], now: datetim
             async with factory() as session:
                 async with with_shop_scope(session, shop_id):
                     wrote = await bottleneck_signals.write_newest(
-                        session, shop_id, ctx["platform"], n
+                        session, shop_id, ctx["platform"], n, check_tail=ctx["platform"] == SHOPEE
                     )
                     if wrote is not None:
                         await session.commit()

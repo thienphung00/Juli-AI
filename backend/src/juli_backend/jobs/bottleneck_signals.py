@@ -59,7 +59,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.core.observability import describe_error
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.jobs.metric_windows import load_engine_input
-from juli_backend.jobs.shop_chain import SHOPEE, chain_shops
+from juli_backend.jobs.shop_chain import chain_shops
 from juli_backend.models.bottleneck_signals import (
     JUDGED_METRIC,
     SHOP_ITEM,
@@ -286,17 +286,20 @@ async def write_newest(
     shop_id: uuid.UUID,
     platform: str,
     window_days: int,
+    *,
+    check_tail: bool,
 ) -> WindowWrite | None:
     """The chain step's unit: the newest stored end day of this window (no commit), with the
-    ``stale`` flag the rule gives it (Shopee; TikTok NULL). ``None`` when the shop has no stored
-    window of this size (nothing written). Computed here, where the end day is known."""
+    ``stale`` flag the rule gives it when ``check_tail`` (the chain passes it for Shopee; else
+    NULL, not checked). ``None`` when the shop has no stored window of this size (nothing
+    written). Computed here, where the end day is known."""
     windows = MetricWindowsRepo(session)
     newest = await windows.newest_end_days(shop_id, window_days, 1)
     if not newest:
         return None
     end_day = newest[0]
     stale: bool | None = None
-    if platform == SHOPEE:
+    if check_tail:
         tail = await windows.incomplete_tail_days(shop_id, end_day, window_days)
         stale = stale_from_tail(tail)
         logger.info(
