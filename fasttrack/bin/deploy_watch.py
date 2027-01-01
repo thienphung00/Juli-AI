@@ -12,6 +12,9 @@ conclusion and the one counts line each prints) and records them as the tag's li
 critical item). A failed live check fails the RUN, not the deploy: both are printed.
 Every GitHub read is retried (RETRY_TRIES tries, backoff) so one TLS hiccup does not kill the
 watch; after that it gives up with a clear message (exit 3).
+A tag not in state is back-filled from origin first (the train tags from GitHub); a tag origin
+does not have either is refused and nothing is recorded (exit 4; exit 3 when origin's tags
+cannot be read).
 """
 
 from __future__ import annotations
@@ -168,10 +171,30 @@ def _watch(a: argparse.Namespace) -> int:
                 f"{a.tag}: run {run['id']} status={run.get('status')} conclusion={concl} {run.get('html_url')}"
             )
             if concl:
-                with state.locked_state() as st:
-                    for t in st["tags"]:
-                        if t["tag"] == a.tag:
-                            t.update(conclusion=concl, run_id=run["id"])
+                # the train tags from GitHub, where there is no state: back-fill from origin
+                # first, and refuse (writing nothing) only for a tag origin does not have
+                warn = state.ensure_tag_recorded(a.tag, fill=False)
+                for w in warn:
+                    print(f"  WARN {w}")
+                with state.locked_state(write=False) as st:
+                    i = state._tag_index(st, a.tag)
+                if i is not None:
+                    with state.locked_state() as st:
+                        j = state._tag_index(st, a.tag)
+                        st["tags"][j].update(conclusion=concl, run_id=run["id"])
+                if i is None and warn:
+                    print(
+                        f"{a.tag}: could not read origin tags: not a deploy failure (the run "
+                        f"concluded {concl}); nothing recorded, re-run deploy_watch.py {a.tag}"
+                    )
+                    return 3
+                if i is None:
+                    print(
+                        f"REFUSED tag {a.tag} is not recorded and origin has no such tag: "
+                        "nothing recorded",
+                        file=sys.stderr,
+                    )
+                    return 4
                 state.event("tag-result", tag=a.tag, conclusion=concl, run_id=run["id"])
                 info = record_live(a.tag, run["id"])
                 if concl != "success":
