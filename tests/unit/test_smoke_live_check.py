@@ -683,6 +683,11 @@ def test_live_check_holds_no_transaction_while_waiting_on_http(
     monkeypatch.setattr(live.smoke, "assert_read_only", fake_ro)
     monkeypatch.setattr("sqlalchemy.ext.asyncio.async_sessionmaker", lambda *a, **k: Sess)
     monkeypatch.setattr(live, "sql_rows", fake_sql)
+
+    async def fake_built(*a: Any, **k: Any) -> list[date]:
+        return []  # no day row: the whole window, as before t13
+
+    monkeypatch.setattr(live, "built_days", fake_built)
     monkeypatch.setattr(live, "http_api", fake_http)
     monkeypatch.setattr(live, "reference_from_rows", lambda *a, **k: {})
     monkeypatch.setattr(live, "compare", lambda *a, **k: [])
@@ -694,6 +699,101 @@ def test_live_check_holds_no_transaction_while_waiting_on_http(
     )  # fmt: skip
     run(live.amain(args))
     assert events.index("rollback") < events.index("http")
+
+
+def test_collect_passes_the_shortened_window_to_sql_api_and_reference(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Wiring: for a shop built through end-1, collect() hands the SAME shortened window to the
+    SQL read, the API call and the reference (a global window anywhere would fail this)."""
+    import uuid as _uuid
+    from datetime import timedelta
+
+    seen: dict[str, Any] = {}
+
+    class Sess:
+        async def __aenter__(self) -> Sess:
+            return self
+
+        async def __aexit__(self, *a: Any) -> None:
+            return None
+
+        async def execute(self, *a: Any, **k: Any) -> Any:
+            class R:
+                def scalar_one(self) -> str:
+                    return "shopee"
+
+            return R()
+
+        async def rollback(self) -> None:
+            return None
+
+    async def fake_ro(_s: Any) -> None:
+        return None
+
+    async def fake_built(_s: Any, _sid: Any, win: Any) -> list[date]:
+        return [win.start + timedelta(days=i) for i in range(win.days - 1)]  # through end-1
+
+    async def fake_sql(_s: Any, _sid: Any, _plat: str, win: Any) -> tuple[dict, dict]:
+        seen["sql"] = win
+        return {}, {}
+
+    async def fake_api(_s: Any, _sid: Any, _plat: str, win: Any) -> dict:
+        seen["api"] = win
+        return {}
+
+    def fake_ref(_p: Any, _d: Any, win: Any, *a: Any, **k: Any) -> dict:
+        seen["ref"] = win
+        return {}
+
+    async def _dispose() -> None:
+        return None
+
+    class FakeEngine:
+        dispose = staticmethod(_dispose)
+
+    monkeypatch.setattr(live.smoke, "ro_engine", lambda: FakeEngine())
+    monkeypatch.setattr(live.smoke, "assert_read_only", fake_ro)
+    monkeypatch.setattr("sqlalchemy.ext.asyncio.async_sessionmaker", lambda *a, **k: Sess)
+    monkeypatch.setattr(live, "built_days", fake_built)
+    monkeypatch.setattr(live, "sql_rows", fake_sql)
+    monkeypatch.setattr(live, "in_process_api", fake_api)
+    monkeypatch.setattr(live, "reference_from_rows", fake_ref)
+    monkeypatch.setattr(live, "compare", lambda *a, **k: [])
+    args = live.argparse.Namespace(shop=[str(_uuid.uuid4())], all_shops=False)
+    win = live.window_of("7d", date(2026, 12, 1))
+    results = run(live.collect(args, win, False, ""))
+    want = live.Window(win.start, date(2026, 11, 30))
+    assert seen == {"sql": want, "api": want, "ref": want}
+    assert results[0].unverifiable_days == [date(2026, 12, 1)] and results[0].stale is False
+
+
+def test_built_day_is_the_dashboards_complete_day_not_any_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """G-ONE-CALC: built_days asks facts.anchor.last_complete_day (complete=True rows only), up
+    to the window end; a confirmed row with complete=False is not built. Pins the two together."""
+    import uuid as _uuid
+
+    from juli_backend.facts import anchor
+
+    calls: list[Any] = []
+
+    async def fake_last_complete(_s: Any, shop: Any, as_of: Any = None) -> date | None:
+        calls.append(as_of)
+        return date(2026, 11, 28)  # the complete day; 11-29 has a row with complete=False
+
+    monkeypatch.setattr(anchor, "last_complete_day", fake_last_complete)
+    got = run(live.built_days(object(), _uuid.uuid4(), WIN))
+    assert got == [date(2026, 11, 28)] and calls == [WIN.end]
+    shop_win, unbuilt, stale = live.shop_window(WIN, got)
+    assert shop_win.end == date(2026, 11, 28) and unbuilt == [WIN.end] and stale is False
+
+    async def none_built(*a: Any, **k: Any) -> None:
+        return None
+
+    monkeypatch.setattr(anchor, "last_complete_day", none_built)
+    assert run(live.built_days(object(), _uuid.uuid4(), WIN)) == []
 
 
 # ------------------------------------------------------------------ B6-F: the three margins
@@ -785,3 +885,68 @@ def test_m185_the_oracle_gmv_is_the_one_rule_when_the_per_day_read_is_there() ->
     assert ref["fallback"] is True and ref["gmv_rule_basis"] == "mixed"
     unknown = {**DAILY, "rule_gmv": None, "rule_orders": None, "rule_basis": "unknown"}
     assert live.reference_from_rows(plat, unknown, WIN)["gmv"] is None
+
+
+# ------------------------------------------------------------------ t13: the unbuilt last day
+def _built(*offsets_from_end: int) -> list[date]:
+    from datetime import timedelta
+
+    return [WIN.end - timedelta(days=o) for o in offsets_from_end]
+
+
+def test_unbuilt_last_day_is_not_a_mismatch() -> None:
+    """A1: just after VN midnight the end day has no rows; the window ends at the last built day
+    and the API is compared over that window, so nothing is a new mismatch."""
+    shop_win, unbuilt, stale = live.shop_window(WIN, _built(6, 5, 4, 3, 2, 1))
+    assert shop_win.end == date(2026, 11, 28) and shop_win.start == WIN.start
+    assert unbuilt == [WIN.end] and stale is False
+    plat, daily = {**PLAT, "days": 6}, {**DAILY, "line_days": 6, "days": 6}
+    ref = live.reference_from_rows(plat, daily, shop_win)
+    api = {k: ref[k] for k, _, _ in live.METRICS}
+    result = live.ShopResult("shop 1", live.compare(api, ref), unverifiable_days=unbuilt)
+    assert not result.mismatches and live.exit_code([result]) == 0
+
+
+def test_real_gap_on_a_built_day_still_fails() -> None:
+    """A2: a shortened window still catches a real difference on a built day."""
+    shop_win, unbuilt, _ = live.shop_window(WIN, _built(6, 5, 4, 3, 2, 1))
+    ref = live.reference_from_rows(PLAT, DAILY, shop_win)
+    api = {k: ref[k] for k, _, _ in live.METRICS}
+    api["gmv"] = ref["gmv"] + Decimal(500_000)
+    result = live.ShopResult("shop 1", live.compare(api, ref), unverifiable_days=unbuilt)
+    assert len(result.mismatches) >= 1 and live.exit_code([result]) == 1
+
+
+def test_fully_built_window_is_unchanged() -> None:
+    shop_win, unbuilt, stale = live.shop_window(WIN, _built(6, 5, 4, 3, 2, 1, 0))
+    assert shop_win == WIN and unbuilt == [] and stale is False
+    assert live.shop_window(WIN, [])[0] is None  # nothing built in the window: no comparison
+
+
+def test_report_lists_unverifiable_days_per_shop() -> None:
+    """A3: the full report names the shop and each day that was not compared."""
+    _, unbuilt, stale = live.shop_window(WIN, _built(6, 5, 4, 3, 2))
+    res = live.ShopResult(
+        "shop 1 (shopee)",
+        live.compare(good_api(), live.reference_from_rows(PLAT, DAILY, WIN)),
+        unverifiable_days=unbuilt,
+        stale=stale,
+    )
+    out = live.render(WIN, [res], "in-process")
+    assert "unverifiable days 2026-11-28, 2026-11-29" in out and "shop 1 (shopee)" in out
+    assert "stale" in out  # two days behind: marked stale, not just unverifiable
+
+
+def test_shop_two_days_behind_is_counted_stale() -> None:
+    _, _, stale_two = live.shop_window(WIN, _built(6, 5, 4, 3, 2))
+    _, _, stale_one = live.shop_window(WIN, _built(6, 5, 4, 3, 2, 1))
+    assert stale_two is True and stale_one is False
+    ref = live.reference_from_rows(PLAT, DAILY, WIN)
+    api = {k: ref[k] for k, _, _ in live.METRICS}
+    behind = live.ShopResult("a", live.compare(api, ref), unverifiable_days=[WIN.end], stale=True)
+    fresh = live.ShopResult("b", live.compare(api, ref))
+    line = live.summary_line("t1", [behind, fresh])
+    assert line.endswith(" stale=1")
+    assert live.counts([behind, fresh])["stale"] == 1
+    assert live.exit_code([behind, fresh]) == 0  # freshness never fails the run
+    assert "2026" not in line  # a count only: no dates, no ids

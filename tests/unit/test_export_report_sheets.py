@@ -467,11 +467,14 @@ async def test_a_ten_day_export_compares_with_the_ten_days_before(session):
     await materialize.backfill_shop(session, seeded.shop_id)
     await session.commit()
     _USER_IDS[seeded.shop_id] = seeded.user.id
-    start = date(2026, 10, 1)
+    # ten built days ending on the seeded shop's last built day (10-07): D828 ends a custom range
+    # at the last built day, so a range asked past it would be fewer than ten days
+    start = date(2026, 9, 28)
     data = await collect_tong_quan(
         session, seeded.shop_id, shop_name="Mẫu", now=NOW, period="custom", start=start,
         end=start + timedelta(days=9),
     )  # fmt: skip
+    assert (data.start, data.end) == (start, date(2026, 10, 7))
     assert data.prev_kind == calc.PREV_PERIOD
-    assert (data.prev_start, data.prev_end) == (date(2026, 9, 21), date(2026, 9, 30))
-    assert tq.prev_label(data) == "Kỳ trước (21/09/2026–30/09/2026)"
+    assert (data.prev_start, data.prev_end) == (date(2026, 9, 18), date(2026, 9, 27))
+    assert tq.prev_label(data) == "Kỳ trước (18/09/2026–27/09/2026)"

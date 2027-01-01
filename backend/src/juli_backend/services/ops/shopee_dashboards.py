@@ -35,7 +35,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.windows import MAX_WINDOW_DAYS, InvalidWindow, Window
 from juli_backend.services.shopee_analytics.loaders import load_ad_days
-from juli_backend.services.shopee_analytics.queries import product_price_margin, window_metrics
+from juli_backend.services.shopee_analytics.queries import (
+    built_window,
+    product_price_margin,
+    window_metrics,
+)
 from juli_backend.services.shopee_profit.ads_days import UNTYPED_KEYS
 
 PLATFORM = "shopee"
@@ -335,6 +339,8 @@ async def flows(
     window: Window,
     order_type: str = DEFAULT_ORDER_TYPE,
 ) -> dict[str, Any]:
+    # D828: the flow rows, ``range`` and the shared headline read one window, ended at the anchor
+    window = await built_window(session, shop_id, window)
     rows = await _rows(
         session, _FLOW_DAILY, shop=shop_id, ot=order_type, a=window.start, b=window.end
     )
