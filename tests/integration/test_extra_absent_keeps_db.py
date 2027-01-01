@@ -219,6 +219,38 @@ async def test_sku_performance_extra_keeps_absent_key(shopee_tenants):
     assert [tuple(r) for r in rows] == [(600, Decimal("0.25"), 10)]
 
 
+SKU_CHANGED = (
+    "SELECT updated_at FROM public.sku_metrics_daily "
+    "WHERE item_id = '6601' AND model_id = '7701' AND day = :day"
+)
+
+
+async def test_sku_change_time_follows_the_merged_extra(shopee_tenants):
+    """The change time reads the MERGED extra: a winning post that drops a key and changes no
+    figure changes nothing (updated_at kept); one that adds a key moves it."""
+    a, _b = shopee_tenants
+    day = "2026-10-19"
+
+    def sku(captured_at: str, extra: dict) -> dict:
+        row = {"date": day, "item_id": "6601", "model_id": "7701", "placed_sales": 500}
+        body = _body(
+            [{**row, "extra": extra}], source="extension", day=day, captured_at=captured_at
+        )
+        body["source_version"] = "0.3.57"
+        return body
+
+    async def changed_at():
+        (row,) = await _query(a.shop_id, SKU_CHANGED, day=date.fromisoformat(day))
+        return row[0]
+
+    await _post(a.shop_id, "sku_performance", sku(EARLY, {"repeat_rate": 0.25, "repeat_days": 9}))
+    first = await changed_at()
+    await _post(a.shop_id, "sku_performance", sku(LATE, {"repeat_days": 9}))
+    assert await changed_at() == first  # merged extra == stored: no change
+    await _post(a.shop_id, "sku_performance", sku(LATER, {"repeat_days": 9, "new_key": 1}))
+    assert await changed_at() > first  # a key really added: a change
+
+
 async def test_market_listing_same_capture_repost_keeps_stated_fields():
     """A5: a re-post of the SAME capture (same key, ``collected_at`` included) that omits a card's
     rating / sold figures keeps the stored ones; a stated field updates. A later capture is a new

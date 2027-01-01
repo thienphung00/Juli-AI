@@ -1473,6 +1473,8 @@ async def _upsert_silver(
             set_["extra"] = merged_json_set(
                 table, stmt.excluded, "extra", dialect, wins=writer_wins(table, stmt.excluded)
             )
+            # the change time over the FINAL values (the merge rewrote extra), as gateway._upsert
+            set_ = with_change_time(table, set_, _SILVER_PROVENANCE)
         await session.execute(
             stmt.on_conflict_do_update(
                 index_elements=list(key),
