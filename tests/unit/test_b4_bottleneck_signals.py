@@ -23,7 +23,7 @@ half is ``tests/integration/test_b4_bottleneck_signals_db.py``).
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal as D
 from typing import Any
 
@@ -48,7 +48,8 @@ from tests.unit.test_b18_metric_windows import START, _Factory, _seed, _shop
 
 DAYS = 150
 NEWEST = START + timedelta(days=DAYS - 1)
-NOW = datetime(2026, 12, 28, 3, tzinfo=UTC)
+#: 06:30 VN on the day after NEWEST: yesterday (VN) is NEWEST, the newest complete day (rule A)
+NOW = datetime.combine(NEWEST, time(23, 30), tzinfo=UTC)
 
 
 async def _seeded(session, platform="shopee"):
