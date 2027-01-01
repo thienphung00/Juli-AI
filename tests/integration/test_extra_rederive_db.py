@@ -33,6 +33,12 @@ STATE = (
     "AND order_type = 'confirmed'"
 )
 RAW = "SELECT id, payload FROM public.ingest_raw_payloads ORDER BY id"
+UPDATED_AT = 5  # STATE's updated_at: a fill moves it (rank_guard.with_change_time)
+
+
+def _kept(row: tuple) -> tuple:
+    """STATE without updated_at and the two restored keys: the columns a fill never moves."""
+    return row[:UPDATED_AT] + row[UPDATED_AT + 1 : -2]
 
 
 def _overview(day: str, captured_at: str, version: str, source: str = "extension", **fields):
@@ -86,8 +92,9 @@ async def test_restores_wiped_day_from_raw_and_second_run_changes_nothing(
     shopee_tenants, owner_engine
 ):
     """A7 + A8: the equal-rank OLDER raw (0.3.45) restores the keys; source, rank, version,
-    raw id, capture, updated_at and every KPI column stay the stored row's (0.3.46); the raw is
-    not edited; a second run changes nothing."""
+    raw id, capture and every KPI column stay the stored row's (0.3.46); updated_at moves (the
+    fill is a change: rank_guard.with_change_time); the raw is not edited; a second run changes
+    nothing."""
     a, _b = shopee_tenants
     day = "2026-10-20"
     stated = {"cancelled_sales": 50000, "cancelled_orders": 2}
@@ -101,7 +108,8 @@ async def test_restores_wiped_day_from_raw_and_second_run_changes_nothing(
     done = await _run(a.shop_id)
 
     (after,) = await _state(a.shop_id, day)
-    assert after[:-2] == before[:-2]  # A8: every provenance and KPI column unchanged
+    assert _kept(after) == _kept(before)  # A8: every provenance and KPI column unchanged
+    assert after[UPDATED_AT] > before[UPDATED_AT]  # the fill is a change
     assert after[-2:] == (50000, 2)
     assert done.rows == 1 and done.days == {date.fromisoformat(day)}
     assert [tuple(r) for r in await _query(a.shop_id, RAW)] == raw_before  # D436
@@ -127,7 +135,8 @@ async def test_lower_rank_raw_adds_only_missing_key(shopee_tenants, owner_engine
     done = await _run(a.shop_id)
 
     (after,) = await _state(a.shop_id, day)
-    assert after[:-2] == before[:-2]
+    assert _kept(after) == _kept(before)
+    assert after[UPDATED_AT] > before[UPDATED_AT]
     assert after[-2:] == (40000, None)
     assert done.rows == 1
 
