@@ -4948,6 +4948,7 @@ def audit_findings(st: dict[str, Any], *, now_ts: dt.datetime | None = None) -> 
             )
         )
     for b in sorted(closed):
+        later = set(deferred_tracks(st, b))
         # a LIVE copy is reported once, under live-dupes, not again for every closed batch
         left = [
             i
@@ -4955,6 +4956,8 @@ def audit_findings(st: dict[str, Any], *, now_ts: dt.datetime | None = None) -> 
             if i.get("batch") == b
             and i.get("status") in OPEN_ITEM_STATUSES
             and i.get("id") not in dupes
+            # a todo item on a deferred track is deferred; work in flight there is still open
+            and not (i.get("track") in later and i.get("status") == "todo")
         ]
         if left:
             status = st["batches"][b].get("status")

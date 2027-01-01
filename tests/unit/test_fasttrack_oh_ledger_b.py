@@ -648,3 +648,51 @@ def test_audit_file_files_each_finding_once_and_a_second_run_files_nothing(env, 
     out = _audit(capsys, "--file")
     assert "audit --file: filed 0, already filed 9" in out
     assert len(_state()["items"]) == n_items and len(_events()) == n_events
+
+
+# ---- GAP-audit-later-track -------------------------------------------------------------
+
+
+def _closed_with_open_item(track: str, later: list[str] | None, status: str = "todo") -> None:
+    _seed({"fasttrack/batch-shut": "merged"})
+    with state.locked_state() as st:
+        st["items"].append(
+            {
+                "id": "I-1",
+                "batch": "fasttrack/batch-shut",
+                "track": track,
+                "status": status,
+                "text": "x",
+                "at": OLD,
+                "updated_at": OLD,
+            }
+        )
+        if later is not None:
+            st["batches"]["fasttrack/batch-shut"]["later_tracks"] = later
+
+
+def _open_in_closed() -> list:
+    return [f for f in state.audit_findings(_state()) if f.cls == "open-in-closed"]
+
+
+def test_audit_treats_an_item_on_a_later_track_as_deferred(env):
+    _closed_with_open_item("harness", ["harness"])
+    assert _open_in_closed() == []
+
+
+def test_audit_still_reports_an_open_item_on_a_normal_track(env):
+    _closed_with_open_item("t1", ["harness"])
+    assert [f.subject for f in _open_in_closed()] == ["fasttrack/batch-shut"]
+
+
+def test_audit_reports_a_track_that_was_un_deferred(env):
+    _closed_with_open_item("harness", ["harness"])
+    with state.locked_state() as st:
+        assert state.clear_later_track(st, "fasttrack/batch-shut", "harness")
+    assert len(_open_in_closed()) == 1
+
+
+@pytest.mark.parametrize("status", ["doing", "review"])
+def test_audit_still_reports_work_in_flight_on_a_later_track(env, status):
+    _closed_with_open_item("harness", ["harness"], status)
+    assert len(_open_in_closed()) == 1
