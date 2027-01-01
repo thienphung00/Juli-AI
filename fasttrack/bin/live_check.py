@@ -30,7 +30,7 @@ totals, order lines stand in), UNVERIFIABLE (the stored layer cannot answer).
 Output holds shop data: keep `--out` under $JULI_WORK_DIR/<batch>/live/ (default ~/Juli-AI-v2/work; on the VPS: ~/live-checks/).
 
 W52 T3 (after every deploy, ON THE VPS, infra/scripts/live-check-vps.sh): `--summary-only --tag T`
-prints only `LIVE_CHECK tag=T shops=N metrics=M new=X pre_existing=Y unverifiable=Z` (the public
+prints only `LIVE_CHECK tag=T shops=N metrics=M new=X pre_existing=Y unverifiable=Z stale=S` (the public
 Actions log); the table goes to `--out`, the API values to `--api-json`. `--baseline` reads a JSON
 list or text lines `<shop label> | <metric key> | <cause>`; a report with new mismatches ends with
 those lines ready to copy.
@@ -140,6 +140,22 @@ def window_of(spec: str, end: date | None = None) -> Window:
     return Window(end - timedelta(days=n - 1), end)
 
 
+def shop_window(win: Window, built: list[date]) -> tuple[Window | None, list[date], bool]:
+    """The window ended at the shop's last built day (a `shop_metrics_daily` row).
+
+    Just after VN midnight the end day is not built yet; comparing it would be a false failure.
+    Returns (window or None when no day is built, the unbuilt days after it, stale). `stale` is
+    True when the last built day is 2+ days behind the end (not the just-after-midnight case).
+    """
+    days = sorted(d for d in built if win.start <= d <= win.end)
+    if not days:
+        return None, [], False
+    last = days[-1]
+    gap = (win.end - last).days
+    unbuilt = [last + timedelta(days=i) for i in range(1, gap + 1)]
+    return (win if gap == 0 else Window(win.start, last)), unbuilt, gap >= 2
+
+
 @dataclass
 class Check:
     metric: str
@@ -155,6 +171,10 @@ class ShopResult:
     name: str
     checks: list[Check] = field(default_factory=list)
     skipped: str = ""  # a reason (SKIPPED_NO_DATA): the shop was listed, not compared
+    #: days after the shop's last built day, left out of the comparison (UNVERIFIABLE, not MISMATCH)
+    unverifiable_days: list[date] = field(default_factory=list)
+    #: the last built day is 2+ days behind the window end: a Connector stall, counted, never fails
+    stale: bool = False
     real: bool = False  # a discovered shop of kind real (D364: at least one must be compared)
 
     @property
@@ -579,6 +599,13 @@ def render(
             lines.append(f"-- {r.name}: {r.skipped}")
             continue
         lines.append(f"-- {r.name}")
+        if r.unverifiable_days:
+            tag = "stale, " if r.stale else ""
+            lines.append(
+                f"  {tag}unverifiable days "
+                + ", ".join(str(d) for d in r.unverifiable_days)
+                + " (not built yet, not compared)"
+            )
         for c, (_, _, kind) in zip(r.checks, METRICS, strict=True):
             lines.append(
                 f"  {c.label:16} api={_fmt(c.api, kind):>18} sql={_fmt(c.sql, kind):>18} "
@@ -606,6 +633,7 @@ def counts(results: list[ShopResult]) -> dict[str, int]:
         "new": sum(c.status == MISMATCH for c in checks),
         "pre_existing": sum(c.status == PRE_EXISTING for c in checks),
         "unverifiable": sum(c.status == UNVERIFIABLE for c in checks),
+        "stale": sum(r.stale for r in results),
         "real": sum(1 for r in results if r.real and compared(r)),
     }
 
@@ -627,15 +655,15 @@ _TAG_SAFE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 
 
 def summary_line(tag: str, results: list[ShopResult], *, real: bool = False) -> str:
-    """`LIVE_CHECK tag=<tag> shops=N metrics=M new=X pre_existing=Y unverifiable=Z`: counts only,
-    no window dates, no shop label, no value (it is printed in a PUBLIC Actions log). With
+    """`LIVE_CHECK tag=<tag> shops=N metrics=M new=X pre_existing=Y unverifiable=Z stale=S`: counts
+    only, no window dates, no shop label, no value (it is printed in a PUBLIC Actions log). With
     `real` (discovered shops, whose kind is known) it ends ` real=R`: the real shops compared."""
     if not _TAG_SAFE.match(tag):
         raise ValueError("tag must be [A-Za-z0-9._-]")
     n = counts(results)
     return (
         f"LIVE_CHECK tag={tag} shops={n['shops']} metrics={n['metrics']} new={n['new']} "
-        f"pre_existing={n['pre_existing']} unverifiable={n['unverifiable']}"
+        f"pre_existing={n['pre_existing']} unverifiable={n['unverifiable']} stale={n['stale']}"
         + (f" real={n['real']}" if real else "")
     )
 
@@ -975,6 +1003,17 @@ async def discover_shops(session: Any, kinds: tuple[str, ...]) -> list[dict[str,
     return [dict(r) for r in rows]
 
 
+async def built_days(session: Any, shop: uuid.UUID, win: Window) -> list[date]:
+    """The shop's last built day in the window, by the dashboard's own definition (G-ONE-CALC):
+    ``facts.anchor.last_complete_day`` (a confirmed ``shop_metrics_daily`` row with
+    ``complete`` true). A row with ``complete`` false is NOT built. Returned as a list for
+    :func:`shop_window`, which takes the newest; empty when nothing is built up to the end."""
+    from juli_backend.facts.anchor import last_complete_day
+
+    last = await last_complete_day(session, shop, win.end)
+    return [] if last is None else [last]
+
+
 def has_no_orders(plat: dict[str, Any], daily: dict[str, Any]) -> bool:
     """No order in the window on any stored layer (shop totals, day rows, order lines)."""
     return not any(
@@ -1096,7 +1135,13 @@ async def collect(
                     ).scalar_one()
                 )
                 label = shop.label if shop.platform else f"{shop.label} ({platform})"
-                plat, daily = await sql_rows(s, sid, platform, win)
+                built = await built_days(s, sid, win)
+                shop_win, unbuilt, stale = shop_window(win, built)
+                # no day row: compare the whole window as before (no-data shops). Accepted: a 1-day
+                # window with an unbuilt end day can still false-fail.
+                if shop_win is None:
+                    shop_win = win
+                plat, daily = await sql_rows(s, sid, platform, shop_win)
                 real = shop.kind == REAL_KIND
                 if shop.platform and has_no_orders(plat, daily):  # discovered, nothing to compare
                     await s.rollback()
@@ -1104,12 +1149,20 @@ async def collect(
                     continue
                 if http:  # no prod transaction may stay open while we wait on the network
                     await s.rollback()
-                    api = await http_api(args.base_url, str(sid), token, win)
+                    api = await http_api(args.base_url, str(sid), token, shop_win)
                 else:
-                    api = await in_process_api(s, sid, platform, win)
+                    api = await in_process_api(s, sid, platform, shop_win)
                 await s.rollback()
-            ref = reference_from_rows(plat, daily, win, platform)
-            results.append(ShopResult(label, compare(api, ref), real=real))
+            ref = reference_from_rows(plat, daily, shop_win, platform)
+            results.append(
+                ShopResult(
+                    label,
+                    compare(api, ref),
+                    unverifiable_days=unbuilt,
+                    stale=stale,
+                    real=real,
+                )
+            )
     finally:
         await eng.dispose()
     return results

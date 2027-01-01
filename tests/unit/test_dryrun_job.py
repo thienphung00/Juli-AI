@@ -257,3 +257,58 @@ async def test_every_read_path_runs_read_only_without_error(job):
     (a write would be SQLSTATE 25006, a wrong signature a TypeError)."""
     out = await dryrun.run(PG_URL, dryrun.JOBS[job], limit_seconds=30)
     assert out.code in (0, 1) and not out.reason.startswith(("error", "write", "limit")), out
+
+
+@pytest.mark.parametrize("switch", ["true", None])
+async def test_chain_catchup_also_reports_the_extra_rederive_per_shop(monkeypatch, switch):
+    """t6a (coordinator ruling 2026-12-30): the catch-up's read path also counts what its gold
+    step's extra re-derive would restore, per Shopee catch-up shop, as "rederive: N days / M
+    keys (names)" (key names only: no value, no shop id). A close-rules-only shop runs no gold
+    step and is not counted. MED-2 / S1 (D684): reported whether the owner's switch is on or off
+    (the note is what the owner approves)."""
+    import contextlib
+    from datetime import date
+
+    from juli_backend.database import tenant_context
+    from juli_backend.jobs import shop_chain
+    from juli_backend.services.ingest import extra_rederive
+
+    full, close_only, tiktok = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+
+    async def plan(_session, *, now):
+        return [
+            (full, "shopee", shop_chain.MODE_CATCHUP),
+            (close_only, "shopee", shop_chain.MODE_CLOSE_RULES),
+            (tiktok, "tiktok", shop_chain.MODE_CATCHUP),
+        ]
+
+    asked: list[uuid.UUID] = []
+
+    async def detail(_session, shop_id, *, today):
+        asked.append(shop_id)
+        return extra_rederive.RederiveResult(
+            rows=5,
+            days={date(2026, 12, 17), date(2026, 12, 18)},
+            keys=8,
+            key_names={"returned_sales", "cancelled_orders"},
+        )
+
+    @contextlib.asynccontextmanager
+    async def no_scope(_session, _shop_id, **_kw):
+        yield
+
+    if switch is None:
+        monkeypatch.delenv(extra_rederive.ENV_FLAG, raising=False)
+    else:
+        monkeypatch.setenv(extra_rederive.ENV_FLAG, switch)
+    monkeypatch.setattr(shop_chain, "catchup_plan", plan)
+    monkeypatch.setattr(extra_rederive, "plan_detail", detail)
+    monkeypatch.setattr(tenant_context, "with_shop_scope", no_scope)
+    dryrun.NOTES.clear()
+    found = await dryrun._chain_catchup(object())
+    assert found == [full, close_only, tiktok]  # the entry's own count is unchanged
+    assert asked == [full]
+    assert dryrun.NOTES == ["rederive shop 1: 2 days / 8 keys (cancelled_orders, returned_sales)"]
+    lines = dryrun.Outcome(code=0).lines("juli_backend.shop_chain_catchup")
+    assert "rederive shop 1: 2 days / 8 keys (cancelled_orders, returned_sales)" in lines
+    assert str(full) not in "\n".join(lines)

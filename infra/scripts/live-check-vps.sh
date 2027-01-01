@@ -12,7 +12,7 @@
 # the sandbox shop = the TikTok shop of the reviewer (test) account, safe to read and write; b9).
 # Run by the `live-check` / `screen-walk` jobs of .github/workflows/fasttrack-deploy.yml over the
 # deploy's SSH action. Their log is PUBLIC: this script prints exactly ONE line per mode,
-#   LIVE_CHECK tag=<tag> shops=N metrics=M new=X pre_existing=Y unverifiable=Z real=R
+#   LIVE_CHECK tag=<tag> shops=N metrics=M new=X pre_existing=Y unverifiable=Z stale=S real=R
 #     (R = real shops with data compared; R = 0 is error=no-real-shop-comparable instead)
 #   SCREEN_WALK tag=<tag> screens=N mismatches=X failed=F shops=K [sandbox=<word>]
 #     (the counts of both walks summed; K walks ran; `sandbox=no-shop` when api.json has no sandbox
@@ -143,7 +143,7 @@ if [ "${MODE}" = "live" ]; then
     --baseline "${OUT_DIR}/baseline.txt" --out "${OUT_DIR}/${TAG}.txt" \
     --api-json "${OUT_DIR}/${TAG}/api.json" 2>"${OUT_DIR}/${TAG}.err")"
   RC=$?
-  LINE="$(printf '%s\n' "${OUT}" | grep -E "^LIVE_CHECK tag=${TAG} shops=[0-9]+ metrics=[0-9]+ new=[0-9]+ pre_existing=[0-9]+ unverifiable=[0-9]+( real=[0-9]+)?$" | tail -n 1)"
+  LINE="$(printf '%s\n' "${OUT}" | grep -E "^LIVE_CHECK tag=${TAG} shops=[0-9]+ metrics=[0-9]+ new=[0-9]+ pre_existing=[0-9]+ unverifiable=[0-9]+( stale=[0-9]+)?( real=[0-9]+)?$" | tail -n 1)"
   if [ -z "${LINE}" ]; then
     ERR="$(printf '%s\n' "${OUT}" | grep -E "^LIVE_CHECK tag=${TAG} error=[a-z-]+$" | tail -n 1)"
     [ -n "${ERR}" ] && { echo "${ERR}${NOTE}"; exit 2; }
