@@ -15,11 +15,24 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import delete, exists, func, insert, or_, select, union
+from sqlalchemy import (
+    Float,
+    String,
+    cast,
+    delete,
+    exists,
+    func,
+    insert,
+    literal,
+    or_,
+    select,
+    union,
+    union_all,
+)
 
 from juli_backend.models.metric_windows import MetricBaseline, MetricWindow
 from juli_backend.models.shopee_metrics import (
@@ -37,6 +50,8 @@ GOLD_ORDER_TYPE = "confirmed"
 AFFILIATE = "affiliate"
 #: (GMV, đơn) of the affiliate channel on one day
 ChannelDay = tuple[Decimal, int]
+#: the daily funnel columns the worst-day read ranks (ETL-B5 t5)
+_FUNNEL_FIELDS = ("views", "clicks", "orders", "gmv")
 #: rows per INSERT and end days per ``IN (...)``: well under the driver's bind-parameter cap
 CHUNK = 500
 
@@ -113,6 +128,25 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
             out[item_id] = first
         return out
 
+    async def incomplete_tail_days(self, shop_id: uuid.UUID, end_day: date, max_days: int) -> int:
+        """ETL-B5 (rule A): the consecutive incomplete gold days at the end of the window, counted
+        back from ``end_day`` and never more than ``max_days`` (the window length). A day is
+        complete when the shop's confirmed row exists with ``orders`` and ``views`` both stated; no
+        row is incomplete. ONE statement: the newest complete day in the window, so the tail is
+        ``end_day`` less that day (the whole window when none)."""
+        if max_days < 1:
+            return 0
+        stmt = select(func.max(ShopeeShopMetricsDaily.day)).where(
+            ShopeeShopMetricsDaily.shop_id == shop_id,
+            ShopeeShopMetricsDaily.order_type == GOLD_ORDER_TYPE,
+            ShopeeShopMetricsDaily.day >= end_day - timedelta(days=max_days - 1),
+            ShopeeShopMetricsDaily.day <= end_day,
+            ShopeeShopMetricsDaily.orders.is_not(None),
+            ShopeeShopMetricsDaily.views.is_not(None),
+        )
+        newest_complete = (await self._session.execute(stmt)).scalar_one()
+        return max_days if newest_complete is None else (end_day - newest_complete).days
+
     async def gold_rows(
         self, shop_id: uuid.UUID, start: date, end: date
     ) -> tuple[list[ShopeeShopMetricsDaily], list[ShopeeProductMetricsDaily]]:
@@ -153,6 +187,76 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
         )
         rows = (await self._session.execute(stmt)).all()
         return {str(item): (int(units or 0), Decimal(str(gmv or 0))) for item, units, gmv in rows}
+
+    async def worst_funnel_days(
+        self, shop_id: uuid.UUID, item_ids: Sequence[str], start: date, end: date
+    ) -> list[dict[str, Any]]:
+        """ETL-B5 t5 (D846, egress S1): ONE row per asked product and funnel metric over the gold
+        days ``start`` .. ``end`` with order data: the day whose removal raises the window value
+        the most (views: the sum less the day; CTR / CTOR / AOV: the summed ratio less the day; a
+        day whose removal leaves no divisor last), ties to the earliest day. Each row carries
+        ``item_id``, ``metric``, ``day``, that day's ``views`` / ``clicks`` / ``orders`` / ``gmv``,
+        the window's stated sums ``w_views`` / ``w_clicks`` / ``w_orders`` / ``w_gmv`` (a day not
+        stating a field adds nothing) and ``days`` (the days with order data). ONE statement
+        (window functions, ``UNION ALL`` of the four metrics; Postgres and SQLite) for the engine's
+        (a) candidates of one run, never chunked; served by ``ix_product_metrics_daily_item``. No
+        item asked: no statement. The ranking is in floating point; the engine recomputes the value
+        itself (``bottleneck_engine.dips``)."""
+        if not item_ids:
+            return []
+        part = ShopeeProductMetricsDaily.item_id
+        days = (
+            select(
+                ShopeeProductMetricsDaily.item_id,
+                ShopeeProductMetricsDaily.day,
+                *(getattr(ShopeeProductMetricsDaily, f) for f in _FUNNEL_FIELDS),
+                *(
+                    func.sum(getattr(ShopeeProductMetricsDaily, f))
+                    .over(partition_by=part)
+                    .label(f"w_{f}")
+                    for f in _FUNNEL_FIELDS
+                ),
+                func.count().over(partition_by=part).label("days"),
+            )
+            .where(
+                ShopeeProductMetricsDaily.shop_id == shop_id,
+                ShopeeProductMetricsDaily.order_type == GOLD_ORDER_TYPE,
+                ShopeeProductMetricsDaily.item_id.in_(sorted(set(item_ids))),
+                ShopeeProductMetricsDaily.day >= start,
+                ShopeeProductMetricsDaily.day <= end,
+                ShopeeProductMetricsDaily.orders.is_not(None),  # no order data: no day of it
+            )
+            .cte("funnel_days")
+        )
+        out_cols = ("item_id", "day", *_FUNNEL_FIELDS, *(f"w_{f}" for f in _FUNNEL_FIELDS), "days")
+
+        def rest(field: str) -> Any:
+            """The window's stated sum of ``field`` less the day's (a day's NULL is 0)."""
+            return cast(days.c[f"w_{field}"] - func.coalesce(days.c[field], 0), Float)
+
+        def ratio(num: str, den: str) -> Any:
+            return rest(num) / func.nullif(rest(den), 0)
+
+        keys = {
+            "views": rest("views"),
+            "ctr": ratio("clicks", "views"),
+            "ctor": ratio("orders", "clicks"),
+            "aov": ratio("gmv", "orders"),
+        }
+        parts = []
+        for metric, key in keys.items():
+            ranked = select(
+                *(days.c[c] for c in out_cols),
+                cast(literal(metric), String(8)).label("metric"),
+                func.row_number()
+                .over(partition_by=days.c.item_id, order_by=(key.desc().nulls_last(), days.c.day))
+                .label("pick"),
+            ).subquery()
+            parts.append(
+                select(*(ranked.c[c] for c in (*out_cols, "metric"))).where(ranked.c["pick"] == 1)
+            )
+        rows = (await self._session.execute(union_all(*parts))).mappings().all()
+        return [dict(r) for r in rows]
 
     async def channel_days(self, shop_id: uuid.UUID, start: date, end: date) -> ChannelDays:
         """ETL-B3: the affiliate GMV and đơn per day from the channel tables (silver, never order

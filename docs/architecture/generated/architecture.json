@@ -897,7 +897,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "172_b4_bottleneck_signals"
+   "170_g4_agent_tables"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -1066,6 +1066,7 @@
    "GET /v1/executions/{execution_id}",
    "GET /v1/ingest/fill",
    "GET /v1/ingest/fill-jobs",
+   "GET /v1/ops/shops/{shop_id}/bottleneck-engine",
    "GET /v1/ops/shops/{shop_id}/competitor-pins",
    "GET /v1/ops/shops/{shop_id}/connector-problems",
    "GET /v1/ops/shops/{shop_id}/consent",
@@ -1128,8 +1129,9 @@
    "POST /v1/ops/shops/{shop_id}/simulation/compute",
    "POST /v1/ops/shops/{shop_id}/simulation/refresh",
    "POST /v1/ops/shops/{shop_id}/view-session",
-   "POST {?}",
+   "POST /webhooks/tiktok",
    "PUT /v1/demo/content-analysis/{analysis_id}/file",
+   "PUT /v1/ops/shops/{shop_id}/bottleneck-engine",
    "PUT /v1/ops/shops/{shop_id}/competitor-pins",
    "PUT /v1/ops/shops/{shop_id}/openai-cap",
    "PUT /v1/ops/shops/{shop_id}/shopee/keywords/seeds/{seed_id}"
@@ -1479,12 +1481,17 @@
    "ads_keyword_metrics_daily",
    "ads_keyword_settings",
    "analytics_kpi_envelopes",
+   "basket_mix_daily",
    "bottleneck_signals",
    "llm_call_log",
    "market_category_bands",
    "market_keyword_demand",
+   "order_value_bands_daily",
+   "pack_prices_daily",
    "pooled_contributor_sets",
    "product_image_assets",
+   "product_pairs_daily",
+   "sales_by_hour_daily",
    "sc_competitor_matches",
    "sc_keyword_snapshots",
    "sc_read_log",
@@ -4001,12 +4008,12 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 162,
+  "migrations": 163,
   "modules": 19,
   "pages": 52,
-  "routes": 372,
-  "services": 75,
-  "tables": 176,
+  "routes": 374,
+  "services": 76,
+  "tables": 181,
   "tasks": 66
  },
  "file_modules": [
@@ -4471,6 +4478,10 @@
    "pipeline"
   ],
   [
+   ".github/workflows/contracts-release.yml",
+   "pipeline"
+  ],
+  [
    ".github/workflows/fasttrack-deploy.yml",
    "pipeline"
   ],
@@ -4493,22 +4504,6 @@
   [
    ".github/workflows/fasttrack-train.yml",
    "pipeline"
-  ],
-  [
-   ".github/workflows/main-postmerge.yml",
-   "pipeline"
-  ],
-  [
-   ".github/workflows/pr.yml",
-   "pipeline"
-  ],
-  [
-   ".github/workflows/release-shape.yml",
-   "infra"
-  ],
-  [
-   ".github/workflows/release.yml",
-   "infra"
   ],
   [
    ".github/workflows/rollback.yml",
@@ -6767,6 +6762,10 @@
    "demo"
   ],
   [
+   "apps/demo/src/components/ops/__tests__/audit-bottleneck-engine.test.ts",
+   "demo"
+  ],
+  [
    "apps/demo/src/components/ops/__tests__/fixtures.ts",
    "demo"
   ],
@@ -7252,6 +7251,10 @@
   ],
   [
    "apps/demo/src/components/shopee-analytics/__tests__/stock-panel.test.tsx",
+   "demo"
+  ],
+  [
+   "apps/demo/src/components/shopee-analytics/__tests__/through-stale-tiktok.test.tsx",
    "demo"
   ],
   [
@@ -14071,6 +14074,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/core/config/card_sync.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/core/config/decision_emission.py",
    "core"
   ],
@@ -14124,6 +14131,10 @@
   ],
   [
    "backend/src/juli_backend/core/request_memo.py",
+   "core"
+  ],
+  [
+   "backend/src/juli_backend/core/sample_shop_ids.py",
    "core"
   ],
   [
@@ -14875,6 +14886,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/170_g4_agent_tables.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/migrations/versions/171_b15_tiktok_write_targets.py",
    "core"
   ],
@@ -14903,6 +14918,26 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/domains/agent_tables/MODULE.md",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/domains/agent_tables/__init__.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/domains/agent_tables/compute.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/domains/agent_tables/repository.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/domains/agent_tables/writer.py",
+   "metrics"
+  ],
+  [
    "backend/src/juli_backend/domains/decisions/MODULE.md",
    "cards"
   ],
@@ -14912,6 +14947,10 @@
   ],
   [
    "backend/src/juli_backend/domains/decisions/backfill.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/domains/decisions/card_sync.py",
    "cards"
   ],
   [
@@ -15208,6 +15247,10 @@
   ],
   [
    "backend/src/juli_backend/facts/__init__.py",
+   "metrics"
+  ],
+  [
+   "backend/src/juli_backend/facts/ads_hours.py",
    "metrics"
   ],
   [
@@ -15627,6 +15670,10 @@
    "jobs"
   ],
   [
+   "backend/src/juli_backend/jobs/card_sync.py",
+   "jobs"
+  ],
+  [
    "backend/src/juli_backend/jobs/celery_app.py",
    "jobs"
   ],
@@ -15685,6 +15732,10 @@
   [
    "backend/src/juli_backend/models/agent_chat.py",
    "chat"
+  ],
+  [
+   "backend/src/juli_backend/models/agent_tables.py",
+   "metrics"
   ],
   [
    "backend/src/juli_backend/models/bottleneck_signals.py",
@@ -16715,6 +16766,10 @@
    "cards"
   ],
   [
+   "backend/src/juli_backend/services/bottleneck_engine/dips.py",
+   "cards"
+  ],
+  [
    "backend/src/juli_backend/services/bottleneck_engine/engine.py",
    "cards"
   ],
@@ -16736,6 +16791,22 @@
   ],
   [
    "backend/src/juli_backend/services/bottleneck_engine/values.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_signals/MODULE.md",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_signals/__init__.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_signals/reads.py",
+   "cards"
+  ],
+  [
+   "backend/src/juli_backend/services/bottleneck_signals/screens.py",
    "cards"
   ],
   [
@@ -18604,6 +18675,10 @@
   ],
   [
    "backend/src/juli_backend/services/shopee_analytics/ads_gate.py",
+   "shopee"
+  ],
+  [
+   "backend/src/juli_backend/services/shopee_analytics/agent_lines.py",
    "shopee"
   ],
   [
@@ -22655,6 +22730,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/bin/testlock.sh",
+   "pipeline"
+  ],
+  [
    "fasttrack/bin/update_test_durations.py",
    "pipeline"
   ],
@@ -22672,6 +22751,10 @@
   ],
   [
    "fasttrack/ci/test-durations.json",
+   "pipeline"
+  ],
+  [
+   "fasttrack/ci_lanes.py",
    "pipeline"
   ],
   [
@@ -23147,6 +23230,10 @@
    "pipeline"
   ],
   [
+   "fasttrack/github_repo.py",
+   "pipeline"
+  ],
+  [
    "fasttrack/grill-content-plan.md",
    "landing"
   ],
@@ -23184,6 +23271,38 @@
   ],
   [
    "fasttrack/state.py",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/README.md",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-connector/fast-check.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-connector/gate.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-platform/fast-check.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-platform/gate.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-web/deploy.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-web/fast-check.yml.tmpl",
+   "pipeline"
+  ],
+  [
+   "fasttrack/templates/ci/juli-web/gate.yml.tmpl",
    "pipeline"
   ],
   [
@@ -23735,6 +23854,10 @@
    "metrics"
   ],
   [
+   "packages/contracts/api-surface.json",
+   "metrics"
+  ],
+  [
    "packages/contracts/fixtures/agent-events/assistant-text-delta.json",
    "metrics"
   ],
@@ -23864,6 +23987,10 @@
   ],
   [
    "packages/contracts/test/banned-patterns-parity.test.ts",
+   "metrics"
+  ],
+  [
+   "packages/contracts/tsconfig.build.json",
    "metrics"
   ],
   [
@@ -24507,7 +24634,15 @@
    "cards"
   ],
   [
+   "scripts/contracts/api_surface.py",
+   null
+  ],
+  [
    "scripts/contracts/generate.py",
+   null
+  ],
+  [
+   "scripts/contracts/pack.mjs",
    null
   ],
   [
@@ -24595,6 +24730,10 @@
    null
   ],
   [
+   "scripts/contracts/web_coverage.py",
+   null
+  ],
+  [
    "scripts/convert_seller_cost_file.py",
    "shopee"
   ],
@@ -24641,6 +24780,10 @@
   [
    "scripts/optimize_product_strategy_evidence.py",
    "shopee"
+  ],
+  [
+   "scripts/rebuild_agent_tables.py",
+   "data"
   ],
   [
    "scripts/rebuild_metric_windows.py",
@@ -24816,7 +24959,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "172_b4_bottleneck_signals",
+  "alembic_head": "170_g4_agent_tables",
   "levels": [
    "X",
    "L0",
@@ -24838,15 +24981,15 @@
   ]
  },
  "migrations": {
-  "count": 162,
+  "count": 163,
   "heads": [
-   "172_b4_bottleneck_signals"
+   "170_g4_agent_tables"
   ]
  },
  "modules": [
   {
    "description": "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)",
-   "files": 358,
+   "files": 364,
    "layer": "feature",
    "level": "L4",
    "module": "cards",
@@ -24876,7 +25019,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 732,
+   "files": 735,
    "layer": "contract",
    "level": "X",
    "module": "core",
@@ -24896,7 +25039,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 142,
+   "files": 143,
    "layer": "contract",
    "level": "L2",
    "module": "data",
@@ -24906,7 +25049,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)",
-   "files": 893,
+   "files": 895,
    "layer": "surface",
    "level": "L6",
    "module": "demo",
@@ -24922,7 +25065,7 @@
    "module": "exports",
    "platform": "shared",
    "platform_source": "none",
-   "repo": "juli-web"
+   "repo": "juli-backend"
   },
   {
    "description": "forecast service, backtests",
@@ -24936,7 +25079,7 @@
   },
   {
    "description": "deploy workflows, nginx, runbooks, screenshots, deployment docs",
-   "files": 125,
+   "files": 123,
    "layer": "tooling",
    "level": "L6",
    "module": "infra",
@@ -24956,7 +25099,7 @@
   },
   {
    "description": "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)",
-   "files": 48,
+   "files": 49,
    "layer": "feature",
    "level": "L6",
    "module": "jobs",
@@ -24986,7 +25129,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 91,
+   "files": 100,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -24996,7 +25139,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 279,
+   "files": 289,
    "layer": "tooling",
    "level": "L6",
    "module": "pipeline",
@@ -25006,7 +25149,7 @@
   },
   {
    "description": "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)",
-   "files": 467,
+   "files": 468,
    "layer": "platform",
    "level": "L4",
    "module": "shopee",
@@ -30011,7 +30154,7 @@
      "POST /v1/shop-invites/preview",
      "POST /v1/shops/shopee",
      "POST /v1/trial-signups",
-     "POST {?}",
+     "POST /webhooks/tiktok",
      "PUT /v1/demo/content-analysis/{analysis_id}/file",
      "PUT /v1/demo/rules/{rule_key}",
      "PUT /v1/ops/costs/system-cap",
@@ -30086,6 +30229,7 @@
      "GET /v1/ingest/status",
      "GET /v1/ingest/tokens",
      "GET /v1/ops/connector-fill",
+     "GET /v1/ops/shops/{shop_id}/bottleneck-engine",
      "GET /v1/ops/shops/{shop_id}/inputs",
      "GET /v1/ops/shops/{shop_id}/inputs/template",
      "GET /v1/ops/shops/{shop_id}/inputs/versions",
@@ -30248,6 +30392,7 @@
      "PUT /v1/demo/shopee/builder/products/{item_id}/cost",
      "PUT /v1/demo/shopee/exclusions/{item_id}",
      "PUT /v1/demo/shopee/stock/{sku_key}/tracking",
+     "PUT /v1/ops/shops/{shop_id}/bottleneck-engine",
      "PUT /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
      "PUT /v1/ops/shops/{shop_id}/shopee/keywords/seeds/{seed_id}",
      "PUT /v1/ops/shops/{shop_id}/stock-alert"
@@ -30277,6 +30422,7 @@
      "analytics_backfill",
      "analytics_kpi_cache",
      "bottleneck_engine",
+     "bottleneck_signals",
      "businesses",
      "capabilities",
      "card_change_verification",
@@ -30363,6 +30509,7 @@
      "alert_history",
      "analytics_kpi_envelopes",
      "analytics_performance_intervals",
+     "basket_mix_daily",
      "bottleneck_signals",
      "bronze.ctor_performance_raw_payloads",
      "bronze.live_hours_raw_payloads",
@@ -30416,9 +30563,12 @@
      "order_finance_transactions",
      "order_items",
      "order_price_details",
+     "order_value_bands_daily",
+     "pack_prices_daily",
      "platform_fee_formulas",
      "pooled_contributor_sets",
      "processed_events",
+     "product_pairs_daily",
      "product_snapshots",
      "production_write_audit (touched by Shopee 1/2)",
      "production_write_authorizations",
@@ -30432,6 +30582,7 @@
      "run_measurement_finals (touched by Shopee 1/2)",
      "run_write_values (touched by Shopee 1/2)",
      "sale_calendar",
+     "sales_by_hour_daily",
      "settlements",
      "shop_competitor_pins",
      "shop_daily_products",
@@ -31130,14 +31281,20 @@
    "path": "/v1/demo/analysis",
    "platform": "shared",
    "services": [
+    "bottleneck_signals",
     "shop_diagnosis",
-    "shop_diagnosis_daily"
+    "shop_diagnosis_daily",
+    "shop_rules"
    ],
    "tables_direct": [],
    "tables_via_services": [
+    "agent_messages",
+    "bottleneck_signals",
+    "content_analyses",
     "shop_daily_products",
     "shop_daily_streams",
-    "shop_diagnosis_reports"
+    "shop_diagnosis_reports",
+    "shop_rules"
    ]
   },
   {
@@ -31152,14 +31309,20 @@
    "path": "/v1/demo/analysis/rankings",
    "platform": "shared",
    "services": [
+    "bottleneck_signals",
     "shop_diagnosis",
-    "shop_diagnosis_daily"
+    "shop_diagnosis_daily",
+    "shop_rules"
    ],
    "tables_direct": [],
    "tables_via_services": [
+    "agent_messages",
+    "bottleneck_signals",
+    "content_analyses",
     "shop_daily_products",
     "shop_daily_streams",
-    "shop_diagnosis_reports"
+    "shop_diagnosis_reports",
+    "shop_rules"
    ]
   },
   {
@@ -34425,7 +34588,9 @@
    "path": "/v1/demo/shopee/channel-split",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -34433,7 +34598,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -34458,6 +34626,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -34490,7 +34659,9 @@
    "path": "/v1/demo/shopee/channel-split/products",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -34498,7 +34669,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -34523,6 +34697,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -34555,7 +34730,9 @@
    "path": "/v1/demo/shopee/critical",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -34563,7 +34740,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -34588,6 +34768,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -34993,7 +35174,9 @@
    "path": "/v1/demo/shopee/exports/ke-hoach.xlsx",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -35001,7 +35184,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -35026,6 +35212,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -35046,7 +35233,9 @@
    "path": "/v1/demo/shopee/exports/tong-quan.xlsx",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -35054,7 +35243,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -35079,6 +35271,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -35297,7 +35490,9 @@
    "path": "/v1/demo/shopee/kol-section",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -35305,7 +35500,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -35330,6 +35528,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -35356,7 +35555,9 @@
    "path": "/v1/demo/shopee/kols",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -35364,7 +35565,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -35389,6 +35593,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -35415,7 +35620,9 @@
    "path": "/v1/demo/shopee/kols/compare",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -35423,7 +35630,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -35448,6 +35658,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -35480,7 +35691,9 @@
    "path": "/v1/demo/shopee/matrix",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -35488,7 +35701,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -35513,6 +35729,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -35545,7 +35762,9 @@
    "path": "/v1/demo/shopee/metric-view",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -35553,7 +35772,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -35578,6 +35800,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -35665,7 +35888,9 @@
    "path": "/v1/demo/shopee/overview",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -35673,7 +35898,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -35698,6 +35926,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -35730,7 +35959,9 @@
    "path": "/v1/demo/shopee/products/{item_id}",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -35738,7 +35969,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -35763,6 +35997,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -35789,7 +36024,9 @@
    "path": "/v1/demo/shopee/products/{item_id}/kols",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -35797,7 +36034,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -35822,6 +36062,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -35874,7 +36115,9 @@
    "path": "/v1/demo/shopee/ranking",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
     "kpi_cache",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -35882,7 +36125,10 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
@@ -35907,6 +36153,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -39899,6 +40146,144 @@
   },
   {
    "callers": [],
+   "file": "ops_shopee_analytics",
+   "fn": "ops_get_bottleneck_engine",
+   "method": "GET",
+   "module": "shopee",
+   "path": "/v1/ops/shops/{shop_id}/bottleneck-engine",
+   "platform": "shopee",
+   "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
+    "shopee_analytics",
+    "shopee_recommendations"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "ads_change_log",
+    "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
+    "card_events",
+    "content_analyses",
+    "decision_reasons",
+    "ingest_dataset_status",
+    "ingest_raw_payloads",
+    "ingest_tokens",
+    "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
+    "order_lines",
+    "order_settlements",
+    "platform_daily_metrics",
+    "platform_item_snapshots",
+    "platform_items",
+    "platform_promotions",
+    "product_channel_metrics_daily",
+    "product_metrics_daily",
+    "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
+    "shop_metrics_daily",
+    "shop_proposal_approvals",
+    "shop_proposal_code_counters",
+    "shop_proposal_executions",
+    "shop_proposals",
+    "shop_reco_change_sets",
+    "shop_reco_plan_cards",
+    "shop_reco_plan_counters",
+    "shop_reco_plan_group_members",
+    "shop_reco_plan_groups",
+    "shop_reco_plans",
+    "shop_rules",
+    "shopee_connector_commands",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shopee_fill_jobs",
+    "shopee_plan_base_snapshots",
+    "shopee_reco_calibrations",
+    "shopee_sim_prior_runs",
+    "source_metrics_daily",
+    "stock_history"
+   ]
+  },
+  {
+   "callers": [],
+   "file": "ops_shopee_analytics",
+   "fn": "ops_set_bottleneck_engine",
+   "method": "PUT",
+   "module": "shopee",
+   "path": "/v1/ops/shops/{shop_id}/bottleneck-engine",
+   "platform": "shopee",
+   "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
+    "shopee_analytics",
+    "shopee_recommendations"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "ads_change_log",
+    "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
+    "card_events",
+    "content_analyses",
+    "decision_reasons",
+    "ingest_dataset_status",
+    "ingest_raw_payloads",
+    "ingest_tokens",
+    "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
+    "order_lines",
+    "order_settlements",
+    "platform_daily_metrics",
+    "platform_item_snapshots",
+    "platform_items",
+    "platform_promotions",
+    "product_channel_metrics_daily",
+    "product_metrics_daily",
+    "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
+    "shop_metrics_daily",
+    "shop_proposal_approvals",
+    "shop_proposal_code_counters",
+    "shop_proposal_executions",
+    "shop_proposals",
+    "shop_reco_change_sets",
+    "shop_reco_plan_cards",
+    "shop_reco_plan_counters",
+    "shop_reco_plan_group_members",
+    "shop_reco_plan_groups",
+    "shop_reco_plans",
+    "shop_rules",
+    "shopee_connector_commands",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shopee_fill_jobs",
+    "shopee_plan_base_snapshots",
+    "shopee_reco_calibrations",
+    "shopee_sim_prior_runs",
+    "source_metrics_daily",
+    "stock_history"
+   ]
+  },
+  {
+   "callers": [],
    "file": "ops_competitor_pins",
    "fn": "ops_competitor_pins",
    "method": "GET",
@@ -42527,6 +42912,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/analytics/channel-split",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -42534,11 +42922,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -42548,6 +42946,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42559,6 +42960,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -42585,6 +42987,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/analytics/channel-split/products",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -42592,11 +42997,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -42606,6 +43021,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42617,6 +43035,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -42643,6 +43062,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/analytics/critical",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -42650,11 +43072,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -42664,6 +43096,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42675,6 +43110,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -42701,6 +43137,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/analytics/kol-section",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -42708,11 +43147,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -42722,6 +43171,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42733,6 +43185,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -42757,6 +43210,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/analytics/kols",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -42764,11 +43220,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -42778,6 +43244,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42789,6 +43258,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -42813,6 +43283,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/analytics/kols/compare",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -42820,11 +43293,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -42834,6 +43317,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42845,6 +43331,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -42871,6 +43358,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/analytics/matrix",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -42878,11 +43368,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -42892,6 +43392,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42903,6 +43406,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -42929,6 +43433,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/analytics/metric-view",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -42936,11 +43443,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -42950,6 +43467,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -42961,6 +43481,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -43001,6 +43522,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/analytics/overview",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -43008,11 +43532,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -43022,6 +43556,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -43033,6 +43570,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -43059,6 +43597,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/analytics/products/{item_id}",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -43066,11 +43607,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -43080,6 +43631,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -43091,6 +43645,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -43115,6 +43670,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/analytics/products/{item_id}/kols",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -43122,11 +43680,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -43136,6 +43704,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -43147,6 +43718,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -43173,6 +43745,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/analytics/ranking",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -43180,11 +43755,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -43194,6 +43779,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -43205,6 +43793,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -44187,6 +44776,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/exports/ke-hoach.xlsx",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -44194,11 +44786,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -44208,6 +44810,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -44219,6 +44824,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -44239,6 +44845,9 @@
    "path": "/v1/ops/shops/{shop_id}/shopee/exports/tong-quan.xlsx",
    "platform": "shopee",
    "services": [
+    "bottleneck_signals",
+    "ops",
+    "shop_rules",
     "shopee_analytics",
     "shopee_recommendations"
    ],
@@ -44246,11 +44855,21 @@
    "tables_via_services": [
     "ads_change_log",
     "affiliate_lines",
+    "agent_messages",
+    "bottleneck_signals",
     "card_events",
+    "content_analyses",
+    "decision_reasons",
     "ingest_dataset_status",
     "ingest_raw_payloads",
     "ingest_tokens",
     "ops_audit_log",
+    "ops_shop_daily_summary",
+    "ops_shop_invites",
+    "ops_shop_settings",
+    "ops_sim_scenarios",
+    "ops_staff",
+    "ops_system_settings",
     "order_lines",
     "order_settlements",
     "platform_daily_metrics",
@@ -44260,6 +44879,9 @@
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "shop_channel_metrics_daily",
+    "shop_daily_products",
+    "shop_daily_streams",
+    "shop_diagnosis_reports",
     "shop_metrics_daily",
     "shop_proposal_approvals",
     "shop_proposal_code_counters",
@@ -44271,6 +44893,7 @@
     "shop_reco_plan_group_members",
     "shop_reco_plan_groups",
     "shop_reco_plans",
+    "shop_rules",
     "shopee_connector_commands",
     "shopee_connector_state",
     "shopee_connector_token_state",
@@ -49701,7 +50324,7 @@
    "fn": "handle_tiktok_webhook",
    "method": "POST",
    "module": "core",
-   "path": "{?}",
+   "path": "/webhooks/tiktok",
    "platform": "shared",
    "services": [
     "webhook"
@@ -49909,7 +50532,7 @@
   [
    "analytics_agent",
    "capabilities",
-   2
+   3
   ],
   [
    "analytics_agent",
@@ -49919,7 +50542,7 @@
   [
    "analytics_agent",
    "metrics",
-   22
+   23
   ],
   [
    "analytics_agent",
@@ -49965,6 +50588,11 @@
    "bottleneck_engine",
    "metrics",
    2
+  ],
+  [
+   "bottleneck_signals",
+   "shop_rules",
+   1
   ],
   [
    "businesses",
@@ -50229,6 +50857,11 @@
   [
    "execution",
    "reviewer",
+   1
+  ],
+  [
+   "exports",
+   "bottleneck_signals",
    1
   ],
   [
@@ -50519,7 +51152,7 @@
   [
    "ops",
    "capabilities",
-   1
+   2
   ],
   [
    "ops",
@@ -50989,7 +51622,7 @@
   [
    "shopee_analytics",
    "shopee_profit",
-   101
+   102
   ],
   [
    "shopee_analytics",
@@ -51189,7 +51822,7 @@
   [
    "shopee_recommendations",
    "shop_rules",
-   1
+   2
   ],
   [
    "shopee_recommendations",
@@ -51457,9 +52090,9 @@
    "files": 38,
    "imports": {
     "agent": 1,
-    "capabilities": 2,
+    "capabilities": 3,
     "ingest": 1,
-    "metrics": 22,
+    "metrics": 23,
     "shop_diagnosis": 2,
     "shopee_analytics": 19,
     "shopee_builder": 17,
@@ -51475,7 +52108,12 @@
    },
    "service": "analytics_agent",
    "tables": [
+    "basket_mix_daily",
+    "order_value_bands_daily",
+    "pack_prices_daily",
     "product_metrics_daily",
+    "product_pairs_daily",
+    "sales_by_hour_daily",
     "shop_metrics_daily",
     "shop_proposals",
     "shops",
@@ -51514,7 +52152,7 @@
    "touched_by": []
   },
   {
-   "files": 11,
+   "files": 12,
    "imports": {
     "metrics": 2
    },
@@ -51522,10 +52160,27 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 11
+    "total": 12
    },
    "service": "bottleneck_engine",
    "tables": [],
+   "touched_by": []
+  },
+  {
+   "files": 3,
+   "imports": {
+    "shop_rules": 1
+   },
+   "module": "cards",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 3
+   },
+   "service": "bottleneck_signals",
+   "tables": [
+    "bottleneck_signals"
+   ],
    "touched_by": []
   },
   {
@@ -51827,6 +52482,7 @@
   {
    "files": 11,
    "imports": {
+    "bottleneck_signals": 1,
     "metrics": 7,
     "shopee_analytics": 9,
     "shopee_profit": 5,
@@ -52160,7 +52816,7 @@
    "imports": {
     "agent": 3,
     "businesses": 1,
-    "capabilities": 1,
+    "capabilities": 2,
     "change_strength": 1,
     "consent": 1,
     "ingest": 2,
@@ -52630,7 +53286,7 @@
    "touched_by": []
   },
   {
-   "files": 46,
+   "files": 47,
    "imports": {
     "capabilities": 1,
     "ingest": 6,
@@ -52641,15 +53297,15 @@
     "shop_inputs": 2,
     "shopee_builder": 6,
     "shopee_kpi": 1,
-    "shopee_profit": 101,
+    "shopee_profit": 102,
     "shopee_recommendations": 6,
     "stock_alert": 1
    },
    "module": "shopee",
    "platform": "shopee",
    "platform_files": {
-    "tagged": 46,
-    "total": 46
+    "tagged": 47,
+    "total": 47
    },
    "service": "shopee_analytics",
    "tables": [
@@ -52846,7 +53502,7 @@
     "ops": 3,
     "shop_inputs": 3,
     "shop_proposals": 32,
-    "shop_rules": 1,
+    "shop_rules": 2,
     "shopee_analytics": 47,
     "shopee_builder": 41,
     "shopee_kpi": 1,
@@ -53133,23 +53789,19 @@
    "python": ">=3.12"
   },
   "ci_services": {
-   "postgres:16": 13,
-   "redis:7": 5
+   "postgres:16": 4
   },
   "ci_workflows": [
    "admin-allow-ssh-ip.yml",
    "apiwatch.yml",
    "architecture.yml",
+   "contracts-release.yml",
    "fasttrack-deploy.yml",
    "fasttrack-gate.yml",
    "fasttrack-live-daily.yml",
    "fasttrack-pr.yml",
    "fasttrack-train-label.yml",
    "fasttrack-train.yml",
-   "main-postmerge.yml",
-   "pr.yml",
-   "release-shape.yml",
-   "release.yml",
    "rollback.yml",
    "uptime.yml"
   ],
@@ -54392,6 +55044,40 @@
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
    }
   },
+  "basket_mix_daily": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.replace_days",
+     "module": "metrics",
+     "op": "upsert",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/domains/agent_tables/repository.py"
+   ],
+   "writer_kinds": {
+    "backend/src/juli_backend/domains/agent_tables/repository.py": "real",
+    "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
+   }
+  },
   "bottleneck_signals": {
    "read_sites": [],
    "reader_files": [],
@@ -55369,6 +56055,11 @@
     },
     {
      "file": "backend/src/juli_backend/domains/decisions/reader.py",
+     "function": "open_keyed_cards",
+     "module": "cards"
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/reader.py",
      "function": "shopee_cards",
      "module": "cards"
     },
@@ -55435,6 +56126,20 @@
      "function": "mirror_existing",
      "module": "cards",
      "op": "add",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "move_bottleneck_card",
+     "module": "cards",
+     "op": "update",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/decisions/writer.py",
+     "function": "refresh_bottleneck_card",
+     "module": "cards",
+     "op": "update",
      "via_callers": []
     },
     {
@@ -56298,6 +57003,11 @@
      "module": "connector"
     },
     {
+     "file": "backend/src/juli_backend/services/ops/overview.py",
+     "function": "has_live_ingest_token",
+     "module": "core"
+    },
+    {
      "file": "backend/src/juli_backend/services/shopee_recommendations/connector_state.py",
      "function": "read",
      "module": "shopee"
@@ -56311,6 +57021,7 @@
    "reader_files": [
     "backend/src/juli_backend/services/ingest/pairing.py",
     "backend/src/juli_backend/services/ingest/read_lease.py",
+    "backend/src/juli_backend/services/ops/overview.py",
     "backend/src/juli_backend/services/shopee_recommendations/connector_state.py",
     "backend/src/juli_backend/services/shopee_recommendations/fill_queue.py"
    ],
@@ -58224,6 +58935,74 @@
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
    }
   },
+  "order_value_bands_daily": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.replace_days",
+     "module": "metrics",
+     "op": "upsert",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/domains/agent_tables/repository.py"
+   ],
+   "writer_kinds": {
+    "backend/src/juli_backend/domains/agent_tables/repository.py": "real",
+    "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
+   }
+  },
+  "pack_prices_daily": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.replace_days",
+     "module": "metrics",
+     "op": "upsert",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/domains/agent_tables/repository.py"
+   ],
+   "writer_kinds": {
+    "backend/src/juli_backend/domains/agent_tables/repository.py": "real",
+    "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
+   }
+  },
   "planned_change_imports": {
    "read_sites": [
     {
@@ -59005,6 +59784,11 @@
      "module": "metrics"
     },
     {
+     "file": "backend/src/juli_backend/repositories/metric_windows.py",
+     "function": "MetricWindowsRepo.worst_funnel_days",
+     "module": "metrics"
+    },
+    {
      "file": "backend/src/juli_backend/services/shopee_analytics/funnel.py",
      "function": "load_rows",
      "module": "shopee"
@@ -59071,6 +59855,40 @@
    "writer_kinds": {
     "backend/src/juli_backend/services/sample_shop/reset.py": "reset",
     "backend/src/juli_backend/services/shopee_analytics/materialize.py": "real"
+   }
+  },
+  "product_pairs_daily": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.replace_days",
+     "module": "metrics",
+     "op": "upsert",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/domains/agent_tables/repository.py"
+   ],
+   "writer_kinds": {
+    "backend/src/juli_backend/domains/agent_tables/repository.py": "real",
+    "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
    }
   },
   "product_snapshots": {
@@ -60237,6 +61055,40 @@
    ],
    "writer_kinds": {
     "backend/src/juli_backend/facts/calendar.py": "real"
+   }
+  },
+  "sales_by_hour_daily": {
+   "read_sites": [],
+   "reader_files": [],
+   "write_sites": [
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.clear_shop",
+     "module": "metrics",
+     "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.replace_days",
+     "module": "metrics",
+     "op": "upsert",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/sample_shop/reset.py",
+     "function": "_delete",
+     "module": "shopee",
+     "op": "delete_dynamic",
+     "via_callers": []
+    }
+   ],
+   "writer_files": [
+    "backend/src/juli_backend/domains/agent_tables/repository.py"
+   ],
+   "writer_kinds": {
+    "backend/src/juli_backend/domains/agent_tables/repository.py": "real",
+    "backend/src/juli_backend/services/sample_shop/reset.py": "reset"
    }
   },
   "sc_competitor_facts": {
@@ -62336,6 +63188,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/shop_rules/rules.py",
+     "function": "_engine_row",
+     "module": "cards"
+    },
+    {
+     "file": "backend/src/juli_backend/services/shop_rules/rules.py",
      "function": "_internal_row",
      "module": "cards"
     },
@@ -62427,6 +63284,13 @@
      "function": "release_internal_rule",
      "module": "cards",
      "op": "delete",
+     "via_callers": []
+    },
+    {
+     "file": "backend/src/juli_backend/services/shop_rules/rules.py",
+     "function": "set_bottleneck_engine",
+     "module": "cards",
+     "op": "add",
      "via_callers": []
     },
     {
@@ -63313,6 +64177,11 @@
      "module": "shopee"
     },
     {
+     "file": "backend/src/juli_backend/domains/agent_tables/repository.py",
+     "function": "AgentTablesRepo.business_of",
+     "module": "metrics"
+    },
+    {
      "file": "backend/src/juli_backend/domains/decisions/backfill.py",
      "function": "backfill_shop",
      "module": "cards"
@@ -63620,6 +64489,7 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/api/routes/ops_proposals.py",
+    "backend/src/juli_backend/domains/agent_tables/repository.py",
     "backend/src/juli_backend/domains/decisions/backfill.py",
     "backend/src/juli_backend/domains/decisions/writer.py",
     "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
@@ -64132,6 +65002,11 @@
     {
      "file": "backend/src/juli_backend/services/ops/overview.py",
      "function": "_shop_numbers",
+     "module": "core"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ops/scopes.py",
+     "function": "_tiktok_can_poll",
      "module": "core"
     },
     {
@@ -65589,6 +66464,19 @@
    "touched_by": []
   },
   {
+   "file": "backend/src/juli_backend/models/agent_tables.py",
+   "model": "BasketMixDaily",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "basket_mix_daily",
+   "touched_by": []
+  },
+  {
    "file": "backend/src/juli_backend/models/bottleneck_signals.py",
    "model": "BottleneckSignal",
    "module": "cards",
@@ -65768,7 +66656,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 8
+    "total": 10
    },
    "schema": "public",
    "table": "decision_cards",
@@ -66410,6 +67298,32 @@
    ]
   },
   {
+   "file": "backend/src/juli_backend/models/agent_tables.py",
+   "model": "OrderValueBandDaily",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "order_value_bands_daily",
+   "touched_by": []
+  },
+  {
+   "file": "backend/src/juli_backend/models/agent_tables.py",
+   "model": "PackPriceDaily",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "pack_prices_daily",
+   "touched_by": []
+  },
+  {
    "file": "backend/src/juli_backend/models/planned_changes.py",
    "model": "PlannedChangeImport",
    "module": "shopee",
@@ -66612,6 +67526,19 @@
    "touched_by": [
     "shopee"
    ]
+  },
+  {
+   "file": "backend/src/juli_backend/models/agent_tables.py",
+   "model": "ProductPairDaily",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "product_pairs_daily",
+   "touched_by": []
   },
   {
    "file": "backend/src/juli_backend/models/history.py",
@@ -66831,6 +67758,19 @@
    },
    "schema": "public",
    "table": "sale_calendar",
+   "touched_by": []
+  },
+  {
+   "file": "backend/src/juli_backend/models/agent_tables.py",
+   "model": "SalesByHourDaily",
+   "module": "metrics",
+   "platform": "shared",
+   "platform_files": {
+    "tagged": 0,
+    "total": 2
+   },
+   "schema": "public",
+   "table": "sales_by_hour_daily",
    "touched_by": []
   },
   {
@@ -67285,7 +68225,7 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 8
+    "total": 9
    },
    "schema": "public",
    "table": "shop_rules",
@@ -67751,7 +68691,7 @@
  ],
  "target_diff": {
   "counts": {
-   "extra": 157,
+   "extra": 162,
    "extra_writers": 9,
    "missing": 3,
    "pending": 15,
@@ -67795,6 +68735,7 @@
     "alert_configs",
     "alert_history",
     "analytics_performance_intervals",
+    "basket_mix_daily",
     "bottleneck_signals",
     "business_invites",
     "business_members",
@@ -67847,6 +68788,8 @@
     "order_items",
     "order_price_details",
     "order_settlements",
+    "order_value_bands_daily",
+    "pack_prices_daily",
     "planned_change_imports",
     "planned_change_refs",
     "platform_daily_metrics",
@@ -67859,6 +68802,7 @@
     "pooled_contributor_sets",
     "processed_events",
     "product_image_assets",
+    "product_pairs_daily",
     "product_snapshots",
     "production_write_audit",
     "production_write_authorizations",
@@ -67869,6 +68813,7 @@
     "run_confirmations",
     "run_lever_photos",
     "run_revert_questions",
+    "sales_by_hour_daily",
     "sc_competitor_facts",
     "sc_competitor_matches",
     "sc_competitor_products",
@@ -68136,7 +69081,7 @@
    }
   ],
   "present": true,
-  "unclassified_tables": 135,
+  "unclassified_tables": 140,
   "wrong_level": []
  },
  "tasks": [
@@ -68602,5 +69547,6 @@
    "platform": "shopee",
    "task": "shopee_returns_pull"
   }
- ]
+ ],
+ "unresolved_routes": []
 }

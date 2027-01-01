@@ -271,13 +271,31 @@ export function PriceMargin({ p, margin }: { readonly p: { readonly price_min?: 
   );
 }
 
-/** P100 B.5: "Số liệu đến 13/11", the last complete day of a section's data; nothing without it. */
-export function DataThrough({ day, testId }: { readonly day: string | null | undefined; readonly testId: string }) {
+/** The days a "Số liệu đến" line may trail today (VN time) before a TikTok shop's line turns amber. */
+export const THROUGH_STALE_AFTER_DAYS = 2;
+
+/** Whole VN calendar days from `day` (ISO) to today; null when `day` is not a date. */
+export function daysBehind(day: string, now: Date = new Date()): number | null {
+  const [y, m, d] = day.slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return null;
+  const vn = new Date(now.getTime() + 7 * 3600 * 1000);
+  const today = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate());
+  return Math.round((today - Date.UTC(y, m - 1, d)) / 86_400_000);
+}
+
+/**
+ * P100 B.5: "Số liệu đến 13/11", the last complete day of a section's data; nothing without it.
+ * `watchStale` (TikTok seller screens, D852): amber once that day is more than
+ * THROUGH_STALE_AFTER_DAYS behind today, so a stopped poll shows. Shopee leaves it off.
+ */
+export function DataThrough({ day, testId, watchStale = false }: { readonly day: string | null | undefined; readonly testId: string; readonly watchStale?: boolean }) {
   if (!day) return null;
   const [, m, d] = day.slice(0, 10).split("-");
   if (!m || !d) return null;
+  const behind = watchStale ? daysBehind(day) : null;
+  const stale = behind !== null && behind > THROUGH_STALE_AFTER_DAYS;
   return (
-    <span className="sa-fresh sa-through" data-testid={testId}>
+    <span className={`sa-fresh sa-through${stale ? " sa-fresh--stale" : ""}`} data-stale={stale ? "true" : undefined} data-testid={testId}>
       Số liệu đến {d}/{m}
     </span>
   );

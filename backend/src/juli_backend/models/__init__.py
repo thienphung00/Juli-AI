@@ -1,6 +1,13 @@
 """SQLAlchemy ORM models."""
 
 from juli_backend.models import agent_chat as agent_chat  # Juli tab tables (migration 137)
+from juli_backend.models.agent_tables import (  # ETL-G4 (170)
+    BasketMixDaily,
+    OrderValueBandDaily,
+    PackPriceDaily,
+    ProductPairDaily,
+    SalesByHourDaily,
+)
 from juli_backend.models.bottleneck_signals import BottleneckSignal
 from juli_backend.models.businesses import Business, BusinessInvite, BusinessMember
 from juli_backend.models.card_content_specs import CardContentSpec
@@ -238,6 +245,11 @@ _REGISTERED_OUTSIDE_MODELS_PY = (
     BottleneckSignal,  # ETL-B4 (172)
     MetricWindow,  # ETL-B18 (162)
     MetricBaseline,
+    BasketMixDaily,  # ETL-G4 (170)
+    OrderValueBandDaily,
+    ProductPairDaily,
+    SalesByHourDaily,
+    PackPriceDaily,
     MarketKeywordSnapshot,
     ShopProposal,
     ShopProposalApproval,

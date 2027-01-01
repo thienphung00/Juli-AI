@@ -90,3 +90,7 @@ apps/*/CLAUDE.md
 # source control. The toolkit's own skills install at user scope (~/.claude/skills),
 # not here; routing lives in .cursor/rules/tts-open-toolkit-cli.mdc.
 .tts_open_toolkit/
+
+# contracts publish copy (scripts/contracts/pack.mjs): generated, never committed
+packages/contracts/build/
+packages/contracts/publish/

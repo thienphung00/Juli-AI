@@ -28,6 +28,15 @@
 # Env: GUARD_JOBS = xdist worker count (default: min(cpu count, 8)); GUARD_JOBS=1 or --serial = no xdist.
 # Env: GUARD_TIMEOUT = per-test thread timeout, seconds (default 900; a timed-out xdist worker is killed and hangs the run, so stay generous on a loaded machine).
 # Env: PYTHON (default: ./.venv, the main checkout's .venv, else python3).
+# Lock and caps (GAP-prepush-hang): every pytest step runs through fasttrack/bin/testlock.sh, which
+# takes the shared test lock ($JULI_WORK_DIR/_tools/pytest.lock, or PREPUSH_LOCK) for that step and
+# kills the step's process group on a cap: PREPUSH_STEP_MAX_S wall seconds (default 1800; a healthy
+# serial guards step takes ~460-500 s at load ~25) or PREPUSH_IDLE_S seconds without any output
+# (default 600; the step prints one line per test, so the silent stretch is the longest single test,
+# seen above 180 s on a loaded machine). A capped step is FAIL with HUNG and the last test seen.
+# Do NOT wrap this script in lockf: it takes the lock itself. The old `lockf -k -t 3600 <lock> bash
+# prepush.sh` form is detected (testlock walks its ancestors) and runs under the outer lock.
+# Without lockf(1) (Linux), steps run directly with no lock and no caps.
 # A Postgres guard (alembic autogenerate) needs DATABASE_URL + JULI_TEST_DATABASE_DISPOSABLE=1
 # on a throwaway database; without it that guard skips and is reported, the fast check runs it.
 set -uo pipefail
@@ -50,7 +59,7 @@ while [ $# -gt 0 ]; do
         --guards) [ $# -ge 2 ] || { echo "--guards needs a file" >&2; exit 2; }; GUARD_LIST="$2"; shift 2 ;;
         --serial-tail) [ $# -ge 2 ] || { echo "--serial-tail needs a file" >&2; exit 2; }; GUARD_SERIAL_LIST="$2"; shift 2 ;;
         --db-guards) [ $# -ge 2 ] || { echo "--db-guards needs a file" >&2; exit 2; }; GUARD_DB_LIST="$2"; shift 2 ;;
-        -h|--help) sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,41p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown argument: $1 (see --help)" >&2; exit 2 ;;
     esac
 done
@@ -63,6 +72,27 @@ if [ -z "${PYTHON:-}" ]; then
 fi
 [ -n "${PYTHON}" ] || { echo "FAIL: no python found; set PYTHON=/path/to/python" >&2; exit 2; }
 export PYTHONPATH="${REPO_ROOT}/backend/src:${REPO_ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
+
+STEP_MAX_S="${PREPUSH_STEP_MAX_S:-1800}"
+IDLE_S="${PREPUSH_IDLE_S:-600}"
+TESTLOCK="${REPO_ROOT}/fasttrack/bin/testlock.sh"
+declare -a TL=()
+if command -v lockf >/dev/null 2>&1 && [ -f "${TESTLOCK}" ]; then
+    TL=(bash "${TESTLOCK}" --max-s "${STEP_MAX_S}" --idle-s "${IDLE_S}")
+    if [ -n "${PREPUSH_LOCK:-}" ]; then TL+=(--lock "${PREPUSH_LOCK}"); fi
+    TL+=(--)
+else
+    echo "NOTE: no lockf(1) or ${TESTLOCK}: pytest steps run without the shared lock and caps" >&2
+fi
+tl() { ${TL[@]+"${TL[@]}"} "$@"; }  # tl <command...>: run a pytest step under the lock and caps
+hung_detail() {  # hung_detail <output file>: why a step was capped, and the last test it showed
+    local why last
+    if grep -q 'testlock: HUNG' "$1"; then why="HUNG: no output for ${IDLE_S}s"; else why="HUNG: wall cap ${STEP_MAX_S}s"; fi
+    # testlock's own lines (waiting, outer lockf, the HUNG tail) are not test output: drop them all.
+    # Serial -v writes a node id when the test starts; under xdist, when a test ends ("seen").
+    last="$(grep -v '^testlock: ' "$1" | grep -oE '[^][ ]+\.py::[^ ]+' | tail -n 1 || true)"
+    printf '%s; last test seen: %s' "${why}" "${last:-unknown}"
+}
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/prepush.XXXXXX")"
 trap 'rm -rf "${TMP}"' EXIT
@@ -122,7 +152,10 @@ if wants guards; then
             if [ -n "${DATABASE_URL:-}" ]; then
                 SERIAL_TAIL+=("${DB_GUARDS[@]}")
             else
-                n_db="$("${PYTHON}" -m pytest --collect-only -q -p no:cacheprovider "${DB_GUARDS[@]}" 2>/dev/null | grep -c '::' || true)"
+                # testlock's own lines go to stderr as they come (a lock wait of up to --wait-s stays
+                # visible); the rest is counted. No process substitution: the sandbox refuses /dev/fd.
+                n_db="$(tl "${PYTHON}" -m pytest --collect-only -q -p no:cacheprovider "${DB_GUARDS[@]}" 2>&1 \
+                    | awk '/^testlock: /{print > "/dev/stderr"; fflush("/dev/stderr"); next} /::/{n++} END{print n+0}')"
                 DB_NOTE="NOTE: ${n_db:-0} database guards not run locally (no DATABASE_URL); the fast check runs them"
             fi
         fi
@@ -130,9 +163,12 @@ if wants guards; then
         declare -a DESELECT=()
         for t in ${DB_GUARDS[@]+"${DB_GUARDS[@]}"}; do DESELECT+=(--deselect "${t}"); done
         for t in ${SERIAL_TAIL[@]+"${SERIAL_TAIL[@]}"}; do DESELECT+=(--deselect "${t}"); done
+        # -v: one line per test (serial: the node id is written when the test starts; xdist: when it
+        # ends), so the idle cap only sees the longest single test as silence, and a HUNG names the
+        # last test seen (with --serial, the test it stopped in).
         GITHUB_BASE_REF="${base_ref}" env -u DATABASE_URL -u DATABASE_DIRECT_URL -u JULI_TEST_DATABASE_DISPOSABLE \
-            "${PYTHON}" -m pytest "${GUARDS[@]}" ${XD[@]+"${XD[@]}"} ${DESELECT[@]+"${DESELECT[@]}"} \
-            ${GUARD_PYTEST_ARGS:-} -q -p no:cacheprovider -rs --tb=short -o timeout=${GUARD_TIMEOUT:-900} -o timeout_method=thread \
+            ${TL[@]+"${TL[@]}"} "${PYTHON}" -m pytest "${GUARDS[@]}" ${XD[@]+"${XD[@]}"} ${DESELECT[@]+"${DESELECT[@]}"} \
+            ${GUARD_PYTEST_ARGS:-} -v -p no:cacheprovider -rs --tb=short -o timeout=${GUARD_TIMEOUT:-900} -o timeout_method=thread \
             >"${TMP}/guards.txt" 2>&1 &
         gpid=$!
         # GUARD_LOG=<file>: follow the pytest output live (survives a hung or killed run; use with GUARD_PYTEST_ARGS=-v)
@@ -141,17 +177,21 @@ if wants guards; then
         if [ -n "${tpid:-}" ]; then sleep 1; kill "${tpid}" 2>/dev/null || true; fi
         if [ "${#SERIAL_TAIL[@]}" -gt 0 ]; then
             echo "guards: serial tail (${#SERIAL_TAIL[@]} test(s) from ${GUARD_SERIAL_LIST})"
-            GITHUB_BASE_REF="${base_ref}" "${PYTHON}" -m pytest "${SERIAL_TAIL[@]}" \
-                -q -p no:cacheprovider -rs --tb=short -o timeout=${GUARD_TIMEOUT:-900} -o timeout_method=thread >"${TMP}/guards_tail.txt" 2>&1
+            GITHUB_BASE_REF="${base_ref}" tl "${PYTHON}" -m pytest "${SERIAL_TAIL[@]}" \
+                -v -p no:cacheprovider -rs --tb=short -o timeout=${GUARD_TIMEOUT:-900} -o timeout_method=thread >"${TMP}/guards_tail.txt" 2>&1
             rc_tail=$?
             [ "${rc_tail}" -eq 0 ] || rc="${rc_tail}"
             cat "${TMP}/guards_tail.txt" >>"${TMP}/guards.txt"
         fi
         tail -n 40 "${TMP}/guards.txt"
+        if [ "${rc}" -eq 124 ] || [ "${rc_tail:-0}" -eq 124 ]; then rc=124; fi
         # A guard that skipped did not run. Tolerated, exactly as in fasttrack-pr.yml: only a
         # "DATABASE_URL is not set" skip (no database).
         skipped="$(grep '^SKIPPED' "${TMP}/guards.txt" | grep -v 'DATABASE_URL is not set' || true)"
-        if ! grep -qE '[0-9]+ passed' "${TMP}/guards.txt"; then
+        if [ "${rc}" -eq 124 ]; then
+            record guards FAIL "$(hung_detail "${TMP}/guards.txt")" \
+                "python -m pytest <the last test above> -v (alone, under fasttrack/bin/testlock.sh); --serial if it hung under xdist"
+        elif ! grep -qE '[0-9]+ passed' "${TMP}/guards.txt"; then
             record guards FAIL "pytest ran no passing test (exit ${rc})" "re-run the failing guard test by name"
         elif [ "${rc}" -ne 0 ]; then
             grep -iE 'regenerate|add a glob|narrow a glob|tighten' "${TMP}/guards.txt" | sort -u | head -8 || true
@@ -216,10 +256,15 @@ fi
 # ---- components.toml coverage ----------------------------------------------------------
 if wants components; then
     section "components"
-    if "${PYTHON}" -m pytest "tests/unit/test_components_map.py::test_every_tracked_file_has_exactly_one_component" \
-        -q -p no:cacheprovider --tb=short >"${TMP}/components.txt" 2>&1 \
-        && grep -qE '[0-9]+ passed' "${TMP}/components.txt"; then
+    tl "${PYTHON}" -m pytest "tests/unit/test_components_map.py::test_every_tracked_file_has_exactly_one_component" \
+        -q -p no:cacheprovider --tb=short >"${TMP}/components.txt" 2>&1
+    rc_c=$?
+    if [ "${rc_c}" -eq 0 ] && grep -qE '[0-9]+ passed' "${TMP}/components.txt"; then
         record components PASS "every tracked file has exactly one component"
+    elif [ "${rc_c}" -eq 124 ]; then
+        tail -n 25 "${TMP}/components.txt"
+        record components FAIL "$(hung_detail "${TMP}/components.txt")" \
+            "python -m pytest tests/unit/test_components_map.py (under fasttrack/bin/testlock.sh)"
     else
         grep -E 'belong to no component|match two components|^[a-zA-Z0-9_./-]+$' "${TMP}/components.txt" | head -30 || true
         record components FAIL "a tracked file has no component (or two)" \

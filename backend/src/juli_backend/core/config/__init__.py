@@ -1,5 +1,6 @@
 """Runtime configuration helpers."""
 
+from juli_backend.core.config.card_sync import card_sync_on
 from juli_backend.core.config.decision_emission import (
     EXECUTOR_CONTENT,
     EXECUTOR_JULI,
@@ -29,6 +30,7 @@ __all__ = [
     "DecisionEmissionConfig",
     "RuntimeEnvReport",
     "async_database_url",
+    "card_sync_on",
     "decision_emission_config",
     "is_production",
     "is_production_write_enabled",

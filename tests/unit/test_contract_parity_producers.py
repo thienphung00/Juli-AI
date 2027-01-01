@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.support import fresh_compare as fc
 from tests.support import parity_producers as pp
 
 PATHS = pp.producer_paths()
@@ -25,8 +26,10 @@ def test_producer_output_equals_the_committed_parity_json(path):
     assert committed.is_file(), (
         f"{module.OUTPUT} missing: run python -m tests.support.parity_producers"
     )
-    assert committed.read_text(encoding="utf-8") == pp.render(module.build()), (
-        f"{module.OUTPUT} is stale: run python -m tests.support.parity_producers"
+    text = committed.read_text(encoding="utf-8")
+    rendered = pp.render(module.build())
+    assert fc.digest(text) == fc.digest(rendered), fc.stale_message(
+        f"contracts/{module.OUTPUT}", text, rendered, "python -m tests.support.parity_producers"
     )
 
 

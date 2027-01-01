@@ -132,6 +132,7 @@ internals = [
   "juli_backend.domains.decisions.writer",
   "juli_backend.domains.decisions.reader",
   "juli_backend.domains.decisions.backfill",
+  "juli_backend.domains.decisions.card_sync",
   "juli_backend.domains.decisions.jobs",
 ]
 ignore_importers = []
@@ -235,6 +236,14 @@ allowed = [
   "juli_backend.facts",
   "juli_backend.orm_base",
   "juli_backend.repositories",
+  # contract change (ETL-B5 t1, S1 2026-12-30, D684): the export's critical items come from the
+  # one signals read every screen uses (G-ONE-CALC, A1), never a second pick. Exactly this
+  # package, no prefix: its direct-import closure is pinned to core.request_memo,
+  # models.bottleneck_signals, repositories.bottleneck_signals and services.shop_rules.rules
+  # (tests/unit/test_b5_signal_reads.py::test_the_signals_read_imports_only_its_pinned_closure),
+  # so this entry is not a door into services/. GAP-exports-signals-facade: behind a domain
+  # facade when the package leaves services/.
+  "juli_backend.services.bottleneck_signals",
 ]
 outbound_baseline = [
   "juli_backend.models.shopee_plans",

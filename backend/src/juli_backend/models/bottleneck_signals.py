@@ -18,8 +18,9 @@ ETL-B20).
   holds the engine float's shortest decimal exactly whatever the metric; shares and percentages
   (``drop_pct``, ``share_of_period_gmv``, ``explained_share``) double precision. NULL = unknown,
   never 0.
-- ``stale``: three-valued. ``true`` / ``false`` = the chain's ``data_check`` judged the shop at
-  write time (Shopee); NULL = not checked (TikTok today, and the deploy backfill's older days).
+- ``stale``: three-valued. ``true`` / ``false`` = the shop's own gold days judged it at write
+  time (Shopee: the window ends in 3 or more incomplete days, ``jobs/bottleneck_signals``);
+  NULL = not checked (TikTok today, and the deploy backfill's older days).
 - ``engine_version`` (``bottleneck_engine.ENGINE_VERSION``) stamps the rows: the deploy backfill
   rewrites an end day whose rows another engine version wrote.
 - ``item_id`` is ``''`` for the shop level (NOT NULL keeps one plain unique key).
@@ -123,7 +124,7 @@ class BottleneckSignal(Base):
     hidden_strategies: Mapped[list[dict[str, Any]] | None] = mapped_column(_JSONB, nullable=True)
     notes: Mapped[list[str] | None] = mapped_column(_JSONB, nullable=True)
     engine_version: Mapped[str] = mapped_column(String(32))
-    #: NULL = not checked (no ``data_check`` for the shop); never defaulted to false
+    #: NULL = not checked (not checked: TikTok, the backfill's days); never defaulted to false
     stale: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     computed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

@@ -288,7 +288,9 @@ describe("whole page flows (mock client)", () => {
     await userEvent.click(screen.getByRole("button", { name: /Cải thiện tỷ lệ chuyển đổi/ }));
     await screen.findByRole("button", { name: "Gửi vào Đề xuất" });
     expect(screen.getAllByText("Cải thiện tỷ lệ chuyển đổi").length).toBeGreaterThan(0);
-    expect(within(screen.getByRole("group", { name: "Mẫu câu hỏi" })).getAllByRole("button")).toHaveLength(5);
+    // The card event lands before the stream's `done`; the template row only returns once the run has
+    // finished (U3d), so wait for it instead of reading it synchronously, and click send on a settled page.
+    expect(within(await screen.findByRole("group", { name: "Mẫu câu hỏi" })).getAllByRole("button")).toHaveLength(5);
     await userEvent.click(screen.getByRole("button", { name: "Gửi vào Đề xuất" }));
     await screen.findByText("Đã gửi", { selector: "b" });
     expect(client.calls.sendCard).toEqual([["draft-1", "8,000 đ từ 150,000 đ"]]);

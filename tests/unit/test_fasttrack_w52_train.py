@@ -132,7 +132,8 @@ def test_gate_workflow_checks_out_the_requested_ref_in_every_job():
     assert (
         "inputs.ref" in GATE["env"]["GATE_REF"] and "refs/pull/{0}/merge" in GATE["env"]["GATE_REF"]
     )
-    assert sorted(GATE["jobs"]) == sorted([*FIVE, "gate"])
+    # TP-2: the gate adds the classifier job and the always-on guards and gitleaks jobs
+    assert sorted(GATE["jobs"]) == sorted([*FIVE, "classify", "guards", "gitleaks", "gate"])
     for name, job in GATE["jobs"].items():
         co = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout@"))
         assert co["with"]["ref"] == "${{ env.GATE_REF }}", name

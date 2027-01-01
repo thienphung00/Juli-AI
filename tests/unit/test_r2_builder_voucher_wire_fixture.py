@@ -17,6 +17,7 @@ import pytest
 from fastapi.encoders import jsonable_encoder
 
 from juli_backend.services.shopee_analytics import materialize
+from tests.support import fresh_compare as fc
 from tests.support.shopee_reco import seed_reco_shop
 from tests.unit.test_shopee_builder import evaluate
 
@@ -28,6 +29,7 @@ CAPPED = {
     "min_spend": 0,
     "max_value": 3000,
 }
+REGEN = "JULI_WRITE_FIXTURES=1 pytest tests/unit/test_r2_builder_voucher_wire_fixture.py"
 
 
 @pytest.fixture
@@ -57,6 +59,11 @@ async def test_the_builder_voucher_wire_fixture_is_the_real_answer(session, reco
     if os.environ.get("JULI_WRITE_FIXTURES") == "1":
         FIXTURE.write_text(text, encoding="utf-8")
     assert FIXTURE.exists(), f"run JULI_WRITE_FIXTURES=1 pytest {__file__}"
-    assert FIXTURE.read_text(encoding="utf-8") == text, (
-        "the builder wire changed: JULI_WRITE_FIXTURES=1 pytest this file and commit the fixture"
+    committed = FIXTURE.read_text(encoding="utf-8")
+    # Digests, never a bare == on the whole wire: the message names the first difference.
+    assert fc.digest(committed) == fc.digest(text), fc.stale_message(
+        "tests/fixtures/builder_voucher_wire.json (the builder wire changed; commit the fixture)",
+        committed,
+        text,
+        REGEN,
     )

@@ -119,12 +119,12 @@ def test_the_previous_deployed_tag_is_the_older_one_by_tag_time(monkeypatch):
     assert ("d" * 40, "a" * 40) in asked
 
 
-def test_refresh_would_record_only_remote_tags_newer_than_the_newest_recorded_one():
+def test_refresh_would_record_remote_tags_since_the_oldest_recorded_one():
     st = _late_record_state()
     remote = {
         OLD: "1" * 40,
         NEW: "2" * 40,
-        "fasttrack-deploy-20261224T0100Z": "3" * 40,  # older and unrecorded: history stays out
+        "fasttrack-deploy-20261224T0100Z": "3" * 40,  # before the floor: history stays out
         "fasttrack-deploy-20261226T0700Z": "4" * 40,
         "fasttrack-deploy-20261226T0600Z": "5" * 40,
         "fasttrack-deploy-20261226T0800Z": "short",  # not a full sha

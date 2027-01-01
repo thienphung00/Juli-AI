@@ -9,7 +9,7 @@
 #   heads      plan (migration heads)                    infra/scripts/migration_heads.py heads -> exactly 1
 #   frontend   frontend                                  pnpm lint/type-check/test demo, @juli/ui, @juli/utils, @juli/connector, landing
 #   static     static                                    mypy backend/src/juli_backend ; bandit -ll
-#   unit       backend-unit (all 8 shards, serially)     pytest tests/unit -m "not live"
+#   unit       backend-unit (all 8 shards, serially)     pytest tests/{unit,domains,web_owned} -m "not live"
 #              (+ unit-xdist, the gate speed-up trial: same files, -n 4 --dist loadfile; see below)
 #   check      check (all 8 shards = --shard 1/1)        fasttrack/check.sh --since origin/main (throwaway Postgres)
 #
@@ -201,7 +201,7 @@ job_static() {
 }
 unit_prep() {  # sets UNIT_FILES and UNIT_DESEL; shared by the serial and the xdist run
   UNIT_FILES=(); UNIT_DESEL=()
-  while IFS= read -r f; do UNIT_FILES+=("$f"); done < <(find tests/unit tests/domains -type f -name 'test_*.py' | sort)
+  while IFS= read -r f; do UNIT_FILES+=("$f"); done < <(find tests/unit tests/domains tests/web_owned -type f -name 'test_*.py' | sort)
   echo "unit: ${#UNIT_FILES[@]} test files"
   [ "${#UNIT_FILES[@]}" -gt 0 ] || return 1
   # Sandbox worktrees are sparse checkouts without .claude/ (memory: sandbox-worktree-sparse-checkout).

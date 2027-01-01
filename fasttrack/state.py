@@ -161,8 +161,11 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, NamedTuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from github_repo import resolve_repo  # noqa: E402
+
 DEPLOY_BRANCH = "fasttrack/optimize-product"
-REPO = "thienphung00/Juli-AI"
+REPO = resolve_repo()  # resolved once at import (env JULI_GITHUB_REPO / GITHUB_REPOSITORY)
 STALE_HOURS = 24
 MIGRATIONS_DIR = "backend/src/juli_backend/database/migrations/versions"
 BATCH_STATUSES = ("building", "ready", "pr-open", "merged", "abandoned")
@@ -509,23 +512,71 @@ def refresh(st: dict[str, Any]) -> list[str]:
     elif not warn:
         warn.append("origin tip unreadable (network?) — state may be stale")
     if tip:
+        warn += backfill_tags(st)[1]
+    warn += fill_tag_results(st)
+    return warn
+
+
+BACKFILL_CAP = 10  # most deploy tags one back-fill records (each costs a deploy-run read)
+
+
+def pin_tags_floor(st: dict[str, Any]) -> str | None:
+    """The back-fill floor, stored once in state (deploy_branch.tags_floor): the OLDEST recorded
+    tag's time when it is first needed, and never lowered after. A tag recorded later that is older
+    (by hand, or named to deploy_watch / done) does not move it, so it cannot pull in the history
+    before the ledger. None while no tag is recorded (a fresh state imports nothing)."""
+    db = st["deploy_branch"]
+    if not db.get("tags_floor") and st["tags"]:
+        db["tags_floor"] = min(tag_time_key(t) for t in st["tags"])
+    return db.get("tags_floor")
+
+
+def backfill_tags(
+    st: dict[str, Any], want: str | None = None, remote: dict[str, str] | None = None
+) -> tuple[list[str], list[str]]:
+    """Record origin's unrecorded deploy tags (unrecorded_remote_tags: since the floor, plus
+    `want`), at most BACKFILL_CAP a call, newest first; the rest wait for the next call, with a
+    warning. Returns (tags recorded, warnings). The train pushes its tag from GitHub, where there
+    is no state. A network failure warns and records nothing (GAP-train-tags-backfill)."""
+    if remote is None:
         try:
-            for tag, sha in unrecorded_remote_tags(st, remote_deploy_tags()):
-                st["tags"].append(
-                    {
-                        "tag": tag,
-                        "sha": sha,
-                        "session": "refresh",
-                        "at": now(),
-                        "conclusion": "pending",
-                        "run_id": None,
-                    }
-                )
-                event("tag", tag=tag, sha=sha, session="refresh")
+            remote = remote_deploy_tags()
         except (OSError, RuntimeError, subprocess.SubprocessError) as e:
-            warn.append(f"could not read origin's deploy tags: {e}")
+            return [], [f"could not read origin's deploy tags: {e}"]
+    pin_tags_floor(st)
+    new = unrecorded_remote_tags(st, remote, want)
+    warn: list[str] = []
+    if len(new) > BACKFILL_CAP:
+        keep = {tag for tag, _ in new[-BACKFILL_CAP:]} | ({want} if want else set())
+        rest = len([x for x in new if x[0] not in keep])
+        new = [x for x in new if x[0] in keep]
+        warn.append(
+            f"{rest} more unrecorded deploy tags since the floor; the next refresh records up "
+            f"to {BACKFILL_CAP} more"
+        )
+    for tag, sha in new:
+        st["tags"].append(
+            {
+                "tag": tag,
+                "sha": sha,
+                "session": "refresh",
+                "at": now(),
+                "conclusion": "pending",
+                "run_id": None,
+            }
+        )
+        event("tag", tag=tag, sha=sha, session="refresh")
+    return [tag for tag, _ in new], warn
+
+
+def fill_tag_results(st: dict[str, Any], only: list[str] | None = None) -> list[str]:
+    """Read the deploy run of every tag without a result (or of `only` those tags): one read per
+    tag. Returns warnings."""
+    warn: list[str] = []
     for t in st["tags"]:
-        if t.get("conclusion") in (None, "pending", "in_progress", "queued"):
+        if only is not None and t["tag"] not in only:
+            continue
+        if t.get("conclusion") in _RUNNING:
             try:
                 run = deploy_run_for_tag(t["tag"])
             except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as e:
@@ -538,6 +589,29 @@ def refresh(st: dict[str, Any]) -> list[str]:
                     event(
                         "tag-result", tag=t["tag"], conclusion=run["conclusion"], run_id=run["id"]
                     )
+    return warn
+
+
+def ensure_tag_recorded(tag: str, *, fill: bool = True) -> list[str]:
+    """Before refusing "tag … is not recorded": back-fill from origin (and read the new tags'
+    deploy runs when `fill`) unless `tag` is already in state. Returns warnings; the refusal
+    then happens only for a tag origin does not have. origin is read outside the state lock, and
+    STATE.json is written only when a tag is recorded (a refusal leaves it byte-identical)."""
+    with locked_state(write=False) as st:
+        if _tag_index(st, tag) is not None:
+            return []
+        snap = {"tags": list(st["tags"]), "deploy_branch": dict(st["deploy_branch"])}
+    try:
+        remote = remote_deploy_tags()
+    except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+        return [f"could not read origin's deploy tags: {e}"]
+    pin_tags_floor(snap)
+    if not unrecorded_remote_tags(snap, remote, tag):
+        return []
+    with locked_state() as st:
+        added, warn = backfill_tags(st, want=tag, remote=remote)
+        if fill and added:
+            warn += fill_tag_results(st, only=added)
     return warn
 
 
@@ -3565,6 +3639,7 @@ def slice_command(args: argparse.Namespace) -> int:
     except ValueError as exc:
         print(f"REFUSED {args.cmd} {args.slice}: {exc}", file=sys.stderr)
         return 1
+    tag_warn = ensure_tag_recorded(args.tag) if getattr(args, "tag", None) else []
     with locked_state(write=False) as st:
         batch = slice_batch(st, args.slice, args.batch)
         key = f"{batch or '?'}/{args.slice}"
@@ -3637,7 +3712,10 @@ def slice_command(args: argparse.Namespace) -> int:
         problems += screen_problems(rows)
         t = tags.get(args.tag)
         if not t:
-            problems.append(f"tag {args.tag} is not recorded (state.py tag-record)")
+            problems.append(
+                f"tag {args.tag} is not recorded and origin has no such tag"
+                + (f" ({'; '.join(tag_warn)})" if tag_warn else "")
+            )
         elif t.get("conclusion") != "success":
             problems.append(f"tag {args.tag} result is {t.get('conclusion')}, not success")
         else:
@@ -3713,8 +3791,11 @@ LIVE_GATE_LOOKBACK = 5  # newest tags walked to find the last successful deploy
 LIVE_LINE_RE = re.compile(
     r"LIVE_CHECK tag=(?P<tag>[A-Za-z0-9._-]+) shops=(?P<shops>\d+) metrics=(?P<metrics>\d+) "
     r"new=(?P<new>\d+) pre_existing=(?P<pre>\d+) unverifiable=(?P<unverifiable>\d+)"
-    r"(?: disk=(?P<disk>\d+)%)?"
+    r"(?: real=(?P<real>\d+))?(?: disk=(?P<disk>\d+)%)?"
 )
+#: GAP-live-check-real-shop: the one line a live check that refused prints (too-few-shops,
+#: no-real-shop-comparable, chain-stale, ...): no counts, so no live result is recorded.
+LIVE_ERROR_RE = re.compile(r"LIVE_CHECK tag=(?P<tag>[A-Za-z0-9._-]+) error=(?P<error>[a-z-]+)")
 #: B10 (TD-05): a live result whose VPS disk is this full or fuller adds a critical item.
 DISK_ALERT_PCT = 85
 SCREEN_LINE_RE = re.compile(
@@ -3775,6 +3856,12 @@ def skipped_live_problem(t: dict[str, Any]) -> str | None:
     )
 
 
+def parse_live_error(text: str) -> str | None:
+    """The error word of the last `LIVE_CHECK tag=... error=<word>` line in a log, if any."""
+    hits = list(LIVE_ERROR_RE.finditer(text or ""))
+    return hits[-1]["error"] if hits else None
+
+
 def parse_skipped_line(text: str) -> bool:
     """True when the log says the job was skipped because the deploy changed no metric/UI path."""
     return bool(SKIPPED_LINE_RE.search(text or ""))
@@ -3816,6 +3903,8 @@ def run_live_jobs(run_id: int, get_json: Any = None, get_text: Any = None) -> di
                         out[job_key] = JOB_SKIPPED  # EG-5: skipped, never a pass with numbers
                     else:
                         out[line_key] = parse(log)
+                        if line_key == "live" and out["live"] is None:
+                            out["live_error"] = parse_live_error(log)
     return out
 
 
@@ -3852,22 +3941,27 @@ def tagged_at(t: dict[str, Any]) -> dt.datetime | None:
         return None
 
 
-def unrecorded_remote_tags(st: dict[str, Any], remote: dict[str, str]) -> list[tuple[str, str]]:
-    """(tag, sha) of the remote deploy tags that are newer than the newest recorded tag and not in
-    state, oldest first. The deploy train pushes its tag from GitHub, where there is no state, so
-    `refresh` records it here. Older unrecorded tags stay out: history is not imported, and each
-    recorded tag costs one deploy-run read."""
-    if not st["tags"]:  # nothing to be newer than: a fresh state does not import the history
-        return []
+def unrecorded_remote_tags(
+    st: dict[str, Any], remote: dict[str, str], want: str | None = None
+) -> list[tuple[str, str]]:
+    """(tag, sha) of the remote deploy tags not in state whose tag time is at or after the FLOOR,
+    oldest first. The floor is deploy_branch.tags_floor (pin_tags_floor: the OLDEST recorded
+    tag's time, stored once, never lowered): every tag since the ledger began is recorded, whatever order sessions recorded tags in (a hand-recorded newer tag used to hide
+    every older train tag; GAP-train-tags-backfill), and history from before the ledger stays
+    out. A fresh state has no floor and imports nothing. `want`, a tag a command names
+    (deploy_watch, done), is recorded whatever its time: naming it is not importing history.
+    Each recorded tag costs one deploy-run read (fill_tag_results)."""
     have = {t["tag"] for t in st["tags"]}
-    newest = max(tag_time_key(t) for t in st["tags"])
+    floor = st.get("deploy_branch", {}).get("tags_floor") or (
+        min(tag_time_key(t) for t in st["tags"]) if st["tags"] else None
+    )
     out = [
         (tag, sha)
         for tag, sha in remote.items()
         if tag not in have
         and _TAG_STAMP_RE.search(tag)
         and re.fullmatch(r"[0-9a-f]{40}", sha)
-        and tag_time_key({"tag": tag}) > newest
+        and (tag == want or (floor is not None and tag_time_key({"tag": tag}) >= floor))
     ]
     return sorted(out, key=lambda x: tag_time_key({"tag": x[0]}))
 
@@ -3982,6 +4076,7 @@ def record_live_result(
     unverifiable: int | None = None,
     screen: dict[str, Any] | None = None,
     disk: int | None = None,
+    real: int | None = None,
 ) -> list[str]:
     """Record the tag's live result. new == 0: every `ready` slice of every batch the tag contains
     becomes `done` with evidence `live-check run R: metrics K new 0` (the LIVE row), except slices
@@ -4004,6 +4099,8 @@ def record_live_result(
         live["screen"] = screen
     if disk is not None:
         live["disk"] = disk
+    if real is not None:
+        live["real"] = real
     t["live"] = live
     event("live-result", tag=tag, new=new, pre=pre, metrics=metrics, run_id=run_id, screen=screen)
     lines = [f"live result {tag}: metrics {metrics} new {new} pre-existing {pre} (run {run_id})"]
@@ -4122,6 +4219,7 @@ def apply_run_info(st: dict[str, Any], tag: str, info: dict[str, Any], run_id: i
             unverifiable=int(live["unverifiable"]),
             screen=info.get("screen"),
             disk=int(live["disk"]) if live.get("disk") is not None else None,
+            real=int(live["real"]) if live.get("real") is not None else None,
         )
     if info.get("screen") and t.get("live"):
         t["live"]["screen"] = info["screen"]
@@ -5451,6 +5549,34 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1 if probs else 0
 
+    if args.cmd == "tag-result":
+        # an unknown tag used to be a silent no-op that still logged the event and marked every
+        # SCREEN slice due. Back-fill it from origin first (a train tag); refuse a tag origin does
+        # not have either, and write nothing (GAP-train-tags-backfill)
+        warn = ensure_tag_recorded(args.tag, fill=False)
+        with locked_state(write=False) as st:
+            known = _tag_index(st, args.tag) is not None
+        if not known:
+            print(
+                f"REFUSED tag {args.tag} is not recorded"
+                + (f" ({'; '.join(warn)})" if warn else " and origin has no such tag")
+                + ": nothing written",
+                file=sys.stderr,
+            )
+            return 1
+
+    if args.cmd in ("live-result", "live-waive") and args.tag:
+        warn = ensure_tag_recorded(args.tag, fill=False)
+        with locked_state(write=False) as st:
+            known = _tag_index(st, args.tag) is not None
+        if not known:  # refuse before the write lock: a refusal leaves STATE.json as it was
+            print(
+                f"REFUSED tag {args.tag} is not recorded"
+                + (f" ({'; '.join(warn)})" if warn else " and origin has no such tag"),
+                file=sys.stderr,
+            )
+            return 1
+
     if args.cmd in ("live-result", "live-waive", "live-gate"):
         with locked_state() as st:
             return live_command(st, args)
@@ -5628,6 +5754,7 @@ def main(argv: list[str] | None = None) -> int:
                     return 1
                 print(f"tag {args.tag} already recorded at {args.sha[:12]}; nothing changed")
                 return 0
+            pin_tags_floor(st)  # before the append: an older hand-recorded tag never lowers it
             st["tags"].append(
                 {
                     "tag": args.tag,

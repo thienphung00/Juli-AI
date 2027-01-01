@@ -182,7 +182,7 @@ async def get_current_shop_permissions(
     """
     from juli_backend.services import ops
 
-    return {"data": (await ops.shop_scope_status(session, shop.id)).to_json()}
+    return {"data": await ops.shop_permissions(session, shop)}
 
 
 @router.get("/me/onboarding", response_model=OnboardingResponse)

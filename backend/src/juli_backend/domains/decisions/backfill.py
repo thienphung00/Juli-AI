@@ -136,7 +136,12 @@ async def _plan_cards(session: AsyncSession, shop_id: uuid.UUID) -> tuple[list[_
 
 async def _cards_per_status(session: AsyncSession, shop_id: uuid.UUID) -> tuple[dict, dict]:
     """(legacy, decision): the shop's cards per status in ``shop_proposals`` and
-    ``decision_cards``."""
+    ``decision_cards``.
+
+    The bottleneck engine's cards (the key-enforced ones, ``writer.create_bottleneck_card``,
+    D714) are left out: card sync writes them, hidden, on a shop not yet switched (D690), and
+    they never have a legacy row, so counting them would keep the switch off for good. Every
+    other card has a legacy twin (the backfill writes them unenforced)."""
     legacy = await session.execute(
         select(ShopProposal.status, func.count())
         .where(ShopProposal.shop_id == shop_id)
@@ -144,7 +149,7 @@ async def _cards_per_status(session: AsyncSession, shop_id: uuid.UUID) -> tuple[
     )
     mirrored = await session.execute(
         select(DecisionCard.status, func.count())
-        .where(DecisionCard.shop_id == shop_id)
+        .where(DecisionCard.shop_id == shop_id, DecisionCard.key_enforced.is_(False))
         .group_by(DecisionCard.status)
     )
     return (

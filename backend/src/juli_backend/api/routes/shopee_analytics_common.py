@@ -131,9 +131,15 @@ def xlsx_response(name: str, data: bytes) -> Response:
 async def export_tong_quan(session: Any, shop_id: Any, shop_name: str, **args: Any) -> Response:
     """The Tổng quan workbook of the period / level the screen shows (a pure read)."""
     from juli_backend.services.exports import collect, tong_quan_xlsx
+    from juli_backend.services.shop_rules import rules as shop_rules
 
     data = await collect.collect_tong_quan(
-        session, shop_id, shop_name=shop_name, now=datetime.now(UTC), **args
+        session,
+        shop_id,
+        shop_name=shop_name,
+        now=datetime.now(UTC),
+        signals_switch=shop_rules.bottleneck_engine_on,  # ETL-B5 D853: per-shop switch
+        **args,
     )
     return xlsx_response(tong_quan_xlsx.file_name(data), tong_quan_xlsx.build_bytes(data))
 
@@ -169,9 +175,15 @@ async def shop_refs(session: Any, user_id: Any) -> list[Any]:
 async def export_tong_quan_all(session: Any, user_id: Any, **args: Any) -> Response:
     """The Tổng quan workbook of every shop the user can access: a column per shop and a Tổng."""
     from juli_backend.services.exports import collect, tong_quan_xlsx
+    from juli_backend.services.shop_rules import rules as shop_rules
 
     datas = await collect.collect_tong_quan_shops(
-        session, await shop_refs(session, user_id), user_id=user_id, now=datetime.now(UTC), **args
+        session,
+        await shop_refs(session, user_id),
+        user_id=user_id,
+        now=datetime.now(UTC),
+        signals_switch=shop_rules.bottleneck_engine_on,  # ETL-B5 D853: per-shop switch
+        **args,
     )
     return xlsx_response(
         tong_quan_xlsx.file_name_multi(datas), tong_quan_xlsx.build_multi_bytes(datas)

@@ -18,12 +18,13 @@ registry (`services.metrics`) only.
 | `values` | the ONE place ratios are computed (registry ids over sums via `window_value`), count noise, spread |
 | `floors` | floor / ceiling = baseline -/+ z·σ from the item's own rolling windows (D507); `COST_RATIO` (stored in `metric_baselines`) and `COST_CEILING` (`COST_RATIO` plus the ETL-B3 shop ratios `affiliate_ratio`, `offers_ratio`, judged at run time only) |
 | `chain` | rule 1 (critical, (a), (b), thin blend), rule 2 (1 % materiality), rule 3 (shop cards) |
+| `dips` | ETL-B5 t5 (D846): the (a) single-day check. `leave_one_out(series, metric)`: removes the worst day the caller's read picked (`ItemSeries.worst_days`, `WorstDay`: one per metric, the day whose removal raises the window value most, ties to the earliest) and gives the window value without it (ratios through `values.metric`; views scaled by D/(D-1)); `too_few_days` under 3 data days (edge 2), `unavailable` when there is no row or the read's window sums differ from the stored window (edge 5) |
 | `cost` | rule 5 (ads vs break-even ROAS and drift), the margin-drop cost signal and ETL-B3's rows (below); rule 3 for cost (`shop_cost_cards`, `EXPLAINED_BY`) |
 | `profit` | Δprofit formulas (the grill's approved dry run); one function each |
 | `conflicts` | rule 4 (hide a strategy that worsens another open signal on the product) and rule 7 |
 | `strategies` | `platform-matrix-v3.md` §3 as data: 26 rows, W / W* / R per platform, trade-off tags |
-| `adapters` | ETL-B2: stored windows (`metric_windows` rows, plain mappings) -> `EngineInput`; `baseline_end_days` (the contract below), `baseline_rows` (the `metric_baselines` rows through `floor_of`). Unknown stays None; `net_revenue_known` NULL or 0 = cost parts unknown (D662 1); pseudo items and gift products (orders, GMV 0) dropped (D662 3); TikTok ads unknown (D393); partial windows never baseline windows (`window_is_partial`, `partial_marks`). Pure: the caller (`jobs/metric_windows`) reads the rows |
-| `engine` | `run_engine(EngineInput) -> EngineResult`: ONE list ranked by ΔGMV; a cost signal enters as Δprofit ÷ the shop's baseline profit per GMV (owner Q230). `ENGINE_VERSION` (ETL-B4) stamps the stored rows: bump it when a rule or what a Signal carries changes (the deploy backfill rewrites the stored end days) |
+| `adapters` | ETL-B2: stored windows (`metric_windows` rows, plain mappings) -> `EngineInput`; `baseline_end_days` (the contract below), `baseline_rows` (the `metric_baselines` rows through `floor_of`). Unknown stays None; `net_revenue_known` NULL or 0 = cost parts unknown (D662 1); pseudo items and gift products (orders, GMV 0) dropped (D662 3); TikTok ads unknown (D393); partial windows never baseline windows (`window_is_partial`, `partial_marks`). `with_worst_days` (ETL-B5 t5) puts the worst-day rows on the asked products as `worst_days`. Pure: the caller (`jobs/metric_windows`) reads the rows |
+| `engine` | `a_candidate_items(EngineInput)`: the products whose rule 1 reaches (a) (the caller reads their worst days only). `run_engine(EngineInput) -> EngineResult`: ONE list ranked by ΔGMV; a cost signal enters as Δprofit ÷ the shop's baseline profit per GMV (owner Q230). `ENGINE_VERSION` (ETL-B4) stamps the stored rows: bump it when a rule or what a Signal carries changes (the deploy backfill rewrites the stored end days) |
 
 ## Input contract (B2 / B18 fill it)
 
@@ -42,6 +43,20 @@ history for, so its sums are low. A partial window is never a baseline window an
 is marked, not dropped; every baseline window before it is partial too, so the item is thin). A
 gap day in the middle of history is not partial: it keeps the registry convention
 (`window_sum.sum_days`: a day without order data is no day of the window).
+
+## Single-day dips (ETL-B5 t5, D846)
+
+An (a) candidate must survive leaving out the window's worst day for its metric: when the
+window value without that day is no longer below baseline by a material ΔGMV (1 % of the period
+GMV), the candidate is dropped and the next one is tried; with none left, rule 1 goes on to (b)
+as when (a) is empty. The stored window value stays the one the floor, the baseline and the
+signal's figures use (G-ONE-CALC); the worst day only is removed. The worst
+days come from `product_metrics_daily` (gold, confirmed), read by
+`jobs/metric_windows.load_engine_input` in one statement for `a_candidate_items` over the current
+window's days, one row per product and metric (egress S1, D684 option B: never every day), none
+when there is no candidate. Not applied: critical (the window value decides), (b), cost rows (no (a) path) and the
+shop level (no (a) branch). `EngineResult.a_leave_one_out_unavailable` counts the candidates whose
+check could not run (kept as before); the job logs it. `ENGINE_VERSION` b4.2.
 
 ## Cost rows (design note §6.2, ETL-B3, D688)
 

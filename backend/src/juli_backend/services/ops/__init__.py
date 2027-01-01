@@ -4,7 +4,7 @@ from juli_backend.services.ops.access import OpsRoleMissing, ops_role
 from juli_backend.services.ops.masking import mask_pii
 from juli_backend.services.ops.overrides import cap_guarded, llm_config_for
 from juli_backend.services.ops.overview import ShopListing
-from juli_backend.services.ops.scopes import shop_scope_status
+from juli_backend.services.ops.scopes import shop_permissions, shop_scope_status
 
 # Lazy (fast track P53, D62): the worker tasks reached these by deep import
 # (`check_import_boundaries.py` reports that). Their callers imported them inside
@@ -35,5 +35,6 @@ __all__ = [
     "mask_pii",
     "ops_role",
     "purge_expired",
+    "shop_permissions",
     "shop_scope_status",
 ]

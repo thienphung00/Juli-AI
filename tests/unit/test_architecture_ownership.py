@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import fresh_compare as fc
+
 REPO = Path(__file__).resolve().parents[2]
 EXTRACT = REPO / "scripts" / "arch" / "extract.py"
 RENDER = REPO / "scripts" / "arch" / "render.py"
@@ -107,8 +109,11 @@ def test_committed_architecture_json_is_fresh(fresh):
 def test_committed_index_html_matches_the_render(fresh, render_mod):
     committed_path = GENERATED / "index.html"
     assert committed_path.exists(), f"{committed_path.relative_to(REPO)} is not committed"
-    assert committed_path.read_text(encoding="utf-8") == render_mod.render(fresh), (
-        f"index.html is stale. Regenerate: {REGEN}"
+    committed = committed_path.read_text(encoding="utf-8")
+    rendered = render_mod.render(fresh)
+    # Digests, never a bare == on the two pages: pytest's ndiff of a stale page never finishes.
+    assert fc.digest(committed) == fc.digest(rendered), fc.stale_message(
+        "docs/architecture/generated/index.html", committed, rendered, REGEN
     )
 
 

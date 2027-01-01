@@ -96,6 +96,11 @@ DEFAULT_REAL_PER_DEPLOY = 2
 MIN_SHOPS = 2
 DEFAULT_MAX_SHOPS = 50
 SKIPPED_NO_DATA = "skipped (no data)"
+#: GAP-live-check-real-shop (S1 D684): the default end is the latest day the chain built, up to
+#: yesterday (VN); a latest built day more than this many days before yesterday is a stuck chain.
+CHAIN_STALE_DAYS = 2
+NO_REAL_SHOP = "no-real-shop-comparable"
+CHAIN_STALE = "chain-stale"
 
 OK, MISMATCH, WITHHELD = "OK", "MISMATCH", "WITHHELD"
 PRE_EXISTING = "PRE-EXISTING"  # a mismatch the baseline already lists: shown, never fails
@@ -150,6 +155,7 @@ class ShopResult:
     name: str
     checks: list[Check] = field(default_factory=list)
     skipped: str = ""  # a reason (SKIPPED_NO_DATA): the shop was listed, not compared
+    real: bool = False  # a discovered shop of kind real (D364: at least one must be compared)
 
     @property
     def mismatches(self) -> list[Check]:
@@ -600,21 +606,37 @@ def counts(results: list[ShopResult]) -> dict[str, int]:
         "new": sum(c.status == MISMATCH for c in checks),
         "pre_existing": sum(c.status == PRE_EXISTING for c in checks),
         "unverifiable": sum(c.status == UNVERIFIABLE for c in checks),
+        "real": sum(1 for r in results if r.real and compared(r)),
     }
+
+
+#: statuses that put an API value next to a stored one (WITHHELD and UNVERIFIABLE do not)
+_COMPARED = frozenset((OK, MISMATCH, PRE_EXISTING, FALLBACK))
+
+
+def compared(r: ShopResult) -> bool:
+    """GAP-live-check-real-shop (verify F2): the shop was really compared: not skipped, and at least
+    one metric set a value (API or stored) against the other. A shop whose every metric is
+    withheld, unverifiable or empty on both sides does not count toward `real=`."""
+    return not r.skipped and any(
+        c.status in _COMPARED and (c.api is not None or c.sql is not None) for c in r.checks
+    )
 
 
 _TAG_SAFE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 
 
-def summary_line(tag: str, results: list[ShopResult]) -> str:
+def summary_line(tag: str, results: list[ShopResult], *, real: bool = False) -> str:
     """`LIVE_CHECK tag=<tag> shops=N metrics=M new=X pre_existing=Y unverifiable=Z`: counts only,
-    no window dates, no shop label, no value (it is printed in a PUBLIC Actions log)."""
+    no window dates, no shop label, no value (it is printed in a PUBLIC Actions log). With
+    `real` (discovered shops, whose kind is known) it ends ` real=R`: the real shops compared."""
     if not _TAG_SAFE.match(tag):
         raise ValueError("tag must be [A-Za-z0-9._-]")
     n = counts(results)
     return (
         f"LIVE_CHECK tag={tag} shops={n['shops']} metrics={n['metrics']} new={n['new']} "
         f"pre_existing={n['pre_existing']} unverifiable={n['unverifiable']}"
+        + (f" real={n['real']}" if real else "")
     )
 
 
@@ -853,6 +875,7 @@ class Shop:
     id: uuid.UUID
     label: str
     platform: str | None = None  # None: read from `shops` in the shop's own transaction
+    kind: str = ""  # discovered shops only
 
 
 class TooFewShops(Exception):
@@ -868,13 +891,23 @@ def _label(row: dict[str, Any]) -> str:
 
 
 def rotate_rows(
-    rows: list[dict[str, Any]], rotation: int | None, per: int = DEFAULT_REAL_PER_DEPLOY
+    rows: list[dict[str, Any]],
+    rotation: int | None,
+    per: int = DEFAULT_REAL_PER_DEPLOY,
+    with_data: set[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """EG-4: (checked, rotated out). Every non-real shop (sample, sandbox) is always checked; of the
     real shops, sorted by id, `per` consecutive ones starting at `rotation * per` (wrapping), so
     all R real shops are covered within ceil(R / per) consecutive rotation numbers. No rotation,
-    or no more real shops than `per`: nothing is rotated out."""
+    or no more real shops than `per`: nothing is rotated out.
+
+    GAP-live-check-real-shop: with `with_data` (the real shop ids with an order in the window)
+    the rotation runs over those only, so a deploy never picks two shops with nothing to compare;
+    the real shops without data are left out (the caller notes them)."""
     real = sorted((r for r in rows if r["kind"] == REAL_KIND), key=lambda r: str(r["id"]))
+    if rotation is not None and with_data is not None:
+        rows = [r for r in rows if r["kind"] != REAL_KIND or str(r["id"]) in with_data]
+        real = [r for r in real if str(r["id"]) in with_data]
     if rotation is None or len(real) <= per:
         return list(rows), []
     start = (rotation * per) % len(real)
@@ -889,6 +922,7 @@ def pick_shops(
     max_shops: int,
     rotation: int | None = None,
     per: int = DEFAULT_REAL_PER_DEPLOY,
+    with_data: set[str] | None = None,
 ) -> tuple[list[Shop], list[str]]:
     """The discovered rows (id, kind, platform; already active and of `kinds`) in check order:
     kind order of `kinds` (sample first), then id. Returns the shops and the table notes.
@@ -904,21 +938,29 @@ def pick_shops(
             f"{', '.join(kinds)}; the live check needs at least {MIN_SHOPS} (D364)"
         )
     notes = [f"discovered {len(found)} active shop(s) of kind {', '.join(kinds)}"]
-    found_rows, out_rows = rotate_rows(found, rotation, per)
+    if rotation is not None and with_data is not None:
+        no_data = [r for r in found if r["kind"] == REAL_KIND and str(r["id"]) not in with_data]
+        if no_data:
+            notes.append(
+                "no data in window (not rotated in): " + ", ".join(_label(r) for r in no_data)
+            )
+    found_rows, out_rows = rotate_rows(found, rotation, per, with_data)
     if out_rows:
-        n_real = sum(1 for r in found if r["kind"] == REAL_KIND)
+        n_real = sum(1 for r in found_rows if r["kind"] == REAL_KIND) + len(out_rows)
         notes.append(
             f"rotation {rotation}: checked {n_real - len(out_rows)} of {n_real} real shop(s); "
             f"rotated out: {', '.join(_label(r) for r in out_rows)}"
         )
-        found = found_rows
+    found = found_rows
     if len(found) > max_shops:
         notes.append(
             f"capped: checked the first {max_shops} of {len(found)} discovered shops "
             f"(--max-shops {max_shops}); the rest were not checked"
         )
         found = found[:max_shops]
-    shops = [Shop(uuid.UUID(str(r["id"])), _label(r), str(r["platform"])) for r in found]
+    shops = [
+        Shop(uuid.UUID(str(r["id"])), _label(r), str(r["platform"]), str(r["kind"])) for r in found
+    ]
     return shops, notes
 
 
@@ -939,6 +981,69 @@ def has_no_orders(plat: dict[str, Any], daily: dict[str, Any]) -> bool:
         (_d(x) or Decimal(0)) > 0
         for x in (plat.get("orders"), daily.get("orders"), daily.get("line_orders"))
     )
+
+
+async def real_shops_with_data(factory: Any, rows: list[dict[str, Any]], win: Window) -> set[str]:
+    """GAP-live-check-real-shop: the discovered real shops with an order in the window, by the same
+    stored layers `has_no_orders` reads (one READ ONLY transaction per shop)."""
+    out: set[str] = set()
+    for r in rows:
+        if r["kind"] != REAL_KIND:
+            continue
+        async with factory() as s:
+            await smoke.assert_read_only(s)
+            plat, daily = await sql_rows(s, uuid.UUID(str(r["id"])), str(r["platform"]), win)
+            await s.rollback()
+        if not has_no_orders(plat, daily):
+            out.add(str(r["id"]))
+    return out
+
+
+class ChainStale(RuntimeError):
+    """The latest built day is more than CHAIN_STALE_DAYS before yesterday: a stuck chain."""
+
+
+def built_end(latest: date | None, yesterday: date) -> date:
+    """The default end day: the latest built day, never after yesterday (VN). None, or more than
+    CHAIN_STALE_DAYS before yesterday, raises ChainStale (S1 D684: surface it, never quietly
+    check old days)."""
+    if latest is None or latest < yesterday - timedelta(days=CHAIN_STALE_DAYS):
+        raise ChainStale(
+            f"refusing to run: the latest built day is {latest or 'none'}, more than "
+            f"{CHAIN_STALE_DAYS} days before yesterday ({yesterday}, Vietnam): the chain is stuck"
+        )
+    return min(latest, yesterday)
+
+
+async def latest_built_day(args: argparse.Namespace, yesterday: date) -> date | None:
+    """The latest day up to `yesterday` with a stored day row (shop_metrics_daily, confirmed) for
+    the sample shop(s) (`--all-shops`; every discovered shop if none) or the `--shop` ids, in a
+    READ ONLY transaction."""
+    from sqlalchemy import bindparam, text
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    smoke.APPLICATION_NAME = "ro:live_check"
+    eng = smoke.ro_engine()
+    factory = async_sessionmaker(eng, expire_on_commit=False)
+    try:
+        async with factory() as s:
+            await smoke.assert_read_only(s)
+            if getattr(args, "all_shops", False):
+                rows = await discover_shops(s, DISCOVER_KINDS)
+                ids = [uuid.UUID(str(r["id"])) for r in rows if r["kind"] != REAL_KIND] or [
+                    uuid.UUID(str(r["id"])) for r in rows
+                ]
+            else:
+                ids = [uuid.UUID(sh) for sh in args.shop]
+            stmt = text(
+                "select max(day) from shop_metrics_daily where order_type='confirmed' "
+                "and shop_id in :ids and day <= :y"
+            ).bindparams(bindparam("ids", expanding=True))
+            got = (await s.execute(stmt, {"ids": ids, "y": yesterday})).scalar_one_or_none()
+            await s.rollback()
+    finally:
+        await eng.dispose()
+    return got
 
 
 async def collect(
@@ -964,12 +1069,17 @@ async def collect(
                 await smoke.assert_read_only(s)
                 rows = await discover_shops(s, kinds)
                 await s.rollback()
+            rotation = getattr(args, "rotate", None)
+            with_data = (
+                await real_shops_with_data(factory, rows, win) if rotation is not None else None
+            )
             shops, found_notes = pick_shops(
                 rows,
                 kinds,
                 getattr(args, "max_shops", DEFAULT_MAX_SHOPS),
-                getattr(args, "rotate", None),
+                rotation,
                 getattr(args, "real_per_deploy", DEFAULT_REAL_PER_DEPLOY),
+                with_data,
             )
             if notes is not None:
                 notes.extend(found_notes)
@@ -987,9 +1097,10 @@ async def collect(
                 )
                 label = shop.label if shop.platform else f"{shop.label} ({platform})"
                 plat, daily = await sql_rows(s, sid, platform, win)
+                real = shop.kind == REAL_KIND
                 if shop.platform and has_no_orders(plat, daily):  # discovered, nothing to compare
                     await s.rollback()
-                    results.append(ShopResult(label, skipped=SKIPPED_NO_DATA))
+                    results.append(ShopResult(label, skipped=SKIPPED_NO_DATA, real=real))
                     continue
                 if http:  # no prod transaction may stay open while we wait on the network
                     await s.rollback()
@@ -997,32 +1108,43 @@ async def collect(
                 else:
                     api = await in_process_api(s, sid, platform, win)
                 await s.rollback()
-            results.append(
-                ShopResult(label, compare(api, reference_from_rows(plat, daily, win, platform)))
-            )
+            ref = reference_from_rows(plat, daily, win, platform)
+            results.append(ShopResult(label, compare(api, ref), real=real))
     finally:
         await eng.dispose()
     return results
 
 
 async def amain(args: argparse.Namespace) -> int:
-    win = window_of(args.window, date.fromisoformat(args.end) if args.end else None)
+    tag = getattr(args, "tag", "manual")
+    summary_only = getattr(args, "summary_only", False)
+    if getattr(args, "dsn_file", None):  # the VPS keeps its read-only DSN in its own file
+        smoke.DSN_FILE = Path(args.dsn_file).expanduser()
+    end_note = ""
+    if args.end:
+        end = date.fromisoformat(args.end)
+    else:
+        yesterday = smoke.yesterday_vn()
+        try:
+            end = built_end(await latest_built_day(args, yesterday), yesterday)
+        except ChainStale as exc:
+            print(str(exc), file=sys.stderr)
+            print(f"LIVE_CHECK tag={tag} error={CHAIN_STALE}" if summary_only else str(exc))
+            return 2
+        end_note = f"end day {end} (latest built day; yesterday {yesterday}, Vietnam)"
+    win = window_of(args.window, end)
     token = os.environ.get("JULI_API_TOKEN", "")
     http = bool(args.base_url) and bool(token)
     if args.base_url and not token:
         print("JULI_API_TOKEN is not set: running in-process instead of HTTP", file=sys.stderr)
     mode = "http" if http else "in-process"
     # W52 T3 options; read with defaults so a hand-built Namespace (older callers) still works
-    dsn_file, out = getattr(args, "dsn_file", None), getattr(args, "out", None)
-    api_out, summary_only = getattr(args, "api_json", None), getattr(args, "summary_only", False)
-    if dsn_file:  # the VPS keeps its read-only DSN in its own file
-        smoke.DSN_FILE = Path(dsn_file).expanduser()
-    notes: list[str] = []
+    out, api_out = getattr(args, "out", None), getattr(args, "api_json", None)
+    notes: list[str] = [end_note] if end_note else []
     try:
         results = await collect(args, win, http, token, notes)
     except TooFewShops as exc:  # D364: never a one-shop check
         print(str(exc), file=sys.stderr)
-        tag = getattr(args, "tag", "manual")
         print(f"LIVE_CHECK tag={tag} error=too-few-shops" if summary_only else str(exc))
         return 2
     for n in notes:
@@ -1040,7 +1162,16 @@ async def amain(args: argparse.Namespace) -> int:
 
         Path(api_out).parent.mkdir(parents=True, exist_ok=True)
         Path(api_out).write_text(json.dumps(api_json(win, results), indent=2) + "\n")
-    print(summary_line(getattr(args, "tag", "manual"), results) if summary_only else report)
+    discovered = bool(getattr(args, "all_shops", False))
+    if discovered and counts(results)["real"] == 0:  # D364 / CLAUDE.md: a real shop with data
+        msg = (
+            "refusing to pass: no real shop with data in the window was compared (sample only); "
+            "an owner waiver is state.py live-waive"
+        )
+        print(msg, file=sys.stderr)
+        print(f"LIVE_CHECK tag={tag} error={NO_REAL_SHOP}" if summary_only else f"{report}\n{msg}")
+        return 2
+    print(summary_line(tag, results, real=discovered) if summary_only else report)
     return exit_code(results)
 
 

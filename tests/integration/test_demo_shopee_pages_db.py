@@ -28,6 +28,7 @@ from juli_backend.core.config.runtime import async_database_url
 from juli_backend.models.market import MarketKeywordMetric
 from juli_backend.models.shop_keywords import ShopKeywordSeed
 from juli_backend.services.shopee_profit import shop_profit
+from tests.support import fresh_compare as fc
 from tests.support.api import authenticate, build_app, client_for
 from tests.support.postgres import requires_postgres
 from tests.support.shopee_analytics import CUR_END, NOW, seed_shopee_shop
@@ -36,6 +37,7 @@ pytestmark = [requires_postgres]
 
 REPO = Path(__file__).resolve().parents[2]
 FIXTURE = REPO / "tests/fixtures/web_parity/p92-real-responses.json"
+REGEN = "JULI_WRITE_FIXTURES=1 pytest tests/integration/test_demo_shopee_pages_db.py"
 DEMO = "/v1/demo/shopee"
 D1, D2 = date(2026, 10, 27), date(2026, 11, 3)
 PROMO_FROM = (CUR_END - timedelta(days=29)).isoformat()
@@ -180,9 +182,13 @@ async def test_the_four_pages_answer_with_the_committed_real_shapes(monkeypatch)
     if os.environ.get("JULI_WRITE_FIXTURES") == "1":
         FIXTURE.parent.mkdir(parents=True, exist_ok=True)
         FIXTURE.write_text(rendered, encoding="utf-8")
-    assert FIXTURE.read_text(encoding="utf-8") == rendered, (
-        "the real answers differ from the committed fixture: "
-        "rerun with JULI_WRITE_FIXTURES=1 and commit it"
+    committed = FIXTURE.read_text(encoding="utf-8")
+    # Digests, never a bare == on the whole fixture: the message names the first difference.
+    assert fc.digest(committed) == fc.digest(rendered), fc.stale_message(
+        f"{FIXTURE.relative_to(REPO)} (the real answers differ; commit it)",
+        committed,
+        rendered,
+        REGEN,
     )
 
 
