@@ -4306,6 +4306,75 @@ def next_command(st: dict[str, Any], batch: str) -> int:
     return 0
 
 
+def _newest_tag() -> tuple[str, str] | None:
+    """(tag, sha) of the newest recorded deploy tag, read from STATE.json without the lock."""
+    try:
+        st = json.loads((state_dir() / "STATE.json").read_text())
+        tags = [t for t in st.get("tags", []) if t.get("sha")]
+        best = max(tags, key=tag_time_key) if tags else None
+        return (str(best["tag"]), str(best["sha"])) if best else None
+    except Exception:
+        return None
+
+
+def warn_if_stale_tooling(root: Path | None = None, *, _run: Any = None) -> str | None:
+    """One stderr line when the fasttrack/ tree this code runs from is behind the deploy tip.
+
+    Only the primary checkout warns (git dir == common dir): a linked batch worktree is behind on
+    purpose. The tip is the newest of (a) the newest deploy tag sha in the ledger (the back-fill
+    learns it by ls-remote, so it is fresh even when no fetch ran) and (b) the local ref
+    origin/<DEPLOY_BRANCH>. Behind means `git rev-list -n1 <tips> ^HEAD -- fasttrack/` is not
+    empty, so an unrelated branch or a non-fasttrack change stays silent. No network. Calls: one
+    rev-parse for the primary test, one rev-list (a tag sha absent locally falls back to the ref
+    alone), and one rev-parse for the message only when warning. Never fast-forwards, never
+    raises, silent when git cannot be read.
+    """
+    root = root or Path(__file__).resolve().parents[1]
+    tip = f"origin/{DEPLOY_BRANCH}"
+    run = _run or subprocess.run
+
+    def git(*a: str) -> str | None:
+        try:
+            r = run(["git", "-C", str(root), *a], capture_output=True, text=True, timeout=10)
+        except Exception:
+            return None
+        return r.stdout.strip() if r.returncode == 0 else None
+
+    try:
+        dirs = (git("rev-parse", "--git-dir", "--git-common-dir") or "").splitlines()
+        if len(dirs) != 2 or (root / dirs[0]).resolve() != (root / dirs[1]).resolve():
+            return None  # not a repo, or a linked worktree
+        rec = _newest_tag()
+        tag_sha = rec[1] if rec else None
+        # a recorded tag sha that is not a local object: the checkout has never fetched it, so
+        # warn (a false alarm when that commit misses fasttrack/ is accepted: a fetch is harmless)
+        missing = bool(tag_sha) and git("cat-file", "-e", f"{tag_sha}^{{commit}}") is None
+        have_tag = bool(tag_sha) and not missing
+        out = git("rev-list", "-n1", tip, *([tag_sha] if have_tag else []), "^HEAD", "--", "fasttrack/")
+        if out is None and have_tag:  # the origin ref is absent: the tag alone
+            out = git("rev-list", "-n1", tag_sha, "^HEAD", "--", "fasttrack/")
+        if not out and not missing:
+            return None
+        head = git("rev-parse", "--short=9", "HEAD")
+        if not head:
+            return None
+        ff = f"git -C {root} merge --ff-only {tip}"
+        if rec:  # the tip used is the recorded tag: fetch first, it may not be local yet
+            ff = f"git -C {root} fetch origin && {ff}"
+        if missing and rec:
+            why = f"deploy tag {rec[0]} ({rec[1][:9]}) is not in this checkout"
+        else:
+            why = f"tip {out.splitlines()[0][:9]}"
+        msg = (
+            f"WARN fasttrack tooling in {root} is behind the deploy tip ({why}; running {head}): "
+            f"tooling fixes do not run here. Fast-forward: {ff}"
+        )
+        print(msg, file=sys.stderr)
+        return msg
+    except Exception:
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="state.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -4572,6 +4641,8 @@ def main(argv: list[str] | None = None) -> int:
     lgp = sub.add_parser("live-gate", help="W52: may a new deploy tag be made? (tag-deploy.sh)")
     lgp.add_argument("--no-fetch", action="store_true", help="state only, no GitHub read")
     args = p.parse_args(argv)
+    if args.cmd in ("check", "ledger", "ready", "done"):
+        warn_if_stale_tooling()
     if args.cmd in ("check", "claim-migration") and not (args.session or args.batch):
         p.error(f"{args.cmd} needs --batch (or the old --session)")
     if args.cmd == "suite-lock" and not args.session:
