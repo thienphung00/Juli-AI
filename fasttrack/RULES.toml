@@ -321,10 +321,10 @@ components = ["pipeline"]
 
 [[rule]]
 id = "R40"
-text = "Sessions auto-compact; no context guard; the ledger injected at SessionStart is the handoff."
-terms = ["compact", "context", "handoff", "ledger hook", "session"]
-source = "fasttrack/PIPELINE.md:59 (G1)"
-check = "pipeline-eval/hooks/ledger_hook.py in root settings.json; context_guard.py file still present but not wired"
+text = "Sessions auto-compact and the ledger injected at SessionStart is the handoff; context_guard.py (installed, OH-13) warns at 250k context and refuses new subagent spawns at 400k until the handoff is written. Supersedes the earlier 'no context guard' rule (D764)."
+terms = ["compact", "context", "context guard", "handoff", "ledger hook", "session"]
+source = "fasttrack/PIPELINE.md:59 (G1); D764; G-1228-orchestrator-harness v1 OH-Q5"
+check = "pipeline-eval/hooks/ledger_hook.py and pipeline-eval/hooks/context_guard.py wired in root .claude/settings.json (install-oh13.sh)"
 components = ["pipeline"]
 
 [[rule]]
