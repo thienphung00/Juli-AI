@@ -211,7 +211,7 @@ def with_change_time(
 def _json_differs(stored: Any, value: Any) -> Any:
     """SQL (SQLite): the two JSON texts hold different values (whitespace and a NULL vs ``{}``
     aside), as :func:`json_adds_keys` compares them."""
-    empty = literal_column("'{}'")
+    empty: ColumnClause[Any] = literal_column("'{}'")
     return func.json(func.coalesce(stored, empty)) != func.json(func.coalesce(value, empty))
 
 
