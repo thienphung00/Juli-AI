@@ -8,15 +8,19 @@ import { useEffect, useState } from "react";
  * to reconnect (the normal connect flow re-grants and resumes everything).
  */
 export const RECONNECT_COPY = "Kết nối lại TikTok Shop để cấp quyền mới";
+/** A Shopee shop that cannot poll (no live Connector token, no active API grant). */
+export const SHOPEE_RECONNECT_COPY = "Kết nối lại Shopee để cập nhật dữ liệu";
 export const PERMISSIONS_PATH = "/v1/shops/me/permissions" as const;
 
 export function PermissionStrip({
   token,
   shopId,
+  platform,
   fetchImpl = fetch,
 }: {
   readonly token: string;
   readonly shopId: string;
+  readonly platform: "tiktok" | "shopee";
   readonly fetchImpl?: typeof fetch;
 }) {
   const [needed, setNeeded] = useState(false);
@@ -39,7 +43,7 @@ export function PermissionStrip({
   if (!needed) return null;
   return (
     <p className="demo-notice" data-testid="permission-strip" role="status">
-      {RECONNECT_COPY} · <Link href="/auth/connect-shop">Kết nối lại ›</Link>
+      {platform === "shopee" ? SHOPEE_RECONNECT_COPY : RECONNECT_COPY} · <Link href="/auth/connect-shop">Kết nối lại ›</Link>
     </p>
   );
 }

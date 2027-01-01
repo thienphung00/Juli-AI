@@ -93,6 +93,7 @@ def test_counts_line_carries_only_counts_and_the_tag() -> None:
         "pre_existing": 0,
         "unverifiable": 4,
         "stale": 0,
+        "real": 0,
     }
     assert line == (
         f"LIVE_CHECK tag={TAG} shops=2 metrics=16 new=2 pre_existing=0 unverifiable=4 stale=0"
@@ -300,14 +301,16 @@ def test_all_shops_discovers_checks_every_active_shop_and_prints_only_counts(
     assert fake_db["kinds"] == ["sample", "real"]
     # 3 shops (sample, real, real-without-orders skipped); sandbox and inactive are not checked
     assert cap.out == (
-        f"LIVE_CHECK tag={TAG} shops=3 metrics=16 new=0 pre_existing=0 unverifiable=4 stale=0\n"
+        f"LIVE_CHECK tag={TAG} shops=3 metrics=16 new=0 pre_existing=0 unverifiable=4"
+        " stale=0 real=1\n"
     )
     assert sorted(fake_db["api_shops"]) == [FAKE_SHOPS[0][0], FAKE_SHOPS[2][0]]
     # S3: the public line carries counts only: no id (or prefix), no name, no kind, no number
     rest = cap.out.replace(f"tag={TAG}", "")
-    assert re.findall(r"\d+", rest) == ["3", "16", "0", "0", "4", "0"]
+    assert re.findall(r"\d+", rest) == ["3", "16", "0", "0", "4", "0", "1"]
+    public = cap.out.replace(" real=", " ")  # the count's field name, not a shop's kind
     for sid, kind, _p, _a, name, _n in FAKE_SHOPS:
-        assert sid[:8] not in cap.out and name not in cap.out and kind not in cap.out
+        assert sid[:8] not in public and name not in public and kind not in public
     # the table (VPS only) lists the skipped shop and the discovery note; sample shop first
     table = (tmp_path / f"{TAG}.txt").read_text()
     assert "note: discovered 3 active shop(s) of kind sample, real" in table
@@ -322,6 +325,65 @@ def test_all_shops_discovers_checks_every_active_shop_and_prints_only_counts(
     assert [s["skipped"] for s in data["shops"]] == [False, False, True]
     assert data["shops"][2]["values"]["gmv"] is None
     assert data["shops"][0]["values"]["gmv"] == "123456789"
+
+
+def test_all_shops_refuses_to_pass_when_no_real_shop_with_data_is_compared(
+    tmp_path: Path, fake_db: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """GAP-live-check-real-shop: the sample alone never passes (CLAUDE.md deploy rule, D364)."""
+    sid, kind, plat, active, name, _n = FAKE_SHOPS[0]
+    fake_db["shops"][0] = (sid, kind, plat, active, name, 0)  # the one real shop with data: none
+    rc = _all_shops(tmp_path)
+    cap = capsys.readouterr()
+    assert rc == 2
+    assert cap.out == f"LIVE_CHECK tag={TAG} error=no-real-shop-comparable\n"
+    assert "no real shop with data in the window was compared" in cap.err
+    assert "state.py live-waive" in cap.err
+    # the table is still written on the VPS, for the owner to read
+    assert "skipped (no data)" in (tmp_path / f"{TAG}.txt").read_text()
+
+
+def test_all_shops_rotation_never_picks_a_real_shop_without_data(
+    tmp_path: Path, fake_db: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Rotation over the real shops with data: shop D (no orders) is noted, never rotated in."""
+    rc = _all_shops(tmp_path, "--rotate", "1", "--real-per-deploy", "1")
+    cap = capsys.readouterr()
+    assert rc == 0
+    assert cap.out.endswith(" real=1\n")
+    table = (tmp_path / f"{TAG}.txt").read_text()
+    assert f"no data in window (not rotated in): real {FAKE_SHOPS[1][0][:8]} (tiktok)" in table
+    assert f"-- real {FAKE_SHOPS[0][0][:8]} (shopee)" in table
+    assert FAKE_SHOPS[1][0] not in fake_db["api_shops"]
+
+
+def test_default_end_is_the_latest_built_day_and_a_stuck_chain_fails(
+    tmp_path: Path, fake_db: dict[str, Any], monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    yesterday = dt.date(2026, 12, 30)
+    monkeypatch.setattr(live.smoke, "yesterday_vn", lambda *a: yesterday)
+    built = {"day": dt.date(2026, 12, 29)}
+
+    async def fake_built(_args: Any, y: dt.date) -> dt.date | None:
+        assert y == yesterday
+        return built["day"]
+
+    monkeypatch.setattr(live, "latest_built_day", fake_built)
+    argv = [
+        "--all-shops", "--summary-only", "--tag", TAG,
+        "--out", str(tmp_path / f"{TAG}.txt"), "--api-json", str(tmp_path / "api.json"),
+    ]  # fmt: skip
+    assert live.main(argv) == 0
+    capsys.readouterr()
+    table = (tmp_path / f"{TAG}.txt").read_text()
+    assert table.startswith("window 2026-12-23..2026-12-29 ")  # yesterday is not built yet
+    assert "note: end day 2026-12-29 (latest built day; yesterday 2026-12-30, Vietnam)" in table
+    built["day"] = dt.date(2026, 12, 27)  # 3 days before yesterday: the chain is stuck
+    assert live.main(argv) == 2
+    cap = capsys.readouterr()
+    assert cap.out == f"LIVE_CHECK tag={TAG} error=chain-stale\n"
+    assert "the latest built day is 2026-12-27" in cap.err
 
 
 def test_all_shops_include_sandbox_adds_the_sandbox_shop(
@@ -1795,6 +1857,19 @@ def test_b10_live_line_carries_the_vps_disk() -> None:
     base = f"LIVE_CHECK tag={TAG} shops=4 metrics=24 new=0 pre_existing=0 unverifiable=4"
     assert "disk" not in (state.parse_live_line(base) or {})
     assert (state.parse_live_line(base + " disk=44% ignored=LIVE_CHECK_SHOPS") or {})["disk"] == 44
+
+
+def test_live_line_parses_with_and_without_the_real_count() -> None:
+    """GAP-live-check-real-shop: old VPS lines (no real=) and new ones both parse."""
+    base = f"LIVE_CHECK tag={TAG} shops=4 metrics=24 new=0 pre_existing=0 unverifiable=4"
+    old = state.parse_live_line(base + " disk=44%") or {}
+    assert old["metrics"] == 24 and old["disk"] == 44 and "real" not in old
+    new = state.parse_live_line(base + " real=2 disk=44%") or {}
+    assert new["real"] == 2 and new["disk"] == 44 and new["new"] == 0
+    err = f"x\nLIVE_CHECK tag={TAG} error=no-real-shop-comparable\n"
+    assert state.parse_live_line(err) is None
+    assert state.parse_live_error(err) == "no-real-shop-comparable"
+    assert state.parse_live_error(base) is None
 
 
 def test_b10_live_result_below_the_disk_alert_adds_no_item(repo: dict) -> None:

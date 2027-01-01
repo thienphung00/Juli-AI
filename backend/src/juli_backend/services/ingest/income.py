@@ -13,7 +13,7 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import SOURCE_API, SOURCE_EXTENSION
@@ -338,7 +338,8 @@ async def resplit_order_vouchers(
                 await session.execute(
                     update(ShopeeOrderLine)
                     .where(ShopeeOrderLine.id == line.id)
-                    .values({column: share})
+                    # the share differs (equal ones are skipped above): the row's change time
+                    .values({column: share, "updated_at": func.now()})
                 )
                 changed += 1
     if changed:

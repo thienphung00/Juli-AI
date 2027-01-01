@@ -11,7 +11,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VHOST = REPO_ROOT / "infra" / "nginx" / "app-juli.com.conf"
 DEPLOY = REPO_ROOT / "infra" / "scripts" / "deploy.sh"
-PR_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "pr.yml"
+FASTTRACK_WORKFLOWS = tuple(
+    REPO_ROOT / ".github" / "workflows" / name
+    for name in ("fasttrack-pr.yml", "fasttrack-gate.yml", "fasttrack-deploy.yml")
+)
 UPTIME = REPO_ROOT / ".github" / "workflows" / "uptime.yml"
 
 
@@ -49,8 +52,9 @@ def test_dashboard_is_deleted_and_not_in_ci() -> None:
     Neither the app nor a CI job for it may come back.
     """
     assert not (REPO_ROOT / "apps" / "dashboard").exists()
-    workflow = PR_WORKFLOW.read_text(encoding="utf-8")
-    assert "apps/dashboard" not in workflow
+    for path in FASTTRACK_WORKFLOWS:
+        assert path.is_file(), f"{path.name} is missing; this guard has lost its subject"
+        assert "apps/dashboard" not in path.read_text(encoding="utf-8"), path.name
 
 
 def test_uptime_monitoring_covers_landing_once_live() -> None:

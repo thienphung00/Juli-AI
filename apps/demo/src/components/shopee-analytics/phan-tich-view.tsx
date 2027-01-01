@@ -158,7 +158,7 @@ function ByChannel({ view, sel, mode, href, state }: { readonly state: WindowSta
     <section aria-label="Theo luồng" className="sa-card jp-section" data-testid="pt-channels">
       <div className="jp-section__head">
         <h2 className="sa-h2">Theo luồng</h2>
-        <DataThrough day={view.data_through?.channels} testId="pt-through-channels" />
+        <DataThrough day={view.data_through?.channels} testId="pt-through-channels" watchStale={platform === "tiktok"} />
       </div>
       <div className="jp-grid jp-grid--ch jp-grid--head">
         <span>Luồng</span>
@@ -186,7 +186,7 @@ function ByChannel({ view, sel, mode, href, state }: { readonly state: WindowSta
 }
 
 function ByProduct({ view, sel, mode, state }: { readonly state: WindowState; readonly view: MetricView; readonly sel: ReturnType<typeof readMetricParams>; readonly mode: ValueMode }) {
-  const { links } = useShopee();
+  const { links, platform } = useShopee();
   const m = sel.metric;
   const [sortBy, setSortBy] = useState<SortKey>("impact");
   const rows = sortRows(view.products, sortBy);
@@ -194,7 +194,7 @@ function ByProduct({ view, sel, mode, state }: { readonly state: WindowState; re
     <section aria-label="Theo sản phẩm" className="sa-card jp-section" data-testid="pt-products">
       <div className="jp-section__head">
         <h2 className="sa-h2">Theo sản phẩm</h2>
-        <DataThrough day={view.data_through?.products} testId="pt-through-products" />
+        <DataThrough day={view.data_through?.products} testId="pt-through-products" watchStale={platform === "tiktok"} />
         <label className="jp-sort">
           Xếp theo
           <select aria-label="Xếp theo" onChange={(e) => setSortBy(e.target.value as SortKey)} value={sortBy}>

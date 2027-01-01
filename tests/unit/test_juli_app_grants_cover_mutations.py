@@ -46,7 +46,8 @@ see `KNOWN_TRANSIENT`. DELETE is registered where the code issues one:
 `order_price_details`, `order_finance_transactions` and `shop_rules` (W51 N4), and since D481
 `source_metrics_daily`, `shop_metrics_daily`, `product_metrics_daily`, `order_lines`,
 `order_settlements` and `affiliate_lines` (migration 156), since ETL-B18 `metric_windows` and
-`metric_baselines` (migration 162), and since ETL-B4 `bottleneck_signals` (migration 172). Every
+`metric_baselines` (migration 162), since ETL-G4 the five agent tables (migration 170), and
+since ETL-B4 `bottleneck_signals` (migration 172). Every
 DELETE call site
 (`delete(...)`, `sa.delete(...)`, `session.delete(...)`) must resolve to its tables
 (`scan_delete_sites`) or sit in `DELETE_ALLOWLIST` with a reason, and every registered verb on
@@ -909,6 +910,46 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
     ),
     MutationSite(
         "public",
+        "basket_mix_daily",
+        "DELETE",
+        "backend/src/juli_backend/domains/agent_tables/repository.py",
+        "delete(BasketMixDaily).where(",
+        "ETL-G4: clear_shop rewrites a shop's agent tables (granted by 170)",
+    ),
+    MutationSite(
+        "public",
+        "order_value_bands_daily",
+        "DELETE",
+        "backend/src/juli_backend/domains/agent_tables/repository.py",
+        "delete(OrderValueBandDaily).where(",
+        "ETL-G4: clear_shop rewrites a shop's agent tables (granted by 170)",
+    ),
+    MutationSite(
+        "public",
+        "product_pairs_daily",
+        "DELETE",
+        "backend/src/juli_backend/domains/agent_tables/repository.py",
+        "delete(ProductPairDaily).where(",
+        "ETL-G4: clear_shop rewrites a shop's agent tables (granted by 170)",
+    ),
+    MutationSite(
+        "public",
+        "sales_by_hour_daily",
+        "DELETE",
+        "backend/src/juli_backend/domains/agent_tables/repository.py",
+        "delete(SalesByHourDaily).where(",
+        "ETL-G4: clear_shop rewrites a shop's agent tables (granted by 170)",
+    ),
+    MutationSite(
+        "public",
+        "pack_prices_daily",
+        "DELETE",
+        "backend/src/juli_backend/domains/agent_tables/repository.py",
+        "delete(PackPriceDaily).where(",
+        "ETL-G4: clear_shop rewrites a shop's agent tables (granted by 170)",
+    ),
+    MutationSite(
+        "public",
         "bottleneck_signals",
         "DELETE",
         "backend/src/juli_backend/repositories/bottleneck_signals.py",
@@ -1206,6 +1247,13 @@ DELETE_PARAMS: tuple[DeleteParam, ...] = (
         "model",
         "TABLES",
         "rekey_orders and rekey_shop call it once per (model, extra) in TABLES",
+    ),
+    DeleteParam(
+        "backend/src/juli_backend/domains/agent_tables/repository.py",
+        "_replace",
+        "model",
+        "WRITTEN",
+        "ETL-G4: replace_days calls it once per agent table, each the model of a WRITTEN row",
     ),
 )
 

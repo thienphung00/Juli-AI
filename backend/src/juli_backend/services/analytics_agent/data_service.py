@@ -491,7 +491,9 @@ _OPEN_CARDS_MIRRORED = """select not exists (
       select 1 from shop_proposals p
        where p.shop_id = :s
          and not exists (select 1 from decision_cards d where d.id = p.id)) as mirrored"""
-#: ``open_cards`` on decision_cards: the same columns and rule as the legacy read below
+#: ``open_cards`` on decision_cards: the same columns and rule as the legacy read below; a hidden
+#: (shadow) engine card (``meta.engine.shadow``, ``domains.decisions.reader.is_shadow``) is never
+#: read (D690 / D853 (4))
 _OPEN_CARDS_DECISIONS = """select kind, change_after->>'change_kind' as change_kind, item_id,
               status, planned_start, subject_label, change_after::text as change_after,
               code, updated_at,
@@ -499,6 +501,7 @@ _OPEN_CARDS_DECISIONS = """select kind, change_after->>'change_kind' as change_k
               meta::text as card_meta
          from decision_cards
         where shop_id = :s and platform = 'shopee'
+          and coalesce(meta->'engine'->>'shadow', 'false') <> 'true'
           and (status in ('draft','sent','changes_requested','approved','planned')
                or (status = 'executed'
                    and (updated_at > now() - interval '28 days'
@@ -548,6 +551,18 @@ class ServiceData:
         rows = await self._gold(("cost_ads",), gold_reads.ReadWindow(a, b))
         known = {r.day for r in rows if r.values["cost_ads"] is not None}
         return len(known) == (b - a).days + 1
+
+    async def agent_read(
+        self, kind: str, a: date, b: date, item: str | None = None
+    ) -> gold_reads.AgentRead:
+        """ETL-G4: one agent-table read of this shop (``gold_reads.read_agent``): typed, read-only,
+        rolled back. The scope carries the shop's platform and business."""
+        scope = await self._scope(Level.product if item else Level.shop, item)
+        async with self._f() as s:
+            try:
+                return await gold_reads.read_agent(s, kind, gold_reads.ReadWindow(a, b), scope)
+            finally:
+                await s.rollback()
 
     async def _ads_closed(self, a: date, b: date) -> bool:
         return self._tiktok and not await self.ads_known(a, b)

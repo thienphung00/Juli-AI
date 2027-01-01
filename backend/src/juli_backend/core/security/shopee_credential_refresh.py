@@ -252,3 +252,9 @@ async def list_active_grants(session: AsyncSession) -> list[ActiveGrant]:
             )
         ).all()
     return [ActiveGrant(*row) for row in rows]
+
+
+async def has_live_shopee_grant(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -> bool:
+    """The shop holds an active Shopee API grant that has not expired (``grant_expires_at``
+    unset or after ``now``, naive UTC): it can still be polled through the API."""
+    return await ShopeeCredentialRepo(session).has_live_grant(shop_id, now)

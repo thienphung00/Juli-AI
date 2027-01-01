@@ -56,6 +56,24 @@ class SkuPrice:
 
 
 @dataclass(frozen=True)
+class WorstDay:
+    """ETL-B5 t5 (D846): one funnel metric's worst day in the current window, as the caller's one
+    batched read returns it (egress S1: one row per item and metric, never every day): the day
+    whose removal raises the window value the most (ties: the earliest), its funnel sums, and the
+    window's stated sums and day count over the days with order data (the engine checks them
+    against the stored window, edge 5, and needs 3 days, edge 2)."""
+
+    metric: str
+    day: date
+    #: the day's ``views``, ``clicks``, ``orders``, ``gmv`` (``None`` = not stated that day)
+    sums: PeriodSums
+    #: the window's stated sums of the same fields (a day not stating a field adds nothing)
+    window: PeriodSums
+    #: the window's days with order data
+    days: int
+
+
+@dataclass(frozen=True)
 class ItemSeries:
     """One item (``item_id`` ``None`` = the shop row): its window and its baseline windows.
 
@@ -72,6 +90,11 @@ class ItemSeries:
     #: ETL-B3: the product's SKUs with a price and a floor (current window only); ``None`` = not
     #: read or no SKU has both (unknown)
     sku_prices: tuple[SkuPrice, ...] | None = None
+    #: ETL-B5 t5 (D846): per funnel metric, the current window's worst day (:class:`WorstDay`),
+    #: read only for a product whose rule 1 reaches (a); it removes that day (``dips``), never
+    #: replaces the stored window. ``None`` = not read; ``()`` = read, no row: the (a) check does
+    #: not apply (edge 5)
+    worst_days: tuple[WorstDay, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -162,6 +185,9 @@ class EngineResult:
 
     signals: tuple[Signal, ...]
     skipped: tuple[Skipped, ...]
+    #: ETL-B5 t5: (a) candidates whose single-day check could not run (no or mismatching worst-day
+    #: sums): kept as before. A count only, logged by the caller
+    a_leave_one_out_unavailable: int = 0
 
     @property
     def funnel_signals(self) -> tuple[Signal, ...]:

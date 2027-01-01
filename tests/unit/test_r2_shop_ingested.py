@@ -8,6 +8,7 @@ hand for the code under test. Synthetic shops; SQLite.
 from __future__ import annotations
 
 import ast
+import importlib
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -51,6 +52,11 @@ def gate(monkeypatch):
 
 @pytest.fixture
 def received():
+    # Load the chain module BEFORE installing this test's dispatcher: importing it (directly or
+    # through workers.tasks.ingest_rederive) installs the production dispatcher at import time
+    # (jobs/tasks/shop_chain, as api/main.py relies on). Imported later, it replaced ours and the
+    # rederive test passed or failed depending on which test had imported it first.
+    importlib.import_module("juli_backend.workers.tasks.shop_chain")
     got: list[events.ShopIngested] = []
     previous = events.set_dispatcher(got.extend)
     yield got

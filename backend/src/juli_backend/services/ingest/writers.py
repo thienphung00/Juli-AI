@@ -66,6 +66,7 @@ from juli_backend.services.ingest.rank_guard import (
     ranked_set,
     ranked_where,
     stored_rank,
+    with_change_time,
     writer_wins,
 )
 from juli_backend.services.ingest.schemas import (
@@ -128,7 +129,9 @@ def _ranked_set(stmt: Any, table: Any, columns: Iterable[str]) -> dict[str, Any]
         incoming_captured=excluded_payload_captured_at(),
     )
     out = _keep_forward_status(stmt, table, out)
-    return _keep_split_vouchers(stmt, table, _fill_unresolved_item(stmt, table, out))
+    out = _keep_split_vouchers(stmt, table, _fill_unresolved_item(stmt, table, out))
+    # the change time compares the FINAL stored values (the guards above rewrite some)
+    return with_change_time(table, out, _PROVENANCE)
 
 
 def _keep_forward_status(stmt: Any, table: Any, out: dict[str, Any]) -> dict[str, Any]:
@@ -415,7 +418,8 @@ async def _clear_unconfirmed_paid(
                 ShopeeOrderLine.raw_payload_id == provenance["raw_payload_id"],
                 ShopeeOrderLine.paid_at.is_not(None),
             )
-            .values(paid_at=None)
+            # only rows with a paid_at match: each one changes, so its change time moves
+            .values(paid_at=None, updated_at=func.now())
         )
         cleared += getattr(result, "rowcount", 0) or 0
     if cleared:
@@ -539,6 +543,11 @@ async def write_affiliate_lines(
         }
         if total is not None:
             values["commission"] = total
+        # GAP-updated-at-blind-bumps: the daily report re-posts the same values; updated_at
+        # moves only when one of them changes
+        values = with_change_time(
+            ShopeeOrderLine.__table__, values, (), bumped=provenance["updated_at"]
+        )
         await session.execute(
             update(ShopeeOrderLine)
             .where(ShopeeOrderLine.id == line_id, ShopeeOrderLine.shop_id == shop_id)

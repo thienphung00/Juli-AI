@@ -111,7 +111,7 @@ async def test_the_gateway_advance_moves_captured_at_as_juli_app(owner_engine):
     )
     async with juli_app_async_sessionmaker() as factory, factory() as session:
         async with with_shop_scope(session, mine):
-            await gateway._advance_settled_read(session, raw_mine, "shopee", DATASET, body)
+            await gateway._advance_settled_read(session, raw_mine, "shopee", DATASET, body, LATER)
             # under my scope, the other shop's raw row is not reachable
             done = await session.execute(
                 text("UPDATE public.ingest_raw_payloads SET captured_at = :c WHERE id = :i"),
