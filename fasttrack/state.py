@@ -4350,7 +4350,9 @@ def warn_if_stale_tooling(root: Path | None = None, *, _run: Any = None) -> str 
         # warn (a false alarm when that commit misses fasttrack/ is accepted: a fetch is harmless)
         missing = bool(tag_sha) and git("cat-file", "-e", f"{tag_sha}^{{commit}}") is None
         have_tag = bool(tag_sha) and not missing
-        out = git("rev-list", "-n1", tip, *([tag_sha] if have_tag else []), "^HEAD", "--", "fasttrack/")
+        out = git(
+            "rev-list", "-n1", tip, *([tag_sha] if have_tag else []), "^HEAD", "--", "fasttrack/"
+        )
         if out is None and have_tag:  # the origin ref is absent: the tag alone
             out = git("rev-list", "-n1", tag_sha, "^HEAD", "--", "fasttrack/")
         if not out and not missing:
