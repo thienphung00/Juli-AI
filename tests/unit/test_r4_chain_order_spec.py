@@ -25,12 +25,12 @@ from tests.domains.stock_alert.test_stock_alert_job import FakeMailer, _item, _l
 from tests.unit import test_proposal_measurement as pm
 from tests.unit.test_r2_shop_chain import _SessionFactory
 
-#: spec G-1217-etl-two-platform v7 §6.3, stated once for this file
+#: spec G-1217-etl-two-platform v7 §6.3, stated once for this file (less its ``data_check`` step,
+#: removed by rule A, S1 D684: ``stale`` now comes from the engine's own days)
 SPEC_ORDER = (
     "facts",
     "gold",
     "windows",
-    "data_check",
     "bottleneck",
     "card_sync",  # ETL-B5 (spec G-1217-bottleneck-engine v3 §6.3)
     "signals",

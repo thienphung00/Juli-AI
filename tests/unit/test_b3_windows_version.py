@@ -115,10 +115,10 @@ async def test_a_failing_rebuild_is_logged_and_the_chain_goes_on(session, monkey
     ran: list[str] = []
 
     async def later(_factory, _ctx, _now):
-        ran.append("data_check")
+        ran.append("bottleneck")
 
     await shop_chain.run_step(
-        "data_check", _Factory(session), ctx, now=datetime.now(UTC), step_fns={"data_check": later}
+        "bottleneck", _Factory(session), ctx, now=datetime.now(UTC), step_fns={"bottleneck": later}
     )
-    assert ran == ["data_check"]  # the chain's next step still runs
+    assert ran == ["bottleneck"]  # the chain's next step still runs
     assert await _stamps(session, shop.id) == {"2026-12-23.1"}  # retried next run

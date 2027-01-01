@@ -32,7 +32,6 @@ ORDER = (
     "facts",
     "gold",
     "windows",
-    "data_check",
     "bottleneck",
     "card_sync",  # ETL-B5 (spec G-1217-bottleneck-engine v3 §6.3)
     "signals",
