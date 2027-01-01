@@ -29,12 +29,16 @@ Rules:
 - Figures: the engine's floats become ``Decimal`` of their shortest repr (exact) for the metric's
   own figures, quantised to the cent for VND (numeric(18, 2)); ratios stay floats. A non-finite
   figure raises (the step logs it and writes nothing for that window).
-- ``stale`` (rule A, S1 D684): Shopee only, computed by :func:`write_newest` from the shop's
-  confirmed gold day rows (``MetricWindowsRepo.incomplete_tail_days``): the consecutive incomplete
-  days (no row, or ``orders`` / ``views`` NULL) at the end of the window; stale = at least
-  :data:`STALE_TAIL_DAYS`. Logged on every run as ``bottleneck_stale_tail`` (shop, window, end
-  day, tail length, flag). NULL = not checked (TikTok, and the backfill's days). Never defaulted
-  to false.
+- End day and ``stale`` (rule A, S1 D684 option 1b), both computed by :func:`write_newest` from
+  ``yesterday`` (VN, passed in by the chain; never the partial current day). Shopee: the newest
+  complete confirmed gold day on or before yesterday (``MetricWindowsRepo.newest_complete_day``:
+  ``orders`` and ``views`` both stated, looked for over the window's length); L = yesterday less
+  that day (the window's length when none); stale = L >= :data:`STALE_TAIL_DAYS`. Not stale: the
+  end day is the newest stored end day at or before that complete day. Stale: the marker sits on
+  the newest stored end day at or before yesterday. Logged on every Shopee run as
+  ``bottleneck_stale_tail`` (shop, window, judged end day, L, flag, basis). TikTok: the newest
+  stored end day at or before yesterday, ``stale`` NULL (not checked, no log). NULL is also the
+  backfill's. Never defaulted to false.
 - Stamp: every row carries ``ENGINE_VERSION``. The backfill skips an end day that already holds
   rows of this version, so a second run writes nothing; a version bump rewrites the stored end
   days on the next deploy, with no manual step.
@@ -84,14 +88,18 @@ logger = logging.getLogger(__name__)
 
 #: end days before the newest one the deploy backfill writes (rule 6 reads two earlier days)
 BACKFILL_PREVIOUS = 2
-#: a Shopee end day is stale when its window ends in at least this many incomplete gold days. At the
-#: ~06:30 VN run the end day is the partial current day and yesterday's Seller Centre traffic lands
-#: the next afternoon VN, so a tail of 2 is the normal morning and 3 is a real gap (rule A, S1 D684)
-STALE_TAIL_DAYS = 3
+#: a Shopee shop is stale when its newest complete gold day is at least this many days before
+#: yesterday (VN). Yesterday's Seller Centre traffic lands the next afternoon VN, so at the ~06:30
+#: run a tail of 1 (complete up to the day before yesterday) is the normal morning and 2 is a real
+#: gap (rule A, S1 D684 option 1b). The one definition of the rule's threshold.
+STALE_TAIL_DAYS = 2
+#: the basis logged with the rule (``bottleneck_stale_tail``): the newest complete day
+STALE_BASIS = "newest_complete"
 
 
 def stale_from_tail(tail_days: int) -> bool:
-    """The rule: stale = the window ends in at least :data:`STALE_TAIL_DAYS` incomplete days."""
+    """The rule: stale = the newest complete day is :data:`STALE_TAIL_DAYS` or more days before
+    yesterday."""
     return tail_days >= STALE_TAIL_DAYS
 
 
@@ -287,21 +295,28 @@ async def write_newest(
     platform: str,
     window_days: int,
     *,
+    yesterday: date,
     check_tail: bool,
 ) -> WindowWrite | None:
-    """The chain step's unit: the newest stored end day of this window (no commit), with the
-    ``stale`` flag the rule gives it when ``check_tail`` (the chain passes it for Shopee; else
-    NULL, not checked). ``None`` when the shop has no stored window of this size (nothing
-    written). Computed here, where the end day is known."""
+    """The chain step's unit (no commit): judge the newest stored end day of this window that is
+    not after ``yesterday`` (VN, from the caller) and, with ``check_tail`` (the chain passes it for
+    Shopee), not after the shop's newest complete day; ``stale`` is the rule's flag, else NULL
+    (not checked). ``None`` when no stored window qualifies (nothing written)."""
     windows = MetricWindowsRepo(session)
-    newest = await windows.newest_end_days(shop_id, window_days, 1)
+    bound = yesterday
+    stale: bool | None = None
+    tail = 0
+    if check_tail:
+        complete = await windows.newest_complete_day(shop_id, yesterday, window_days)
+        tail = window_days if complete is None else (yesterday - complete).days
+        stale = stale_from_tail(tail)
+        if not stale and complete is not None:
+            bound = complete
+    newest = await windows.newest_end_days(shop_id, window_days, 1, on_or_before=bound)
     if not newest:
         return None
     end_day = newest[0]
-    stale: bool | None = None
     if check_tail:
-        tail = await windows.incomplete_tail_days(shop_id, end_day, window_days)
-        stale = stale_from_tail(tail)
         logger.info(
             "bottleneck_stale_tail",
             extra={
@@ -310,6 +325,7 @@ async def write_newest(
                 "end_day": end_day.isoformat(),
                 "stale_tail_days": tail,
                 "stale": stale,
+                "basis": STALE_BASIS,
             },
         )
     return await write_end_day(session, shop_id, platform, window_days, end_day, stale=stale)

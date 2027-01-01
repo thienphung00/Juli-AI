@@ -21,7 +21,7 @@ baseline end days D … D+90 / D+108 / D+263; a failure there is logged
 `bottleneck` (ETL-B4, `bottleneck_signals.py`, both platforms) runs the engine on the newest
 stored end day of each window and replaces that key's `bottleneck_signals` rows (one transaction
 per window, plus one `judged` marker row so a clear day differs from a day it did not run;
-`stale` (Shopee, rule A) = the window ends in 3+ incomplete confirmed gold days (`STALE_TAIL_DAYS`; no row or `orders` / `views` NULL; `MetricWindowsRepo.incomplete_tail_days`), logged per shop and window as `bottleneck_stale_tail` with the tail length; NULL for TikTok and the backfill; the Ops freshness alert no longer feeds it); a failed window is logged
+`stale` (Shopee, rule A, D684 1b) = the newest complete confirmed gold day (`orders` and `views` stated; `MetricWindowsRepo.newest_complete_day`) is `STALE_TAIL_DAYS` (2) or more days before yesterday VN; the end day is never the partial current day: not stale = the newest stored end day at or before the newest complete day, stale = the newest stored end day at or before yesterday; logged per shop and window as `bottleneck_stale_tail` (judged end day, tail length, flag, `basis=newest_complete`); TikTok = newest stored end day at or before yesterday, NULL, no log; NULL for the backfill; the Ops freshness alert no longer feeds it); a failed window is logged
 (`shop_chain_bottleneck_failed`) and recorded in `ctx["bottleneck"]`, never a stop. Its deploy
 backfill (`workers/tasks/bottleneck_signals_backfill.py`, queued at `worker_ready`) writes the
 two end days before the newest per shop and window (the newest is the chain step's, which knows

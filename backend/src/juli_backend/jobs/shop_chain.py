@@ -571,8 +571,9 @@ async def _windows(factory: SessionFactory, ctx: dict[str, Any], now: datetime) 
 
 
 async def _bottleneck(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
-    """ETL-B4: per window, run the engine on the newest stored end day and replace its rows in
-    ``bottleneck_signals`` (one transaction per window). ``stale`` is computed by
+    """ETL-B4: per window, run the engine on the newest stored end day not after yesterday (VN;
+    Shopee: not after the shop's newest complete day unless stale) and replace its rows in
+    ``bottleneck_signals`` (one transaction per window). The end day and ``stale`` are decided by
     ``bottleneck_signals.write_newest`` from the shop's own gold days when this step asks for it
     (Shopee), NULL for TikTok. A failed window is logged (type and frames only) and recorded in
     ``ctx["bottleneck"]``; it never stops the chain (G-NOBLOCK)."""
@@ -581,13 +582,19 @@ async def _bottleneck(factory: SessionFactory, ctx: dict[str, Any], now: datetim
 
     shop_id = _shop(ctx)
     started = time.perf_counter()
+    yesterday = vn_today(now) - timedelta(days=1)
     out: dict[str, Any] = {}
     for n in WINDOW_SIZES:
         try:
             async with factory() as session:
                 async with with_shop_scope(session, shop_id):
                     wrote = await bottleneck_signals.write_newest(
-                        session, shop_id, ctx["platform"], n, check_tail=ctx["platform"] == SHOPEE
+                        session,
+                        shop_id,
+                        ctx["platform"],
+                        n,
+                        yesterday=yesterday,
+                        check_tail=ctx["platform"] == SHOPEE,
                     )
                     if wrote is not None:
                         await session.commit()
