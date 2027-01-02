@@ -20139,6 +20139,10 @@
    null
   ],
   [
+   "contracts/parity/connector_datasets.json",
+   null
+  ],
+  [
    "contracts/parity/connector_item_aliases.json",
    null
   ],
@@ -20148,6 +20152,10 @@
   ],
   [
    "contracts/parity/connector_order_types.json",
+   null
+  ],
+  [
+   "contracts/parity/connector_post_empty.json",
    null
   ],
   [
@@ -24691,6 +24699,10 @@
    null
   ],
   [
+   "scripts/contracts/producers/parity_connector_datasets.py",
+   null
+  ],
+  [
    "scripts/contracts/producers/parity_connector_item_aliases.py",
    null
   ],
@@ -24700,6 +24712,10 @@
   ],
   [
    "scripts/contracts/producers/parity_connector_order_types.py",
+   null
+  ],
+  [
+   "scripts/contracts/producers/parity_connector_post_empty.py",
    null
   ],
   [
