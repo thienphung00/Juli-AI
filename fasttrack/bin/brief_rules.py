@@ -58,6 +58,17 @@ PLATFORM_TERMS = (
     "webhook",
     "sync",
 )
+LIVE_TERMS = (
+    "live:",
+    "gmv",
+    "aov",
+    "margin",
+    "profit",
+    "doanh thu",
+    "lợi nhuận",
+    "đơn",
+    "revenue",
+)
 LIB_TERMS = (
     "fastapi",
     "sqlalchemy",
@@ -308,6 +319,17 @@ def data_row(terms: list[str]) -> str:
     )
 
 
+def live_row(terms: list[str]) -> str:
+    return (
+        f"| LIVE-CMP | every §10 row whose check shows a number (tagged `live:` in the Check cell; "
+        f"terms: {', '.join(terms[:6])}) names a read-only comparison, sample shop plus client "
+        "shop A, with a tolerance; the verifier RUNS it before `verified` (`state.py item set "
+        "<id> --status verified --report <r> --live <evidence path>`; refused without it) | "
+        "standing rule (G-1228 §6.4, D763) | the evidence cell is the comparison output path; "
+        "fixtures are cut from the shape of real data (fields only, no client values) | |"
+    )
+
+
 def registry_row(hits_: dict[str, int]) -> str:
     parts = "; ".join(
         f"convert the {n} allowlisted ratio(s) in {f}" for f, n in sorted(hits_.items())
@@ -354,6 +376,7 @@ def main(argv: list[str] | None = None) -> int:
     plat, lib = hits(text, PLATFORM_TERMS), hits(text, LIB_TERMS)
     datajob = hits(text, DATAJOB_TERMS)
     data = hits(text, DATA_TERMS)
+    live = hits(text, LIVE_TERMS)
     reg = registry_hits(text, a.registry_guard)
     if a.json:
         print(
@@ -368,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
                     "datajob": datajob,
                     "data": data,
                     "registry": reg,
+                    "live": live,
                     "screen": screen,
                 },
                 ensure_ascii=False,
@@ -402,11 +426,13 @@ def main(argv: list[str] | None = None) -> int:
         )
     if data:
         print(data_row(data))
+    if live:
+        print(live_row(live))
     if reg:
         print(registry_row(reg))
     if screen:
         print(screen_row())
-    if not (chosen or decisions or plat or lib or datajob or data or reg or screen):
+    if not (chosen or decisions or plat or lib or datajob or data or live or reg or screen):
         print("| — | no standing rule matched: the coordinator confirms none applies | | | |")
     print("\n### §4 memory notes to read")
     for n in chosen:

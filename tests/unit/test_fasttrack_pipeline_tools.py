@@ -622,6 +622,9 @@ def test_the_brief_template_and_pipeline_carry_the_w48_rows_and_rules():
         "--supersedes",
     ):
         assert rule in pipe
-    # W50 G1: no context guard, no rotation, no handover; the ledger is the handoff.
-    for gone in ("~6 h of work", "context_guard", "state.py handover"):
+    # W50 G1: no rotation, no handover; the ledger is the handoff.
+    for gone in ("~6 h of work", "state.py handover", "There is no context guard"):
         assert gone not in pipe
+    # D764 (R40): context_guard.py is installed; warns at 250k, refuses new spawns at 400k.
+    for rule in ("context_guard.py", "250k", "400k", "D764"):
+        assert rule in pipe
