@@ -25,11 +25,11 @@ from tests.support.shopee_analytics import _line
 pytestmark = [requires_postgres]
 
 
-async def _order(shop_id, owner_engine):
+async def _order(shop_id, owner_engine, *, deal: int = 90_000):
     n = _n()
     lines = []
     for line_no in (0, 1):
-        line = _line(shop_id, n, DAY, f"S{line_no}", sku_only=False)
+        line = _line(shop_id, n, DAY, f"S{line_no}", sku_only=False, deal=deal, original=deal)
         line.line_no, line.source = line_no, "extension"
         lines.append(line)
     async with juli_app_session() as session:
@@ -49,7 +49,21 @@ async def test_a_zero_share_keeps_the_line_on_postgres(shopee_tenants, owner_eng
     )
     prov = _provenance(a.shop_id, SECOND)
     await _run(a.shop_id, lambda s: split_order_vouchers(s, [row], prov))
-    assert await _read(a.shop_id, first.id, "shop_voucher_share") == Decimal(0)
-    assert await _read(a.shop_id, first.id, "updated_at") == OLD
-    assert await _read(a.shop_id, last.id, "shop_voucher_share") == Decimal("0.01")
-    assert await _read(a.shop_id, last.id, "updated_at") != OLD
+    # largest-remainder cents: the tie cent goes to the earlier line, the last share is 0
+    assert await _read(a.shop_id, first.id, "shop_voucher_share") == Decimal("0.01")
+    assert await _read(a.shop_id, first.id, "updated_at") != OLD
+    assert await _read(a.shop_id, last.id, "shop_voucher_share") == Decimal(0)
+    assert await _read(a.shop_id, last.id, "updated_at") == OLD
+
+
+async def test_an_all_zero_value_order_is_split_equally_on_postgres(shopee_tenants, owner_engine):
+    # GAP-split-vouchers-zero-weights: before, zip(strict=True) raised and the post failed
+    a, _b = shopee_tenants
+    first, last = await _order(a.shop_id, owner_engine, deal=0)
+    row = SimpleNamespace(
+        order_ref=first.order_ref, order_shop_voucher=Decimal(3000), order_platform_voucher=None
+    )
+    prov = _provenance(a.shop_id, SECOND)
+    await _run(a.shop_id, lambda s: split_order_vouchers(s, [row], prov))
+    assert await _read(a.shop_id, first.id, "shop_voucher_share") == Decimal(1500)
+    assert await _read(a.shop_id, last.id, "shop_voucher_share") == Decimal(1500)

@@ -125,6 +125,11 @@ export interface ReaderJob {
   slow?: boolean;
   /** 0.3.54 (D706): the job is on the catch-up lane (the server's hole days): shop_totals asks one day per request. */
   catchup?: boolean;
+  /**
+   * 0.3.57 (GAP-password-recheck-per-page): false = a page of this section already waited the whole
+   * PASSWORD_MODAL_WAIT_MS in this run with nobody confirming: on the modal this job stops at once.
+   */
+  passwordWait?: boolean;
 }
 
 /** 0.3.39 (D379): a slow load waits this many times longer for the page's own calls before "needs_template". */
@@ -236,6 +241,8 @@ export interface ReaderEnv {
   passwordModalVisible?: () => boolean;
   /** R0-password-modal-wait (Q169): the job is waiting on the seller (the page hook tells the scheduler). */
   onWaiting?: (reason: "password_modal" | "cleared") => void;
+  /** 0.3.57: the job's `passwordWait` (runReaderJob sets it); false = no wait on the password modal. */
+  passwordWait?: boolean;
   /** Request headers the page sent on its own /api/mydata calls (a template for endpoints it never called). */
   mydataHeaders?: () => Record<string, string> | undefined;
   /** The tab's current path (a client-side redirect to a login or verification page). */
@@ -488,6 +495,8 @@ class Stop extends Error {
 async function passwordModalWait(env: ReaderEnv, collected: ReaderResponse[]): Promise<void> {
   const modal = () => env.passwordModalVisible?.() === true;
   if (!modal()) return;
+  // 0.3.57: nobody confirmed an earlier page's wait in this run: no second wait, the stop it always was
+  if (env.passwordWait === false) throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
   env.onWaiting?.("password_modal");
   if (await env.waitFor(() => !modal(), PASSWORD_MODAL_WAIT_MS)) {
     env.onWaiting?.("cleared"); // F2: the scheduler drops the wait (only the time waited counts)
@@ -505,6 +514,7 @@ async function send(
   tolerateError = false,
   permissionAware = false,
   softRefusal = false,
+  retried = false,
 ): Promise<ReaderResponse> {
   await passwordModalWait(env, collected);
   // 0.3.29: a mydata call from a page outside /datacenter/ is answered "not login": never sent
@@ -553,6 +563,16 @@ async function send(
   // page (the anti-fraud code) still stops the whole job.
   if (softRefusal && isSoftRefusal(status, body)) return result;
   if (verdict === "captcha") throw new Stop(fail("blocked_captcha", collected, `http_${status}`));
+  if (verdict === "login" && !retried && isDatacenterPath(pathname ?? "")) {
+    // 0.3.58 (GAP-evening-pass-stops-on-dc-login): a Data Center 401 is how Shopee's per-tab password
+    // re-check shows to a request; the modal follows on the page. Same wait as the modal itself (0.3.57),
+    // then the request once more. No modal: the login stop it always was.
+    const modal = () => env.passwordModalVisible?.() === true;
+    if (await env.waitFor(modal, READER_TEMPLATE_WAIT_MS)) {
+      await passwordModalWait(env, collected);
+      return send(env, request, collected, extra, tolerateError, permissionAware, softRefusal, true);
+    }
+  }
   if (verdict === "login") throw new Stop(fail("blocked_login", collected, `http_${status}`));
   if (verdict === "rate") throw new Stop(fail("blocked_rate", collected, `http_${status}`));
   if (verdict === "error" && tolerateError) return result;
@@ -2188,7 +2208,8 @@ async function readAffiliateConversions(
   await env.waitFor(seen, READER_TEMPLATE_WAIT_MS / 2);
   const template = env.template("affiliate_conversion");
   const size = template ? pageSizeOf(template, AFFILIATE_PAGE_SIZE_DEFAULT) : AFFILIATE_PAGE_SIZE_DEFAULT;
-  for (const period of conversionWindows(env.now(), history)) {
+  // 0.3.58: a history job reads its history windows only; the fresh job (no history) reads the 30-day window
+  for (const period of history.length > 0 ? [...history] : conversionWindows(env.now())) {
     await readConversionWindow(env, collected, template, size, period);
   }
 }
@@ -2460,7 +2481,8 @@ export const AFFILIATE_CAPTURES: Partial<Record<ReaderId, readonly ReaderEndpoin
 };
 
 /** Run one reader job against the open Seller Centre page. Never throws. */
-export async function runReaderJob(job: ReaderJob, env: ReaderEnv): Promise<ReaderOutcome> {
+export async function runReaderJob(job: ReaderJob, rawEnv: ReaderEnv): Promise<ReaderOutcome> {
+  const env: ReaderEnv = job.passwordWait === false ? { ...rawEnv, passwordWait: false } : rawEnv;
   const collected: ReaderResponse[] = [];
   let partial: string | undefined;
   try {

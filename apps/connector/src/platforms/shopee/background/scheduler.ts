@@ -140,6 +140,8 @@ export const STOCK_ALARM = "juli-stock-run";
 const TICK_LOG_KEPT = 20;
 /** 0.3.22: walls in a row in one section that block its remaining pages for the run. */
 export const SECTION_WALLS_BLOCK = 2;
+/** 0.3.58: the Seller Centre section of the Phân tích bán hàng pages (readerSection), which asks for the password per tab. */
+const DATACENTER_SECTION = "datacenter";
 const TRAFFIC_OVERVIEW_DONE_KEPT = 14;
 
 /** 06:30 GMT+7 of a GMT+7 day, in ms. */
@@ -571,8 +573,12 @@ export function planJobs(args: {
     } else if (id === "affiliate_content") {
       // 0.3.32: yesterday's content is there from 13:30 GMT+7; earlier, its own read-back run reads it
       if (gmt7Minute(args.nowMs) >= CONTENT_READY_MINUTE_GMT7) todayJobs.push({ id });
-    } else if (id === "affiliate" && args.shopId && args.affiliateHistoryShop !== args.shopId) {
-      backfillJobs.push({ id, history: affiliateHistoryWindows(args.nowMs) });
+    } else if (id === "affiliate") {
+      // 0.3.58 (GAP-affiliate-fresh-read-folded-into-history): the 30-day window is read on every main pass;
+      // the once-per-shop history is its own backfill job (history lane: evening pass). Before, the fresh read
+      // rode inside the history job, which since 0.3.42 only the evening pass runs, so no fresh read happened.
+      todayJobs.push({ id });
+      if (args.shopId && args.affiliateHistoryShop !== args.shopId) backfillJobs.push({ id, history: affiliateHistoryWindows(args.nowMs) });
     } else {
       todayJobs.push({ id });
     }
@@ -2186,7 +2192,13 @@ export class ReaderScheduler {
     // The password dialog itself proves the session is logged in: it is always this page only
     // (0.3.25), in any run, even on its first page; no run-wide stop, no cool-down.
     // 0.3.29: a re-read starts from a data call that proved its own section alive (run.live is seeded with it)
-    const proof = reason === "password_recheck" || (run.live ?? []).some((s) => (s !== section || run.trigger === "reread") && !walls[s]);
+    const proof =
+      reason === "password_recheck" ||
+      (run.live ?? []).some((s) => (s !== section || run.trigger === "reread") && !walls[s]) ||
+      // 0.3.58 (GAP-evening-pass-stops-on-dc-login): a Data Center login wall before any other section was
+      // walled is that section's block (its per-tab password re-check), not a logout; a real logout walls the
+      // next other-section page too, which has no proof and stops the run as before
+      (reason === "login" && section === DATACENTER_SECTION && !Object.keys(walls).some((s) => s !== section));
     if (!proof) return this.block(sched, run, reason, detail);
     const count = (walls[section]?.count ?? 0) + 1;
     await this.deps.sink
@@ -2336,6 +2348,8 @@ export class ReaderScheduler {
           ...(job.lane === "catchup" ? { catchup: true } : {}),
           // 0.3.39 (D379): the page's second load in this run waits longer for its own calls
           ...(run.current?.reopened ? { slow: true } : {}),
+          // 0.3.57 (GAP-password-recheck-per-page): one whole password wait per section and run
+          ...(run.walls?.[readerSection(job.id)]?.reason === "password_recheck" ? { passwordWait: false } : {}),
           // What is left of today's shared budget for this job's own requests.
           budget,
         },
@@ -2388,7 +2402,13 @@ export class ReaderScheduler {
         const waited = Math.min(PASSWORD_MODAL_WAIT_MS, Math.max(0, this.deps.now() - waiting.at));
         run.current = { ...rest, waitedMs: (rest.waitedMs ?? 0) + waited };
       } else if (message.reason === "password_modal") {
+        const first = !run.current.waiting;
         run.current = { ...run.current, waiting: { reason: "password_modal", at: this.deps.now() } };
+        await this.save(sched);
+        // 0.3.57 (GAP-password-recheck-per-page): Shopee asks again in each new tab, so the seller must
+        // confirm in THIS one: show it in its window (never the window's focus; never typed into)
+        if (first) await this.deps.tabs.focus?.(tabId).catch(() => undefined);
+        return true;
       } else return false;
       await this.save(sched);
       return true;
