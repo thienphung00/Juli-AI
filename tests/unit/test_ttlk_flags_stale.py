@@ -76,7 +76,7 @@ def _assert_ttlk_unknown(body, before) -> None:
 async def test_a_window_past_the_report_coverage_shows_ttlk_and_organic_unknown(session):
     shop = await lw.seed_long_window_shop(session)
     before = await _screen(session, shop.shop_id)
-    assert _parents(before)["affiliate"]["gmv"] is not None  # covered: TTLK known
+    assert _parents(before)["affiliate"]["gmv"] > 0  # covered: TTLK known
     await _cover_until(session, shop.shop_id, lw.END - timedelta(days=2))
     _assert_ttlk_unknown(await _screen(session, shop.shop_id), before)
 
@@ -96,7 +96,10 @@ async def test_commission_with_no_report_at_all_is_unknown_too(session):
     before = await _screen(session, shop.shop_id)
     await session.execute(delete(IngestRawPayload).where(IngestRawPayload.shop_id == shop.shop_id))
     await session.flush()
-    _assert_ttlk_unknown(await _screen(session, shop.shop_id), before)
+    after = await _screen(session, shop.shop_id)
+    # commission and no report: TTLK and Organic unknown, not 0 and not the shop total
+    assert [_parents(after)[ch]["gmv"] for ch in ("affiliate", "organic")] == [None, None]
+    _assert_ttlk_unknown(after, before)
 
 
 def _cells(commission) -> ChannelCells:
