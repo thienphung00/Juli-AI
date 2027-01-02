@@ -130,7 +130,7 @@ def test_174_upgrades_downgrades_and_upgrades(owner_engine):
 
     mod = _module(MIGRATION, "m174_db")
     assert mod.down_revision == "173_i2_category_capture"
-    assert mod.FLAG == FLAG == rules.BOTTLENECK_ENGINE_WRITER_GUC
+    assert mod.FLAG == FLAG == rules.ENGINE_SWITCH_GUC
     with owner_engine.connect() as conn:
         outer = conn.begin()
         try:

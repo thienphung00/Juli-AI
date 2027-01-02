@@ -914,7 +914,7 @@ def test_the_trigger_migration_and_the_writer_agree_on_the_flag_name():
     migration = (ROOT / MIGRATIONS / "versions/174_b5_engine_switch_trigger.py").read_text(
         encoding="utf-8"
     )
-    assert f'FLAG = "{rules.BOTTLENECK_ENGINE_WRITER_GUC}"' in migration
+    assert f'FLAG = "{rules.ENGINE_SWITCH_GUC}"' in migration
     assert "current_setting('{FLAG}', true)" in migration
     tree = ast.parse((ROOT / RULES_PY).read_text(encoding="utf-8"))
     callers = sorted(
