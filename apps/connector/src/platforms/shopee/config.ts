@@ -320,8 +320,10 @@ export const READER_POLL_MS = 500;
  * R0-password-modal-wait (Q169, owner 2026-12-17): on Seller Centre's password re-check modal a
  * reader waits this long (looking only: never typed into or clicked) for the seller to confirm in
  * the open tab, then reads on in the same run; the scheduler adds it to the page's timeout.
+ * 0.3.57 (GAP-password-recheck-per-page, S1 D684): 10 minutes, with the reader's tab brought to
+ * the front of its window; Shopee asks again in each newly opened tab, so the seller must confirm there.
  */
-export const PASSWORD_MODAL_WAIT_MS = 3 * 60_000;
+export const PASSWORD_MODAL_WAIT_MS = 10 * 60_000;
 /** Cool-downs after a stop: a CAPTCHA is left alone for days; a login wall is retried sooner. */
 export const READER_BLOCK_CAPTCHA_MS = 72 * 3_600_000;
 export const READER_BLOCK_LOGIN_MS = 6 * 3_600_000;

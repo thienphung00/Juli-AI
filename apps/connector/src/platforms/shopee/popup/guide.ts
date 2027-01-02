@@ -327,6 +327,11 @@ export const trafficCheckLine = (until: number) => `${TRAFFIC_CHECK_STATUS} — 
 
 /** The same line inside a sentence. */
 export const PASSWORD_RECHECK_LOWER = PASSWORD_RECHECK_LINE.charAt(0).toLowerCase() + PASSWORD_RECHECK_LINE.slice(1);
+/**
+ * 0.3.57 (GAP-password-recheck-per-page, S1 D684): the popup's line while a reader waits on the
+ * password re-check in its own tab. One constant: the owner picks the wording (a screen label).
+ */
+export const PASSWORD_RECHECK_ACTION = "Nhập lại mật khẩu Shopee";
 
 export function outcomeStatus(outcome: string): { status: string; tone: Tone } {
   const head = outcome.split(/[:|]/, 1)[0] ?? outcome;
@@ -437,10 +442,9 @@ export function runLine(readers: ReaderSchedule | null | undefined, nowMs: numbe
   const job = run.jobs[Math.min(run.index, run.jobs.length - 1)];
   const title = job ? READER_GUIDE[job.id].title : "";
   const step = Math.min(run.index + 1, run.jobs.length);
-  // Q169: the background tab shows the password re-check; Juli waits for the seller, never types it
-  if (run.current?.waiting?.reason === "password_modal") {
-    return `Đang chờ bạn: nhập mật khẩu Shopee trong tab Seller Centre đang mở (${title}). Juli chờ tối đa 3 phút rồi đọc tiếp, không tự gõ mật khẩu.`;
-  }
+  // Q169: the reader's tab shows the password re-check; Juli waits for the seller, never types it.
+  // 0.3.57: the tab is brought to the front and the line is one action (a click shows the tab again).
+  if (run.current?.waiting?.reason === "password_modal") return PASSWORD_RECHECK_ACTION;
   return `Đang đọc trang ${step}/${run.jobs.length} trong một tab nền: ${title}. Không cần làm gì, có thể tiếp tục dùng Chrome.`;
 }
 

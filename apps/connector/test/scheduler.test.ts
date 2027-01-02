@@ -616,6 +616,28 @@ describe("timeouts and closed tabs", () => {
     expect(await ctx.scheduler.tick()).toBe("timeout");
   });
 
+  it("0.3.57: the first wait note brings the reader's own tab to the front, once", async () => {
+    const ctx = setup();
+    await ctx.scheduler.tick();
+    const tab = ctx.tabs.current;
+    await ctx.scheduler.onTabReady(tab.id, tab.url);
+    await ctx.scheduler.onWaiting(tab.id, { reason: "password_modal" });
+    await ctx.scheduler.onWaiting(tab.id, { reason: "password_modal" });
+    expect(ctx.tabs.focused).toEqual([tab.id]);
+  });
+
+  it("0.3.57: the popup's action shows the waiting tab again, and does nothing when no reader waits", async () => {
+    const ctx = setup();
+    await ctx.scheduler.tick();
+    const tab = ctx.tabs.current;
+    await ctx.scheduler.onTabReady(tab.id, tab.url);
+    expect(await ctx.scheduler.showWaitingTab()).toBe(false);
+    expect(ctx.tabs.focused).toEqual([]);
+    await ctx.scheduler.onWaiting(tab.id, { reason: "password_modal" });
+    expect(await ctx.scheduler.showWaitingTab()).toBe(true);
+    expect(ctx.tabs.focused).toEqual([tab.id, tab.id]);
+  });
+
   it("R0-password-modal-wait: a wait note from another tab changes nothing", async () => {
     const ctx = setup();
     await ctx.scheduler.tick();
@@ -1712,6 +1734,18 @@ describe("0.3.25: the password re-check dialog is its own block reason, and its 
     expect(state?.lastRun?.outcomes).toMatchObject({ shop_totals: "blocked:password_recheck", traffic: expect.stringMatching(/^done/), health: expect.stringMatching(/^done/) });
     // 0.3.29: the traffic page after it read fine, so shop_totals was loaded once more (and the dialog was still up)
     expect(ctx.events.map((e) => [e.reader, e.status])).toEqual([["shop_totals", "password_recheck"], ["shop_totals", "password_recheck"]]);
+  });
+
+  it("0.3.57: after a section's whole password wait, its later pages are told not to wait again; other sections are not", async () => {
+    const ctx = setup({ readers: READERS });
+    await driveRun(ctx, { shop_totals: "blocked_password_recheck" });
+    const jobs = ctx.tabs.sent.map((s) => (s.message as { job: { id: string; passwordWait?: boolean } }).job);
+    const first = jobs.findIndex((j) => j.id === "shop_totals");
+    expect(jobs[first]?.passwordWait).toBeUndefined();
+    const traffic = jobs.find((j, i) => i > first && j.id === "traffic");
+    expect(traffic?.passwordWait).toBe(false);
+    const health = jobs.find((j) => j.id === "health");
+    expect(health?.passwordWait).toBeUndefined();
   });
 
   it("C1/C2: the dialog is always this page only, even on the run's first page: no run-wide stop, no cool-down", async () => {
