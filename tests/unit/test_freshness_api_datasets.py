@@ -206,3 +206,59 @@ async def test_the_postgres_path_asks_the_pollers_own_function(session, monkeypa
     monkeypatch.setattr(freshness, "_polled", not_listed)
     assert await freshness.stale_api(session, shop.id, now=NOW) is None
     assert asked == [(shop.id, ["production_read", "seller_connect"])]
+
+
+async def _cursor_row(session, shop_id, endpoint):
+    """A cursor-only row another job writes (``save``): no outcome, no success time."""
+    session.add(TikTokSyncState(shop_id=shop_id, endpoint=endpoint, last_update_time=123))
+    await session.flush()
+
+
+async def test_cursor_only_rows_of_other_jobs_are_never_judged(session):
+    """The prod shape (owner probe 2027-01-02): a healthy shop's poll endpoints are fresh, and
+    its cursor-only rows carry no outcome; nothing is named."""
+    shop = await _shop(session)
+    await _tiktok(session, shop.id)
+    for endpoint in ("analytics", "inventory", "orders", "products", "returns"):
+        await _poll(session, shop.id, endpoint, success_age=timedelta(hours=3))
+    for endpoint in (
+        "shop_product_blocks_reread",
+        "bestselling_products",
+        "bestselling_videos",
+        "shop_performance",
+        "shop_performance_per_hour",
+        "shop_product_performance",
+        "shop_sku_performance",
+    ):
+        await _cursor_row(session, shop.id, endpoint)
+    assert await freshness.stale_api(session, shop.id, now=NOW) is None
+
+
+async def test_a_shop_with_only_cursor_rows_reads_as_no_poll_recorded(session):
+    shop = await _shop(session)
+    await _tiktok(session, shop.id)
+    await _cursor_row(session, shop.id, "shop_product_blocks_reread")
+    api = await freshness.stale_api(session, shop.id, now=NOW)
+    assert api["tiktok"] == [{"endpoint": None, "last_success": None, "last_outcome": None}]
+
+
+async def test_the_needs_reauth_shop_of_the_probe_is_still_named(session):
+    """Polls stopped 15 days ago after TikTok rejected the refresh token: the connection line."""
+    shop = await _shop(session)
+    await _tiktok(session, shop.id, status="needs_reauth")
+    for endpoint in ("analytics", "orders"):
+        await _poll(session, shop.id, endpoint, success_age=timedelta(hours=364))
+    await _cursor_row(session, shop.id, "shop_product_blocks_reread")
+    api = await freshness.stale_api(session, shop.id, now=NOW)
+    assert api == {
+        "tiktok": [],
+        "connections": [{"platform": "tiktok", "app": None, "status": "needs_reauth"}],
+    }
+
+
+def test_the_judged_endpoints_are_the_writers_own():
+    from juli_backend.repositories import tiktok_credentials as repo
+
+    written = {e for endpoints in repo._OUTCOME_ENDPOINTS.values() for e in endpoints}
+    assert repo.OUTCOME_ENDPOINTS == written
+    assert freshness.OUTCOME_ENDPOINTS is repo.OUTCOME_ENDPOINTS
