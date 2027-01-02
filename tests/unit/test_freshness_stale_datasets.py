@@ -8,9 +8,7 @@ Postgres-only functions), so what is proved is the judgment, not the row-level s
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
 
@@ -22,7 +20,6 @@ from tests.support.builders import make_tenant
 
 NOW = datetime(2027, 1, 2, 4, 0, tzinfo=UTC)
 NAIVE_NOW = NOW.replace(tzinfo=None)
-CONFIG_TS = Path(__file__).resolve().parents[2] / "apps/connector/src/platforms/shopee/config.ts"
 
 
 @pytest.fixture(autouse=True)
@@ -203,65 +200,6 @@ def _id():
     import uuid
 
     return uuid.UUID(int=1)
-
-
-def _strip_comments(text: str) -> str:
-    return re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", text, flags=re.S))
-
-
-def _union_names(source: str, name: str) -> set[str]:
-    # comments first: they carry ";" and quotes of their own
-    match = re.search(rf"export type {name} =(.*?);", _strip_comments(source), flags=re.S)
-    assert match, f"{name} not found in config.ts"
-    return set(re.findall(r'"([a-z0-9_]+)"', match.group(1)))
-
-
-#: Names in the Connector's dataset unions that are NOT a dataset of their own:
-#: ``flash_sale`` is read from the Flash Sale page but posted as ``promotion_daily`` rows
-#: (promo_type "Flash Sale"), so it never has a status row.
-NOT_POSTED_AS_OWN_DATASET = {"flash_sale"}
-
-
-def test_the_dataset_constant_is_pinned_to_the_connector_source_both_ways():
-    source = CONFIG_TS.read_text(encoding="utf-8")
-    declared = (
-        _union_names(source, "MydataDataset") | _union_names(source, "ReaderDataset")
-    ) - NOT_POSTED_AS_OWN_DATASET
-    assert len(declared) > 30, "the parser found too few datasets"
-    held = set(freshness.CONNECTOR_DATASETS_SINCE)
-    assert declared - held == set(), "a Connector dataset has no first version here"
-    assert held - declared == set(), "a dataset here is not declared by the Connector"
-    assert freshness.NEVER_POSTED_EXEMPT <= held
-
-
-def _ts_set(source: str, name: str) -> set[str]:
-    match = re.search(rf"{name}[^=]*=\s*new Set(?:<[^>]*>)?\(\[(.*?)\]\)", source, re.S)
-    assert match, f"{name} not found in config.ts"
-    body = re.sub(r"//[^\n]*", "", match.group(1))
-    return set(re.findall(r'"([a-z0-9_]+)"', body))
-
-
-def _ts_reader_datasets(source: str) -> dict[str, str]:
-    match = re.search(r"READER_DATASETS[^=]*=\s*\{(.*?)\n\};", source, re.S)
-    assert match, "READER_DATASETS not found in config.ts"
-    out: dict[str, str] = {}
-    for reader, names in re.findall(r"(\w+):\s*\[([^\]]*)\]", match.group(1)):
-        for dataset in re.findall(r'"([a-z0-9_]+)"', names):
-            out[dataset] = reader
-    return out
-
-
-def test_post_empty_is_pinned_to_the_connector_source():
-    source = CONFIG_TS.read_text(encoding="utf-8")
-    assert _ts_set(source, "POST_EMPTY_DATASETS") == freshness.CONNECTOR_POST_EMPTY
-
-
-def test_dataset_readers_are_pinned_to_the_connector_source():
-    source = CONFIG_TS.read_text(encoding="utf-8")
-    declared = {
-        d: r for d, r in _ts_reader_datasets(source).items() if d not in NOT_POSTED_AS_OWN_DATASET
-    }
-    assert declared == freshness.CONNECTOR_DATASET_READER
 
 
 async def test_a_dataset_posted_only_with_rows_is_not_stale_while_its_reader_answers_empty(

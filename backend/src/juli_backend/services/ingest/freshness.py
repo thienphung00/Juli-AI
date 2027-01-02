@@ -76,6 +76,7 @@ from juli_backend.repositories import (
     ShopeeOrderLinesRepo,
 )
 from juli_backend.services.ingest import min_version, read_days
+from juli_backend.services.ingest.connector_readers import READER_DATASETS
 from juli_backend.services.ingest.read_days import (
     DAILY_DATASETS,
     LONG_WINDOW_DAYS,
@@ -113,8 +114,9 @@ NEVER_POSTED_EXEMPT = frozenset(
 )
 #: Read only when Juli asks (a keyword search, a read-back): never judged by age.
 ON_REQUEST_DATASETS = frozenset({"market_search", "combo_settings"})
-#: The Connector posts these even when Shopee answers with no rows (``POST_EMPTY_DATASETS`` in
-#: ``apps/connector/src/platforms/shopee/config.ts``, pinned by the test): no post = quiet.
+#: The Connector posts these even when Shopee answers with no rows (its ``POST_EMPTY_DATASETS``;
+#: emitted as ``contracts/parity/connector_post_empty.json``, which the Connector's tests compare):
+#: no post = quiet.
 CONNECTOR_POST_EMPTY = frozenset(
     {
         "item_performance",
@@ -128,51 +130,20 @@ CONNECTOR_POST_EMPTY = frozenset(
         "affiliate_commission_period",
     }
 )
-#: The reader (run report ``readers`` key) that posts each dataset (``READER_DATASETS`` in the
-#: Connector's config.ts, pinned by the test). A dataset outside POST_EMPTY is quiet only when
-#: its reader did not answer either; a dataset with no reader here is never judged by age.
+#: The reader (run report ``readers`` key) that posts each dataset: the Connector's reader map the
+#: backend keeps in step (``connector_readers.READER_DATASETS``, parity-pinned to the Connector).
+#: A dataset outside POST_EMPTY is quiet only when its reader did not answer either; a dataset
+#: with no reader here is never judged by age.
 CONNECTOR_DATASET_READER: dict[str, str] = {
-    "item_catalog": "products",
-    "item_snapshot": "products",
-    "item_traffic_sources": "item_traffic",
-    "voucher_settings": "vouchers",
-    "combo_settings": "combos",
-    "ads_campaign_daily": "ads",
-    "ads_campaign_settings": "ads",
-    "ads_hourly": "ads",
-    "ads_campaign_detail": "ads_detail",
-    "shop_health_daily": "health",
-    "shop_overview": "shop_totals",
-    "product_period": "product_period",
-    "ads_campaign_period": "ads_products",
-    "order_lines": "orders",
-    "order_income": "order_income",
-    "order_returns": "returns",
-    "traffic_overview": "traffic",
-    "shop_traffic": "traffic",
-    "product_overview": "traffic",
-    "promotion_daily": "traffic",
-    "item_performance": "item_lists",
-    "item_by_source": "item_lists",
-    "sku_performance": "sku_performance",
-    "ads_keyword_daily": "ads_keywords",
-    "ads_keyword_settings": "ads_keywords",
-    "affiliate_order_lines": "affiliate",
-    "affiliate_partner_period": "affiliate_kols",
-    "affiliate_shop_period": "affiliate_dashboard",
-    "affiliate_product_period": "affiliate_products",
-    "affiliate_shop_campaigns": "affiliate_campaigns",
-    "affiliate_commission_period": "affiliate_commissions",
-    "affiliate_content_period": "affiliate_content",
-    "affiliate_bill_period": "affiliate_bills",
+    dataset: reader for reader, datasets in READER_DATASETS.items() for dataset in datasets
 }
 #: A dataset row older than this, while its source is alive for the shop, raises the alert.
 STALE_DATASET_AFTER = timedelta(hours=48)
 #: A Connector is alive for the shop when it sent a run report within this long.
 CONNECTOR_ALIVE_WITHIN = timedelta(hours=24)
-#: Every dataset the Connector posts -> the first Connector version that posts it. Pinned to
-#: ``apps/connector/src/platforms/shopee/config.ts`` both ways by
-#: ``tests/unit/test_freshness_stale_datasets.py``. Versions: the backend's own floors
+#: Every dataset the Connector posts -> the first Connector version that posts it. Emitted as
+#: ``contracts/parity/connector_datasets.json``; the Connector's tests compare it with its own
+#: dataset lists both ways. Versions: the backend's own floors
 #: (``min_version.DATASET_FLOORS``, the gateway's 0.3.39 / 0.3.40 sets) where they exist, else the
 #: package.json version of the commit that first names the dataset in the Connector source.
 CONNECTOR_DATASETS_SINCE: dict[str, str] = {
@@ -604,7 +575,7 @@ async def _connector_presence(
     any of the last :data:`STALE_DATASET_AFTER` (read the same way as :func:`silent_readers`);
     ``settled`` = any tick row older than that (the never-posted grace is over). Two bounded
     reads: the last two days' tick rows, then one existence check."""
-    from juli_backend.services.ops.access import ops_role
+    from juli_backend.core.ops_access import ops_role
 
     tick = (OpsAuditLog.shop_id == shop_id, OpsAuditLog.action == TICK_ACTION)
     async with ops_role(session):
