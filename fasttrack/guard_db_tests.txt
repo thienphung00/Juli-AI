@@ -4,6 +4,6 @@
 # locally (one NOTE line; CI runs them); DATABASE_URL set -> run serially after the parallel pass.
 # Same format as guard_tests.txt. An entry is in exactly one of the two files, never both.
 tests/integration/test_b15_write_targets_db.py
+tests/integration/test_b5_switch_trigger_db.py
 tests/unit/test_alembic_autogenerate_guard.py
 tests/unit/test_dryrun_job.py
-tests/integration/test_b5_switch_trigger_db.py
