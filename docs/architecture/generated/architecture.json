@@ -897,7 +897,7 @@
    "backend/src/juli_backend/services/sample_shop/reset.py:_delete"
   ],
   "migration_heads": [
-   "170_g4_agent_tables"
+   "174_b5_engine_switch_trigger"
   ],
   "modules_without_level": [],
   "pages_without_api": [],
@@ -4008,7 +4008,7 @@
  "counts": {
   "beat": 28,
   "connector_routes": 11,
-  "migrations": 163,
+  "migrations": 164,
   "modules": 19,
   "pages": 52,
   "routes": 374,
@@ -14906,6 +14906,10 @@
    "core"
   ],
   [
+   "backend/src/juli_backend/database/migrations/versions/174_b5_engine_switch_trigger.py",
+   "core"
+  ],
+  [
    "backend/src/juli_backend/database/tenant_context.py",
    "core"
   ],
@@ -24967,7 +24971,7 @@
   ]
  ],
  "meta": {
-  "alembic_head": "170_g4_agent_tables",
+  "alembic_head": "174_b5_engine_switch_trigger",
   "levels": [
    "X",
    "L0",
@@ -24989,9 +24993,9 @@
   ]
  },
  "migrations": {
-  "count": 163,
+  "count": 164,
   "heads": [
-   "170_g4_agent_tables"
+   "174_b5_engine_switch_trigger"
   ]
  },
  "modules": [
@@ -25027,7 +25031,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 735,
+   "files": 736,
    "layer": "contract",
    "level": "X",
    "module": "core",
