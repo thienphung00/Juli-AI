@@ -2239,6 +2239,14 @@
     "importer_module": "connector"
    },
    {
+    "imported": "backend/src/juli_backend/services/shopee_profit/income.py",
+    "imported_level": "L4",
+    "imported_module": "shopee",
+    "importer": "backend/src/juli_backend/services/ingest/income.py",
+    "importer_level": "L0",
+    "importer_module": "connector"
+   },
+   {
     "imported": "backend/src/juli_backend/models/ingest.py",
     "imported_level": "L2",
     "imported_module": "data",
@@ -50970,7 +50978,7 @@
   [
    "ingest",
    "shopee_profit",
-   9
+   10
   ],
   [
    "ingest_dispatch",
@@ -52594,7 +52602,7 @@
     "privacy": 3,
     "shop_keywords": 2,
     "shopee_analytics": 1,
-    "shopee_profit": 9
+    "shopee_profit": 10
    },
    "module": "connector",
    "platform": "both",

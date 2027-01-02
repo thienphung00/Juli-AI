@@ -26,6 +26,7 @@ from juli_backend.services.ingest.rank_guard import (
     ranked_where,
 )
 from juli_backend.services.ingest.schemas import IngestBody, ShopeeOrderIncomeRow
+from juli_backend.services.shopee_profit.income import split_amount
 
 logger = logging.getLogger(__name__)
 
@@ -200,16 +201,6 @@ ORDER_VOUCHER_COLUMNS: tuple[tuple[str, str], ...] = (
 #: ``order_lines`` column named here (the voucher split, and #49's ``voucher_code``). With
 #: :data:`AMOUNT_FIELDS` this is every amount / code field of :class:`ShopeeOrderIncomeRow`.
 ORDER_LINE_FIELDS: dict[str, str] = {**dict(ORDER_VOUCHER_COLUMNS), "voucher_code": "voucher_code"}
-CENT = Decimal("0.01")
-
-
-def _shares(amount: Decimal, weights: list[Decimal]) -> list[Decimal]:
-    """``amount`` split by ``weights`` to the cent; the last share takes the rounding rest."""
-    total = sum(weights, Decimal(0))
-    if total <= 0:
-        return []
-    out = [(amount * w / total).quantize(CENT) for w in weights[:-1]]
-    return [*out, amount - sum(out, Decimal(0))]
 
 
 #: SAPI-R2 Q204: rule B's sources. The Connector's line post and the Shopee API's order detail
@@ -271,7 +262,7 @@ async def split_order_vouchers(
                 for line in order_lines
             ):
                 continue
-            for line, share in zip(order_lines, _shares(amount, weights), strict=True):
+            for line, share in zip(order_lines, split_amount(amount, weights), strict=True):
                 if share == 0:
                     # the stored value is 0 (rule B): a zero share changes nothing, so no write
                     # and no change time (GAP-split-vouchers-zero-share-bump)
@@ -336,7 +327,7 @@ async def resplit_order_vouchers(
             total = sum((Decimal(getattr(line, column) or 0) for line in order_lines), Decimal(0))
             if total <= 0:
                 continue
-            for line, share in zip(order_lines, _shares(total, weights), strict=True):
+            for line, share in zip(order_lines, split_amount(total, weights), strict=True):
                 if Decimal(getattr(line, column) or 0) == share:
                     continue
                 await session.execute(
