@@ -127,7 +127,7 @@ class TestRepositoryExemplarShape:
         # repository's _model, and a bulk DELETE is not select(self._model)
         "metric_windows.py:MetricWindowsRepo.gold_bounds",  # aggregate on the gold day tables
         "metric_windows.py:MetricWindowsRepo.first_order_days",  # aggregate on the gold day tables
-        "metric_windows.py:MetricWindowsRepo.incomplete_tail_days",  # gold-day aggregate
+        "metric_windows.py:MetricWindowsRepo.newest_complete_day",  # gold-day aggregate
         "metric_windows.py:MetricWindowsRepo.gold_rows",  # select on the gold day tables
         "metric_windows.py:MetricWindowsRepo.channel_days",  # select on the channel tables
         "metric_windows.py:MetricWindowsRepo.worst_funnel_days",  # select on the gold day tables

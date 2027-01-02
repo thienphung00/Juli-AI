@@ -253,6 +253,7 @@ describe("planJobs", () => {
   it("by default the affiliate pages are planned too, before item_traffic (last of today's pages); backfill after", () => {
     // 0.3.31: the once-per-shop affiliate history is a backfill job, after today's pages;
     // 0.3.32: Phân tích Nội dung only from 13:35 GMT+7 (T0 is 10:00)
+    // 0.3.58: the conversion report's 30-day window is one of today's pages; its history stays the backfill job at the end
     const ids = planJobs({ ...base, readers: undefined }).map((j) => j.id);
     const afternoon = planJobs({ ...base, readers: undefined, nowMs: T0 + 4 * 3_600_000 }).map((j) => j.id);
     expect(afternoon.filter((id) => !ids.includes(id))).toEqual(["affiliate_content"]);
@@ -270,6 +271,7 @@ describe("planJobs", () => {
       "shop_totals",
       "traffic",
       "product_period",
+      "affiliate",
       "affiliate_dashboard",
       "affiliate_kols",
       "affiliate_products",
@@ -624,6 +626,23 @@ describe("timeouts and closed tabs", () => {
     await ctx.scheduler.onWaiting(tab.id, { reason: "password_modal" });
     await ctx.scheduler.onWaiting(tab.id, { reason: "password_modal" });
     expect(ctx.tabs.focused).toEqual([tab.id]);
+  });
+
+  it("0.3.58: the fresh affiliate job's post never marks the history done; the history job's post does", async () => {
+    const ctx = setup({ readers: ["affiliate"] });
+    (ctx.scheduler as unknown as { deps: { sink: { postReader: unknown } } }).deps.sink.postReader = async () => ({
+      "affiliate_order_lines:2026-12-01": "posted",
+    });
+    expect(await ctx.scheduler.tick()).toBe("opened");
+    const first = (await ctx.read())?.run?.jobs ?? [];
+    // an old (non-v2) backend keeps one pass: the fresh job first, then the history job
+    expect(first.map((j) => [j.id, !!j.history])).toEqual([["affiliate", false], ["affiliate", true]]);
+    await finishPage(ctx); // the fresh job posts
+    expect((await ctx.read())?.affiliateHistoryShop).toBeUndefined();
+    ctx.clock.now += GAP;
+    expect(await ctx.scheduler.tick()).toBe("opened");
+    await finishPage(ctx); // the history job posts every window
+    expect((await ctx.read())?.affiliateHistoryShop).toBeDefined();
   });
 
   it("R0-password-modal-wait: a wait note from another tab changes nothing", async () => {
@@ -1650,6 +1669,46 @@ describe("0.3.22: a login wall on one reader blocks that reader, not the run", (
     expect(state?.lastRun?.blocked).toBe("login");
     expect(ctx.tabs.opened).toHaveLength(1);
     expect(ticksOf(ctx).find((t) => t.kind === "run")?.result).toBe("blocked:login");
+  });
+
+  it("0.3.58: a Data Center login wall on the run's first page (the evening pass) is that section's block: the run goes on", async () => {
+    const ctx = setup({ readers: ["shop_totals", "traffic", "affiliate_bills"] });
+    const result = await driveRun(ctx, { shop_totals: "blocked_login" });
+    expect(result).not.toBe("blocked");
+    const state = await ctx.read();
+    expect(state?.blocked).toBeUndefined();
+    expect(state?.lastRun?.blocked).toBeUndefined();
+    expect(state?.lastRun?.outcomes).toMatchObject({
+      shop_totals: "blocked:login",
+      traffic: expect.stringMatching(/^done/),
+      affiliate_bills: expect.stringMatching(/^done/),
+    });
+    // reader_only each time: the page, then its 0.3.29 retry at the run's end (traffic read in between)
+    expect(new Set(ctx.events.map((e) => `${e.reader}|${e.status}|${e.code}`))).toEqual(new Set(["shop_totals|login|reader_only"]));
+  });
+
+  it("0.3.58: two Data Center walls first close the section; the portal pages still read", async () => {
+    const ctx = setup({ readers: ["shop_totals", "traffic", "product_period", "affiliate_bills"] });
+    await driveRun(ctx, { shop_totals: "blocked_login", traffic: "blocked_login" });
+    const state = await ctx.read();
+    expect(state?.blocked).toBeUndefined();
+    expect(state?.lastRun?.outcomes).toMatchObject({
+      shop_totals: "blocked:login",
+      traffic: "blocked:login",
+      product_period: "blocked:login",
+      affiliate_bills: expect.stringMatching(/^done/),
+    });
+    expect(ctx.tabs.opened.map((t) => new URL(t.url).pathname)).not.toContain("/datacenter/product/performance");
+  });
+
+  it("0.3.58: a real logout (a Data Center wall, then a portal wall) still stops the run with the login cool-down", async () => {
+    const ctx = setup({ readers: ["shop_totals", "affiliate_bills", "affiliate_campaigns"] });
+    const result = await driveRun(ctx, { shop_totals: "blocked_login", affiliate_bills: "blocked_login" });
+    expect(result).toBe("blocked");
+    const state = await ctx.read();
+    expect(state?.blocked).toMatchObject({ reason: "login", page: "affiliate_bills", until: expect.any(Number) });
+    expect(state?.blocked?.until ?? 0).toBeGreaterThanOrEqual(T0 + READER_BLOCK_LOGIN_MS);
+    expect(state?.lastRun?.outcomes.affiliate_campaigns).toBeUndefined();
   });
 
   it("walls in both sections are a session-wide logout: the rest of the run is not opened", async () => {

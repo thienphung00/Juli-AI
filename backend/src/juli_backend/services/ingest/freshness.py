@@ -39,6 +39,14 @@ source (:func:`stale_outdated_days`). Age = now - ``detail.outdated_at`` (UTC IS
 FIRST mark, cleared by a good rebuild); a day marked before that key existed falls back to
 ``built_at`` (the last successful build). The result goes into the shop's same one audit row (key
 ``outdated_days``) and the e-mail's own section.
+
+GAP-freshness-alert-blind-to-unplanned-readers: the alert also lists every dataset the Connector
+posts that has gone quiet whether or not a reader is planned for it (:func:`stale_datasets`): a
+status row (``ingest_dataset_status``) not ingested for :data:`STALE_DATASET_AFTER` while the
+Connector ran in the last 24 h, or a dataset the shop's version posts
+(:data:`CONNECTOR_DATASETS_SINCE`) with no row at all once its first run report is that old.
+Key ``stale_datasets``, its own section of the e-mail. API-sourced datasets (TikTok API, Shopee
+Open Platform) are not judged here.
 """
 
 from __future__ import annotations
@@ -49,13 +57,21 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, TypedDict
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.models.ingest import PLATFORM_SHOPEE, SOURCE_EXTENSION, IngestRawPayload
+from juli_backend.integrations.tiktok.merchant import READ_CAPABILITIES
+from juli_backend.models.ingest import (
+    PLATFORM_SHOPEE,
+    SOURCE_EXTENSION,
+    IngestDatasetStatus,
+    IngestRawPayload,
+)
 from juli_backend.models.ops import OpsAuditLog
+from juli_backend.models.platform_kernel import Shop, User
 from juli_backend.models.shopee_connector import ShopeeConnectorState
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
+from juli_backend.models.tiktok import TikTokCredential, TikTokSyncState
 from juli_backend.repositories import (
     PlatformDailyMetricsRepo,
     PlatformItemSnapshotsRepo,
@@ -63,11 +79,13 @@ from juli_backend.repositories import (
     ShopeeOrderLinesRepo,
 )
 from juli_backend.services.ingest import min_version, read_days
+from juli_backend.services.ingest.connector_readers import READER_DATASETS
 from juli_backend.services.ingest.read_days import (
     DAILY_DATASETS,
     LONG_WINDOW_DAYS,
     SNAPSHOT_DATASETS,
 )
+from juli_backend.services.ingest.reader_status import NOTHING_TO_READ
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +96,101 @@ CONNECTOR_LONG_READ_WINDOW_DAYS = LONG_WINDOW_DAYS
 #: G2: datasets the Connector MAY post (``ads_hourly``, many posts a day beside the daily ads
 #: datasets): never a dataset with missing days; the ads days are judged by the daily datasets
 OPTIONAL_DATASETS = frozenset({"ads_hourly"})
+
+#: GAP-freshness-alert-blind-to-unplanned-readers: a dataset no reader is planned for is judged on
+#: its own ``ingest_dataset_status`` row. Retired datasets (the Connector stopped posting them on
+#: purpose) are named here so they never alert; empty until one is retired.
+RETIRED_DATASETS: frozenset[str] = frozenset()
+#: Datasets a shop may legitimately never post (read on request, or only when the shop runs the
+#: feature): never listed as "never posted". A stale row of one of them still is listed.
+NEVER_POSTED_EXEMPT = frozenset(
+    {
+        "combo_settings",  # read only for a read-back, not daily
+        "market_search",  # only when Juli asks for a keyword
+        "order_returns",  # only a shop with returns
+        "ads_keyword_period",  # DVHT Shop+ keywords: only a shop that runs that ad type
+        "ads_keyword_daily",
+        "ads_keyword_settings",
+        "flash_sale_slot_daily",  # only a shop that ran a Flash Sale
+        "flash_sale_product_daily",
+    }
+)
+#: Read only when Juli asks (a keyword search, a read-back): never judged by age.
+ON_REQUEST_DATASETS = frozenset({"market_search", "combo_settings"})
+#: The Connector posts these even when Shopee answers with no rows (its ``POST_EMPTY_DATASETS``;
+#: emitted as ``contracts/parity/connector_post_empty.json``, which the Connector's tests compare):
+#: no post = quiet.
+CONNECTOR_POST_EMPTY = frozenset(
+    {
+        "item_performance",
+        "item_by_source",
+        "item_traffic_sources",
+        "ads_campaign_period",
+        "affiliate_shop_period",
+        "affiliate_content_period",
+        "affiliate_partner_period",
+        "affiliate_product_period",
+        "affiliate_commission_period",
+    }
+)
+#: The reader (run report ``readers`` key) that posts each dataset: the Connector's reader map the
+#: backend keeps in step (``connector_readers.READER_DATASETS``, parity-pinned to the Connector).
+#: A dataset outside POST_EMPTY is quiet only when its reader did not answer either; a dataset
+#: with no reader here is never judged by age.
+CONNECTOR_DATASET_READER: dict[str, str] = {
+    dataset: reader for reader, datasets in READER_DATASETS.items() for dataset in datasets
+}
+#: A dataset row older than this, while its source is alive for the shop, raises the alert.
+STALE_DATASET_AFTER = timedelta(hours=48)
+#: A Connector is alive for the shop when it sent a run report within this long.
+CONNECTOR_ALIVE_WITHIN = timedelta(hours=24)
+#: Every dataset the Connector posts -> the first Connector version that posts it. Emitted as
+#: ``contracts/parity/connector_datasets.json``; the Connector's tests compare it with its own
+#: dataset lists both ways. Versions: the backend's own floors
+#: (``min_version.DATASET_FLOORS``, the gateway's 0.3.39 / 0.3.40 sets) where they exist, else the
+#: package.json version of the commit that first names the dataset in the Connector source.
+CONNECTOR_DATASETS_SINCE: dict[str, str] = {
+    "traffic_overview": "0.1.0",
+    "item_by_source": "0.1.0",
+    "item_performance": "0.1.0",
+    "shop_traffic": "0.1.0",
+    "item_catalog": "0.2.0",
+    "item_snapshot": "0.2.0",
+    "ads_campaign_daily": "0.2.0",
+    "voucher_settings": "0.2.0",
+    "shop_health_daily": "0.2.0",
+    "item_traffic_sources": "0.3.1",
+    "market_search": "0.3.5",
+    "affiliate_order_lines": "0.3.6",
+    "affiliate_partner_period": "0.3.6",
+    "affiliate_shop_period": "0.3.6",
+    "affiliate_product_period": "0.3.6",
+    "affiliate_shop_campaigns": "0.3.6",
+    "affiliate_commission_period": "0.3.6",
+    "affiliate_content_period": "0.3.6",
+    "affiliate_bill_period": "0.3.6",
+    "ads_campaign_settings": "0.3.11",
+    "ads_campaign_detail": "0.3.11",
+    "shop_overview": "0.3.11",
+    "product_period": "0.3.11",
+    "ads_campaign_period": "0.3.11",
+    "order_lines": "0.3.11",
+    "order_income": "0.3.11",
+    "product_overview": "0.3.28",
+    "promotion_daily": "0.3.29",
+    "promotions": "0.3.29",
+    "combo_settings": "0.3.35",
+    "order_returns": "0.3.37",
+    "ads_keyword_period": "0.3.39",
+    "promotion_programme_daily": "0.3.40",
+    "flash_sale_slot_daily": "0.3.40",
+    "flash_sale_product_daily": "0.3.40",
+    "voucher_daily": "0.3.40",
+    "ads_keyword_daily": "0.3.43",
+    "ads_keyword_settings": "0.3.43",
+    "sku_performance": "0.3.43",
+    "ads_hourly": "0.3.46",
+}
 
 TICK_ACTION = "system_connector_tick"
 ALERT_ACTION = "system_connector_freshness_alert"
@@ -450,7 +563,273 @@ async def unread_orders(
     return out
 
 
+class _Presence(TypedDict):
+    alive: bool
+    settled: bool
+    answered: set[str]
+    nothing: set[str]
+
+
+async def _connector_presence(
+    session: AsyncSession, shop_id: uuid.UUID, moment: datetime
+) -> _Presence:
+    """The shop's Connector as its run reports (``kind`` "run") show it: ``alive`` = one within
+    :data:`CONNECTOR_ALIVE_WITHIN`; ``answered`` = the readers with an ``ok`` / ``empty`` status in
+    any of the last :data:`STALE_DATASET_AFTER` (read the same way as :func:`silent_readers`);
+    ``settled`` = any tick row older than that (the never-posted grace is over). Two bounded
+    reads: the last two days' tick rows, then one existence check."""
+    from juli_backend.core.ops_access import ops_role
+
+    tick = (OpsAuditLog.shop_id == shop_id, OpsAuditLog.action == TICK_ACTION)
+    async with ops_role(session):
+        recent = (
+            await session.execute(
+                select(OpsAuditLog.at, OpsAuditLog.after).where(
+                    *tick,
+                    OpsAuditLog.at >= moment - STALE_DATASET_AFTER,
+                    OpsAuditLog.at <= moment,
+                )
+            )
+        ).all()
+        runs = [(at, a) for at, a in recent if isinstance(a, dict) and a.get("kind") == "run"]
+        alive = any(at >= moment - CONNECTOR_ALIVE_WITHIN for at, _ in runs)
+        if not alive:
+            return {"alive": False, "settled": False, "answered": set(), "nothing": set()}
+        older = await session.scalar(
+            select(OpsAuditLog.id)
+            .where(*tick, OpsAuditLog.at < moment - STALE_DATASET_AFTER)
+            .limit(1)
+        )
+    answered: set[str] = set()
+    nothing: set[str] = set()
+    for _at, after in runs:
+        readers = after.get("readers")
+        if not isinstance(readers, dict):
+            continue
+        for reader, status in readers.items():
+            if isinstance(status, dict) and status.get("status") in ("ok", "empty"):
+                answered.add(str(reader))
+                if status.get("reason") in NOTHING_TO_READ:
+                    nothing.add(str(reader))
+    return {"alive": True, "settled": older is not None, "answered": answered, "nothing": nothing}
+
+
+def _quiet(dataset: str, answered: set[str], nothing: set[str]) -> bool:
+    """Whether no post for :data:`STALE_DATASET_AFTER` means the dataset went quiet. A dataset
+    the Connector posts even when Shopee answers empty (:data:`CONNECTOR_POST_EMPTY`): yes. Any
+    other dataset is not posted on an empty answer, so no post is only quiet when its reader
+    (:data:`CONNECTOR_DATASET_READER`) did not answer ``ok`` / ``empty`` in that time either
+    (a reader never planned never answers). A dataset read on request or with no reader of its
+    own: never judged (an empty day cannot be told from a missed one). A reader that skipped its
+    page because the shop has nothing of that kind (:data:`NOTHING_TO_READ`, e.g. no group ads
+    campaign) posts nothing even for a POST_EMPTY dataset: not quiet (verify MED-2)."""
+    if dataset in ON_REQUEST_DATASETS:
+        return False
+    reader = CONNECTOR_DATASET_READER.get(dataset)
+    if reader is not None and reader in nothing:
+        return False
+    if dataset in CONNECTOR_POST_EMPTY:
+        return True
+    return reader is not None and reader not in answered
+
+
+async def stale_datasets(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    now: datetime,
+    known: list[str] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Datasets the shop's Connector should be posting that it is not, whether or not a reader is
+    planned for them (:func:`silent_readers` sees only readers named in a run report). Only while
+    the Connector is alive (a run report within :data:`CONNECTOR_ALIVE_WITHIN`), and only a
+    dataset that went quiet (:func:`_quiet`).
+
+    - ``stale``: an ``ingest_dataset_status`` row of the Connector (``last_source`` extension;
+      sample-shop and file rows never) whose ``last_ingest_at`` is older than
+      :data:`STALE_DATASET_AFTER`. A drifted row is listed with ``drift: true``. Entry:
+      ``{last_ingest, last_version, period_end, drift, source}``.
+    - ``never_posted``: a dataset :data:`CONNECTOR_DATASETS_SINCE` says the shop's newest known
+      version posts, with no status row, once the Connector's first report is older than
+      :data:`STALE_DATASET_AFTER`; not the datasets a shop may never have
+      (:data:`NEVER_POSTED_EXEMPT`). Entry: ``{never_posted: True, since, source}``.
+
+    :data:`OPTIONAL_DATASETS` and :data:`RETIRED_DATASETS` never alert. ``known``: the shop's
+    known versions, oldest first (looked up when omitted). Read-only."""
+    moment = now.astimezone(UTC).replace(tzinfo=None)
+    presence = await _connector_presence(session, shop_id, moment)
+    if not presence["alive"]:
+        return {}
+    answered, nothing = presence["answered"], presence["nothing"]
+    skip = OPTIONAL_DATASETS | RETIRED_DATASETS
+    rows = (
+        await session.scalars(
+            select(IngestDatasetStatus).where(IngestDatasetStatus.shop_id == shop_id)
+        )
+    ).all()
+    cutoff = moment - STALE_DATASET_AFTER
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if row.dataset in skip or row.last_source != SOURCE_EXTENSION:
+            continue
+        if row.last_ingest_at is None or row.last_ingest_at >= cutoff:
+            continue
+        if not _quiet(row.dataset, answered, nothing):
+            continue
+        out[row.dataset] = {
+            "last_ingest": row.last_ingest_at.isoformat(),
+            "last_version": row.last_source_version,
+            "period_end": row.last_period_end.isoformat() if row.last_period_end else None,
+            "drift": row.drift_state == "drift",
+            "source": row.last_source,
+        }
+    if not presence["settled"]:  # the first Connector report is inside the grace
+        return out
+    if known is None:
+        last = await shop_connector_version(session, shop_id)
+        known = _by_version({last, *await posted_versions(session, shop_id, now=now)})
+    newest = min_version.parse(known[-1]) if known else None
+    if newest is None:
+        return out
+    held = {row.dataset for row in rows}
+    for dataset, since in sorted(CONNECTOR_DATASETS_SINCE.items()):
+        first = min_version.parse(since)
+        if (
+            dataset in held
+            or dataset in skip
+            or dataset in NEVER_POSTED_EXEMPT
+            or first is None
+            or newest < first
+            or not _quiet(dataset, answered, nothing)
+        ):
+            continue
+        out[dataset] = {"never_posted": True, "since": since, "source": SOURCE_EXTENSION}
+    return out
+
+
 # -- Ops alert ------------------------------------------------------------------------
+
+
+#: t6a: a TikTok API endpoint with no successful poll for this long, while the shop's TikTok
+#: connection is active, is named in the alert (the poll runs at most hourly per shop)
+API_STALE_AFTER = timedelta(hours=48)
+TIKTOK_ACTIVE = "active"
+
+
+class ApiStale(TypedDict):
+    tiktok: list[dict[str, Any]]
+    connections: list[dict[str, Any]]
+
+
+async def _polled(session: AsyncSession, shop_id: uuid.UUID, reads: list[str]) -> bool:
+    """The TikTok poller lists the shop (``enumerate_pollable_shops``, migrations 074/094): an
+    active shop with a usable read credential whose owner is not pending deletion. On Postgres
+    through that SECURITY DEFINER function (it reads ``users``, which the shop scope cannot);
+    SQLite (unit tests, no RLS) runs the same predicate, as the poller's own fallback does."""
+    if session.get_bind().dialect.name == "postgresql":
+        return bool(
+            await session.scalar(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM public.enumerate_pollable_shops("
+                    ":capabilities, :excluded) WHERE out_shop_id = :shop_id)"
+                ).bindparams(capabilities=reads, excluded="", shop_id=shop_id)
+            )
+        )
+    credential = (
+        select(TikTokCredential.id)
+        .where(
+            TikTokCredential.shop_id == Shop.id,
+            TikTokCredential.capability.in_(reads),
+            TikTokCredential.status != "needs_reauth",
+            TikTokCredential.merchant_authorization_id.is_not(None),
+            TikTokCredential.merchant_authorization_id != "",
+        )
+        .exists()
+    )
+    deleting = (
+        select(User.id)
+        .where(User.id == Shop.user_id, User.deletion_scheduled_for.is_not(None))
+        .exists()
+    )
+    found = await session.scalar(
+        select(Shop.id).where(
+            Shop.id == shop_id, Shop.is_active.is_not(False), credential, ~deleting
+        )
+    )
+    return found is not None
+
+
+async def stale_api(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> ApiStale | None:
+    """What stopped the shop's API sources (t6a), or ``None``. Read-only, in the shop's scope.
+
+    ``tiktok``: each ``tiktok_sync_state`` endpoint whose last successful poll
+    (``last_success_at``, advanced by an empty but successful poll too) is older than
+    :data:`API_STALE_AFTER` or never happened, judged only while the shop has an active TikTok
+    read connection (production_read / seller_connect, as the poller) made more than that long
+    ago; nothing for a shop the poller skips on purpose (paused, disconnected, owner pending
+    deletion); an active connection with no poll row at all is one
+    ``endpoint: None`` entry. ``connections``: a TikTok connection that is not active (no other
+    alert names it). A stopped Shopee API grant is judged with the Shopee pull state (t6b), which
+    records each job's outcome, so this L0 module never reads the grant model (L4)."""
+    moment = now.astimezone(UTC).replace(tzinfo=None)
+    # the poller's own shop rule (enumerate_pollable_shops, migration 094): a shop paused or
+    # disconnected (is_active false) or whose owner is pending deletion is not polled on
+    # purpose, so nothing is stale and its connection state is not news
+    # (users is keyed to app.current_user_id, so it is NOT read here: under the shop scope it
+    # shows no row; shops is readable through shops_shop_scope_select)
+    if await session.scalar(select(Shop.is_active).where(Shop.id == shop_id)) is False:
+        return None
+    connections: list[dict[str, Any]] = []
+    tiktok: list[dict[str, Any]] = []
+    reads = [c.value for c in READ_CAPABILITIES]
+    creds = (
+        await session.execute(
+            select(
+                TikTokCredential.status,
+                TikTokCredential.created_at,
+                TikTokCredential.merchant_authorization_id,
+            ).where(TikTokCredential.shop_id == shop_id, TikTokCredential.capability.in_(reads))
+        )
+    ).all()
+    for status in sorted({c.status for c in creds if c.status != TIKTOK_ACTIVE}):
+        connections.append({"platform": "tiktok", "app": None, "status": status})
+    # polled only through a read credential that is active and names its merchant (094)
+    active_since = [
+        c.created_at
+        for c in creds
+        if c.status == TIKTOK_ACTIVE and c.created_at and c.merchant_authorization_id
+    ]
+    if (
+        active_since
+        and moment - min(active_since) > API_STALE_AFTER
+        and await _polled(session, shop_id, reads)
+    ):
+        rows = (
+            await session.execute(
+                select(
+                    TikTokSyncState.endpoint,
+                    TikTokSyncState.last_success_at,
+                    TikTokSyncState.last_outcome,
+                )
+                .where(TikTokSyncState.shop_id == shop_id)
+                .order_by(TikTokSyncState.endpoint)
+            )
+        ).all()
+        if not rows:
+            tiktok.append({"endpoint": None, "last_success": None, "last_outcome": None})
+        for row in rows:
+            last = row.last_success_at
+            if last is None or moment - last > API_STALE_AFTER:
+                tiktok.append(
+                    {
+                        "endpoint": row.endpoint,
+                        "last_success": last.isoformat() if last else None,
+                        "last_outcome": row.last_outcome,
+                    }
+                )
+    if not tiktok and not connections:
+        return None
+    return {"tiktok": tiktok, "connections": connections}
 
 
 async def _alerted_today(session: AsyncSession, shop_id: uuid.UUID, today: date) -> bool:
@@ -525,7 +904,8 @@ async def alert_content(
     orders = await unread_orders(session, shop_id, now=moment)
     # R0.B11 (D473 Q1, owner 2026-12-15): a Connector below the R0 release alerts by itself
     old_release = below_release(known)
-    if not soon and not silent and not outdated and not orders and not old_release:
+    stale = await stale_datasets(session, shop_id, now=moment, known=known)
+    if not soon and not silent and not outdated and not orders and not old_release and not stale:
         return None
     return {
         "day": today.isoformat(),
@@ -535,6 +915,8 @@ async def alert_content(
         "outdated_versions": outdated,
         "min_supported": ".".join(str(n) for n in floor),
         "orders_unread_hours": orders,
+        # a dataset no reader is planned for: stale row or never posted (stale_datasets)
+        "stale_datasets": stale,
         # R0.B11: the newest version when below the R0 release (None: up to date or unknown)
         "below_release": old_release,
         "release": ".".join(str(n) for n in min_version.VERSION_0_3_43),
@@ -625,8 +1007,8 @@ async def alert_shop(
 ) -> dict[str, Any] | None:
     """Write the shop's ONE alert row of the VN day when :func:`alert_content` has something to
     report (a missing day expiring within :data:`ALERT_DAYS`, a silent reader, an outdated
-    Connector, a Connector below the R0 release); returns the row's ``after`` (or ``None``: no
-    alert, or already raised today). Read-only except that audit row (no commit).
+    Connector, a Connector below the R0 release, a quiet dataset); returns the row's ``after``
+    (or ``None``: no alert, or already raised today). Read-only except that audit row (no commit).
 
     A4: ``outdated_days`` (:func:`stale_outdated_days`) joins the same row; ``connector=False``
     skips the Connector judgment (a shop with no Connector token: TikTok, or Shopee without one).
@@ -647,6 +1029,9 @@ async def alert_shop(
                 "days": [d.isoformat() for d in stale[:OUTDATED_DAYS_LISTED]],
             },
         }
+    api = await stale_api(session, shop_id, now=moment)
+    if api:
+        after = {**(after if after is not None else {"day": today.isoformat()}), "api_stale": api}
     if history:
         after = {
             **(after if after is not None else {"day": today.isoformat()}),
@@ -671,9 +1056,45 @@ def _vn_date(iso: str) -> str:
     return date.fromisoformat(iso).strftime("%d/%m/%Y")
 
 
+def _stale_dataset_line(dataset: str, entry: dict[str, Any]) -> str:
+    if entry.get("never_posted"):
+        return f"{dataset}: chưa từng nhận dữ liệu (Connector gửi bộ này từ bản {entry['since']})"
+    day = datetime.fromisoformat(entry["last_ingest"]).strftime("%d/%m")
+    drift = ", đang lệch cấu trúc" if entry.get("drift") else ""
+    return f"{dataset}: không nhận dữ liệu từ {day} ({entry.get('last_version') or '?'}{drift})"
+
+
+_CONNECTION_STATUS = {
+    "needs_reauth": "cần đăng nhập lại",
+    "revoked": "đã bị thu hồi",
+}
+
+
+def _api_lines(api: dict[str, Any]) -> list[str]:
+    lines = []
+    for entry in api.get("tiktok") or []:
+        if entry.get("endpoint") is None:
+            lines.append("TikTok API: chưa ghi nhận lần đọc nào dù kết nối đang hoạt động")
+            continue
+        outcome = (
+            f" (kết quả gần nhất: {entry['last_outcome']})" if entry.get("last_outcome") else ""
+        )
+        if entry.get("last_success"):
+            day = datetime.fromisoformat(entry["last_success"]).strftime("%d/%m")
+            lines.append(f"TikTok {entry['endpoint']}: đọc thành công lần cuối {day}{outcome}")
+        else:
+            lines.append(f"TikTok {entry['endpoint']}: chưa từng đọc thành công{outcome}")
+    for c in api.get("connections") or []:
+        what = _CONNECTION_STATUS.get(c["status"], c["status"])
+        lines.append(f"kết nối TikTok {what}, API ngừng đọc")
+    return lines
+
+
 def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str]:
     lines = []
     outdated_lines = []
+    stale_dataset_lines = []
+    api_lines: list[str] = []
     for shop_id, after in alerts:
         parts = []
         if after.get("expiring_days"):
@@ -698,6 +1119,9 @@ def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str
             parts.append(f"đơn hàng chưa đọc quá 6 giờ ({names})")
         if parts:
             lines.append(f"- shop {shop_id}: " + "; ".join(parts))
+        for dataset, entry in sorted((after.get("stale_datasets") or {}).items()):
+            stale_dataset_lines.append(f"- shop {shop_id}: {_stale_dataset_line(dataset, entry)}")
+        api_lines.extend(f"- shop {shop_id}: {x}" for x in _api_lines(after.get("api_stale") or {}))
         if after.get("product_history"):
             lines.append(
                 f"- shop {shop_id}: lịch sử sản phẩm TikTok không chạy"
@@ -717,6 +1141,18 @@ def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str
         sections.append(
             "Juli Connector cần xem (số liệu sắp hết hạn đọc, đơn hàng chưa đọc hoặc bản"
             " Connector cũ):\n" + "\n".join(lines) + "\n"
+        )
+    if stale_dataset_lines:
+        sections.append(
+            "Bộ dữ liệu không nhận dữ liệu mới quá 48 giờ dù Connector vẫn chạy:\n"
+            + "\n".join(stale_dataset_lines)
+            + "\n"
+        )
+    if api_lines:
+        sections.append(
+            "Nguồn API (TikTok, Shopee Open Platform) dừng hoặc không đọc được quá 48 giờ:\n"
+            + "\n".join(api_lines)
+            + "\n"
         )
     if outdated_lines:
         sections.append(
@@ -822,15 +1258,20 @@ __all__ = [
     "ALERT_ACTION",
     "CONNECTOR_LONG_READ_WINDOW_DAYS",
     "CONNECTOR_READ_WINDOW_DAYS",
+    "CONNECTOR_DATASETS_SINCE",
     "DatasetFreshness",
     "below_release",
     "connector_release",
     "dataset_freshness",
     "DayStatus",
     "OPTIONAL_DATASETS",
+    "RETIRED_DATASETS",
+    "STALE_DATASET_AFTER",
     "alert_body",
     "alert_content",
     "alert_shop",
+    "API_STALE_AFTER",
+    "stale_api",
     "expiring",
     "freshness",
     "last_read",
@@ -840,6 +1281,7 @@ __all__ = [
     "s_freshness",
     "shop_connector_version",
     "silent_readers",
+    "stale_datasets",
     "stale_outdated_days",
     "unavailable_days",
     "unread_orders",
