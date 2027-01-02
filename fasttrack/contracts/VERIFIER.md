@@ -50,3 +50,15 @@ fetched (`origin/<base>`). A skip means it did not run: fetch the base and rerun
 | id | requirement | measured | verdict |
 |---|---|---|---|
 | TEST-QUALITY | `qd.scan_file` findings on added tests: N (must be 0); merge_base test: passed / failed / skipped (only passed counts) | | |
+
+## Database rules the unit tests cannot see: run them on Postgres as juli_app
+
+The unit-test `session` fixture (`tests/unit/conftest.py`) is SQLite: no RLS, no roles, no grants. A read that is correct there can return nothing in production. On PR #2571 a join to `users` under `with_shop_scope` passed 29 SQLite tests, but would have returned no row as `juli_app`. `users` is keyed to `app.current_user_id`, which a shop scope leaves unset, so the check would have been off for every shop. When the diff reads a tenant-scoped table, a `non_tenant` table keyed to a user, or a cross-tenant fact:
+
+- list every table the new reads touch and its policy predicate (migrations; `backend/src/juli_backend/database/tenant_scoped_tables.py`);
+- for a cross-scope fact, expect the SECURITY DEFINER function the owning job already calls, not a new direct read;
+- run the new read on local Postgres as the runtime role: synthetic rows in one transaction, `SET LOCAL ROLE juli_app`, inside `with_shop_scope`, rolled back; or a `tests/support/postgres` `requires_postgres` test. "Read the migrations" is not a run.
+
+| id | requirement | measured | verdict |
+|---|---|---|---|
+| RLS-RUN | new reads of RLS tables: N; each run as juli_app in its scope on PG (command or test id), or `n/a: no DB read added` | | |
