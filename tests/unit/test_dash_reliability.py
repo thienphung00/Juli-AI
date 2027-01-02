@@ -58,8 +58,10 @@ def test_gate_cost_coverage_floor_is_70(known, unknown, coverage, shown):
     assert out.orders == fig.orders and out.gmv == fig.gmv  # the coverage stays
 
 
-def test_unknown_share_keeps_today_unless_no_known_orders():
-    assert gate_profit(_fig(1_000_000, None)).profit is not None  # reported, not gated
+def test_no_shop_gmv_withholds_even_with_known_orders():
+    # D747 under the two-ratio gate (S1 under D684, 2027-01-02): no shop GMV means no cost
+    # coverage, so profit is withheld; before, a window with known-cost orders was shown
+    assert gate_profit(_fig(1_000_000, None)).profit is None
     none = known_cost_profit(
         shop_profit([], campaigns=[AdCampaign("c", ZERO)], product_ad_spend={}), [], None
     )

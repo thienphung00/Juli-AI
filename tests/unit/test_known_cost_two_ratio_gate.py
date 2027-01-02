@@ -218,6 +218,7 @@ def test_a_known_share_below_70_on_a_checkable_window_is_withheld():
 def test_no_shop_gmv_is_withheld():
     kp = _kp([_known("o1", 100_000)], None)
     assert kp.reliability.cost_coverage_pct is None and not kp.reliability.passes
+    assert gate_profit(kp).profit is None
     r = profit_reliability(D(100), None, kept_net=D(100), base=D(100), checkable_days=1)
     assert not r.passes
 

@@ -726,18 +726,19 @@ NO_ADS_DATA_REASON = "chưa có dữ liệu quảng cáo"
 
 
 def profit_is_reliable(kp: KnownCostProfit) -> bool:
-    """THE reliability rule. Share known: the two-ratio verdict (:func:`profit_reliability`) when
-    the window has the line figures, else today's ``70 <= share <= 100`` (a missing figure never
-    withholds). The share shown ("X % GMV") stays known / headline. Share unknown: withheld when
-    a shop GMV is shown (0 or less, e.g. stored totals of 0 -- B10-profit-gate-r1); with no shop
-    GMV at all, reliable only when there are known-cost orders (today's behaviour, reported to the
-    owner)."""
+    """THE reliability rule. With the two-ratio verdict (:func:`profit_reliability`, D747: profit
+    shows only if cost coverage >= 70 % and line completeness passes), that verdict decides; no
+    shop GMV means no coverage, so it withholds (S1 under D684, 2027-01-02). Without a verdict:
+    share known, today's ``70 <= share <= 100``; share unknown, withheld when a shop GMV is shown
+    (0 or less, e.g. stored totals of 0 -- B10-profit-gate-r1), and with no shop GMV at all,
+    reliable only when there are known-cost orders. The share shown ("X % GMV") stays known /
+    headline."""
     if kp.profit is None or not kp.ads_known:
         return False
-    if kp.gmv_share_pct is None:
-        return not kp.shop_gmv_shown and kp.orders > 0
     if kp.reliability is not None:
         return kp.reliability.passes
+    if kp.gmv_share_pct is None:
+        return not kp.shop_gmv_shown and kp.orders > 0
     return MIN_KNOWN_GMV_SHARE_PCT <= kp.gmv_share_pct <= MAX_KNOWN_GMV_SHARE_PCT
 
 
