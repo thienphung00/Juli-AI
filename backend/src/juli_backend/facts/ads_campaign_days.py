@@ -100,18 +100,18 @@ def campaign_day(row: CampaignRow | CampaignDay) -> CampaignDay:
     """One typed day from a stored row (a CampaignDay passes through)."""
     if isinstance(row, CampaignDay):
         return row
-    extra = getattr(row, "extra", None) or {}
+    extra = dict(row.extra or {})
     return CampaignDay(
         day=row.day,
         segment=row.segment,
-        # a row that does not carry a column reads as None, as the readers' own ``getattr`` did
-        order_type=getattr(row, "order_type", None),
-        platform_source=getattr(row, "platform_source", None),
-        captured_at=getattr(row, "captured_at", None),
-        orders=getattr(row, "orders", None),
-        reported_gmv=getattr(row, "gmv", None),
-        impressions=getattr(row, "impressions", None),
-        clicks=getattr(row, "clicks", None),
+        # direct reads, as the readers had: a row missing a column is a contract break, not a None
+        order_type=row.order_type,
+        platform_source=row.platform_source,
+        captured_at=row.captured_at,
+        orders=row.orders,
+        reported_gmv=row.gmv,
+        impressions=row.impressions,
+        clicks=row.clicks,
         cost=extra.get("cost"),
         daily_budget=extra.get("daily_budget"),
         direct_gmv=extra.get("direct_gmv"),

@@ -7,17 +7,17 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from decimal import Decimal as D
-from types import SimpleNamespace
 
 import pytest
 
 from juli_backend.services.shopee_recommendations import measure, running
+from tests.support.campaign_rows import campaign_row
 
 START = date(2026, 11, 10)
 
 
 def _row(day, segment, *, direct_order, direct_gmv, orders, gmv, cost, order_type="placed"):
-    return SimpleNamespace(
+    return campaign_row(
         day=day,
         segment=segment,
         order_type=order_type,
