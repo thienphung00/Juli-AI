@@ -105,6 +105,9 @@ from juli_backend.core.money import ZERO
 from juli_backend.facts.order_status import status_from_stored
 from juli_backend.services.shopee_profit.income import FEE_OTHER as FEE_OTHER  # re-export
 from juli_backend.services.shopee_profit.income import IncomeOrder, split_income
+
+# re-export: the ingest voucher split cuts with the profit layer's rule (ONE-CALC, #2565)
+from juli_backend.services.shopee_profit.income import split_amount as split_amount
 from juli_backend.services.shopee_profit.order_profit import OrderLine as ProfitLine
 from juli_backend.services.shopee_profit.order_profit import PromoKind
 

@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import SOURCE_API, SOURCE_EXTENSION
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
+from juli_backend.services.ingest.canonical import split_amount
 from juli_backend.services.ingest.precedence import count_gap_fills, log_gap_fills
 from juli_backend.services.ingest.rank_guard import (
     excluded_payload_captured_at,
@@ -26,7 +27,6 @@ from juli_backend.services.ingest.rank_guard import (
     ranked_where,
 )
 from juli_backend.services.ingest.schemas import IngestBody, ShopeeOrderIncomeRow
-from juli_backend.services.shopee_profit.income import split_amount
 
 logger = logging.getLogger(__name__)
 

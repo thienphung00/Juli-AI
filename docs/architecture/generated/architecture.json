@@ -2239,14 +2239,6 @@
     "importer_module": "connector"
    },
    {
-    "imported": "backend/src/juli_backend/services/shopee_profit/income.py",
-    "imported_level": "L4",
-    "imported_module": "shopee",
-    "importer": "backend/src/juli_backend/services/ingest/income.py",
-    "importer_level": "L0",
-    "importer_module": "connector"
-   },
-   {
     "imported": "backend/src/juli_backend/models/ingest.py",
     "imported_level": "L2",
     "imported_module": "data",
