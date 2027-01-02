@@ -59,29 +59,29 @@ async def run_fanout(
     *,
     enqueue: Callable[[str], Any],
     enumerate_fn: Callable[[Any], Awaitable[list[Any]]] | None = None,
-    record: Callable[[int, int], Awaitable[Any]] | None = None,
+    record: Callable[[int, int, list[str]], Awaitable[Any]] | None = None,
 ) -> int:
     """One daily run per pollable shop past its fast phase. Returns the enqueued count."""
     from juli_backend.workers.services.polling.ingestion import enumerate_pollable_shops
 
     shops = await (enumerate_fn or enumerate_pollable_shops)(session)
-    enqueued = 0
+    enqueued: list[str] = []
     for shop in shops:
         if not shop.fast_done:
             continue
         try:
             enqueue(str(shop.shop_id))
-            enqueued += 1
+            enqueued.append(str(shop.shop_id))
         except Exception:
             logger.error(
                 "product_history_fanout_enqueue_failed",
                 extra={"shop_id": str(shop.shop_id)},
                 exc_info=True,
             )
-    logger.info("product_history_fanout", extra={"shops": len(shops), "enqueued": enqueued})
+    logger.info("product_history_fanout", extra={"shops": len(shops), "enqueued": len(enqueued)})
     if record is not None:
-        await record(len(shops), enqueued)
-    return enqueued
+        await record(len(shops), len(enqueued), enqueued)
+    return len(enqueued)
 
 
 async def _resources(
@@ -377,11 +377,20 @@ def _run(
         return None
 
 
-def _record_sync(shop_id: str, **fields: Any) -> Coroutine[Any, Any, Any]:
-    """The run record for a path that never reached ``run_daily`` (never raises)."""
+async def _record_sync(shop_id: str, **fields: Any) -> bool:
+    """The run record for a path that never reached ``run_daily`` (never raises, even when the
+    database URL itself is missing)."""
     from juli_backend.services.product_history import runs
 
-    return runs.record_run(_factory(), shop_id, **fields)
+    try:
+        factory = _factory()
+    except Exception as exc:
+        logger.error(
+            "product_history_run_record_failed",
+            extra={"shop_id": shop_id, "error_type": type(exc).__name__},
+        )
+        return False
+    return await runs.record_run(factory, shop_id, **fields)
 
 
 @celery_app.task(name=FANOUT_TASK)
@@ -393,7 +402,9 @@ def product_history_fanout() -> int:
             return await run_fanout(
                 session,
                 enqueue=lambda sid: product_history_daily.delay(sid),
-                record=lambda shops, enq: runs.record_fanout(_factory(), shops=shops, enqueued=enq),
+                record=lambda shops, enq, ids: runs.record_fanout(
+                    _factory(), shops=shops, enqueued=enq, shop_ids=ids
+                ),
             )
 
     return int(_run(go(), timeout=120.0, event="product_history_fanout_timeout") or 0)
