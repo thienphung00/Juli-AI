@@ -89,6 +89,7 @@ def _static() -> list[str]:
 #: `guards` job.
 DB_ENTRIES = [
     "tests/integration/test_b15_write_targets_db.py",  # ETL-B15: 171 up/down/up on Postgres
+    "tests/integration/test_b5_switch_trigger_db.py",  # ETL-B5 D861: 174 trigger on Postgres
     "tests/unit/test_alembic_autogenerate_guard.py",
     "tests/unit/test_dryrun_job.py",
 ]
