@@ -79,7 +79,7 @@ def on_gold_days(
         share = (known * 100 / shop_gmv).quantize(Decimal("0.1"))
     return replace(
         kp,
-        reliability=gold_reliability(gold),
+        reliability=gold_reliability(gold, shop_gmv),
         profit=profit,
         margin_pct=pct_points(margin if isinstance(margin, Decimal) else None),
         buyer_paid=gold.get("net_revenue_known") or ZERO,
@@ -90,16 +90,16 @@ def on_gold_days(
     )
 
 
-def gold_reliability(gold: Components) -> Reliability | None:
-    """The two-ratio verdict of the summed gold days, or ``None`` (today's known / headline rule)
-    when a day of the window predates ROWS_VERSION 24 and lacks the line figures: a missing figure
-    never withholds."""
+def gold_reliability(gold: Components, shop_gmv: Decimal | None) -> Reliability | None:
+    """The two-ratio verdict of the summed gold days against ``shop_gmv``, or ``None`` (today's
+    known / headline rule) when a day of the window predates ROWS_VERSION 24 and lacks the line
+    figures: a missing figure never withholds."""
     known = gold.get("known_cost_gmv")
-    delivered, kept = gold.get("delivered_line_net"), gold.get("completeness_kept_net")
-    base, days = gold.get("completeness_base"), gold.get("completeness_days")
-    if known is None or delivered is None or kept is None or base is None or days is None:
+    kept, base = gold.get("completeness_kept_net"), gold.get("completeness_base")
+    days = gold.get("completeness_days")
+    if known is None or kept is None or base is None or days is None:
         return None
-    return profit_reliability(known, delivered, kept_net=kept, base=base, checkable_days=int(days))
+    return profit_reliability(known, shop_gmv, kept_net=kept, base=base, checkable_days=int(days))
 
 
 def offers_of(gold: Components) -> Decimal | None:
@@ -142,7 +142,7 @@ def day_profit_shown(view: PeriodView, day: date) -> Decimal | None:
     gmv = comps.get("gmv")
     # R1: a stored day row written before the in-transit fix holds -ads for a day of in-transit
     # orders, and a day whose known-cost share is outside 70-100 % is not shown either
-    reliability = gold_reliability(comps)  # the window's rule on the day's own figures
+    reliability = gold_reliability(comps, gmv)  # the window's rule on the day's own figures
     if not stored_day_profit_trusted(view.pairs, day, gmv, reliability=reliability):
         return None
     known = comps.get("known_cost_gmv")

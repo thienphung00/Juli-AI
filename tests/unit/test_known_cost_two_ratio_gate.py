@@ -1,9 +1,11 @@
 """GAP-known-cost-gmv-above-gmv (D747): the R1 profit gate is two ratios on the order lines, not
 known-cost GMV over Seller Centre's headline.
 
-- cost coverage = known-cost lines / delivered lines (<= 100 % by construction), rule >= 70 %;
+- cost coverage = known-cost GMV / shop GMV (the shipped known share, #112 3a), rule >= 70 %;
+  no shop GMV withholds (S1 under D684, 2027-01-02);
 - line completeness = kept lines / (headline GMV - cancelled GMV) over the days whose headline is
-  an independent total (``shop_totals``), floor 95 %, no ceiling.
+  an independent total (``shop_totals``), floor 95 %, no ceiling on the coverage;
+- a window with no such day keeps today's shipped rule, the 70-100 % band on the coverage.
 A window whose days lack the line figures (rows before ROWS_VERSION 24) keeps today's rule.
 Synthetic amounts only."""
 
@@ -24,7 +26,6 @@ from juli_backend.services.shopee_profit.shop_profit import (
     MIN_LINE_COMPLETENESS_PCT,
     AdCampaign,
     day_completeness,
-    delivered_line_net,
     gate_profit,
     known_cost_profit,
     profit_reliability,
@@ -90,16 +91,15 @@ def test_low_cost_coverage_withholds():
     assert not gate_profit(kp).profit and gate_profit(kp).withheld
 
 
-def test_delivered_only_denominator_in_transit_changes_completeness_never_coverage():
-    base = [_known("o1", 80_000), _pair("o2", 20_000, 4)]  # coverage 80 %
+def test_the_coverage_is_the_known_share_of_the_shop_gmv_not_of_the_delivered_lines():
+    """S1 under D684 (2027-01-02): no decision made the denominator delivered-only; undelivered
+    orders in the shop GMV lower the coverage."""
+    base = [_known("o1", 80_000), _pair("o2", 20_000, 4)]  # 80 % of 100,000 known
     moving = [*base, _pair("o3", 500_000, 5, status=IN_TRANSIT)]
-    a, b = _kp(base, 100_000).reliability, _kp(moving, 600_000).reliability
-    assert a.cost_coverage_pct == b.cost_coverage_pct == D("80.0")
-    assert delivered_line_net(base) == delivered_line_net(moving) == D(100_000)
-    assert a.line_completeness_pct == D("100.0") and b.line_completeness_pct == D("100.0")
-    # the same moving lines against the small headline: completeness (not coverage) moves
-    c = _kp(moving, 100_000).reliability
-    assert c.cost_coverage_pct == D("80.0") and c.line_completeness_pct == D("600.0")
+    assert _kp(base, 100_000).reliability.cost_coverage_pct == D("80.0")
+    shown = _kp(moving, 600_000)
+    assert shown.reliability.cost_coverage_pct == D("13.3")  # in transit: not known yet
+    assert gate_profit(shown).profit is None
 
 
 def test_the_x_percent_gmv_figure_is_known_over_headline():
@@ -129,7 +129,7 @@ def test_a_window_holding_one_old_day_has_no_line_figures():
     old = {"orders": D(1)}
     assert sum_days([new, new])["delivered_line_net"] == D(20)
     assert all(sum_days([new, old])[c] is None for c in GATE_DAY_COMPONENTS)
-    assert gold_reliability(sum_days([new, old])) is None
+    assert gold_reliability(sum_days([new, old]), D(20)) is None
 
 
 def test_the_rows_version_is_24():
@@ -180,19 +180,46 @@ def test_mixed_window_is_judged_on_its_shop_totals_days_only():
                 "completeness_days": D(checkable)}  # fmt: skip
 
     line_day = day(0, 0, 0)  # order-lines headline: out of both terms
-    ok = gold_reliability(sum_days([day(100, 100, 1), line_day, line_day]))
+    ok = gold_reliability(sum_days([day(100, 100, 1), line_day, line_day]), D(300))
     assert ok is not None and ok.passes and ok.checkable_days == 1
     assert ok.line_completeness_pct == D("100.0")  # not diluted by the line-headline days
-    bad = gold_reliability(sum_days([day(50, 100, 1), line_day, line_day]))
+    bad = gold_reliability(sum_days([day(50, 100, 1), line_day, line_day]), D(300))
     assert bad is not None and not bad.passes and bad.line_completeness_pct == D("50.0")
 
 
-def test_zero_checkable_days_passes_completeness():
-    """Nothing independent to detect missing lines against: the gate leaves it to the coverage."""
-    r = profit_reliability(D(100), D(100), kept_net=ZERO, base=ZERO, checkable_days=0)
-    assert r.passes and r.line_completeness_pct is None and r.checkable_days == 0
-    low = profit_reliability(D(50), D(100), kept_net=ZERO, base=ZERO, checkable_days=0)
-    assert not low.passes  # the coverage still gates
+@pytest.mark.parametrize(
+    ("known", "passes"),
+    [(D(51), False), (D(69), False), (D(72), True), (D(100), True), (D(113), False)],
+)
+def test_zero_checkable_days_keeps_the_shipped_band(known, passes):
+    """Nothing independent to judge completeness on (D747: only days with an independent
+    headline): today's shipped rule, the 70-100 % band on the known share, decides."""
+    r = profit_reliability(known, D(100), kept_net=ZERO, base=ZERO, checkable_days=0)
+    assert (r.passes, r.line_completeness_pct, r.checkable_days) == (passes, None, 0)
+
+
+def test_an_order_lines_window_below_70_percent_is_withheld_and_above_is_shown():
+    """Client shop A's shape (synthetic): an order-lines headline, no checkable day; 51 % known
+    withholds, 72 % shows, as today."""
+    low = [_known("o1", 51_000), _pair("o2", 49_000, 4, status=IN_TRANSIT)]
+    assert _shown(low, 100_000, headline_checkable=False) is False
+    high = [_known("o1", 72_000), _pair("o2", 28_000, 4, status=IN_TRANSIT)]
+    assert _shown(high, 100_000, headline_checkable=False) is True
+
+
+def test_a_known_share_below_70_on_a_checkable_window_is_withheld():
+    pairs = [_known("o1", 65_000), _pair("o2", 35_000, 4, status=IN_TRANSIT)]
+    kp = _kp(pairs, 100_000, headline_checkable=True, cancelled_gmv=ZERO)
+    assert kp.reliability.checkable_days == 1
+    assert kp.reliability.line_completeness_pct == D("100.0")  # every line is there
+    assert kp.reliability.cost_coverage_pct == D("65.0") and gate_profit(kp).profit is None
+
+
+def test_no_shop_gmv_is_withheld():
+    kp = _kp([_known("o1", 100_000)], None)
+    assert kp.reliability.cost_coverage_pct is None and not kp.reliability.passes
+    r = profit_reliability(D(100), None, kept_net=D(100), base=D(100), checkable_days=1)
+    assert not r.passes
 
 
 def test_day_completeness_terms():

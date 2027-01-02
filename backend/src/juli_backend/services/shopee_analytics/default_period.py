@@ -110,12 +110,8 @@ def _passes(known: Decimal, gmv: Decimal, figures: list[Decimal] | None) -> bool
     """One window's verdict: the two-ratio gate on its summed line figures, or today's rule."""
     if figures is None:
         return share_passes(known, gmv)
-    delivered, kept, base, days = figures
-    if gmv <= 0:  # no shop GMV: withheld, as in ``profit_is_reliable``
-        return False
-    return profit_reliability(
-        known, delivered, kept_net=kept, base=base, checkable_days=int(days)
-    ).passes
+    _delivered, kept, base, days = figures
+    return profit_reliability(known, gmv, kept_net=kept, base=base, checkable_days=int(days)).passes
 
 
 async def load_day_shares(

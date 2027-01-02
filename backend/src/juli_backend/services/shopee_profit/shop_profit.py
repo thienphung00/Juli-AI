@@ -360,7 +360,7 @@ def kept_line_net(pairs: Pairs) -> Decimal:
 class Reliability:
     """The two ratios of the profit gate and their verdict (1 decimal, like the figure)."""
 
-    cost_coverage_pct: Decimal | None  # known-cost lines / delivered lines
+    cost_coverage_pct: Decimal | None  # known-cost GMV / shop GMV (the known share)
     #: kept lines / (headline GMV - cancelled GMV) over the checkable days; ``None`` = no checkable
     #: day (or no base), nothing to detect
     line_completeness_pct: Decimal | None
@@ -393,33 +393,33 @@ def day_completeness(
 
 def profit_reliability(
     known_net: Decimal,
-    delivered_net: Decimal,
+    shop_gmv: Decimal | None,
     *,
     kept_net: Decimal,
     base: Decimal,
     checkable_days: int,
 ) -> Reliability:
-    """THE two-ratio gate (GAP-known-cost-gmv-above-gmv): both ratios must pass.
+    """THE two-ratio gate (GAP-known-cost-gmv-above-gmv, D747; S1 under D684, 2027-01-02).
 
-    - cost coverage = known-cost lines / delivered lines, on the same lines and the same day, so
-      it is at most 100 %; rule: at least :data:`MIN_KNOWN_GMV_SHARE_PCT`. No delivered line:
-      ``None``, fails.
+    - cost coverage = known-cost GMV / shop GMV (the shipped known share, #112 3a); floor
+      :data:`MIN_KNOWN_GMV_SHARE_PCT`. No shop GMV: ``None``, fails (profit "—").
     - line completeness = kept lines / (headline GMV - Shopee's cancelled GMV), summed over the
-      checkable days only (:func:`day_completeness`): do the order lines hold what Seller Centre
-      counted? Floor :data:`MIN_LINE_COMPLETENESS_PCT`, no ceiling (lines above the headline are
-      not missing data: another source, another day basis). A window with ZERO checkable days
-      passes this ratio: there is no independent total to detect missing lines against, so the
-      gate leaves it to the coverage. A mixed window is judged on its checkable days only."""
+      checkable days only (:func:`day_completeness`); floor :data:`MIN_LINE_COMPLETENESS_PCT`,
+      no ceiling on the coverage (lines above the headline are not missing data).
+    - a window with ZERO checkable days has no independent headline to judge completeness on
+      (D747 judges it "only on days with an independent headline"): it keeps today's shipped
+      rule, the 70-100 % band on the coverage (:func:`share_passes`)."""
     coverage = None
-    if delivered_net > 0:
-        coverage = (known_net * 100 / delivered_net).quantize(Decimal("0.1"))
-    completeness = None
-    complete_ok = True
+    if shop_gmv is not None and shop_gmv > 0:
+        coverage = (known_net * 100 / shop_gmv).quantize(Decimal("0.1"))
+    if coverage is None:
+        return Reliability(None, None, False, checkable_days)
     if checkable_days > 0 and base > 0:
         completeness = (kept_net * 100 / base).quantize(Decimal("0.1"))
-        complete_ok = completeness >= MIN_LINE_COMPLETENESS_PCT
-    passes = coverage is not None and coverage >= MIN_KNOWN_GMV_SHARE_PCT and complete_ok
-    return Reliability(coverage, completeness, passes, checkable_days)
+        passes = coverage >= MIN_KNOWN_GMV_SHARE_PCT and completeness >= MIN_LINE_COMPLETENESS_PCT
+        return Reliability(coverage, completeness, passes, checkable_days)
+    passes = MIN_KNOWN_GMV_SHARE_PCT <= coverage <= MAX_KNOWN_GMV_SHARE_PCT
+    return Reliability(coverage, None, passes, checkable_days)
 
 
 def share_passes(known: Decimal, shop_gmv: Decimal | None) -> bool:
@@ -875,7 +875,7 @@ def known_cost_profit(
         shop_gmv_shown=shop_gmv is not None,
         reliability=profit_reliability(
             gmv_net,
-            delivered_line_net(pairs),
+            shop_gmv,
             kept_net=completeness[0],
             base=completeness[1],
             checkable_days=completeness[2],

@@ -302,7 +302,7 @@ def _stored_day_profit(
         None if product else row.gmv,
         check_share=not product,
         # the window's two-ratio rule on the day's own figures (ONE-CALC); None = today's rule
-        reliability=None if comps is None else gold_reliability(comps),
+        reliability=None if comps is None else gold_reliability(comps, row.gmv),
     )
     return float(row.profit) if ok else None
 
