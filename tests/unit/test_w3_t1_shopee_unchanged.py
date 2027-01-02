@@ -17,6 +17,7 @@ from juli_backend.models.shopee_metrics import (
     ShopeeShopMetricsDaily,
     ShopeeSourceMetricsDaily,
 )
+from juli_backend.services.metrics.window_sum import GATE_DAY_COMPONENTS
 from juli_backend.services.shopee_analytics import materialize
 from tests.support.shopee_analytics import seed_shopee_shop
 
@@ -86,8 +87,13 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: and the product rows now write ``affiliate_gmv`` (the flagged lines' GMV; was one of migration
 #: 140's unwritten columns). With the version forced back to 22 and ``affiliate_gmv`` left out the
 #: digest is the previous pin (68038f9c...): only that column and ``detail.rows_v`` moved.
-PREVIOUS_DIGEST = "68038f9cf7018123cb4e846f015843265c0c923b62ed109e33942f7569596011"  # at 22
-BASE_DIGEST = "566efd85b5459575f1d4856ffd4078775ba3a4222235f3537311018811110ae7"  # §6.7
+#: Re-pinned on batch-1227 (GAP-known-cost-gmv-above-gmv, D747): ROWS_VERSION 23 -> 24. The shop
+#: row's ``detail`` gains the gate's four line figures. With the version forced back to 23 and
+#: those four ``detail`` keys left out the digest is the previous pin (566efd85...): only
+#: ``detail.rows_v`` and those keys moved. (Verifier F1: a day without a stated cancelled total
+#: is not checkable, so this fixture's completeness figures are 0.)
+PREVIOUS_DIGEST = "566efd85b5459575f1d4856ffd4078775ba3a4222235f3537311018811110ae7"  # at 23
+BASE_DIGEST = "c3cc4bce01e67bff12d2d590d73841cd78495f32c026b4f9fc819ab5e653d553"  # D747 + F1
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it
@@ -144,7 +150,10 @@ _WRITTEN_BY_C1 = frozenset(
 
 
 def _plain(
-    row, ignore: frozenset[str] = frozenset(), shop_ignore: frozenset[str] = frozenset()
+    row,
+    ignore: frozenset[str] = frozenset(),
+    shop_ignore: frozenset[str] = frozenset(),
+    detail_ignore: frozenset[str] = frozenset(),
 ) -> dict:
     out = {}
     for col in type(row).__table__.columns:
@@ -157,7 +166,10 @@ def _plain(
         if col.name in _UNWRITTEN_140[type(row).__name__]:
             assert getattr(row, col.name) is None, col.name
             continue
-        out[col.name] = getattr(row, col.name)
+        value = getattr(row, col.name)
+        if col.name == "detail" and detail_ignore and isinstance(value, dict):
+            value = {k: v for k, v in value.items() if k not in detail_ignore}
+        out[col.name] = value
     return out
 
 
@@ -166,6 +178,7 @@ async def rows_digest(
     shop_id,
     ignore: frozenset[str] = frozenset(),
     shop_ignore: frozenset[str] = frozenset(),
+    detail_ignore: frozenset[str] = frozenset(),
 ) -> str:
     parts = []
     for model, order in (
@@ -186,7 +199,7 @@ async def rows_digest(
         rows = (
             await session.execute(select(model).where(model.shop_id == shop_id).order_by(*order))
         ).scalars()
-        parts.append([_plain(r, ignore, shop_ignore) for r in rows])
+        parts.append([_plain(r, ignore, shop_ignore, detail_ignore) for r in rows])
     blob = json.dumps(parts, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()
 
@@ -201,10 +214,11 @@ async def test_the_shopee_fixture_rows_are_byte_identical_to_the_base(session):
 async def test_with_the_rows_version_forced_back_the_digest_is_the_previous_pin(
     session, monkeypatch
 ):
-    monkeypatch.setattr(materialize, "ROWS_VERSION", 22)
+    monkeypatch.setattr(materialize, "ROWS_VERSION", 23)
     seeded = await seed_shopee_shop(session, materialized=False)
     await materialize.backfill_shop(session, seeded.shop_id)
-    # §6.7: the shop row's affiliate_gmv was not written at 22; leave it out
-    gone = frozenset({"affiliate_gmv"})
-    digest = await rows_digest(session, seeded.shop_id, gone, shop_ignore=gone)
+    # D747: the shop row's four gate line figures were not written at 23; leave them out
+    digest = await rows_digest(
+        session, seeded.shop_id, detail_ignore=frozenset(GATE_DAY_COMPONENTS)
+    )
     assert digest == PREVIOUS_DIGEST

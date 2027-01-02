@@ -15,13 +15,16 @@ def anyio_backend():
 @pytest.fixture
 def ungated_profit(monkeypatch):
     """R1: the profit gate shows "-" below 70 % known-cost GMV share, and the seeded synthetic
-    shop knows 23-57 % of its GMV. Tests about one number across the screens lower the floor with
-    this fixture; the gate itself is tested in ``test_dash_reliability``."""
+    shop knows 23-57 % of its GMV (and its order lines are not the Seller Centre headline: the
+    line-completeness floor, D747, would withhold it too). Tests about one number across the
+    screens lower both floors with this fixture; the gate itself is tested in
+    ``test_dash_reliability`` and ``test_known_cost_two_ratio_gate``."""
     from decimal import Decimal
 
     from juli_backend.services.shopee_profit import shop_profit
 
     monkeypatch.setattr(shop_profit, "MIN_KNOWN_GMV_SHARE_PCT", Decimal(0))
+    monkeypatch.setattr(shop_profit, "MIN_LINE_COMPLETENESS_PCT", Decimal(0))
 
 
 @pytest.fixture(autouse=True)

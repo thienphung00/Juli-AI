@@ -156,11 +156,14 @@ def test_the_stored_day_of_in_transit_or_unknown_orders_is_minus_its_ads():
 
 
 def test_the_rows_version_is_bumped_so_stored_profit_rebuilds():
-    assert materialize.ROWS_VERSION == 23  # §6.7 / D696 channel rows (ETL-B8: 22, G3: 21, D490: 20)
+    assert (
+        materialize.ROWS_VERSION == 24
+    )  # D747 gate line figures (§6.7: 23, ETL-B8: 22, G3: 21, D490: 20)
     assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 20}, "none")
     assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 21}, "none")  # ETL-B8, D663
     assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 22}, "none")  # §6.7 channels
-    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 23}, "none")
+    assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 23}, "none")  # D747 gate keys
+    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 24}, "none")
 
 
 # ----------------------------------------------------------------------------- the workbook

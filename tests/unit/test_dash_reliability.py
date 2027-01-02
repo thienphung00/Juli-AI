@@ -31,17 +31,23 @@ def _fig(known_gmv, shop_gmv):
 
 
 @pytest.mark.parametrize(
-    ("known", "shop", "share", "shown"),
+    ("known", "unknown", "coverage", "shown"),
     [
-        (699_000, 1_000_000, "69.9", False),
-        (700_000, 1_000_000, "70.0", True),
-        (1_000_000, 1_000_000, "100.0", True),
-        (1_001_000, 1_000_000, "100.1", False),
+        (699_000, 301_000, "69.9", False),
+        (700_000, 300_000, "70.0", True),
+        (1_000_000, 0, "100.0", True),
     ],
 )
-def test_gate_range_is_70_to_100_inclusive(known, shop, share, shown):
-    fig = _fig(known, shop)
-    assert fig.gmv_share_pct == Decimal(share)
+def test_gate_cost_coverage_floor_is_70(known, unknown, coverage, shown):
+    """D747: the 70 floor is on known-cost lines / delivered lines (the lines are complete: the
+    headline is their total); the 100 ceiling went with the old known / headline ratio (see
+    ``test_known_cost_two_ratio_gate``)."""
+    pairs = [_pair("o1", known, 4, known // 4)]
+    if unknown:
+        pairs.append(_pair("o2", unknown, 4))  # delivered, cost unknown
+    sp = shop_profit(pairs, campaigns=[AdCampaign("c", ZERO)], product_ad_spend={})
+    fig = known_cost_profit(sp, pairs, Decimal(1_000_000))
+    assert fig.reliability.cost_coverage_pct == Decimal(coverage)
     assert fig.profit is not None  # the raw figure exists
     out = gate_profit(fig)
     assert (out.profit is not None) is shown
@@ -52,8 +58,10 @@ def test_gate_range_is_70_to_100_inclusive(known, shop, share, shown):
     assert out.orders == fig.orders and out.gmv == fig.gmv  # the coverage stays
 
 
-def test_unknown_share_keeps_today_unless_no_known_orders():
-    assert gate_profit(_fig(1_000_000, None)).profit is not None  # reported, not gated
+def test_no_shop_gmv_withholds_even_with_known_orders():
+    # D894 (owner 2027-01-02) under the two-ratio gate (D747): no shop GMV means no cost
+    # coverage, so profit is withheld; before, a window with known-cost orders was shown
+    assert gate_profit(_fig(1_000_000, None)).profit is None
     none = known_cost_profit(
         shop_profit([], campaigns=[AdCampaign("c", ZERO)], product_ad_spend={}), [], None
     )
@@ -100,7 +108,7 @@ def test_one_figure_across_readers_below_70():
 
 
 def test_one_figure_across_readers_in_range():
-    view = _view(800_000, 1_000_000)
+    view = _view(960_000, 1_000_000)  # D747: lines 96 % of the headline pass the 95 floor
     p = shared.shop_profit_of(view).profit
     assert p is not None
     assert shared.shop_profit_fields(view)["profit"] == float(p)
@@ -136,7 +144,7 @@ def test_theo_ngay_wrong_day_shows_dash():
         _pair("o1", 100_000, 4, 40_000),
         _pair("o2", 900_000, 5, status=OrderStatus.IN_TRANSIT),
     ]
-    view = SimpleNamespace(pairs=pairs)
+    view = SimpleNamespace(pairs=pairs, data=SimpleNamespace(stored=None))  # today's rule
     wrong = SimpleNamespace(profit=Decimal(-60_000), gmv=Decimal(900_000))
     good = SimpleNamespace(profit=Decimal(30_000), gmv=Decimal(100_000))
     assert collect._stored_day_profit(view, wrong, date(2026, 11, 5)) is None
@@ -148,12 +156,27 @@ def test_theo_ngay_wrong_day_shows_dash():
 async def test_seeded_shop_below_70_is_dash_on_every_screen(session, monkeypatch):
     """The seeded shop knows 57 % of its 7-day GMV: Tổng quan, Sản phẩm and Kế hoạch all show
     "—" for the profit and the margin while GMV and đơn stay."""
+    from sqlalchemy import update
+
+    from juli_backend.models.ingest import PlatformDailyMetric
     from juli_backend.services.shopee_analytics import materialize, queries
     from juli_backend.services.shopee_recommendations import config, plan_aggregate, plan_base
     from juli_backend.services.shopee_recommendations.loader import load_env
     from tests.support.shopee_analytics import CUR_END, seed_shopee_shop
 
-    seeded = await seed_shopee_shop(session, rules=True)
+    seeded = await seed_shopee_shop(session, rules=True, materialized=False)
+    # D747: line completeness is judged only where Seller Centre states a cancelled total (F1);
+    # the seed states 0, so its lines (57 % of the headline) are missing lines on every day
+    await session.execute(
+        update(PlatformDailyMetric)
+        .where(
+            PlatformDailyMetric.shop_id == seeded.shop_id,
+            PlatformDailyMetric.dataset == "shop_overview",
+        )
+        .values(extra={"cancelled_sales": 0, "cancelled_orders": 0})
+    )
+    await session.flush()
+    session.expunge_all()
     await materialize.backfill_shop(session, seeded.shop_id)
     monkeypatch.setattr(config, "HISTORY_DAYS", 7)
     kw = {"period": "7d", "as_of": CUR_END}

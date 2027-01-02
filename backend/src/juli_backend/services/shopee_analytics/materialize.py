@@ -89,7 +89,16 @@ from juli_backend.services.shopee_profit.flows import FLOW_ORDER, RESIDUAL_KEY, 
 from juli_backend.services.shopee_profit.ladder import components_of
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_profit.order_profit import counts_in_product_sales
-from juli_backend.services.shopee_profit.shop_profit import known_cost_net_gmv, unknown_order_count
+from juli_backend.services.shopee_profit.shop_profit import (
+    COMPLETENESS_BASE_KEY,
+    COMPLETENESS_DAYS_KEY,
+    COMPLETENESS_KEPT_NET_KEY,
+    DELIVERED_LINE_NET_KEY,
+    day_completeness,
+    delivered_line_net,
+    known_cost_net_gmv,
+    unknown_order_count,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -126,8 +135,12 @@ logger = logging.getLogger(__name__)
 #: row's rule, D662); 23 (w5-r5 GAP-channel-split-daily-writer, D684/D695): the day's channel cells
 #: (``shop_channel_metrics_daily`` / ``product_channel_metrics_daily``) and gold ``affiliate_gmv``
 #: (the flagged lines) are written. Bump it to rebuild every shop's stored days automatically
-#: (:func:`rebuild_outdated`).
-ROWS_VERSION = 23
+#: (:func:`rebuild_outdated`); 24 (GAP-known-cost-gmv-above-gmv, D747): a day stores the delivered
+#: sale lines' net GMV and its terms of the line completeness (``detail.delivered_line_net``,
+#: ``completeness_kept_net`` / ``completeness_base`` / ``completeness_days``, the last three 0 on
+#: a day whose headline is the order lines), the two ratios of the profit gate; a window without
+#: them keeps today's known / headline rule.
+ROWS_VERSION = 24
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
@@ -395,6 +408,24 @@ def _no_order_day_profit(view: PeriodView, day: date) -> Decimal | None:
     return -spent.quantize(Decimal(1)) if spent > 0 else None
 
 
+def _completeness_detail(
+    view: PeriodView, *, headline_gmv: Decimal | None, from_totals: bool
+) -> dict[str, str]:
+    """The day's terms of the gate's line completeness (``shop_profit.day_completeness``), 0 on a
+    day whose headline is not Seller Centre's total (``from_totals`` False)."""
+    kept, base, days = day_completeness(
+        view.pairs,
+        checkable=from_totals,
+        headline_gmv=headline_gmv,
+        cancelled_gmv=getattr(view.data.totals, "cancelled_gmv", None),
+    )
+    return {
+        COMPLETENESS_KEPT_NET_KEY: str(_money(kept)),
+        COMPLETENESS_BASE_KEY: str(_money(base)),
+        COMPLETENESS_DAYS_KEY: str(days),
+    }
+
+
 def day_rows(
     view: PeriodView,
     shop_id: uuid.UUID,
@@ -484,6 +515,10 @@ def day_rows(
                 else {}
             ),
             KNOWN_COST_GMV_KEY: str(_money(known_cost_net_gmv(view.pairs))),
+            DELIVERED_LINE_NET_KEY: str(_money(delivered_line_net(view.pairs))),
+            **_completeness_detail(
+                view, headline_gmv=m.gmv, from_totals=sources["gmv"] == "shop_totals"
+            ),
             ROWS_VERSION_KEY: ROWS_VERSION,
             **({"unknown_order_count": n} if (n := unknown_order_count(view.pairs)) else {}),
             **outcome_detail(view.data.totals),

@@ -1382,7 +1382,9 @@ def _on_gold_commission(split: dict[str, Any], commission: Decimal | None) -> No
             row["profit"] = num(Decimal(str(row["profit"])) - delta)
 
 
-#: R1: every profit level of a KPI block that is "—" outside the 70-100 % known share
+#: R1 / D98 (owner 2026-11-25): when the profit gate withholds, ALL profit levels (gộp, đóng
+#: góp, ròng), their margins and ROI are "—"; the gate is the two-ratio rule of D747
+#: (``shop_profit.profit_reliability``), so "outside 70-100 %" reads "whenever it withholds"
 WITHHELD_KPIS = (
     "profit", "gross_profit", "contribution", "margin_gross_pct", "margin_contribution_pct",
     "margin_pct", "roi",

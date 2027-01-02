@@ -121,7 +121,7 @@ def test_export_profit_sheet_levels_are_dashes_when_withheld():
     assert bridge.withheld and bridge.revenue > 0 and bridge.cogs > 0  # the lines stay
     assert rows[tq.GROSS_LABEL] == tq.DASH and rows[tq.CONTRIBUTION_LABEL] == tq.DASH
     assert rows[tq.PROFIT_LABEL] == tq.DASH and rows[tq.MARGIN_LABEL] == tq.DASH
-    bridge, rows = levels(800_000)
+    bridge, rows = levels(960_000)  # D747: lines >= 95 % of the headline
     assert not bridge.withheld and str(rows[tq.GROSS_LABEL]).startswith("=")
 
 
