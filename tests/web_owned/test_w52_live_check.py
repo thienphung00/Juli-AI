@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import types
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
@@ -954,7 +955,11 @@ def test_deploy_watch_survives_two_transient_errors(
     sleeps: list[float] = []
     monkeypatch.setattr(dw.state, "github_get", flaky_get)
     monkeypatch.setattr(dw.state, "github_get_text", get_text)
-    monkeypatch.setattr(dw.time, "sleep", sleeps.append)
+    # Stub the name `time` inside deploy_watch, not the global time.sleep: main() also runs
+    # `git` through subprocess.run(timeout=...) (warn_if_stale_tooling), and CPython's
+    # Popen._wait calls the global time.sleep(0.001) when the child is not reaped on the first
+    # poll, which a loaded runner hits at random. Only deploy_watch's own backoff is recorded.
+    monkeypatch.setattr(dw, "time", types.SimpleNamespace(sleep=sleeps.append))
     assert dw.main([TAG, "--once"]) == 0
     assert calls["n"] == 3
     assert sleeps == [2.0, 4.0]

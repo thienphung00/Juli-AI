@@ -16,6 +16,9 @@ Status = Literal["ok", "empty", "blocked", "error"]
 
 #: A reader that ran and found nothing to send (no order, no product, no campaign).
 _EMPTY = frozenset({"no_orders", "no_new_orders", "no_items", "no_campaigns", "no_group_campaigns"})
+#: The reasons a reader skipped its page because the shop has nothing of that kind (public: the
+#: freshness alert does not call a dataset quiet when its reader said so).
+NOTHING_TO_READ = _EMPTY
 #: A reader the run did not start: the day's budget ran out first.
 _WAITING = "waiting_budget"
 #: Connector 0.3.56 (D733): a reader the run did not start (or cut) on its lane / job cap while the

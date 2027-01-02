@@ -311,6 +311,8 @@ async def _bottleneck_end_days(session: Any) -> list[uuid.UUID]:
     read path answers nothing, as the task does not run before the deploy that creates it."""
     from sqlalchemy import text
 
+    from datetime import UTC, datetime, timedelta
+
     from juli_backend.database.tenant_context import with_shop_scope
     from juli_backend.jobs import bottleneck_signals, shop_chain
 
@@ -318,10 +320,15 @@ async def _bottleneck_end_days(session: Any) -> list[uuid.UUID]:
         text("SELECT to_regclass('public.bottleneck_signals') IS NOT NULL")
     ):
         return []
+    # the same "yesterday VN" the task computes (workers/tasks/bottleneck_signals_backfill.py)
+    yesterday = shop_chain.vn_today(datetime.now(UTC)) - timedelta(days=1)
     out: list[uuid.UUID] = []
     for shop_id, _platform in await shop_chain.chain_shops(session):
         async with with_shop_scope(session, shop_id):
-            out.extend([shop_id] * len(await bottleneck_signals.pending_end_days(session, shop_id)))
+            pending = await bottleneck_signals.pending_end_days(
+                session, shop_id, yesterday=yesterday
+            )
+            out.extend([shop_id] * len(pending))
     return out
 
 

@@ -35,6 +35,7 @@
    "last_vn": "10:30",
    "platform": "shopee",
    "reads": [
+    "ingest_dataset_status",
     "ingest_raw_payloads",
     "ops_audit_log",
     "ops_staff",
@@ -44,6 +45,8 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
+    "tiktok_credentials",
+    "tiktok_sync_state",
     "users"
    ],
    "runs_per_day": 1,
@@ -5127,6 +5130,10 @@
   ],
   [
    "apps/connector/test/core-fake-pack.test.ts",
+   "connector"
+  ],
+  [
+   "apps/connector/test/dc-login-recheck-0358.test.ts",
    "connector"
   ],
   [
@@ -20146,6 +20153,10 @@
    null
   ],
   [
+   "contracts/parity/connector_datasets.json",
+   null
+  ],
+  [
    "contracts/parity/connector_item_aliases.json",
    null
   ],
@@ -20155,6 +20166,10 @@
   ],
   [
    "contracts/parity/connector_order_types.json",
+   null
+  ],
+  [
+   "contracts/parity/connector_post_empty.json",
    null
   ],
   [
@@ -24698,6 +24713,10 @@
    null
   ],
   [
+   "scripts/contracts/producers/parity_connector_datasets.py",
+   null
+  ],
+  [
    "scripts/contracts/producers/parity_connector_item_aliases.py",
    null
   ],
@@ -24707,6 +24726,10 @@
   ],
   [
    "scripts/contracts/producers/parity_connector_order_types.py",
+   null
+  ],
+  [
+   "scripts/contracts/producers/parity_connector_post_empty.py",
    null
   ],
   [
@@ -25029,7 +25052,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 360,
+   "files": 361,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
@@ -31095,7 +31118,10 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -31145,7 +31171,10 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -31286,7 +31315,10 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -35368,7 +35400,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -35432,7 +35467,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -38321,7 +38359,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -38399,7 +38440,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -38463,7 +38507,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -38527,7 +38574,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -38593,7 +38643,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -38659,7 +38712,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -38706,7 +38762,10 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -38753,7 +38812,10 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -38819,7 +38881,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -38887,7 +38952,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -38955,7 +39023,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -39021,7 +39092,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -39087,7 +39161,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -39153,7 +39230,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -39221,7 +39301,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -39289,7 +39372,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -39357,7 +39443,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -39426,7 +39515,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -40443,7 +40535,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -40521,7 +40616,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -40599,7 +40697,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -40889,7 +40990,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -40967,7 +41071,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -41045,7 +41152,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -41621,7 +41731,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -45222,7 +45335,10 @@
     "shops",
     "sku_metrics_daily",
     "source_metrics_daily",
-    "stock_history"
+    "stock_history",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -45288,7 +45404,10 @@
     "shops",
     "sku_metrics_daily",
     "source_metrics_daily",
-    "stock_history"
+    "stock_history",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -45354,7 +45473,10 @@
     "shops",
     "sku_metrics_daily",
     "source_metrics_daily",
-    "stock_history"
+    "stock_history",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -48373,7 +48495,10 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -48451,7 +48576,10 @@
     "shopee_reco_calibrations",
     "shopee_sim_prior_runs",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -49790,7 +49918,10 @@
     "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -49880,7 +50011,10 @@
     "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -49955,7 +50089,10 @@
     "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -50028,7 +50165,10 @@
     "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -50121,7 +50261,10 @@
     "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -50195,7 +50338,10 @@
     "shopee_connector_token_state",
     "shopee_reco_calibrations",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -50275,7 +50421,10 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ]
   },
   {
@@ -52645,7 +52794,10 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
-    "sku_metrics_daily"
+    "sku_metrics_daily",
+    "tiktok_credentials",
+    "tiktok_sync_state",
+    "users"
    ],
    "touched_by": [
     "shopee",
@@ -56649,6 +56801,11 @@
   "ingest_dataset_status": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/services/ingest/freshness.py",
+     "function": "stale_datasets",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/gateway.py",
      "function": "ingest",
      "module": "connector"
@@ -56675,6 +56832,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ingest/gateway.py",
     "backend/src/juli_backend/services/ingest/status.py",
     "backend/src/juli_backend/services/sample_shop/loader.py"
@@ -58010,6 +58168,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/freshness.py",
      "function": "_alerted_today",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/freshness.py",
+     "function": "_connector_presence",
      "module": "connector"
     },
     {
@@ -64312,6 +64475,16 @@
      "module": "data"
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/freshness.py",
+     "function": "_polled",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/freshness.py",
+     "function": "stale_api",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/pairing.py",
      "function": "redeem_pairing_code",
      "module": "connector"
@@ -64534,6 +64707,7 @@
     "backend/src/juli_backend/services/cdp_speed/targeted_fetch_executor.py",
     "backend/src/juli_backend/services/etl/order_status_repair.py",
     "backend/src/juli_backend/services/gold_kpi_envelope_serving.py",
+    "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ingest/pairing.py",
     "backend/src/juli_backend/services/ingest/tiktok_ads.py",
     "backend/src/juli_backend/services/ingest/tiktok_order_ref_rekey.py",
@@ -65025,6 +65199,16 @@
      "module": "tiktok"
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/freshness.py",
+     "function": "_polled",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/freshness.py",
+     "function": "stale_api",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/ops/disconnect.py",
      "function": "disconnect_shop",
      "module": "core"
@@ -65079,6 +65263,7 @@
     "backend/src/juli_backend/core/security/credential_refresh.py",
     "backend/src/juli_backend/core/security/tiktok_oauth.py",
     "backend/src/juli_backend/repositories/tiktok_credentials.py",
+    "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ops/disconnect.py",
     "backend/src/juli_backend/services/ops/overview.py",
     "backend/src/juli_backend/services/ops/scopes.py",
@@ -65156,6 +65341,11 @@
      "module": "tiktok"
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/freshness.py",
+     "function": "stale_api",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/reviewer/sandbox.py",
      "function": "connection_info",
      "module": "shopee"
@@ -65163,6 +65353,7 @@
    ],
    "reader_files": [
     "backend/src/juli_backend/repositories/tiktok_credentials.py",
+    "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/reviewer/sandbox.py"
    ],
    "write_sites": [
@@ -65428,6 +65619,11 @@
      "module": "core"
     },
     {
+     "file": "backend/src/juli_backend/services/ingest/freshness.py",
+     "function": "_polled",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/ops/contract_shops.py",
      "function": "is_contract_client",
      "module": "core"
@@ -65461,6 +65657,7 @@
    "reader_files": [
     "backend/src/juli_backend/domains/stock_alert/email/recipients.py",
     "backend/src/juli_backend/repositories/identity.py",
+    "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ops/contract_shops.py",
     "backend/src/juli_backend/services/ops/overview.py",
     "backend/src/juli_backend/services/ops/terms_notice.py",

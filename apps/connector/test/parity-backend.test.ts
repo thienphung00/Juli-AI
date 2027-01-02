@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import manifest from "../public/manifest.json";
 import pkg from "../package.json";
-import { READER_DATASETS } from "../src/platforms/shopee/config";
+import { POST_EMPTY_DATASETS, READER_DATASETS } from "../src/platforms/shopee/config";
 import { ITEM_PERFORMANCE_ALIASES } from "../src/platforms/shopee/map";
 import bodies from "../../../contracts/parity/connector_contract_bodies.json";
 import minVersionParity from "../../../contracts/parity/connector_min_version.json";
 import itemAliases from "../../../contracts/parity/connector_item_aliases.json";
 import orderTypes from "../../../contracts/parity/connector_order_types.json";
 import readerDatasets from "../../../contracts/parity/connector_reader_datasets.json";
+import postEmpty from "../../../contracts/parity/connector_post_empty.json";
+import connectorDatasets from "../../../contracts/parity/connector_datasets.json";
 import ads_keyword_settings from "./fixtures/contract/ads_keyword_settings.body.json";
 import ads_keyword_daily from "./fixtures/contract/ads_keyword_daily.body.json";
 import item_performance from "./fixtures/contract/item_performance.body.json";
@@ -39,6 +41,29 @@ describe("Connector parity with the backend (contracts/parity)", () => {
   it("READER_DATASETS equals the backend's reader dataset map", () => {
     expect(Object.keys(readerDatasets).length).toBeGreaterThan(0);
     expect(JSON.parse(JSON.stringify(READER_DATASETS))).toEqual(readerDatasets);
+  });
+
+  it("POST_EMPTY_DATASETS equals the backend's list (the freshness alert judges them by post age)", () => {
+    expect(postEmpty.length).toBeGreaterThan(0);
+    expect([...POST_EMPTY_DATASETS].sort()).toEqual(postEmpty);
+  });
+
+  it("every dataset the Connector posts is the backend's expected list, both ways (freshness alert)", () => {
+    // The dataset names exist only as type unions (MydataDataset | ReaderDataset), so they are read
+    // from the source. flash_sale is read on its own page but posted as promotion_daily rows.
+    const source = Object.values(
+      import.meta.glob("../src/platforms/shopee/config.ts", { query: "?raw", import: "default", eager: true }),
+    )[0] as string;
+    // comments first: a doc comment may hold ";" or a quoted name
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    const union = (name: string): string[] => {
+      const body = new RegExp(`export type ${name} =([^;]*);`).exec(code)?.[1] ?? "";
+      return [...body.matchAll(/"([a-z0-9_]+)"/g)].map((m) => m[1] as string);
+    };
+    const declared = new Set([...union("MydataDataset"), ...union("ReaderDataset")]);
+    declared.delete("flash_sale");
+    expect(declared.size).toBeGreaterThan(30);
+    expect([...declared].sort()).toEqual(Object.keys(connectorDatasets).sort());
   });
 
   it("the item-performance alias list equals the backend's (R0.C3)", () => {

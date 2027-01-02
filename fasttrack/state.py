@@ -145,9 +145,11 @@ import argparse
 import contextlib
 import datetime as dt
 import fcntl
+import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -3002,6 +3004,22 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
         return 3
     if dup:
         print(f"WARN looks answered already, Q{dup['id']}: {dup.get('answer')}")
+    if args.run:
+        if not args.expect:
+            print(
+                "REFUSED ask --run needs --expect (the output the owner should see)",
+                file=sys.stderr,
+            )
+            return 1
+        bad = _cmdlint_problems(args.run)
+        if bad:
+            print(f"REFUSED --run fails cmdlint: {'; '.join(bad)}", file=sys.stderr)
+            return 1
+    elif args.expect:
+        print("REFUSED --expect goes with --run", file=sys.stderr)
+        return 1
+    for m in answered_matches(st, args.text, skip=dup["id"] if dup else None):
+        print(f"answered before, Q{m['id']}: {m.get('text', '')[:120]} -> {m.get('answer')}")
     nid = max([a["id"] for a in st["asks"]] or [0]) + 1
     hits: list[dict[str, Any]] = []
     if args.batch:
@@ -3058,6 +3076,9 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
                 print(f"WARN unknown rule ids: {', '.join(unknown)}", file=sys.stderr)
     if args.not_answered:
         rec["not_answered"] = args.not_answered
+    if args.run:
+        rec["run"] = args.run
+        rec["expect"] = args.expect
     st["asks"].append(rec)
     event("ask", id=nid, session=args.session, batch=args.batch)
     if args.scope:
@@ -3470,6 +3491,21 @@ def item_set(st: dict[str, Any], args: argparse.Namespace) -> int:
     return 0
 
 
+def item_set_live(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """OH-11: the live-evidence rule in front of `item_set`, then the evidence is stored."""
+    found = find_items(st, args.item_id, args.batch)
+    if len(found) == 1:
+        problem = live_problem(found[0], args)
+        if problem:
+            print(f"REFUSED {problem}", file=sys.stderr)
+            return 1
+    rc = item_set(st, args)
+    if rc == 0 and len(found) == 1 and getattr(args, "live", None):
+        found[0]["live"] = str(Path(args.live).resolve())
+        event("item-live", id=found[0]["id"], batch=found[0]["batch"], live=found[0]["live"])
+    return rc
+
+
 def drop_problem(
     st: dict[str, Any], it: dict[str, Any], successor: str | None, decision: str | None
 ) -> str | None:
@@ -3535,7 +3571,9 @@ def item_command(st: dict[str, Any], args: argparse.Namespace) -> int:
         )
         print(f"item {args.item_id} added to {args.batch} (track {args.track})")
         return 0
-    return item_set(st, args)
+    if args.item_cmd == "move":
+        return item_move(st, args)
+    return item_set_live(st, args)
 
 
 def normalise_slice(slice_id: str, batch: str | None) -> str:
@@ -4307,6 +4345,811 @@ def next_command(st: dict[str, Any], batch: str) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------------------
+# G-1228 orchestrator harness, track ledger-a: OH-8 inbox, OH-9 item move, OH-10 answered-ask
+# search + scope answers, OH-11 live acceptance before verified.
+# --------------------------------------------------------------------------------------
+
+ANSWERED_MIN_SHARED = 2  # words two asks must share to count as "the same terms"
+ANSWERED_MIN_COVER = 0.5  # share of the shorter ask's words that the other one has
+ANSWERED_SHOW = 3
+
+
+def answered_matches(
+    st: dict[str, Any], text: str, skip: int | None = None
+) -> list[dict[str, Any]]:
+    """OH-10: answered asks that share the new ask's terms (plain word overlap, stdlib only;
+    looser than the duplicate test, so it also finds a related answer). Newest first."""
+    words = set(_fold(text))
+    hits: list[tuple[float, int, dict[str, Any]]] = []
+    for a in st["asks"]:
+        if a.get("status") != "answered" or a["id"] == skip:
+            continue
+        other = set(_fold(a.get("text", "")))
+        shared = {w for w in words if any(_word_match(w, o) for o in other)}
+        if len(shared) < ANSWERED_MIN_SHARED:
+            continue
+        cover = len(shared) / max(1, min(len(words), len(other)))
+        if cover >= ANSWERED_MIN_COVER:
+            hits.append((cover, a["id"], a))
+    hits.sort(key=lambda h: (-h[1], -h[0]))
+    return [h[2] for h in hits[:ANSWERED_SHOW]]
+
+
+def _cmdlint_problems(cmd: str) -> list[str]:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "fasttrack_cmdlint", Path(__file__).resolve().parent / "bin" / "cmdlint.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return list(mod.lint(cmd))
+
+
+def inbox_asks(st: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every open ask across sessions and batches, oldest first (ids rise with time)."""
+    return sorted((a for a in st["asks"] if a.get("status") == "open"), key=lambda a: a["id"])
+
+
+def inbox_command(st: dict[str, Any], run: bool) -> int:
+    """OH-8: one list of open asks; with --run one owner script of the queued commands."""
+    asks = inbox_asks(st)
+    if not run:
+        print(f"inbox: {len(asks)} open")
+        for a in asks:
+            queued = " [run]" if a.get("run") else ""
+            print(
+                f"Q{a['id']} {a.get('at', '')} batch={a.get('batch') or '-'} "
+                f"session={a.get('session') or '-'}{queued}: {a['text']}"
+            )
+            if a.get("rec"):
+                print(f"    recommend: {a['rec']}")
+        return 0
+    root = str(repo_root())
+    print("# owner script: run in order; each command is followed by its result write")
+    count = 0
+    for a in asks:
+        if not a.get("run"):
+            continue
+        record = (
+            f"cd {shlex.quote(root)} && python fasttrack/state.py answer Q{a['id']} "
+            f"{shlex.quote('ran: ' + (a.get('expect') or 'ok'))}"
+        )
+        bad = _cmdlint_problems(a["run"]) + _cmdlint_problems(record)
+        if bad:
+            print(f"# SKIPPED Q{a['id']}: cmdlint {'; '.join(bad)}")
+            continue
+        count += 1
+        print(f"# Q{a['id']} ({a.get('batch') or '-'}): {a['text']}")
+        if a.get("expect"):
+            print(f"# expect: {a['expect']}")
+        print(a["run"])
+        print(record)
+    if not count:
+        print("# nothing queued")
+    return 0
+
+
+def item_move(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """OH-9: the same item (id, status, history) in another batch; one `item-move` event."""
+    found = find_items(st, args.item_id, args.batch)
+    if len(found) != 1:
+        print(_item_lookup_problem(args.item_id, found), file=sys.stderr)
+        return 1
+    it = found[0]
+    if args.to not in st["batches"]:
+        print(f"REFUSED unknown batch {args.to}", file=sys.stderr)
+        return 1
+    if args.to == it["batch"] and args.track in (None, it.get("track")):
+        print(f"REFUSED item {it['id']} is already in {args.to}", file=sys.stderr)
+        return 1
+    if args.to != it["batch"] and find_items(st, it["id"], args.to):
+        print(f"REFUSED {args.to} already has an item {it['id']}", file=sys.stderr)
+        return 1
+    old = {"batch": it["batch"], "track": it.get("track"), "at": now()}
+    it.setdefault("moves", []).append(old)
+    it["batch"] = args.to
+    if args.track:
+        it["track"] = args.track
+    it["updated_at"] = now()
+    event(
+        "item-move",
+        id=it["id"],
+        batch=args.to,
+        from_batch=old["batch"],
+        track=it.get("track"),
+    )
+    print(f"item {it['id']} moved {old['batch']} -> {args.to} (track {it.get('track')})")
+    return 0
+
+
+def parse_live_rows(text: str) -> set[str]:
+    """OH-11: ids of the §10 rows tagged as number rows: their Check cell starts with `live:`
+    (case-insensitive, markdown marks ignored). The smallest marking that fits every existing
+    acceptance table (`| Row | Check | Expected | Evidence path |`)."""
+    out: set[str] = set()
+    in_fence = False
+    section = ""
+    ids_col = chk_col = None
+    in_table = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = _SPEC_SECTION.match(line)
+        if m:
+            section, in_table = m.group(2), False
+            continue
+        row = _ROW_RE.match(line) if section == "10" else None
+        if not row:
+            in_table = False
+            continue
+        cells = split_cells(row.group(1))
+        if not in_table:
+            in_table = True
+            ids_col = _row_id_column(cells)
+            names = [c.replace("**", "").strip().lower() for c in cells]
+            chk_col = next((i for i, n in enumerate(names) if n.startswith("check")), None)
+            continue
+        if _SEP_RE.match(line) or ids_col is None or chk_col is None:
+            continue
+        if ids_col >= len(cells) or chk_col >= len(cells):
+            continue
+        words = cells[ids_col].replace("**", "").replace("`", "").split()
+        rid = words[0] if words else ""
+        check = cells[chk_col].replace("**", "").replace("`", "").strip().lower()
+        if _SPEC_ROW_ID.fullmatch(rid) and check.startswith("live:"):
+            out.add(rid)
+    return out
+
+
+def live_rows_of_item(it: dict[str, Any]) -> set[str]:
+    """The number rows an item answers for: its own row, or the §10 rows its §11 row names.
+    Empty when the item has no spec link or the spec file is missing (fails open)."""
+    ref, row = it.get("spec"), it.get("row")
+    if not (ref and row and SPEC_REF_RE.fullmatch(ref)):
+        return set()
+    try:
+        text = spec_path(ref).read_text()
+    except OSError:
+        return set()
+    live = parse_live_rows(text)
+    if not live:
+        return set()
+    _, named = parse_spec_acceptance(text)
+    return live & ({row} | named.get(row, set()))
+
+
+def live_problem(it: dict[str, Any], args: argparse.Namespace) -> str | None:
+    """OH-11 (b): verified on a number row needs --live <evidence path> of the comparison."""
+    live = getattr(args, "live", None)
+    if live is not None and args.status != "verified":
+        return "--live goes with --status verified (the read-only comparison's output)"
+    if args.status != "verified":
+        return None
+    if live is not None:
+        return None if Path(live).is_file() else f"live evidence {live} does not exist"
+    rows = live_rows_of_item(it)
+    if rows:
+        return (
+            f"item {it['id']} answers number row(s) {', '.join(sorted(rows))} (Check cell "
+            "starts `live:`): verified needs --live <path of the read-only comparison output>"
+        )
+    return None
+
+
+# --------------------------------------------------------------------------------------
+# G-1228 orchestrator harness, track ledger-b: OH-1 role / seen / session-id binding.
+# --------------------------------------------------------------------------------------
+
+HARNESS_ROLES = ("orchestrator", "executor")
+
+
+def events_path() -> Path:
+    return state_dir() / "events.jsonl"
+
+
+def last_event_id() -> int:
+    """An event's id is its 1-based line number in events.jsonl (the file is append-only), so the
+    last event id is the line count; 0 = no events yet."""
+    return _event_lines(events_path())
+
+
+def role_session(st: dict[str, Any], name_or_id: str) -> tuple[str | None, dict[str, Any] | None]:
+    """(session name, its record) of a session with a harness role, found by its name or by the
+    Claude Code session id bound to it (`role --session-id`); (None, None) when there is none."""
+    rec = st["sessions"].get(name_or_id)
+    if rec and rec.get("harness_role"):
+        return name_or_id, rec
+    for name, s in st["sessions"].items():
+        if s.get("harness_role") and s.get("session_id") == name_or_id:
+            return name, s
+    return None, None
+
+
+def _role_active_at(s: dict[str, Any]) -> str:
+    return max(s.get("role_at") or "", s.get("seen_at") or "") or "1970-01-01T00:00:00Z"
+
+
+def role_live(s: dict[str, Any]) -> bool:
+    """An orchestrator holds its batches while it is live: a `role` or `seen` (every turn, via
+    the goal hook) within STALE_HOURS. A session silent for longer gives its batches up."""
+    return hours_since(_role_active_at(s)) <= STALE_HOURS
+
+
+def orchestrator_conflicts(
+    st: dict[str, Any], session: str, batches: list[str]
+) -> list[tuple[str, str]]:
+    """(batch, holder) for each batch that a different live orchestrator already holds."""
+    out = []
+    for name, s in sorted(st["sessions"].items()):
+        if name == session or s.get("harness_role") != "orchestrator" or not role_live(s):
+            continue
+        out.extend((b, name) for b in batches if b in (s.get("harness_batches") or []))
+    return out
+
+
+def role_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """OH-1: record a session's harness role and batches (and its Claude Code session id).
+    One live orchestrator per batch. A re-run with the same values changes nothing."""
+    batches = split_list(args.batch)
+    if not batches:
+        print("REFUSED role needs --batch B[,B…]", file=sys.stderr)
+        return 1
+    unknown = [b for b in batches if b not in st["batches"]]
+    if unknown:
+        print(
+            f"REFUSED unknown batch {', '.join(unknown)} (register it with `state.py batch`)",
+            file=sys.stderr,
+        )
+        return 1
+    if args.role == "orchestrator":
+        clash = orchestrator_conflicts(st, args.session, batches)
+        if clash:
+            print(
+                "REFUSED one orchestrator per batch: "
+                + "; ".join(f"{b} is held by {holder}" for b, holder in clash)
+                + " (it stays held while that session is seen within "
+                f"{STALE_HOURS} h)",
+                file=sys.stderr,
+            )
+            return 1
+    s = st["sessions"].get(args.session) or {}
+    want: dict[str, Any] = {"harness_role": args.role, "harness_batches": batches}
+    if args.session_id:
+        want["session_id"] = args.session_id
+    if all(s.get(k) == v for k, v in want.items()):
+        print(f"role {args.session}: {args.role} on {', '.join(batches)} (unchanged)")
+        return 0
+    s = st["sessions"].setdefault(args.session, {})
+    s.update(want, role_at=now(), updated_at=now())
+    s.setdefault("cursor", last_event_id())
+    event(
+        "role",
+        session=args.session,
+        role=args.role,
+        batches=batches,
+        **({"bound_session_id": args.session_id} if args.session_id else {}),
+    )
+    print(f"role {args.session}: {args.role} on {', '.join(batches)}")
+    return 0
+
+
+def seen_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """OH-1: move the session's cursor to the last event id (the goal hook calls it after the
+    block). Writes no event: one per turn would only grow the file."""
+    name, s = role_session(st, args.session)
+    if s is None:
+        print(
+            f"REFUSED session {args.session} has no role (state.py role <orchestrator|executor> "
+            f"--session {args.session} --batch B)",
+            file=sys.stderr,
+        )
+        return 1
+    s.update(cursor=last_event_id(), seen_at=now())
+    print(f"seen {name}: cursor {s['cursor']}")
+    return 0
+
+
+# --------------------------------------------------------------------------------------
+# G-1228 orchestrator harness, track ledger-b: OH-2 goal block (spec §6.3).
+# --------------------------------------------------------------------------------------
+
+GOAL_MAX_CHARS = 1500
+GOAL_NEW_LINES = 10
+GOAL_TRIM = "  …"
+#: Section indexes of goal_sections in the order the cap trims them: open asks, deployed tags,
+#: review, unclaimed rows, next items, and "new since you last looked" LAST (it keeps at least
+#: GOAL_NEW_MIN lines), because `seen` moves the cursor past whatever the block hid.
+GOAL_TRIM_ORDER = (5, 4, 3, 2, 1, 6)
+GOAL_NEW_MIN = 3
+_GOAL_ITEM_TEXT = 60
+
+
+def events_after(cursor: int) -> list[tuple[int, dict[str, Any]]]:
+    """(event id, event) for every event after `cursor` (ids are 1-based line numbers). A line
+    that is not JSON is skipped, never fatal: the goal block must not break a turn."""
+    path = events_path()
+    if not path.exists():
+        return []
+    out = []
+    with path.open("rb") as f:
+        for n, raw in enumerate(f, start=1):
+            if n <= cursor:
+                continue
+            try:
+                out.append((n, json.loads(raw)))
+            except ValueError:
+                continue
+    return out
+
+
+def _short(batch: str | None) -> str:
+    return str(batch or "-").rsplit("/", 1)[-1]
+
+
+def tags_without_live(st: dict[str, Any]) -> list[dict[str, Any]]:
+    """Successfully deployed tags with no live result and no waiver, from the first tag the live
+    check ran for (a tag before W52 had no live-check job; a skipped or absent job needs none)."""
+    ordered = tags_by_time(st)
+    first = next(
+        (n for n, t in enumerate(ordered) if t.get("live") is not None or t.get("live_job")),
+        None,
+    )
+    if first is None:
+        return []
+    return [
+        t
+        for t in ordered[first:]
+        if deploy_succeeded(t)
+        and t.get("live") is None
+        and not t.get("live_waiver")
+        and t.get("live_job") not in ("absent", JOB_SKIPPED)
+    ]
+
+
+_README_ROW = re.compile(r"^\|\s*(G-\d{4}-[a-z0-9-]+)\s*\|[^|]*\|\s*v(\d+)\s*\|\s*approved", re.I)
+
+
+def current_specs() -> dict[str, int]:
+    """{spec id: current version} for each approved spec in design/README.md (the index names
+    the current version); empty when the index is absent."""
+    p = design_dir() / "README.md"
+    if not p.is_file():
+        return {}
+    out = {}
+    for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+        if m := _README_ROW.match(line.strip()):
+            out[m.group(1)] = int(m.group(2))
+    return out
+
+
+def superseded_ref(ref: str, current: dict[str, int]) -> int | None:
+    """The approved current version when `ref` (<spec>@v<N>) cites an older one, else None."""
+    spec, _, ver = ref.partition("@v")
+    cur = current.get(spec)
+    return cur if cur is not None and ver.isdigit() and int(ver) < cur else None
+
+
+def wave_unclaimed(
+    st: dict[str, Any], batches: list[str], open_only: bool = False
+) -> list[tuple[str, int, list[str], list[str]]]:
+    """(spec ref, wave, rows no item claims, batches of that wave) for each spec wave that items
+    of `batches` work in (spec-check --wave, D752). Only specs whose file is present count."""
+    waves: dict[tuple[str, int], set[str]] = {}
+    for i in st["items"]:
+        if i.get("batch") not in batches or not i.get("spec") or i.get("wave") is None:
+            continue
+        if open_only and i.get("status") not in OPEN_ITEM_STATUSES:
+            continue
+        if SPEC_REF_RE.fullmatch(str(i["spec"])):
+            waves.setdefault((str(i["spec"]), int(i["wave"])), set()).add(i["batch"])
+    out = []
+    for (ref, wave), owners in sorted(waves.items()):
+        rep = spec_report(st, ref, None, wave)
+        if rep is not None and rep["missing"]:
+            out.append((ref, wave, rep["missing"], sorted(owners)))
+    return out
+
+
+#: Order of "new since you last looked": owner answers and decisions first (a hidden one is lost
+#: once `seen` moves the cursor), then GAPs, closes, tags and live results; by time within a kind.
+GOAL_NEW_RANK = {
+    "answer": 0,
+    "decision": 1,
+    "item-add": 2,
+    "item-status": 3,
+    "item-drop": 3,
+    "tag": 4,
+    "live-result": 5,
+}
+
+
+def _new_line(st: dict[str, Any], e: dict[str, Any], name: str, batches: list[str]) -> str | None:
+    """One "new since you last looked" line for an event of interest to this session, else None.
+    Tags and live results concern every session; the rest only the session's batches (an answer
+    also when the session asked it)."""
+    kind = e.get("kind")
+    mine = e.get("batch") in batches
+    if kind == "answer":
+        a = next((x for x in st["asks"] if x.get("id") == e.get("id")), None)
+        if a is None or not (a.get("batch") in batches or a.get("session") == name):
+            return None
+        flag = " [scope]" if a.get("scope_answer") else ""
+        return f"Q{a['id']} answered{flag}: {str(a.get('answer') or '')[:90]}"
+    if kind == "decision":
+        if e.get("batch") is not None and not mine:
+            return None
+        d = next((x for x in st["decisions"] if x.get("id") == e.get("id")), None)
+        return f"D{e.get('id')}: {str((d or {}).get('text') or '')[:90]}"
+    if kind == "item-status" and mine and e.get("status") == "done":
+        return f"closed {e.get('id')} ({_short(e.get('batch'))})"
+    if kind == "item-drop" and mine:
+        return f"dropped {e.get('id')} ({_short(e.get('batch'))})"
+    if kind == "item-add" and mine and str(e.get("id", "")).startswith(("GAP", "LIVE-")):
+        return f"new gap {e.get('id')} ({_short(e.get('batch'))})"
+    if kind == "tag":
+        return f"tag {e.get('tag')}"
+    if kind == "live-result":
+        return f"live {e.get('tag')}: new {e.get('new')} pre {e.get('pre')}"
+    return None
+
+
+def goal_sections(st: dict[str, Any], name: str, s: dict[str, Any]) -> list[list[str]]:
+    """The §6.3 sections, in order; each is [header, line, …]."""
+    batches = list(s.get("harness_batches") or [])
+    head = [f"goal {name}: {s.get('harness_role')} on {', '.join(batches) or '-'}"]
+    nxt = ["next items:"]
+    for b in batches:
+        ready, _waiting = next_items(st, b)
+        nxt += [
+            f"  {i['id']} ({_short(b)}) {str(i.get('text', ''))[:_GOAL_ITEM_TEXT]}" for i in ready
+        ]
+    rows = ["unclaimed spec rows (wave):"]
+    current = current_specs()
+    rows += [
+        f"  {ref} W{wave}: {', '.join(missing)}"
+        for ref, wave, missing, _owners in wave_unclaimed(st, batches)
+        if superseded_ref(ref, current) is None
+    ]
+    review = ["in review, no verifier report:"]
+    review += [
+        f"  {i['id']} ({_short(i.get('batch'))})"
+        for i in st["items"]
+        if i.get("batch") in batches and i.get("status") == "review" and not i.get("report")
+    ]
+    live = ["deployed, no live result:"] + [f"  {t['tag']}" for t in tags_without_live(st)]
+    asks = ["open asks:"]
+    asks += [
+        f"  Q{a['id']} ({_short(a.get('batch'))}) {str(a.get('text', ''))[:80]}"
+        for a in st["asks"]
+        if a.get("status") == "open" and (a.get("batch") in batches or a.get("session") == name)
+    ]
+    ranked = sorted(
+        (GOAL_NEW_RANK.get(str(e.get("kind")), 9), n, line)
+        for n, e in events_after(int(s.get("cursor") or 0))
+        if (line := _new_line(st, e, name, batches))
+    )
+    news = [line for _rank, _n, line in ranked]
+    new = ["new since you last looked:"] + [f"  {x}" for x in news]
+    return [head, nxt, rows, review, live, asks, new]
+
+
+def _goal_more(hidden: int) -> str:
+    """The line that replaces hidden lines: a count and the command that shows them."""
+    return f"{GOAL_TRIM} +{hidden} more (goal --full)"
+
+
+def cap_sections(
+    sections: list[list[str]],
+    max_chars: int = GOAL_MAX_CHARS,
+    *,
+    order: tuple[int, ...] | None = None,
+    keep: dict[int, int] | None = None,
+    limits: dict[int, int] | None = None,
+) -> str:
+    """Join the sections. A section over its line limit (`limits`) shows its first lines; over
+    `max_chars`, sections lose lines in `order` (default: the lowest section first), each down to
+    `keep` lines (default 0) before a second pass takes everything but headers. A section that
+    lost lines ends with a count and `goal --full`, so nothing is hidden silently."""
+    secs = [list(x) for x in sections]
+    hidden = [0] * len(secs)
+    for k, lim in (limits or {}).items():
+        if len(secs[k]) - 1 > lim:
+            hidden[k] = len(secs[k]) - 1 - lim
+            del secs[k][1 + lim :]
+
+    def text() -> str:
+        return "\n".join(
+            line
+            for k, sec in enumerate(secs)
+            for line in (sec + ([_goal_more(hidden[k])] if hidden[k] else []))
+        )
+
+    seq = order if order is not None else tuple(range(len(secs) - 1, -1, -1))
+    for floor in (keep or {}, {}):
+        for k in seq:
+            while len(text()) > max_chars and len(secs[k]) > 1 + floor.get(k, 0):
+                secs[k].pop()
+                hidden[k] += 1
+    out = text()
+    return out if len(out) <= max_chars else out[: max_chars - 1] + "…"
+
+
+def goal_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """OH-2: print the goal block (--full: uncapped). Read-only: it never moves the cursor."""
+    name, s = role_session(st, args.session)
+    if s is None or name is None:
+        print(
+            f"goal: session {args.session} has no role; set it with state.py role "
+            f"<orchestrator|executor> --session {args.session} --batch B"
+        )
+        return 0
+    sections = goal_sections(st, name, s)
+    if args.full:
+        print("\n".join(line for sec in sections for line in sec))
+        return 0
+    new = len(sections) - 1
+    print(
+        cap_sections(
+            sections,
+            order=GOAL_TRIM_ORDER,
+            keep={new: GOAL_NEW_MIN},
+            limits={new: GOAL_NEW_LINES},
+        )
+    )
+    return 0
+
+
+# --------------------------------------------------------------------------------------
+# G-1228 orchestrator harness, track ledger-b: OH-7 audit (spec §6.1).
+# --------------------------------------------------------------------------------------
+
+#: Findings that name no batch, or name a merged/abandoned one, are filed here: one standing
+#: pipeline batch, created by the first `audit --file` that needs it.
+AUDIT_BATCH = "fasttrack/pipeline-audit"
+AUDIT_TRACK = "audit"
+AUDIT_LIST = 8  # ids shown per finding line
+AUDIT_CLASSES = (
+    ("stale", "items > 24 h in doing/review"),
+    ("done-no-verifier", "done without a verifier report"),
+    ("tag-no-live", "deployed tags, no live check recorded"),
+    ("tag-live-unrecorded", "live check ran, live result not recorded"),
+    ("unclaimed-rows", "unclaimed spec rows per active wave"),
+    ("cites-superseded-spec", "open items citing a spec version an approved one replaced"),
+    ("live-dupes", "duplicate LIVE rows"),
+    ("open-in-closed", "items open in merged or abandoned batches"),
+    ("ask-open", "asks open > 24 h"),
+    ("scope-no-spec", "scope answers with no spec line"),
+)
+
+
+class Finding(NamedTuple):
+    cls: str
+    subject: str
+    batch: str | None  # the batch the finding names (None = none or several)
+    text: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.cls}:{self.subject}"
+
+
+#: Evidence of a done item that was closed without being built here (moved, superseded,
+#: triaged, carried or split): no verifier report is due for it.
+_NOT_BUILT = re.compile(r"(?i)^(moved\b|superseded\b|triage\b|carried\b|split into\b)")
+
+
+def closed_unbuilt(item: dict[str, Any], st: dict[str, Any]) -> bool:
+    ev = item.get("evidence")
+    return is_moved(item, st) or bool(isinstance(ev, str) and _NOT_BUILT.match(ev.strip()))
+
+
+def _ids(items: list[dict[str, Any]]) -> str:
+    ids = [str(i["id"]) for i in items]
+    more = f" +{len(ids) - AUDIT_LIST} more" if len(ids) > AUDIT_LIST else ""
+    return ", ".join(ids[:AUDIT_LIST]) + more
+
+
+def _spec_texts() -> list[str]:
+    grills = design_dir() / "grills"
+    if not grills.is_dir():
+        return []
+    return [p.read_text(encoding="utf-8", errors="replace") for p in sorted(grills.glob("*/v*.md"))]
+
+
+def cites_question(texts: list[str], qid: int) -> bool:
+    """A spec version carries a scope answer when it names it as Q<n> (a bare token: `OH-Q1`
+    is a spec's own question, not ledger ask 1)."""
+    rx = re.compile(rf"(?<![\w-])Q{qid}(?!\d)")
+    return any(rx.search(t) for t in texts)
+
+
+def audit_findings(st: dict[str, Any], *, now_ts: dt.datetime | None = None) -> list[Finding]:
+    """The §6.1 classes, read-only; deployed tags are split by whether a live check ran. Keys
+    are class + subject; the subject is the item, tag, ask, LIVE id, spec wave or batch the
+    finding is about."""
+    cur = now_ts or _utcnow()
+    active = sorted(n for n, b in st["batches"].items() if b.get("status") not in INACTIVE_BATCH)
+    out: list[Finding] = []
+    for b in active:
+        for i, hours in stale_items(st, b, now=cur):
+            out.append(
+                Finding("stale", f"{i['id']}@{b}", b, f"{i['id']} {i.get('status')} {hours:.0f} h")
+            )
+    for b in active:
+        done = [
+            i
+            for i in st["items"]
+            if i.get("batch") == b
+            and i.get("status") == "done"
+            and not i.get("report")
+            and not closed_unbuilt(i, st)
+        ]
+        if done:
+            out.append(Finding("done-no-verifier", b, b, f"{len(done)} items: {_ids(done)}"))
+    for t in tags_without_live(st):
+        job = t.get("live_job")
+        cls, why = (
+            ("tag-live-unrecorded", f"live_job {job}, no live result recorded")
+            if job
+            else ("tag-no-live", "no live check recorded")
+        )
+        out.append(Finding(cls, t["tag"], None, f"{t['tag']} ({t.get('at')}): {why}"))
+    current = current_specs()
+    for ref, wave, missing, owners in wave_unclaimed(st, active, open_only=True):
+        if superseded_ref(ref, current) is not None:
+            continue  # reported once below, as cites-superseded-spec
+        out.append(
+            Finding(
+                "unclaimed-rows",
+                f"{ref}@W{wave}",
+                owners[0] if len(owners) == 1 else None,
+                f"{ref} W{wave}: {', '.join(missing)}",
+            )
+        )
+    old_refs: dict[str, list[dict[str, Any]]] = {}
+    for i in st["items"]:
+        ref = str(i.get("spec") or "")
+        if (
+            i.get("batch") in active
+            and i.get("status") in OPEN_ITEM_STATUSES
+            and SPEC_REF_RE.fullmatch(ref)
+            and superseded_ref(ref, current) is not None
+        ):
+            old_refs.setdefault(ref, []).append(i)
+    for ref, items in sorted(old_refs.items()):
+        cur = superseded_ref(ref, current)
+        out.append(
+            Finding(
+                "cites-superseded-spec",
+                ref,
+                None,
+                f"{len(items)} open items cite {ref}; current is v{cur}: {_ids(items)}",
+            )
+        )
+    dupes = live_dupes(st)
+    closed = {n for n, x in st["batches"].items() if x.get("status") in INACTIVE_BATCH}
+    for item_id, rows in dupes.items():
+        where = sorted(r["batch"] for r in rows)
+        n_closed = sum(1 for b in where if b in closed)
+        out.append(
+            Finding(
+                "live-dupes",
+                item_id,
+                None,
+                f"{item_id}: {len(rows)} open rows, {n_closed} in closed batches "
+                f"({_ids([{'id': _short(b)} for b in where])})",
+            )
+        )
+    for b in sorted(closed):
+        later = set(deferred_tracks(st, b))
+        # a LIVE copy is reported once, under live-dupes, not again for every closed batch
+        left = [
+            i
+            for i in st["items"]
+            if i.get("batch") == b
+            and i.get("status") in OPEN_ITEM_STATUSES
+            and i.get("id") not in dupes
+            # a todo item on a deferred track is deferred; work in flight there is still open
+            and not (i.get("track") in later and i.get("status") == "todo")
+        ]
+        if left:
+            status = st["batches"][b].get("status")
+            out.append(Finding("open-in-closed", b, None, f"{b} ({status}): {_ids(left)}"))
+    for a in st["asks"]:
+        at = a.get("at")
+        if a.get("status") == "open" and at and (cur - _parse_ts(at)).total_seconds() > 86400:
+            out.append(
+                Finding(
+                    "ask-open", f"Q{a['id']}", a.get("batch"), f"Q{a['id']} {at}: {a['text'][:100]}"
+                )
+            )
+    scoped = [a for a in st["asks"] if a.get("scope_answer") and a.get("status") == "answered"]
+    texts = _spec_texts() if scoped else []
+    for a in scoped:
+        if not cites_question(texts, int(a["id"])):
+            out.append(
+                Finding(
+                    "scope-no-spec",
+                    f"Q{a['id']}",
+                    a.get("batch"),
+                    f"Q{a['id']} {str(a.get('answer') or '')[:100]}",
+                )
+            )
+    return out
+
+
+def audit_item_id(f: Finding) -> str:
+    return f"GAP-audit-{f.cls}-{hashlib.sha1(f.key.encode()).hexdigest()[:8]}"
+
+
+def audit_target(st: dict[str, Any], f: Finding) -> str:
+    b = st["batches"].get(f.batch or "")
+    return f.batch if f.batch and b and b.get("status") not in INACTIVE_BATCH else AUDIT_BATCH
+
+
+def audit_file(st: dict[str, Any], findings: list[Finding]) -> tuple[list[str], int]:
+    """File each finding not yet filed (no item carries its audit_key) as a GAP item of severity
+    normal; returns (lines, already filed)."""
+    filed = {i.get("audit_key") for i in st["items"] if i.get("audit_key")}
+    lines: list[str] = []
+    skipped = 0
+    for f in findings:
+        if f.key in filed:
+            skipped += 1
+            continue
+        batch = audit_target(st, f)
+        if batch not in st["batches"]:
+            st["batches"][batch] = {
+                "status": "building",
+                "notes": [{"at": now(), "text": "OH-7: holds audit findings with no open batch"}],
+                "session": "audit",
+                "updated_at": now(),
+            }
+            event("batch", batch=batch, session="audit", status="building", head=None)
+        item_id = audit_item_id(f)
+        st["items"].append(
+            {
+                "id": item_id,
+                "batch": batch,
+                "track": AUDIT_TRACK,
+                "text": f"audit {f.cls}: {f.text}",
+                "status": "todo",
+                "severity": "normal",
+                "evidence": "",
+                "audit_key": f.key,
+                "at": now(),
+                "updated_at": now(),
+            }
+        )
+        filed.add(f.key)
+        event("item-add", id=item_id, batch=batch, track=AUDIT_TRACK, audit_key=f.key)
+        lines.append(f"filed {item_id} in {batch} ({f.key})")
+    return lines, skipped
+
+
+def audit_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """OH-7: report every class (count, then one line per finding); --file files new ones."""
+    findings = audit_findings(st)
+    print(f"audit: {len(findings)} findings")
+    for cls, title in AUDIT_CLASSES:
+        mine = [f for f in findings if f.cls == cls]
+        print(f"{cls} ({title}): {len(mine)}")
+        for f in mine:
+            print(f"  [{f.key}] {f.text}")
+    if args.file:
+        lines, skipped = audit_file(st, findings)
+        for x in lines:
+            print(x)
+        print(f"audit --file: filed {len(lines)}, already filed {skipped}")
+    return 0
+
+
 def _newest_tag() -> tuple[str, str] | None:
     """(tag, sha) of the newest recorded deploy tag, read from STATE.json without the lock."""
     try:
@@ -4480,9 +5323,16 @@ def main(argv: list[str] | None = None) -> int:
         metavar="WHY",
         help="a docs passage matched strongly but does not answer: record anyway",
     )
+    a.add_argument("--run", help="queue an owner-run command (cmdlint-clean); needs --expect")
+    a.add_argument("--expect", help="with --run: the output the owner should see")
     an = sub.add_parser("answer")
     an.add_argument("id", help="Q<n> (or the old integer id)")
     an.add_argument("text")
+    an.add_argument(
+        "--scope",
+        action="store_true",
+        help="the answer changes scope: flagged until a spec version cites it (audit lists it)",
+    )
     aa = sub.add_parser("ab-assign")
     aa.add_argument("batch")
     aa.add_argument("slice")
@@ -4526,6 +5376,13 @@ def main(argv: list[str] | None = None) -> int:
         default="normal",
         help="a critical gap stops the run (batch-goal step 14)",
     )
+    imv = isub.add_parser("move", help="OH-9: move an item to another batch, same id")
+    imv.add_argument("item_id")
+    imv.add_argument("--to", required=True, help="the batch to move it to")
+    imv.add_argument("--track", help="the item's track in the new batch")
+    imv.add_argument("--batch", help="the item's current batch, when the id is in two")
+    ib = sub.add_parser("inbox", help="OH-8: every open ask across sessions, oldest first")
+    ib.add_argument("--run", action="store_true", help="one owner script of the queued commands")
     mg = sub.add_parser("msg")
     mg.add_argument("to", nargs="?", help="a component or a session name")
     mg.add_argument("text", nargs="?")
@@ -4539,6 +5396,9 @@ def main(argv: list[str] | None = None) -> int:
     iset.add_argument("--evidence")
     iset.add_argument(
         "--report", help="with --status verified: the reviewer's report (review -> verified)"
+    )
+    iset.add_argument(
+        "--live", help="with --status verified: output of the read-only live comparison"
     )
     _add_spec_link_args(iset)
     iset.add_argument("--batch", help="needed when the id exists in two batches")
@@ -4641,6 +5501,18 @@ def main(argv: list[str] | None = None) -> int:
     lw.add_argument("tag")
     lw.add_argument("--approved-by", required=True, help='e.g. "owner 2026-12-08"')
     lw.add_argument("--reason", required=True)
+    gl = sub.add_parser("goal", help="OH-2: the session's goal block (read-only)")
+    gl.add_argument("--session", required=True, help="the session's name or bound session id")
+    gl.add_argument("--full", action="store_true", help="no character cap, no line limit")
+    au = sub.add_parser("audit", help="OH-7: read-only audit of the ledger (the §6.1 classes)")
+    au.add_argument("--file", action="store_true", help="file each new finding as a GAP item")
+    ro = sub.add_parser("role", help="OH-1: a session's harness role and batches")
+    ro.add_argument("role", choices=HARNESS_ROLES)
+    ro.add_argument("--session", required=True, help="the session's name")
+    ro.add_argument("--batch", required=True, help="B[,B…]: the batches it works on")
+    ro.add_argument("--session-id", help="the Claude Code session id (the goal hook fills it)")
+    se = sub.add_parser("seen", help="OH-1: move the session's event cursor to the last event")
+    se.add_argument("--session", required=True, help="the session's name or bound session id")
     lgp = sub.add_parser("live-gate", help="W52: may a new deploy tag be made? (tag-deploy.sh)")
     lgp.add_argument("--no-fetch", action="store_true", help="state only, no GitHub read")
     args = p.parse_args(argv)
@@ -4664,6 +5536,10 @@ def main(argv: list[str] | None = None) -> int:
         with locked_state(write=False) as st:
             return spec_check_command(st, args)
 
+    if args.cmd == "inbox":
+        with locked_state(write=False) as st:
+            return inbox_command(st, args.run)
+
     if args.cmd == "live-dupes":
         with locked_state(write=False) as st:
             return live_dupes_command(st)
@@ -4675,6 +5551,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "next":
         with locked_state(write=False) as st:
             return next_command(st, args.batch)
+
+    if args.cmd == "goal":
+        with locked_state(write=False) as st:
+            return goal_command(st, args)
+
+    if args.cmd == "audit":
+        with locked_state(write=args.file) as st:
+            return audit_command(st, args)
 
     if args.cmd == "migrate-dir":
         return migrate_state_dir(args.dest)
@@ -4974,6 +5858,10 @@ def main(argv: list[str] | None = None) -> int:
             event("fact", key=args.key, value=args.value, session=args.session)
         elif args.cmd == "ask":
             return ask_command(st, args)
+        elif args.cmd == "role":
+            return role_command(st, args)
+        elif args.cmd == "seen":
+            return seen_command(st, args)
         elif args.cmd == "answer":
             try:
                 qid = parse_qid(args.id)
@@ -4986,7 +5874,9 @@ def main(argv: list[str] | None = None) -> int:
             for a in st["asks"]:
                 if a["id"] == qid:
                     a.update(status="answered", answer=args.text, answered_at=now())
-            event("answer", id=qid)
+                    if args.scope:
+                        a["scope_answer"] = True
+            event("answer", id=qid, **({"scope": True} if args.scope else {}))
             print(f"Q{qid} answered")
         elif args.cmd == "decide":
             return decide_command(st, args)

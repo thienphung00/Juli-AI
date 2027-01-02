@@ -145,7 +145,7 @@ curl -k -X 'GET' -H 'x-tts-access-token: {access_token}' \
 
 **Sanitized response**
 ```json
-{"code":0,"data":{"shops":[{"cipher":"{shop_cipher}","code":"VNLCTNWY6A","id":"7495274531001436791","name":"ClientShopA Vietnam Store","region":"VN","seller_type":"LOCAL"}]},"message":"Success","request_id":"{request_id}"}
+{"code":0,"data":{"shops":[{"cipher":"{shop_cipher}","code":"VNSAMPLE1A","id":"7000000000000004242","name":"ClientShopA Vietnam Store","region":"VN","seller_type":"LOCAL"}]},"message":"Success","request_id":"{request_id}"}
 ```
 
 ---
@@ -189,7 +189,7 @@ curl -k -X 'GET' -H 'x-tts-access-token: {access_token}' \
 
 **Sanitized response** (product_attributes, images, and description truncated — full shape has `brand`, `category_chains`, `product_attributes[]`, `main_images[]`, `skus[]`, `subscribe_info`)
 ```json
-{"code":0,"data":{"audit":{"status":"APPROVED"},"brand":{"id":"7273019489648756485","name":"ClientShopA Vietnam"},"category_chains":[{"id":"601693","is_leaf":true,"local_name":"Xịt miệng","parent_id":"849672"}],"description":"[TRUNCATED — HTML product description]","id":"1734952395144267383","main_images":[{"height":1200,"uri":"tos-alisg-i-aphluv4xwc-sg/{image_uri}","urls":["{signed_image_url}"],"width":1200}],"package_weight":{"unit":"KILOGRAM","value":"0.2"},"product_attributes":[{"id":"100149","name":"Quốc gia xuất xứ","values":[{"id":"1000854","name":"Việt Nam"}]}],"product_status":"ACTIVATE","skus":[{"id":"1734952449674217079","inventory":[{"quantity":43,"warehouse_id":"7272949914115966726"}],"price":{"currency":"VND","sale_price":"72000","tax_exclusive_price":"72000"},"seller_sku":"XTM-C","status_info":{"status":"NORMAL"}}],"status":"ACTIVATE","title":"[Quà Tặng] Chai Xịt Thơm Miệng Fujisalt 14mL","update_time":1782892330},"message":"Success","request_id":"{request_id}"}
+{"code":0,"data":{"audit":{"status":"APPROVED"},"brand":{"id":"7000000000000005353","name":"ClientShopA Vietnam"},"category_chains":[{"id":"601693","is_leaf":true,"local_name":"Xịt miệng","parent_id":"849672"}],"description":"[TRUNCATED — HTML product description]","id":"1734952395144267383","main_images":[{"height":1200,"uri":"tos-alisg-i-aphluv4xwc-sg/{image_uri}","urls":["{signed_image_url}"],"width":1200}],"package_weight":{"unit":"KILOGRAM","value":"0.2"},"product_attributes":[{"id":"100149","name":"Quốc gia xuất xứ","values":[{"id":"1000854","name":"Việt Nam"}]}],"product_status":"ACTIVATE","skus":[{"id":"1734952449674217079","inventory":[{"quantity":43,"warehouse_id":"7272949914115966726"}],"price":{"currency":"VND","sale_price":"72000","tax_exclusive_price":"72000"},"seller_sku":"XTM-C","status_info":{"status":"NORMAL"}}],"status":"ACTIVATE","title":"[Quà Tặng] Chai Xịt Thơm Miệng Fujisalt 14mL","update_time":1782892330},"message":"Success","request_id":"{request_id}"}
 ```
 
 ---

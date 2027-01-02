@@ -71,7 +71,7 @@ substitute for Partner Center verification** — third-party wrappers can lag or
 {
   "type": 2,
   "tts_notification_id": "7662229692789049095",
-  "shop_id": "7495274531001436791",
+  "shop_id": "7000000000000004242",
   "timestamp": 1784001871,
   "data": {
     "order_id": "584879639196894551",
@@ -126,7 +126,7 @@ substitute for Partner Center verification** — third-party wrappers can lag or
 {
   "type": 11,
   "tts_notification_id": "7662229693157164821",
-  "shop_id": "7495274531001436791",
+  "shop_id": "7000000000000004242",
   "timestamp": 1784001871,
   "data": {
     "cancel_id": "4041414981833491799",
@@ -519,7 +519,7 @@ substitute for Partner Center verification** — third-party wrappers can lag or
       "total_committed_quantity": 1,
       "total_quantity": 2314
     },
-    "seller_id": 7495274531001436791,
+    "seller_id": 7000000000000004242,
     "sku_id": 1732301361504355959
   }
 }

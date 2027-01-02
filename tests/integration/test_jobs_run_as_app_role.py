@@ -28,7 +28,7 @@ import uuid
 import weakref
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -308,7 +308,7 @@ async def _bottleneck_signals_backfill(ctx: Ctx) -> set[uuid.UUID]:
     stored end days in its scope (nothing to write without windows: the reach is the scope)."""
     from juli_backend.jobs.bottleneck_signals import run_backfill
 
-    await run_backfill(ctx.factory)
+    await run_backfill(ctx.factory, yesterday=date.today() - timedelta(days=1))
     return ctx.factory.scoped
 
 
