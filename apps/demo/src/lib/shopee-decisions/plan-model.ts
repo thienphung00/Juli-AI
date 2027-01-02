@@ -118,16 +118,16 @@ export function aggRows(p: PlanResponse): AggRow[] {
     rows.push({
       key: "chi",
       label: "Chi phí / tháng",
-      today: vnd(roundK(c.per_month_after - c.delta_per_month)),
-      after: vnd(roundK(c.per_month_after)),
+      today: vnd(num(c.per_month_after) ? roundK(c.per_month_after - c.delta_per_month) : null),
+      after: vnd(num(c.per_month_after) ? roundK(c.per_month_after) : null),
       d: svk(c.delta_per_month),
       tone: toneOf(-1, c.delta_per_month),
     });
     rows.push({
       key: "chiday",
       label: "Chi phí toàn shop / ngày",
-      today: vnd(roundK(c.per_day_before)),
-      after: vnd(roundK(c.per_day_after)),
+      today: vnd(num(c.per_day_before) ? roundK(c.per_day_before) : null),
+      after: vnd(num(c.per_day_after) ? roundK(c.per_day_after) : null),
       d: !num(c.cap_per_day) ? "Chưa đặt trần chi" : c.over_cap ? `Vượt trần ${vnd(c.cap_per_day)}` : `Trong trần ${vnd(c.cap_per_day)}`,
       tone: c.over_cap ? "down" : "up",
       bad: c.over_cap,

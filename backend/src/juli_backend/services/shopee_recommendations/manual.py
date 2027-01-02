@@ -358,6 +358,7 @@ def today_of(env: RecoEnv) -> dict[str, Any]:
     gmv, orders = float(env.shop_gmv_30d), env.shop_orders_30d
     fig = shop_profit_of(env.view)
     cap = env.daily_cap
+    chi = env.shop_chi_per_day()  # None: no gold commission day, unknown
     now = current.current_30d(env)
     return {
         "coverage": None if now is None else forecast.coverage(now.days, now.window_days),
@@ -372,7 +373,7 @@ def today_of(env: RecoEnv) -> dict[str, Any]:
         else float(env.view.profit.margin_rate) * 100,
         # P100 B.5: the one shop profit (Tổng quan / Sản phẩm / Kế hoạch show the same figure)
         "shop_profit": fig.json(),
-        "spend_per_day": float(env.shop_chi_per_day()),
+        "spend_per_day": None if chi is None else float(chi),
         "spend_cap": None if cap is None else float(cap),
     }
 
