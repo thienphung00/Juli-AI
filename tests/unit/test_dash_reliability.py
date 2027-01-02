@@ -59,7 +59,7 @@ def test_gate_cost_coverage_floor_is_70(known, unknown, coverage, shown):
 
 
 def test_no_shop_gmv_withholds_even_with_known_orders():
-    # D747 under the two-ratio gate (S1 under D684, 2027-01-02): no shop GMV means no cost
+    # D894 (owner 2027-01-02) under the two-ratio gate (D747): no shop GMV means no cost
     # coverage, so profit is withheld; before, a window with known-cost orders was shown
     assert gate_profit(_fig(1_000_000, None)).profit is None
     none = known_cost_profit(

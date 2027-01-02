@@ -2,7 +2,7 @@
 known-cost GMV over Seller Centre's headline.
 
 - cost coverage = known-cost GMV / shop GMV (the shipped known share, #112 3a), rule >= 70 %;
-  no shop GMV withholds (S1 under D684, 2027-01-02);
+  no shop GMV withholds (D894, owner 2027-01-02);
 - line completeness = kept lines / (headline GMV - cancelled GMV) over the days whose headline is
   an independent total (``shop_totals``), floor 95 %, no ceiling on the coverage;
 - a window with no such day keeps today's shipped rule, the 70-100 % band on the coverage.

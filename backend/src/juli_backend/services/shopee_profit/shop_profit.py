@@ -728,7 +728,7 @@ NO_ADS_DATA_REASON = "chưa có dữ liệu quảng cáo"
 def profit_is_reliable(kp: KnownCostProfit) -> bool:
     """THE reliability rule. With the two-ratio verdict (:func:`profit_reliability`, D747: profit
     shows only if cost coverage >= 70 % and line completeness passes), that verdict decides; no
-    shop GMV means no coverage, so it withholds (S1 under D684, 2027-01-02). Without a verdict:
+    shop GMV means no coverage, so it withholds (D894, owner 2027-01-02). Without a verdict:
     share known, today's ``70 <= share <= 100``; share unknown, withheld when a shop GMV is shown
     (0 or less, e.g. stored totals of 0 -- B10-profit-gate-r1), and with no shop GMV at all,
     reliable only when there are known-cost orders. The share shown ("X % GMV") stays known /
