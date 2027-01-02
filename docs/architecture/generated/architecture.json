@@ -58009,7 +58009,7 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/freshness.py",
-     "function": "_run_report_times",
+     "function": "_connector_presence",
      "module": "connector"
     },
     {

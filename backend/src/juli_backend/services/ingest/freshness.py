@@ -110,6 +110,61 @@ NEVER_POSTED_EXEMPT = frozenset(
         "flash_sale_product_daily",
     }
 )
+#: Read only when Juli asks (a keyword search, a read-back): never judged by age.
+ON_REQUEST_DATASETS = frozenset({"market_search", "combo_settings"})
+#: The Connector posts these even when Shopee answers with no rows (``POST_EMPTY_DATASETS`` in
+#: ``apps/connector/src/platforms/shopee/config.ts``, pinned by the test): no post = quiet.
+CONNECTOR_POST_EMPTY = frozenset(
+    {
+        "item_performance",
+        "item_by_source",
+        "item_traffic_sources",
+        "ads_campaign_period",
+        "affiliate_shop_period",
+        "affiliate_content_period",
+        "affiliate_partner_period",
+        "affiliate_product_period",
+        "affiliate_commission_period",
+    }
+)
+#: The reader (run report ``readers`` key) that posts each dataset (``READER_DATASETS`` in the
+#: Connector's config.ts, pinned by the test). A dataset outside POST_EMPTY is quiet only when
+#: its reader did not answer either; a dataset with no reader here is never judged by age.
+CONNECTOR_DATASET_READER: dict[str, str] = {
+    "item_catalog": "products",
+    "item_snapshot": "products",
+    "item_traffic_sources": "item_traffic",
+    "voucher_settings": "vouchers",
+    "combo_settings": "combos",
+    "ads_campaign_daily": "ads",
+    "ads_campaign_settings": "ads",
+    "ads_hourly": "ads",
+    "ads_campaign_detail": "ads_detail",
+    "shop_health_daily": "health",
+    "shop_overview": "shop_totals",
+    "product_period": "product_period",
+    "ads_campaign_period": "ads_products",
+    "order_lines": "orders",
+    "order_income": "order_income",
+    "order_returns": "returns",
+    "traffic_overview": "traffic",
+    "shop_traffic": "traffic",
+    "product_overview": "traffic",
+    "promotion_daily": "traffic",
+    "item_performance": "item_lists",
+    "item_by_source": "item_lists",
+    "sku_performance": "sku_performance",
+    "ads_keyword_daily": "ads_keywords",
+    "ads_keyword_settings": "ads_keywords",
+    "affiliate_order_lines": "affiliate",
+    "affiliate_partner_period": "affiliate_kols",
+    "affiliate_shop_period": "affiliate_dashboard",
+    "affiliate_product_period": "affiliate_products",
+    "affiliate_shop_campaigns": "affiliate_campaigns",
+    "affiliate_commission_period": "affiliate_commissions",
+    "affiliate_content_period": "affiliate_content",
+    "affiliate_bill_period": "affiliate_bills",
+}
 #: A dataset row older than this, while its source is alive for the shop, raises the alert.
 STALE_DATASET_AFTER = timedelta(hours=48)
 #: A Connector is alive for the shop when it sent a run report within this long.
@@ -159,7 +214,7 @@ CONNECTOR_DATASETS_SINCE: dict[str, str] = {
     "ads_keyword_daily": "0.3.43",
     "ads_keyword_settings": "0.3.43",
     "sku_performance": "0.3.43",
-    "ads_hourly": "0.3.47",
+    "ads_hourly": "0.3.46",
 }
 
 TICK_ACTION = "system_connector_tick"
@@ -533,34 +588,66 @@ async def unread_orders(
     return out
 
 
-async def _connector_present(
+class _Presence(TypedDict):
+    alive: bool
+    settled: bool
+    answered: set[str]
+
+
+async def _connector_presence(
     session: AsyncSession, shop_id: uuid.UUID, moment: datetime
-) -> tuple[bool, bool]:
-    """(alive, settled): a run report (``kind`` "run") within :data:`CONNECTOR_ALIVE_WITHIN`, and
-    any run report older than :data:`STALE_DATASET_AFTER` (the never-posted grace is over). Two
-    bounded reads: only the last day's tick rows, then one existence check."""
+) -> _Presence:
+    """The shop's Connector as its run reports (``kind`` "run") show it: ``alive`` = one within
+    :data:`CONNECTOR_ALIVE_WITHIN`; ``answered`` = the readers with an ``ok`` / ``empty`` status in
+    any of the last :data:`STALE_DATASET_AFTER` (read the same way as :func:`silent_readers`);
+    ``settled`` = any tick row older than that (the never-posted grace is over). Two bounded
+    reads: the last two days' tick rows, then one existence check."""
     from juli_backend.services.ops.access import ops_role
 
     tick = (OpsAuditLog.shop_id == shop_id, OpsAuditLog.action == TICK_ACTION)
     async with ops_role(session):
         recent = (
-            await session.scalars(
-                select(OpsAuditLog.after).where(
+            await session.execute(
+                select(OpsAuditLog.at, OpsAuditLog.after).where(
                     *tick,
-                    OpsAuditLog.at >= moment - CONNECTOR_ALIVE_WITHIN,
+                    OpsAuditLog.at >= moment - STALE_DATASET_AFTER,
                     OpsAuditLog.at <= moment,
                 )
             )
         ).all()
-        alive = any(isinstance(a, dict) and a.get("kind") == "run" for a in recent)
+        runs = [(at, a) for at, a in recent if isinstance(a, dict) and a.get("kind") == "run"]
+        alive = any(at >= moment - CONNECTOR_ALIVE_WITHIN for at, _ in runs)
         if not alive:
-            return False, False
+            return {"alive": False, "settled": False, "answered": set()}
         older = await session.scalar(
             select(OpsAuditLog.id)
             .where(*tick, OpsAuditLog.at < moment - STALE_DATASET_AFTER)
             .limit(1)
         )
-    return True, older is not None
+    answered: set[str] = set()
+    for _at, after in runs:
+        readers = after.get("readers")
+        if not isinstance(readers, dict):
+            continue
+        for reader, status in readers.items():
+            if isinstance(status, dict) and status.get("status") in ("ok", "empty"):
+                answered.add(str(reader))
+    return {"alive": True, "settled": older is not None, "answered": answered}
+
+
+def _quiet(dataset: str, answered: set[str]) -> bool:
+    """Whether no post for :data:`STALE_DATASET_AFTER` means the dataset went quiet. A dataset
+    the Connector posts even when Shopee answers empty (:data:`CONNECTOR_POST_EMPTY`): yes. Any
+    other dataset is not posted on an empty answer, so no post is only quiet when its reader
+    (:data:`CONNECTOR_DATASET_READER`) did not answer ``ok`` / ``empty`` in that time either
+    (a reader never planned never answers). A dataset read on request or with no reader of its
+    own: never judged (an empty day cannot be told from a missed one)."""
+    if dataset in ON_REQUEST_DATASETS:
+        return False
+    if dataset in CONNECTOR_POST_EMPTY:
+        return True
+    reader = CONNECTOR_DATASET_READER.get(dataset)
+    return reader is not None and reader not in answered
 
 
 async def stale_datasets(
@@ -571,23 +658,26 @@ async def stale_datasets(
     known: list[str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Datasets the shop's Connector should be posting that it is not, whether or not a reader is
-    planned for them (:func:`silent_readers` sees only readers named in a run report).
+    planned for them (:func:`silent_readers` sees only readers named in a run report). Only while
+    the Connector is alive (a run report within :data:`CONNECTOR_ALIVE_WITHIN`), and only a
+    dataset that went quiet (:func:`_quiet`).
 
     - ``stale``: an ``ingest_dataset_status`` row of the Connector (``last_source`` extension;
       sample-shop and file rows never) whose ``last_ingest_at`` is older than
-      :data:`STALE_DATASET_AFTER`, while the Connector is alive (a run report within
-      :data:`CONNECTOR_ALIVE_WITHIN`). A drifted row is listed with ``drift: true``. Entry:
+      :data:`STALE_DATASET_AFTER`. A drifted row is listed with ``drift: true``. Entry:
       ``{last_ingest, last_version, period_end, drift, source}``.
     - ``never_posted``: a dataset :data:`CONNECTOR_DATASETS_SINCE` says the shop's newest known
-      version posts, with no status row, once the first run report is older than
-      :data:`STALE_DATASET_AFTER`. Entry: ``{never_posted: True, since, source}``.
+      version posts, with no status row, once the Connector's first report is older than
+      :data:`STALE_DATASET_AFTER`; not the datasets a shop may never have
+      (:data:`NEVER_POSTED_EXEMPT`). Entry: ``{never_posted: True, since, source}``.
 
     :data:`OPTIONAL_DATASETS` and :data:`RETIRED_DATASETS` never alert. ``known``: the shop's
     known versions, oldest first (looked up when omitted). Read-only."""
     moment = now.astimezone(UTC).replace(tzinfo=None)
-    alive, settled = await _connector_present(session, shop_id, moment)
-    if not alive:
+    presence = await _connector_presence(session, shop_id, moment)
+    if not presence["alive"]:
         return {}
+    answered = presence["answered"]
     skip = OPTIONAL_DATASETS | RETIRED_DATASETS
     rows = (
         await session.scalars(
@@ -601,6 +691,8 @@ async def stale_datasets(
             continue
         if row.last_ingest_at is None or row.last_ingest_at >= cutoff:
             continue
+        if not _quiet(row.dataset, answered):
+            continue
         out[row.dataset] = {
             "last_ingest": row.last_ingest_at.isoformat(),
             "last_version": row.last_source_version,
@@ -608,7 +700,7 @@ async def stale_datasets(
             "drift": row.drift_state == "drift",
             "source": row.last_source,
         }
-    if not settled:  # the first Connector report is inside the grace: too early to say never
+    if not presence["settled"]:  # the first Connector report is inside the grace
         return out
     if known is None:
         last = await shop_connector_version(session, shop_id)
@@ -625,6 +717,7 @@ async def stale_datasets(
             or dataset in NEVER_POSTED_EXEMPT
             or first is None
             or newest < first
+            or not _quiet(dataset, answered)
         ):
             continue
         out[dataset] = {"never_posted": True, "since": since, "source": SOURCE_EXTENSION}

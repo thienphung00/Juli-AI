@@ -9,7 +9,7 @@ Postgres-only functions), so what is proved is the judgment, not the row-level s
 from __future__ import annotations
 
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -63,13 +63,17 @@ async def _status(
     await session.flush()
 
 
-async def _run(session, shop_id, *, age: timedelta, kind="run"):
+async def _run(session, shop_id, *, age: timedelta, kind="run", readers=None):
+    """A tick row; ``readers``: reader -> status word ("ok", "empty", "blocked", ...)."""
+    after = {"kind": kind, "outcomes": {}}
+    if readers is not None:
+        after["readers"] = {reader: {"status": status} for reader, status in readers.items()}
     await audit.record(
         session,
         audit.SYSTEM_ACTOR,
         freshness.TICK_ACTION,
         shop_id=shop_id,
-        after={"kind": kind, "outcomes": {}},
+        after=after,
         at=NAIVE_NOW - age,
     )
 
@@ -187,7 +191,7 @@ async def test_the_mail_names_a_never_posted_dataset_in_its_own_words():
             "voucher_daily": {"never_posted": True, "since": "0.3.40", "source": "extension"}
         }
     }
-    _subject, body = freshness.alert_body([(date(2027, 1, 2).toordinal() and _id(), after)])
+    _subject, body = freshness.alert_body([(_id(), after)])
     assert "voucher_daily: chưa từng nhận dữ liệu" in body
 
 
@@ -224,3 +228,77 @@ def test_the_dataset_constant_is_pinned_to_the_connector_source_both_ways():
     assert declared - held == set(), "a Connector dataset has no first version here"
     assert held - declared == set(), "a dataset here is not declared by the Connector"
     assert freshness.NEVER_POSTED_EXEMPT <= held
+
+
+def _ts_set(source: str, name: str) -> set[str]:
+    match = re.search(rf"{name}[^=]*=\s*new Set(?:<[^>]*>)?\(\[(.*?)\]\)", source, re.S)
+    assert match, f"{name} not found in config.ts"
+    body = re.sub(r"//[^\n]*", "", match.group(1))
+    return set(re.findall(r'"([a-z0-9_]+)"', body))
+
+
+def _ts_reader_datasets(source: str) -> dict[str, str]:
+    match = re.search(r"READER_DATASETS[^=]*=\s*\{(.*?)\n\};", source, re.S)
+    assert match, "READER_DATASETS not found in config.ts"
+    out: dict[str, str] = {}
+    for reader, names in re.findall(r"(\w+):\s*\[([^\]]*)\]", match.group(1)):
+        for dataset in re.findall(r'"([a-z0-9_]+)"', names):
+            out[dataset] = reader
+    return out
+
+
+def test_post_empty_is_pinned_to_the_connector_source():
+    source = CONFIG_TS.read_text(encoding="utf-8")
+    assert _ts_set(source, "POST_EMPTY_DATASETS") == freshness.CONNECTOR_POST_EMPTY
+
+
+def test_dataset_readers_are_pinned_to_the_connector_source():
+    source = CONFIG_TS.read_text(encoding="utf-8")
+    declared = {
+        d: r for d, r in _ts_reader_datasets(source).items() if d not in NOT_POSTED_AS_OWN_DATASET
+    }
+    assert declared == freshness.CONNECTOR_DATASET_READER
+
+
+async def test_a_dataset_posted_only_with_rows_is_not_stale_while_its_reader_answers_empty(
+    session,
+):
+    """MED-1 (0.3.58 verify): a shop with no returns posts no order_returns row; its reader still
+    answers "empty", so the old row is not a quiet dataset."""
+    shop = await _shop(session)
+    await _status(session, shop.id, "order_returns", age=timedelta(days=4))
+    await _run(session, shop.id, age=timedelta(hours=2), readers={"returns": "empty"})
+    assert await freshness.stale_datasets(session, shop.id, now=NOW) == {}
+
+
+async def test_a_dataset_posted_only_with_rows_is_stale_when_its_reader_did_not_answer(session):
+    shop = await _shop(session)
+    await _status(session, shop.id, "order_returns", age=timedelta(days=4))
+    await _run(session, shop.id, age=timedelta(hours=2), readers={"returns": "blocked"})
+    assert "order_returns" in await freshness.stale_datasets(session, shop.id, now=NOW)
+
+
+async def test_a_dataset_posted_even_when_empty_is_stale_whatever_its_reader_said(session):
+    shop = await _shop(session)
+    await _status(session, shop.id, "item_traffic_sources", age=timedelta(days=3))
+    await _run(session, shop.id, age=timedelta(hours=2), readers={"item_traffic": "ok"})
+    assert "item_traffic_sources" in await freshness.stale_datasets(session, shop.id, now=NOW)
+
+
+async def test_on_request_and_readerless_datasets_are_never_judged_by_age(session):
+    shop = await _shop(session)
+    await _status(session, shop.id, "market_search", age=timedelta(days=8))
+    await _status(session, shop.id, "combo_settings", age=timedelta(days=8))
+    await _status(session, shop.id, "promotions", age=timedelta(days=8))  # no reader of its own
+    await _run(session, shop.id, age=timedelta(hours=2))
+    assert await freshness.stale_datasets(session, shop.id, now=NOW) == {}
+
+
+async def test_never_posted_is_not_listed_while_its_reader_answers_empty(session):
+    """A shop with no affiliate orders: the reader answers "empty", nothing is posted."""
+    shop = await _shop(session)
+    await _version(session, shop.id, "0.3.58")
+    await _run(session, shop.id, age=timedelta(days=5))
+    await _run(session, shop.id, age=timedelta(hours=2), readers={"affiliate": "empty"})
+    found = await freshness.stale_datasets(session, shop.id, now=NOW)
+    assert "affiliate_order_lines" not in found
