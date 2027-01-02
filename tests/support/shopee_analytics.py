@@ -30,6 +30,7 @@ from juli_backend.models.platform_data import (
 from juli_backend.models.run_changes import ShopRule
 from juli_backend.models.shop_keywords import ShopKeywordSeed
 from juli_backend.models.shopee_profit import PlatformItemSnapshot, ShopeeOrderLine
+from tests.support.affiliate_coverage import affiliate_coverage
 from tests.support.builders import make_shop, make_user
 
 CUR_START, CUR_END = date(2026, 10, 1), date(2026, 10, 7)
@@ -460,6 +461,7 @@ async def seed_shopee_shop(
                     set_at=NOW,
                 )
             )
+    session.add(affiliate_coverage(shop_id))  # GAP-ttlk-flags-stale
     await session.flush()
     if materialized:
         from juli_backend.services.shopee_analytics import materialize

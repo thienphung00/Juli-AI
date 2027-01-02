@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.platform_data import PlatformItem
 from juli_backend.models.shopee_profit import PlatformFeeFormula, PlatformItemSnapshot
+from tests.support.affiliate_coverage import affiliate_coverage
 from tests.support.builders import make_shop, make_user
 from tests.support.shopee_analytics import NOW, Seeded, _line, _src
 from tests.support.shopee_reco import rule
@@ -111,6 +112,7 @@ async def seed_worked_example(session: AsyncSession) -> Seeded:
             source_rank=1,
         )
     )
+    session.add(affiliate_coverage(sid))  # GAP-ttlk-flags-stale
     await session.flush()
     from juli_backend.services.shopee_analytics import materialize
 

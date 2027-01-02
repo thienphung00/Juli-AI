@@ -27,6 +27,7 @@ from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.platform_data import PlatformItem
 from juli_backend.models.run_changes import ShopRule
 from juli_backend.models.shopee_profit import ShopeeOrderLine
+from tests.support.affiliate_coverage import affiliate_coverage
 from tests.support.builders import make_shop, make_user
 from tests.support.shopee_analytics import NOW, _daily, _line, _src
 
@@ -130,6 +131,7 @@ async def seed_long_window_shop(session: AsyncSession) -> LongWindow:
     session.add_all(lines)
     session.add_all(_daily_rows(shop.id, lines))
     session.add_all(_rules(shop.id))
+    session.add(affiliate_coverage(shop.id))  # GAP-ttlk-flags-stale
     await session.flush()
     from juli_backend.services.shopee_analytics import materialize
 

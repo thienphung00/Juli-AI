@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.run_changes import ShopRule
+from tests.support.affiliate_coverage import affiliate_coverage
 from tests.support.shopee_analytics import (
     CUR_END,
     CUR_START,
@@ -95,6 +96,7 @@ async def seed_reco_shop(
                 **_src(),
             )
         )
+    session.add(affiliate_coverage(sid))  # GAP-ttlk-flags-stale
     await session.flush()
     if materialized:  # P99b: the stored daily rows, as the ingest hook builds them
         from juli_backend.services.shopee_analytics import materialize
