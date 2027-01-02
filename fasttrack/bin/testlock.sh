@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# fasttrack/bin/testlock.sh [--full] [--max-s N] [--idle-s N] [--lock PATH] [--wait-s N] -- <command...>
+# fasttrack/bin/testlock.sh [--full] [--max-s N] [--idle-s N] [--lock PATH] [--wait-s N]
+#                           [--holder NAME] [--class targeted|prepush] -- <command...>
 #
 # The shared local test lock (GAP-test-lock-refuses-whole-suite). Every local pytest/vitest run
 # goes through it: `fasttrack/bin/testlock.sh -- python -m pytest tests/unit/test_x.py`.
@@ -36,13 +37,29 @@
 #   runs on. The reaping guarantee holds only when testlock takes the lock itself (prepush does
 #   now); do not wrap testlock or prepush in a raw lockf. If it cannot be seen, the wait is bounded by --wait-s and the waiting
 #   line says a raw lockf holds the lock.
+# - Waiting (GAP-pytest-lock-no-timeout): a waiter queues a ticket in <lock>.queue/ and only the
+#   head of the queue calls lockf; every wait line (each JULI_TESTLOCK_POLL_S, default 30 s) shows
+#   "queue position P of T", the holder note, or the raw lockf that holds the lock (pid, elapsed,
+#   command, read from the process table; a raw lockf whose argv the sandbox hides is shown as
+#   unverified) and the raw lockf waiters. --class prepush (prepush.sh) yields to targeted runs
+#   (the default class) for at most JULI_TESTLOCK_MAX_YIELD_S (900 s). After --wait-s (default
+#   3600) it prints `testlock: GAVE UP waiting <N>s for <lock> (queue position P of T, holder H)`
+#   and exits 75 (EX_TEMPFAIL; the command never started). INT/TERM/HUP/QUIT while waiting leave
+#   the queue within a tick; after a wait, while the command runs, they end the command and free
+#   the lock. A waiter killed with KILL leaves its lockf queued; when that lockf gets the lock the
+#   inner part sees the waiter is gone and exits 75 without running the command. Raw lockf
+#   callers cannot be refused from here (a raw lockf never runs this script); use testlock with
+#   --holder <session> instead. --max-s/--idle-s/--wait-s are decimal (08 is 8), below 10^9.
+# - Holder note: <lock>.holder, `pid= holder= class= started= cwd= cmd=`, while the lock is held;
+#   the holder name is --holder, else JULI_TESTLOCK_HOLDER, else wt:<worktree directory name>.
+#   A note whose pid is dead (an inner part killed with KILL) is ignored by the wait lines.
 # - Otherwise the command's exit code passes through. stdin is /dev/null (the command is not in
 #   the terminal's foreground group). bash 3.2 compatible: no mapfile, no associative arrays.
 set -u
 
 PROG="testlock"
 usage() {
-  echo "usage: fasttrack/bin/testlock.sh [--full] [--max-s N] [--idle-s N] [--lock PATH] [--wait-s N] -- <command...>" >&2
+  echo "usage: fasttrack/bin/testlock.sh [--full] [--max-s N] [--idle-s N] [--lock PATH] [--wait-s N] [--holder NAME] [--class targeted|prepush] -- <command...>" >&2
   exit 2
 }
 
@@ -51,7 +68,25 @@ if [ "${1:-}" = "--__inner" ]; then
   shift
   STARTED="$1" NOTE="$2" MAX_S="$3" IDLE_S="$4" HELD="$5"
   shift 5
-  : >"${STARTED}"
+  # The testlock that queued this lockf call must still be there (round 2, F2): a waiter killed
+  # with KILL leaves its background lockf in the kernel queue (reparented to pid 1); when that
+  # lockf gets the lock, nobody would watch the run. Check lockf's parent is still the waiter.
+  if [ -n "${JULI_TESTLOCK_WAITER:-}" ] && ! perl -e '
+    my ($lockf, $w) = @ARGV; my $buf = "\0" x 1024; my $len = pack("Q", 1024);
+    if ($^O eq "darwin" && syscall(202, pack("i4", 1, 14, 1, $lockf), 4, $buf, $len, 0, 0) == 0
+        && unpack("Q", $len) >= 564) { exit(unpack("i", substr($buf, 560, 4)) == $w ? 0 : 1); }
+    exit((kill(0, $w) || $!{EPERM}) ? 0 : 1);' -- "${PPID}" "${JULI_TESTLOCK_WAITER}"; then
+    echo "testlock: the waiting testlock (pid ${JULI_TESTLOCK_WAITER}) is gone; the command is not run" >&2
+    if [ -n "${JULI_TESTLOCK_TICKET:-}" ]; then rm -f "${JULI_TESTLOCK_TICKET}"; fi
+    case "${STARTED}" in */testlock.*/started) rm -rf "${STARTED%/started}" ;; esac
+    exit 75
+  fi
+  unset JULI_TESTLOCK_WAITER
+  echo "$$" >"${STARTED}"  # the outer part TERMs this pid on INT/TERM/HUP/QUIT (round 2, F1)
+  # We hold the lock: leave the queue (the outer loop set these on the lockf call only).
+  if [ -n "${JULI_TESTLOCK_TICKET:-}" ]; then rm -f "${JULI_TESTLOCK_TICKET}"; fi
+  NOTE_HOLDER="${JULI_TESTLOCK_NOTE_HOLDER:--}" NOTE_CLASS="${JULI_TESTLOCK_NOTE_CLASS:--}"
+  unset JULI_TESTLOCK_TICKET JULI_TESTLOCK_NOTE_HOLDER JULI_TESTLOCK_NOTE_CLASS
   export JULI_TESTLOCK_HELD="${HELD}"  # a nested testlock on this lock must not wait for us
   # The pids the lock depends on. Under lockf: lockf (our parent; it holds the lock) and us.
   # Nested (HELD or ancestor mode): the outer chain we inherited, then us. A nested run trusts
@@ -61,7 +96,8 @@ if [ "${1:-}" = "--__inner" ]; then
   export JULI_TESTLOCK_HELD_PIDS="${HOLDERS}"
   GRACE_S="${JULI_TESTLOCK_GRACE_S:-10}"
   FLAG="${STARTED}.timeout"
-  [ "${NOTE}" = "-" ] || printf 'pid=%s started=%s cwd=%s cmd=%s\n' "$$" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${PWD}" "$*" >"${NOTE}"
+  [ "${NOTE}" = "-" ] || printf 'pid=%s holder=%s class=%s started=%s cwd=%s cmd=%s\n' "$$" "${NOTE_HOLDER}" \
+    "${NOTE_CLASS}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${PWD}" "$*" >"${NOTE}"
   CHILD=""
   WD=""
   RELAY=""
@@ -127,13 +163,13 @@ if [ "${1:-}" = "--__inner" ]; then
       }
     ' -- "${OUTF}" "${ERRF}" "${PGF}" "${IDLE_S}" "${GRACE_S}" "${FLAG}" </dev/null &
     RELAY=$!
-    perl -e 'setpgrp(0, 0); $ENV{JULI_TESTLOCK_HELD_PG} = $$; exec { $ARGV[0] } @ARGV or die "testlock: cannot run $ARGV[0]: $!\n"' \
+    perl -e 'setpgrp(0, 0); $SIG{INT} = $SIG{QUIT} = "DEFAULT"; $ENV{JULI_TESTLOCK_HELD_PG} = $$; exec { $ARGV[0] } @ARGV or die "testlock: cannot run $ARGV[0]: $!\n"' \
       -- "$@" </dev/null >"${OUTF}" 2>"${ERRF}" &
     CHILD=$!
     echo "${CHILD}" >"${PGF}"
   else
     # The command leads its own process group (perl setpgrp), so the cap can kill all of it.
-    perl -e 'setpgrp(0, 0); $ENV{JULI_TESTLOCK_HELD_PG} = $$; exec { $ARGV[0] } @ARGV or die "testlock: cannot run $ARGV[0]: $!\n"' \
+    perl -e 'setpgrp(0, 0); $SIG{INT} = $SIG{QUIT} = "DEFAULT"; $ENV{JULI_TESTLOCK_HELD_PG} = $$; exec { $ARGV[0] } @ARGV or die "testlock: cannot run $ARGV[0]: $!\n"' \
       -- "$@" </dev/null &
     CHILD=$!
   fi
@@ -141,6 +177,7 @@ if [ "${1:-}" = "--__inner" ]; then
   # a KILL). Besides the wall cap it watches the lock holders: if this inner part dies (our pid
   # is no longer its parent) or another pid in HOLDERS is gone (lockf TERMed or KILLed), the lock
   # is free or about to be, so it ends the command's group at once: TERM, grace, KILL.
+  # shellcheck disable=SC2086  # HOLDERS is a space-separated pid list
   perl -e '
     use Time::HiRes qw(time);
     setpgrp(0, 0);
@@ -223,9 +260,15 @@ MAX_S=900
 IDLE_S=0
 WAIT_S=3600
 LOCK=""
+HOLDER="${JULI_TESTLOCK_HOLDER:-}"
+CLASS="${JULI_TESTLOCK_CLASS:-targeted}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --full) FULL=1; shift ;;
+    --holder) [ $# -ge 2 ] || usage; HOLDER="$2"; shift 2 ;;
+    --holder=*) HOLDER="${1#*=}"; shift ;;
+    --class) [ $# -ge 2 ] || usage; CLASS="$2"; shift 2 ;;
+    --class=*) CLASS="${1#*=}"; shift ;;
     --max-s) [ $# -ge 2 ] || usage; MAX_S="$2"; shift 2 ;;
     --max-s=*) MAX_S="${1#*=}"; shift ;;
     --idle-s) [ $# -ge 2 ] || usage; IDLE_S="$2"; shift 2 ;;
@@ -241,9 +284,16 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ $# -gt 0 ] || usage
-case "${MAX_S}" in ''|*[!0-9]*) echo "${PROG}: --max-s needs whole seconds" >&2; exit 2 ;; esac
-case "${IDLE_S}" in ''|*[!0-9]*) echo "${PROG}: --idle-s needs whole seconds" >&2; exit 2 ;; esac
-case "${WAIT_S}" in ''|*[!0-9]*) echo "${PROG}: --wait-s needs whole seconds" >&2; exit 2 ;; esac
+whole_s() {  # whole_s <option> <value>: print the value as a decimal (08 is 8, not octal)
+  case "$2" in ''|*[!0-9]*) echo "${PROG}: $1 needs whole seconds" >&2; return 2 ;; esac
+  if [ "${#2}" -gt 9 ]; then echo "${PROG}: $1 needs whole seconds below 10^9 (got $2)" >&2; return 2; fi
+  echo "$((10#$2))"
+}
+MAX_S="$(whole_s --max-s "${MAX_S}")" || exit 2
+IDLE_S="$(whole_s --idle-s "${IDLE_S}")" || exit 2
+WAIT_S="$(whole_s --wait-s "${WAIT_S}")" || exit 2
+case "${CLASS}" in targeted|prepush) ;; *) echo "${PROG}: --class is targeted or prepush" >&2; exit 2 ;; esac
+HOLDER="$(printf '%s' "${HOLDER}" | tr -c 'A-Za-z0-9_.:@/+-' '_' | cut -c1-80)"  # one word in the note
 if [ -z "${LOCK}" ]; then
   WORK="${JULI_WORK_DIR:-${HOME}/Juli-AI-v2/work}"
   LOCK="${WORK}/_tools/pytest.lock"
@@ -504,27 +554,246 @@ if ancestor_lockf_holds; then
   JULI_TESTLOCK_HELD_PIDS="" "${SELF}" --__inner "${STARTED}" - "${MAX_S}" "${IDLE_S}" "${LOCK}" "${CMD[@]}"
   exit $?
 fi
+# ---- the waiting queue (GAP-pytest-lock-no-timeout) ------------------------------------------
+# Each waiter leaves a ticket in <lock>.queue/<start epoch>.<pid> (pid, class, holder, command)
+# and touches it every tick. Only the head of the queue calls lockf; the others sleep. The head
+# blocks in lockf for the rest of its wait (the kernel serves lockf waiters in arrival order, so
+# a polling head would lose to every raw lockf blocked before its last poll); a prepush head
+# still within its yield polls with 1 s instead, so it gives way to targeted runs. A ticket
+# whose pid is dead is deleted; one not touched for 120 s (a stopped process) is ignored.
+# Order: targeted runs before waiting prepush steps, then by start time; a prepush ticket that
+# has waited JULI_TESTLOCK_MAX_YIELD_S (default 900) ranks with the targeted runs by its start
+# time, so it is never starved. The inner part deletes the ticket when it holds the
+# lock; the EXIT trap deletes it otherwise (INT/TERM/HUP exit through it, within a tick).
+# shellcheck disable=SC2016  # perl source, expanded by perl
+QUEUE_PL='
+  use strict; use warnings;
+  my ($dir, $me, $yield) = @ARGV; my $now = time; my @t;
+  opendir(my $d, $dir) or do { print "1 1\n"; exit 0 };
+  for my $f (readdir $d) {
+    next unless $f =~ /^([0-9]+)\.([0-9]+)$/; my ($st, $pid) = ($1, $2); my $p = "$dir/$f";
+    if ($f ne $me) {
+      if (!(kill(0, $pid) || $!{EPERM})) { unlink $p; next; }
+      my @s = stat $p; next unless @s && $now - $s[9] <= 120;
+    }
+    open(my $h, "<", $p) or next; my $l = <$h> // ""; close $h;
+    my $cls = $l =~ /\bclass=prepush\b/ ? 1 : 0;
+    $cls = 0 if $cls && $now - $st >= $yield;
+    push @t, [$cls, $st, $pid, $f];
+  }
+  @t = sort { $a->[0] <=> $b->[0] || $a->[1] <=> $b->[1] || $a->[2] <=> $b->[2] } @t;
+  my $pos = 0; for my $i (0 .. $#t) { $pos = $i + 1 if $t[$i][3] eq $me; }
+  printf "%d %d\n", $pos || scalar(@t) + 1, scalar(@t) + ($pos ? 0 : 1);
+'
+# Raw lockf processes on this lock, from the process table (sysctl: ps is refused in the Claude
+# sandbox). argv is read with KERN_PROCARGS2 where the OS allows it; inside the sandbox another
+# session's argv is not readable, so such a lockf is listed as unverified (pid, elapsed, what it
+# runs). A lockf with a child holds a lock; one without is waiting. testlock's own lockf calls
+# (argv has --__inner, a parent that is a queued waiter, or the parent of the noted holder) are
+# left out. Output lines: holder|waiter <tab> pid <tab> elapsed s <tab> 1|0 (lock verified) <tab> text.
+# shellcheck disable=SC2016  # perl source, expanded by perl
+RAW_PL='
+  use strict; use warnings; use Cwd qw(abs_path); use File::Basename qw(dirname basename);
+  my ($lock, @ours) = @ARGV; my %ours = map { $_ => 1 } @ours;
+  sub sc { my ($mib, $sz) = @_; my $buf = "\0" x $sz; my $len = pack("Q", $sz);
+    return undef if syscall(202, $mib, length($mib) / 4, $buf, $len, 0, 0) != 0;
+    return substr($buf, 0, unpack("Q", $len)); }
+  my $all = sc(pack("i3", 1, 14, 0), 648 * 16384); exit 0 unless defined $all;
+  my (%pp, %comm, %start, %kids);
+  for (my $o = 0; $o + 648 <= length $all; $o += 648) {
+    my $r = substr($all, $o, 648); my $pid = unpack("i", substr($r, 40, 4));
+    $pp{$pid} = unpack("i", substr($r, 560, 4)); $comm{$pid} = unpack("Z*", substr($r, 243, 17));
+    $start{$pid} = unpack("q", substr($r, 0, 8)); push @{ $kids{ $pp{$pid} } }, $pid;
+  }
+  my %skip; $skip{ $pp{$_} } = 1 for grep { exists $pp{$_} } keys %ours;  # holder note pid: its lockf
+  for my $pid (sort { $start{$a} <=> $start{$b} } grep { $comm{$_} eq "lockf" } keys %comm) {
+    next if $skip{$pid} || $ours{ $pp{$pid} };
+    my $role = $kids{$pid} ? "holder" : "waiter"; my $age = time - $start{$pid};
+    my $b = sc(pack("i3", 1, 49, $pid), 262144); my @a;
+    if (defined $b && length $b > 4) {
+      my $argc = unpack("i", substr($b, 0, 4)); my @p = grep { length } split /\0/, substr($b, 4);
+      @a = @p[1 .. $argc];
+    }
+    if (@a > 1) {
+      next if grep { $_ eq "--__inner" } @a;
+      my ($k, $path) = (1, "");
+      while ($k < @a) { if ($a[$k] eq "-t") { $k += 2; next; } if ($a[$k] =~ /^-/) { $k++; next; } $path = $a[$k]; last; }
+      next unless $path =~ m{^/};
+      my $dp = abs_path(dirname($path)); next unless defined $dp && "$dp/" . basename($path) eq $lock;
+      my $cmd = join(" ", @a); $cmd = substr($cmd, 0, 160) . "..." if length $cmd > 160;
+      print "$role\t$pid\t$age\t1\t$cmd\n";
+    } else {
+      my @c = map { $comm{$_} } @{ $kids{$pid} || [] };
+      my $runs = @c ? "runs " . join(",", @c) : "no child yet";
+      print "$role\t$pid\t$age\t0\t$runs; argv not readable here, so its lock path is unverified\n";
+    }
+  }
+'
+HOLDER="${HOLDER:-wt:$(basename "${ROOT}")}"
 POLL_S="${JULI_TESTLOCK_POLL_S:-30}"
-WAITED=0
-STEP=0
-while :; do
-  lockf -k -s -t "${STEP}" "${LOCK}" "${SELF}" --__inner "${STARTED}" "${NOTE}" "${MAX_S}" "${IDLE_S}" "${LOCK}" "${CMD[@]}"
-  RC=$?
-  [ -e "${STARTED}" ] && exit "${RC}"
-  if [ "${RC}" -ne 75 ]; then
-    echo "${PROG}: lockf failed on ${LOCK} (exit ${RC})" >&2
-    exit "${RC}"
+TICK_S="${JULI_TESTLOCK_TICK_S:-1}"
+YIELD_S="${JULI_TESTLOCK_MAX_YIELD_S:-900}"
+QDIR="${LOCK}.queue"
+TICKET=""
+T0_EPOCH="$(date +%s)"
+if mkdir -p "${QDIR}" 2>/dev/null \
+  && printf 'pid=%s class=%s holder=%s started=%s cwd=%s cmd=%s\n' "$$" "${CLASS}" "${HOLDER}" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${PWD}" "${CMD[*]}" >"${QDIR}/${T0_EPOCH}.$$" 2>/dev/null; then
+  TICKET="${QDIR}/${T0_EPOCH}.$$"
+fi
+# shellcheck disable=SC2329  # invoked by trap
+leave() { rm -rf "${TMPD}"; if [ -n "${TICKET}" ]; then rm -f "${TICKET}"; fi; }
+trap leave EXIT
+LPID=""  # a lockf waiting in the background (the head blocks in the kernel for the whole wait)
+# shellcheck disable=SC2329  # invoked by trap
+on_sig() {  # on_sig <rc>: leave the queue; a background lockf is stopped, its run ended first
+  local inner t=0 g="${JULI_TESTLOCK_GRACE_S:-10}"
+  if [ -n "${LPID}" ] && [ -e "${STARTED}" ]; then
+    # We hold the lock in the background lockf, which (started async) ignores INT and QUIT, as
+    # does the inner part. End the run as the base version did (round 2, F1): TERM the inner
+    # part, which forwards TERM to the command's group, reaps it and exits; lockf then releases.
+    inner="$(head -n 1 "${STARTED}" 2>/dev/null)"
+    case "${inner}" in ''|*[!0-9]*) ;; *) kill -TERM "${inner}" 2>/dev/null ;; esac
+    while [ "${t}" -lt $(((g + 5) * 5)) ] && kill -0 "${LPID}" 2>/dev/null; do sleep 0.2; t=$((t + 1)); done
+    # Still there (a command that ignores TERM): TERM lockf; the watchdog sees the holder gone
+    # and ends the command's group (TERM, grace, KILL).
+    if kill -0 "${LPID}" 2>/dev/null; then kill -TERM "${LPID}" 2>/dev/null; fi
+    wait "${LPID}" 2>/dev/null
+  elif [ -n "${LPID}" ]; then
+    kill "${LPID}" 2>/dev/null
   fi
-  WAITED=$((WAITED + STEP))
-  if [ "${WAITED}" -ge "${WAIT_S}" ]; then
-    echo "${PROG}: gave up after ${WAITED}s waiting for ${LOCK}" >&2
-    exit 75
-  fi
+  exit "$1"
+}
+trap 'on_sig 130' INT
+trap 'on_sig 143' TERM
+trap 'on_sig 129' HUP
+trap 'on_sig 131' QUIT
+
+queue_pos() {  # prints "position total" (1 1 when there is no queue)
+  if [ -z "${TICKET}" ]; then echo "1 1"; return; fi
+  perl -e "${QUEUE_PL}" -- "${QDIR}" "${TICKET##*/}" "${YIELD_S}" 2>/dev/null || echo "1 1"
+}
+
+who_holds() {  # one line: the holder note, or the raw lockf holder(s), plus raw lockf waiters
+  local raw ours="" held="" heldu="" waiters="" nw=0 nu=0 role pid age ver txt f npid note=""
+  # The holder note counts only while its pid is alive (round 2, F5): an inner part killed with
+  # KILL leaves its note behind, and that note must not hide the raw lockf that holds the lock.
   if [ -s "${NOTE}" ]; then
-    echo "${PROG}: waiting for ${LOCK} (${WAITED}s), held by: $(head -c 400 "${NOTE}")" >&2
-  else
-    echo "${PROG}: waiting for ${LOCK} (${WAITED}s), held by an unknown process (no holder note: a raw lockf run; if it is your own outer lockf, drop it: testlock takes the lock)" >&2
+    npid="$(sed -n 's/^pid=\([0-9]*\).*/\1/p' "${NOTE}" | head -n 1)"
+    if [ -n "${npid}" ] && perl -e 'exit((kill(0, $ARGV[0]) || $!{EPERM}) ? 0 : 1)' -- "${npid}"; then
+      note="$(head -n 1 "${NOTE}" | cut -c1-400)"
+    fi
   fi
-  STEP="${POLL_S}"
-  [ $((WAITED + STEP)) -gt "${WAIT_S}" ] && STEP=$((WAIT_S - WAITED))
+  if [ "$(uname -s)" = Darwin ]; then
+    for f in "${QDIR}"/*.*; do [ -e "${f}" ] && ours="${ours} ${f##*.}"; done
+    if [ -n "${note}" ]; then ours="${ours} ${npid}"; fi
+    # shellcheck disable=SC2086  # a space-separated pid list
+    raw="$(perl -e "${RAW_PL}" -- "${LOCK}" ${ours} 2>/dev/null)"
+  fi
+  while IFS="$(printf '\t')" read -r role pid age ver txt; do
+    [ -n "${role}" ] || continue
+    if [ "${role}" = holder ]; then
+      if [ "${ver}" = 1 ]; then
+        held="${held:+${held}; }raw lockf pid ${pid} (elapsed ${age}s, no holder note): ${txt}"
+      else
+        heldu="${heldu:+${heldu}; }a lockf pid ${pid} (elapsed ${age}s, ${txt})"
+      fi
+    elif [ "${ver}" = 1 ]; then
+      nw=$((nw + 1)); [ "${nw}" -le 5 ] && waiters="${waiters:+${waiters}, }pid ${pid} ${age}s"
+    else
+      nu=$((nu + 1))
+    fi
+  done <<<"${raw}"
+  if [ -n "${note}" ]; then
+    printf '%s' "${note}"
+  elif [ -n "${held}" ]; then
+    printf '%s' "${held}"
+  elif lockf -k -s -t 0 "${LOCK}" true; then
+    printf '%s' "nobody right now (the lock is free; the head of the queue takes it next)"
+  elif [ -n "${heldu}" ]; then  # a raw lockf in another session's sandbox: the best guess there is
+    printf '%s' "${heldu}"
+  else
+    printf '%s' "an unknown process (no holder note and no raw lockf seen: a raw lockf run; if it is your own outer lockf, drop it: testlock takes the lock)"
+  fi
+  [ "${nw}" -gt 0 ] && printf '; raw lockf waiters on this lock: %s (%s)' "${nw}" "${waiters}"
+  [ "${nu}" -gt 0 ] && printf '; %s other lockf waiter(s), lock unverified' "${nu}"
+  return 0
+}
+
+S0=${SECONDS}
+WAITED=0
+TRIED=0
+NEXT_SAY=0
+POS=1
+TOTAL=1
+run_lockf() {  # run_lockf <timeout s>: one foreground lockf call that runs the inner part once it holds
+  JULI_TESTLOCK_WAITER="$$" JULI_TESTLOCK_TICKET="${TICKET}" JULI_TESTLOCK_NOTE_HOLDER="${HOLDER}" JULI_TESTLOCK_NOTE_CLASS="${CLASS}" \
+    lockf -k -s -t "$1" "${LOCK}" "${SELF}" --__inner "${STARTED}" "${NOTE}" "${MAX_S}" "${IDLE_S}" "${LOCK}" "${CMD[@]}"
+}
+after_lockf() {  # after_lockf <rc>: exit if the command ran or lockf failed; else it timed out
+  [ -e "${STARTED}" ] && exit "$1"
+  if [ "$1" -ne 75 ]; then
+    echo "${PROG}: lockf failed on ${LOCK} (exit $1)" >&2
+    exit "$1"
+  fi
+  TRIED=1
+}
+while :; do
+  if [ -n "${LPID}" ] && [ -e "${STARTED}" ]; then  # we hold the lock: wait for the command
+    while :; do
+      wait "${LPID}"
+      RC=$?
+      kill -0 "${LPID}" 2>/dev/null || exit "${RC}"
+    done
+  fi
+  if [ -n "${LPID}" ] && ! kill -0 "${LPID}" 2>/dev/null; then
+    wait "${LPID}"
+    RC=$?
+    LPID=""
+    after_lockf "${RC}"
+  fi
+  if [ -z "${LPID}" ]; then
+    if [ -n "${TICKET}" ]; then touch -c "${TICKET}" 2>/dev/null; fi
+    Q="$(queue_pos)"
+    POS="${Q% *}" TOTAL="${Q#* }"
+    WAITED=$((SECONDS - S0))
+    if { [ "${TRIED}" -eq 1 ] || [ "${POS}" -ne 1 ]; } && [ "${WAITED}" -ge "${WAIT_S}" ]; then
+      echo "${PROG}: GAVE UP waiting ${WAITED}s for ${LOCK} (queue position ${POS} of ${TOTAL}, holder $(who_holds))" >&2
+      exit 75
+    fi
+    if [ "${POS}" -eq 1 ] && [ "${TRIED}" -eq 0 ]; then
+      run_lockf 0  # a free lock is taken at once
+      after_lockf $?
+    elif [ "${POS}" -eq 1 ] && [ "${CLASS}" = prepush ] && [ "${WAITED}" -lt "${YIELD_S}" ]; then
+      # A yielding prepush step polls (1 s in the kernel queue, then the back of it again), so
+      # a targeted run that arrives meanwhile takes its place; after the max yield it blocks.
+      STEP="${TICK_S}"
+      [ $((WAITED + STEP)) -gt "${WAIT_S}" ] && STEP=$((WAIT_S - WAITED))
+      run_lockf "${STEP}"
+      after_lockf $?
+    elif [ "${POS}" -eq 1 ]; then
+      # The head blocks in the kernel for the rest of the wait: a 1 s poll re-enters the kernel's
+      # wait at the back each time and loses every release to lockf calls blocked longer (seen
+      # 2027-01-02: position 1 of 1 for 3600 s). In the background, so a signal is seen in a tick.
+      # A simple command, not the function: $! must be lockf itself, so a signal can stop it.
+      JULI_TESTLOCK_WAITER="$$" JULI_TESTLOCK_TICKET="${TICKET}" JULI_TESTLOCK_NOTE_HOLDER="${HOLDER}" JULI_TESTLOCK_NOTE_CLASS="${CLASS}" \
+        lockf -k -s -t $((WAIT_S - WAITED)) "${LOCK}" "${SELF}" --__inner "${STARTED}" "${NOTE}" "${MAX_S}" "${IDLE_S}" "${LOCK}" "${CMD[@]}" &
+      LPID=$!
+    else
+      sleep "${TICK_S}"
+    fi
+  else  # blocked in the kernel wait: keep the ticket fresh and the count current for the lines
+    sleep "${TICK_S}"
+    if [ ! -e "${STARTED}" ]; then
+      if [ -n "${TICKET}" ]; then touch -c "${TICKET}" 2>/dev/null; fi
+      Q="$(queue_pos)"
+      POS="${Q% *}" TOTAL="${Q#* }"
+    fi
+  fi
+  [ -n "${LPID}" ] && [ -e "${STARTED}" ] && continue
+  WAITED=$((SECONDS - S0))
+  if [ "${WAITED}" -ge "${NEXT_SAY}" ]; then
+    echo "${PROG}: waiting for ${LOCK} (${WAITED}s, queue position ${POS} of ${TOTAL}, class ${CLASS}), held by: $(who_holds)" >&2
+    NEXT_SAY=$((WAITED + POLL_S))
+  fi
 done
