@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { PASSWORD_MODAL_WAIT_MS } from "../src/platforms/shopee/config";
 import { isPageMessage } from "../src/platforms/shopee/content/messages";
-import { PASSWORD_RECHECK_ACTION, runLine } from "../src/platforms/shopee/popup/guide";
+import { runLine } from "../src/platforms/shopee/popup/guide";
 import {
   type FetchedReaderResponse,
   pollingWaitFor,
@@ -100,13 +100,15 @@ describe("R0-password-modal-wait: a bounded wait on the password re-check", () =
     }
   });
 
-  it("the popup tells the seller to enter the password in the open Seller Centre tab", () => {
+  it("0.3.57 (owner: no popup text): while a reader waits on the password modal the popup says nothing about it", () => {
     const readers = {
       run: { day: "2026-12-17", startedAt: NOW, index: 0, jobs: [{ id: "shop_totals" }], outcomes: {}, current: { tabId: 1, openedAt: NOW, waiting: { reason: "password_modal", at: NOW } } },
     } as unknown as ReaderSchedule;
-    // 0.3.57 (S1 D684): one action line, the owner's wording, one constant
-    expect(runLine(readers, NOW)).toBe(PASSWORD_RECHECK_ACTION);
-    expect(PASSWORD_RECHECK_ACTION).toBe("Nhập lại mật khẩu Shopee");
+    const line = runLine(readers, NOW) ?? "";
+    expect(line).not.toMatch(/mật khẩu|chờ bạn/i);
+    // the ordinary progress line, the same as with no modal
+    const plain = { run: { ...readers.run, current: { tabId: 1, openedAt: NOW } } } as unknown as ReaderSchedule;
+    expect(line).toBe(runLine(plain, NOW));
   });
 
   it("the page's wait note reaches the content script (a known message kind)", () => {

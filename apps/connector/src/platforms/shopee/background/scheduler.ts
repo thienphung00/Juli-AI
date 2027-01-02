@@ -2403,16 +2403,6 @@ export class ReaderScheduler {
     });
   }
 
-  /** 0.3.57: the popup's "Nhập lại mật khẩu Shopee" was pressed: show the waiting reader's tab again. */
-  showWaitingTab(): Promise<boolean> {
-    return this.exclusive(async () => {
-      const current = (await this.load()).sched.run?.current;
-      if (current?.waiting?.reason !== "password_modal") return false;
-      await this.deps.tabs.focus?.(current.tabId).catch(() => undefined);
-      return true;
-    });
-  }
-
   onResult(tabId: number, message: { job?: unknown; status?: unknown; detail?: unknown; responses?: unknown }): Promise<boolean> {
     return this.exclusive(async () => {
       const { state, sched } = await this.load();

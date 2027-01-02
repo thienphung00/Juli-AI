@@ -626,18 +626,6 @@ describe("timeouts and closed tabs", () => {
     expect(ctx.tabs.focused).toEqual([tab.id]);
   });
 
-  it("0.3.57: the popup's action shows the waiting tab again, and does nothing when no reader waits", async () => {
-    const ctx = setup();
-    await ctx.scheduler.tick();
-    const tab = ctx.tabs.current;
-    await ctx.scheduler.onTabReady(tab.id, tab.url);
-    expect(await ctx.scheduler.showWaitingTab()).toBe(false);
-    expect(ctx.tabs.focused).toEqual([]);
-    await ctx.scheduler.onWaiting(tab.id, { reason: "password_modal" });
-    expect(await ctx.scheduler.showWaitingTab()).toBe(true);
-    expect(ctx.tabs.focused).toEqual([tab.id, tab.id]);
-  });
-
   it("R0-password-modal-wait: a wait note from another tab changes nothing", async () => {
     const ctx = setup();
     await ctx.scheduler.tick();

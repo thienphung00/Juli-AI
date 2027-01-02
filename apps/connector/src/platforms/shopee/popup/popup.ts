@@ -4,7 +4,7 @@
 
 import { READER_IDS, readerActive, SA_ORIGIN_PATTERN } from "../config";
 import type { Backfill, ReaderSchedule } from "../background/state";
-import { adsHistoryLine, DATASET_LABELS, type Guidance, PASSWORD_RECHECK_ACTION, pageRows, problemLines, runLine, stockLine, syncGuidance, tickLine } from "./guide";
+import { adsHistoryLine, DATASET_LABELS, type Guidance, pageRows, problemLines, runLine, stockLine, syncGuidance, tickLine } from "./guide";
 import { backfillLabel, CONSENT_REQUIRED_MESSAGE, upgradeRequiredLine } from "./labels";
 import { el, fmt, openTab, send, ungrantedHosts, wireHostButton } from "../../../core/popup/shell";
 
@@ -125,11 +125,8 @@ async function render(): Promise<void> {
   const backfill = backfillLabel(state.backfill);
   el("backfill").hidden = backfill === null;
   el("backfill").textContent = backfill ?? "";
-  const readersLine = runLine(state.readers);
-  // 0.3.57: the password re-check line is one action: a click shows the waiting reader's tab again
-  el("readers").classList.toggle("action", readersLine === PASSWORD_RECHECK_ACTION);
   el("readers").textContent =
-    readersLine ??
+    runLine(state.readers) ??
     "Mỗi ngày tiện ích tự mở lần lượt các trang dưới đây trong một tab nền, đọc rồi đóng lại. Bấm tên trang để xem trên Seller Centre.";
   el("last-tick").textContent = tickLine(state.readers) ?? "";
   el("stock").textContent = stockLine(state.readers) ?? "";
@@ -179,11 +176,6 @@ el<HTMLFormElement>("pair-form").addEventListener("submit", (event) => {
 
 el("unpair").addEventListener("click", () => {
   void send({ type: "unpair" }).then(render);
-});
-
-// 0.3.57: "Nhập lại mật khẩu Shopee": show the reader's own tab, where Shopee asks (Juli never types it)
-el("readers").addEventListener("click", () => {
-  if (el("readers").classList.contains("action")) void send({ type: "show-waiting-tab" });
 });
 
 el("sync-now").addEventListener("click", () => {

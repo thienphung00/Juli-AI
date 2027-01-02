@@ -29,10 +29,3 @@ ul { padding-left: 18px; margin: 6px 0; }
 .tag.muted { background: #eaeef2; color: #57606a; }
 details { margin-top: 12px; }
 summary { cursor: pointer; font-weight: 600; }
-
-/* 0.3.57: the password re-check line is an action (a click shows the reader's tab) */
-.hint.action {
-  cursor: pointer;
-  font-weight: 600;
-  text-decoration: underline;
-}

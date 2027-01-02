@@ -878,7 +878,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return respond(otherPairings().then((list) => [...new Set(list.flatMap((x) => [...x.pack.optionalHosts]))]));
     }
     if (msg.type === "server-status") return respond(connector.serverStatus());
-    if (msg.type === "show-waiting-tab") return respond(scheduler.showWaitingTab());
     if (msg.type === "sync-now") {
       return respond(
         Promise.all([scheduler.clearBlock(), market.clearBlock(), saMarket.clearBlock(), saKeyword.clearBlock()]).then(async () => {
