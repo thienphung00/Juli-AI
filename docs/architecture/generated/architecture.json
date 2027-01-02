@@ -35,6 +35,7 @@
    "last_vn": "10:30",
    "platform": "shopee",
    "reads": [
+    "ingest_dataset_status",
     "ingest_raw_payloads",
     "ops_audit_log",
     "ops_staff",
@@ -50945,7 +50946,7 @@
   [
    "ingest",
    "ops",
-   13
+   14
   ],
   [
    "ingest",
@@ -52589,7 +52590,7 @@
     "consent": 3,
     "kpi_cache": 5,
     "onboarding": 2,
-    "ops": 13,
+    "ops": 14,
     "order_costs": 1,
     "privacy": 3,
     "shop_keywords": 2,
@@ -56637,6 +56638,11 @@
   "ingest_dataset_status": {
    "read_sites": [
     {
+     "file": "backend/src/juli_backend/services/ingest/freshness.py",
+     "function": "stale_datasets",
+     "module": "connector"
+    },
+    {
      "file": "backend/src/juli_backend/services/ingest/gateway.py",
      "function": "ingest",
      "module": "connector"
@@ -56663,6 +56669,7 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ingest/gateway.py",
     "backend/src/juli_backend/services/ingest/status.py",
     "backend/src/juli_backend/services/sample_shop/loader.py"
@@ -57998,6 +58005,11 @@
     {
      "file": "backend/src/juli_backend/services/ingest/freshness.py",
      "function": "_alerted_today",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/freshness.py",
+     "function": "_run_report_times",
      "module": "connector"
     },
     {
