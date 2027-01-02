@@ -60,6 +60,7 @@ from typing import Any, TypedDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.security.shopee_credential_refresh import shop_grant_problems
 from juli_backend.models.ingest import (
     PLATFORM_SHOPEE,
     SOURCE_EXTENSION,
@@ -69,6 +70,7 @@ from juli_backend.models.ingest import (
 from juli_backend.models.ops import OpsAuditLog
 from juli_backend.models.shopee_connector import ShopeeConnectorState
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
+from juli_backend.models.tiktok import TikTokCredential, TikTokSyncState
 from juli_backend.repositories import (
     PlatformDailyMetricsRepo,
     PlatformItemSnapshotsRepo,
@@ -707,6 +709,72 @@ async def stale_datasets(
 # -- Ops alert ------------------------------------------------------------------------
 
 
+#: t6a: a TikTok API endpoint with no successful poll for this long, while the shop's TikTok
+#: connection is active, is named in the alert (the poll runs at most hourly per shop)
+API_STALE_AFTER = timedelta(hours=48)
+TIKTOK_ACTIVE = "active"
+
+
+class ApiStale(TypedDict):
+    tiktok: list[dict[str, Any]]
+    connections: list[dict[str, Any]]
+
+
+async def stale_api(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> ApiStale | None:
+    """What stopped the shop's API sources (t6a), or ``None``. Read-only, in the shop's scope.
+
+    ``tiktok``: each ``tiktok_sync_state`` endpoint whose last successful poll
+    (``last_success_at``, advanced by an empty but successful poll too) is older than
+    :data:`API_STALE_AFTER` or never happened, judged only while the shop has an active TikTok
+    connection made more than that long ago; an active connection with no poll row at all is one
+    ``endpoint: None`` entry. ``connections``: a TikTok connection not active, or a live Shopee
+    grant revoked, needing re-login or waiting on the AMS terms. No other alert covers these: the
+    Shopee expiry notice names only active grants about to end."""
+    moment = now.astimezone(UTC).replace(tzinfo=None)
+    connections: list[dict[str, Any]] = []
+    tiktok: list[dict[str, Any]] = []
+    creds = (
+        await session.execute(
+            select(TikTokCredential.status, TikTokCredential.created_at).where(
+                TikTokCredential.shop_id == shop_id
+            )
+        )
+    ).all()
+    for status in sorted({c.status for c in creds if c.status != TIKTOK_ACTIVE}):
+        connections.append({"platform": "tiktok", "app": None, "status": status})
+    active_since = [c.created_at for c in creds if c.status == TIKTOK_ACTIVE and c.created_at]
+    if active_since and moment - min(active_since) > API_STALE_AFTER:
+        rows = (
+            await session.execute(
+                select(
+                    TikTokSyncState.endpoint,
+                    TikTokSyncState.last_success_at,
+                    TikTokSyncState.last_outcome,
+                )
+                .where(TikTokSyncState.shop_id == shop_id)
+                .order_by(TikTokSyncState.endpoint)
+            )
+        ).all()
+        if not rows:
+            tiktok.append({"endpoint": None, "last_success": None, "last_outcome": None})
+        for row in rows:
+            last = row.last_success_at
+            if last is None or moment - last > API_STALE_AFTER:
+                tiktok.append(
+                    {
+                        "endpoint": row.endpoint,
+                        "last_success": last.isoformat() if last else None,
+                        "last_outcome": row.last_outcome,
+                    }
+                )
+    for problem in await shop_grant_problems(session, shop_id):
+        status = "terms_pending" if problem.status == "active" else problem.status
+        connections.append({"platform": "shopee", "app": problem.app, "status": status})
+    if not tiktok and not connections:
+        return None
+    return {"tiktok": tiktok, "connections": connections}
+
+
 async def _alerted_today(session: AsyncSession, shop_id: uuid.UUID, today: date) -> bool:
     from juli_backend.services.ops.access import ops_role
 
@@ -901,6 +969,9 @@ async def alert_shop(
                 "days": [d.isoformat() for d in stale[:OUTDATED_DAYS_LISTED]],
             },
         }
+    api = await stale_api(session, shop_id, now=moment)
+    if api:
+        after = {**(after if after is not None else {"day": today.isoformat()}), "api_stale": api}
     if after is None:
         return None
     if await _alerted_today(session, shop_id, today):
@@ -928,10 +999,39 @@ def _stale_dataset_line(dataset: str, entry: dict[str, Any]) -> str:
     return f"{dataset}: không nhận dữ liệu từ {day} ({entry.get('last_version') or '?'}{drift})"
 
 
+_CONNECTION_STATUS = {
+    "needs_reauth": "cần đăng nhập lại",
+    "revoked": "đã bị thu hồi",
+    "terms_pending": "chờ chấp nhận điều khoản AMS",
+}
+
+
+def _api_lines(api: dict[str, Any]) -> list[str]:
+    lines = []
+    for entry in api.get("tiktok") or []:
+        if entry.get("endpoint") is None:
+            lines.append("TikTok API: chưa ghi nhận lần đọc nào dù kết nối đang hoạt động")
+            continue
+        outcome = (
+            f" (kết quả gần nhất: {entry['last_outcome']})" if entry.get("last_outcome") else ""
+        )
+        if entry.get("last_success"):
+            day = datetime.fromisoformat(entry["last_success"]).strftime("%d/%m")
+            lines.append(f"TikTok {entry['endpoint']}: đọc thành công lần cuối {day}{outcome}")
+        else:
+            lines.append(f"TikTok {entry['endpoint']}: chưa từng đọc thành công{outcome}")
+    for c in api.get("connections") or []:
+        what = _CONNECTION_STATUS.get(c["status"], c["status"])
+        name = "TikTok" if c["platform"] == "tiktok" else f"Shopee API ({c['app']})"
+        lines.append(f"kết nối {name} {what}, API ngừng đọc")
+    return lines
+
+
 def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str]:
     lines = []
     outdated_lines = []
     stale_dataset_lines = []
+    api_lines: list[str] = []
     for shop_id, after in alerts:
         parts = []
         if after.get("expiring_days"):
@@ -958,6 +1058,7 @@ def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str
             lines.append(f"- shop {shop_id}: " + "; ".join(parts))
         for dataset, entry in sorted((after.get("stale_datasets") or {}).items()):
             stale_dataset_lines.append(f"- shop {shop_id}: {_stale_dataset_line(dataset, entry)}")
+        api_lines.extend(f"- shop {shop_id}: {x}" for x in _api_lines(after.get("api_stale") or {}))
         stale = after.get("outdated_days")
         if stale:
             names = ", ".join(_vn_date(d) for d in stale["days"])
@@ -977,6 +1078,12 @@ def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str
         sections.append(
             "Bộ dữ liệu không nhận dữ liệu mới quá 48 giờ dù Connector vẫn chạy:\n"
             + "\n".join(stale_dataset_lines)
+            + "\n"
+        )
+    if api_lines:
+        sections.append(
+            "Nguồn API (TikTok, Shopee Open Platform) dừng hoặc không đọc được quá 48 giờ:\n"
+            + "\n".join(api_lines)
             + "\n"
         )
     if outdated_lines:
@@ -1064,6 +1171,8 @@ __all__ = [
     "alert_body",
     "alert_content",
     "alert_shop",
+    "API_STALE_AFTER",
+    "stale_api",
     "expiring",
     "freshness",
     "last_read",
