@@ -60,6 +60,7 @@ from typing import Any, TypedDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.integrations.tiktok.merchant import READ_CAPABILITIES
 from juli_backend.models.ingest import (
     PLATFORM_SHOPEE,
     SOURCE_EXTENSION,
@@ -67,6 +68,7 @@ from juli_backend.models.ingest import (
     IngestRawPayload,
 )
 from juli_backend.models.ops import OpsAuditLog
+from juli_backend.models.platform_kernel import Shop, User
 from juli_backend.models.shopee_connector import ShopeeConnectorState
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.models.tiktok import TikTokCredential, TikTokSyncState
@@ -725,23 +727,45 @@ async def stale_api(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime)
     ``tiktok``: each ``tiktok_sync_state`` endpoint whose last successful poll
     (``last_success_at``, advanced by an empty but successful poll too) is older than
     :data:`API_STALE_AFTER` or never happened, judged only while the shop has an active TikTok
-    connection made more than that long ago; an active connection with no poll row at all is one
+    read connection (production_read / seller_connect, as the poller) made more than that long
+    ago; nothing for a shop the poller skips on purpose (paused, disconnected, owner pending
+    deletion); an active connection with no poll row at all is one
     ``endpoint: None`` entry. ``connections``: a TikTok connection that is not active (no other
     alert names it). A stopped Shopee API grant is judged with the Shopee pull state (t6b), which
     records each job's outcome, so this L0 module never reads the grant model (L4)."""
     moment = now.astimezone(UTC).replace(tzinfo=None)
+    # the poller's own shop rule (enumerate_pollable_shops, migration 094): a shop paused or
+    # disconnected (is_active false) or whose owner is pending deletion is not polled on
+    # purpose, so nothing is stale and its connection state is not news
+    owner = (
+        await session.execute(
+            select(Shop.is_active, User.deletion_scheduled_for)
+            .join(User, User.id == Shop.user_id)
+            .where(Shop.id == shop_id)
+        )
+    ).first()
+    if owner is None or owner.is_active is False or owner.deletion_scheduled_for is not None:
+        return None
     connections: list[dict[str, Any]] = []
     tiktok: list[dict[str, Any]] = []
+    reads = [c.value for c in READ_CAPABILITIES]
     creds = (
         await session.execute(
-            select(TikTokCredential.status, TikTokCredential.created_at).where(
-                TikTokCredential.shop_id == shop_id
-            )
+            select(
+                TikTokCredential.status,
+                TikTokCredential.created_at,
+                TikTokCredential.merchant_authorization_id,
+            ).where(TikTokCredential.shop_id == shop_id, TikTokCredential.capability.in_(reads))
         )
     ).all()
     for status in sorted({c.status for c in creds if c.status != TIKTOK_ACTIVE}):
         connections.append({"platform": "tiktok", "app": None, "status": status})
-    active_since = [c.created_at for c in creds if c.status == TIKTOK_ACTIVE and c.created_at]
+    # polled only through a read credential that is active and names its merchant (094)
+    active_since = [
+        c.created_at
+        for c in creds
+        if c.status == TIKTOK_ACTIVE and c.created_at and c.merchant_authorization_id
+    ]
     if active_since and moment - min(active_since) > API_STALE_AFTER:
         rows = (
             await session.execute(

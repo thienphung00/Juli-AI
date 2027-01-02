@@ -32,7 +32,9 @@ async def _shop(session):
     return shop
 
 
-async def _tiktok(session, shop_id, *, status="active", age=timedelta(days=30)):
+async def _tiktok(
+    session, shop_id, *, status="active", age=timedelta(days=30), capability="production_read"
+):
     session.add(
         TikTokCredential(
             shop_id=shop_id,
@@ -40,6 +42,8 @@ async def _tiktok(session, shop_id, *, status="active", age=timedelta(days=30)):
             refresh_token="synthetic",
             token_expires_at=NAIVE_NOW + timedelta(hours=4),
             status=status,
+            capability=capability,
+            merchant_authorization_id="synthetic-merchant",
             created_at=NAIVE_NOW - age,
         )
     )
@@ -154,3 +158,34 @@ async def test_the_mail_words_for_a_never_read_endpoint_and_a_missing_poll():
     assert "TikTok analytics: chưa từng đọc thành công (kết quả gần nhất: skipped)" in body
     assert "TikTok API: chưa ghi nhận lần đọc nào" in body
     assert "kết nối TikTok cần đăng nhập lại" in body
+
+
+async def test_a_paused_or_disconnected_shop_is_not_listed(session):
+    """Ops disconnect sets the credentials to needs_reauth and the shop inactive; a deauthorized
+    shop is only inactive: the poller skips both on purpose."""
+    shop = await _shop(session)
+    await _tiktok(session, shop.id, status="needs_reauth")
+    await _poll(session, shop.id, "orders", success_age=timedelta(days=5))
+    shop.is_active = False
+    await session.flush()
+    assert await freshness.stale_api(session, shop.id, now=NOW) is None
+
+
+async def test_a_shop_whose_owner_is_pending_deletion_is_not_listed(session):
+    from juli_backend.models.platform_kernel import User
+
+    shop = await _shop(session)
+    await _tiktok(session, shop.id)
+    await _poll(session, shop.id, "orders", success_age=timedelta(days=5))
+    owner = await session.get(User, shop.user_id)
+    owner.deletion_scheduled_for = NAIVE_NOW + timedelta(days=20)
+    await session.flush()
+    assert await freshness.stale_api(session, shop.id, now=NOW) is None
+
+
+async def test_a_credential_that_cannot_read_is_not_judged(session):
+    """A write-only credential never polls: no 'no poll row' entry and no connection line."""
+    shop = await _shop(session)
+    await _tiktok(session, shop.id, capability="sandbox_write")
+    await _tiktok(session, shop.id, capability="sandbox_write", status="needs_reauth")
+    assert await freshness.stale_api(session, shop.id, now=NOW) is None
