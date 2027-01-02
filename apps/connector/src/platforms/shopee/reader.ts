@@ -514,6 +514,7 @@ async function send(
   tolerateError = false,
   permissionAware = false,
   softRefusal = false,
+  retried = false,
 ): Promise<ReaderResponse> {
   await passwordModalWait(env, collected);
   // 0.3.29: a mydata call from a page outside /datacenter/ is answered "not login": never sent
@@ -562,6 +563,16 @@ async function send(
   // page (the anti-fraud code) still stops the whole job.
   if (softRefusal && isSoftRefusal(status, body)) return result;
   if (verdict === "captcha") throw new Stop(fail("blocked_captcha", collected, `http_${status}`));
+  if (verdict === "login" && !retried && isDatacenterPath(pathname ?? "")) {
+    // 0.3.58 (GAP-evening-pass-stops-on-dc-login): a Data Center 401 is how Shopee's per-tab password
+    // re-check shows to a request; the modal follows on the page. Same wait as the modal itself (0.3.57),
+    // then the request once more. No modal: the login stop it always was.
+    const modal = () => env.passwordModalVisible?.() === true;
+    if (await env.waitFor(modal, READER_TEMPLATE_WAIT_MS)) {
+      await passwordModalWait(env, collected);
+      return send(env, request, collected, extra, tolerateError, permissionAware, softRefusal, true);
+    }
+  }
   if (verdict === "login") throw new Stop(fail("blocked_login", collected, `http_${status}`));
   if (verdict === "rate") throw new Stop(fail("blocked_rate", collected, `http_${status}`));
   if (verdict === "error" && tolerateError) return result;
@@ -2197,7 +2208,8 @@ async function readAffiliateConversions(
   await env.waitFor(seen, READER_TEMPLATE_WAIT_MS / 2);
   const template = env.template("affiliate_conversion");
   const size = template ? pageSizeOf(template, AFFILIATE_PAGE_SIZE_DEFAULT) : AFFILIATE_PAGE_SIZE_DEFAULT;
-  for (const period of conversionWindows(env.now(), history)) {
+  // 0.3.58: a history job reads its history windows only; the fresh job (no history) reads the 30-day window
+  for (const period of history.length > 0 ? [...history] : conversionWindows(env.now())) {
     await readConversionWindow(env, collected, template, size, period);
   }
 }
