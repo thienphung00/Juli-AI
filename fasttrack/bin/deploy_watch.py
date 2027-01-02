@@ -46,6 +46,10 @@ class GaveUp(RuntimeError):
     """A GitHub read failed RETRY_TRIES times in a row."""
 
 
+#: The watcher's own sleep: tests patch this, never the process-wide time.sleep.
+_sleep: Callable[[float], None] = time.sleep
+
+
 def with_retry(
     fn: Callable[..., Any],
     *args: Any,
@@ -57,7 +61,7 @@ def with_retry(
     backoff base_s, 2*base_s, 4*base_s, ...; GaveUp after `tries` failures (module defaults)."""
     tries = RETRY_TRIES if tries is None else tries
     base_s = RETRY_BASE_S if base_s is None else base_s
-    sleep = sleep or time.sleep
+    sleep = sleep or _sleep
     last: BaseException | None = None
     for n in range(tries):
         try:
@@ -207,7 +211,7 @@ def _watch(a: argparse.Namespace) -> int:
                 return 0
         if a.once:
             return 2
-        time.sleep(a.interval)
+        _sleep(a.interval)
 
 
 if __name__ == "__main__":
