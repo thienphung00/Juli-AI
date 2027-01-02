@@ -2336,6 +2336,8 @@ export class ReaderScheduler {
           ...(job.lane === "catchup" ? { catchup: true } : {}),
           // 0.3.39 (D379): the page's second load in this run waits longer for its own calls
           ...(run.current?.reopened ? { slow: true } : {}),
+          // 0.3.57 (GAP-password-recheck-per-page): one whole password wait per section and run
+          ...(run.walls?.[readerSection(job.id)]?.reason === "password_recheck" ? { passwordWait: false } : {}),
           // What is left of today's shared budget for this job's own requests.
           budget,
         },
@@ -2388,7 +2390,13 @@ export class ReaderScheduler {
         const waited = Math.min(PASSWORD_MODAL_WAIT_MS, Math.max(0, this.deps.now() - waiting.at));
         run.current = { ...rest, waitedMs: (rest.waitedMs ?? 0) + waited };
       } else if (message.reason === "password_modal") {
+        const first = !run.current.waiting;
         run.current = { ...run.current, waiting: { reason: "password_modal", at: this.deps.now() } };
+        await this.save(sched);
+        // 0.3.57 (GAP-password-recheck-per-page): Shopee asks again in each new tab, so the seller must
+        // confirm in THIS one: show it in its window (never the window's focus; never typed into)
+        if (first) await this.deps.tabs.focus?.(tabId).catch(() => undefined);
+        return true;
       } else return false;
       await this.save(sched);
       return true;

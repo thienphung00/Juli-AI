@@ -125,6 +125,11 @@ export interface ReaderJob {
   slow?: boolean;
   /** 0.3.54 (D706): the job is on the catch-up lane (the server's hole days): shop_totals asks one day per request. */
   catchup?: boolean;
+  /**
+   * 0.3.57 (GAP-password-recheck-per-page): false = a page of this section already waited the whole
+   * PASSWORD_MODAL_WAIT_MS in this run with nobody confirming: on the modal this job stops at once.
+   */
+  passwordWait?: boolean;
 }
 
 /** 0.3.39 (D379): a slow load waits this many times longer for the page's own calls before "needs_template". */
@@ -236,6 +241,8 @@ export interface ReaderEnv {
   passwordModalVisible?: () => boolean;
   /** R0-password-modal-wait (Q169): the job is waiting on the seller (the page hook tells the scheduler). */
   onWaiting?: (reason: "password_modal" | "cleared") => void;
+  /** 0.3.57: the job's `passwordWait` (runReaderJob sets it); false = no wait on the password modal. */
+  passwordWait?: boolean;
   /** Request headers the page sent on its own /api/mydata calls (a template for endpoints it never called). */
   mydataHeaders?: () => Record<string, string> | undefined;
   /** The tab's current path (a client-side redirect to a login or verification page). */
@@ -488,6 +495,8 @@ class Stop extends Error {
 async function passwordModalWait(env: ReaderEnv, collected: ReaderResponse[]): Promise<void> {
   const modal = () => env.passwordModalVisible?.() === true;
   if (!modal()) return;
+  // 0.3.57: nobody confirmed an earlier page's wait in this run: no second wait, the stop it always was
+  if (env.passwordWait === false) throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
   env.onWaiting?.("password_modal");
   if (await env.waitFor(() => !modal(), PASSWORD_MODAL_WAIT_MS)) {
     env.onWaiting?.("cleared"); // F2: the scheduler drops the wait (only the time waited counts)
@@ -2460,7 +2469,8 @@ export const AFFILIATE_CAPTURES: Partial<Record<ReaderId, readonly ReaderEndpoin
 };
 
 /** Run one reader job against the open Seller Centre page. Never throws. */
-export async function runReaderJob(job: ReaderJob, env: ReaderEnv): Promise<ReaderOutcome> {
+export async function runReaderJob(job: ReaderJob, rawEnv: ReaderEnv): Promise<ReaderOutcome> {
+  const env: ReaderEnv = job.passwordWait === false ? { ...rawEnv, passwordWait: false } : rawEnv;
   const collected: ReaderResponse[] = [];
   let partial: string | undefined;
   try {

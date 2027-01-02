@@ -58,15 +58,16 @@ async def _stored(session, line_id):
 async def test_a_zero_share_keeps_the_line_and_is_not_counted(session):
     shop = await _shop(session)
     first, last = await _order(session, shop, 11)
-    # 0.01 over two equal lines: the first share rounds to 0.00, the last takes the 0.01
+    # 0.01 over two equal lines: largest-remainder cents (split_amount) gives the cent to the
+    # earlier line on a tie; the last line's share is 0
     row = SimpleNamespace(
         order_ref=first.order_ref, order_shop_voucher=Decimal("0.01"), order_platform_voucher=None
     )
     filled = await split_order_vouchers(session, [row], _provenance(shop.id))
     await session.commit()
     assert filled == 1  # before: 2
-    assert await _stored(session, first.id) == (Decimal(0), OLD)  # before: updated_at moved
-    assert await _stored(session, last.id) == (Decimal("0.01"), STAMP)
+    assert await _stored(session, first.id) == (Decimal("0.01"), STAMP)
+    assert await _stored(session, last.id) == (Decimal(0), OLD)  # before #2561: updated_at moved
 
 
 async def test_non_zero_shares_are_written_and_move_the_change_time(session):
