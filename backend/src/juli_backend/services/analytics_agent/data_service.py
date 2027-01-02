@@ -1304,13 +1304,11 @@ class ServiceData:
         each day states Shopee's ``direct_order`` (one row per campaign-day, the placed-orders
         row first, as ``measure.campaign_days_of``), its (day, spend, budget, ad orders) rows,
         and the days of ``measure.load_campaign_days`` (the own orders' one basis)."""
+        from juli_backend.facts.ads_campaign_days import load_campaign_days as load_ads_days
         from juli_backend.repositories import PlatformDailyMetricsRepo
         from juli_backend.services.shopee_analytics import loaders
-        from juli_backend.services.shopee_recommendations.loader import ADS_DAILY
 
-        rows = await PlatformDailyMetricsRepo(s).window(
-            self.shop, datasets=[ADS_DAILY], start=a, end=b, any_item=True
-        )
+        rows = await load_ads_days(PlatformDailyMetricsRepo(s), self.shop, a, b)
         chosen: dict[tuple[str, date], Any] = {}
         for r in rows:
             if r.segment == "all":
@@ -1321,11 +1319,8 @@ class ServiceData:
         days: dict[str, dict[date, Any]] = {}
         budget: dict[str, list[tuple[date, Any, Any, Any]]] = {}
         for (seg, day), r in chosen.items():
-            extra = dict(r.extra or {})
-            days.setdefault(seg, {})[day] = extra.get("direct_order")
-            budget.setdefault(seg, []).append(
-                (day, extra.get("cost"), extra.get("daily_budget"), r.orders)
-            )
+            days.setdefault(seg, {})[day] = r.direct_order
+            budget.setdefault(seg, []).append((day, r.cost, r.daily_budget, r.orders))
         from juli_backend.services.shopee_recommendations.measure import load_campaign_days
 
         measured = await load_campaign_days(s, self.shop, a, b)
@@ -1339,39 +1334,37 @@ class ServiceData:
             return []
         from decimal import Decimal
 
+        from juli_backend.facts.ads_campaign_days import load_campaign_days as load_ads_days
         from juli_backend.repositories import PlatformDailyMetricsRepo
-        from juli_backend.services.shopee_recommendations.loader import ADS_DAILY
 
         async with self._f() as s:
             try:
-                rows = await PlatformDailyMetricsRepo(s).window(
-                    self.shop, datasets=[ADS_DAILY], start=a, end=b, any_item=True
-                )
-                plain = [(r.day, r.segment, dict(r.extra or {}), r.orders) for r in rows]
+                rows = await load_ads_days(PlatformDailyMetricsRepo(s), self.shop, a, b)
+                plain = [(r.day, r.segment, r, r.orders) for r in rows]
                 # the same reconcile as Đo lường / the dashboard: the day's spend is the ONE total
                 from juli_backend.services.shopee_analytics import loaders
                 from juli_backend.services.shopee_recommendations.measure import reconciled_spend
 
                 raw: dict[tuple[str, date], Decimal] = {}
                 classes: dict[tuple[str, date], str] = {}
-                for day, seg, extra, _o in plain:
+                for day, seg, ad, _o in plain:
                     if seg != "all":
                         raw[(seg, day)] = raw.get((seg, day), Decimal(0)) + Decimal(
-                            str(extra.get("cost") or 0)
+                            str(ad.cost or 0)
                         )
-                        classes[(seg, day)] = loaders.ad_type_class(extra.get("ad_type"))
+                        classes[(seg, day)] = loaders.ad_type_class(ad.ad_type)
                 fixed = await reconciled_spend(s, self.shop, raw, classes, a, b)
             finally:
                 await s.rollback()
         per: dict[date, dict[str, Any]] = {}
-        for day, seg, extra, orders in plain:
+        for day, seg, ad, orders in plain:
             if seg == "all":
                 continue
             d = per.setdefault(
                 day, {"day": day, "spend": Decimal(0), "budget": Decimal(0), "ad_orders": 0.0}
             )
             d["ad_orders"] += float(orders or 0)
-            bud = extra.get("daily_budget")
+            bud = ad.daily_budget
             d["budget"] = (
                 None if bud is None or d["budget"] is None else d["budget"] + Decimal(str(bud))
             )

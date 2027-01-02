@@ -14,12 +14,13 @@ import pytest
 
 from juli_backend.services.shopee_analytics import loaders, stored
 from juli_backend.services.shopee_recommendations import measure, running
+from tests.support.campaign_rows import campaign_row
 
 DAY = date(2026, 11, 10)
 
 
 def _camp(segment: str, extra: dict[str, Any]) -> SimpleNamespace:
-    return SimpleNamespace(
+    return campaign_row(
         day=DAY, segment=segment, order_type="placed", impressions=D(10), clicks=D(1),
         orders=D(2), gmv=D(200_000), extra={"direct_order": 1, "direct_gmv": 100_000, **extra},
         platform_source=segment,
@@ -50,7 +51,7 @@ def test_measured_spend_equals_the_dashboards_connector_day(monkeypatch: pytest.
     rows = [
         _camp("c1", {"cost": 100_000}),
         _camp("c2", {"cost": 40_000, "ads_expense": 70_000}),  # `ads_expense` is never read
-        SimpleNamespace(**{**_camp("all", {"cost": 1}).__dict__}),
+        campaign_row(**_camp("all", {"cost": 1}).__dict__),
     ]
     dash, measured = _both(rows, monkeypatch)
     total = sum(float(measured[k][DAY].spend) for k in measured)

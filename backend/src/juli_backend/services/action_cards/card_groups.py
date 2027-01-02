@@ -102,6 +102,7 @@ from typing import Any
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.facts.a34_days import A34Row, load_product_rows
 from juli_backend.models.card_groups import (
     ARM_CONTROL,
     ARM_TREATED,
@@ -1391,18 +1392,8 @@ async def _before_totals(
     }
     if not arms:
         return out
-    rows = (
-        await session.execute(
-            select(AnalyticsPerformanceInterval).where(
-                AnalyticsPerformanceInterval.shop_id == shop_id,
-                AnalyticsPerformanceInterval.grain == "product",
-                AnalyticsPerformanceInterval.tiktok_product_id.in_(list(arms)),
-                AnalyticsPerformanceInterval.start_date >= start,
-                AnalyticsPerformanceInterval.start_date <= end,
-            )
-        )
-    ).scalars()
-    by_product: dict[str, list[AnalyticsPerformanceInterval]] = defaultdict(list)
+    rows = await load_product_rows(session, shop_id, list(arms), start, end)
+    by_product: dict[str, list[A34Row]] = defaultdict(list)
     for row in rows:
         if row.tiktok_product_id:
             by_product[row.tiktok_product_id].append(row)

@@ -39,6 +39,7 @@ from juli_backend.services.shopee_builder.engine_families.measure import (
 )
 from juli_backend.services.shopee_recommendations import config, forecast
 from juli_backend.services.shopee_recommendations.loader import target_reliable
+from tests.support.campaign_rows import campaign_row
 from tests.unit.test_p100_ads_edit import BE_CPA, base, camp, evaluate, facts, spec
 
 MARGIN = D("0.307")  # contribution ÷ GMV after giá vốn, Shopee fees and vouchers
@@ -301,7 +302,7 @@ async def _settings(monkeypatch, rows):
 
 
 def _row(day: int, extra: dict[str, Any]):
-    return SimpleNamespace(
+    return campaign_row(
         segment="c1",
         day=date(2026, 11, day),
         captured_at=datetime(2026, 11, day, 20, 0),

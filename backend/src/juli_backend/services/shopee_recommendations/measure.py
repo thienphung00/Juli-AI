@@ -27,6 +27,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.domains.decisions import facade as decisions
+from juli_backend.facts.ads_campaign_days import (
+    campaign_days,
+)
+from juli_backend.facts.ads_campaign_days import (
+    load_campaign_days as load_ads_campaign_days,
+)
 from juli_backend.models.card_events import (
     ACTOR_SYSTEM,
     EVENT_IMPACT_FINAL,
@@ -206,7 +212,7 @@ def campaign_days_of(
     campaign-day: the placed-orders row when a day has both bases."""
     keep = 1.0 if cancel_rate is None else 1.0 - min(max(float(cancel_rate), 0.0), 1.0)
     chosen: dict[tuple[str, date], Any] = {}
-    for r in rows:
+    for r in campaign_days(rows):  # facts.ads_campaign_days owns the ``extra`` reads
         if r.segment == "all":
             continue
         key = (r.segment, r.day)
@@ -214,13 +220,12 @@ def campaign_days_of(
             chosen[key] = r
     out: dict[str, dict[date, DayAgg]] = defaultdict(lambda: defaultdict(DayAgg))
     for (segment, day), r in chosen.items():
-        extra = r.extra or {}
         a = out[segment][day]
         a.views += float(r.impressions or 0)
         a.clicks += float(r.clicks or 0)
-        a.orders += float(extra.get("direct_order") or 0) * keep
-        a.gmv += float(extra.get("direct_gmv") or 0)
-        known = loaders.campaign_day_spend_known(extra)
+        a.orders += float(r.direct_order or 0) * keep
+        a.gmv += float(r.direct_gmv or 0)
+        known = loaders.opt_decimal(r.cost)
         if known is None:
             a.spend_unknown = True  # absent cost: unknown, not a 0 spend
         else:
@@ -231,9 +236,7 @@ def campaign_days_of(
 async def load_campaign_days(
     session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
 ) -> dict[str, dict[date, DayAgg]]:
-    rows = await PlatformDailyMetricsRepo(session).window(
-        shop_id, datasets=[ADS_DAILY], start=first, end=last, any_item=True
-    )
+    rows = await load_ads_campaign_days(PlatformDailyMetricsRepo(session), shop_id, first, last)
     # the shop's cancel rate of its recent days (a backfill may span more than a Window allows)
     recent = max(first, last - timedelta(days=CANCEL_RATE_DAYS - 1))
     cancel = await loaders.load_cancel_rate(session, shop_id, Window(recent, last))
@@ -245,13 +248,13 @@ def ad_classes_of(rows: Iterable[Any]) -> dict[tuple[str, date], str]:
     """(campaign segment, day) -> its ad class (``loaders.ad_type_class`` of the row's type); the
     same one row per campaign-day as :func:`campaign_days_of` (placed first)."""
     chosen: dict[tuple[str, date], Any] = {}
-    for r in rows:
+    for r in campaign_days(rows):
         if r.segment == "all":
             continue
         key = (r.segment, r.day)
         if key not in chosen or r.order_type == loaders.PLACED:
             chosen[key] = r
-    return {k: loaders.ad_type_class((r.extra or {}).get("ad_type")) for k, r in chosen.items()}
+    return {k: loaders.ad_type_class(r.ad_type) for k, r in chosen.items()}
 
 
 async def reconciled_spend(

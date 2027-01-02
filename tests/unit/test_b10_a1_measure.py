@@ -5,12 +5,12 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal as D
-from types import SimpleNamespace
 
 from juli_backend.services.metrics import registry
 from juli_backend.services.shopee_builder.engine import wire
 from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_recommendations import measure
+from tests.support.campaign_rows import campaign_row
 
 DAY = date(2026, 11, 9)
 
@@ -23,11 +23,11 @@ def test_the_campaign_ads_spend_has_its_own_registry_id_on_the_ads_spend_compone
 
 def test_a_campaign_day_spend_is_the_stored_row_and_an_unstated_cost_is_unknown():
     rows = [
-        SimpleNamespace(
+        campaign_row(
             segment="c1", day=DAY, order_type="placed", impressions=10, clicks=2,
             extra={"cost": 12000, "direct_order": 1, "direct_gmv": 90000},
         ),
-        SimpleNamespace(
+        campaign_row(
             segment="c2", day=DAY, order_type="placed", impressions=10, clicks=2,
             extra={"direct_order": 1, "direct_gmv": 1},
         ),

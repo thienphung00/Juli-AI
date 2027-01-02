@@ -1353,31 +1353,40 @@ def _cost_block(env: RecoEnv, j: Joint, base: Mapping[str, Any] | None = None) -
     own days inside the horizon and the cap compares the horizon's spend (today's spend per day
     × the horizon's days + the cards' cost there) with the cap × those days."""
     days = Decimal(j.horizon.days if j.horizon is not None else config.DAYS_PER_MONTH)
-    before = Decimal(str(base["chi_per_day"])) if base is not None else env.shop_chi_per_day()
+    if base is not None:
+        before = None if base["chi_per_day"] is None else Decimal(str(base["chi_per_day"]))
+    else:
+        before = env.shop_chi_per_day()  # None: no gold commission day, the chi is unknown
     delta_total = Decimal(str(j.certain["dchi"]))
     delta = delta_total / days
-    after = before + delta
+    after = None if before is None else before + delta
     cap = env.daily_cap
-    over = cap is not None and after * days > cap * days
+    over = None if cap is None or after is None else after * days > cap * days
     out: dict[str, Any] = {
-        "per_day_before": float(before),
-        "per_day_after": float(after),
+        "per_day_before": None if before is None else float(before),
+        "per_day_after": None if after is None else float(after),
         "delta_per_day": float(delta),
-        "per_month_after": float(after * days),
+        "per_month_after": None if after is None else float(after * days),
         "delta_per_month": j.certain["dchi"],
         "cap_per_day": None if cap is None else float(cap),
-        "over_cap": bool(over),
-        "over_by_per_day": float(after - cap) if over and cap is not None else 0.0,
+        "over_cap": over,
+        "over_by_per_day": float(after - cap)
+        if over and cap is not None and after is not None
+        else 0.0,
         "label": "Chi phí = quảng cáo + voucher + khuyến mãi + combo + hoa hồng",
     }
     if j.horizon is not None:
         out.update(
             horizon=j.horizon.json(),
-            horizon_spend_before=float(before * days),
+            horizon_spend_before=None if before is None else float(before * days),
             horizon_spend_delta=float(delta_total),
-            horizon_spend_after=float(after * days),
+            horizon_spend_after=None if after is None else float(after * days),
             horizon_cap=None if cap is None else float(cap * days),
-            over_by_horizon=float(after * days - cap * days) if over and cap is not None else 0.0,
+            over_by_horizon=(
+                float(after * days - cap * days)
+                if over and cap is not None and after is not None
+                else 0.0
+            ),
             ads_campaigns=list(j.ads_campaigns.values()),
             cost_unknown_cards=list(j.cost_unknown),
             cost_complete=not j.cost_unknown,
@@ -2247,19 +2256,21 @@ def _merge_cost(
     base = dict(sides[0]["cost"])
     days = float((base.get("horizon") or {}).get("days") or config.DAYS_PER_MONTH)
     delta_total = sum(float(s["cost"].get("horizon_spend_delta") or 0.0) for s in sides)
-    before = float(base["per_day_before"])
-    after = before + delta_total / days
+    before = None if base["per_day_before"] is None else float(base["per_day_before"])
+    after = None if before is None else before + delta_total / days
     cap = base.get("cap_per_day")
-    over = cap is not None and after > float(cap)
+    over = None if cap is None or after is None else after > float(cap)
     base.update(
         per_day_after=after,
         delta_per_day=delta_total / days,
-        per_month_after=after * days,
+        per_month_after=None if after is None else after * days,
         delta_per_month=sum(float(s["cost"].get("delta_per_month") or 0.0) for s in sides),
-        over_cap=bool(over),
-        over_by_per_day=float(after - float(cap)) if over and cap is not None else 0.0,
+        over_cap=over,
+        over_by_per_day=(
+            float(after - float(cap)) if over and cap is not None and after is not None else 0.0
+        ),
         horizon_spend_delta=delta_total,
-        horizon_spend_after=after * days,
+        horizon_spend_after=None if after is None else after * days,
         cost_unknown_cards=list(
             dict.fromkeys(i for s in sides for i in s["cost"].get("cost_unknown_cards") or [])
         ),

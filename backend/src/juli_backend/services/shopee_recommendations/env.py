@@ -15,14 +15,16 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 from juli_backend.facts.channel_days import ChannelCells
+from juli_backend.services.shopee_analytics.channel_split import gold_commission
 from juli_backend.services.shopee_analytics.compute import PeriodView, campaign_of
+from juli_backend.services.shopee_analytics.engine import formula_line
 from juli_backend.services.shopee_analytics.loaders import ShopContext
 from juli_backend.services.shopee_profit.fees import FeeSchedule
 from juli_backend.services.shopee_profit.floor import FloorInputs, FloorResult, compute_floor
@@ -292,13 +294,7 @@ class RecoEnv:
                 if (ln.actual_fees is not None or ln.income is not None) and self.schedule(
                     ln.product_id
                 ).formula_on(ln.order_date):
-                    # The formula replaces the reported fees, but the affiliate commission the
-                    # income row stated stays: dropping it left an affiliate line with no
-                    # commission and the whole line's profit unknown.
-                    commission = ln.commission
-                    if commission is None and ln.income is not None and ln.affiliate:
-                        commission = ln.income.commission
-                    ln = replace(ln, actual_fees=None, income=None, commission=commission)
+                    ln = formula_line(ln)
                 out.append(ln)
         return out
 
@@ -406,15 +402,17 @@ class RecoEnv:
         now = current.orders_30d(self)
         return int(self.view.window_totals.orders or 0) if now is None else int(now)
 
-    def shop_chi_per_day(self) -> Decimal:
+    def shop_chi_per_day(self) -> Decimal | None:
         """Marketing spend per day in the window: ads + voucher + khuyen mai + combo + commission
-        (the same chi as the five numbers: a returned order's discounts are no spend)."""
+        (the same chi as the five numbers: a returned order's discounts are no spend). The
+        commission is the settlement commission of the gold days (``gold_commission``, ONE-CALC);
+        a window with none is unknown: ``None`` ("—"), never a line sum and never 0."""
+        commission = gold_commission(self.view)
+        if commission is None:
+            return None
         pairs = self.sales_pairs
         promo = sum((pb.promo_discount for _, pb in pairs), ZERO)
         voucher = sum((pb.voucher for _, pb in pairs), ZERO)
         combo = sum((pb.bundle for _, pb in pairs), ZERO)
-        commission = sum(
-            (pb.commission or ZERO for _, pb in pairs if pb.excluded_reason is None), ZERO
-        )
         total = self.view.ads.total_spend + promo + voucher + combo + commission
         return total / Decimal(self.window_days)

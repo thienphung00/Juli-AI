@@ -1,5 +1,21 @@
 """R4 guard: no L4-L6 module reads L1/L2 money (ETL-R4; D667, D668, D669).
 
+Terms (internal engineering terms, defined here and not in GLOSSARY.md; batch-r4-money-reads Q7):
+- **L1/L2 money**: a raw money column of source data: an order line, a report row, an entity or
+  legacy total; gold (the precomputed per-tab tables) is where readers should go instead.
+- **R4 money read**: a read of L1/L2 money by L4, L5a, L5b or L6 code (ETL-R4). The profit
+  engine is exempt (D667), and so is a pair's ``ProfitBreakdown``: a number the engine computed,
+  not a source column (``pb`` in ``for ln, pb in view.pairs``; ``ln`` stays a line).
+- **shrink-only allowlist**: ``ALLOWED`` and ``FOUND_1228``, exact lists of the reads that may
+  stay, each row with its reason; a row may be deleted, never added, and a ceiling only lowered
+  (D702).
+- **typed line parameter**: a function parameter annotated with a line or row model
+  (``lines: Sequence[ShopeeOrderLine]``); its reads count as reads of that model (GAP-r4-typed-
+  lines-param). A dict row (``r["deal_price"]``, ``combo_lines.from_payload``) is not visible
+  to this scan.
+- **module-alias read**: ``import juli_backend.models.shopee_profit as _sp`` then
+  ``_sp.ShopeeOrderLine.deal_price``; read like the bare model name.
+
 Import-linter cannot say this (the line models sit in ``models.shopee_profit``, an L4 package),
 so D667 makes it a name scan of the source: AST plus SQL strings.
 
@@ -257,19 +273,10 @@ _RANK_IDS = (  # re-checked 2026-12-28: only ids leave the function, no amount
     "ranks item ids by line GMV (the order only, no amount returned); replaceable by a gold "
     "product-day GMV sort (D668)"
 )
-_A34_BASIS = (
-    "TikTok A-34 report GMV (Shopee-style placed basis, cancelled and refunded included); gold's "
-    "TikTok GMV is order-line based, so a move changes the number: the owner picks the basis "
-    "(D669)"
-)
 _LEGACY_TIKTOK = (
     "legacy TikTok rule engine scores from the stored entity total (products/livestreams "
     "revenue); live through api/routes/recommendations.py -> legacy_recommendations; gold has "
     "no livestream grain (D669)"
-)
-_SC_ADS_SPEND = (
-    "the Seller Centre ads report's per-campaign day spend (extra cost) read from "
-    "platform_daily_metrics, not gold campaign rows"
 )
 
 Key = tuple[str, str, frozenset[str]]
@@ -499,8 +506,6 @@ ALLOWED: dict[Key, str] = {
     ),
 }
 
-_A34_ITEM = "GAP-r4-a34-basis"
-_SC_ADS_ITEM = "GAP-r4-sc-ads-extra"
 _COMBO_DAYS = (
     "the shop's combo days, found as days with a line whose combo discount (bundle_discount, read "
     "by getattr) is above 0, for the combo-reach evidence and its backtest: a line money column "
@@ -511,8 +516,9 @@ _COMMISSION_ITEM = "GAP-r4-line-commission-readers"
 
 #: Existing debt the 2026-12-28 widening made visible at f7af5eb08 (batch-1228-w4-money-scan
 #: t1): reads the scan could not see before. No reader was added. Key -> (successor ledger
-#: item, reason). A separate list so ALLOWED does not grow; frozen at 32 rows, shrink-only.
-FOUND_1228_CEILING = 32  # may only be lowered
+#: item, reason). A separate list so ALLOWED does not grow; frozen at 32 rows, shrink-only (28
+#: after t4, 23 after t1, 19 after t2-a34 and 18 after t3-commission of batch-r4-money-reads).
+FOUND_1228_CEILING = 18  # may only be lowered
 FOUND_1228: dict[Key, tuple[str, str]] = {
     (
         "ai/ranking/anomaly.py",
@@ -564,12 +570,14 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
     ("repositories/combo_lines.py", "_total", frozenset({"row.deal_price"})): (
         "GAP-r4-typed-lines-param",
         "C9 (E150) line repair: a combo's deal-price total (deal_price x qty) of the rows its same-"
-        "file callers hand in, to check a collapsed combo against its siblings (D668)",
+        "file callers hand in, to check a collapsed combo against its siblings (D668)"
+        "; the row stays until an owner decision: typed line parameter (GAP-r4-typed-lines-param)",
     ),
     ("repositories/combo_lines.py", "collapsed_parent", frozenset({"row.bundle_discount"})): (
         "GAP-r4-typed-lines-param",
         "C9 (E150) line repair: finds a collapsed combo parent by its zero combo discount before "
-        "lines are counted; a per-line correction, not a total (D668)",
+        "lines are counted; a per-line correction, not a total (D668)"
+        "; the row stays until an owner decision: typed line parameter (GAP-r4-typed-lines-param)",
     ),
     (
         "repositories/combo_lines.py",
@@ -578,41 +586,8 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
     ): (
         "GAP-r4-typed-lines-param",
         "C9 (E150) line repair: rebuilds a collapsed combo's line 0 from its siblings' deal price "
-        "and combo discount; a per-line correction, not a total (D668)",
-    ),
-    (
-        "services/action_cards/card_groups.py",
-        "_before_totals",
-        frozenset({"AnalyticsPerformanceInterval.*", "row.gmv"}),
-    ): (_A34_ITEM, "group verdict before-launch GMV; " + _A34_BASIS),
-    (
-        "services/action_cards/optimize_product_cards.py",
-        "<module>",
-        frozenset({"AnalyticsPerformanceInterval.gmv"}),
-    ): (_A34_ITEM, "the product-day column list load_product_days selects; " + _A34_BASIS),
-    (
-        "services/action_cards/optimize_product_cards.py",
-        "load_product_days",
-        frozenset(
-            {"AnalyticsPerformanceInterval.*", "AnalyticsPerformanceInterval.gmv", "row.gmv"}
-        ),
-    ): (_A34_ITEM, "Optimize Product card facts (product and SKU day GMV); " + _A34_BASIS),
-    (
-        "services/analytics_agent/data_service.py",
-        "ServiceData._campaign_days",
-        frozenset({"extra:cost"}),
-    ): (_SC_ADS_ITEM, "Chat campaign rows' budget-idle days: " + _SC_ADS_SPEND),
-    (
-        "services/analytics_agent/data_service.py",
-        "ServiceData.budget_days",
-        frozenset({"extra:cost"}),
-    ): (
-        _SC_ADS_ITEM,
-        "Chat per-day ad spend and budget (reconciled after the read): " + _SC_ADS_SPEND,
-    ),
-    ("services/lever_flows/measurement.py", "window_totals", frozenset({"row.gmv"})): (
-        _A34_ITEM,
-        "lever-flow pre/post windows and the shop gmv_per_order band; " + _A34_BASIS,
+        "and combo discount; a per-line correction, not a total (D668)"
+        "; the row stays until an owner decision: typed line parameter (GAP-r4-typed-lines-param)",
     ),
     (
         "services/ops/shopee_dashboards.py",
@@ -631,36 +606,6 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
         "Ops KPI forecasts (ADR-117 G6): day GMV per Seller Centre traffic flow (dataset x stream "
         "x segment); gold has no per-flow day series; Ops-only, never seller-facing",
     ),
-    ("services/shopee_recommendations/env.py", "RecoEnv.floors", frozenset({"line.commission"})): (
-        _COMMISSION_ITEM,
-        "the item's affiliate rate for its price floor: " + _PRICING,
-    ),
-    (
-        "services/shopee_recommendations/env.py",
-        "RecoEnv.lines_for",
-        frozenset({"line.commission"}),
-    ): (
-        _COMMISSION_ITEM,
-        "keeps the reported affiliate commission on the lines it hands out: " + _PRICING,
-    ),
-    (
-        "services/shopee_recommendations/env.py",
-        "RecoEnv.shop_chi_per_day",
-        frozenset({"line.commission"}),
-    ): (
-        "GAP-r4-shop-chi-commission",
-        "shop marketing spend per day (ads + voucher + promotion + combo + affiliate commission "
-        "summed from lines): a money total, shown as chi_per_day / spend_per_day",
-    ),
-    (
-        "services/shopee_builder/engine_families/adapters.py",
-        "_organic",
-        frozenset({"line.commission"}),
-    ): (
-        _COMMISSION_ITEM,
-        "a line's contribution before the affiliate commission (getattr(pb, 'commission')), "
-        "the organic profit per order: " + _PRICING,
-    ),
     (
         "services/shopee_builder/engine_families/backtest.py",
         "_combo_days",
@@ -677,45 +622,12 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
         frozenset({"line.bundle_discount"}),
     ): ("GAP-r4-combo-days-flag", _COMBO_DAYS),
     (
-        "services/shopee_recommendations/ads_readback.py",
-        "_day_rows",
-        frozenset({"extra:cost", "row.gmv"}),
-    ): (
-        _SC_ADS_ITEM,
-        "ads read-back card figures (G18/G19 entry['actual']): per-campaign day spend (extra "
-        "cost) and GMV from the Seller Centre ads rows _load hands to readback_cards",
-    ),
-    (
-        "services/shopee_recommendations/evaluate.py",
-        "eval_affiliate",
-        frozenset({"line.commission"}),
-    ): (_COMMISSION_ITEM, "an affiliate-rate card's commission before and after: " + _PRICING),
-    (
         "services/shopee_recommendations/freshness.py",
         "fingerprint",
         frozenset({"line.commission", "line.order_value"}),
     ): (
         "GAP-r4-freshness-fingerprint-row",
         _FINGERPRINT + "; was ALLOWED row {line.order_value}, the wider scan adds line.commission",
-    ),
-    (
-        "services/shopee_recommendations/loader.py",
-        "load_campaign_settings",
-        frozenset({"extra:cost", "extra:direct_gmv"}),
-    ): (
-        _SC_ADS_ITEM,
-        "recommendation env campaign settings: per-campaign day spend and direct GMV from the "
-        "Seller Centre ads report rows, for the ads evaluators",
-    ),
-    (
-        "services/shopee_recommendations/measure.py",
-        "campaign_days_of",
-        frozenset({"extra:direct_gmv"}),
-    ): (
-        _SC_ADS_ITEM,
-        "per-campaign day direct GMV and spend (spend through loaders.campaign_day_spend_known, "
-        "another file) from the Seller Centre ads rows load_campaign_days hands in; feeds Chat "
-        "budget_days, backfill_natural and plan measurement",
     ),
     (
         "services/shopee_recommendations/measure.py",
@@ -931,9 +843,148 @@ class _ConstantGetattr(ast.NodeTransformer):
         return node
 
 
+#: names that hand out ``(line, ProfitBreakdown)`` pairs (Q4, 2026-01-02): the second element of
+#: such a pair is the profit engine's output, not a line
+PAIR_SOURCES = frozenset({"pairs", "sales_pairs", "_sales_pairs", "profit_pairs", "profit_lines"})
+
+
+class _ModuleAliases(ast.NodeTransformer):
+    """``_sp.ShopeeOrderLine`` (``import juli_backend.models.shopee_profit as _sp``, or the full
+    dotted path, or ``from juli_backend.models import shopee_profit as _sp``) is read as the bare
+    model name, so every rule that knows ``ShopeeOrderLine`` sees a module-alias read too."""
+
+    def __init__(self, roots: set[str], models: set[str]) -> None:
+        self.roots, self.models = roots, models
+        self.seen: set[str] = set()
+
+    def visit_Attribute(self, node: ast.Attribute) -> ast.AST:
+        self.generic_visit(node)
+        root: ast.AST = node.value
+        while isinstance(root, ast.Attribute):
+            root = root.value
+        if isinstance(root, ast.Name) and root.id in self.roots and node.attr in self.models:
+            self.seen.add(node.attr)
+            return ast.copy_location(ast.Name(id=node.attr, ctx=node.ctx), node)
+        return node
+
+
+def _is_pairs(node: ast.AST | None, holders: set[str]) -> bool:
+    """An expression that is a sequence of ``(line, breakdown)`` pairs."""
+    if isinstance(node, ast.Attribute):
+        return node.attr in PAIR_SOURCES
+    if isinstance(node, ast.Name):
+        return node.id in holders
+    if isinstance(node, ast.Call):
+        f = node.func
+        name = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", "")
+        if name in PAIR_SOURCES:
+            return True
+        return name in ("list", "tuple", "sorted") and any(_is_pairs(a, holders) for a in node.args)
+    if isinstance(node, (ast.ListComp, ast.GeneratorExp)) and isinstance(node.elt, ast.Tuple):
+        gen = node.generators[0]
+        same = [e.id for e in node.elt.elts if isinstance(e, ast.Name)]
+        target = gen.target
+        return (
+            isinstance(target, ast.Tuple)
+            and len(node.elt.elts) == 2
+            and same == [getattr(e, "id", None) for e in target.elts]
+            and _is_pairs(gen.iter, holders)
+        )
+    return False
+
+
+def _breakdown_names(tree: ast.AST, scopes: dict[ast.AST, str]) -> dict[str, set[str]]:
+    """Per scope, the local names that hold the engine's ``ProfitBreakdown`` of a pair (Q4): the
+    second name of ``for ln, pb in <pairs>`` (or a comprehension), where ``<pairs>`` is
+    ``.pairs`` / ``sales_pairs`` / ``profit_pairs`` / ``profit_lines(...)``, a name bound from
+    one of those, or a comprehension that keeps ``(ln, pb)`` whole; a parameter annotated
+    ``ProfitBreakdown``; and the parameter of a ``_private`` same-file function that every
+    same-file call feeds one of these names. A name also bound any other way in the scope is
+    not one (it may be a line). The first name of a pair stays a line."""
+    holders: dict[str, set[str]] = {}
+    changed = True
+    while changed:
+        changed = False
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Assign) and _is_pairs(
+                n.value, holders.get(scopes.get(n, ""), set())
+            ):
+                for t in n.targets:
+                    if isinstance(t, ast.Name):
+                        held = holders.setdefault(scopes.get(n, "<module>"), set())
+                        if t.id not in held:
+                            held.add(t.id)
+                            changed = True
+    found: dict[str, dict[str, int]] = {}
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)):
+            scope = scopes.get(n, "<module>")
+            if (
+                isinstance(n.target, ast.Tuple)
+                and len(n.target.elts) == 2
+                and isinstance(n.target.elts[1], ast.Name)
+                and _is_pairs(n.iter, holders.get(scope, set()))
+            ):
+                second = n.target.elts[1].id
+                found.setdefault(scope, {})[second] = found.get(scope, {}).get(second, 0) + 1
+        elif isinstance(n, ast.arg) and n.annotation is not None:
+            if "ProfitBreakdown" in ast.unparse(n.annotation):
+                scope = scopes.get(n, "<module>")
+                found.setdefault(scope, {})[n.arg] = found.get(scope, {}).get(n.arg, 0) + 1
+    defs = {
+        scopes[n]: n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.FunctionDef) and scopes.get(n) == n.name and n.name.startswith("_")
+    }
+    for _ in range(3):  # a private function fed a breakdown by every same-file call
+        for name, fn in defs.items():
+            calls = [
+                c
+                for c in ast.walk(tree)
+                if isinstance(c, ast.Call) and getattr(c.func, "id", "") == name
+            ]
+            for i, arg in enumerate(fn.args.posonlyargs + fn.args.args):
+                fed = [
+                    i < len(c.args)
+                    and (a := c.args[i]) is not None
+                    and isinstance(a, ast.Name)
+                    and a.id in found.get(scopes.get(c, "<module>"), {})
+                    for c in calls
+                ]
+                if calls and all(fed):
+                    found.setdefault(name, {}).setdefault(arg.arg, 0)
+                    found[name][arg.arg] = max(found[name][arg.arg], 1)
+    bound: dict[str, dict[str, int]] = {}  # every binding of a name in a scope
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+            scope = scopes.get(n, "<module>")
+            bound.setdefault(scope, {})[n.id] = bound.get(scope, {}).get(n.id, 0) + 1
+        elif isinstance(n, ast.arg):
+            scope = scopes.get(n, "<module>")
+            bound.setdefault(scope, {})[n.arg] = bound.get(scope, {}).get(n.arg, 0) + 1
+    out: dict[str, set[str]] = {}
+    for scope, names in found.items():
+        for name in names:
+            if bound.get(scope, {}).get(name, 0) == names[name]:  # bound only that way
+                out.setdefault(scope, set()).add(name)
+    return out
+
+
 def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
     """The money reads of one file, by enclosing function."""
-    tree = ast.fix_missing_locations(_ConstantGetattr().visit(ast.parse(source)))
+    tree = ast.parse(source)
+    roots: set[str] = set()  # a juli_backend module imported under a name (or by its full path)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            roots |= {
+                a.asname or a.name.split(".")[0]
+                for a in node.names
+                if a.name.startswith("juli_backend")
+            }
+        elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith("juli_backend"):
+            roots |= {a.asname or a.name for a in node.names if a.name not in money}
+    via_module = _ModuleAliases(roots, set(money))
+    tree = ast.fix_missing_locations(via_module.visit(_ConstantGetattr().visit(tree)))
     docstrings = {  # prose about the dataset is not a read of it
         id(body[0].value)
         for node in ast.walk(tree)
@@ -950,6 +1001,7 @@ def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
             for a in node.names:
                 if a.name in known:
                     alias[a.asname or a.name] = a.name
+    alias.update({m: m for m in via_module.seen})  # read as ``module_alias.Model``
     for node in ast.walk(tree):  # a local alias: ``s = ShopeeShopMetricsDaily``
         if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name):
             if node.value.id in alias:
@@ -998,6 +1050,7 @@ def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
     for n in read:
         scope_attrs.setdefault(scopes.get(n, "<module>"), set()).add(n.attr)
     rows = _row_names(tree, scopes, alias, money)
+    breakdowns = _breakdown_names(tree, scopes)
     found: dict[str, set[str]] = {}
 
     def add(node: ast.AST, finding: str) -> None:
@@ -1006,6 +1059,8 @@ def scan(source: str, money: dict[str, frozenset[str]]) -> dict[str, set[str]]:
     for n in read:
         model = alias.get(n.value.id) if isinstance(n.value, ast.Name) else None
         line = reads_lines and n.attr in LINE_ATTRS and model is None
+        if line and isinstance(n.value, ast.Name):  # the engine's breakdown of a pair: not money
+            line = n.value.id not in breakdowns.get(scopes.get(n, "<module>"), set())
         if line:
             add(n, f"line.{n.attr}")
         if model is not None and model in money and n.attr in money[model]:
@@ -1295,6 +1350,107 @@ _WIDENED_SHAPES = {
 def test_a_planted_read_of_each_widened_shape_is_found(shape: str) -> None:
     source, expected = _WIDENED_SHAPES[shape]
     assert scan(source, _money()) == expected
+
+
+#: Shapes batch-r4-money-reads t4 added: a typed line parameter (GAP-r4-typed-lines-param) and
+#: a read through a module alias (GAP-r4-guard-module-alias) must be found.
+_SP = "juli_backend.models.shopee_profit"
+_T4_FOUND = {
+    "typed-line-sequence-parameter": (
+        f"from {_SP} import ShopeeOrderLine\n"
+        "def total(lines: Sequence[ShopeeOrderLine]):\n"
+        "    return sum(ln.deal_price for ln in lines)\n",
+        {"total": {"row.deal_price"}},
+    ),
+    "typed-line-single-parameter": (
+        f"from {_SP} import ShopeeOrderLine\n"
+        "def discount(line: ShopeeOrderLine):\n    return line.bundle_discount\n",
+        {"discount": {"row.bundle_discount"}},
+    ),
+    "typed-line-parameter-into-untyped-helper": (
+        f"from {_SP} import ShopeeOrderLine\n"
+        "def _total(rows: Iterable[Any]):\n"
+        "    return sum(r.deal_price for r in rows)\n"
+        "def collapsed(lines: Sequence[ShopeeOrderLine]):\n    return _total(lines)\n",
+        {"_total": {"row.deal_price"}},
+    ),
+    "module-alias-model-column": (
+        f"import {_SP} as _sp\ndef f(q):\n    return q(_sp.ShopeeOrderLine.deal_price)\n",
+        {"f": {"ShopeeOrderLine.deal_price"}},
+    ),
+    "module-alias-from-import": (
+        "from juli_backend.models import shopee_profit as sp\n"
+        "def f(q):\n    return q(sp.ShopeeOrderLine.deal_price)\n",
+        {"f": {"ShopeeOrderLine.deal_price"}},
+    ),
+    "module-full-path-model-column": (
+        f"import {_SP}\ndef f(q):\n    return q({_SP}.ShopeeOrderLine.deal_price)\n",
+        {"f": {"ShopeeOrderLine.deal_price"}},
+    ),
+    "module-alias-typed-parameter": (
+        f"import {_SP} as _sp\ndef f(line: _sp.ShopeeOrderLine):\n    return line.deal_price\n",
+        {"f": {"row.deal_price"}},
+    ),
+    "line-half-of-a-pair": (  # Q4: the line half of a pair is still L1/L2 money
+        "def f(view):\n    return [ln.commission for ln, pb in view.pairs]\n",
+        {"f": {"line.commission"}},
+    ),
+    "line-half-of-a-pair-list": (
+        "def f(view):\n"
+        "    items = [(ln, pb) for ln, pb in view.pairs if pb.excluded_reason is None]\n"
+        "    return [ln.commission for ln, _ in items]\n",
+        {"f": {"line.commission"}},
+    ),
+    "breakdown-name-rebound-as-a-line": (  # a name not only ever the breakdown is not exempt
+        "def f(view, env):\n"
+        "    for ln, pb in view.pairs:\n        pass\n"
+        "    for pb in env.lines_for([1]):\n        return pb.commission\n",
+        {"f": {"line.commission"}},
+    ),
+}
+
+
+@pytest.mark.parametrize("shape", sorted(_T4_FOUND))
+def test_a_planted_typed_line_module_alias_or_pair_line_read_is_found(shape: str) -> None:
+    source, expected = _T4_FOUND[shape]
+    assert scan(source, _money()) == expected
+
+
+_T4_NOT_MONEY = {
+    "breakdown-half-of-a-pair": (
+        "def f(view):\n    return sum(pb.commission for ln, pb in view.pairs)\n"
+    ),
+    "breakdown-half-through-getattr": (
+        "def f(view):\n    return [getattr(pb, 'commission', None) for _, pb in view.pairs]\n"
+    ),
+    "breakdown-half-of-a-pair-list": (
+        "def f(view, sku):\n"
+        "    items = [(ln, pb) for ln, pb in view.pairs if ln.sku == sku]\n"
+        "    return sum((pb.commission or 0 for _, pb in items), 0)\n"
+    ),
+    "breakdown-half-of-profit-lines": (
+        "from juli_backend.services.shopee_profit.order_profit import OrderLine\n"
+        "def f(lines: list[OrderLine], costs):\n"
+        "    after = profit_lines(lines, costs)\n"
+        "    return sum(pb.commission for ln, pb in after)\n"
+    ),
+    "breakdown-half-of-sales-pairs": (
+        "def f(env):\n    return sum(pb.commission for ln, pb in env.sales_pairs)\n"
+    ),
+    "private-helper-fed-the-breakdown": (
+        "def _organic(pb):\n    return getattr(pb, 'commission', None)\n"
+        "def f(env):\n    return [_organic(pb) for ln, pb in env.view.pairs]\n"
+    ),
+    "parameter-annotated-profit-breakdown": (
+        "from juli_backend.services.shopee_profit.order_profit import ProfitBreakdown\n"
+        "def f(pb: ProfitBreakdown):\n    return pb.commission\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("shape", sorted(_T4_NOT_MONEY))
+def test_a_read_of_the_profit_engines_breakdown_is_not_an_l1_l2_money_read(shape: str) -> None:
+    assert scan(_T4_NOT_MONEY[shape], _money()) == {}
 
 
 def test_what_is_not_a_money_read_stays_unflagged() -> None:
