@@ -54,6 +54,7 @@ from juli_backend.models.shopee_metrics import (
 )
 from juli_backend.models.stock_alert import ShopeeStockHistory
 from juli_backend.services.metrics.compute import order_basis_label_vi
+from juli_backend.services.metrics.registry import Platform
 from juli_backend.services.shopee_analytics.stored import ORDER_TYPE, capped, known_profit
 from juli_backend.services.shopee_analytics.unavailable_days import (
     StockRead,
@@ -549,41 +550,47 @@ def base_from_rows(
     )
 
 
-def views_coverage(rows: FunnelRows) -> tuple[int, int] | None:
-    """(counted days that state shop-level views, counted days) of the window; None without
-    source rows (the screens then keep the traffic table). A counted day is a day with a shop day
-    row; it lacks views only when the shop-level views are absent (S1 guard, batch-0102): a day
-    with shop views but no per-source breakdown (TikTok A-34) keeps W3.1 #28, and a source without
-    views by design (Tiếp thị liên kết) never counts. Without shop day rows (rows built from
-    sources only) a day states views when any non-residual shop source row has them."""
+def views_coverage(rows: FunnelRows, *, platform: str) -> tuple[int, int] | None:
+    """(counted days that state views, counted days) of the window; None without shop source rows
+    (the screens then keep the traffic table). A counted day is a day with a shop day row (else a
+    day with shop source rows). It lacks views when its shop-level views are absent (S1 guard,
+    batch-0102), so a source without views by design (Tiếp thị liên kết) never counts.
+
+    TikTok: the shop day's views decide alone; a day with shop views but no A-34 per-source
+    breakdown keeps W3.1 #28 (each source is the sum over the days that have it).
+    Shopee: the shop views AND a non-residual shop source stating views: a day without a
+    traffic upload can carry shop views spread from the products' period flows
+    (``materialize`` when ``traffic.basis == "none"``), which are not the day's traffic."""
     shop = [r for r in rows.sources if r.item_id is None]
     if not shop:
         return None
-    if rows.shop_days:
-        counted = {d.day for d in rows.shop_days}
-        stated = {d.day for d in rows.shop_days if d.views is not None}
-    else:
+    by_source = {r.day for r in shop if r.source != RESIDUAL and r.views is not None}
+    if not rows.shop_days:
         counted = {r.day for r in shop}
-        stated = {r.day for r in shop if r.source != RESIDUAL and r.views is not None}
+        return len(by_source & counted), len(counted)
+    counted = {d.day for d in rows.shop_days}
+    stated = {d.day for d in rows.shop_days if d.views is not None}
+    if platform != Platform.tiktok:
+        stated &= by_source
     return len(stated & counted), len(counted)
 
 
-def views_coverage_json(rows: FunnelRows) -> dict[str, Any] | None:
+def views_coverage_json(rows: FunnelRows, *, platform: str) -> dict[str, Any] | None:
     """The answer's ``views_coverage`` (data, no caption; the shape of ``cancelled_coverage``)."""
-    cov = views_coverage(rows)
+    cov = views_coverage(rows, platform=platform)
     if cov is None:
         return None
     return {"days_with": cov[0], "days": cov[1], "share": cov[0] / cov[1] if cov[1] else 1.0}
 
 
-def on_views_coverage(base: FunnelBase, rows: FunnelRows) -> FunnelBase:
+def on_views_coverage(base: FunnelBase, rows: FunnelRows, *, platform: str) -> FunnelBase:
     """The screens' rule (ruling B, ads-overlay form): a shop window with a counted day without
     views has NO views, clicks, CTR or CTOR -- unknown, never the other days' partial sum. Every
     source's views / clicks and the ads overlay's go ``None``; đơn, GMV and the rest stay. The
     engine's windows do not call this (they judge the newest complete day). Product scopes keep
     their own rows (their sparse days are a separate gap). A window where NO day states views keeps
     today's reading (no traffic at all: already unknown, the TikTok breakdown-missing rule)."""
-    cov = views_coverage(rows)
+    cov = views_coverage(rows, platform=platform)
     if base.scope != "shop" or cov is None or cov[0] == 0 or cov[0] >= cov[1]:
         return base  # no day states views: the traffic is already unknown (W3.1 "no breakdown")
     sources = tuple(

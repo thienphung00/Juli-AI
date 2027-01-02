@@ -390,9 +390,11 @@ def assemble(
 
     # luồng rows (the shop, or one product)
     scope_ids = (product_id,) if product_id else ()
-    c_now = funnel.on_views_coverage(funnel.base_from_rows(now, shop_key, item_ids=scope_ids), now)
+    c_now = funnel.on_views_coverage(
+        funnel.base_from_rows(now, shop_key, item_ids=scope_ids), now, platform=platform
+    )
     c_before = funnel.on_views_coverage(
-        funnel.base_from_rows(before, shop_key, item_ids=scope_ids), before
+        funnel.base_from_rows(before, shop_key, item_ids=scope_ids), before, platform=platform
     )
     channels: list[dict[str, Any]] = []
     # the shop's DVHT Sản phẩm report figures: the one-basis ads rule at shop level only
@@ -497,7 +499,9 @@ def assemble(
         "to": now.window.end.isoformat(),
         "days": days,
         # the shop's coverage; a product answer keeps its own rows, so it states none
-        "views_coverage": None if product_id else funnel.views_coverage_json(now),
+        "views_coverage": None
+        if product_id
+        else funnel.views_coverage_json(now, platform=platform),
         "prev_from": before.window.start.isoformat(),
         "prev_to": before.window.end.isoformat(),
         "total": total,

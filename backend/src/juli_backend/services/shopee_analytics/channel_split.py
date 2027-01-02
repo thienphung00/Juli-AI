@@ -1544,7 +1544,7 @@ def _figures(
     base = funnel.base_from_rows(
         rows, str(shop_id), item_ids=ids, day_totals=platform == Platform.shopee
     )
-    base = funnel.on_views_coverage(base, rows)
+    base = funnel.on_views_coverage(base, rows, platform=platform)
     shop_card = _by_source(funnel.base_from_rows(rows, str(shop_id))).get(CARD)
     ads_known = shop_card is not None and shop_card.ads is not None
     ad_types = view.data.ads_daily.by_type
@@ -2123,7 +2123,7 @@ async def channel_split(
         "updated_at": await _updated_at(session, shop_id),
         # P100 B.5: "Số liệu đến dd/mm" per section (kpis / channels / plan)
         "data_through": through,
-        "views_coverage": funnel.views_coverage_json(rows),
+        "views_coverage": funnel.views_coverage_json(rows, platform=platform),
         "rows": body_rows,
         "kpis": kpis,
         "kpis_prev": prev_kpis,

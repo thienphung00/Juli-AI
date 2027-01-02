@@ -6,6 +6,7 @@ Shopee; Tab cửa hàng on TikTok has no orders) never makes a day lack views. S
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -64,7 +65,7 @@ def _rows(*, lacking: tuple[int, ...] = (), ttlk_views: int | None = None) -> Fu
 
 
 def _split(rows: FunnelRows, platform: str = "shopee") -> dict[str, dict]:
-    base = funnel.on_views_coverage(funnel.base_from_rows(rows, "s"), rows)
+    base = funnel.on_views_coverage(funnel.base_from_rows(rows, "s"), rows, platform=platform)
     return {r["key"]: r for r in channel_split.split_rows(base, platform=platform)}
 
 
@@ -88,19 +89,25 @@ def test_one_counted_day_without_views_blanks_every_traffic_cell_and_keeps_the_s
 
 
 def test_coverage_is_data_on_the_answer():
-    assert funnel.views_coverage_json(_rows(lacking=(3,))) == {
+    assert funnel.views_coverage_json(_rows(lacking=(3,)), platform="shopee") == {
         "days_with": 6,
         "days": 7,
         "share": 6 / 7,
     }
-    assert funnel.views_coverage_json(_rows()) == {"days_with": 7, "days": 7, "share": 1.0}
-    assert funnel.views_coverage_json(FunnelRows(Window(FIRST, FIRST), ())) is None
+    assert funnel.views_coverage_json(_rows(), platform="shopee") == {
+        "days_with": 7,
+        "days": 7,
+        "share": 1.0,
+    }
+    assert (
+        funnel.views_coverage_json(FunnelRows(Window(FIRST, FIRST), ()), platform="shopee") is None
+    )
 
 
 def test_every_day_stated_leaves_the_figures_as_they_are():
     rows = _rows()
     base = funnel.base_from_rows(rows, "s")
-    assert funnel.on_views_coverage(base, rows) is base
+    assert funnel.on_views_coverage(base, rows, platform="shopee") is base
     assert base.views_known is True
     assert funnel.known_total(base, "views") == 7 * 1160
 
@@ -108,7 +115,7 @@ def test_every_day_stated_leaves_the_figures_as_they_are():
 def test_guard_a_source_that_states_no_views_by_design_never_blanks_the_window():
     """Tiếp thị liên kết has clicks and orders but no views on any day."""
     rows = _rows(ttlk_views=None)  # every day's shop views are stated by the other sources
-    assert funnel.views_coverage(rows) == (7, 7)
+    assert funnel.views_coverage(rows, platform="shopee") == (7, 7)
     by = _split(rows)
     assert by["organic"]["views"] == 7 * 960 and by["organic"]["ctr"] is not None
     assert by["affiliate"]["views"] is None  # as today
@@ -124,7 +131,21 @@ def test_guard_holds_when_the_stated_views_of_a_day_are_all_on_one_source():
         ),
         (ScopeDay(FIRST, None, 3, D(30), None, views=10),),
     )
-    assert funnel.views_coverage(rows) == (1, 1)
+    assert funnel.views_coverage(rows, platform="shopee") == (1, 1)
+
+
+def test_shopee_shop_views_spread_from_product_periods_are_not_the_days_traffic():
+    """A Shopee day without a traffic upload can carry shop views spread from the products'
+    period flows (materialize, traffic basis "none"): no source states views, so the day lacks
+    them and the window is unknown; on TikTok the shop views alone decide (W3.1 #28)."""
+    rows = _rows(lacking=(3,))
+    spread = tuple(
+        replace(d, views=500) if d.day == FIRST + timedelta(days=3) else d for d in rows.shop_days
+    )
+    rows = FunnelRows(rows.window, rows.sources, spread)
+    assert funnel.views_coverage(rows, platform="shopee") == (6, 7)
+    assert _split(rows)["organic"]["views"] is None
+    assert funnel.views_coverage(rows, platform="tiktok") == (7, 7)
 
 
 def test_a_counted_day_with_no_source_row_lacks_views():
@@ -133,7 +154,7 @@ def test_a_counted_day_with_no_source_row_lacks_views():
     rows = FunnelRows(
         Window(FIRST, FIRST + timedelta(days=DAYS)), rows.sources, (*rows.shop_days, extra)
     )
-    assert funnel.views_coverage(rows) == (7, 8)
+    assert funnel.views_coverage(rows, platform="shopee") == (7, 8)
 
 
 def test_a_product_scope_keeps_its_own_rows():
@@ -141,7 +162,7 @@ def test_a_product_scope_keeps_its_own_rows():
     item = SourceDay(FIRST, "A", CARD, 10, 2, 1, D(10), D(0))
     rows = FunnelRows(rows.window, (*rows.sources, item), rows.shop_days)
     base = funnel.base_from_rows(rows, "s", item_ids=("A",))
-    assert funnel.on_views_coverage(base, rows) is base
+    assert funnel.on_views_coverage(base, rows, platform="shopee") is base
 
 
 def test_the_ads_report_never_stands_in_for_the_blanked_overlay_views():
@@ -160,7 +181,7 @@ def test_the_ads_report_never_stands_in_for_the_blanked_overlay_views():
         ),
         rows.shop_days,
     )
-    base = funnel.on_views_coverage(funnel.base_from_rows(rows, "s"), rows)
+    base = funnel.on_views_coverage(funnel.base_from_rows(rows, "s"), rows, platform="shopee")
     report = {"ads_roas_custom": {"gmv": D(1), "orders": D(1), "spend": D(1),
                                   "impressions": D(900), "clicks": D(90)}}  # fmt: skip
     by = {r["key"]: r for r in channel_split.split_rows(base, ad_types=report)}
@@ -214,7 +235,7 @@ def test_tiktok_one_day_without_views_blanks_the_traffic_and_keeps_the_sales():
 
 def test_tiktok_guard_a_source_without_views_or_orders_by_design_never_blanks():
     rows = _tiktok(ttlk_views=None)  # TTLK states no views; Tab cửa hàng states no orders
-    assert funnel.views_coverage(rows) == (7, 7)
+    assert funnel.views_coverage(rows, platform="tiktok") == (7, 7)
     by = _split(rows, "tiktok")
     assert by["organic"]["views"] is not None and by["organic"]["ctr"] is not None
     assert by["organic_shop"]["views"] == 7 * 300
@@ -224,13 +245,16 @@ def test_tiktok_a_day_with_shop_views_but_no_breakdown_keeps_the_partial_sum():
     """S1 guard (W3.1 #28): shop-level views stated, no A-34 breakdown -> each source is the sum
     over the days that have it; only a day with no shop-level views is unknown."""
     rows = _tiktok(no_breakdown=(2,))
-    assert funnel.views_coverage(rows) == (7, 7)
-    base = funnel.on_views_coverage(funnel.base_from_rows(rows, "s"), rows)
+    assert funnel.views_coverage(rows, platform="tiktok") == (7, 7)
+    base = funnel.on_views_coverage(funnel.base_from_rows(rows, "s"), rows, platform="tiktok")
     assert base.views_known is True
     by = _split(rows, "tiktok")
     assert by["organic_card"]["views"] == 6 * 1000 and by["organic_card"]["clicks"] == 6 * 50
     assert by["organic_shop"]["views"] == 6 * 300
-    assert funnel.views_coverage(_tiktok(no_breakdown=(2,), lacking=(4,))) == (6, 7)
+    assert funnel.views_coverage(_tiktok(no_breakdown=(2,), lacking=(4,)), platform="tiktok") == (
+        6,
+        7,
+    )
 
 
 # -- Phân tích ---------------------------------------------------------------------------------
@@ -342,6 +366,10 @@ def test_the_export_prints_an_unknown_figure_as_a_dash():
 
 def test_a_window_where_no_day_states_views_keeps_its_own_unknown_reading():
     rows = _rows(lacking=tuple(range(DAYS)))
-    assert funnel.views_coverage_json(rows) == {"days_with": 0, "days": 7, "share": 0.0}
+    assert funnel.views_coverage_json(rows, platform="shopee") == {
+        "days_with": 0,
+        "days": 7,
+        "share": 0.0,
+    }
     base = funnel.base_from_rows(rows, "s")
-    assert funnel.on_views_coverage(base, rows) is base
+    assert funnel.on_views_coverage(base, rows, platform="shopee") is base
