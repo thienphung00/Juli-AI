@@ -548,6 +548,50 @@ def base_from_rows(
     )
 
 
+def views_coverage(rows: FunnelRows) -> tuple[int, int] | None:
+    """(counted days whose shop traffic states views, counted days) of the window; None without
+    source rows (the screens then keep the traffic table). A counted day is a day with a shop day
+    row (else a day with shop source rows). It states views when ANY shop source row of the day
+    has them: a source without views by design (Tiếp thị liên kết) never makes the day lack
+    them, and the residual never has any."""
+    shop = [r for r in rows.sources if r.item_id is None]
+    if not shop:
+        return None
+    counted = {d.day for d in rows.shop_days} or {r.day for r in shop}
+    stated = {r.day for r in shop if r.source != RESIDUAL and r.views is not None}
+    return len(stated & counted), len(counted)
+
+
+def views_coverage_json(rows: FunnelRows) -> dict[str, Any] | None:
+    """The answer's ``views_coverage`` (data, no caption; the shape of ``cancelled_coverage``)."""
+    cov = views_coverage(rows)
+    if cov is None:
+        return None
+    return {"days_with": cov[0], "days": cov[1], "share": cov[0] / cov[1] if cov[1] else 1.0}
+
+
+def on_views_coverage(base: FunnelBase, rows: FunnelRows) -> FunnelBase:
+    """The screens' rule (ruling B, ads-overlay form): a shop window with a counted day without
+    views has NO views, clicks, CTR or CTOR -- unknown, never the other days' partial sum. Every
+    source's views / clicks and the ads overlay's go ``None``; đơn, GMV and the rest stay. The
+    engine's windows do not call this (they judge the newest complete day). Product scopes keep
+    their own rows (their sparse days are a separate gap). A window where NO day states views keeps
+    today's reading (no traffic at all: already unknown, the TikTok breakdown-missing rule)."""
+    cov = views_coverage(rows)
+    if base.scope != "shop" or cov is None or cov[0] == 0 or cov[0] >= cov[1]:
+        return base  # no day states views: the traffic is already unknown (W3.1 "no breakdown")
+    sources = tuple(
+        replace(
+            s,
+            views=None,
+            clicks=None,
+            ads=None if s.ads is None else replace(s.ads, views=None, clicks=None),
+        )
+        for s in base.sources
+    )
+    return replace(base, sources=sources, views_known=False)
+
+
 def known_total(base: FunnelBase, name: Literal["views", "clicks"]) -> Decimal | None:
     """Views / clicks of the scope: the sources that report them (the residual never does);
     None when none does. Equals ``base.total(name)`` whenever every source reports."""
@@ -763,4 +807,7 @@ __all__ = [
     "load_rows",
     "numbers",
     "on_contribution",
+    "on_views_coverage",
+    "views_coverage",
+    "views_coverage_json",
 ]

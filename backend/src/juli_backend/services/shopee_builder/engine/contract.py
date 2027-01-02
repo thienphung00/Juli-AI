@@ -152,6 +152,9 @@ class FunnelBase:
     margin_basis: MarginBasis | None = None
     #: F1: the scope's AOV on its adaptive window (a rate): used only where the 30 days have none
     aov_rate: Decimal | None = None
+    #: the screens' views coverage rule (:func:`funnel.on_views_coverage`): False = the window has
+    #: a counted day without views, so views / clicks are unknown, whatever the ads report says
+    views_known: bool = True
 
     @property
     def window_days(self) -> int:
