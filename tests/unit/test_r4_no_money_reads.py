@@ -529,7 +529,7 @@ _COMMISSION_ITEM = "GAP-r4-line-commission-readers"
 #: t1): reads the scan could not see before. No reader was added. Key -> (successor ledger
 #: item, reason). A separate list so ALLOWED does not grow; frozen at 32 rows, shrink-only (28
 #: since batch-r4-money-reads t4).
-FOUND_1228_CEILING = 28  # may only be lowered
+FOUND_1228_CEILING = 27  # may only be lowered
 FOUND_1228: dict[Key, tuple[str, str]] = {
     (
         "ai/ranking/anomaly.py",
@@ -650,14 +650,6 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
         "GAP-r4-ops-kpi-flow-series",
         "Ops KPI forecasts (ADR-117 G6): day GMV per Seller Centre traffic flow (dataset x stream "
         "x segment); gold has no per-flow day series; Ops-only, never seller-facing",
-    ),
-    (
-        "services/shopee_recommendations/env.py",
-        "RecoEnv.lines_for",
-        frozenset({"line.commission"}),
-    ): (
-        _COMMISSION_ITEM,
-        "keeps the reported affiliate commission on the lines it hands out: " + _PRICING,
     ),
     (
         "services/shopee_builder/engine_families/backtest.py",
