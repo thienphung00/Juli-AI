@@ -5,7 +5,7 @@ Revises: 100_sandbox_collision_xshop
 Create Date: 2026-10-26
 
 THE BUG. TikTok order webhooks for a connected shop went to the DLQ as
-``unknown shop tiktok_shop_id=7495274531001436791``. ``shops.tiktok_shop_id`` holds the
+``unknown shop tiktok_shop_id=7000000000000004242``. ``shops.tiktok_shop_id`` holds the
 identifier the connect flow received (the OAuth ``open_id``), while a webhook names the shop by
 TikTok's **numeric** shop id -- the ``id`` that Get Authorized Shops returns beside ``cipher``.
 Nothing stored that number, so no webhook could ever match.
