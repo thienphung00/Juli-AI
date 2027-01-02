@@ -81,6 +81,7 @@ from juli_backend.services.ingest.read_days import (
     LONG_WINDOW_DAYS,
     SNAPSHOT_DATASETS,
 )
+from juli_backend.services.ingest.reader_status import NOTHING_TO_READ
 
 logger = logging.getLogger(__name__)
 
@@ -592,6 +593,7 @@ class _Presence(TypedDict):
     alive: bool
     settled: bool
     answered: set[str]
+    nothing: set[str]
 
 
 async def _connector_presence(
@@ -618,13 +620,14 @@ async def _connector_presence(
         runs = [(at, a) for at, a in recent if isinstance(a, dict) and a.get("kind") == "run"]
         alive = any(at >= moment - CONNECTOR_ALIVE_WITHIN for at, _ in runs)
         if not alive:
-            return {"alive": False, "settled": False, "answered": set()}
+            return {"alive": False, "settled": False, "answered": set(), "nothing": set()}
         older = await session.scalar(
             select(OpsAuditLog.id)
             .where(*tick, OpsAuditLog.at < moment - STALE_DATASET_AFTER)
             .limit(1)
         )
     answered: set[str] = set()
+    nothing: set[str] = set()
     for _at, after in runs:
         readers = after.get("readers")
         if not isinstance(readers, dict):
@@ -632,21 +635,27 @@ async def _connector_presence(
         for reader, status in readers.items():
             if isinstance(status, dict) and status.get("status") in ("ok", "empty"):
                 answered.add(str(reader))
-    return {"alive": True, "settled": older is not None, "answered": answered}
+                if status.get("reason") in NOTHING_TO_READ:
+                    nothing.add(str(reader))
+    return {"alive": True, "settled": older is not None, "answered": answered, "nothing": nothing}
 
 
-def _quiet(dataset: str, answered: set[str]) -> bool:
+def _quiet(dataset: str, answered: set[str], nothing: set[str]) -> bool:
     """Whether no post for :data:`STALE_DATASET_AFTER` means the dataset went quiet. A dataset
     the Connector posts even when Shopee answers empty (:data:`CONNECTOR_POST_EMPTY`): yes. Any
     other dataset is not posted on an empty answer, so no post is only quiet when its reader
     (:data:`CONNECTOR_DATASET_READER`) did not answer ``ok`` / ``empty`` in that time either
     (a reader never planned never answers). A dataset read on request or with no reader of its
-    own: never judged (an empty day cannot be told from a missed one)."""
+    own: never judged (an empty day cannot be told from a missed one). A reader that skipped its
+    page because the shop has nothing of that kind (:data:`NOTHING_TO_READ`, e.g. no group ads
+    campaign) posts nothing even for a POST_EMPTY dataset: not quiet (verify MED-2)."""
     if dataset in ON_REQUEST_DATASETS:
+        return False
+    reader = CONNECTOR_DATASET_READER.get(dataset)
+    if reader is not None and reader in nothing:
         return False
     if dataset in CONNECTOR_POST_EMPTY:
         return True
-    reader = CONNECTOR_DATASET_READER.get(dataset)
     return reader is not None and reader not in answered
 
 
@@ -677,7 +686,7 @@ async def stale_datasets(
     presence = await _connector_presence(session, shop_id, moment)
     if not presence["alive"]:
         return {}
-    answered = presence["answered"]
+    answered, nothing = presence["answered"], presence["nothing"]
     skip = OPTIONAL_DATASETS | RETIRED_DATASETS
     rows = (
         await session.scalars(
@@ -691,7 +700,7 @@ async def stale_datasets(
             continue
         if row.last_ingest_at is None or row.last_ingest_at >= cutoff:
             continue
-        if not _quiet(row.dataset, answered):
+        if not _quiet(row.dataset, answered, nothing):
             continue
         out[row.dataset] = {
             "last_ingest": row.last_ingest_at.isoformat(),
@@ -717,7 +726,7 @@ async def stale_datasets(
             or dataset in NEVER_POSTED_EXEMPT
             or first is None
             or newest < first
-            or not _quiet(dataset, answered)
+            or not _quiet(dataset, answered, nothing)
         ):
             continue
         out[dataset] = {"never_posted": True, "since": since, "source": SOURCE_EXTENSION}

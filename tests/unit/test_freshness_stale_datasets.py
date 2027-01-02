@@ -64,10 +64,14 @@ async def _status(
 
 
 async def _run(session, shop_id, *, age: timedelta, kind="run", readers=None):
-    """A tick row; ``readers``: reader -> status word ("ok", "empty", "blocked", ...)."""
+    """A tick row; ``readers``: reader -> status word ("ok", "empty", "blocked", ...), or
+    "empty:<reason>" for an empty status with its reason."""
     after = {"kind": kind, "outcomes": {}}
     if readers is not None:
-        after["readers"] = {reader: {"status": status} for reader, status in readers.items()}
+        after["readers"] = {
+            reader: {"status": word.split(":")[0], "reason": (word.split(":") + [None])[1]}
+            for reader, word in readers.items()
+        }
     await audit.record(
         session,
         audit.SYSTEM_ACTOR,
@@ -302,3 +306,30 @@ async def test_never_posted_is_not_listed_while_its_reader_answers_empty(session
     await _run(session, shop.id, age=timedelta(hours=2), readers={"affiliate": "empty"})
     found = await freshness.stale_datasets(session, shop.id, now=NOW)
     assert "affiliate_order_lines" not in found
+
+
+async def test_a_post_empty_dataset_whose_reader_found_nothing_to_read_is_not_quiet(session):
+    """MED-2 (round 2): a shop with no group ads campaign: ads_products skips its page
+    (no_group_campaigns) and posts no ads_campaign_period, not even an empty one."""
+    shop = await _shop(session)
+    await _version(session, shop.id, "0.3.58")
+    await _status(session, shop.id, "item_traffic_sources", age=timedelta(days=3))
+    await _run(session, shop.id, age=timedelta(days=5))
+    await _run(
+        session,
+        shop.id,
+        age=timedelta(hours=2),
+        readers={"ads_products": "empty:no_group_campaigns", "item_traffic": "empty:no_items"},
+    )
+    found = await freshness.stale_datasets(session, shop.id, now=NOW)
+    assert "ads_campaign_period" not in found  # never posted, but nothing to read
+    assert "item_traffic_sources" not in found  # stale row, but nothing to read
+
+
+async def test_a_post_empty_dataset_read_empty_on_its_page_is_still_judged_by_its_post(session):
+    """The page opened and answered zero rows ("done:...=empty"): a POST_EMPTY dataset posts
+    that answer, so no post is still quiet."""
+    shop = await _shop(session)
+    await _status(session, shop.id, "ads_campaign_period", age=timedelta(days=3))
+    await _run(session, shop.id, age=timedelta(hours=2), readers={"ads_products": "empty:empty"})
+    assert "ads_campaign_period" in await freshness.stale_datasets(session, shop.id, now=NOW)
