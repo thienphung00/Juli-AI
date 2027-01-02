@@ -323,13 +323,14 @@ async def test_a_shop_with_only_locked_runs_is_flagged_locked(session):
     assert await runs.silent_shops(session, [shop], now=DAY) == {shop: runs.SILENT_LOCKED}
 
 
-def test_a_missing_database_url_on_the_env_skip_path_never_raises(monkeypatch):
+def test_a_missing_database_url_on_the_env_skip_path_never_raises(monkeypatch, caplog):
     def broken_factory():
         raise RuntimeError("no url")
 
     monkeypatch.setattr(tasks, "_env", lambda: None)
     monkeypatch.setattr(tasks, "_factory", broken_factory)
     tasks.product_history_daily(str(uuid.uuid4()))  # logged, not raised
+    assert "product_history_run_record_failed" in caplog.text
 
 
 @pytest.mark.asyncio
