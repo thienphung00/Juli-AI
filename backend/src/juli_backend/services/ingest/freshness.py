@@ -57,7 +57,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, TypedDict
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.integrations.tiktok.merchant import READ_CAPABILITIES
@@ -721,6 +721,44 @@ class ApiStale(TypedDict):
     connections: list[dict[str, Any]]
 
 
+async def _polled(session: AsyncSession, shop_id: uuid.UUID, reads: list[str]) -> bool:
+    """The TikTok poller lists the shop (``enumerate_pollable_shops``, migrations 074/094): an
+    active shop with a usable read credential whose owner is not pending deletion. On Postgres
+    through that SECURITY DEFINER function (it reads ``users``, which the shop scope cannot);
+    SQLite (unit tests, no RLS) runs the same predicate, as the poller's own fallback does."""
+    if session.get_bind().dialect.name == "postgresql":
+        return bool(
+            await session.scalar(
+                text(
+                    "SELECT EXISTS (SELECT 1 FROM public.enumerate_pollable_shops("
+                    ":capabilities, :excluded) WHERE out_shop_id = :shop_id)"
+                ).bindparams(capabilities=reads, excluded="", shop_id=shop_id)
+            )
+        )
+    credential = (
+        select(TikTokCredential.id)
+        .where(
+            TikTokCredential.shop_id == Shop.id,
+            TikTokCredential.capability.in_(reads),
+            TikTokCredential.status != "needs_reauth",
+            TikTokCredential.merchant_authorization_id.is_not(None),
+            TikTokCredential.merchant_authorization_id != "",
+        )
+        .exists()
+    )
+    deleting = (
+        select(User.id)
+        .where(User.id == Shop.user_id, User.deletion_scheduled_for.is_not(None))
+        .exists()
+    )
+    found = await session.scalar(
+        select(Shop.id).where(
+            Shop.id == shop_id, Shop.is_active.is_not(False), credential, ~deleting
+        )
+    )
+    return found is not None
+
+
 async def stale_api(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> ApiStale | None:
     """What stopped the shop's API sources (t6a), or ``None``. Read-only, in the shop's scope.
 
@@ -737,14 +775,9 @@ async def stale_api(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime)
     # the poller's own shop rule (enumerate_pollable_shops, migration 094): a shop paused or
     # disconnected (is_active false) or whose owner is pending deletion is not polled on
     # purpose, so nothing is stale and its connection state is not news
-    owner = (
-        await session.execute(
-            select(Shop.is_active, User.deletion_scheduled_for)
-            .join(User, User.id == Shop.user_id)
-            .where(Shop.id == shop_id)
-        )
-    ).first()
-    if owner is None or owner.is_active is False or owner.deletion_scheduled_for is not None:
+    # (users is keyed to app.current_user_id, so it is NOT read here: under the shop scope it
+    # shows no row; shops is readable through shops_shop_scope_select)
+    if await session.scalar(select(Shop.is_active).where(Shop.id == shop_id)) is False:
         return None
     connections: list[dict[str, Any]] = []
     tiktok: list[dict[str, Any]] = []
@@ -766,7 +799,11 @@ async def stale_api(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime)
         for c in creds
         if c.status == TIKTOK_ACTIVE and c.created_at and c.merchant_authorization_id
     ]
-    if active_since and moment - min(active_since) > API_STALE_AFTER:
+    if (
+        active_since
+        and moment - min(active_since) > API_STALE_AFTER
+        and await _polled(session, shop_id, reads)
+    ):
         rows = (
             await session.execute(
                 select(

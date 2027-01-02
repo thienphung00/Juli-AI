@@ -64464,6 +64464,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/freshness.py",
+     "function": "_polled",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/freshness.py",
      "function": "stale_api",
      "module": "connector"
     },
@@ -65183,6 +65188,11 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/freshness.py",
+     "function": "_polled",
+     "module": "connector"
+    },
+    {
+     "file": "backend/src/juli_backend/services/ingest/freshness.py",
      "function": "stale_api",
      "module": "connector"
     },
@@ -65598,7 +65608,7 @@
     },
     {
      "file": "backend/src/juli_backend/services/ingest/freshness.py",
-     "function": "stale_api",
+     "function": "_polled",
      "module": "connector"
     },
     {

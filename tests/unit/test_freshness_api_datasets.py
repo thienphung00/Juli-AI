@@ -189,3 +189,20 @@ async def test_a_credential_that_cannot_read_is_not_judged(session):
     await _tiktok(session, shop.id, capability="sandbox_write")
     await _tiktok(session, shop.id, capability="sandbox_write", status="needs_reauth")
     assert await freshness.stale_api(session, shop.id, now=NOW) is None
+
+
+async def test_the_postgres_path_asks_the_pollers_own_function(session, monkeypatch):
+    """On Postgres the polled check is the SECURITY DEFINER enumeration (users is unreadable in
+    a shop scope); a shop the function does not list gets no endpoint judgment."""
+    shop = await _shop(session)
+    await _tiktok(session, shop.id)
+    await _poll(session, shop.id, "orders", success_age=timedelta(days=5))
+    asked = []
+
+    async def not_listed(_session, shop_id, reads):
+        asked.append((shop_id, sorted(reads)))
+        return False
+
+    monkeypatch.setattr(freshness, "_polled", not_listed)
+    assert await freshness.stale_api(session, shop.id, now=NOW) is None
+    assert asked == [(shop.id, ["production_read", "seller_connect"])]
