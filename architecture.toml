@@ -539,6 +539,13 @@ table = "shop_metrics_daily"
 reason = "Bounded staleness: the reconcile emits shop.ingested for the days it repaired (record_touched_days); the 45 newest repaired days are rebuilt inline by after_ingest (HOOK_MAX_DAYS), older repaired days are marked outdated and wait for the next 02:00 catch-up, whose 90-day rebuild equals the reconcile's 90-day window. Worst case about 21 h (04:39 to the next 02:00). The extractor attributes this write to the reconcile through an inner function name collision (`go` in tiktok_canonical_reconcile and tiktok_layer4_rebuild): false attribution, tracked as GAP-arch-extract-inner-function-name-collision; remove this waiver when that item lands."
 evidence = "backend/src/juli_backend/services/ingest/tiktok_canonical.py:223 (record_touched_days); backend/src/juli_backend/services/shopee_analytics/materialize.py:162 (HOOK_MAX_DAYS=45), :1066 (after_ingest), :1097-1108; backend/src/juli_backend/services/onboarding/history.py:26 (DEFAULT_CONNECT_DAYS=90); backend/src/juli_backend/workers/tasks/shop_ingestion.py:794 (layer4_rebuild_one full); backend/src/juli_backend/workers/tasks/shop_ingestion.py:992 and :1008 (the two inner go)"
 
+[[read_before_write_waiver]]
+reader = "shop-chain-catchup"
+writer = "connector-freshness-alert"
+table = "ops_audit_log"
+reason = "Different rows (b0102): the catch-up reaches the product-history run record, whose audit.record reads ops_audit_log only to merge into its OWN row (same actor, action system_product_history_run / _fanout, same shop, MERGE_WINDOW). The freshness alert writes action system_connector_freshness_alert, which that read filters out, so nothing the alert writes is ever read by the catch-up."
+evidence = "backend/src/juli_backend/services/ops/audit.py:144-161 (_mergeable filters OpsAuditLog.action == action), :188; backend/src/juli_backend/services/product_history/runs.py:31-32 (RUN_ACTION, FANOUT_ACTION), :70, :101; backend/src/juli_backend/services/ingest/freshness.py:196 (ALERT_ACTION)"
+
 [web]
 api_prefixes = ["demo", "ops", "ingest", "connector", "shops", "me", "reviewer", "businesses", "shop-invites", "auth", "trial-signups", "stock-alert"]
 

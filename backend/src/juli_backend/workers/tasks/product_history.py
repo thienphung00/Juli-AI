@@ -28,8 +28,8 @@ import asyncio
 import logging
 import os
 import uuid
-from collections.abc import Awaitable, Callable
-from datetime import datetime
+from collections.abc import Awaitable, Callable, Coroutine
+from datetime import UTC, datetime
 from typing import Any
 
 from juli_backend.workers.celery_app import celery_app
@@ -59,26 +59,29 @@ async def run_fanout(
     *,
     enqueue: Callable[[str], Any],
     enumerate_fn: Callable[[Any], Awaitable[list[Any]]] | None = None,
+    record: Callable[[int, int, list[str]], Awaitable[Any]] | None = None,
 ) -> int:
     """One daily run per pollable shop past its fast phase. Returns the enqueued count."""
     from juli_backend.workers.services.polling.ingestion import enumerate_pollable_shops
 
     shops = await (enumerate_fn or enumerate_pollable_shops)(session)
-    enqueued = 0
+    enqueued: list[str] = []
     for shop in shops:
         if not shop.fast_done:
             continue
         try:
             enqueue(str(shop.shop_id))
-            enqueued += 1
+            enqueued.append(str(shop.shop_id))
         except Exception:
             logger.error(
                 "product_history_fanout_enqueue_failed",
                 extra={"shop_id": str(shop.shop_id)},
                 exc_info=True,
             )
-    logger.info("product_history_fanout", extra={"shops": len(shops), "enqueued": enqueued})
-    return enqueued
+    logger.info("product_history_fanout", extra={"shops": len(shops), "enqueued": len(enqueued)})
+    if record is not None:
+        await record(len(shops), len(enqueued), enqueued)
+    return len(enqueued)
 
 
 async def _resources(
@@ -115,17 +118,23 @@ async def run_daily(
     backoff_sleep: Callable[[float], Any] | None = None,
 ) -> dict[str, Any] | None:
     """Products then promotions for one shop; ``None`` when locked or failed."""
-    from juli_backend.services.product_history import reconcile_products, sweep_promotions
+    from juli_backend.services.product_history import (
+        reconcile_products,
+        runs,
+        sweep_promotions,
+    )
 
     token: str | None = None
     if lock is not None:
         token = lock.try_acquire(shop_id, LOCK_NAME, ttl_seconds=_LOCK_TTL_SECONDS)
         if token is None:
             logger.info("product_history_skipped_locked", extra={"shop_id": shop_id})
+            await runs.record_run(session_factory, shop_id, outcome=runs.OUTCOME_LOCKED, at=now)
             return None
     shop_uuid = uuid.UUID(shop_id)
     extra: dict[str, Any] = {} if backoff_sleep is None else {"backoff_sleep": backoff_sleep}
     out: dict[str, Any] = {}
+    failure: BaseException | None = None
     try:
         resources = await _resources(
             session_factory,
@@ -141,6 +150,7 @@ async def run_daily(
                 await reconcile_products(session_factory, shop_uuid, resources, now=now, **extra)
             ).__dict__
         except Exception as exc:
+            failure = exc
             _log_failure("product_history_products_failed", shop_id, exc)
         try:
             out["promotions"] = (
@@ -148,13 +158,40 @@ async def run_daily(
             ).__dict__
         except Exception as exc:
             _log_failure("product_history_promotions_failed", shop_id, exc)
+        await _record_outcome(session_factory, shop_id, out, failure, now)
         return out
     except Exception as exc:
         _log_failure("product_history_daily_failed", shop_id, exc)
+        await runs.record_run(
+            session_factory,
+            shop_id,
+            outcome=runs.OUTCOME_FAILED,
+            reason=type(exc).__name__,
+            at=now,
+        )
         return None
     finally:
         if lock is not None and token is not None:
             lock.release(shop_id, LOCK_NAME, token)
+
+
+async def _record_outcome(
+    session_factory: SessionFactory,
+    shop_id: str,
+    out: dict[str, Any],
+    failure: BaseException | None,
+    now: datetime | None,
+) -> None:
+    from juli_backend.services.product_history import runs
+
+    await runs.record_run(
+        session_factory,
+        shop_id,
+        outcome=runs.OUTCOME_RAN if failure is None else runs.OUTCOME_FAILED,
+        reason=None if failure is None else type(failure).__name__,
+        products=out.get("products"),
+        at=now,
+    )
 
 
 async def run_refresh_product(
@@ -317,7 +354,14 @@ def _factory() -> SessionFactory:
     return ensure_worker_session_factory(get_async_database_url())
 
 
-def _run(coro: Awaitable[Any], *, timeout: float, event: str, **extra: Any) -> Any:
+def _run(
+    coro: Awaitable[Any],
+    *,
+    timeout: float,
+    event: str,
+    on_timeout: Callable[[], Coroutine[Any, Any, Any]] | None = None,
+    **extra: Any,
+) -> Any:
     async def bounded() -> Any:
         return await asyncio.wait_for(coro, timeout=timeout)
 
@@ -325,23 +369,59 @@ def _run(coro: Awaitable[Any], *, timeout: float, event: str, **extra: Any) -> A
         return asyncio.run(bounded())
     except TimeoutError:
         logger.error(event, extra={"timeout_seconds": timeout, **extra})
+        if on_timeout is not None:
+            try:
+                asyncio.run(on_timeout())
+            except Exception:
+                logger.error(event + "_record_failed", extra=extra, exc_info=True)
         return None
+
+
+async def _record_sync(shop_id: str, **fields: Any) -> bool:
+    """The run record for a path that never reached ``run_daily`` (never raises, even when the
+    database URL itself is missing)."""
+    from juli_backend.services.product_history import runs
+
+    try:
+        factory = _factory()
+    except Exception as exc:
+        logger.error(
+            "product_history_run_record_failed",
+            extra={"shop_id": shop_id, "error_type": type(exc).__name__},
+        )
+        return False
+    return await runs.record_run(factory, shop_id, **fields)
 
 
 @celery_app.task(name=FANOUT_TASK)
 def product_history_fanout() -> int:
+    from juli_backend.services.product_history import runs
+
     async def go() -> int:
         async with _factory()() as session:
-            return await run_fanout(session, enqueue=lambda sid: product_history_daily.delay(sid))
+            return await run_fanout(
+                session,
+                enqueue=lambda sid: product_history_daily.delay(sid),
+                record=lambda shops, enq, ids: runs.record_fanout(
+                    _factory(), shops=shops, enqueued=enq, shop_ids=ids
+                ),
+            )
 
     return int(_run(go(), timeout=120.0, event="product_history_fanout_timeout") or 0)
 
 
 @celery_app.task(name=DAILY_TASK)
 def product_history_daily(shop_id: str) -> None:
+    from juli_backend.services.product_history import runs
+
     env = _env()
     if env is None:
         logger.info("product_history_skipped", extra={"shop_id": shop_id, "reason": "env"})
+        _run(
+            _record_sync(shop_id, outcome=runs.OUTCOME_SKIPPED, reason="env"),
+            timeout=30.0,
+            event="product_history_record_timeout",
+        )
         return
     app_key, app_secret, redis_url = env
 
@@ -361,7 +441,13 @@ def product_history_daily(shop_id: str) -> None:
             rate_limiter=shared_rate_limiter(client),
         )
 
-    _run(go(), timeout=DAILY_BUDGET_SECONDS, event="product_history_timeout", shop_id=shop_id)
+    _run(
+        go(),
+        timeout=DAILY_BUDGET_SECONDS,
+        event="product_history_timeout",
+        on_timeout=lambda: _record_sync(shop_id, outcome=runs.OUTCOME_TIMEOUT),
+        shop_id=shop_id,
+    )
 
 
 @celery_app.task(name=REFRESH_PRODUCT_TASK, rate_limit="30/m")
@@ -454,6 +540,24 @@ def capture_run_baseline_task(
     )
 
 
+async def silent_history(factory: SessionFactory) -> dict[uuid.UUID, str]:
+    """The polled shops past their fast phase (the fan-out's set) whose daily run looks dead."""
+    from juli_backend.services.product_history import runs
+    from juli_backend.workers.services.polling.ingestion import enumerate_pollable_shops
+
+    async with factory() as session:
+        polled = [s.shop_id for s in await enumerate_pollable_shops(session) if s.fast_done]
+        return await runs.silent_shops(session, polled, now=datetime.now(UTC))
+
+
+def _register_history_check() -> None:
+    from juli_backend.services.ingest import freshness
+
+    freshness.set_history_check(silent_history)
+
+
+_register_history_check()
+
 __all__ = [
     "BASELINE_TASK",
     "DAILY_TASK",
@@ -473,4 +577,5 @@ __all__ = [
     "run_fanout",
     "run_refresh_activity",
     "run_refresh_product",
+    "silent_history",
 ]
