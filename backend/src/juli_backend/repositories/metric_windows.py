@@ -128,24 +128,24 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
             out[item_id] = first
         return out
 
-    async def incomplete_tail_days(self, shop_id: uuid.UUID, end_day: date, max_days: int) -> int:
-        """ETL-B5 (rule A): the consecutive incomplete gold days at the end of the window, counted
-        back from ``end_day`` and never more than ``max_days`` (the window length). A day is
+    async def newest_complete_day(
+        self, shop_id: uuid.UUID, on_or_before: date, lookback: int
+    ) -> date | None:
+        """ETL-B5 (rule A, S1 D684): the newest complete gold day of the shop on or before
+        ``on_or_before``, looking back ``lookback`` days (that day included), or ``None``. A day is
         complete when the shop's confirmed row exists with ``orders`` and ``views`` both stated; no
-        row is incomplete. ONE statement: the newest complete day in the window, so the tail is
-        ``end_day`` less that day (the whole window when none)."""
-        if max_days < 1:
-            return 0
+        row is incomplete. ONE statement."""
+        if lookback < 1:
+            return None
         stmt = select(func.max(ShopeeShopMetricsDaily.day)).where(
             ShopeeShopMetricsDaily.shop_id == shop_id,
             ShopeeShopMetricsDaily.order_type == GOLD_ORDER_TYPE,
-            ShopeeShopMetricsDaily.day >= end_day - timedelta(days=max_days - 1),
-            ShopeeShopMetricsDaily.day <= end_day,
+            ShopeeShopMetricsDaily.day >= on_or_before - timedelta(days=lookback - 1),
+            ShopeeShopMetricsDaily.day <= on_or_before,
             ShopeeShopMetricsDaily.orders.is_not(None),
             ShopeeShopMetricsDaily.views.is_not(None),
         )
-        newest_complete = (await self._session.execute(stmt)).scalar_one()
-        return max_days if newest_complete is None else (end_day - newest_complete).days
+        return (await self._session.execute(stmt)).scalar_one()
 
     async def gold_rows(
         self, shop_id: uuid.UUID, start: date, end: date
@@ -355,9 +355,17 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
             )
         return await self._insert(MetricWindow, shop_id, window_days, rows)
 
-    async def newest_end_days(self, shop_id: uuid.UUID, window_days: int, count: int) -> list[date]:
+    async def newest_end_days(
+        self,
+        shop_id: uuid.UUID,
+        window_days: int,
+        count: int,
+        *,
+        on_or_before: date | None = None,
+    ) -> list[date]:
         """ETL-B4: the ``count`` newest end days holding a stored window of this size, newest
-        first (the bottleneck step's end day and the deploy backfill's)."""
+        first (the bottleneck step's end day and the deploy backfill's); ``on_or_before`` bounds
+        them (the step never judges the partial current day)."""
         stmt = (
             select(MetricWindow.end_day)
             .where(MetricWindow.shop_id == shop_id, MetricWindow.window_days == window_days)
@@ -365,6 +373,8 @@ class MetricWindowsRepo(ShopScopedRepo[MetricWindow]):
             .order_by(MetricWindow.end_day.desc())
             .limit(count)
         )
+        if on_or_before is not None:
+            stmt = stmt.where(MetricWindow.end_day <= on_or_before)
         return list((await self._session.execute(stmt)).scalars().all())
 
     async def has_other_stamp(self, shop_id: uuid.UUID, stamp: str) -> bool:
