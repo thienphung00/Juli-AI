@@ -1009,10 +1009,12 @@
     "writer_vn": "04:39"
    },
    {
+    "evidence": "backend/src/juli_backend/services/ops/audit.py:144-161 (_mergeable filters OpsAuditLog.action == action), :188; backend/src/juli_backend/services/product_history/runs.py:31-32 (RUN_ACTION, FANOUT_ACTION), :70, :101; backend/src/juli_backend/services/ingest/freshness.py:196 (ALERT_ACTION)",
     "reader": "shop-chain-catchup",
     "reader_vn": "02:00",
+    "reason": "Different rows (b0102): the catch-up reaches the product-history run record, whose audit.record reads ops_audit_log only to merge into its OWN row (same actor, action system_product_history_run / _fanout, same shop, MERGE_WINDOW). The freshness alert writes action system_connector_freshness_alert, which that read filters out, so nothing the alert writes is ever read by the catch-up.",
     "table": "ops_audit_log",
-    "waived": false,
+    "waived": true,
     "writer": "connector-freshness-alert",
     "writer_vn": "10:30"
    },
