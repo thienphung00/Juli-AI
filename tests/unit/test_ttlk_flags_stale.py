@@ -18,11 +18,12 @@ import pytest
 from sqlalchemy import delete, update
 
 from juli_backend.facts.channel_days import ChannelCells
-from juli_backend.models.ingest import IngestRawPayload
+from juli_backend.models.ingest import IngestRawPayload, PlatformDailyMetric
 from juli_backend.services.shopee_analytics import channel_split
 from tests.support import long_window_shop as lw
 from tests.support import screen_payload as sp
 from tests.support import shopee_analytics as sa
+from tests.support.affiliate_coverage import affiliate_coverage
 
 pytestmark = pytest.mark.timeout(240)
 
@@ -154,3 +155,62 @@ async def test_the_ads_report_basis_changes_no_known_day_number(session, monkeyp
     monkeypatch.setattr(channel_split, "_mark_affiliate_unknown", _all_through_the_ads_report)
     report = _parents(await _screen(session, shop_id, start, end))["ads"]
     assert (report["gmv"], report["orders"]) == (known["gmv"], known["orders"])
+
+
+#: S1's list (2027-01-02): the split figures computed from the TTLK partition; the sources' own
+#: costs (ads spend, commission) are not on it
+S1_TTLK_COLUMNS = ("gmv", "orders", "net_revenue", "cost_offers", "contribution", "profit")
+
+
+def test_the_ttlk_columns_are_exactly_s1s_list():
+    assert channel_split.TTLK_SPLIT_COLUMNS == S1_TTLK_COLUMNS
+
+
+async def test_every_listed_column_and_the_overlap_row_are_unknown_in_a_stale_window(session):
+    shop = await lw.seed_long_window_shop(session)
+    before = await _screen(session, shop.shop_id)
+    assert _parents(before)[channel_split.OVERLAP]["gmv"] is not None  # known: a figure
+    await _cover_until(session, shop.shop_id, lw.END - timedelta(days=2))
+    after = await _screen(session, shop.shop_id)
+    split = after["profit_split"]["rows"]
+    for ch in ("affiliate", "organic", "ads"):  # the literal list, not the module's constant
+        assert [split[ch][c] for c in S1_TTLK_COLUMNS] == [None] * len(S1_TTLK_COLUMNS), ch
+    over = _parents(after)[channel_split.OVERLAP]  # the funnel's overlap line needs TTLK
+    assert (over["gmv"], over["orders"]) == (None, None)
+
+
+async def test_the_coverage_is_the_latest_post_not_the_earliest(session):
+    """Two posts of the report: the later ``period_end`` decides (max), so a window the later
+    post covers stays known even though an earlier post ended before it."""
+    shop = await lw.seed_long_window_shop(session)
+    end = lw.END - timedelta(days=2)
+    before = await _screen(session, shop.shop_id, end=end)
+    await _cover_until(session, shop.shop_id, end)
+    session.add(affiliate_coverage(shop.shop_id, end=lw.END - timedelta(days=5)))
+    await session.flush()
+    after = await _screen(session, shop.shop_id, end=end)
+    assert _parents(after)["affiliate"]["gmv"] == _parents(before)["affiliate"]["gmv"]
+    assert _parents(after)["affiliate"]["gmv"] > 0
+    assert after["profit_split"]["rows"] == before["profit_split"]["rows"]
+
+
+async def test_a_known_window_off_the_registry_keeps_its_unattributed_spend(session, monkeypatch):
+    """A covered (known) window whose ads report misses a day falls off the registry basis (an
+    unknown ad-sales day, :func:`channel_split._on_registry_basis`): the spend no campaign ties to a
+    product stays on the unattributed line. Only a stale window moves it to Quảng cáo."""
+    shop = await lw.seed_long_window_shop(session)
+    gap = lw.DAYS[85]  # a late-ads day inside the window: its Quảng cáo comes from this row
+    assert gap >= START and 85 in lw.GAP_DAYS
+    await session.execute(
+        delete(PlatformDailyMetric)
+        .where(PlatformDailyMetric.shop_id == shop.shop_id)
+        .where(PlatformDailyMetric.day == gap)
+        .where(PlatformDailyMetric.stream == "ads")
+    )
+    await session.flush()
+    shown = (await _screen(session, shop.shop_id))["profit_split"]
+    assert _parents(await _screen(session, shop.shop_id))["affiliate"]["gmv"] > 0  # known
+    rest = shown[channel_split.UNATTRIBUTED]
+    assert Decimal(str(rest["cost_ads"])) > 0  # off the registry: spend left unattributed
+    monkeypatch.setattr(channel_split, "_whole_spend_on_ads", lambda split: None)
+    assert (await _screen(session, shop.shop_id))["profit_split"] == shown
