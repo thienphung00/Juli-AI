@@ -121,7 +121,7 @@ async def _step(session, shop_id, platform):
 
 async def _stale_tail(session, shop_id, days: int = 3) -> None:
     """The newest ``days`` gold days lose their order count: the window ends in that many
-    incomplete days (3 = stale, rule A)."""
+    incomplete days (the newest complete day moves back; rule A)."""
     await session.execute(
         update(ShopeeShopMetricsDaily)
         .where(
@@ -393,7 +393,7 @@ def test_the_engine_version_fits_the_column():
 
 async def _backfill(session, shop, platform="shopee"):
     report = bs.BackfillReport()
-    await bs.backfill_shop(session, shop.id, platform, report)
+    await bs.backfill_shop(session, shop.id, platform, report, yesterday=NEWEST)
     await session.flush()
     return report
 
@@ -436,7 +436,7 @@ async def test_the_backfill_writes_the_two_days_before_the_newest_then_nothing(s
 
     second = await _backfill(session, shop)
     assert (second.end_days_written, second.rows) == (0, 0)
-    assert await bs.pending_end_days(session, shop.id) == []
+    assert await bs.pending_end_days(session, shop.id, yesterday=NEWEST) == []
     assert await _all(session, shop.id) == stored  # same ids: nothing deleted or inserted
 
 
@@ -487,7 +487,7 @@ async def test_run_backfill_covers_every_listed_shop_and_one_failure_stops_none(
 
     monkeypatch.setattr(bs, "chain_shops", listed)
     monkeypatch.setattr(bs, "write_end_day", fails_for_bad)
-    report = await bs.run_backfill(_Factory(session))
+    report = await bs.run_backfill(_Factory(session), yesterday=NEWEST)
     assert (report.shops, report.failed, report.end_days_written) == (2, 1, 6)
 
 
@@ -517,7 +517,7 @@ async def test_the_backfill_rechecks_the_stamp_under_the_lock(session, monkeypat
     shop = await _seeded(session)
     day = NEWEST - timedelta(days=1)
 
-    async def checked_before_the_chain_wrote(_session, _shop_id):
+    async def checked_before_the_chain_wrote(_session, _shop_id, **_kw):
         await bs.write_end_day(session, shop.id, "shopee", 7, day, stale=True)  # the chain
         return [(7, day)]
 

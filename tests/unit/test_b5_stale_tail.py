@@ -20,12 +20,14 @@ import logging
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from juli_backend.jobs import bottleneck_signals as bs
 from juli_backend.jobs import metric_windows as mw
 from juli_backend.jobs import shop_chain
+from juli_backend.models.bottleneck_signals import BottleneckSignal
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
+from juli_backend.repositories.bottleneck_signals import BottleneckSignalsRepo
 from juli_backend.repositories.metric_windows import GOLD_ORDER_TYPE, MetricWindowsRepo
 from tests.unit.test_b4_bottleneck_signals import NEWEST, _seeded, _stale_tail, _stored
 from tests.unit.test_b4_bottleneck_signals import NOW as B4_NOW
@@ -336,7 +338,78 @@ async def test_the_backfill_still_writes_null(session):
     shop = await _seeded(session)
     await _stale_tail(session, shop.id, 5)
     report = bs.BackfillReport()
-    await bs.backfill_shop(session, shop.id, "shopee", report)
+    await bs.backfill_shop(session, shop.id, "shopee", report, yesterday=NEWEST)
     await session.flush()
     older = await _stored(session, shop.id, 7, NEWEST - timedelta(days=1))
     assert older and {r.stale for r in older} == {None}
+
+
+# -- the deploy backfill anchors on the newest judged end day, never past yesterday -------------
+
+
+async def _backfill(session, shop_id, *, yesterday=YESTERDAY) -> bs.BackfillReport:
+    report = bs.BackfillReport()
+    await bs.backfill_shop(session, shop_id, "shopee", report, yesterday=yesterday)
+    await session.flush()
+    return report
+
+
+async def _written_days(session, shop_id) -> dict[int, set[date]]:
+    found = (
+        await session.execute(
+            select(BottleneckSignal.window_days, BottleneckSignal.end_day).where(
+                BottleneckSignal.shop_id == shop_id
+            )
+        )
+    ).all()
+    out: dict[int, set[date]] = {}
+    for n, day in found:
+        out.setdefault(n, set()).add(day)
+    return out
+
+
+async def test_after_the_step_judged_the_day_before_yesterday_the_backfill_goes_older(session):
+    shop = await _scenario(session, {0: NO_VIEWS})  # the step judges YESTERDAY - 1
+    await _run(session, shop.id, now=SC_NOW)
+    await _backfill(session, shop.id)
+    judged = YESTERDAY - timedelta(days=1)
+    want = {judged, judged - timedelta(days=1), judged - timedelta(days=2)}
+    assert await _written_days(session, shop.id) == {7: want, 30: want, 90: want}  # not Y, TODAY
+
+
+async def test_with_no_marker_the_backfill_writes_nothing_after_yesterday(session):
+    shop = await _scenario(session, {}, today=FULL)  # windows stored through TODAY
+    report = await _backfill(session, shop.id)
+    assert report.by_window == {7: 2, 30: 2, 90: 2}
+    two_before = {YESTERDAY - timedelta(days=1), YESTERDAY - timedelta(days=2)}
+    assert await _written_days(session, shop.id) == {7: two_before, 30: two_before, 90: two_before}
+
+
+async def test_a_second_backfill_run_after_the_step_writes_nothing(session):
+    shop = await _scenario(session, {0: NO_VIEWS})
+    await _run(session, shop.id, now=SC_NOW)
+    first = await _backfill(session, shop.id)
+    assert first.end_days_written == 6
+    second = await _backfill(session, shop.id)
+    assert (second.end_days_written, second.rows) == (0, 0)
+    assert await bs.pending_end_days(session, shop.id, yesterday=YESTERDAY) == []
+
+
+async def test_latest_judged_still_returns_the_steps_marker_after_the_backfill(session):
+    shop = await _scenario(session, {0: NO_VIEWS})
+    await _run(session, shop.id, now=SC_NOW)
+    await _backfill(session, shop.id)
+    for n in (7, 30, 90):
+        marker = await BottleneckSignalsRepo(session).latest_judged(shop.id, n)
+        assert marker is not None
+        assert (marker.end_day, marker.stale) == (YESTERDAY - timedelta(days=1), False)
+
+
+async def test_the_backfill_never_passes_yesterday_even_with_a_newer_marker(session):
+    shop = await _scenario(session, {}, today=FULL)
+    await bs.write_end_day(session, shop.id, "shopee", 7, TODAY, stale=False)  # an old-rule row
+    await session.flush()
+    pending = await bs.pending_end_days(session, shop.id, yesterday=YESTERDAY)
+    assert {d for n, d in pending if n == 7} == {
+        YESTERDAY - timedelta(days=1), YESTERDAY - timedelta(days=2),
+    }  # fmt: skip
