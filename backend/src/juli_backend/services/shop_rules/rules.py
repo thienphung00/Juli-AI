@@ -106,7 +106,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
 
-from sqlalchemy import ScalarSelect, delete, event, select
+from sqlalchemy import ScalarSelect, delete, event, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1147,7 +1147,10 @@ async def release_internal_rule(
 # Alembic writes, raw SQL, COPY) is pinned by the test with a reason, so a new writer fails until
 # it is reviewed. SECOND LINE: the ORM guard below refuses any other unit-of-work insert or update
 # of the switch row (a copier of rule rows); it does not see Core / bulk statements or raw SQL,
-# which only the first line covers. It is NOT
+# which only the first line covers. THIRD LINE (migration 174): a Postgres trigger refuses any
+# insert or update of the row unless the transaction carries the writer flag
+# (``ENGINE_SWITCH_GUC``), which only :func:`set_bottleneck_engine` sets and clears. It
+# is NOT
 # ``decision_read_switches`` (the ETL-R5 cut-over, which the decisions backfill sets itself).
 # Pinned by ``tests/unit/test_b5_d853_engine_switch.py``.
 
@@ -1155,6 +1158,8 @@ BOTTLENECK_ENGINE = "bottleneck_engine"
 #: the Ops roles that may turn it (``models.ops`` ROLE_OPERATOR, ROLE_ADMIN; not imported, so
 #: this module stays inside the signals package's pinned import closure; a test pins equality)
 ENGINE_SETTER_ROLES: frozenset[str] = frozenset({"operator", "admin"})
+#: the transaction-local Postgres setting migration 174's trigger reads (a test pins equality)
+ENGINE_SWITCH_GUC = "juli.bottleneck_engine_writer"
 #: set only while :func:`set_bottleneck_engine` flushes its own row (and only there: pinned)
 _ENGINE_WRITER: ContextVar[bool] = ContextVar("bottleneck_engine_writer", default=False)
 
@@ -1183,6 +1188,17 @@ def _only_the_switch_writer(_mapper: Any, _connection: Any, target: ShopRule) ->
         raise RuleValidationError(
             f"{BOTTLENECK_ENGINE!r} is the owner's switch: only set_bottleneck_engine writes it"
         )
+
+
+async def _set_engine_writer_guc(session: AsyncSession, value: str) -> None:
+    """Set the trigger's flag for the rest of this transaction (``''`` clears it). Postgres only:
+    the SQLite unit substrate has no trigger and no ``set_config``."""
+    if session.get_bind().dialect.name == "sqlite":
+        return
+    await session.execute(
+        text("SELECT set_config(:name, :value, true)"),
+        {"name": ENGINE_SWITCH_GUC, "value": value},
+    )
 
 
 async def _engine_row(session: AsyncSession, shop_id: uuid.UUID) -> ShopRule | None:
@@ -1239,6 +1255,7 @@ async def set_bottleneck_engine(
     if row is None:
         try:
             async with session.begin_nested():
+                await _set_engine_writer_guc(session, "on")  # after the flush, before the row
                 session.add(
                     ShopRule(
                         shop_id=shop_id,
@@ -1255,18 +1272,25 @@ async def set_bottleneck_engine(
                     await session.flush()
                 finally:  # a ContextVar token: reset in this task, never leaks to another
                     _ENGINE_WRITER.reset(token)
+            # a released savepoint keeps the setting: clear it before anything else (the audit)
+            await _set_engine_writer_guc(session, "")
             return before, on
         except IntegrityError:  # another caller's first write won the unique key
+            await _set_engine_writer_guc(session, "")  # the savepoint rollback cleared it; be sure
             row = await _engine_row(session, shop_id)
             if row is None:
                 raise
             before = row.value is True
             if before == on:
                 return before, on
+    await _set_engine_writer_guc(session, "on")  # before the mutation: no autoflush without it
     row.value, row.set_by, row.set_by_user_id, row.set_at = on, "team", user_id, now
     token = _ENGINE_WRITER.set(True)
     try:
         await session.flush()
     finally:
         _ENGINE_WRITER.reset(token)
+    # cleared on success only: a failed flush aborts the transaction, whose rollback reverts the
+    # transaction-local flag anyway (a SQL call here would mask the original error)
+    await _set_engine_writer_guc(session, "")
     return before, on
