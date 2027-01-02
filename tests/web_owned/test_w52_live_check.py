@@ -87,9 +87,17 @@ def test_counts_line_carries_only_counts_and_the_tag() -> None:
     line = live.summary_line(TAG, res)
     n = live.counts(res)
     assert n == {
-        "shops": 2, "metrics": 16, "new": 2, "pre_existing": 0, "unverifiable": 4, "real": 0,
-    }  # fmt: skip
-    assert line == (f"LIVE_CHECK tag={TAG} shops=2 metrics=16 new=2 pre_existing=0 unverifiable=4")
+        "shops": 2,
+        "metrics": 16,
+        "new": 2,
+        "pre_existing": 0,
+        "unverifiable": 4,
+        "stale": 0,
+        "real": 0,
+    }
+    assert line == (
+        f"LIVE_CHECK tag={TAG} shops=2 metrics=16 new=2 pre_existing=0 unverifiable=4 stale=0"
+    )
     with pytest.raises(ValueError, match="tag must be"):
         live.summary_line("bad tag; rm -rf", res)
 
@@ -135,13 +143,13 @@ def test_summary_only_stdout_has_no_digits_but_the_counts_and_no_shop_id(
     assert len(lines) == 1
     m = re.fullmatch(
         rf"LIVE_CHECK tag={re.escape(TAG)} shops=(\d+) metrics=(\d+) new=(\d+) "
-        r"pre_existing=(\d+) unverifiable=(\d+)",
+        r"pre_existing=(\d+) unverifiable=(\d+) stale=(\d+)",
         lines[0],
     )
     assert m is not None
-    assert [int(x) for x in m.groups()] == [2, 16, 1, 1, 4]
+    assert [int(x) for x in m.groups()] == [2, 16, 1, 1, 4, 0]
     rest = lines[0].replace(f"tag={TAG}", "")
-    assert re.findall(r"\d+", rest) == ["2", "16", "1", "1", "4"]
+    assert re.findall(r"\d+", rest) == ["2", "16", "1", "1", "4", "0"]
     assert SHOP_ID not in stdout and "shop 1" not in stdout and "2026-12" not in stdout
     # the table and the copy-ready baseline lines are in --out only
     table = out.read_text()
@@ -261,7 +269,13 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(live.smoke, "ro_engine", lambda: FakeEngine())
     monkeypatch.setattr(live.smoke, "assert_read_only", fake_ro)
     monkeypatch.setattr("sqlalchemy.ext.asyncio.async_sessionmaker", lambda *a, **k: Sess)
+
+    async def fake_built(_s: Any, sid: Any, win: Any) -> list[Any]:
+        # every day of the window is built (t13): these tests keep their pre-t13 meaning
+        return [win.start + dt.timedelta(days=i) for i in range(win.days)]
+
     monkeypatch.setattr(live, "sql_rows", fake_sql)
+    monkeypatch.setattr(live, "built_days", fake_built)
     monkeypatch.setattr(live, "in_process_api", fake_api)
     monkeypatch.delenv("JULI_API_TOKEN", raising=False)
     return seen
@@ -287,12 +301,13 @@ def test_all_shops_discovers_checks_every_active_shop_and_prints_only_counts(
     assert fake_db["kinds"] == ["sample", "real"]
     # 3 shops (sample, real, real-without-orders skipped); sandbox and inactive are not checked
     assert cap.out == (
-        f"LIVE_CHECK tag={TAG} shops=3 metrics=16 new=0 pre_existing=0 unverifiable=4 real=1\n"
+        f"LIVE_CHECK tag={TAG} shops=3 metrics=16 new=0 pre_existing=0 unverifiable=4"
+        " stale=0 real=1\n"
     )
     assert sorted(fake_db["api_shops"]) == [FAKE_SHOPS[0][0], FAKE_SHOPS[2][0]]
     # S3: the public line carries counts only: no id (or prefix), no name, no kind, no number
     rest = cap.out.replace(f"tag={TAG}", "")
-    assert re.findall(r"\d+", rest) == ["3", "16", "0", "0", "4", "1"]
+    assert re.findall(r"\d+", rest) == ["3", "16", "0", "0", "4", "0", "1"]
     public = cap.out.replace(" real=", " ")  # the count's field name, not a shop's kind
     for sid, kind, _p, _a, name, _n in FAKE_SHOPS:
         assert sid[:8] not in public and name not in public and kind not in public

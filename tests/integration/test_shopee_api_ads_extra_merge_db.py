@@ -79,8 +79,9 @@ CARD_SOURCE = "psd_label_product_card"
     ids=["ads_first", "card_first"],
 )
 async def test_d560_a_mixed_post_merges_extra_on_its_ads_rows_only(shopee_tenants, day, order):
-    """Verifier check 4: ``item_by_source`` mixes streams. Each ads row merges ``extra``; each
-    other row has it replaced whole, whichever row the post lists first."""
+    """Verifier check 4: ``item_by_source`` mixes streams. Each ads row merges ``extra``,
+    whichever row the post lists first. S1 ruling 2026-12-30 (t6a point 1): each other row merges
+    too, so the card row keeps the Connector key."""
     a, _b = shopee_tenants
     on = date.fromisoformat(day)
     assert await _query(a.shop_id, MIXED, day=on) == []  # the key starts empty
@@ -98,4 +99,4 @@ async def test_d560_a_mixed_post_merges_extra_on_its_ads_rows_only(shopee_tenant
     rows = {r[0]: tuple(r[1:]) for r in await _query(a.shop_id, MIXED, day=on)}
     assert rows[ADS_SOURCE] == ("ads", "api", 120, True)
     card_stream, card_source, card_gmv, card_kept = rows[CARD_SOURCE]
-    assert (card_stream != "ads", card_source, card_gmv, card_kept) == (True, "api", 120, False)
+    assert (card_stream != "ads", card_source, card_gmv, card_kept) == (True, "api", 120, True)
