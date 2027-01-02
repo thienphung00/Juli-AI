@@ -39,6 +39,10 @@ class ChannelCells:
     ads_spend: Decimal | None
     affiliate_commission: Decimal | None
     old_rule: bool = False
+    #: GAP-ttlk-flags-stale: a day (or a window with a day) whose TTLK flags are not in yet (after
+    #: the shop's per-order affiliate report coverage, or commission with no such report): TTLK
+    #: and Organic are unknown and so is the overlap line; Quảng cáo stays the ads report's.
+    affiliate_unknown: bool = False
 
 
 def _plus(a: Decimal | None, b: Decimal | None) -> Decimal | None:
@@ -53,8 +57,11 @@ def window_of(days: Mapping[date, ChannelCells], data_days: Iterable[date]) -> C
     overlap: Decimal | None = ZERO
     spend: Decimal | None = ZERO
     commission: Decimal | None = ZERO
+    affiliate_unknown = False
     for day in data_days:
         cells = days.get(day)
+        if cells is not None and cells.affiliate_unknown:
+            affiliate_unknown = True
         if cells is None:
             gmv = dict.fromkeys(CHANNELS)
             orders = dict.fromkeys(CHANNELS)
@@ -66,7 +73,9 @@ def window_of(days: Mapping[date, ChannelCells], data_days: Iterable[date]) -> C
         overlap = _plus(overlap, cells.overlap_gmv)
         spend = _plus(spend, cells.ads_spend)
         commission = _plus(commission, cells.affiliate_commission)
-    return ChannelCells(gmv, orders, overlap, spend, commission)
+    return ChannelCells(
+        gmv, orders, overlap, spend, commission, affiliate_unknown=affiliate_unknown
+    )
 
 
 def cells_by_day(rows: Iterable[Any]) -> dict[date, ChannelCells]:

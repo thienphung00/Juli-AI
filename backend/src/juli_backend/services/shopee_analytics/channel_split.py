@@ -71,7 +71,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.core.money import ZERO, rate_div
 from juli_backend.facts import channel_days
 from juli_backend.facts.channel_days import ChannelCells
-from juli_backend.models.ingest import IngestDatasetStatus
+from juli_backend.models.ingest import IngestDatasetStatus, IngestRawPayload
 from juli_backend.models.shopee_metrics import ShopChannelMetricsDaily, ShopeeShopMetricsDaily
 from juli_backend.services.metrics import allocation, discounts
 from juli_backend.services.metrics.compute import ratio_value, raw_value
@@ -256,11 +256,17 @@ def channel_figures(
         None if capped_g is None or over_g is None else capped_g + over_g,
         None if capped_o is None or over_o is None else capped_o + over_o,
     )
+    if cells.affiliate_unknown:
+        # GAP-ttlk-flags-stale: the capped part needs TTLK; Quảng cáo is the ads report's own
+        # figure (= capped + overlap on a known day), which does not
+        report = channel_ads_input(view)
+        ads = (report[CHANNEL_ADS_GMV], report[CHANNEL_ADS_ORDERS])
     return {
         "organic": (cells.gmv.get("organic"), cells.orders.get("organic")),
         "ads": ads,
         "affiliate": (cells.gmv.get("affiliate"), cells.orders.get("affiliate")),
-        OVERLAP: (over_g, over_o),
+        # GAP-ttlk-flags-stale: ads + TTLK − shop needs TTLK
+        OVERLAP: (None, None) if cells.affiliate_unknown else (over_g, over_o),
         ADS_CAPPED: (capped_g, capped_o),
     }
 
@@ -1056,6 +1062,9 @@ SPLIT_COLUMNS = (
     "gmv", "orders", "net_revenue", "cost_offers", "contribution", "cost_ads", "cost_affiliate",
     "profit",
 )  # fmt: skip
+#: GAP-ttlk-flags-stale: the split columns computed from the TTLK partition (the sources' own
+#: costs, ``cost_ads`` and ``cost_affiliate``, are not)
+TTLK_SPLIT_COLUMNS = tuple(c for c in SPLIT_COLUMNS if c not in ("cost_ads", "cost_affiliate"))
 SPLIT_CHANNELS = ("organic", "ads", "affiliate")
 #: the Organic and Quảng cáo cells that are unknown while an advertised product has no ad sales
 #: figure (owner 01/12); Quảng cáo keeps its cost, a channel's own zero costs stay 0. GMV and đơn
@@ -1593,7 +1602,16 @@ async def split_figures(
         if product_id and allocate
         else None
     )  # a product's channel rows are allocated from the shop's (:func:`allocate_to_products`)
-    split = _split_of(view, product_id, kpis, platform, body_rows, shop, old_rule=_old_rule(cells))
+    split = _split_of(
+        view,
+        product_id,
+        kpis,
+        platform,
+        body_rows,
+        shop,
+        old_rule=_old_rule(cells),
+        affiliate_unknown=_affiliate_unknown(cells),
+    )
     return {"rows": body_rows, "kpis": kpis, "profit_split": split}
 
 
@@ -1758,6 +1776,7 @@ def _split_of(
     shop: tuple[Sequence[Mapping[str, Any]], Mapping[str, Any]] | None = None,
     *,
     old_rule: bool = False,
+    affiliate_unknown: bool = False,
 ) -> dict[str, Any] | None:
     """The profit split of a scope, its totals reconciled to the scope's KPIs (#55 Q1); the GMV /
     đơn of each channel are the channel cards' (Shopee's traffic report, ``body_rows``).
@@ -1806,6 +1825,15 @@ def _split_of(
                 row["profit"] = None
         split.pop(KHAC, None)
         on_registry = False
+    if affiliate_unknown and not old_rule:
+        # GAP-ttlk-flags-stale: every row figure computed from TTLK is unknown in the window (the
+        # partition is affiliate-first, so Quảng cáo's capped share too); the costs each source
+        # reports (ads spend, commission) and the total row, the scope's own, stay
+        for ch in ("affiliate", "organic", "ads"):
+            if ch in split["rows"]:
+                split["rows"][ch].update(dict.fromkeys(TTLK_SPLIT_COLUMNS))
+        split[OVERLAP] = None
+        _whole_spend_on_ads(split)
     if old_rule:
         for row in split["rows"].values():
             row.update(dict.fromkeys(SPLIT_COLUMNS))
@@ -1826,8 +1854,29 @@ def _split_of(
     return split
 
 
+def _whole_spend_on_ads(split: dict[str, Any]) -> None:
+    """GAP-ttlk-flags-stale: a stale window cannot take the registry basis (it reads TTLK GMV),
+    and the pairs basis leaves the spend no campaign ties to a product on the unattributed line.
+    The registry gives the shop's whole ads spend to Quảng cáo (:func:`registry_channel_rows`),
+    so it stays there: moved off the unattributed line, the total unchanged."""
+    ads, rest = split["rows"].get("ads"), split.get(UNATTRIBUTED)
+    if ads is None or rest is None or ads.get("cost_ads") is None:
+        return
+    moved = Decimal(str(rest.get("cost_ads") or 0))
+    if not moved:
+        return
+    ads["cost_ads"] = num(Decimal(str(ads["cost_ads"])) + moved)
+    rest["cost_ads"] = num(Decimal(0))
+    if rest.get("profit") is not None:
+        rest["profit"] = num(Decimal(str(rest["profit"])) + moved)
+
+
 def _old_rule(cells: ChannelCells | None) -> bool:
     return cells is not None and cells.old_rule
+
+
+def _affiliate_unknown(cells: ChannelCells | None) -> bool:
+    return cells is not None and cells.affiliate_unknown
 
 
 def close_total(split: dict[str, Any]) -> None:
@@ -2013,7 +2062,16 @@ def view_profit_split(
     else:
         body, kpis = _figures(label, view, rows, product_id, platform)
         shop = _figures(label, view, rows, None, platform, cells=cells)
-    return _split_of(view, product_id, kpis, platform, body, shop, old_rule=_old_rule(cells))
+    return _split_of(
+        view,
+        product_id,
+        kpis,
+        platform,
+        body,
+        shop,
+        old_rule=_old_rule(cells),
+        affiliate_unknown=_affiliate_unknown(cells),
+    )
 
 
 def _apply_allocation(split: dict[str, Any], product_id: str, alloc: Mapping[str, Any]) -> None:
@@ -2127,6 +2185,7 @@ async def channel_split(
             if product_id
             else None,
             old_rule=_old_rule(cells),
+            affiliate_unknown=_affiliate_unknown(cells),
         ),
     }
     if pick is not None:  # owner #85/#94: the screen opened on the default period names it
@@ -2288,6 +2347,7 @@ async def load_channel_day_cells(
             ShopeeShopMetricsDaily.gmv,
             ShopeeShopMetricsDaily.orders,
             ShopeeShopMetricsDaily.detail,
+            _affiliate_coverage(shop_id),  # GAP-ttlk-flags-stale: no extra statement (G-SPEED)
         ).where(
             ShopeeShopMetricsDaily.shop_id == shop_id,
             ShopeeShopMetricsDaily.order_type == "confirmed",
@@ -2299,11 +2359,12 @@ async def load_channel_day_cells(
     found = rows.all()
     if not found:
         return None
-    totals = {d: (g, o) for d, g, o, _ in found}
+    totals = {d: (g, o) for d, g, o, _, _ in found}
+    covered = found[0][4]
     # GAP-rebuild-22-23: a day an older rule built (``rows_v`` below the materializer's) has no
     # current channel cell, whatever its table holds: it stays absent (unknown) until rebuilt
     current = {
-        d for d, _, _, detail in found if (detail or {}).get(ROWS_VERSION_KEY) == ROWS_VERSION
+        d for d, _, _, detail, _ in found if (detail or {}).get(ROWS_VERSION_KEY) == ROWS_VERSION
     }
     stored = await load_channel_days(session, shop_id, start, end)
     cells = {d: stored[d] for d in totals if d in stored and d in current}
@@ -2315,7 +2376,53 @@ async def load_channel_day_cells(
             if got is not None:
                 gmv, orders = totals[d]
                 cells[d] = _with_ads_day(cells[d], gmv, orders, got.gmv, got.orders, got.spend)
-    return cells
+    return _mark_affiliate_unknown(cells, covered)
+
+
+#: GAP-ttlk-flags-stale: the per-order affiliate report, the one input of the TTLK flag
+#: (``order_lines.affiliate``, :func:`~juli_backend.services.ingest.writers.write_affiliate_lines`)
+AFFILIATE_FLAG_DATASET = "affiliate_order_lines"
+
+
+def _affiliate_coverage(shop_id: uuid.UUID) -> Any:
+    """The last day the shop's per-order affiliate report (:data:`AFFILIATE_FLAG_DATASET`)
+    covered, as a scalar column (``None`` = never posted)."""
+    return (
+        select(func.max(IngestRawPayload.period_end))
+        .where(
+            IngestRawPayload.shop_id == shop_id,
+            IngestRawPayload.dataset == AFFILIATE_FLAG_DATASET,
+        )
+        .scalar_subquery()
+    )
+
+
+def _mark_affiliate_unknown(
+    cells: dict[date, ChannelCells], covered: date | None
+) -> dict[date, ChannelCells]:
+    """GAP-ttlk-flags-stale (S1 under D684, the unknown-vs-0 rule + D163): a day whose TTLK flags
+    are not in yet has every figure computed from TTLK unknown, never 0 and never −commission:
+    TTLK, Organic and the CAPPED Quảng cáo part (the partition is affiliate-first). That is a day
+    after ``covered`` (the latest period the shop's per-order affiliate report covered), or, for a
+    shop with no such report, a day with affiliate commission. A shop with no affiliate activity
+    keeps its cells. What stays: the ads report's own figures (:func:`channel_figures` reads
+    Quảng cáo from it), ads spend, commission and the shop totals."""
+    out = dict(cells)
+    for d, c in cells.items():
+        stale = (
+            d > covered
+            if covered is not None
+            else (c.affiliate_commission is not None and c.affiliate_commission > 0)
+        )
+        if stale:
+            unknown = dict.fromkeys(("affiliate", "organic", "ads"))
+            out[d] = replace(
+                c,
+                gmv={**c.gmv, **unknown},
+                orders={**c.orders, **unknown},
+                affiliate_unknown=True,
+            )
+    return out
 
 
 def _late_ads(cells: ChannelCells) -> bool:
