@@ -72,6 +72,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import dec_or_zero, opt_decimal
+from juli_backend.facts.a34_days import A34Row
 from juli_backend.models.consent import DataUseConsent
 from juli_backend.models.lever_flows import (
     FLOW_PROMOTION,
@@ -250,7 +251,7 @@ class ChannelRow:
     click_to_order_rate: Decimal | None = None
 
 
-def channel_rows(rows: Iterable[AnalyticsPerformanceInterval], channel: str) -> list[ChannelRow]:
+def channel_rows(rows: Iterable[A34Row], channel: str) -> list[ChannelRow]:
     """The rows' ``channel`` traffic (A-33 ``traffic_breakdown``), one per stored day.
 
     A day stored with a breakdown but without this content type showed nothing on
@@ -281,9 +282,7 @@ def channel_rows(rows: Iterable[AnalyticsPerformanceInterval], channel: str) -> 
     return out
 
 
-def window_totals(
-    rows: Iterable[AnalyticsPerformanceInterval | ChannelRow], start: date, end: date
-) -> WindowTotals:
+def window_totals(rows: Iterable[A34Row | ChannelRow], start: date, end: date) -> WindowTotals:
     """Sum one product's daily rows over the inclusive ``[start, end]``."""
     picked = [row for row in rows if start <= row.start_date <= end]
     ctrs = [Decimal(str(r.ctr)) for r in picked if r.ctr is not None]
@@ -801,10 +800,10 @@ def final_label(
 
 
 def daily_metric_series(
-    rows: Iterable[AnalyticsPerformanceInterval | ChannelRow], start: date, end: date
+    rows: Iterable[A34Row | ChannelRow], start: date, end: date
 ) -> dict[str, list[float | None]]:
     """Each band metric's value per day over ``[start, end]`` (D29.9 default bands)."""
-    by_day: dict[date, list[AnalyticsPerformanceInterval | ChannelRow]] = {}
+    by_day: dict[date, list[A34Row | ChannelRow]] = {}
     for row in rows:
         if start <= row.start_date <= end:
             by_day.setdefault(row.start_date, []).append(row)

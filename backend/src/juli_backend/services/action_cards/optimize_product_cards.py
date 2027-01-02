@@ -67,9 +67,9 @@ from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import load_only
 
 from juli_backend.core.config import DecisionEmissionConfig
+from juli_backend.facts.a34_days import A34Row, load_product_day_rows
 from juli_backend.models.decision_reasons import DecisionReason
 from juli_backend.models.models import (
     ActionCard,
@@ -188,7 +188,7 @@ def _is_daily(row: Any) -> bool:
     return end is None or (start is not None and (end - start).days == 1)
 
 
-def _a34_cart(row: AnalyticsPerformanceInterval) -> tuple[Decimal | None, Decimal | None]:
+def _a34_cart(row: A34Row) -> tuple[Decimal | None, Decimal | None]:
     block = (row.traffic_breakdown or {}).get(_A34_TOTAL_KEY)
     if not isinstance(block, dict):
         return None, None
@@ -203,7 +203,7 @@ def _a34_cart(row: AnalyticsPerformanceInterval) -> tuple[Decimal | None, Decima
 _CONTENT_TYPES: tuple[str, ...] = ("PRODUCT_CARD", "VIDEO", "LIVE")
 
 
-def _channel_traffic(row: AnalyticsPerformanceInterval) -> dict[str, ChannelTraffic]:
+def _channel_traffic(row: A34Row) -> dict[str, ChannelTraffic]:
     """D32: the row's per-content-type traffic (A-33 breakdowns); ``{}`` without one.
 
     Clicks are the mapper's ``round(impressions × ctr)``; a content type with
@@ -246,25 +246,6 @@ async def latest_product_analytics_day(
     return _as_date((await session.execute(stmt)).scalar_one_or_none())
 
 
-#: D72.3: the only product-row columns :func:`load_product_days` reads. The window read
-#: runs on every scoring pass (60+ days); the rest of the row -- ``snapshot_key``, rates,
-#: currency, timestamps -- was egress nobody used.
-_PRODUCT_DAY_COLUMNS = (
-    AnalyticsPerformanceInterval.grain,
-    AnalyticsPerformanceInterval.start_date,
-    AnalyticsPerformanceInterval.end_date,
-    AnalyticsPerformanceInterval.tiktok_product_id,
-    AnalyticsPerformanceInterval.sku_orders,
-    AnalyticsPerformanceInterval.gmv,
-    AnalyticsPerformanceInterval.items_sold,
-    AnalyticsPerformanceInterval.impressions,
-    AnalyticsPerformanceInterval.clicks,
-    AnalyticsPerformanceInterval.orders_count,
-    AnalyticsPerformanceInterval.traffic_breakdown,
-    AnalyticsPerformanceInterval.sales_breakdown,
-)
-
-
 async def load_product_days(
     session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
 ) -> dict[str, list[ProductDay]]:
@@ -275,46 +256,19 @@ async def load_product_days(
     for that day (A-31 detail, present on every window), else the A-33
     ``orders`` count.
     """
-    api = AnalyticsPerformanceInterval
-    in_window = (
-        api.shop_id == shop_id,
-        api.hour_index.is_(None),
-        api.tiktok_product_id.isnot(None),
-        api.start_date >= first,
-        api.start_date <= last,
-    )
-    product_stmt = (
-        select(api)
-        .options(load_only(*_PRODUCT_DAY_COLUMNS))
-        .where(api.grain == "product", *in_window)
-    )
-    # D72.3: SKU rows are only ever summed per (product, day), so Postgres sums them:
-    # one row per product-day-window instead of one per SKU-day, three numbers wide.
-    # Grouped on end_date too, so the daily check below sees the same windows.
-    sku_stmt = (
-        select(
-            api.tiktok_product_id.label("tiktok_product_id"),
-            api.start_date.label("start_date"),
-            api.end_date.label("end_date"),
-            func.sum(api.sku_orders).label("sku_orders"),
-            func.sum(api.gmv).label("gmv"),
-            func.sum(api.items_sold).label("items_sold"),
-        )
-        .where(api.grain == "sku", *in_window)
-        .group_by(api.tiktok_product_id, api.start_date, api.end_date)
-    )
-    product_rows: dict[tuple[str, date], AnalyticsPerformanceInterval] = {}
+    product_list, sku_list = await load_product_day_rows(session, shop_id, first, last)
+    product_rows: dict[tuple[str, date], A34Row] = {}
     sku_orders: dict[tuple[str, date], Decimal] = defaultdict(Decimal)
     sku_gmv: dict[tuple[str, date], Decimal] = defaultdict(Decimal)
     sku_items: dict[tuple[str, date], Decimal] = defaultdict(Decimal)
-    for row in (await session.execute(product_stmt)).scalars().all():
+    for row in product_list:
         if not _is_daily(row):
             continue
         day = _as_date(row.start_date)
         if day is None or row.tiktok_product_id is None:
             continue
         product_rows[(str(row.tiktok_product_id), day)] = row
-    for sku in (await session.execute(sku_stmt)).all():
+    for sku in sku_list:
         if not _is_daily(sku):
             continue
         day = _as_date(sku.start_date)
