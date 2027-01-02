@@ -346,19 +346,10 @@ async def test_a_failure_mid_run_keeps_the_batches_already_committed(factory, se
     assert sorted(kept) == [seen[0]]
 
 
-def test_the_alert_beat_task_passes_the_history_check(monkeypatch):
-    """The judgment reaches ``run_all`` as an argument: no import-time registration to miss."""
-    from juli_backend.database import database
-    from juli_backend.workers.tasks import connector_freshness_alert as alert_task
+def test_the_alert_beat_task_reaches_the_history_check():
+    """Importing the alert's task module (as a worker does) registers the judgment: the tasks
+    package ``__init__`` imports ``product_history``, so ``run_all`` is never left without it."""
+    import importlib
 
-    seen: dict[str, Any] = {}
-
-    async def fake_run_all(factory: Any, **kwargs: Any) -> dict[str, int]:
-        seen.update(kwargs)
-        return {}
-
-    monkeypatch.setattr(database, "ensure_worker_session_factory", lambda _url: object())
-    monkeypatch.setattr(alert_task, "get_async_database_url", lambda: "postgresql+asyncpg://x/y")
-    monkeypatch.setattr(freshness, "run_all", fake_run_all)
-    alert_task.connector_freshness_alert.run()
-    assert seen.get("silent_history") is tasks.silent_history
+    importlib.import_module("juli_backend.workers.tasks.connector_freshness_alert")
+    assert freshness._history_check is tasks.silent_history
