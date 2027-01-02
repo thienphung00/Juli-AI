@@ -249,9 +249,9 @@ describe("version guard: the Connector is not older than the backend's re-collec
     expect(atLeast(parts(manifest.version), min)).toBeGreaterThanOrEqual(0);
   });
 
-  it("is 0.3.56 in package.json and the manifest", () => {
-    expect(pkg.version).toBe("0.3.56");
-    expect(manifest.version).toBe("0.3.56");
+  it("is 0.3.57 in package.json and the manifest", () => {
+    expect(pkg.version).toBe("0.3.57");
+    expect(manifest.version).toBe("0.3.57");
   });
 
   it("market posts carry the extension version as source_version", async () => {
