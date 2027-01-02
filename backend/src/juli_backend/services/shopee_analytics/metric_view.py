@@ -228,7 +228,9 @@ def _overlay(
     ads = card.ads if card is not None else None
     if ads is None and base.scope == "products" and ads_known:
         ads = AdShare(Decimal(0), Decimal(0), None, Decimal(0), Decimal(0))
-    organic, overlay = channel_split.overlay_cells(channel_split.card_total(base), ads, product_ads)
+    organic, overlay = channel_split.overlay_cells(
+        channel_split.card_total(base), ads, product_ads, views_known=base.views_known
+    )
     return (
         None if organic is None else Cell(*organic),
         None if overlay is None else Cell(*overlay),
@@ -388,8 +390,12 @@ def assemble(
 
     # luồng rows (the shop, or one product)
     scope_ids = (product_id,) if product_id else ()
-    c_now = funnel.base_from_rows(now, shop_key, item_ids=scope_ids)
-    c_before = funnel.base_from_rows(before, shop_key, item_ids=scope_ids)
+    c_now = funnel.on_views_coverage(
+        funnel.base_from_rows(now, shop_key, item_ids=scope_ids), now, platform=platform
+    )
+    c_before = funnel.on_views_coverage(
+        funnel.base_from_rows(before, shop_key, item_ids=scope_ids), before, platform=platform
+    )
     channels: list[dict[str, Any]] = []
     # the shop's DVHT Sản phẩm report figures: the one-basis ads rule at shop level only
     pn, sn = (None, None) if product_id else channel_split._ad_report(ad_types_now)
@@ -492,6 +498,10 @@ def assemble(
         "from": now.window.start.isoformat(),
         "to": now.window.end.isoformat(),
         "days": days,
+        # the shop's coverage; a product answer keeps its own rows, so it states none
+        "views_coverage": None
+        if product_id
+        else funnel.views_coverage_json(now, platform=platform),
         "prev_from": before.window.start.isoformat(),
         "prev_to": before.window.end.isoformat(),
         "total": total,

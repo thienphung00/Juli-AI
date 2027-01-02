@@ -486,7 +486,11 @@ def card_total(base: FunnelBase) -> Quad:
 
 
 def overlay_cells(
-    card: Quad, a: AdShare | None, product_ads: Mapping[str, Decimal | None] | None
+    card: Quad,
+    a: AdShare | None,
+    product_ads: Mapping[str, Decimal | None] | None,
+    *,
+    views_known: bool = True,
 ) -> tuple[Quad | None, Quad | None]:
     """(Thẻ sản phẩm organic, Quảng cáo) cells on ONE basis (P100 B.4a, the module table):
     without overlay clicks the Quảng cáo views AND clicks come from the ads report's product
@@ -494,9 +498,14 @@ def overlay_cells(
     card - the Quảng cáo clicks; every organic cell clamped at 0. Shared by Tổng quan
     (:func:`split_rows`) and Phân tích (``metric_view``), so both show the same cells.
     No overlay, or one that does not speak for the window (``funnel.ADS_UNKNOWN``): both
-    unknown, and the ads report never stands in."""
+    unknown, and the ads report never stands in. ``views_known`` False (a counted day without
+    views, :func:`funnel.on_views_coverage`): views and clicks of both cells are unknown, the
+    ads report never stands in for them either; đơn and GMV stay."""
     if a is None or a == funnel.ADS_UNKNOWN:
         return None, None
+    if not views_known:
+        blank: Quad = (None, None, _rest(card[2], a.orders), _rest(card[3], a.gmv))
+        return blank, (None, None, a.orders, a.gmv)
     report_imp = product_ads.get("impressions") if product_ads else None
     report_clk = product_ads.get("clicks") if product_ads else None
     ad_views, ad_clicks = a.views, a.clicks
@@ -611,7 +620,9 @@ def split_rows(
 
     a = ads
     product_ads, shop_ads = (None, None) if product_level else _ad_report(ad_types)
-    org_cell, ad_cell = overlay_cells(card_total(base), a, product_ads)
+    org_cell, ad_cell = overlay_cells(
+        card_total(base), a, product_ads, views_known=base.views_known
+    )
     org_card = _row("organic_card", "organic", *(org_cell or (None, None, None, None)))
 
     def child(key: str, s: SourceFunnel | None) -> dict[str, Any]:
@@ -706,8 +717,8 @@ def breakdown_missing(base: FunnelBase, platform: str) -> bool:
     source is then "—" (never 0) and the gap is the whole total. A window with even one breakdown
     day is mixed: each source is the sum over the days that have it. Product scopes and Shopee
     never are."""
-    if platform == Platform.shopee or base.scope != "shop":
-        return False
+    if platform == Platform.shopee or base.scope != "shop" or not base.views_known:
+        return False  # (views_known False: a partial window is unknown by the coverage rule)
     src = _by_source(base)
     gap = src.get(RESIDUAL)
     if gap is None or not (gap.orders or gap.gmv):
@@ -1533,6 +1544,7 @@ def _figures(
     base = funnel.base_from_rows(
         rows, str(shop_id), item_ids=ids, day_totals=platform == Platform.shopee
     )
+    base = funnel.on_views_coverage(base, rows, platform=platform)
     shop_card = _by_source(funnel.base_from_rows(rows, str(shop_id))).get(CARD)
     ads_known = shop_card is not None and shop_card.ads is not None
     ad_types = view.data.ads_daily.by_type
@@ -2111,6 +2123,7 @@ async def channel_split(
         "updated_at": await _updated_at(session, shop_id),
         # P100 B.5: "Số liệu đến dd/mm" per section (kpis / channels / plan)
         "data_through": through,
+        "views_coverage": funnel.views_coverage_json(rows, platform=platform),
         "rows": body_rows,
         "kpis": kpis,
         "kpis_prev": prev_kpis,
