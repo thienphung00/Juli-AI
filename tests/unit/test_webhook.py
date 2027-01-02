@@ -342,7 +342,7 @@ class TestInventoryChangedWebhook:
                     "total_committed_quantity": 1,
                     "total_quantity": 2314,
                 },
-                "seller_id": 7495274531001436791,
+                "seller_id": 7000000000000004242,
                 "sku_id": 1732301361504355959,
             },
         }
@@ -359,4 +359,4 @@ class TestInventoryChangedWebhook:
         assert resp.json() == {"code": 0}
         assert len(handoff_calls) == 1
         assert handoff_calls[0]["channel"] == "tiktok.inventory.raw"
-        assert handoff_calls[0]["shop_key"] == "7495274531001436791"
+        assert handoff_calls[0]["shop_key"] == "7000000000000004242"
