@@ -53,8 +53,8 @@ function harness(modalFor: number) {
 }
 
 describe("R0-password-modal-wait: a bounded wait on the password re-check", () => {
-  it("is three minutes", () => {
-    expect(PASSWORD_MODAL_WAIT_MS).toBe(3 * 60_000);
+  it("is ten minutes (0.3.57, GAP-password-recheck-per-page)", () => {
+    expect(PASSWORD_MODAL_WAIT_MS).toBe(10 * 60_000);
   });
 
   it("the seller confirms within the wait: the same job reads on, and Juli is told it waited", async () => {
@@ -73,11 +73,42 @@ describe("R0-password-modal-wait: a bounded wait on the password re-check", () =
     expect(h.elapsed()).toBeGreaterThanOrEqual(PASSWORD_MODAL_WAIT_MS);
   });
 
-  it("the popup tells the seller to enter the password in the open Seller Centre tab", () => {
+  it("0.3.57: a job told not to wait (passwordWait false) stops at once on the modal, with no wait note", async () => {
+    const h = harness(Number.POSITIVE_INFINITY);
+    const outcome = await runReaderJob({ id: "shop_totals", days: DAYS, passwordWait: false }, h.env);
+    expect(outcome).toMatchObject({ status: "blocked_password_recheck", detail: "password_modal" });
+    expect(h.waits).toEqual([]);
+    expect(h.elapsed()).toBeLessThan(60_000);
+  });
+
+  it("0.3.57: passwordWait false changes nothing when there is no modal", async () => {
+    const h = harness(0);
+    const outcome = await runReaderJob({ id: "shop_totals", days: DAYS, passwordWait: false }, h.env);
+    expect(outcome.status).not.toBe("blocked_password_recheck");
+    expect(h.waits).toEqual([]);
+  });
+
+  it("0.3.57 boundary: the page code that watches the modal never types, fills or dispatches input", () => {
+    const sources = import.meta.glob(["../src/platforms/shopee/page/hook.ts", "../src/platforms/shopee/reader.ts"], {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }) as Record<string, string>;
+    expect(Object.keys(sources)).toHaveLength(2);
+    for (const text of Object.values(sources)) {
+      expect(text).not.toMatch(/dispatchEvent\(|new (Keyboard|Input)Event|execCommand\(|\.value\s*=[^=]/);
+    }
+  });
+
+  it("0.3.57 (owner: no popup text): while a reader waits on the password modal the popup says nothing about it", () => {
     const readers = {
       run: { day: "2026-12-17", startedAt: NOW, index: 0, jobs: [{ id: "shop_totals" }], outcomes: {}, current: { tabId: 1, openedAt: NOW, waiting: { reason: "password_modal", at: NOW } } },
     } as unknown as ReaderSchedule;
-    expect(runLine(readers, NOW)).toMatch(/mật khẩu Shopee.*tab Seller Centre/);
+    const line = runLine(readers, NOW) ?? "";
+    expect(line).not.toMatch(/mật khẩu|chờ bạn/i);
+    // the ordinary progress line, the same as with no modal
+    const plain = { run: { ...readers.run, current: { tabId: 1, openedAt: NOW } } } as unknown as ReaderSchedule;
+    expect(line).toBe(runLine(plain, NOW));
   });
 
   it("the page's wait note reaches the content script (a known message kind)", () => {
