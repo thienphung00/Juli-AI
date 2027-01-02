@@ -30,6 +30,8 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.facts.ads_campaign_days import campaign_days
+from juli_backend.facts.ads_campaign_days import load_campaign_days as load_ads_campaign_days
 from juli_backend.models.shop_proposals import (
     STATUS_APPROVED,
     STATUS_DRAFT,
@@ -304,8 +306,8 @@ def _f(value: Any) -> float | None:
 async def _load(
     session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
 ) -> tuple[list[Any], list[Any]]:
-    daily = await PlatformDailyMetricsRepo(session).window(
-        shop_id, datasets=[ADS_DAILY], start=first, end=last, streams=["ads"], any_item=True
+    daily = await load_ads_campaign_days(
+        PlatformDailyMetricsRepo(session), shop_id, first, last, streams=["ads"]
     )
     periods = await PlatformPeriodMetricsRepo(session).overlapping(
         shop_id, datasets=[ADS_PERIOD], start=first, end=last, order_types=["placed"]
@@ -315,11 +317,10 @@ async def _load(
 
 def _day_rows(daily: Iterable[Any], segment: str) -> list[DayRow]:
     by_day: dict[date, DayRow] = {}
-    for r in daily:
+    for r in campaign_days(daily):  # facts.ads_campaign_days owns the ``extra`` reads
         if r.segment != segment or r.day is None:
             continue
-        cost = (r.extra or {}).get("cost")
-        by_day[r.day] = DayRow(r.day, _f(cost), _f(r.gmv), _f(r.orders))
+        by_day[r.day] = DayRow(r.day, _f(r.cost), _f(r.reported_gmv), _f(r.orders))
     return list(by_day.values())
 
 

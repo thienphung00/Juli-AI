@@ -15254,6 +15254,10 @@
    "metrics"
   ],
   [
+   "backend/src/juli_backend/facts/ads_campaign_days.py",
+   "metrics"
+  ],
+  [
    "backend/src/juli_backend/facts/ads_hours.py",
    "metrics"
   ],
@@ -25137,7 +25141,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 100,
+   "files": 101,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -50575,7 +50579,7 @@
   [
    "analytics_agent",
    "shopee_recommendations",
-   25
+   23
   ],
   [
    "analytics_agent",
@@ -52105,7 +52109,7 @@
     "shopee_analytics": 19,
     "shopee_builder": 17,
     "shopee_profit": 11,
-    "shopee_recommendations": 25,
+    "shopee_recommendations": 23,
     "stock_alert": 3
    },
    "module": "chat",

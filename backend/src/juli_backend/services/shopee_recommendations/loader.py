@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.facts.ads_campaign_days import load_campaign_days as load_ads_campaign_days
 from juli_backend.facts.anchor import default_as_of
 from juli_backend.repositories import PlatformDailyMetricsRepo, PlatformPromotionsRepo
 from juli_backend.services import shop_rules
@@ -71,8 +72,8 @@ def target_reliable(day: date, captured_at: datetime | None) -> bool:
 async def load_campaign_settings(
     session: AsyncSession, shop_id: uuid.UUID, ctx: loaders.ShopContext, window: Window
 ) -> dict[str, CampaignSetting]:
-    rows = await PlatformDailyMetricsRepo(session).window(
-        shop_id, datasets=[ADS_DAILY], start=window.start, end=window.end, any_item=True
+    rows = await load_ads_campaign_days(
+        PlatformDailyMetricsRepo(session), shop_id, window.start, window.end
     )
     latest: dict[str, Any] = {}
     changes: dict[str, int] = {}
@@ -85,13 +86,12 @@ async def load_campaign_settings(
     for r in sorted(rows, key=lambda r: (r.day, r.captured_at)):
         if r.segment != "all":
             latest[r.segment] = r
-            extra = r.extra or {}
             per_day.setdefault(r.segment, {})[r.day] = (
-                _d(extra.get("cost")) or Decimal(0),
-                _d(extra.get("daily_budget")),
+                _d(r.cost) or Decimal(0),
+                _d(r.daily_budget),
             )
-            target = _d(extra.get("roi_two_target"))
-            if "roi_two_target" in extra:
+            target = _d(r.roi_two_target)
+            if r.has_roi_two_target:
                 target_key[r.segment] = True
             else:
                 target_key.pop(r.segment, None)
@@ -101,30 +101,27 @@ async def load_campaign_settings(
             # day's own target; a later read (a backfill) holds the target of the read day
             if r.order_type in (None, loaders.PLACED) or r.day not in history.get(r.segment, {}):
                 history.setdefault(r.segment, {})[r.day] = (
-                    _d(extra.get("cost")) or Decimal(0),
-                    _d(extra.get("daily_budget")),
+                    _d(r.cost) or Decimal(0),
+                    _d(r.daily_budget),
                     target,
-                    _d(extra.get("direct_gmv")),  # owner #121: the campaign's own products
+                    _d(r.direct_gmv),  # owner #121: the campaign's own products
                     target_reliable(r.day, r.captured_at),
                 )
-            roas = _d((r.extra or {}).get("roi_two_target"))
+            roas = _d(r.roi_two_target)
             if r.segment in previous and previous[r.segment] != roas and r.day >= week_start:
                 changes[r.segment] = changes.get(r.segment, 0) + 1
             previous[r.segment] = roas
     out: dict[str, CampaignSetting] = {}
     for seg, r in latest.items():
-        extra = r.extra or {}
         name = r.platform_source or seg
         setting = CampaignSetting(
             key=seg,
             name=name,
-            daily_budget=_d(extra.get("daily_budget")),
+            daily_budget=_d(r.daily_budget),
             # fault 4: the newest day that says the target (a row without it is not "none")
-            roas_target=_d(extra.get("roi_two_target"))
-            if target_key.get(seg)
-            else newest_target.get(seg),
+            roas_target=_d(r.roi_two_target) if target_key.get(seg) else newest_target.get(seg),
             purpose=ctx.purposes.get(seg) or ctx.purposes.get(name),
-            campaign_id=None if extra.get("campaign_id") is None else str(extra["campaign_id"]),
+            campaign_id=None if r.campaign_id is None else str(r.campaign_id),
             roas_changes_7d=changes.get(seg, 0),
             days=tuple(v for _, v in sorted(per_day.get(seg, {}).items())),
             history=tuple(v for _, v in sorted(history.get(seg, {}).items())),

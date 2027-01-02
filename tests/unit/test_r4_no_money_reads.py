@@ -283,10 +283,6 @@ _LEGACY_TIKTOK = (
     "revenue); live through api/routes/recommendations.py -> legacy_recommendations; gold has "
     "no livestream grain (D669)"
 )
-_SC_ADS_SPEND = (
-    "the Seller Centre ads report's per-campaign day spend (extra cost) read from "
-    "platform_daily_metrics, not gold campaign rows"
-)
 
 Key = tuple[str, str, frozenset[str]]
 
@@ -516,7 +512,6 @@ ALLOWED: dict[Key, str] = {
 }
 
 _A34_ITEM = "GAP-r4-a34-basis"
-_SC_ADS_ITEM = "GAP-r4-sc-ads-extra"
 _COMBO_DAYS = (
     "the shop's combo days, found as days with a line whose combo discount (bundle_discount, read "
     "by getattr) is above 0, for the combo-reach evidence and its backtest: a line money column "
@@ -528,8 +523,8 @@ _COMMISSION_ITEM = "GAP-r4-line-commission-readers"
 #: Existing debt the 2026-12-28 widening made visible at f7af5eb08 (batch-1228-w4-money-scan
 #: t1): reads the scan could not see before. No reader was added. Key -> (successor ledger
 #: item, reason). A separate list so ALLOWED does not grow; frozen at 32 rows, shrink-only (28
-#: since batch-r4-money-reads t4).
-FOUND_1228_CEILING = 28  # may only be lowered
+#: after t4, 23 after t1 of batch-r4-money-reads).
+FOUND_1228_CEILING = 23  # may only be lowered
 FOUND_1228: dict[Key, tuple[str, str]] = {
     (
         "ai/ranking/anomaly.py",
@@ -617,19 +612,6 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
             {"AnalyticsPerformanceInterval.*", "AnalyticsPerformanceInterval.gmv", "row.gmv"}
         ),
     ): (_A34_ITEM, "Optimize Product card facts (product and SKU day GMV); " + _A34_BASIS),
-    (
-        "services/analytics_agent/data_service.py",
-        "ServiceData._campaign_days",
-        frozenset({"extra:cost"}),
-    ): (_SC_ADS_ITEM, "Chat campaign rows' budget-idle days: " + _SC_ADS_SPEND),
-    (
-        "services/analytics_agent/data_service.py",
-        "ServiceData.budget_days",
-        frozenset({"extra:cost"}),
-    ): (
-        _SC_ADS_ITEM,
-        "Chat per-day ad spend and budget (reconciled after the read): " + _SC_ADS_SPEND,
-    ),
     ("services/lever_flows/measurement.py", "window_totals", frozenset({"row.gmv"})): (
         _A34_ITEM,
         "lever-flow pre/post windows and the shop gmv_per_order band; " + _A34_BASIS,
@@ -675,40 +657,12 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
         frozenset({"line.bundle_discount"}),
     ): ("GAP-r4-combo-days-flag", _COMBO_DAYS),
     (
-        "services/shopee_recommendations/ads_readback.py",
-        "_day_rows",
-        frozenset({"extra:cost", "row.gmv"}),
-    ): (
-        _SC_ADS_ITEM,
-        "ads read-back card figures (G18/G19 entry['actual']): per-campaign day spend (extra "
-        "cost) and GMV from the Seller Centre ads rows _load hands to readback_cards",
-    ),
-    (
         "services/shopee_recommendations/freshness.py",
         "fingerprint",
         frozenset({"line.commission", "line.order_value"}),
     ): (
         "GAP-r4-freshness-fingerprint-row",
         _FINGERPRINT + "; was ALLOWED row {line.order_value}, the wider scan adds line.commission",
-    ),
-    (
-        "services/shopee_recommendations/loader.py",
-        "load_campaign_settings",
-        frozenset({"extra:cost", "extra:direct_gmv"}),
-    ): (
-        _SC_ADS_ITEM,
-        "recommendation env campaign settings: per-campaign day spend and direct GMV from the "
-        "Seller Centre ads report rows, for the ads evaluators",
-    ),
-    (
-        "services/shopee_recommendations/measure.py",
-        "campaign_days_of",
-        frozenset({"extra:direct_gmv"}),
-    ): (
-        _SC_ADS_ITEM,
-        "per-campaign day direct GMV and spend (spend through loaders.campaign_day_spend_known, "
-        "another file) from the Seller Centre ads rows load_campaign_days hands in; feeds Chat "
-        "budget_days, backfill_natural and plan measurement",
     ),
     (
         "services/shopee_recommendations/measure.py",
