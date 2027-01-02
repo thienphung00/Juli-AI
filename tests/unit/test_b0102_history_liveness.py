@@ -227,23 +227,25 @@ async def test_the_fanout_reports_shops_and_enqueued():
         SimpleNamespace(shop_id=uuid.uuid4(), fast_done=True),
         SimpleNamespace(shop_id=uuid.uuid4(), fast_done=False),
     ]
-    seen: list[tuple[int, int]] = []
+    seen: list[tuple[int, int, list[str]]] = []
 
     async def enumerate_fn(_session):
         return shops
 
-    async def record(total: int, enqueued: int) -> None:
-        seen.append((total, enqueued))
+    async def record(total: int, enqueued: int, ids: list[str]) -> None:
+        seen.append((total, enqueued, ids))
 
     await tasks.run_fanout(None, enqueue=lambda _s: None, enumerate_fn=enumerate_fn, record=record)
-    assert seen == [(2, 1)]
+    assert seen == [(2, 1, [str(shops[0].shop_id)])]
 
 
 @pytest.mark.asyncio
 async def test_record_fanout_writes_one_system_row(factory):
-    assert await runs.record_fanout(factory, shops=3, enqueued=2, at=DAY) is True
+    ids = [str(uuid.uuid4()), str(uuid.uuid4())]
+    assert await runs.record_fanout(factory, shops=3, enqueued=2, shop_ids=ids, at=DAY) is True
     [row] = await _rows(factory, runs.FANOUT_ACTION)
-    assert row.shop_id is None and (row.after["shops"], row.after["enqueued"]) == (3, 2)
+    assert row.shop_id is None
+    assert (row.after["shops"], row.after["enqueued"], row.after["shop_ids"]) == (3, 2, ids)
 
 
 # -- (b) the alert: no signal from a quiet catalogue ------------------------------------------
@@ -263,17 +265,77 @@ async def _record(session, shop_id, *, days_ago: float = 0.0, **fields: Any) -> 
 _QUIET = {"listed": 40, "to_read": 0, "read": 0, "failed": 0, "snapshots": 0, "deferred": 0}
 
 
+async def _fanout(session, shop_ids, *, hours_ago: float) -> None:
+    await runs.record_fanout(
+        _Factory(session),
+        shops=len(shop_ids),
+        enqueued=len(shop_ids),
+        shop_ids=[str(s) for s in shop_ids],
+        at=DAY - timedelta(hours=hours_ago),
+    )
+
+
 @pytest.mark.asyncio
-async def test_a_shop_with_no_run_in_two_days_is_flagged(session):
-    never, stale = uuid.uuid4(), uuid.uuid4()
-    await _record(session, stale, days_ago=3, **_QUIET)
-    found = await runs.silent_shops(session, [never, stale], now=DAY)
+async def test_a_shop_enqueued_past_the_grace_with_no_run_since_is_flagged(session):
+    never, stale, fine = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    await _record(session, stale, days_ago=1.5, **_QUIET)  # before the fan-out below
+    await _fanout(session, [never, stale, fine], hours_ago=runs.GRACE_HOURS + 1)
+    await _record(session, fine, days_ago=0.1, **_QUIET)
+    found = await runs.silent_shops(session, [never, stale, fine], now=DAY)
     assert found == {never: runs.SILENT_NO_RUN, stale: runs.SILENT_NO_RUN}
+
+
+@pytest.mark.asyncio
+async def test_a_fresh_deploy_with_no_record_yet_flags_nothing(session):
+    """No fan-out recorded yet: the first nightly run has not happened, nothing is dead."""
+    assert await runs.silent_shops(session, [uuid.uuid4(), uuid.uuid4()], now=DAY) == {}
+
+
+@pytest.mark.asyncio
+async def test_a_fan_out_inside_the_grace_or_a_shop_it_did_not_enqueue_is_not_flagged(session):
+    new_shop, queued = uuid.uuid4(), uuid.uuid4()  # new_shop: just past its fast phase
+    await _fanout(session, [queued], hours_ago=runs.GRACE_HOURS - 1)
+    assert await runs.silent_shops(session, [new_shop, queued], now=DAY) == {}
+
+
+@pytest.mark.asyncio
+async def test_no_fan_out_in_the_window_while_recording_is_live_flags_every_shop(session):
+    a, b = uuid.uuid4(), uuid.uuid4()
+    await _fanout(session, [a, b], hours_ago=24 * (runs.WINDOW_DAYS + 1))
+    found = await runs.silent_shops(session, [a, b], now=DAY)
+    assert found == {a: runs.SILENT_NO_FANOUT, b: runs.SILENT_NO_FANOUT}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["timeout", "failed", "skipped"])
+async def test_a_run_that_did_not_finish_is_named_by_its_outcome_not_listed_zero(session, outcome):
+    shop = uuid.uuid4()
+    await _fanout(session, [shop], hours_ago=runs.GRACE_HOURS + 1)
+    await _record(session, shop, days_ago=0.1, outcome=outcome)
+    assert await runs.silent_shops(session, [shop], now=DAY) == {shop: outcome}
+
+
+@pytest.mark.asyncio
+async def test_a_shop_with_only_locked_runs_is_flagged_locked(session):
+    shop = uuid.uuid4()
+    await _fanout(session, [shop], hours_ago=runs.GRACE_HOURS + 1)
+    await _record(session, shop, days_ago=0.1, outcome=runs.OUTCOME_LOCKED)
+    assert await runs.silent_shops(session, [shop], now=DAY) == {shop: runs.SILENT_LOCKED}
+
+
+def test_a_missing_database_url_on_the_env_skip_path_never_raises(monkeypatch):
+    def broken_factory():
+        raise RuntimeError("no url")
+
+    monkeypatch.setattr(tasks, "_env", lambda: None)
+    monkeypatch.setattr(tasks, "_factory", broken_factory)
+    tasks.product_history_daily(str(uuid.uuid4()))  # logged, not raised
 
 
 @pytest.mark.asyncio
 async def test_a_latest_run_that_listed_nothing_is_flagged(session):
     shop = uuid.uuid4()
+    await _fanout(session, [shop], hours_ago=1)  # inside the grace: judged on runs
     await _record(session, shop, days_ago=1, **_QUIET)
     await _record(session, shop, **{**_QUIET, "listed": 0})
     assert await runs.silent_shops(session, [shop], now=DAY) == {shop: runs.SILENT_LISTED_ZERO}
@@ -282,6 +344,7 @@ async def test_a_latest_run_that_listed_nothing_is_flagged(session):
 @pytest.mark.asyncio
 async def test_a_latest_run_with_failed_reads_is_flagged(session):
     shop = uuid.uuid4()
+    await _fanout(session, [shop], hours_ago=1)  # inside the grace: judged on runs
     await _record(session, shop, **{**_QUIET, "to_read": 5, "failed": 2})
     assert await runs.silent_shops(session, [shop], now=DAY) == {shop: runs.SILENT_FAILED_READS}
 
@@ -289,6 +352,7 @@ async def test_a_latest_run_with_failed_reads_is_flagged(session):
 @pytest.mark.asyncio
 async def test_a_quiet_catalogue_with_recorded_runs_stays_clean(session):
     shop = uuid.uuid4()
+    await _fanout(session, [shop], hours_ago=1)  # inside the grace: judged on runs
     await _record(session, shop, days_ago=1, **_QUIET)
     await _record(session, shop, **_QUIET)
     assert await runs.silent_shops(session, [shop], now=DAY) == {}
