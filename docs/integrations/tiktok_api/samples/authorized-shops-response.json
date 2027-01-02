@@ -15,8 +15,8 @@
       "shops": [
         {
           "cipher": "{shop_cipher}",
-          "code": "VNLCTNWY6A",
-          "id": "7495274531001436791",
+          "code": "VNSAMPLE1A",
+          "id": "7000000000000004242",
           "name": "ClientShopA Vietnam Store",
           "region": "VN",
           "seller_type": "LOCAL"

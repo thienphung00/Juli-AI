@@ -3032,14 +3032,14 @@ reconcile --write` re-derived the no-assert corpus figure.
   `pause_automation`) and E13 (webhook/poll dedupe key) logged, not fixed.
 - Update 26/10 06:30 UTC: deploys 0d64ca4a (migration 102, B12 boundary fix #2187) and 2032d13f
   (#2188, backfill on a cipher-less client) live; E10 stopped the drained slot both times. The backfill
-  wrote `7495274531001436791` to client shop A (2b1da87b) -- CORRECT: that is client shop A's numeric id
+  wrote `7000000000000004242` to client shop A (2b1da87b) -- CORRECT: that is client shop A's numeric id
   (contract-collection.md:148). E11 and the handoff had mislabelled it as the sandbox shop's; the lead
   raised a false cross-write alarm and proposed a swap SQL, withdrawn before it ran (E14). Migration
   102's docstring repeats the mislabel; left as is (applied migration). Follow-up: the backfill skips
   an id another shop already holds, and its log lines carry shop_id/reason in the message (the Celery
   journal drops `extra`). Open: the sandbox shop's own numeric id is not filled yet.
 - Update 26/10 06:50 UTC: f34827bd live. Both shops backfilled (read via DATABASE_DIRECT_URL):
-  Client shop A 2b1da87b → 7495274531001436791, sandbox 1862f13b → 7494751643546977923 (its display name's
+  Client shop A 2b1da87b → 7000000000000004242, sandbox 1862f13b → 7494751643546977923 (its display name's
   number 7657274686031759124 is not its numeric id). B15 confirmed (commerce_last_run_at 06:06:25 after
   "Đồng bộ ngay"). Still to observe: a sandbox webhook reaching 1862f13b (etl_event_processed).
 
