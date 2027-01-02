@@ -1,6 +1,6 @@
 """GAP-freshness-alert-api-tiktok-r1 (t6a): the Ops freshness alert names a TikTok API endpoint
-with no successful poll for 48 h while the shop's TikTok connection is active, and a TikTok or
-live Shopee connection that stops the API. Synthetic values only.
+with no successful poll for 48 h while the shop's TikTok connection is active, and a TikTok
+connection that is not active. Synthetic values only.
 
 The ``session`` fixture is SQLite, not Postgres: plain selects, so what is proved is the
 judgment, not the row-level security.
@@ -13,7 +13,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from juli_backend.models.shopee_credentials import ShopeeCredential
 from juli_backend.models.tiktok import TikTokCredential, TikTokSyncState
 from juli_backend.services.ingest import freshness
 from tests.support.builders import make_tenant
@@ -56,23 +55,6 @@ async def _poll(session, shop_id, endpoint, *, success_age, outcome="ok"):
             last_outcome=outcome,
             last_outcome_at=NAIVE_NOW - timedelta(hours=1),
             last_success_at=None if success_age is None else NAIVE_NOW - success_age,
-        )
-    )
-    await session.flush()
-
-
-async def _shopee(session, shop_id, app, *, status="active", terms=False, environment="live"):
-    session.add(
-        ShopeeCredential(
-            shop_id=shop_id,
-            app=app,
-            terms_pending=terms,
-            shopee_shop_id=1,
-            access_token="synthetic",
-            refresh_token="synthetic",
-            access_expires_at=NAIVE_NOW + timedelta(hours=4),
-            status=status,
-            environment=environment,
         )
     )
     await session.flush()
@@ -144,33 +126,17 @@ async def test_a_shop_without_any_api_connection_is_not_listed(session):
     assert await freshness.stale_api(session, shop.id, now=NOW) is None
 
 
-async def test_live_shopee_grant_problems_are_named_sandbox_and_active_are_not(session):
-    shop = await _shop(session)
-    await _shopee(session, shop.id, "erp")
-    await _shopee(session, shop.id, "ads", status="revoked")
-    await _shopee(session, shop.id, "ams", terms=True)
-    await _shopee(session, shop.id, "erp", status="needs_reauth", environment="sandbox")
-    api = await freshness.stale_api(session, shop.id, now=NOW)
-    assert api == {
-        "tiktok": [],
-        "connections": [
-            {"platform": "shopee", "app": "ads", "status": "revoked"},
-            {"platform": "shopee", "app": "ams", "status": "terms_pending"},
-        ],
-    }
-
-
 async def test_the_api_half_raises_the_alert_row_and_the_mail_names_it(session):
     shop = await _shop(session)
     await _tiktok(session, shop.id)
     await _poll(session, shop.id, "orders", success_age=timedelta(days=3), outcome="failed")
-    await _shopee(session, shop.id, "ads", status="needs_reauth")
+    await _tiktok(session, shop.id, status="needs_reauth")
     after = await freshness.alert_shop(session, shop.id, now=NOW, connector=False)
     assert after is not None and after["api_stale"]["tiktok"][0]["endpoint"] == "orders"
     _subject, body = freshness.alert_body([(shop.id, after)])
     assert "Nguồn API (TikTok, Shopee Open Platform)" in body
     assert "TikTok orders: đọc thành công lần cuối 30/12 (kết quả gần nhất: failed)" in body
-    assert "kết nối Shopee API (ads) cần đăng nhập lại, API ngừng đọc" in body
+    assert "kết nối TikTok cần đăng nhập lại, API ngừng đọc" in body
     assert await freshness.alert_shop(session, shop.id, now=NOW, connector=False) is None
 
 

@@ -60,7 +60,6 @@ from typing import Any, TypedDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.core.security.shopee_credential_refresh import shop_grant_problems
 from juli_backend.models.ingest import (
     PLATFORM_SHOPEE,
     SOURCE_EXTENSION,
@@ -727,9 +726,9 @@ async def stale_api(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime)
     (``last_success_at``, advanced by an empty but successful poll too) is older than
     :data:`API_STALE_AFTER` or never happened, judged only while the shop has an active TikTok
     connection made more than that long ago; an active connection with no poll row at all is one
-    ``endpoint: None`` entry. ``connections``: a TikTok connection not active, or a live Shopee
-    grant revoked, needing re-login or waiting on the AMS terms. No other alert covers these: the
-    Shopee expiry notice names only active grants about to end."""
+    ``endpoint: None`` entry. ``connections``: a TikTok connection that is not active (no other
+    alert names it). A stopped Shopee API grant is judged with the Shopee pull state (t6b), which
+    records each job's outcome, so this L0 module never reads the grant model (L4)."""
     moment = now.astimezone(UTC).replace(tzinfo=None)
     connections: list[dict[str, Any]] = []
     tiktok: list[dict[str, Any]] = []
@@ -767,9 +766,6 @@ async def stale_api(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime)
                         "last_outcome": row.last_outcome,
                     }
                 )
-    for problem in await shop_grant_problems(session, shop_id):
-        status = "terms_pending" if problem.status == "active" else problem.status
-        connections.append({"platform": "shopee", "app": problem.app, "status": status})
     if not tiktok and not connections:
         return None
     return {"tiktok": tiktok, "connections": connections}
@@ -1002,7 +998,6 @@ def _stale_dataset_line(dataset: str, entry: dict[str, Any]) -> str:
 _CONNECTION_STATUS = {
     "needs_reauth": "cần đăng nhập lại",
     "revoked": "đã bị thu hồi",
-    "terms_pending": "chờ chấp nhận điều khoản AMS",
 }
 
 
@@ -1022,8 +1017,7 @@ def _api_lines(api: dict[str, Any]) -> list[str]:
             lines.append(f"TikTok {entry['endpoint']}: chưa từng đọc thành công{outcome}")
     for c in api.get("connections") or []:
         what = _CONNECTION_STATUS.get(c["status"], c["status"])
-        name = "TikTok" if c["platform"] == "tiktok" else f"Shopee API ({c['app']})"
-        lines.append(f"kết nối {name} {what}, API ngừng đọc")
+        lines.append(f"kết nối TikTok {what}, API ngừng đọc")
     return lines
 
 

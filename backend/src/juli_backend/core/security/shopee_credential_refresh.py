@@ -254,35 +254,6 @@ async def list_active_grants(session: AsyncSession) -> list[ActiveGrant]:
     return [ActiveGrant(*row) for row in rows]
 
 
-@dataclass(frozen=True)
-class GrantProblem:
-    """A live-environment Shopee grant of one shop that stops its API pull: ``status`` is not
-    ``active`` (``needs_reauth`` / ``revoked``), or the affiliate app still waits on the AMS
-    terms (``terms_pending``)."""
-
-    app: str
-    status: str
-    terms_pending: bool
-
-
-async def shop_grant_problems(session: AsyncSession, shop_id: uuid.UUID) -> list[GrantProblem]:
-    """The shop's live Shopee grants that stop the API pull (the freshness alert, t6a). Read in
-    the shop's own scope (tenant-scoped table); sandbox grants are never reported."""
-    c = ShopeeCredential
-    rows = (
-        await session.execute(
-            select(c.app, c.status, c.terms_pending)
-            .where(
-                c.shop_id == shop_id,
-                c.environment == "live",
-                (c.status != "active") | c.terms_pending.is_(True),
-            )
-            .order_by(c.app)
-        )
-    ).all()
-    return [GrantProblem(app, status, bool(terms)) for app, status, terms in rows]
-
-
 async def has_live_shopee_grant(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -> bool:
     """The shop holds an active Shopee API grant that has not expired (``grant_expires_at``
     unset or after ``now``, naive UTC): it can still be polled through the API."""
