@@ -365,6 +365,13 @@ _OUTCOME_ENDPOINTS: dict[str, tuple[str, ...]] = {
     "analytics": ("analytics",),
 }
 
+#: Every endpoint the poll cycle writes an outcome for (``record_outcomes``). Other rows of
+#: ``tiktok_sync_state`` are cursor-only rows of other jobs: no outcome, no success time. The
+#: Ops freshness alert judges only these (GAP-freshness-api-cursor-rows).
+OUTCOME_ENDPOINTS: frozenset[str] = frozenset(
+    endpoint for endpoints in _OUTCOME_ENDPOINTS.values() for endpoint in endpoints
+)
+
 OUTCOME_OK = "ok"
 OUTCOME_SKIPPED = "skipped"
 OUTCOME_DROPPED = "dropped"
@@ -489,6 +496,7 @@ class TikTokSyncStateRepo(SessionRepo):
 
 __all__ = [
     "NEEDS_REAUTH",
+    "OUTCOME_ENDPOINTS",
     "OUTCOME_DROPPED",
     "OUTCOME_FAILED",
     "OUTCOME_OK",
