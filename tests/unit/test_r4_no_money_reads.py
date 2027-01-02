@@ -273,11 +273,6 @@ _RANK_IDS = (  # re-checked 2026-12-28: only ids leave the function, no amount
     "ranks item ids by line GMV (the order only, no amount returned); replaceable by a gold "
     "product-day GMV sort (D668)"
 )
-_A34_BASIS = (
-    "TikTok A-34 report GMV (Shopee-style placed basis, cancelled and refunded included); gold's "
-    "TikTok GMV is order-line based, so a move changes the number: the owner picks the basis "
-    "(D669)"
-)
 _LEGACY_TIKTOK = (
     "legacy TikTok rule engine scores from the stored entity total (products/livestreams "
     "revenue); live through api/routes/recommendations.py -> legacy_recommendations; gold has "
@@ -511,7 +506,6 @@ ALLOWED: dict[Key, str] = {
     ),
 }
 
-_A34_ITEM = "GAP-r4-a34-basis"
 _COMBO_DAYS = (
     "the shop's combo days, found as days with a line whose combo discount (bundle_discount, read "
     "by getattr) is above 0, for the combo-reach evidence and its backtest: a line money column "
@@ -523,8 +517,8 @@ _COMMISSION_ITEM = "GAP-r4-line-commission-readers"
 #: Existing debt the 2026-12-28 widening made visible at f7af5eb08 (batch-1228-w4-money-scan
 #: t1): reads the scan could not see before. No reader was added. Key -> (successor ledger
 #: item, reason). A separate list so ALLOWED does not grow; frozen at 32 rows, shrink-only (28
-#: after t4, 23 after t1 of batch-r4-money-reads).
-FOUND_1228_CEILING = 23  # may only be lowered
+#: after t4, 23 after t1 and 19 after t1 + t2-a34 of batch-r4-money-reads).
+FOUND_1228_CEILING = 19  # may only be lowered
 FOUND_1228: dict[Key, tuple[str, str]] = {
     (
         "ai/ranking/anomaly.py",
@@ -594,27 +588,6 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
         "C9 (E150) line repair: rebuilds a collapsed combo's line 0 from its siblings' deal price "
         "and combo discount; a per-line correction, not a total (D668)"
         "; the row stays until an owner decision: typed line parameter (GAP-r4-typed-lines-param)",
-    ),
-    (
-        "services/action_cards/card_groups.py",
-        "_before_totals",
-        frozenset({"AnalyticsPerformanceInterval.*", "row.gmv"}),
-    ): (_A34_ITEM, "group verdict before-launch GMV; " + _A34_BASIS),
-    (
-        "services/action_cards/optimize_product_cards.py",
-        "<module>",
-        frozenset({"AnalyticsPerformanceInterval.gmv"}),
-    ): (_A34_ITEM, "the product-day column list load_product_days selects; " + _A34_BASIS),
-    (
-        "services/action_cards/optimize_product_cards.py",
-        "load_product_days",
-        frozenset(
-            {"AnalyticsPerformanceInterval.*", "AnalyticsPerformanceInterval.gmv", "row.gmv"}
-        ),
-    ): (_A34_ITEM, "Optimize Product card facts (product and SKU day GMV); " + _A34_BASIS),
-    ("services/lever_flows/measurement.py", "window_totals", frozenset({"row.gmv"})): (
-        _A34_ITEM,
-        "lever-flow pre/post windows and the shop gmv_per_order band; " + _A34_BASIS,
     ),
     (
         "services/ops/shopee_dashboards.py",

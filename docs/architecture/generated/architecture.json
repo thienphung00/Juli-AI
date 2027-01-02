@@ -15254,6 +15254,10 @@
    "metrics"
   ],
   [
+   "backend/src/juli_backend/facts/a34_days.py",
+   "metrics"
+  ],
+  [
    "backend/src/juli_backend/facts/ads_campaign_days.py",
    "metrics"
   ],
@@ -25141,7 +25145,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 101,
+   "files": 102,
    "layer": "contract",
    "level": "L3",
    "module": "metrics",
@@ -54960,18 +54964,18 @@
   "analytics_performance_intervals": {
    "read_sites": [
     {
-     "file": "backend/src/juli_backend/services/action_cards/card_groups.py",
-     "function": "_before_totals",
-     "module": "cards"
+     "file": "backend/src/juli_backend/facts/a34_days.py",
+     "function": "load_product_day_rows",
+     "module": "metrics"
+    },
+    {
+     "file": "backend/src/juli_backend/facts/a34_days.py",
+     "function": "load_product_rows",
+     "module": "metrics"
     },
     {
      "file": "backend/src/juli_backend/services/action_cards/card_groups.py",
      "function": "_recent_orders",
-     "module": "cards"
-    },
-    {
-     "file": "backend/src/juli_backend/services/action_cards/optimize_product_cards.py",
-     "function": "load_product_days",
      "module": "cards"
     },
     {
@@ -55031,8 +55035,8 @@
     }
    ],
    "reader_files": [
+    "backend/src/juli_backend/facts/a34_days.py",
     "backend/src/juli_backend/services/action_cards/card_groups.py",
-    "backend/src/juli_backend/services/action_cards/optimize_product_cards.py",
     "backend/src/juli_backend/services/aggregates/builder.py",
     "backend/src/juli_backend/services/analytics_backfill/coverage.py",
     "backend/src/juli_backend/services/card_measure/tiktok_series.py",
