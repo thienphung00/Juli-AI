@@ -249,7 +249,7 @@ describe("version guard: the Connector is not older than the backend's re-collec
     expect(atLeast(parts(manifest.version), min)).toBeGreaterThanOrEqual(0);
   });
 
-  it("is 0.3.57 in package.json and the manifest", () => {
+  it("is 0.3.58 in package.json and the manifest", () => {
     expect(pkg.version).toBe("0.3.58");
     expect(manifest.version).toBe("0.3.58");
   });

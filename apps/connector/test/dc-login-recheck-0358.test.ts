@@ -12,7 +12,7 @@ const SC = "https://banhang.shopee.vn";
 const NOW = Date.UTC(2026, 11, 20, 14, 0, 0);
 
 /** `modal`: after the first 401, the modal shows for this long (ms); undefined = never shows. */
-function harness(opts: { modal?: number; pathname?: string; always401?: boolean; passwordWait?: boolean }) {
+function harness(opts: { modal?: number; pathname?: string; always401?: boolean; passwordWait?: boolean; modalEvery401?: boolean }) {
   let clock = NOW;
   let modalUntil = -1;
   const sent: ReaderRequest[] = [];
@@ -34,7 +34,8 @@ function harness(opts: { modal?: number; pathname?: string; always401?: boolean;
       sent.push(request);
       if (sent.length === 1 || opts.always401) {
         // the page shows the modal a moment after its requests are refused
-        if (opts.modal !== undefined && modalUntil < 0) modalUntil = clock + 5_000 + opts.modal;
+        // modalEvery401: the modal comes back after every refused request (an endless re-check)
+        if (opts.modal !== undefined && (modalUntil < 0 || opts.modalEvery401)) modalUntil = clock + 5_000 + opts.modal;
         return { status: 401, text: async () => "{}" };
       }
       return { status: 200, text: async () => JSON.stringify({ code: 0, data: { list: [], total_count: 0 } }) };
@@ -79,10 +80,12 @@ describe("0.3.58: a Data Center 401 with the password re-check on the page", () 
   });
 
   it("the retried request is refused again: the login stop (one retry, no loop)", async () => {
-    const h = harness({ modal: 60_000, always401: true });
+    // the modal comes back after every 401: without the one-retry guard this would wait and resend forever
+    const h = harness({ modal: 60_000, always401: true, modalEvery401: true });
     const outcome = await runReaderJob({ id: "affiliate" }, h.env);
     expect(outcome).toMatchObject({ status: "blocked_login", detail: "http_401" });
     expect(h.sent).toHaveLength(2);
+    expect(h.waits).toEqual(["password_modal", "cleared"]);
   });
 
   it("the modal is never confirmed: blocked_password_recheck after the one wait", async () => {
