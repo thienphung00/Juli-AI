@@ -17,6 +17,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from juli_backend.models.ingest import IngestRawPayload
 from juli_backend.models.platform_kernel import Shop
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.models.shopee_profit import ShopeeAffiliateLine, ShopeeOrderLine
@@ -84,7 +85,14 @@ def _gold(day: date, *, orders: int | None, commission: int | None) -> ShopeeSho
 async def data() -> AsyncIterator[SqliteData]:
     engine = create_async_engine("sqlite+aiosqlite://")
     async with engine.begin() as conn:
-        for t in (ShopeeOrderLine, ShopeeAffiliateLine, ShopeeShopMetricsDaily, Shop):
+        # IngestRawPayload: the channel split reads the affiliate report's coverage from it
+        for t in (
+            ShopeeOrderLine,
+            ShopeeAffiliateLine,
+            ShopeeShopMetricsDaily,
+            Shop,
+            IngestRawPayload,
+        ):
             await conn.run_sync(lambda c, t=t: cast(Any, t).__table__.create(c))
     maker = async_sessionmaker(engine, expire_on_commit=False)
     async with maker() as s:
