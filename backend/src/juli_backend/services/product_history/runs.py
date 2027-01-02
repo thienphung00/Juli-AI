@@ -140,7 +140,7 @@ async def silent_shops(
     """``{shop: reason}`` for the polled ``shop_ids`` whose history run looks dead. Read-only."""
     from sqlalchemy import func
 
-    from juli_backend.services.ops.access import ops_role
+    from juli_backend.core.ops_access import ops_role
 
     if not shop_ids:
         return {}
