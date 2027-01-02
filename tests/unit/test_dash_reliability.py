@@ -142,7 +142,7 @@ def test_theo_ngay_wrong_day_shows_dash():
         _pair("o1", 100_000, 4, 40_000),
         _pair("o2", 900_000, 5, status=OrderStatus.IN_TRANSIT),
     ]
-    view = SimpleNamespace(pairs=pairs)
+    view = SimpleNamespace(pairs=pairs, data=SimpleNamespace(stored=None))  # today's rule
     wrong = SimpleNamespace(profit=Decimal(-60_000), gmv=Decimal(900_000))
     good = SimpleNamespace(profit=Decimal(30_000), gmv=Decimal(100_000))
     assert collect._stored_day_profit(view, wrong, date(2026, 11, 5)) is None
