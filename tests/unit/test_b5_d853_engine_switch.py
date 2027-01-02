@@ -906,3 +906,24 @@ async def test_the_sample_shop_loads_with_the_switch_off(engine):
     report = await loader.load(factory, generate(END), now=NOW)
     async with factory() as session, with_shop_scope(session, report.shop_id):
         assert await rules.bottleneck_engine_on(session, report.shop_id) is False
+
+
+def test_the_trigger_migration_and_the_writer_agree_on_the_flag_name():
+    """D861: migration 174's guard reads the GUC the writer sets; one name, no drift. The
+    writer's helper sets it with a bound parameter, and only ``set_bottleneck_engine`` calls it."""
+    migration = (ROOT / MIGRATIONS / "versions/174_b5_engine_switch_trigger.py").read_text(
+        encoding="utf-8"
+    )
+    assert f'FLAG = "{rules.BOTTLENECK_ENGINE_WRITER_GUC}"' in migration
+    assert "current_setting('{FLAG}', true)" in migration
+    tree = ast.parse((ROOT / RULES_PY).read_text(encoding="utf-8"))
+    callers = sorted(
+        fn.name
+        for fn in ast.walk(tree)
+        if isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef)
+        for call in ast.walk(fn)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Name)
+        and call.func.id == "_set_engine_writer_guc"
+    )
+    assert callers and set(callers) == {"set_bottleneck_engine"}

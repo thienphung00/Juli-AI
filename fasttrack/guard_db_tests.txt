@@ -6,3 +6,4 @@
 tests/integration/test_b15_write_targets_db.py
 tests/unit/test_alembic_autogenerate_guard.py
 tests/unit/test_dryrun_job.py
+tests/integration/test_b5_switch_trigger_db.py
