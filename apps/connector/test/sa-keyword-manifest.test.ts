@@ -9,8 +9,8 @@ const build = raw["../scripts/build.mjs"] as string;
 
 describe("the keyword half's release (A8)", () => {
   it("is 0.3.57 in package.json and the manifest", () => {
-    expect(pkg.version).toBe("0.3.57");
-    expect(manifest.version).toBe("0.3.57");
+    expect(pkg.version).toBe("0.3.58");
+    expect(manifest.version).toBe("0.3.58");
   });
 
   it("adds no permission and no static content script for the SA origin", () => {

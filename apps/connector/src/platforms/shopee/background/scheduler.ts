@@ -140,6 +140,8 @@ export const STOCK_ALARM = "juli-stock-run";
 const TICK_LOG_KEPT = 20;
 /** 0.3.22: walls in a row in one section that block its remaining pages for the run. */
 export const SECTION_WALLS_BLOCK = 2;
+/** 0.3.58: the Seller Centre section of the Phân tích bán hàng pages (readerSection), which asks for the password per tab. */
+const DATACENTER_SECTION = "datacenter";
 const TRAFFIC_OVERVIEW_DONE_KEPT = 14;
 
 /** 06:30 GMT+7 of a GMT+7 day, in ms. */
@@ -571,8 +573,12 @@ export function planJobs(args: {
     } else if (id === "affiliate_content") {
       // 0.3.32: yesterday's content is there from 13:30 GMT+7; earlier, its own read-back run reads it
       if (gmt7Minute(args.nowMs) >= CONTENT_READY_MINUTE_GMT7) todayJobs.push({ id });
-    } else if (id === "affiliate" && args.shopId && args.affiliateHistoryShop !== args.shopId) {
-      backfillJobs.push({ id, history: affiliateHistoryWindows(args.nowMs) });
+    } else if (id === "affiliate") {
+      // 0.3.58 (GAP-affiliate-fresh-read-folded-into-history): the 30-day window is read on every main pass;
+      // the once-per-shop history is its own backfill job (history lane: evening pass). Before, the fresh read
+      // rode inside the history job, which since 0.3.42 only the evening pass runs, so no fresh read happened.
+      todayJobs.push({ id });
+      if (args.shopId && args.affiliateHistoryShop !== args.shopId) backfillJobs.push({ id, history: affiliateHistoryWindows(args.nowMs) });
     } else {
       todayJobs.push({ id });
     }
@@ -2186,7 +2192,13 @@ export class ReaderScheduler {
     // The password dialog itself proves the session is logged in: it is always this page only
     // (0.3.25), in any run, even on its first page; no run-wide stop, no cool-down.
     // 0.3.29: a re-read starts from a data call that proved its own section alive (run.live is seeded with it)
-    const proof = reason === "password_recheck" || (run.live ?? []).some((s) => (s !== section || run.trigger === "reread") && !walls[s]);
+    const proof =
+      reason === "password_recheck" ||
+      (run.live ?? []).some((s) => (s !== section || run.trigger === "reread") && !walls[s]) ||
+      // 0.3.58 (GAP-evening-pass-stops-on-dc-login): a Data Center login wall before any other section was
+      // walled is that section's block (its per-tab password re-check), not a logout; a real logout walls the
+      // next other-section page too, which has no proof and stops the run as before
+      (reason === "login" && section === DATACENTER_SECTION && !Object.keys(walls).some((s) => s !== section));
     if (!proof) return this.block(sched, run, reason, detail);
     const count = (walls[section]?.count ?? 0) + 1;
     await this.deps.sink
