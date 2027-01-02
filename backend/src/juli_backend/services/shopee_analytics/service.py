@@ -86,9 +86,25 @@ async def resolve(
     start: date | None = None,
     end: date | None = None,
     as_of: date | None = None,
+    to_anchor: bool = False,
 ) -> Window | None:
-    """The window for a request; None when the shop has no Shopee data at all."""
+    """The window for a request; None when the shop has no Shopee data at all.
+
+    ``to_anchor`` (D828, the screens and Chat): a ``custom`` range never runs past the anchor (the
+    last complete built day): its end moves back to the anchor, so the range the payload names and
+    every figure read on it stop at the same day. The presets and the current month already end
+    there; a range wholly after the anchor is left as asked (nothing of it is built). Off for a
+    plan range (Kế hoạch), whose days run past the anchor on purpose."""
     anchor = as_of or await default_as_of(session, shop_id)
     if anchor is None:
         return None
-    return resolve_window(period, as_of=anchor, month=month, start=start, end=end)
+    window = resolve_window(period, as_of=anchor, month=month, start=start, end=end)
+    return end_at_anchor(window, anchor) if to_anchor and period == "custom" else window
+
+
+def end_at_anchor(window: Window, anchor: date) -> Window:
+    """D828, the one clip: a window that runs past the anchor (the last complete built day) ends
+    there; a window ending on or before it, or wholly after it, is returned as is."""
+    if window.start <= anchor < window.end:
+        return Window(window.start, anchor)
+    return window

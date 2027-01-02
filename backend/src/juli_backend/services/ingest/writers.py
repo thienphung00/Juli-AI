@@ -61,11 +61,13 @@ from juli_backend.services.ingest.min_version import at_least
 from juli_backend.services.ingest.precedence import count_gap_fills, log_gap_fills
 from juli_backend.services.ingest.rank_guard import (
     excluded_payload_captured_at,
+    merged_json_set,
     payload_captured_at,
     ranked_set,
     ranked_where,
     stored_rank,
     with_change_time,
+    writer_wins,
 )
 from juli_backend.services.ingest.schemas import (
     IngestBody,
@@ -1447,21 +1449,38 @@ async def _drop_zero_over_settled(
 
 
 async def _upsert_silver(
-    session: AsyncSession, model: Any, key: tuple[str, ...], values: list[dict[str, Any]]
+    session: AsyncSession,
+    model: Any,
+    key: tuple[str, ...],
+    values: list[dict[str, Any]],
+    *,
+    merge_extra: bool = False,
 ) -> None:
     """Insert, or replace the row on ``key`` by the ranked rule (a newer capture of the same rank
-    wins, an older one is ignored, a NULL never clears a stored value)."""
+    wins, an older one is ignored, a NULL never clears a stored value). ``merge_extra`` (t6a, S1
+    ruling 2026-12-30): ``extra`` merges key by key (``rank_guard.merged_json_set``): the winner's
+    keys replace, a key it does not state stays."""
     if not values:
         return
     insert = _insert(session)
     table = model.__table__
+    dialect = session.get_bind().dialect.name
     for part in _chunks(values):
         stmt = insert(model).values(part)
         mutable = [c for c in part[0] if c not in key and c not in ("id", "created_at")]
+        set_ = ranked_set(table, stmt.excluded, mutable, _SILVER_PROVENANCE)
+        if merge_extra and "extra" in mutable:
+            set_["extra"] = merged_json_set(
+                table, stmt.excluded, "extra", dialect, wins=writer_wins(table, stmt.excluded)
+            )
+            # the change time over the FINAL values (the merge rewrote extra), as gateway._upsert
+            set_ = with_change_time(
+                table, set_, _SILVER_PROVENANCE, merged_json=("extra",), dialect=dialect
+            )
         await session.execute(
             stmt.on_conflict_do_update(
                 index_elements=list(key),
-                set_=ranked_set(table, stmt.excluded, mutable, _SILVER_PROVENANCE),
+                set_=set_,
                 where=ranked_where(table, stmt.excluded),
             )
         )
@@ -1473,7 +1492,8 @@ async def write_sku_daily(
     provenance: dict[str, Any],
 ) -> None:
     """``sku_performance`` -> ``sku_metrics_daily``: one row per SKU-day; a re-post of the day
-    replaces it (idempotent); a field Shopee did not send stays NULL, never 0."""
+    replaces it (idempotent); a field Shopee did not send stays NULL, never 0, and an ``extra``
+    key it does not state keeps the stored one (t6a)."""
     from juli_backend.models.sku_keyword_daily import SkuMetricsDaily
 
     base = _silver_base(provenance, await shop_business_id(session, provenance["shop_id"]))
@@ -1485,7 +1505,7 @@ async def write_sku_daily(
         }
         values.append({"id": uuid.uuid4(), **base, "day": row.date, **fields, "extra": open_extra})
     values = await _drop_zero_over_settled(session, SkuMetricsDaily, _SKU_KEY, values, SKU_FIGURES)
-    await _upsert_silver(session, SkuMetricsDaily, _SKU_KEY, values)
+    await _upsert_silver(session, SkuMetricsDaily, _SKU_KEY, values, merge_extra=True)
 
 
 async def write_keyword_daily(

@@ -620,8 +620,12 @@ async def write_market_search(
                         stmt.excluded.shop_type, MarketListingSnapshot.shop_type
                     ),
                     "brand": func.coalesce(stmt.excluded.brand, MarketListingSnapshot.brand),
+                    # t6a (S1 ruling 2026-12-30): the key holds ``collected_at``, so a conflict is a
+                    # re-post of the SAME capture; a card field it does not state (the Connector
+                    # leaves out what a card lacks, never 0) keeps the stored one. A later capture
+                    # is a new row: nothing is carried over between captures.
                     **{
-                        c: stmt.excluded[c]
+                        c: func.coalesce(stmt.excluded[c], MarketListingSnapshot.__table__.c[c])
                         for c in (
                             "platform_item_id",
                             "platform_shop_id",
@@ -632,9 +636,9 @@ async def write_market_search(
                             "sold_text",
                             "sold_monthly",
                             "sold_lifetime",
-                            "collector",
                         )
                     },
+                    "collector": stmt.excluded.collector,
                     # t2 verify F1 (D560 pattern): ``extra`` merges key by key, the post's keys
                     # win and a key it does not carry stays, so a repost without ``seller_flag`` /
                     # ``category_path`` keeps the stored ones; a repost with new values updates them
