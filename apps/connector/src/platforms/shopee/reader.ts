@@ -2197,7 +2197,8 @@ async function readAffiliateConversions(
   await env.waitFor(seen, READER_TEMPLATE_WAIT_MS / 2);
   const template = env.template("affiliate_conversion");
   const size = template ? pageSizeOf(template, AFFILIATE_PAGE_SIZE_DEFAULT) : AFFILIATE_PAGE_SIZE_DEFAULT;
-  for (const period of conversionWindows(env.now(), history)) {
+  // 0.3.58: a history job reads its history windows only; the fresh job (no history) reads the 30-day window
+  for (const period of history.length > 0 ? [...history] : conversionWindows(env.now())) {
     await readConversionWindow(env, collected, template, size, period);
   }
 }

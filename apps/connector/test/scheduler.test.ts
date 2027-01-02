@@ -253,6 +253,7 @@ describe("planJobs", () => {
   it("by default the affiliate pages are planned too, before item_traffic (last of today's pages); backfill after", () => {
     // 0.3.31: the once-per-shop affiliate history is a backfill job, after today's pages;
     // 0.3.32: Phân tích Nội dung only from 13:35 GMT+7 (T0 is 10:00)
+    // 0.3.58: the conversion report's 30-day window is one of today's pages; its history stays the backfill job at the end
     const ids = planJobs({ ...base, readers: undefined }).map((j) => j.id);
     const afternoon = planJobs({ ...base, readers: undefined, nowMs: T0 + 4 * 3_600_000 }).map((j) => j.id);
     expect(afternoon.filter((id) => !ids.includes(id))).toEqual(["affiliate_content"]);
@@ -270,6 +271,7 @@ describe("planJobs", () => {
       "shop_totals",
       "traffic",
       "product_period",
+      "affiliate",
       "affiliate_dashboard",
       "affiliate_kols",
       "affiliate_products",
@@ -624,6 +626,23 @@ describe("timeouts and closed tabs", () => {
     await ctx.scheduler.onWaiting(tab.id, { reason: "password_modal" });
     await ctx.scheduler.onWaiting(tab.id, { reason: "password_modal" });
     expect(ctx.tabs.focused).toEqual([tab.id]);
+  });
+
+  it("0.3.58: the fresh affiliate job's post never marks the history done; the history job's post does", async () => {
+    const ctx = setup({ readers: ["affiliate"] });
+    (ctx.scheduler as unknown as { deps: { sink: { postReader: unknown } } }).deps.sink.postReader = async () => ({
+      "affiliate_order_lines:2026-12-01": "posted",
+    });
+    expect(await ctx.scheduler.tick()).toBe("opened");
+    const first = (await ctx.read())?.run?.jobs ?? [];
+    // an old (non-v2) backend keeps one pass: the fresh job first, then the history job
+    expect(first.map((j) => [j.id, !!j.history])).toEqual([["affiliate", false], ["affiliate", true]]);
+    await finishPage(ctx); // the fresh job posts
+    expect((await ctx.read())?.affiliateHistoryShop).toBeUndefined();
+    ctx.clock.now += GAP;
+    expect(await ctx.scheduler.tick()).toBe("opened");
+    await finishPage(ctx); // the history job posts every window
+    expect((await ctx.read())?.affiliateHistoryShop).toBeDefined();
   });
 
   it("R0-password-modal-wait: a wait note from another tab changes nothing", async () => {

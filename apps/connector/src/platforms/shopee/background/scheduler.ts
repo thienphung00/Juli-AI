@@ -571,8 +571,12 @@ export function planJobs(args: {
     } else if (id === "affiliate_content") {
       // 0.3.32: yesterday's content is there from 13:30 GMT+7; earlier, its own read-back run reads it
       if (gmt7Minute(args.nowMs) >= CONTENT_READY_MINUTE_GMT7) todayJobs.push({ id });
-    } else if (id === "affiliate" && args.shopId && args.affiliateHistoryShop !== args.shopId) {
-      backfillJobs.push({ id, history: affiliateHistoryWindows(args.nowMs) });
+    } else if (id === "affiliate") {
+      // 0.3.58 (GAP-affiliate-fresh-read-folded-into-history): the 30-day window is read on every main pass;
+      // the once-per-shop history is its own backfill job (history lane: evening pass). Before, the fresh read
+      // rode inside the history job, which since 0.3.42 only the evening pass runs, so no fresh read happened.
+      todayJobs.push({ id });
+      if (args.shopId && args.affiliateHistoryShop !== args.shopId) backfillJobs.push({ id, history: affiliateHistoryWindows(args.nowMs) });
     } else {
       todayJobs.push({ id });
     }

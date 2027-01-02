@@ -2,7 +2,7 @@
 // history (30-day windows, one post each). Synthetic orders and handles only.
 import { describe, expect, it } from "vitest";
 import { AFFILIATE_HISTORY_WINDOWS, AFFILIATE_WINDOW_DAYS } from "../src/platforms/shopee/config";
-import { affiliateHistoryWindows, planJobs } from "../src/platforms/shopee/background/scheduler";
+import { affiliateHistoryWindows, passJobs, planJobs } from "../src/platforms/shopee/background/scheduler";
 import { mapAffiliateConversions, mapConversionWindows } from "../src/platforms/shopee/affiliate-map";
 import {
   conversionWindows,
@@ -80,15 +80,28 @@ describe("6-month affiliate history (0.3.17)", () => {
     }
   });
 
-  it("the affiliate page carries the history until the shop's history posted", () => {
+  it("0.3.58: a fresh install (no history yet) plans the fresh 30-day job AND a separate history job", () => {
     const base = { shopId: SHOP, nowMs: NOW, stopped: new Set<never>(), adsDone: [], readers: ["affiliate"] as const };
     const first = planJobs(base);
-    expect(first).toEqual([{ id: "affiliate", history: affiliateHistoryWindows(NOW) }]);
+    expect(first).toEqual([{ id: "affiliate" }, { id: "affiliate", history: affiliateHistoryWindows(NOW) }]);
+    // the history job never carries the fresh window
+    const recent = conversionWindows(NOW)[0]!;
+    for (const w of affiliateHistoryWindows(NOW)) expect(w.end < recent.start).toBe(true);
+    // the history posted: the fresh job only
     const after = planJobs({ ...base, affiliateHistoryShop: SHOP });
     expect(after).toEqual([{ id: "affiliate" }]);
   });
 
-  it("the reader reads the regular window then each history window, each answer dated by its window", async () => {
+  it("0.3.58: the fresh job is on the main pass; the history job only in the evening pass", () => {
+    const base = { shopId: SHOP, nowMs: NOW, stopped: new Set<never>(), adsDone: [], readers: ["affiliate"] as const };
+    const planned = planJobs(base);
+    const fresh = planned.filter((j) => !j.history && !j.historyDays);
+    const history = planned.filter((j) => j.history || j.historyDays);
+    expect(passJobs("main", fresh, [], history)).toEqual([{ id: "affiliate" }]);
+    expect(passJobs("evening", [], [], history).map((j) => [j.id, j.lane, !!j.history])).toEqual([["affiliate", "history", true]]);
+  });
+
+  it("0.3.58: a history job reads its history windows only (the fresh job reads the 30-day window), each answer dated by its window", async () => {
     let clock = NOW;
     const sent: ReaderRequest[] = [];
     const sleep = async (ms: number) => {
@@ -113,16 +126,23 @@ describe("6-month affiliate history (0.3.17)", () => {
     const history = affiliateHistoryWindows(NOW).slice(0, 2);
     const outcome = await runReaderJob({ id: "affiliate", history }, env);
     expect(outcome.status).toBe("done");
-    expect(sent).toHaveLength(3);
+    expect(sent).toHaveLength(2);
     const starts = sent.map((r) => Number(new URL(r.url).searchParams.get("purchase_time_s")));
-    expect(starts).toEqual([gmt7DateStart("2026-10-14"), gmt7DateStart(history[0]!.start), gmt7DateStart(history[1]!.start)]);
-    expect(outcome.responses.map((r) => r.period)).toEqual([conversionWindows(NOW)[0], ...history]);
+    expect(starts).toEqual([gmt7DateStart(history[0]!.start), gmt7DateStart(history[1]!.start)]);
+    expect(outcome.responses.map((r) => r.period)).toEqual([...history]);
 
     // One post per window, never merged past Juli's 31-day cap.
     const posts = mapConversionWindows(outcome.responses, NOW);
-    expect(posts).toHaveLength(3);
-    expect(posts.map((p) => p.rows.length)).toEqual([1, 1, 1]);
-    expect(new Set(posts.map((p) => p.date)).size).toBe(3);
+    expect(posts).toHaveLength(2);
+    expect(posts.map((p) => p.rows.length)).toEqual([1, 1]);
+    expect(new Set(posts.map((p) => p.date)).size).toBe(2);
+
+    // the fresh job (no history) reads exactly the regular 30-day window
+    sent.length = 0;
+    const fresh = await runReaderJob({ id: "affiliate" }, env);
+    expect(fresh.status).toBe("done");
+    expect(sent.map((r) => Number(new URL(r.url).searchParams.get("purchase_time_s")))).toEqual([gmt7DateStart("2026-10-14")]);
+    expect(fresh.responses.map((r) => r.period)).toEqual([conversionWindows(NOW)[0]]);
   });
 
   it("a single window maps exactly as before", () => {
