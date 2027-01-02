@@ -3,13 +3,17 @@
 Two callers, one write path (``repositories/bottleneck_signals.BottleneckSignalsRepo.replace``):
 
 - the per-shop chain's ``bottleneck`` step (``jobs/shop_chain``, after ``windows``): for each
-  window 7 / 30 / 90, the newest end day the windows step stored (:func:`write_newest`);
+  window 7 / 30 / 90, the newest stored end day not after the newest complete day
+  (:func:`write_newest`);
 - the deploy backfill (``workers/tasks/bottleneck_signals_backfill``, queued when a worker
   starts, i.e. right after the deploy migrates and restarts it): every active shop's
-  :data:`BACKFILL_PREVIOUS` end days before the newest, per window, so rule 6 ("2 clear days in
-  a row") has two earlier end days at the first deploy (:func:`run_backfill`). Never the newest
-  end day: the chain step writes it and knows ``stale``; on a version bump the next chain run
-  rewrites it. The stamp is re-checked under the key's lock before the write (verify F3).
+  :data:`BACKFILL_PREVIOUS` stored end days before the newest JUDGED end day (the chain step's:
+  a marker with ``stale`` stated; none: the newest stored end day at or before yesterday VN),
+  per window, so rule 6 ("2 clear days in a row") has two earlier end days at the first deploy
+  (:func:`run_backfill`). Never the
+  anchor itself or a day after yesterday: the chain step writes the anchor and knows ``stale``;
+  on a version bump the next chain run rewrites it. The stamp is re-checked under the key's lock
+  before the write (verify F3).
 
 Rules:
 
@@ -54,7 +58,7 @@ import logging
 import math
 import uuid
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
@@ -334,26 +338,46 @@ async def write_newest(
 # -- the deploy backfill --------------------------------------------------------------------------
 
 
-async def pending_end_days(session: AsyncSession, shop_id: uuid.UUID) -> list[tuple[int, date]]:
+async def pending_end_days(
+    session: AsyncSession, shop_id: uuid.UUID, *, yesterday: date
+) -> list[tuple[int, date]]:
     """``(window, end day)`` the backfill would write for one shop (read-only, in its scope):
-    the :data:`BACKFILL_PREVIOUS` stored end days before the newest, per window (the newest is
-    the chain step's), less those already holding rows of this engine version."""
+    per window, the :data:`BACKFILL_PREVIOUS` stored end days strictly before the anchor, never
+    after ``yesterday``, less those already holding rows of this engine version. The anchor is
+    the newest end day the chain step judged (a marker with ``stale`` stated, not after
+    ``yesterday``); without one (no row yet, TikTok's unchecked rows, the backfill's own) it is the
+    newest stored end day at or before ``yesterday``, which is what the step judges then. So a
+    second run anchors where the first did and writes nothing. ``yesterday`` (VN) comes from the
+    caller: no clock is read here."""
     windows = MetricWindowsRepo(session)
     signals = BottleneckSignalsRepo(session)
     out: list[tuple[int, date]] = []
     for n in WINDOW_SIZES:
-        for end in (await windows.newest_end_days(shop_id, n, BACKFILL_PREVIOUS + 1))[1:]:
+        judged = await signals.latest_judged(shop_id, n)
+        if judged is None or judged.stale is None or judged.end_day > yesterday:
+            older = (await windows.newest_end_days(
+                shop_id, n, BACKFILL_PREVIOUS + 1, on_or_before=yesterday
+            ))[1:]  # fmt: skip
+        else:
+            bound = judged.end_day - timedelta(days=1)
+            older = await windows.newest_end_days(shop_id, n, BACKFILL_PREVIOUS, on_or_before=bound)
+        for end in older:
             if not await signals.has_version(shop_id, n, end, ENGINE_VERSION):
                 out.append((n, end))
     return out
 
 
 async def backfill_shop(
-    session: AsyncSession, shop_id: uuid.UUID, platform: str, report: BackfillReport
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    platform: str,
+    report: BackfillReport,
+    *,
+    yesterday: date,
 ) -> None:
     """One shop's pending end days (no commit; the caller commits the shop as one unit).
     ``stale`` is NULL: no data check judged these days."""
-    for n, end in await pending_end_days(session, shop_id):
+    for n, end in await pending_end_days(session, shop_id, yesterday=yesterday):
         wrote = await write_end_day(
             session, shop_id, platform, n, end, stale=None, keep_current=True
         )
@@ -364,7 +388,7 @@ async def backfill_shop(
         report.by_window[n] = report.by_window.get(n, 0) + 1
 
 
-async def run_backfill(factory: Any) -> BackfillReport:
+async def run_backfill(factory: Any, *, yesterday: date) -> BackfillReport:
     """Every active shop (the Ops listing, a SECURITY DEFINER function: RLS sees no shop outside
     a shop scope), one transaction per shop. A failed shop is logged by type and frames only
     and the next shop goes on; the next worker start retries it (stamped, idempotent)."""
@@ -377,7 +401,7 @@ async def run_backfill(factory: Any) -> BackfillReport:
             async with factory() as session:
                 async with with_shop_scope(session, shop_id):
                     before = report.end_days_written
-                    await backfill_shop(session, shop_id, platform, report)
+                    await backfill_shop(session, shop_id, platform, report, yesterday=yesterday)
                     if report.end_days_written > before:
                         await session.commit()
         except Exception as exc:  # one shop never stops the fleet's backfill

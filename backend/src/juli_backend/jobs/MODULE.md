@@ -24,8 +24,8 @@ per window, plus one `judged` marker row so a clear day differs from a day it di
 `stale` (Shopee, rule A, D684 1b) = the newest complete confirmed gold day (`orders` and `views` stated; `MetricWindowsRepo.newest_complete_day`) is `STALE_TAIL_DAYS` (2) or more days before yesterday VN; the end day is never the partial current day: not stale = the newest stored end day at or before the newest complete day, stale = the newest stored end day at or before yesterday; logged per shop and window as `bottleneck_stale_tail` (judged end day, tail length, flag, `basis=newest_complete`); TikTok = newest stored end day at or before yesterday, NULL, no log; NULL for the backfill; the Ops freshness alert no longer feeds it); a failed window is logged
 (`shop_chain_bottleneck_failed`) and recorded in `ctx["bottleneck"]`, never a stop. Its deploy
 backfill (`workers/tasks/bottleneck_signals_backfill.py`, queued at `worker_ready`) writes the
-two end days before the newest per shop and window (the newest is the chain step's, which knows
-`stale`), skipping end days stamped with the current `ENGINE_VERSION`, re-checked under the key's
+two stored end days before the newest judged end day per shop and window (that one is the chain step's, which knows
+`stale`; none judged yet: before the newest stored end day at or before yesterday VN, passed in by the task; never after yesterday), skipping end days stamped with the current `ENGINE_VERSION`, re-checked under the key's
 advisory lock.
 ETL-B5 t5 (D846): the engine input (`metric_windows.load_engine_input`) also carries, per funnel
 metric, the worst day of the products whose rule 1 reaches (a) (one row per product and metric),

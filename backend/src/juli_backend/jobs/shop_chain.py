@@ -12,8 +12,9 @@ catch-up (02:00 VN). A step never runs before the step it reads:
 3. ``windows``: windows and baselines (the Shopee KPI forecast of a contract shop);
 4. ``bottleneck`` (ETL-B4): the bottleneck engine on the newest stored windows, 7 / 30 / 90 days,
    stored in ``bottleneck_signals`` with the stale flag the engine's own days give (Shopee: the
-   window ends in 3+ incomplete gold days, ``jobs/bottleneck_signals``; TikTok NULL; both platforms;
-   logged and recorded in the context, never a stop; the Ops freshness mail stays its own beat);
+   newest complete gold day is 2+ days before yesterday VN, ``jobs/bottleneck_signals``; TikTok
+   NULL; both platforms; logged and recorded in the context, never a stop; the Ops freshness mail
+   stays its own beat);
 4c. ``card_sync`` (ETL-B5): the bottleneck card sync (create / update / close / expire engine
    cards by key) on the end day ``bottleneck`` wrote, for a platform the kill switch
    ``BOTTLENECK_CARD_SYNC_PLATFORMS`` lets through (default ``shopee``; empty = nowhere). Per
