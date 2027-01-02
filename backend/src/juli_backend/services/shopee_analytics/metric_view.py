@@ -496,7 +496,8 @@ def assemble(
         "from": now.window.start.isoformat(),
         "to": now.window.end.isoformat(),
         "days": days,
-        "views_coverage": funnel.views_coverage_json(now),
+        # the shop's coverage; a product answer keeps its own rows, so it states none
+        "views_coverage": None if product_id else funnel.views_coverage_json(now),
         "prev_from": before.window.start.isoformat(),
         "prev_to": before.window.end.isoformat(),
         "total": total,

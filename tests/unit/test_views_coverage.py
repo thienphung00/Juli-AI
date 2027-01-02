@@ -238,6 +238,11 @@ def test_phan_tich_sales_metrics_are_unchanged_and_full_windows_keep_their_figur
     assert full["total"]["now"] == 7 * 1160 + 0
 
 
+def test_phan_tich_product_answer_states_no_shop_coverage():
+    out = _view(_rows(lacking=(3,)), _rows(), "views", product_id="p1")
+    assert out["views_coverage"] is None
+
+
 def test_phan_tich_tiktok_partial_window_is_unknown_not_the_breakdown_missing_blank():
     out = _view(_tiktok(lacking=(2,)), _tiktok(), "views", platform="tiktok")
     assert out["total"]["now"] is None
