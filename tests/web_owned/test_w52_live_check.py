@@ -954,7 +954,7 @@ def test_deploy_watch_survives_two_transient_errors(
     sleeps: list[float] = []
     monkeypatch.setattr(dw.state, "github_get", flaky_get)
     monkeypatch.setattr(dw.state, "github_get_text", get_text)
-    monkeypatch.setattr(dw.time, "sleep", sleeps.append)
+    monkeypatch.setattr(dw, "_sleep", sleeps.append)
     assert dw.main([TAG, "--once"]) == 0
     assert calls["n"] == 3
     assert sleeps == [2.0, 4.0]
@@ -973,7 +973,7 @@ def test_deploy_watch_gives_up_with_a_clear_message(
         raise RuntimeError("curl: (35) TLS connect error")
 
     monkeypatch.setattr(dw.state, "github_get", down)
-    monkeypatch.setattr(dw.time, "sleep", lambda s: None)
+    monkeypatch.setattr(dw, "_sleep", lambda s: None)
     assert dw.main([TAG, "--once"]) == 3
     out = capsys.readouterr().out
     assert f"{TAG}: GitHub unreachable, giving up after 5 tries" in out
