@@ -51600,7 +51600,7 @@
   [
    "shopee_analytics",
    "metrics",
-   24
+   25
   ],
   [
    "shopee_analytics",
@@ -53299,7 +53299,7 @@
     "capabilities": 1,
     "ingest": 6,
     "kpi_cache": 3,
-    "metrics": 24,
+    "metrics": 25,
     "ops": 2,
     "shop_diagnosis": 3,
     "shop_inputs": 2,
@@ -61775,7 +61775,7 @@
     },
     {
      "file": "backend/src/juli_backend/services/shopee_analytics/default_period.py",
-     "function": "load_day_shares",
+     "function": "load_day_figures",
      "module": "shopee"
     },
     {
