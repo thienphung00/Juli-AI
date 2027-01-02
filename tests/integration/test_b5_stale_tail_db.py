@@ -1,7 +1,8 @@
-"""ETL-B5 rule A on Postgres: ``MetricWindowsRepo.incomplete_tail_days`` as ``juli_app``.
+"""ETL-B5 rule A on Postgres: ``MetricWindowsRepo.newest_complete_day``, as ``juli_app``.
 
 The repository reads ``shop_metrics_daily`` under RLS: only the scoped shop's confirmed rows count
-(another shop's complete days and the shop's own non-confirmed rows never end the tail).
+(another shop's complete days and the shop's own non-confirmed rows are never the newest
+complete day).
 Synthetic shops and figures only.
 """
 
@@ -52,13 +53,13 @@ def _day(owner_engine, shop_id, back: int, orders, views, order_type="confirmed"
         )  # fmt: skip
 
 
-async def _tail(shop_id, max_days=7) -> int:
+async def _newest(shop_id, lookback=7) -> date | None:
     async with juli_app_async_sessionmaker() as factory, factory() as session:
         async with with_shop_scope(session, shop_id):
-            return await MetricWindowsRepo(session).incomplete_tail_days(shop_id, END, max_days)
+            return await MetricWindowsRepo(session).newest_complete_day(shop_id, END, lookback)
 
 
-async def test_the_tail_is_counted_from_the_scoped_shops_confirmed_rows(owner_engine):
+async def test_the_newest_complete_day_is_read_from_the_scoped_shops_confirmed_rows(owner_engine):
     mine, other = _shop(owner_engine), _shop(owner_engine)
     # mine: END and END-1 incomplete (no row; views NULL), END-2 complete, END-3 incomplete
     _day(owner_engine, mine, 1, 5, None)
@@ -66,17 +67,21 @@ async def test_the_tail_is_counted_from_the_scoped_shops_confirmed_rows(owner_en
     _day(owner_engine, mine, 3, None, 100)
     for back in range(7):  # the other shop is complete every day: invisible under RLS
         _day(owner_engine, other, back, 5, 100)
-    assert await _tail(mine) == 2
+    assert await _newest(mine) == END - timedelta(days=2)
 
 
-async def test_a_non_confirmed_row_never_ends_the_tail_and_the_window_caps_it(owner_engine):
+async def test_a_non_confirmed_row_is_never_complete_and_the_lookback_bounds_the_read(owner_engine):
     shop = _shop(owner_engine)
     _day(owner_engine, shop, 0, 5, 100, order_type="placed")
-    assert await _tail(shop) == 7
-    assert await _tail(shop, 3) == 3
+    assert await _newest(shop) is None
+    _day(owner_engine, shop, 5, 5, 100)
+    assert await _newest(shop) == END - timedelta(days=5)
+    assert await _newest(shop, 5) is None  # END-5 is the sixth day back
 
 
-async def test_a_complete_end_day_has_no_tail(owner_engine):
+async def test_a_day_after_the_bound_is_not_read(owner_engine):
     shop = _shop(owner_engine)
+    _day(owner_engine, shop, -1, 0, 0)  # the day after END
+    assert await _newest(shop) is None
     _day(owner_engine, shop, 0, 0, 0)
-    assert await _tail(shop) == 0
+    assert await _newest(shop) == END
