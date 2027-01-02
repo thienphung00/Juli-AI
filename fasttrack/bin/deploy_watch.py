@@ -145,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--interval", type=int, default=60)
     p.add_argument("--once", action="store_true")
     a = p.parse_args(argv)
+    state.warn_if_stale_tooling()
     try:
         return _watch(a)
     except GaveUp as exc:
