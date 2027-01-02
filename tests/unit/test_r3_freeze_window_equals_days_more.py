@@ -725,11 +725,6 @@ async def test_tiktok_channel_row_is_the_sum_of_its_source_days(session, case_id
     shop = await _tiktok(session)
     body = await _rows_of(session, shop.id, TT_SPAN, platform="tiktok")
     days = (await _source_days(session, shop.id, TT_SPAN)).get(TT_CHANNEL_ROWS[row_key][0], [])
-    if cell in ("views", "clicks"):
-        # batch-0102 ruling B: this window has a counted day without the A-34 breakdown, so its
-        # traffic is unknown ("—"), never the other days' partial sum
-        assert body[row_key][cell] is None, (row_key, cell, body[row_key][cell])
-        return
     expected = _total(days, cell)
     assert _off(body[row_key][cell], expected) <= ONE, (
         row_key,

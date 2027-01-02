@@ -268,6 +268,7 @@ async def load_rows(session: AsyncSession, shop_id: uuid.UUID, window: Window) -
                 r.orders or 0,
                 r.gmv or ZERO,
                 None if (r.detail or {}).get("profit_partial") else known_profit(r),
+                views=r.views,
             )
             for r in shop
         ),
@@ -549,16 +550,21 @@ def base_from_rows(
 
 
 def views_coverage(rows: FunnelRows) -> tuple[int, int] | None:
-    """(counted days whose shop traffic states views, counted days) of the window; None without
+    """(counted days that state shop-level views, counted days) of the window; None without
     source rows (the screens then keep the traffic table). A counted day is a day with a shop day
-    row (else a day with shop source rows). It states views when ANY shop source row of the day
-    has them: a source without views by design (Tiếp thị liên kết) never makes the day lack
-    them, and the residual never has any."""
+    row; it lacks views only when the shop-level views are absent (S1 guard, batch-0102): a day
+    with shop views but no per-source breakdown (TikTok A-34) keeps W3.1 #28, and a source without
+    views by design (Tiếp thị liên kết) never counts. Without shop day rows (rows built from
+    sources only) a day states views when any non-residual shop source row has them."""
     shop = [r for r in rows.sources if r.item_id is None]
     if not shop:
         return None
-    counted = {d.day for d in rows.shop_days} or {r.day for r in shop}
-    stated = {r.day for r in shop if r.source != RESIDUAL and r.views is not None}
+    if rows.shop_days:
+        counted = {d.day for d in rows.shop_days}
+        stated = {d.day for d in rows.shop_days if d.views is not None}
+    else:
+        counted = {r.day for r in shop}
+        stated = {r.day for r in shop if r.source != RESIDUAL and r.views is not None}
     return len(stated & counted), len(counted)
 
 

@@ -56,8 +56,10 @@ def _rows(*, lacking: tuple[int, ...] = (), ttlk_views: int | None = None) -> Fu
         r for i in range(DAYS) for r in _day(i, views=i not in lacking, ttlk_views=ttlk_views)
     )
     shop_days = tuple(
-        ScopeDay(FIRST + timedelta(days=i), None, 15, D(1390), None) for i in range(DAYS)
-    )
+        ScopeDay(FIRST + timedelta(days=i), None, 15, D(1390), None,
+                 views=None if i in lacking else 1160)
+        for i in range(DAYS)
+    )  # fmt: skip
     return FunnelRows(Window(FIRST, FIRST + timedelta(days=DAYS - 1)), sources, shop_days)
 
 
@@ -120,7 +122,7 @@ def test_guard_holds_when_the_stated_views_of_a_day_are_all_on_one_source():
             SourceDay(FIRST, None, CARD, 10, 2, 1, D(10), D(0)),
             SourceDay(FIRST, None, AFF, None, 5, 2, D(20), D(0)),
         ),
-        (ScopeDay(FIRST, None, 3, D(30), None),),
+        (ScopeDay(FIRST, None, 3, D(30), None, views=10),),
     )
     assert funnel.views_coverage(rows) == (1, 1)
 
@@ -169,11 +171,18 @@ def test_the_ads_report_never_stands_in_for_the_blanked_overlay_views():
 # -- TikTok -----------------------------------------------------------------------------------
 
 
-def _tiktok(*, lacking: tuple[int, ...] = (), ttlk_views: int | None = 30) -> FunnelRows:
-    """A TikTok window: card, video, LIVE and affiliate add up; Tab cửa hàng has no orders."""
+def _tiktok(
+    *,
+    lacking: tuple[int, ...] = (),
+    ttlk_views: int | None = 30,
+    no_breakdown: tuple[int, ...] = (),
+) -> FunnelRows:
+    """A TikTok window: card, video, LIVE and affiliate add up; Tab cửa hàng has no orders.
+    ``lacking``: days with no shop-level views; ``no_breakdown``: days with shop-level views but
+    no per-source traffic (A-34)."""
     out: list[SourceDay] = []
     for i in range(DAYS):
-        d, ok = FIRST + timedelta(days=i), i not in lacking
+        d, ok = FIRST + timedelta(days=i), i not in lacking and i not in no_breakdown
         out += [
             SourceDay(d, None, CARD, 1000 if ok else None, 50 if ok else None, 2, D(200), None),
             SourceDay(d, None, VIDEO, 400 if ok else None, 20 if ok else None, 1, D(100), None),
@@ -184,8 +193,10 @@ def _tiktok(*, lacking: tuple[int, ...] = (), ttlk_views: int | None = 30) -> Fu
             SourceDay(d, None, SHOP_PAGE, 300 if ok else None, 15 if ok else None, 0, D(0), None),
         ]
     shop_days = tuple(
-        ScopeDay(FIRST + timedelta(days=i), None, 4, D(450), None) for i in range(DAYS)
-    )
+        ScopeDay(FIRST + timedelta(days=i), None, 4, D(450), None,
+                 views=None if i in lacking else 1730)
+        for i in range(DAYS)
+    )  # fmt: skip
     return FunnelRows(Window(FIRST, FIRST + timedelta(days=DAYS - 1)), tuple(out), shop_days)
 
 
@@ -207,6 +218,19 @@ def test_tiktok_guard_a_source_without_views_or_orders_by_design_never_blanks():
     by = _split(rows, "tiktok")
     assert by["organic"]["views"] is not None and by["organic"]["ctr"] is not None
     assert by["organic_shop"]["views"] == 7 * 300
+
+
+def test_tiktok_a_day_with_shop_views_but_no_breakdown_keeps_the_partial_sum():
+    """S1 guard (W3.1 #28): shop-level views stated, no A-34 breakdown -> each source is the sum
+    over the days that have it; only a day with no shop-level views is unknown."""
+    rows = _tiktok(no_breakdown=(2,))
+    assert funnel.views_coverage(rows) == (7, 7)
+    base = funnel.on_views_coverage(funnel.base_from_rows(rows, "s"), rows)
+    assert base.views_known is True
+    by = _split(rows, "tiktok")
+    assert by["organic_card"]["views"] == 6 * 1000 and by["organic_card"]["clicks"] == 6 * 50
+    assert by["organic_shop"]["views"] == 6 * 300
+    assert funnel.views_coverage(_tiktok(no_breakdown=(2,), lacking=(4,))) == (6, 7)
 
 
 # -- Phân tích ---------------------------------------------------------------------------------
