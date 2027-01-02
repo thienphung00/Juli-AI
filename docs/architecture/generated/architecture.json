@@ -5130,6 +5130,10 @@
    "connector"
   ],
   [
+   "apps/connector/test/dc-login-recheck-0358.test.ts",
+   "connector"
+  ],
+  [
    "apps/connector/test/dead-token-1124a.test.ts",
    "connector"
   ],
@@ -25017,7 +25021,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 360,
+   "files": 361,
    "layer": "platform",
    "level": "L0",
    "module": "connector",
