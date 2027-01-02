@@ -50970,7 +50970,7 @@
   [
    "ingest",
    "shopee_profit",
-   9
+   10
   ],
   [
    "ingest_dispatch",
@@ -52594,7 +52594,7 @@
     "privacy": 3,
     "shop_keywords": 2,
     "shopee_analytics": 1,
-    "shopee_profit": 9
+    "shopee_profit": 10
    },
    "module": "connector",
    "platform": "both",

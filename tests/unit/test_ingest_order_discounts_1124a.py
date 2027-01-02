@@ -24,8 +24,8 @@ import pytest
 
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.services import ingest as svc
-from juli_backend.services.ingest.income import _shares
 from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
+from juli_backend.services.shopee_profit.income import split_amount
 from tests.unit.test_shopee_file_datasets import _rows, _shop
 
 CONTRACT = Path(__file__).resolve().parents[2] / "tests/fixtures/web_parity/connector_contract"
@@ -216,10 +216,12 @@ async def test_an_income_post_from_a_file_splits_nothing(session):
 
 
 def test_shares_add_up_to_the_amount_to_the_cent():
-    parts = _shares(Decimal(10_000), [Decimal(100_000), Decimal(90_000), Decimal(30_000)])
+    # GAP-split-vouchers-zero-weights: the split is shopee_profit.split_amount (ONE-CALC)
+    parts = split_amount(Decimal(10_000), [Decimal(100_000), Decimal(90_000), Decimal(30_000)])
     assert parts == [Decimal("4545.45"), Decimal("4090.91"), Decimal("1363.64")]
     assert sum(parts) == Decimal(10_000)
-    assert _shares(Decimal(1), []) == []
+    with pytest.raises(ValueError):  # callers never pass an order without lines
+        split_amount(Decimal(1), [])
 
 
 async def test_owner_49_the_income_voucher_code_fills_null_codes_only(session):
