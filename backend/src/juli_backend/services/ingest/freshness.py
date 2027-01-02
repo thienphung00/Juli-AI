@@ -78,6 +78,7 @@ from juli_backend.repositories import (
     PlatformPeriodMetricsRepo,
     ShopeeOrderLinesRepo,
 )
+from juli_backend.repositories.tiktok_credentials import OUTCOME_ENDPOINTS
 from juli_backend.services.ingest import min_version, read_days
 from juli_backend.services.ingest.connector_readers import READER_DATASETS
 from juli_backend.services.ingest.read_days import (
@@ -811,7 +812,11 @@ async def stale_api(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime)
                     TikTokSyncState.last_success_at,
                     TikTokSyncState.last_outcome,
                 )
-                .where(TikTokSyncState.shop_id == shop_id)
+                .where(
+                    TikTokSyncState.shop_id == shop_id,
+                    # cursor-only rows of other jobs carry no outcome: never judged
+                    TikTokSyncState.endpoint.in_(sorted(OUTCOME_ENDPOINTS)),
+                )
                 .order_by(TikTokSyncState.endpoint)
             )
         ).all()
