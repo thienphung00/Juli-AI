@@ -94,6 +94,8 @@ SEARCH_PAGE_SIZE = 100
 #: Get Product reads per daily run (the first run's baseline uses the larger one).
 MAX_DETAIL_READS = 150
 BASELINE_MAX_DETAIL_READS = 600
+#: Get Product reads per write batch; each batch is one commit.
+WRITE_BATCH = 25
 #: Get Activity reads per daily sweep (the one-time backfill uses the larger one).
 MAX_ACTIVITY_DETAILS = 100
 BACKFILL_MAX_ACTIVITY_DETAILS = 400
@@ -245,42 +247,48 @@ async def reconcile_products(
     result.deferred = max(0, len(changed) - budget)
     to_read = changed[:budget]
 
-    details, failed = await asyncio.to_thread(_read_details, resources, to_read, backoff_sleep)
-    result.read, result.failed = len(details), len(failed)
-    if failed:
+    moment = now or utc_now_naive()
+    failed_total = 0
+    # Read and write per batch: a cancelled or failed run keeps the batches it committed.
+    for start in range(0, len(to_read), WRITE_BATCH):
+        details, failed = await asyncio.to_thread(
+            _read_details, resources, to_read[start : start + WRITE_BATCH], backoff_sleep
+        )
+        result.read += len(details)
+        result.failed += len(failed)
+        failed_total += len(failed)
+        async with session_factory() as session:
+            async with with_shop_scope(session, shop_id):
+                for pid, body in details.items():
+                    try:
+                        new = normalize_detail(body, product_id=pid)
+                    except ValueError:
+                        continue
+                    previous = latest.get(pid)
+                    created = epoch_to_naive_utc(by_id.get(pid, {}).get("create_time"))
+                    # No snapshot yet: part of the baseline unless the product was
+                    # created after the shop's baseline (then it is a "creation").
+                    baseline = previous is None and (
+                        result.baseline or first_at is None or created is None or created < first_at
+                    )
+                    outcome = await record_read(
+                        session,
+                        shop_id=shop_id,
+                        new=new,
+                        previous=previous,
+                        source=SOURCE_RECONCILE,
+                        now=moment,
+                        baseline=baseline,
+                        hint_kind=KIND_CREATION,
+                    )
+                    result.snapshots += 1 if outcome.snapshot is not None else 0
+                    result.changes += len(outcome.changes)
+            await session.commit()
+    if failed_total:
         logger.warning(
             "product_history_detail_failed",
-            extra={"shop_id": str(shop_id), "failed": len(failed)},
+            extra={"shop_id": str(shop_id), "failed": failed_total},
         )
-
-    moment = now or utc_now_naive()
-    async with session_factory() as session:
-        async with with_shop_scope(session, shop_id):
-            for pid, body in details.items():
-                try:
-                    new = normalize_detail(body, product_id=pid)
-                except ValueError:
-                    continue
-                previous = latest.get(pid)
-                created = epoch_to_naive_utc(by_id.get(pid, {}).get("create_time"))
-                # No snapshot yet: part of the baseline unless the product was
-                # created after the shop's baseline (then it is a "creation").
-                baseline = previous is None and (
-                    result.baseline or first_at is None or created is None or created < first_at
-                )
-                outcome = await record_read(
-                    session,
-                    shop_id=shop_id,
-                    new=new,
-                    previous=previous,
-                    source=SOURCE_RECONCILE,
-                    now=moment,
-                    baseline=baseline,
-                    hint_kind=KIND_CREATION,
-                )
-                result.snapshots += 1 if outcome.snapshot is not None else 0
-                result.changes += len(outcome.changes)
-        await session.commit()
     logger.info(
         "product_history_reconciled",
         extra={"shop_id": str(shop_id), **result.__dict__},

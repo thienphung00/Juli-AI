@@ -53,7 +53,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, TypedDict
 
@@ -1003,6 +1003,7 @@ async def alert_shop(
     *,
     now: datetime | None = None,
     connector: bool = True,
+    history: str | None = None,
 ) -> dict[str, Any] | None:
     """Write the shop's ONE alert row of the VN day when :func:`alert_content` has something to
     report (a missing day expiring within :data:`ALERT_DAYS`, a silent reader, an outdated
@@ -1010,7 +1011,9 @@ async def alert_shop(
     (or ``None``: no alert, or already raised today). Read-only except that audit row (no commit).
 
     A4: ``outdated_days`` (:func:`stale_outdated_days`) joins the same row; ``connector=False``
-    skips the Connector judgment (a shop with no Connector token: TikTok, or Shopee without one)."""
+    skips the Connector judgment (a shop with no Connector token: TikTok, or Shopee without one).
+    ``history`` (b0102): why the shop's TikTok product-history run looks dead
+    (``product_history.runs.silent_shops``); it joins the same row as ``product_history``."""
     from juli_backend.services.ops import audit
 
     moment = (now or datetime.now(UTC)).astimezone(UTC)
@@ -1029,6 +1032,11 @@ async def alert_shop(
     api = await stale_api(session, shop_id, now=moment)
     if api:
         after = {**(after if after is not None else {"day": today.isoformat()}), "api_stale": api}
+    if history:
+        after = {
+            **(after if after is not None else {"day": today.isoformat()}),
+            "product_history": {"reason": history},
+        }
     if after is None:
         return None
     if await _alerted_today(session, shop_id, today):
@@ -1114,6 +1122,11 @@ def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str
         for dataset, entry in sorted((after.get("stale_datasets") or {}).items()):
             stale_dataset_lines.append(f"- shop {shop_id}: {_stale_dataset_line(dataset, entry)}")
         api_lines.extend(f"- shop {shop_id}: {x}" for x in _api_lines(after.get("api_stale") or {}))
+        if after.get("product_history"):
+            lines.append(
+                f"- shop {shop_id}: lịch sử sản phẩm TikTok không chạy"
+                f" ({after['product_history']['reason']})"
+            )
         stale = after.get("outdated_days")
         if stale:
             names = ", ".join(_vn_date(d) for d in stale["days"])
@@ -1165,8 +1178,24 @@ async def _mail(session: AsyncSession, alerts: list[tuple[uuid.UUID, dict[str, A
     )
 
 
+_HistoryCheck = Callable[[Callable[[], Any]], Awaitable[dict[uuid.UUID, str]]]
+_history_check: _HistoryCheck | None = None
+
+
+def set_history_check(check: _HistoryCheck | None) -> None:
+    """b0102: the TikTok product-history judgment (``{shop: reason}``), registered by
+    ``workers/tasks/product_history.py`` (a higher layer than this module). Deterministic in a
+    worker: importing any task module runs ``workers/tasks/__init__``, which imports it."""
+    global _history_check
+    _history_check = check
+
+
 async def run_all(
-    factory: Callable[[], Any], *, now: datetime | None = None, send: bool = True
+    factory: Callable[[], Any],
+    *,
+    now: datetime | None = None,
+    send: bool = True,
+    silent_history: _HistoryCheck | None = None,
 ) -> dict[str, int]:
     """Every shop (Shopee and TikTok: ``ops_list_shops``); the Connector judgment only for a shop
     with a Connector token, the outdated-day judgment (A4) for all. One session each, a failure is
@@ -1182,6 +1211,15 @@ async def run_all(
     # outdated-day judgment (A4) below inside its own scope.
     async with factory() as session:
         shop_ids = [s.shop_id for s in await list_shops(session)]
+    silent: dict[uuid.UUID, str] = {}
+    check = silent_history or _history_check
+    if check is not None:
+        try:
+            silent = await check(factory)
+        except Exception as exc:  # never stops the Connector alert
+            logger.error(
+                "product_history_silent_check_failed", extra={"error_type": type(exc).__name__}
+            )
     alerts: list[tuple[uuid.UUID, dict[str, Any]]] = []
     failed = 0
     for shop_id in shop_ids:
@@ -1193,7 +1231,13 @@ async def run_all(
                         .select_from(ShopeeConnectorTokenState)
                         .where(ShopeeConnectorTokenState.shop_id == shop_id)
                     )
-                    after = await alert_shop(session, shop_id, now=now, connector=bool(has_token))
+                    after = await alert_shop(
+                        session,
+                        shop_id,
+                        now=now,
+                        connector=bool(has_token),
+                        history=silent.get(shop_id),
+                    )
                     await session.commit()
             if after is not None:
                 alerts.append((shop_id, after))
@@ -1233,6 +1277,7 @@ __all__ = [
     "last_read",
     "posted_versions",
     "run_all",
+    "set_history_check",
     "s_freshness",
     "shop_connector_version",
     "silent_readers",

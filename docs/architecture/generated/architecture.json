@@ -392,6 +392,7 @@
     "card_events",
     "external_changes",
     "ingest_raw_payloads",
+    "ops_audit_log",
     "order_finance_transactions",
     "order_lines",
     "order_settlements",
@@ -427,6 +428,7 @@
     "action_cards",
     "card_events",
     "external_changes",
+    "ops_audit_log",
     "product_channel_metrics_daily",
     "product_metrics_daily",
     "product_snapshots",
@@ -1005,6 +1007,16 @@
     "waived": true,
     "writer": "tiktok-canonical-reconcile",
     "writer_vn": "04:39"
+   },
+   {
+    "evidence": "backend/src/juli_backend/services/ops/audit.py:144-161 (_mergeable filters OpsAuditLog.action == action), :188; backend/src/juli_backend/services/product_history/runs.py:31-32 (RUN_ACTION, FANOUT_ACTION), :70, :101; backend/src/juli_backend/services/ingest/freshness.py:196 (ALERT_ACTION)",
+    "reader": "shop-chain-catchup",
+    "reader_vn": "02:00",
+    "reason": "Different rows (b0102): the catch-up reaches the product-history run record, whose audit.record reads ops_audit_log only to merge into its OWN row (same actor, action system_product_history_run / _fanout, same shop, MERGE_WINDOW). The freshness alert writes action system_connector_freshness_alert, which that read filters out, so nothing the alert writes is ever read by the catch-up.",
+    "table": "ops_audit_log",
+    "waived": true,
+    "writer": "connector-freshness-alert",
+    "writer_vn": "10:30"
    },
    {
     "evidence": "backend/src/juli_backend/services/ingest/tiktok_canonical.py:223 (record_touched_days); backend/src/juli_backend/services/shopee_analytics/materialize.py:162 (HOOK_MAX_DAYS=45), :1066 (after_ingest), :1097-1108; backend/src/juli_backend/services/onboarding/history.py:26 (DEFAULT_CONNECT_DAYS=90); backend/src/juli_backend/workers/tasks/shop_ingestion.py:794 (layer4_rebuild_one full)",
@@ -18213,6 +18225,10 @@
    "data"
   ],
   [
+   "backend/src/juli_backend/services/product_history/runs.py",
+   "data"
+  ],
+  [
    "backend/src/juli_backend/services/product_history/store.py",
    "data"
   ],
@@ -25070,7 +25086,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 143,
+   "files": 144,
    "layer": "contract",
    "level": "L2",
    "module": "data",
@@ -32209,6 +32225,7 @@
     "data_use_consents",
     "external_changes",
     "lever_calibrations",
+    "ops_audit_log",
     "platform_daily_metrics",
     "product_snapshots",
     "promotion_activities",
@@ -32470,6 +32487,7 @@
     "data_use_consents",
     "external_changes",
     "lever_calibrations",
+    "ops_audit_log",
     "platform_daily_metrics",
     "product_snapshots",
     "promotion_activities",
@@ -32512,6 +32530,7 @@
     "data_use_consents",
     "external_changes",
     "lever_calibrations",
+    "ops_audit_log",
     "platform_daily_metrics",
     "product_snapshots",
     "promotion_activities",
@@ -32770,6 +32789,7 @@
     "data_use_consents",
     "external_changes",
     "lever_calibrations",
+    "ops_audit_log",
     "platform_daily_metrics",
     "product_snapshots",
     "promotion_activities",
@@ -32812,6 +32832,7 @@
     "data_use_consents",
     "external_changes",
     "lever_calibrations",
+    "ops_audit_log",
     "platform_daily_metrics",
     "product_snapshots",
     "promotion_activities",
@@ -32851,6 +32872,7 @@
     "data_use_consents",
     "external_changes",
     "lever_calibrations",
+    "ops_audit_log",
     "platform_daily_metrics",
     "product_snapshots",
     "promotion_activities",
@@ -51458,6 +51480,11 @@
   ],
   [
    "product_history",
+   "ops",
+   2
+  ],
+  [
+   "product_history",
    "shop_diagnosis_daily",
    3
   ],
@@ -53110,9 +53137,10 @@
    "touched_by": []
   },
   {
-   "files": 10,
+   "files": 11,
    "imports": {
     "card_events": 1,
+    "ops": 2,
     "shop_diagnosis_daily": 3,
     "tiktok": 3,
     "tiktok_cards": 5
@@ -53121,11 +53149,12 @@
    "platform": "shared",
    "platform_files": {
     "tagged": 0,
-    "total": 10
+    "total": 11
    },
    "service": "product_history",
    "tables": [
     "external_changes",
+    "ops_audit_log",
     "product_snapshots",
     "promotion_activities",
     "promotion_activity_products",
@@ -58197,13 +58226,19 @@
      "file": "backend/src/juli_backend/services/ops/audit.py",
      "function": "list_entries",
      "module": "core"
+    },
+    {
+     "file": "backend/src/juli_backend/services/product_history/runs.py",
+     "function": "silent_shops",
+     "module": "data"
     }
    ],
    "reader_files": [
     "backend/src/juli_backend/jobs/shop_chain.py",
     "backend/src/juli_backend/services/ingest/freshness.py",
     "backend/src/juli_backend/services/ingest/read_day_claims.py",
-    "backend/src/juli_backend/services/ops/audit.py"
+    "backend/src/juli_backend/services/ops/audit.py",
+    "backend/src/juli_backend/services/product_history/runs.py"
    ],
    "write_sites": [
     {

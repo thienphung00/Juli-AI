@@ -5,6 +5,7 @@
 - ``attribution`` -- pure: juli / seller_revert / seller_change per field (ADR-107 am. §8).
 - ``promotions`` -- activity upserts, webhook 63 / 39 parsing.
 - ``job`` -- the daily snapshot + promotion sweep and the webhook re-reads (TikTok reads).
+- ``runs`` -- the per-run ops_audit_log record and the silent-shop read (b0102).
 - ``webhooks`` -- webhooks 15 / 16 / 18 / 63 / 39 → an enqueued re-read.
 - ``replay`` -- replays the stored raw deliveries of those types.
 - ``baselines`` -- ``run_baselines`` at approval and at execution start.
