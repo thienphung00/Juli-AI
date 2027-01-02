@@ -19,7 +19,8 @@ ETL-B20).
   (``drop_pct``, ``share_of_period_gmv``, ``explained_share``) double precision. NULL = unknown,
   never 0.
 - ``stale``: three-valued. ``true`` / ``false`` = the shop's own gold days judged it at write
-  time (Shopee: the window ends in 3 or more incomplete days, ``jobs/bottleneck_signals``);
+  time (Shopee: the newest complete day is 2 or more days before yesterday VN,
+  ``jobs/bottleneck_signals``);
   NULL = not checked (TikTok today, and the deploy backfill's older days).
 - ``engine_version`` (``bottleneck_engine.ENGINE_VERSION``) stamps the rows: the deploy backfill
   rewrites an end day whose rows another engine version wrote.
