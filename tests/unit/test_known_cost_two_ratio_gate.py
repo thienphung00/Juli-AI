@@ -307,3 +307,80 @@ async def test_the_real_day_writer_writes_the_terms_of_a_shop_totals_day(session
         else:  # F1: no stated cancelled total: out of both terms
             assert (d["completeness_days"], d["completeness_base"]) == ("0", "0.00")
             assert d["completeness_kept_net"] == "0.00"
+
+
+# -- ONE-CALC (A10): the per-day readers take the window's rule ----------------------------------
+
+
+def _stored_view(days):
+    """A view holding stored gold days: ``days`` maps a day to (components, order line pair)."""
+    from types import SimpleNamespace
+
+    comps = {d: c for d, (c, _) in days.items()}
+    stored = SimpleNamespace(
+        day_components=comps, components=sum_days(comps.values()), profit_withheld=False
+    )
+    return SimpleNamespace(
+        pairs=[p for _, p in days.values()],
+        rows_missing=False,
+        stored_days_only=False,
+        ads=SimpleNamespace(known_spend=ZERO),
+        data=SimpleNamespace(stored=stored, rows_policy="stored"),
+    )
+
+
+def _gold_day(known, headline, profit, *, with_keys=True):
+    day = {
+        "gmv": D(headline),
+        "orders": D(1),
+        "profit": D(profit),
+        "net_revenue_known": D(known),
+        "known_cost_gmv": D(known),
+    }
+    if with_keys:  # one shop_totals day, cancelled total stated as 0, every line known and kept
+        day |= {
+            "delivered_line_net": D(known),
+            "completeness_kept_net": D(known),
+            "completeness_base": D(headline),
+            "completeness_days": D(1),
+        }
+    return day
+
+
+def test_a_day_above_100_percent_agrees_in_the_day_the_export_and_the_window():
+    """The 25/11 shape inside a window: known / headline 113 % on one day. The window shows its
+    profit, so the day's own profit (channel and daily rows) and the export's day column show the
+    day's stored profit too, and the days add up to the window."""
+    from types import SimpleNamespace
+
+    from juli_backend.domains.exports.services import collect
+    from juli_backend.services.shopee_analytics.gold_window import day_profit_shown
+
+    hot, calm = date(2026, 11, 4), date(2026, 11, 5)
+    day_hot = _gold_day(863_400, 763_400, 70_000)
+    day_calm = _gold_day(600_000, 600_000, 50_000)
+    view = _stored_view(
+        {
+            hot: (day_hot, _pair("o1", 863_400, 4, 215_850)),
+            calm: (day_calm, _pair("o2", 600_000, 5, 150_000)),
+        }
+    )
+    gold = view.data.stored.components
+    headline = D(763_400 + 600_000)
+    window = gate_profit(on_gold_days(_kp([], None), gold, headline))
+    assert window.profit == D(120_000)
+    assert day_profit_shown(view, hot) == D(70_000)
+    assert day_profit_shown(view, calm) == D(50_000)
+    assert day_profit_shown(view, hot) + day_profit_shown(view, calm) == window.profit
+    row = SimpleNamespace(profit=D(70_000), gmv=D(763_400))
+    assert collect._stored_day_profit(view, row, hot) == 70_000.0  # the export's day column
+
+
+def test_a_day_without_the_line_figures_keeps_todays_rule_per_day():
+    from juli_backend.services.shopee_analytics.gold_window import day_profit_shown
+
+    old = date(2026, 11, 4)
+    view = _stored_view(
+        {old: (_gold_day(863_400, 763_400, 70_000, with_keys=False), _pair("o1", 863_400, 4, 1))}
+    )
+    assert day_profit_shown(view, old) is None  # 113 %: a row before version 24 stays withheld

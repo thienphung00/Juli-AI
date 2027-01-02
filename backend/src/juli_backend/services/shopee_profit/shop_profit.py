@@ -757,18 +757,28 @@ def gate_profit(kp: KnownCostProfit) -> KnownCostProfit:
 
 
 def stored_day_profit_trusted(
-    pairs: Pairs, day: date, day_gmv: Decimal | float | None = None, *, check_share: bool = True
+    pairs: Pairs,
+    day: date,
+    day_gmv: Decimal | float | None = None,
+    *,
+    check_share: bool = True,
+    reliability: Reliability | None = None,
 ) -> bool:
     """R1: may a STORED day profit (``shop_metrics_daily`` / ``product_metrics_daily``) be shown?
     Rows written before the in-transit fix hold ``-ads`` for a day of in-transit orders. Not
     trusted: the day has an in-transit order, or (``check_share``) its known-cost share of the
     day's GMV (``day_gmv``, else the day's lines) is outside the 70-100 % range. A day without a
-    line is trusted (a zero-order day's stored profit is its ads)."""
+    line is trusted (a zero-order day's stored profit is its ads). The share check is the same
+    rule as the window's (ONE-CALC): with the day's two-ratio verdict (``reliability``, from the
+    day row's line figures) it is that verdict; without one (a row before ROWS_VERSION 24) it is
+    today's known / day GMV in 70-100 %."""
     day_pairs = [(ln, pb) for ln, pb in pairs if ln.order_date == day]
     if any(getattr(ln, "status", None) in NOT_FINISHED_STATUSES for ln, _ in day_pairs):
         return False
     if not check_share or not day_pairs:
         return True
+    if reliability is not None:
+        return reliability.passes
     counted = [(ln, pb) for ln, pb in day_pairs if pb.excluded_reason is None]
     unknown = {ln.order_id for ln, pb in counted if pb.contribution is None}
     known = sum(

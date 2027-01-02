@@ -48,7 +48,7 @@ from juli_backend.services.shopee_analytics import (
     service,
 )
 from juli_backend.services.shopee_analytics.compute import PeriodView
-from juli_backend.services.shopee_analytics.gold_window import day_profit_shown
+from juli_backend.services.shopee_analytics.gold_window import day_profit_shown, gold_reliability
 from juli_backend.services.shopee_analytics.shared import order_data_days, shop_profit_of
 from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit.ladder import offers_cost, unknown_orders
@@ -290,15 +290,19 @@ def _stored_day_profit(
 ) -> float | None:
     """R1: a stored day's profit, or ``None`` ("—") when it cannot be trusted: rows written before
     the in-transit fix hold ``-ads`` for a day of in-transit orders. Shop days also need the
-    day's known-cost GMV share in 70-100 %; a product day only the in-transit check (its share
-    is a product-level figure)."""
+    window's profit rule on the day's own figures (two ratios, else known-cost share 70-100 %); a
+    product day only the in-transit check (its share is a product-level figure)."""
     if row is None or row.profit is None:
         return None
+    stored = view.data.stored
+    comps = None if product or stored is None else stored.day_components.get(day)
     ok = stored_day_profit_trusted(
         view.pairs,
         day,
         None if product else row.gmv,
         check_share=not product,
+        # the window's two-ratio rule on the day's own figures (ONE-CALC); None = today's rule
+        reliability=None if comps is None else gold_reliability(comps),
     )
     return float(row.profit) if ok else None
 
