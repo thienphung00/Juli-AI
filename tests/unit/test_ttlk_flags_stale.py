@@ -78,7 +78,15 @@ async def test_a_window_past_the_report_coverage_shows_ttlk_and_organic_unknown(
     before = await _screen(session, shop.shop_id)
     assert _parents(before)["affiliate"]["gmv"] > 0  # covered: TTLK known
     await _cover_until(session, shop.shop_id, lw.END - timedelta(days=2))
-    _assert_ttlk_unknown(await _screen(session, shop.shop_id), before)
+    after = await _screen(session, shop.shop_id)
+    _assert_ttlk_unknown(after, before)
+    # D796: Thẻ sản phẩm (Organic less the other sub-rows) is unknown with Organic; the traffic
+    # report's sub-rows and the ads report's Quảng cáo sub-row are not TTLK figures and stay
+    subs = {r["key"]: (r["gmv"], r["orders"]) for r in after["rows"] if r["parent"]}
+    subs_was = {r["key"]: (r["gmv"], r["orders"]) for r in before["rows"] if r["parent"]}
+    assert subs["organic_card"] == (None, None)
+    for key in ("organic_shop", "organic_video", "organic_live", "ads_product"):
+        assert subs[key] == subs_was[key], key
 
 
 async def test_a_window_within_the_coverage_is_unchanged(session):
