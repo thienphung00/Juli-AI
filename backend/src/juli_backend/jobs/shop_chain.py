@@ -14,8 +14,9 @@ catch-up (02:00 VN). A step never runs before the step it reads:
 3. ``windows``: windows and baselines (the Shopee KPI forecast of a contract shop);
 4. ``bottleneck`` (ETL-B4): the bottleneck engine on the newest stored windows, 7 / 30 / 90 days,
    stored in ``bottleneck_signals`` with the stale flag the engine's own days give (Shopee: the
-   window ends in 3+ incomplete gold days, ``jobs/bottleneck_signals``; TikTok NULL; both platforms;
-   logged and recorded in the context, never a stop; the Ops freshness mail stays its own beat);
+   newest complete gold day is 2+ days before yesterday VN, ``jobs/bottleneck_signals``; TikTok
+   NULL; both platforms; logged and recorded in the context, never a stop; the Ops freshness mail
+   stays its own beat);
 4c. ``card_sync`` (ETL-B5): the bottleneck card sync (create / update / close / expire engine
    cards by key) on the end day ``bottleneck`` wrote, for a platform the kill switch
    ``BOTTLENECK_CARD_SYNC_PLATFORMS`` lets through (default ``shopee``; empty = nowhere). Per
@@ -616,8 +617,9 @@ async def _windows(factory: SessionFactory, ctx: dict[str, Any], now: datetime) 
 
 
 async def _bottleneck(factory: SessionFactory, ctx: dict[str, Any], now: datetime) -> None:
-    """ETL-B4: per window, run the engine on the newest stored end day and replace its rows in
-    ``bottleneck_signals`` (one transaction per window). ``stale`` is computed by
+    """ETL-B4: per window, run the engine on the newest stored end day not after yesterday (VN;
+    Shopee: not after the shop's newest complete day unless stale) and replace its rows in
+    ``bottleneck_signals`` (one transaction per window). The end day and ``stale`` are decided by
     ``bottleneck_signals.write_newest`` from the shop's own gold days when this step asks for it
     (Shopee), NULL for TikTok. A failed window is logged (type and frames only) and recorded in
     ``ctx["bottleneck"]``; it never stops the chain (G-NOBLOCK)."""
@@ -626,13 +628,19 @@ async def _bottleneck(factory: SessionFactory, ctx: dict[str, Any], now: datetim
 
     shop_id = _shop(ctx)
     started = time.perf_counter()
+    yesterday = vn_today(now) - timedelta(days=1)
     out: dict[str, Any] = {}
     for n in WINDOW_SIZES:
         try:
             async with factory() as session:
                 async with with_shop_scope(session, shop_id):
                     wrote = await bottleneck_signals.write_newest(
-                        session, shop_id, ctx["platform"], n, check_tail=ctx["platform"] == SHOPEE
+                        session,
+                        shop_id,
+                        ctx["platform"],
+                        n,
+                        yesterday=yesterday,
+                        check_tail=ctx["platform"] == SHOPEE,
                     )
                     if wrote is not None:
                         await session.commit()

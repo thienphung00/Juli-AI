@@ -1,7 +1,7 @@
 """P68 (E11): a webhook naming the shop by TikTok's NUMERIC id resolves the shop.
 
 Production: ORDER_STATUS_CHANGE webhooks for a connected shop were DLQ'd as
-``unknown shop tiktok_shop_id=7495274531001436791``. ``shops.tiktok_shop_id`` holds the
+``unknown shop tiktok_shop_id=7000000000000004242``. ``shops.tiktok_shop_id`` holds the
 connect identifier; webhooks carry the numeric shop id, which nothing stored.
 
 SQLite unit level (no RLS, no definer functions -- the repository's SQLite branch runs the
@@ -36,7 +36,7 @@ from juli_backend.services.tiktok.credential_binding import (
 )
 
 CONNECT_ID = "TaFcIwAAAAAA-connect-identifier"
-NUMERIC_ID = "7495274531001436791"
+NUMERIC_ID = "7000000000000004242"
 CIPHER = "ROW_p68_cipher"
 APP_KEY = "p68_app_key"
 APP_SECRET = "p68_app_secret"
@@ -402,7 +402,7 @@ def test_poll_backfill_lists_shops_on_a_cipher_less_client(monkeypatch):
 
     def fake_list_all_shops(self):
         seen.append({"cipher": self._client.shop_cipher, "token": self._client.access_token})
-        return [{"id": "7495274531001436791", "cipher": "cipher-x"}]
+        return [{"id": "7000000000000004242", "cipher": "cipher-x"}]
 
     monkeypatch.setattr(
         "juli_backend.integrations.tiktok.resources.authorization.AuthorizationResource.list_all_shops",
@@ -413,7 +413,7 @@ def test_poll_backfill_lists_shops_on_a_cipher_less_client(monkeypatch):
     lister = ingestion._authorized_shops_lister(
         config, credential, SimpleNamespace(), injected=False
     )
-    assert lister() == [{"id": "7495274531001436791", "cipher": "cipher-x"}]
+    assert lister() == [{"id": "7000000000000004242", "cipher": "cipher-x"}]
     assert seen == [{"cipher": None, "token": "token-x"}]
 
 
