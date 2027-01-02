@@ -1671,6 +1671,46 @@ describe("0.3.22: a login wall on one reader blocks that reader, not the run", (
     expect(ticksOf(ctx).find((t) => t.kind === "run")?.result).toBe("blocked:login");
   });
 
+  it("0.3.58: a Data Center login wall on the run's first page (the evening pass) is that section's block: the run goes on", async () => {
+    const ctx = setup({ readers: ["shop_totals", "traffic", "affiliate_bills"] });
+    const result = await driveRun(ctx, { shop_totals: "blocked_login" });
+    expect(result).not.toBe("blocked");
+    const state = await ctx.read();
+    expect(state?.blocked).toBeUndefined();
+    expect(state?.lastRun?.blocked).toBeUndefined();
+    expect(state?.lastRun?.outcomes).toMatchObject({
+      shop_totals: "blocked:login",
+      traffic: expect.stringMatching(/^done/),
+      affiliate_bills: expect.stringMatching(/^done/),
+    });
+    // reader_only each time: the page, then its 0.3.29 retry at the run's end (traffic read in between)
+    expect(new Set(ctx.events.map((e) => `${e.reader}|${e.status}|${e.code}`))).toEqual(new Set(["shop_totals|login|reader_only"]));
+  });
+
+  it("0.3.58: two Data Center walls first close the section; the portal pages still read", async () => {
+    const ctx = setup({ readers: ["shop_totals", "traffic", "product_period", "affiliate_bills"] });
+    await driveRun(ctx, { shop_totals: "blocked_login", traffic: "blocked_login" });
+    const state = await ctx.read();
+    expect(state?.blocked).toBeUndefined();
+    expect(state?.lastRun?.outcomes).toMatchObject({
+      shop_totals: "blocked:login",
+      traffic: "blocked:login",
+      product_period: "blocked:login",
+      affiliate_bills: expect.stringMatching(/^done/),
+    });
+    expect(ctx.tabs.opened.map((t) => new URL(t.url).pathname)).not.toContain("/datacenter/product/performance");
+  });
+
+  it("0.3.58: a real logout (a Data Center wall, then a portal wall) still stops the run with the login cool-down", async () => {
+    const ctx = setup({ readers: ["shop_totals", "affiliate_bills", "affiliate_campaigns"] });
+    const result = await driveRun(ctx, { shop_totals: "blocked_login", affiliate_bills: "blocked_login" });
+    expect(result).toBe("blocked");
+    const state = await ctx.read();
+    expect(state?.blocked).toMatchObject({ reason: "login", page: "affiliate_bills", until: expect.any(Number) });
+    expect(state?.blocked?.until ?? 0).toBeGreaterThanOrEqual(T0 + READER_BLOCK_LOGIN_MS);
+    expect(state?.lastRun?.outcomes.affiliate_campaigns).toBeUndefined();
+  });
+
   it("walls in both sections are a session-wide logout: the rest of the run is not opened", async () => {
     const ctx = setup({ readers: ["products", "shop_totals", "orders", "health"] });
     await driveRun(ctx, { shop_totals: "blocked_login", orders: "blocked_login" });
