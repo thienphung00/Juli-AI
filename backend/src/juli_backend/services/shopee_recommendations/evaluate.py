@@ -169,15 +169,15 @@ def _five(
 
 
 def _spend_check(env: RecoEnv, dchi_per_day: Decimal) -> dict[str, Any]:
-    now = env.shop_chi_per_day()
-    after = now + dchi_per_day
+    now = env.shop_chi_per_day()  # None: no gold commission day, the chi is unknown ("—")
+    after = None if now is None else now + dchi_per_day
     cap = env.daily_cap
     return {
         "shop_chi_per_day_now": num(now),
         "card_dchi_per_day": num(dchi_per_day),
         "shop_chi_per_day_after": num(after),
         "cap": num(cap),
-        "over_cap": None if cap is None else after > cap,
+        "over_cap": None if cap is None or after is None else after > cap,
         "basis": "chi = quảng cáo + voucher + khuyến mãi + combo + hoa hồng",
     }
 

@@ -110,27 +110,28 @@ export function aggRows(p: PlanResponse): AggRow[] {
       label: "Chi tiêu 30 ngày tới so với trần",
       today: vnd(num(c.horizon_spend_before) ? roundK(c.horizon_spend_before) : null),
       after: known ? vnd(num(c.horizon_spend_after) ? roundK(c.horizon_spend_after) : null) : "chưa biết chi phí",
-      d: !num(cap) ? "Chưa đặt trần chi" : !known ? `Trần ${vnd(cap)}` : c.over_cap ? `Vượt trần ${vnd(cap)}` : `Trong trần ${vnd(cap)}`,
+      d: !num(cap) ? "Chưa đặt trần chi" : !known ? `Trần ${vnd(cap)}` : c.over_cap == null ? DASH : c.over_cap ? `Vượt trần ${vnd(cap)}` : `Trong trần ${vnd(cap)}`,
       tone: known && c.over_cap ? "down" : "plain",
-      bad: known && c.over_cap,
+      bad: known && c.over_cap === true,
     });
   } else {
     rows.push({
       key: "chi",
       label: "Chi phí / tháng",
-      today: vnd(roundK(c.per_month_after - c.delta_per_month)),
-      after: vnd(roundK(c.per_month_after)),
+      today: vnd(num(c.per_month_after) ? roundK(c.per_month_after - c.delta_per_month) : null),
+      after: vnd(num(c.per_month_after) ? roundK(c.per_month_after) : null),
       d: svk(c.delta_per_month),
       tone: toneOf(-1, c.delta_per_month),
     });
     rows.push({
       key: "chiday",
       label: "Chi phí toàn shop / ngày",
-      today: vnd(roundK(c.per_day_before)),
-      after: vnd(roundK(c.per_day_after)),
-      d: !num(c.cap_per_day) ? "Chưa đặt trần chi" : c.over_cap ? `Vượt trần ${vnd(c.cap_per_day)}` : `Trong trần ${vnd(c.cap_per_day)}`,
-      tone: c.over_cap ? "down" : "up",
-      bad: c.over_cap,
+      today: vnd(num(c.per_day_before) ? roundK(c.per_day_before) : null),
+      after: vnd(num(c.per_day_after) ? roundK(c.per_day_after) : null),
+      // an unknown chi (no gold commission day) has no cap verdict: a dash, never "Trong trần"
+      d: !num(c.cap_per_day) ? "Chưa đặt trần chi" : c.over_cap == null ? DASH : c.over_cap ? `Vượt trần ${vnd(c.cap_per_day)}` : `Trong trần ${vnd(c.cap_per_day)}`,
+      tone: num(c.cap_per_day) && c.over_cap == null ? "plain" : c.over_cap ? "down" : "up",
+      bad: c.over_cap === true,
     });
   }
   // D3: the "chắc chắn" row only when the server fills it (it is null on the contribution-basis path)

@@ -274,11 +274,11 @@ function DraftPlan({ plan, api, byId, names, busy, error, ack, notice, onAct, on
   const shownAck = ack ?? (head?.acknowledged_breaches?.breaches?.length ? ackText(head.acknowledged_breaches.breaches, head.acknowledged_breaches.at) : null);
   const kol = kolSummary(plan);
   const horizonCap = cost && typeof cost.horizon_spend_after === "number" && typeof cost.horizon_cap === "number" && cost.horizon_cap > 0 && cost.cost_complete !== false ? cost : null;
-  const dayCap = cost && cost.horizon_spend_after === undefined && cost.cap_per_day ? cost : null;
+  const dayCap = cost && cost.horizon_spend_after === undefined && cost.cap_per_day && typeof cost.per_day_after === "number" ? cost : null;
   const capBar = horizonCap
     ? { text: `Chi tiêu 30 ngày tới so với trần ${vnd(horizonCap.horizon_cap)}`, pct: Math.min(100, Math.round((horizonCap.horizon_spend_after! / horizonCap.horizon_cap!) * 100)) }
     : dayCap
-      ? { text: `Chi phí toàn shop mỗi ngày so với trần ${vnd(dayCap.cap_per_day)}`, pct: Math.min(100, Math.round((dayCap.per_day_after / dayCap.cap_per_day!) * 100)) }
+      ? { text: `Chi phí toàn shop mỗi ngày so với trần ${vnd(dayCap.cap_per_day)}`, pct: Math.min(100, Math.round(((dayCap.per_day_after as number) / dayCap.cap_per_day!) * 100)) }
       : null;
   const missing = plan.aggregate?.data_missing ?? null;
   const table = rowsOfPlan(plan);

@@ -8822,6 +8822,10 @@
    "demo"
   ],
   [
+   "apps/demo/src/lib/shopee-decisions/__tests__/plan-model-r4-unknown-chi.test.ts",
+   "demo"
+  ],
+  [
    "apps/demo/src/lib/shopee-decisions/__tests__/versions.test.ts",
    "demo"
   ],
@@ -25065,7 +25069,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included)",
-   "files": 896,
+   "files": 897,
    "layer": "surface",
    "level": "L6",
    "module": "demo",
@@ -51843,7 +51847,7 @@
   [
    "shopee_recommendations",
    "shopee_analytics",
-   47
+   49
   ],
   [
    "shopee_recommendations",
@@ -53519,7 +53523,7 @@
     "shop_inputs": 3,
     "shop_proposals": 32,
     "shop_rules": 2,
-    "shopee_analytics": 47,
+    "shopee_analytics": 49,
     "shopee_builder": 41,
     "shopee_kpi": 1,
     "shopee_profit": 48,

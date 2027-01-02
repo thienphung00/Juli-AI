@@ -597,6 +597,20 @@ def profit_pairs(
     ]
 
 
+def formula_line(line: OrderLine) -> OrderLine:
+    """The line with its reported fees dropped (the fee formula prices it instead) and its
+    affiliate commission kept (D673: the one engine read of the line's commission, moved out of
+    the recommendation env; numbers unchanged).
+
+    The formula replaces the reported fees, but the affiliate commission the income row stated
+    stays: dropping it left an affiliate line with no commission and the whole line's profit
+    unknown."""
+    commission = line.commission
+    if commission is None and line.income is not None and line.affiliate:
+        commission = line.income.commission
+    return replace(line, actual_fees=None, income=None, commission=commission)
+
+
 @dataclass(frozen=True)
 class CostCoverage:
     """Shares of the profit base (buyer_paid of delivered / accepted-refund lines) by where the

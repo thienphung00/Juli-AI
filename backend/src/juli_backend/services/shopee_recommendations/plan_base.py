@@ -64,6 +64,7 @@ def base_json(env: RecoEnv, rows: FunnelRows | None = None) -> dict[str, Any]:
         gmv = float(one.total("gmv") or 0)
         orders = int(one.total("orders") or 0)
     fig = shop_profit_of(env.view).json()  # P100 B.5: the one shop profit
+    chi = env.shop_chi_per_day()  # None: no gold commission day, unknown
     return {
         "as_of": env.as_of.isoformat(),
         "window": env.view.window.json(),
@@ -74,7 +75,7 @@ def base_json(env: RecoEnv, rows: FunnelRows | None = None) -> dict[str, Any]:
         "margin_pct": fig["margin_pct"],
         "profit_30d": fig["profit"],
         "shop_profit": fig,
-        "chi_per_day": float(env.shop_chi_per_day()),
+        "chi_per_day": None if chi is None else float(chi),
         "read_from": m.read_from,
         **funnel_json(env, rows),
     }

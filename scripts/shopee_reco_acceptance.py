@@ -69,13 +69,15 @@ async def seed_targets(session, shop_id: uuid.UUID, as_of: date, factor: float) 
     days = Decimal(env.window_days)
     gmv = env.shop_gmv_30d / days * 31 * Decimal(str(factor))
     orders = Decimal(env.shop_orders_30d) / days * 31 * Decimal(str(factor))
+    chi = env.shop_chi_per_day()  # None: no gold commission day, no cap is guessed
+    chi_cap = None if chi is None else int(chi * Decimal("1.5"))
     for key, scope, value in (
         ("monthly_gmv_target", month, int(gmv)),
         ("monthly_orders_target", month, int(orders)),
         ("min_margin_pct", "", 12),
-        ("daily_marketing_cap", "", int(env.shop_chi_per_day() * Decimal("1.5"))),
+        ("daily_marketing_cap", "", chi_cap),
     ):
-        if key in have:
+        if key in have or value is None:
             continue
         session.add(
             ShopRule(

@@ -360,14 +360,14 @@ export interface StackedProduct {
 }
 
 export interface PlanCost {
-  readonly per_day_before: number;
-  readonly per_day_after: number;
+  readonly per_day_before: N;
+  readonly per_day_after: N;
   readonly delta_per_day: number;
-  readonly per_month_after: number;
+  readonly per_month_after: N;
   /** P99b: the plan's cost over the horizon (not "per month"). */
   readonly delta_per_month: number;
   readonly cap_per_day: N;
-  readonly over_cap: boolean;
+  readonly over_cap: boolean | null;
   readonly over_by_per_day: number;
   readonly label: string;
   readonly horizon?: DateSpan | null;

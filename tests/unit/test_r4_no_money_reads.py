@@ -517,8 +517,8 @@ _COMMISSION_ITEM = "GAP-r4-line-commission-readers"
 #: Existing debt the 2026-12-28 widening made visible at f7af5eb08 (batch-1228-w4-money-scan
 #: t1): reads the scan could not see before. No reader was added. Key -> (successor ledger
 #: item, reason). A separate list so ALLOWED does not grow; frozen at 32 rows, shrink-only (28
-#: after t4, 23 after t1 and 19 after t1 + t2-a34 of batch-r4-money-reads).
-FOUND_1228_CEILING = 19  # may only be lowered
+#: after t4, 23 after t1, 19 after t2-a34 and 18 after t3-commission of batch-r4-money-reads).
+FOUND_1228_CEILING = 18  # may only be lowered
 FOUND_1228: dict[Key, tuple[str, str]] = {
     (
         "ai/ranking/anomaly.py",
@@ -605,14 +605,6 @@ FOUND_1228: dict[Key, tuple[str, str]] = {
         "GAP-r4-ops-kpi-flow-series",
         "Ops KPI forecasts (ADR-117 G6): day GMV per Seller Centre traffic flow (dataset x stream "
         "x segment); gold has no per-flow day series; Ops-only, never seller-facing",
-    ),
-    (
-        "services/shopee_recommendations/env.py",
-        "RecoEnv.lines_for",
-        frozenset({"line.commission"}),
-    ): (
-        _COMMISSION_ITEM,
-        "keeps the reported affiliate commission on the lines it hands out: " + _PRICING,
     ),
     (
         "services/shopee_builder/engine_families/backtest.py",
